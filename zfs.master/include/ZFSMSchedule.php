@@ -380,7 +380,7 @@ function zfsmScheduleSameName($jobs, $job) {
 		$by = zfsmScheduleCopyOf($jobs, $job['dataset'], $job['dest'], $job['server']);
 		if ($by === null) return '';
 		$what = zfsmScheduleCopiesUnder($by[0]) ? zfsmScheduleWhat($by[0]).', ' : '';
-		return 'the copy of '.$by[1].' gets that name too ('.$what.zfsmScheduleWhen($by[0]).'); give this copy another name';
+		return zfsmScheduleCopyText($by[0], $by[1], '', ' gets that name too ('.$what.zfsmScheduleWhen($by[0]).'); give this copy another name');
 	}
 	$others = array_diff_key($jobs, array($job['id'] => 0));
 	foreach ($others as $other) {

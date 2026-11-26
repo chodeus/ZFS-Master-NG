@@ -233,16 +233,17 @@ $pooled = array('id' => 'pooled', 'dataset' => 'data', 'dest' => 'backup/tank/',
 $deep = array('id' => 'deep', 'dest' => 'backup/tank/') + $under;
 $own = array('id' => 'own', 'dataset' => 'tank/data', 'dest' => 'backup/') + $pooled;
 $whole = array('id' => 'whole', 'dataset' => 'tank', 'dest' => 'backup/') + $pooled;
-$meets = function($of, $what, $job, $mine) { return 'the copy of '.$of.' ('.$what.', '.zfsmScheduleWhen($job).') has the name this would give the copy of '.$mine.'; remove that schedule in Settings first, or pick another Copy Under'; };
-$clash = ', so the copy of a pool there could get the name of the copy of a dataset in tank';
+$meets = function($of, $what, $job, $mine) { return $of.' ('.$what.', '.zfsmScheduleWhen($job).') has the name this would give '.$mine.'; remove that schedule in Settings first, or pick another Copy Under'; };
+$clash = ', so the dataset there that holds the copies of the datasets in a pool could get the name of the copy of a dataset in tank';
 putenv('ZFSM_TEST_LIST_FAIL=data');
 $unread = zfsmScheduleSame(array($under), $pooled);
 putenv('ZFSM_TEST_LIST_FAIL');
-same(array($meets('tank/data', 'Replicate Every Dataset', $under, 'data'), $meets('data', 'the copies of data and below', $pooled, 'tank/data'),
-	$meets('tank/data', 'the copies of tank/data and below', $own, 'data'), $meets('data', 'Replicate Every Dataset', $deep, 'tank/data'),
+same(array($meets('the copy of tank/data', 'Replicate Every Dataset', $under, 'the copy of data'), $meets('the copy of data', 'the copies of data and below', $pooled, 'the copy of tank/data'),
+	$meets('the copy of tank/data', 'the copies of tank/data and below', $own, 'the dataset that holds the copies of the datasets in data'),
+	$meets('the dataset that holds the copies of the datasets in data', 'Replicate Every Dataset', $deep, 'the copy of tank/data'),
 	'Copy Under backup/tank is the copy of tank (the copies of tank and below, '.zfsmScheduleWhen($whole).')'.$clash.'; pick another Copy Under',
 	'Replicate Every Dataset copies under backup/tank ('.zfsmScheduleWhen($deep).'), which is the copy this would make of tank'.$clash.'; change it in Settings first, or pick another Copy Under',
-	$meets('tank/data', 'Replicate Every Dataset', $under, 'data')),
+	$meets('the copy of tank/data', 'Replicate Every Dataset', $under, 'the copy of data')),
 	array(zfsmScheduleSame(array($under), $pooled), zfsmScheduleSame(array($pooled), $under), zfsmScheduleSame(array($own), $deep), zfsmScheduleSame(array($deep), $own),
 		zfsmScheduleSame(array($whole), $deep), zfsmScheduleSame(array($deep), $whole), $unread), 'two copies under a dataset where their copies meet');
 $apart = array(zfsmScheduleSame(array($under), array('dataset' => 'tank/data') + $pooled), zfsmScheduleSame(array(array('dataset' => 'other') + $pooled), $whole),
@@ -272,6 +273,64 @@ $drop('backup/data@stray');
 same(array($unmatched.'; it has the name a schedule gives the copy of tank/data, so it is not replaced: give this copy another name', $unmatched.'; it is not replaced, as '.zfsmScheduleUnreadable(), 1, 1),
 	array($by, $unreadable, preg_match('/^backup\/data_replaced_\d{8}_\d{4}$/D', $free), preg_match('/^backup\/data_replaced_\d{8}_\d{4}$/D', $own)),
 	'Replace leaves a scheduled copy of another dataset, or any when the schedules can\'t be read, not that dataset\'s own: '.$free.', '.$own);
+// A refusal names a copy no run makes for what it is: under a default a pool's own dataset holds its datasets' copies, and one Leave Out
+// leaves out or a run skips is named for when it no longer is. Each read is a fresh request's.
+$fresh = function($call) { unset($GLOBALS['zfsm_skipped']); return $call(); };
+$gets = function($what) use ($under) { return $what.' gets that name too (Replicate Every Dataset, '.zfsmScheduleWhen($under).'); give this copy another name'; };
+$kept_props = file_get_contents($work.'/pool/props');
+$kept_marks = file_get_contents($work.'/pool/marks');
+$saved_cfg = $root.'/boot/config/plugins/zfs.master/zfs.master.cfg';
+$named = array($fresh(function() use ($under, $into) { return zfsmScheduleSame(array($under), array('dest' => 'backup/tank') + $into); }),
+	$fresh(function() use ($under, $into) { return zfsmScheduleSame(array(array('leave_out' => array('data')) + $under), $into); }));
+file_put_contents($work.'/pool/props', $kept_props."tank/data\treadonly\ton\n");
+$named[] = $fresh(function() use ($under, $into) { return zfsmScheduleSame(array($under), $into); });
+$named[] = $fresh(function() use ($under, $into) { return zfsmScheduleSame(array(array('leave_out' => array('data')) + $under), $into); });
+putenv('ZFSM_TEST_COVER_FAIL=tank/data');
+$named[] = $fresh(function() use ($under, $into) { return zfsmScheduleSame(array($under), $into); });
+putenv('ZFSM_TEST_COVER_FAIL');
+file_put_contents($work.'/pool/props', $kept_props."tank/data\tmountpoint\tlegacy\n");
+$reset();
+$named[] = $fresh(function() use ($under, $into) { return zfsmScheduleSame(array($under), $into); });
+file_put_contents($work.'/pool/props', $kept_props);
+$again = array(zfsmScheduleSame(array($under), $into), count(preg_grep('/name,readonly,mountpoint/', $read('calls.log'))));
+same(array(end($named), 1), $again, 'one request reads a dataset once, so a refusal made again says the same: '.json_encode($again));
+file_put_contents($work.'/pool/marks', "tank/data@autosnap_2026-12-01_00:00:00_daily\t61\t60\n", FILE_APPEND);
+$named[] = $fresh(function() use ($under, $into) { return zfsmScheduleSame(array($under), $into); });
+file_put_contents($work.'/pool/props', $kept_props."tank/data\treadonly\ton\n");
+$named[] = $fresh(function() use ($under, $into) { return zfsmScheduleSame(array($under), $into); });
+file_put_contents($work.'/pool/props', $kept_props);
+file_put_contents($saved_cfg, "[general]\nsnap_prefix=\"autosnap_\"\n");
+$named[] = $fresh(function() use ($under, $into) { return zfsmScheduleSame(array($under), $into); });
+unlink($saved_cfg);
+file_put_contents($work.'/pool/marks', $kept_marks);
+same(array($gets('the dataset that holds the copies of the datasets in tank'), $gets('the copy of tank/data, once Leave Out (data) no longer leaves it out,'),
+	$gets('the copy of tank/data, once tank/data is no longer Read Only,'), $gets('the copy of tank/data, once Leave Out (data) no longer leaves it out and tank/data is no longer Read Only,'),
+	$gets('the copy of tank/data'), $gets('the copy of tank/data, once tank/data is no longer mounted legacy,'),
+	$gets('the copy of tank/data, once tank/data no longer has Sanoid or Syncoid snapshots,'),
+	$gets('the copy of tank/data, once tank/data is no longer Read Only and no longer has Sanoid or Syncoid snapshots,'), $gets('the copy of tank/data')), $named,
+	'a copy no run makes: a pool\'s own dataset\'s, one Leave Out leaves out, one Read Only, one both, not read, mounted legacy, with Sanoid\'s snapshots, Read Only with them, but not our own');
+// The same names where copies under two datasets meet, and in Replace: their clause ends at the refusal's own ; or ,.
+file_put_contents($work.'/pool/datasets', "data\tfilesystem\ntank/other\tfilesystem\nbackup/tank\tfilesystem\nbackup/tank/data\tfilesystem\n", FILE_APPEND);
+file_put_contents($work.'/pool/marks', "tank/other@o\t31\t30\nbackup/tank/data@x\t71\t70\n", FILE_APPEND);
+file_put_contents($work.'/pool/props', $kept_props."tank/data\treadonly\ton\n");
+$mine_ro = array('id' => 'mine', 'dataset' => 'tank/data', 'dest' => 'backup/') + $deep;
+$named = array($fresh(function() use ($deep, $mine_ro) { return zfsmScheduleSame(array($deep), $mine_ro); }), $fresh($replacing));
+file_put_contents($work.'/pool/props', $kept_props."tank\treadonly\ton\n");
+array_push($named, $fresh(function() use ($whole, $deep) { return zfsmScheduleSame(array($whole), $deep); }), $fresh(function() use ($whole, $deep) { return zfsmScheduleSame(array($deep), $whole); }));
+file_put_contents($work.'/pool/props', $kept_props."backup/tank/data\treadonly\ton\n");
+$leave_saved = array('id' => 'a0a0a0a0', 'dataset' => '', 'dest' => 'backup/', 'leave_out' => array('data')) + $jobs[0];
+file_put_contents(zfsmScheduleFile(), json_encode(array($leave_saved)));
+$named[] = $fresh(function() { $plan = zfsmReplicatePlan('tank/other', 'o', 'backup/tank/data', array('replace' => true)); return $plan['can_proceed'] ? $plan['replace'] : $plan['error']; });
+file_put_contents(zfsmScheduleFile(), $saved);
+foreach (array('data', 'tank/other', 'backup/tank/data', 'backup/tank') as $gone_now) $drop($gone_now);
+file_put_contents($work.'/pool/props', $kept_props);
+unset($GLOBALS['zfsm_skipped']);
+same(array($meets('the dataset that holds the copies of the datasets in data', 'Replicate Every Dataset', $deep, 'the copy of tank/data, once tank/data is no longer Read Only'),
+	$unmatched.'; it has the name a schedule gives the copy of tank/data, once tank/data is no longer Read Only, so it is not replaced: give this copy another name',
+	'Copy Under backup/tank is the copy of tank (the copies of tank and below, '.zfsmScheduleWhen($whole).'), once tank is no longer Read Only'.$clash.'; pick another Copy Under',
+	'Replicate Every Dataset copies under backup/tank ('.zfsmScheduleWhen($deep).'), which is the copy this would make of tank, once tank is no longer Read Only'.$clash.'; change it in Settings first, or pick another Copy Under',
+	'backup/tank/data@x is not on this dataset, so backup/tank/data can\'t be updated without destroying it; it has the name a schedule gives the copy of tank/data, once Leave Out (data) no longer leaves it out, so it is not replaced: give this copy another name'),
+	$named, 'where copies meet, where one copies under the other\'s copy, and Replace with a schedule saved, one Leave Out of a saved default too');
 $no_time = 'set the time it starts at';
 $no_day = 'tick at least one day';
 $no_repeat = 'Repeat has no such choice now; reload the page and pick again';

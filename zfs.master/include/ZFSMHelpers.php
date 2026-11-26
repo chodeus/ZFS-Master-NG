@@ -44,6 +44,12 @@ function loadConfig($config) {
 	);
 }
 
+// The saved settings by loadConfig's rule, as a schedule's run reads them; its defaults when the file can't be read.
+function zfsmSavedConfig() {
+	$saved = @parse_ini_file(zfsmStatePath('/boot/config/plugins/zfs.master/zfs.master.cfg'), true);
+	return loadConfig(is_array($saved) ? $saved : array());
+}
+
 // Whether Unraid's notify script took the notification.
 function zfsnotify( $subject, $description, $message, $type="normal") {
 	$notify = ($GLOBALS["docroot"] ?? '/usr/local/emhttp').'/plugins/dynamix/scripts/notify';

@@ -77,6 +77,11 @@ $remote_key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICanaryHostKeyCanaryHostKeyCa
 $action = function($title, $subject, $failed = null) {
 	return zfsmActionLogLines($title, $failed === null ? array('succeeded' => array($subject => 0)) : array('failed' => array($subject => $failed)))[0];
 };
+// Replace's refusal of a copy that has the name a schedule gives one it makes now or later (zfsmReplicaPlanReplace, zfsmScheduleCopyText).
+$rp_line = function($id, $named) {
+	return 'Schedule '.$id.': Replication of tank/CanaryRpSrc to tank/CanaryRpTo not started: tank/CanaryRpTo@CanaryPrefix_1 is not on this dataset, so tank/CanaryRpTo '
+		.'can\'t be updated without destroying it; it has the name a schedule gives '.$named.', so it is not replaced: give this copy another name';
+};
 $log_lines = array(
 	$action('ZFS Snapshot Destroy', 'tank/CanaryGone@CanarySnap', "cannot destroy 'tank/CanaryGone@CanarySnap': dataset is busy"),
 	'Rewrite of tank/CanaryDs One started: zfs rewrite -r tank/CanaryDs One',
@@ -155,6 +160,13 @@ $log_lines = array(
 	// A rename a default's Leave Out matches on one side only: its entry, and the dataset's name last.
 	'ZFS Dataset Rename: Snapshot Every Dataset failed: its Leave Out (CanaryLoName) matched only the old name, so it no longer leaves out tank/CanaryLoOut',
 	'ZFS Dataset Rename: Replicate Every Dataset failed: its Leave Out (CanaryLo*) matches the new name, so it now leaves out tank/CanaryLo In',
+	$rp_line('0a1b2c44', 'the copy of tank/CanaryRp Ro, once tank/CanaryRp Ro is no longer Read Only'),
+	$rp_line('0a1b2c45', 'the copy of tank/CanaryRp Leg, once tank/CanaryRp Leg is no longer mounted legacy'),
+	$rp_line('0a1b2c46', 'the copy of tank/CanaryRp San, once tank/CanaryRp San no longer has Sanoid or Syncoid snapshots'),
+	$rp_line('0a1b2c47', 'the copy of tank/CanaryRpLo, once Leave Out (CanaryLoName) no longer leaves it out'),
+	$rp_line('0a1b2c48', 'the dataset that holds the copies of the datasets in tank'),
+	$rp_line('0a1b2c49', 'the copy of tank/CanaryRp Both, once tank/CanaryRp Both is no longer Read Only and no longer has Sanoid or Syncoid snapshots'),
+	$rp_line('0a1b2c4a', 'the copy of tank/CanaryRp LoRo, once Leave Out (CanaryLoName) no longer leaves it out and tank/CanaryRp LoRo is no longer Read Only'),
 	// A schedule's Keep: what it removed, what stayed and why, and holds a run could not put on or take off.
 	'Removed tank/CanaryDs One@CanaryKeepOld (not among the newest 3, 7 daily and 4 weekly its schedule keeps)',
 	// Snapshots Prefix can put any words in a snapshot's name, Keep's own among them.
@@ -357,6 +369,21 @@ has('ZFS Dataset Rename: Snapshot Every Dataset failed: its Leave Out ('.$token(
 	$log, 'a rename\'s Leave Out note: its entry and the dataset are tokens, its words stay');
 has('ZFS Dataset Rename: Replicate Every Dataset failed: its Leave Out ('.$token('CanaryLo').'*) matches the new name, so it now leaves out tank/'.$token('CanaryLo In')."\n",
 	$log, 'and a prefix keeps its *');
+$rp_seen = function($id, $named) use ($token, $snap) {
+	$to = 'tank/'.$token('CanaryRpTo');
+	// The log's quote ends the run, so "can" stays in the token before it: a name can end in that word.
+	return 'Schedule '.zfsmDiagToken($id).': Replication of tank/'.$token('CanaryRpSrc')." to $to not started: $to@$snap is not on this dataset, so tank/".$token('CanaryRpTo can').'?t be updated without destroying it; '
+		.'it has the name a schedule gives '.$named.", so it is not replaced: give this copy another name\n";
+};
+foreach (array(array('0a1b2c44', 'the copy of tank/'.$token('CanaryRp Ro').', once tank/'.$token('CanaryRp Ro').' is no longer Read Only'),
+	array('0a1b2c45', 'the copy of tank/'.$token('CanaryRp Leg').', once tank/'.$token('CanaryRp Leg').' is no longer mounted legacy'),
+	array('0a1b2c46', 'the copy of tank/'.$token('CanaryRp San').', once tank/'.$token('CanaryRp San').' no longer has Sanoid or Syncoid snapshots'),
+	array('0a1b2c47', 'the copy of tank/'.$token('CanaryRpLo').', once Leave Out ('.$token('CanaryLoName').') no longer leaves it out'),
+	array('0a1b2c48', 'the dataset that holds the copies of the datasets in tank'),
+	array('0a1b2c49', 'the copy of tank/'.$token('CanaryRp Both').', once tank/'.$token('CanaryRp Both').' is no longer Read Only and no longer has Sanoid or Syncoid snapshots'),
+	array('0a1b2c4a', 'the copy of tank/'.$token('CanaryRp LoRo').', once Leave Out ('.$token('CanaryLoName').') no longer leaves it out and tank/'.$token('CanaryRp LoRo').' is no longer Read Only')) as list($id, $named)) {
+	has($rp_seen($id, $named), $log, 'Replace\'s refusal names a copy made later: each name a token, the words after it in clear ('.$id.')');
+}
 has('Schedule '.zfsmDiagToken('0a1b2c3f').': Scheduled snapshots of 0 of 0 dataset(s) taken. Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank, tank/'.$token('CanaryAgainA').', tank/'.$token('CanaryAgain B').", and 2 more)\n",
 	$log, 'a run cron started again where the clock went back: each name a token, the pool in clear');
 has('Replication of tank/'.$token('CanaryCpSrc')." to $cp not started: $cp only holds the copies of datasets below this one, made while it was not copied; its own copy cannot go there without destroying them\n", $log, 'and one in a copy\'s place');

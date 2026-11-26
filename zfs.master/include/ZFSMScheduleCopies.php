@@ -45,20 +45,22 @@ function zfsmScheduleCopiesMeet($job, $other, $jobs) {
 		$theirs = zfsmScheduleCopyAt($other, $jobs, $zdest);
 		if ($mine === null || $theirs === null || $mine === $theirs) continue;
 		$what = zfsmScheduleCopiesUnder($other) ? zfsmScheduleWhat($other).', ' : '';
-		return 'the copy of '.$theirs.' ('.$what.zfsmScheduleWhen($other).') has the name this would give the copy of '.$mine.'; remove that schedule in Settings first, or pick another Copy Under';
+		$mine = zfsmScheduleCopyText($job, $mine, '', '; remove that schedule in Settings first, or pick another Copy Under');
+		return zfsmScheduleCopyText($other, $theirs, ' ('.$what.zfsmScheduleWhen($other).')', ' has the name this would give '.$mine);
 	}
 	return zfsmScheduleCopiesInside($job, $other, $jobs);
 }
 
-// Why Replicate Every Dataset, $job or $other in $jobs, can't copy under the copy the other makes of a dataset: the copy of a pool
-// there could get the name of the copy of a dataset in it. '' when it doesn't.
+// Why Replicate Every Dataset, $job or $other in $jobs, can't copy under the copy the other makes of a dataset: the dataset there
+// that holds the copies of the datasets in a pool could get the name of the copy of a dataset in it. '' when it doesn't.
 function zfsmScheduleCopiesInside($job, $other, $jobs) {
-	$clash = function($in) { return ', so the copy of a pool there could get the name of the copy of a dataset in '.$in; };
+	$clash = function($in) { return ', so the dataset there that holds the copies of the datasets in a pool could get the name of the copy of a dataset in '.$in; };
 	$in = $job['dataset'] === '' ? zfsmScheduleCopiesOf($other, $jobs, substr($job['dest'], 0, -1)) : null;
-	if ($in !== null) return 'Copy Under '.zfsmScheduleCopiesUnderText($job).' is the copy of '.$in.' ('.zfsmScheduleWhat($other).', '.zfsmScheduleWhen($other).')'.$clash($in).'; pick another Copy Under';
+	if ($in !== null) return 'Copy Under '.zfsmScheduleCopiesUnderText($job).' is '.zfsmScheduleCopyText($other, $in, ' ('.zfsmScheduleWhat($other).', '.zfsmScheduleWhen($other).')', $clash($in).'; pick another Copy Under');
 	$in = $other['dataset'] === '' ? zfsmScheduleCopiesOf($job, $jobs, substr($other['dest'], 0, -1)) : null;
 	if ($in === null) return '';
-	return 'Replicate Every Dataset copies under '.zfsmScheduleCopiesUnderText($other).' ('.zfsmScheduleWhen($other).'), which is the copy this would make of '.$in.$clash($in).'; change it in Settings first, or pick another Copy Under';
+	return 'Replicate Every Dataset copies under '.zfsmScheduleCopiesUnderText($other).' ('.zfsmScheduleWhen($other).'), which is the copy this would make of '.$in
+		.zfsmScheduleCopyUntil($job, $in, $clash($in).'; change it in Settings first, or pick another Copy Under');
 }
 
 // Whether $other (null: none) puts its copies where $job does: under the same Copy Under, on the same server.
