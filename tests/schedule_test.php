@@ -626,8 +626,8 @@ $run = function($args) {
 $before = count($names('backup/data', 'snapshot'));
 same(array(0, 'started'), $run('run '.$id), 'cron\'s script runs it, saying it started as zfsmStartJob waits for (cron drops it)');
 same(array($before + 1, 1), array(count($names('backup/data', 'snapshot')), count($sends())), 'and the copy gets its new snapshot');
-same(array(2, 'Usage: schedule.php run <schedule id> | schedule.php now <schedule id> | schedule.php start | schedule.php heal'), $run('run ../x'), 'anything but an id is refused');
-same(array(2, 'Usage: schedule.php run <schedule id> | schedule.php now <schedule id> | schedule.php start | schedule.php heal'), $run('start now'), 'and start takes nothing after it');
+same(array(2, 'Usage: schedule.php run <schedule id> | schedule.php now <schedule id> <time> | schedule.php start | schedule.php heal'), $run('run ../x'), 'anything but an id is refused');
+same(array(2, 'Usage: schedule.php run <schedule id> | schedule.php now <schedule id> <time> | schedule.php start | schedule.php heal'), $run('start now'), 'and start takes nothing after it');
 
 // A list that can't be read is never written over; records the plugin can't use are kept as they are.
 $saved = file_get_contents(zfsmScheduleFile());

@@ -142,18 +142,18 @@ function zfsmScheduleRunNow($id, $cfg, $now) {
 	if (zfsmJobRunning(zfsmScheduleLockFile($id))) return $not('a run of this schedule is still going');
 	$clash = zfsmScheduleRunNowClash($job, $read['valid'], $cfg, $now);
 	if ($clash !== '') return $not($clash);
-	list($state, $printed) = zfsmStartJob('schedule.php', array('now', $id), null);
+	list($state, $printed) = zfsmStartJob('schedule.php', array('now', $id, (string)$now), null);
 	if ($state !== 'started') return $not('schedule.php could not be started'.($printed !== '' ? ' ('.$printed.')' : ''));
 	return array('said' => 'Started: a notification says when it is done.', 'why' => '');
 }
 
-// Why a run started at $now could get the snapshot name of a cron run in the next two weeks, of $job or of one sharing a dataset:
-// this run names from $now to 2 seconds on, cron's from its minute to 7 seconds on. '' when none.
+// Why a Run Now pressed at $now could get the snapshot name of a cron run in the next two weeks, of $job or of one sharing a dataset:
+// this run names from $now (schedule.php now takes it); a cron run is taken as naming from its minute to 7 seconds on. '' when none.
 function zfsmScheduleRunNowClash($job, $jobs, $cfg, $now) {
 	$named = function($from, $to) use ($cfg) {
 		return array_flip(array_map(function($at) use ($cfg) { return zfsmNewSnapshotName($cfg, $at); }, range($from, $to)));
 	};
-	$mine = $named($now, $now + 2);
+	$mine = $named($now, $now);
 	foreach ($jobs as $other) {
 		if ($other['id'] !== $job['id'] && !zfsmScheduleShare($job, $other, $jobs)) continue;
 		foreach (zfsmScheduleRuns($other, $now - 8, $now + ZFSM_SCHEDULE_CLASH_AHEAD) as $at) {

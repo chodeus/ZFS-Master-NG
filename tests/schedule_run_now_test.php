@@ -91,13 +91,13 @@ same($refused('Snapshots Pattern has no seconds, so this run could take the snap
 $held = zfsmJobLock(zfsmScheduleLockFile('0c0c0c0c'));
 same($refused('a run of this schedule is still going'), zfsmScheduleRunNow('0c0c0c0c', $cfg, $calm), 'while a run of it goes');
 zfsmJobUnlock($held);
-// Cron starts a run at :00 and names it from its clock; this one could start a few seconds before, or get the same second.
+// Cron names a run from its own clock, taken here as up to 7 seconds after its minute; Run Now's from the press (schedule.php now <time>).
 $at = mktime(10, 30, 0, 6, 1, 2026);
 $near = 'Snapshots Pattern could give the run at Mon 1 Jun 10:30 of the copy to backup/data the same snapshot name as this run. Try again in 10 seconds';
 same($refused($near), zfsmScheduleRunNow('0c0c0c0c', $cfg, $at), 'at the second a cron run of it starts');
 $jobs = zfsmScheduleRead()['valid'];
-same(array('', $near, $near, ''), array_map(function($now) use ($copy, $jobs, $cfg) { return zfsmScheduleRunNowClash($copy, $jobs, $cfg, $now); }, array($at - 3, $at - 2, $at + 7, $at + 8)),
-	'from 2 seconds before a run of it to 7 after');
+same(array('', $near, $near, ''), array_map(function($now) use ($copy, $jobs, $cfg) { return zfsmScheduleRunNowClash($copy, $jobs, $cfg, $now); }, array($at - 1, $at, $at + 7, $at + 8)),
+	'from the second a run of it starts to 7 after');
 $snaps = array('id' => '0e0e0e0e', 'dest' => '', 'every' => 'hourly', 'minute' => 45) + $copy;
 $other = array('id' => '0f0f0f0f', 'dataset' => 'tank/other', 'minute' => 45) + $snaps;
 same(array('Snapshots Pattern could give the run at Mon 1 Jun 10:45 of the snapshot schedule of tank/data the same snapshot name as this run. Try again in 10 seconds', ''),
@@ -125,8 +125,8 @@ $before = count($names('backup/data', 'snapshot'));
 same(array('said' => 'Started: a notification says when it is done.', 'why' => ''), zfsmScheduleRunNow('0c0c0c0c', $cfg, $calm), 'Run Now starts it');
 same(true, $until(function() use ($read) { return $read('notify-detail.log') !== array(); }) && $until(function() { return !zfsmJobRunning(zfsmScheduleLockFile('0c0c0c0c')); }), 'its run ends');
 same(array(1, $before + 1), array(count($sends()), count($names('backup/data', 'snapshot'))), 'it sent the copy a new snapshot: '.implode(' | ', $sends()));
-same(1, preg_match('/^normal: Replication of tank\/data@[0-9-]{17} to backup\/data finished \(changes since a\)\.$/D', implode("\n", $read('notify-detail.log'))),
-	'and notified that it worked: '.implode(' | ', $read('notify-detail.log')));
+same(1, preg_match('/^normal: Replication of tank\/data@2026-06-01-100000 to backup\/data finished \(changes since a\)\.$/D', implode("\n", $read('notify-detail.log'))),
+	'and notified that it worked, its snapshot named from the press: '.implode(' | ', $read('notify-detail.log')));
 same(1, $logged('/ notice \[\d+\] Schedule 0c0c0c0c: started by Run Now in Settings$/'), 'the log says Run Now started it');
 
 // By hand each problem notifies, where cron's runs notify the first only; the count is the schedule's, and a run that works clears it.
@@ -165,8 +165,12 @@ same(array(array('normal: ZFS Schedule'), array('normal: Run Now of the snapshot
 	array($read('notify.log'), $read('notify-detail.log'), $logged('/ Schedule 0e0e0e0e: Scheduled snapshots of gone\/data not taken: its pool is not imported$/'), $logged('/ notice \[\d+\] Schedule 0e0e0e0e: Run Now is done$/')),
 	'it notifies that it is done, and logs what it did and that it is done');
 
-// The script's now takes a schedule id only.
-exec(escapeshellarg(PHP_BINARY).' -n '.escapeshellarg($docroot.'/plugins/zfs.master/scripts/schedule.php').' now ../x 2>&1', $said, $code);
-same(array(2, array('Usage: schedule.php run <schedule id> | schedule.php now <schedule id> | schedule.php start | schedule.php heal')), array($code, $said), 'now with anything but an id is refused');
+// The script's now takes a schedule id and a time only.
+$script = function($args) use ($docroot) {
+	exec(escapeshellarg(PHP_BINARY).' -n '.escapeshellarg($docroot.'/plugins/zfs.master/scripts/schedule.php').' now '.$args.' 2>&1', $said, $code);
+	return array($code, $said);
+};
+$usage = array(2, array('Usage: schedule.php run <schedule id> | schedule.php now <schedule id> <time> | schedule.php start | schedule.php heal'));
+same(array($usage, $usage, $usage), array($script('../x 1780300800'), $script('0c0c0c0c'), $script('0c0c0c0c -5')), 'now with no id, no time or a time that is not one is refused');
 
 echo "schedule run now tests passed\n";
