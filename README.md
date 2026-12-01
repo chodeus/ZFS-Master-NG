@@ -17,6 +17,7 @@ See and manage your ZFS pools, datasets and snapshots from Unraid's **Main** tab
 - **Snapshots Admin** — filter, sort, browse a snapshot's files, or see what changed since it
 - **Snapshot schedules** — snapshot every dataset hourly, on chosen days, on a cron line or when the array starts, and keep the newest, plus the newest of each of the last days, weeks, months or years you choose; a dataset can have its own (not a read-only, legacy-mounted or Sanoid/Syncoid one), or none
 - **Replication** — copy datasets to another pool or ZFS Master NG server, once or on a schedule, or every dataset into one dataset, here or on another ZFS Master NG server, on a schedule (Replicate Every Dataset)
+- **Run Now** — run a schedule straight away from Settings
 - **Reviews** — destroy, rollback and bulk delete show what they'll remove first
 - **Encryption** — create encrypted datasets, lock and unlock them
 - **Directories** — list, move or delete folders, or convert one to a dataset (cloned instead of copied where it can)
@@ -41,7 +42,6 @@ Each dataset row has an **Actions** menu. These items do more than their name sa
 
 ## Coming next
 
-- **Run now** — run a schedule straight away from Settings
 - **Snapshot notes** — write why you took a snapshot, see and filter notes in Snapshots Admin, give a schedule's snapshots a note, and keep notes on copies
 - **Array checks** — schedules wait while the array is stopped or starting, and copies that use an array disk wait during a parity check or rebuild
 - **Notifications** — choose which schedule runs notify you
