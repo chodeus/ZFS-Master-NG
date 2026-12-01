@@ -22,10 +22,7 @@ function zfsmDebugFile() {
 
 // Whether Debug Log is on, from the saved settings by loadConfig's own rule, read once for each run.
 function zfsmDebugOn() {
-	if (!isset($GLOBALS['zfsm_debug'])) {
-		$saved = @parse_ini_file(zfsmStatePath('/boot/config/plugins/zfs.master/zfs.master.cfg'), true);
-		$GLOBALS['zfsm_debug'] = loadConfig(is_array($saved) ? $saved : array())['debug_log'] === 1;
-	}
+	if (!isset($GLOBALS['zfsm_debug'])) $GLOBALS['zfsm_debug'] = zfsmSavedConfig()['debug_log'] === 1;
 	return $GLOBALS['zfsm_debug'];
 }
 

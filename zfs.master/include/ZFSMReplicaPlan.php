@@ -288,7 +288,7 @@ function zfsmReplicaPlanReplace($plan, $target, $zdataset, $unmatched, $newer) {
 	$read = zfsmScheduleRead();
 	if ($read === null) return $unmatched.'; it is not replaced, as '.zfsmScheduleUnreadable();
 	$by = zfsmScheduleCopyOf($read['valid'], $zdataset, $plan['dest'], '');
-	if ($by !== null) return $unmatched.'; it has the name a schedule gives the copy of '.$by[1].', so it is not replaced: give this copy another name';
+	if ($by !== null) return $unmatched.'; it has the name a schedule gives '.zfsmScheduleCopyText($by[0], $by[1], '', ', so it is not replaced: give this copy another name');
 	return array_merge($plan, array('replace' => $plan['dest'].'_replaced_'.date('Ymd_Hi'), 'newer' => $newer));
 }
 
