@@ -42,6 +42,7 @@ Each dataset row has an **Actions** menu. These items do more than their name sa
 ## Coming next
 
 - **Run now** — run a schedule straight away from Settings
+- **Snapshot notes** — write why you took a snapshot, see and filter notes in Snapshots Admin, give a schedule's snapshots a note, and keep notes on copies
 - **Array checks** — schedules wait while the array is stopped or starting, and copies that use an array disk wait during a parity check or rebuild
 - **Notifications** — choose which schedule runs notify you
 - **Skip empty snapshots** — no new snapshot when nothing changed since the last one
