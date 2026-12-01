@@ -69,13 +69,16 @@ function zfsmScheduleSkippedWarning($zdataset, $row) {
 	return array('fact' => $zdataset.' '.$why[$guide]['fact'], 'impact' => 'Scheduled snapshots and copies skip it', 'guide' => $guide);
 }
 
-// What must hold before a run takes $zdataset, by every zfsmScheduleSkipReasons of a read with the saved settings; '' when a run takes it
-// now, or it can't be read. Read once for each request, so a refusal that names it reads the same each time it is made (zfsmScheduleNewClash).
+// From a read of $zdataset with the saved settings: 'until', what must hold before a run takes it (every zfsmScheduleSkipReasons), and 'unread',
+// what could not be read; '' for none. Read once for each request, so a refusal that names it reads the same each time (zfsmScheduleNewClash).
 function zfsmScheduleSkippedUntil($zdataset) {
 	if (!isset($GLOBALS['zfsm_skipped'][$zdataset])) {
-		$row = zfsmScheduleRepeatRead($zdataset, zfsmSavedConfig(), ZFSM_SCHEDULE_COUNT_WAIT)['row'];
+		$read = zfsmScheduleRepeatRead($zdataset, zfsmSavedConfig(), ZFSM_SCHEDULE_COUNT_WAIT);
+		$row = $read['row'];
 		$why = $row === null ? array() : zfsmScheduleSkipReasons($row);
-		$GLOBALS['zfsm_skipped'][$zdataset] = $why === array() ? '' : $zdataset.' '.implode(' and ', array_column($why, 'until'));
+		// zfsmScheduleRepeatRead's 'unread' leaves out unread names when a reason holds: once none does, it may still be left to Sanoid or Syncoid.
+		$unread = $row !== null && $row[2] === null ? zfsmScheduleNamesUnreadText($zdataset) : (string)$read['unread'];
+		$GLOBALS['zfsm_skipped'][$zdataset] = array('until' => $why === array() ? '' : $zdataset.' '.implode(' and ', array_column($why, 'until')), 'unread' => $unread);
 	}
 	return $GLOBALS['zfsm_skipped'][$zdataset];
 }
@@ -157,13 +160,15 @@ function zfsmScheduleCopyText($job, $zdataset, $about, $then) {
 	return 'the copy of '.$zdataset.$about.zfsmScheduleCopyUntil($job, $zdataset, $then);
 }
 
-// $then after when $job makes the copy of $zdataset it leaves out now: once Leave Out no longer leaves it out and a run no longer skips
-// it (zfsmScheduleSkippedUntil), each that holds now, that clause ending at $then's own , or ;. $then alone when $job makes it now.
+// $then after when $job makes the copy of $zdataset: once Leave Out and each skip reason that hold now no longer do (zfsmScheduleSkippedUntil), else
+// that a run may not now, what was not read in brackets; the clause ends at $then's own , or ;. $then alone when it makes it now and all was read.
 function zfsmScheduleCopyUntil($job, $zdataset, $then) {
 	$by = zfsmScheduleLeaveOutBy($job, $zdataset);
-	$until = implode(' and ', array_filter(array($by === null ? '' : 'Leave Out ('.$by.') no longer leaves it out', zfsmScheduleSkippedUntil($zdataset))));
-	if ($until === '') return $then;
-	return ', once '.$until.(in_array(substr($then, 0, 1), array(',', ';'), true) ? '' : ',').$then;
+	$skip = zfsmScheduleSkippedUntil($zdataset);
+	$until = implode(' and ', array_filter(array($by === null ? '' : 'Leave Out ('.$by.') no longer leaves it out', $skip['until'])));
+	$unread = $skip['unread'] === '' ? '' : ' ('.$skip['unread'].')';
+	if ($until.$unread === '') return $then;
+	return ($until === '' ? ', which a run may not make now' : ', once '.$until).$unread.(in_array(substr($then, 0, 1), array(',', ';'), true) ? '' : ',').$then;
 }
 
 // How many datasets in $listed $job, a default, would take among $jobs (zfsmScheduleCovered) but for its Leave Out: not those it

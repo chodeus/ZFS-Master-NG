@@ -274,7 +274,7 @@ same(array($unmatched.'; it has the name a schedule gives the copy of tank/data,
 	array($by, $unreadable, preg_match('/^backup\/data_replaced_\d{8}_\d{4}$/D', $free), preg_match('/^backup\/data_replaced_\d{8}_\d{4}$/D', $own)),
 	'Replace leaves a scheduled copy of another dataset, or any when the schedules can\'t be read, not that dataset\'s own: '.$free.', '.$own);
 // A refusal names a copy no run makes for what it is: under a default a pool's own dataset holds its datasets' copies, and one Leave Out
-// leaves out or a run skips is named for when it no longer is. Each read is a fresh request's.
+// leaves out or a run skips is named for when it no longer is, one not read for what was not. Each read is a fresh request's.
 $fresh = function($call) { unset($GLOBALS['zfsm_skipped']); return $call(); };
 $gets = function($what) use ($under) { return $what.' gets that name too (Replicate Every Dataset, '.zfsmScheduleWhen($under).'); give this copy another name'; };
 $kept_props = file_get_contents($work.'/pool/props');
@@ -303,12 +303,25 @@ file_put_contents($saved_cfg, "[general]\nsnap_prefix=\"autosnap_\"\n");
 $named[] = $fresh(function() use ($under, $into) { return zfsmScheduleSame(array($under), $into); });
 unlink($saved_cfg);
 file_put_contents($work.'/pool/marks', $kept_marks);
+putenv('ZFSM_TEST_COVER_FAIL=tank/data');
+$named[] = $fresh(function() use ($under, $into) { return zfsmScheduleSame(array(array('leave_out' => array('data')) + $under), $into); });
+putenv('ZFSM_TEST_COVER_FAIL');
+putenv('ZFSM_TEST_NAMES_FAIL=1');
+$named[] = $fresh(function() use ($under, $into) { return zfsmScheduleSame(array($under), $into); });
+file_put_contents($work.'/pool/props', $kept_props."tank/data\treadonly\ton\n");
+$named[] = $fresh(function() use ($under, $into) { return zfsmScheduleSame(array($under), $into); });
+file_put_contents($work.'/pool/props', $kept_props);
+putenv('ZFSM_TEST_NAMES_FAIL');
+$names_out = 'the snapshot names of tank/data could not be read, so it may be left to Sanoid or Syncoid';
+$io = 'tank/data could not be read: cannot open \'tank/data\': Input/output error';
 same(array($gets('the dataset that holds the copies of the datasets in tank'), $gets('the copy of tank/data, once Leave Out (data) no longer leaves it out,'),
 	$gets('the copy of tank/data, once tank/data is no longer Read Only,'), $gets('the copy of tank/data, once Leave Out (data) no longer leaves it out and tank/data is no longer Read Only,'),
-	$gets('the copy of tank/data'), $gets('the copy of tank/data, once tank/data is no longer mounted legacy,'),
+	$gets('the copy of tank/data, which a run may not make now ('.$io.'),'), $gets('the copy of tank/data, once tank/data is no longer mounted legacy,'),
 	$gets('the copy of tank/data, once tank/data no longer has Sanoid or Syncoid snapshots,'),
-	$gets('the copy of tank/data, once tank/data is no longer Read Only and no longer has Sanoid or Syncoid snapshots,'), $gets('the copy of tank/data')), $named,
-	'a copy no run makes: a pool\'s own dataset\'s, one Leave Out leaves out, one Read Only, one both, not read, mounted legacy, with Sanoid\'s snapshots, Read Only with them, but not our own');
+	$gets('the copy of tank/data, once tank/data is no longer Read Only and no longer has Sanoid or Syncoid snapshots,'), $gets('the copy of tank/data'),
+	$gets('the copy of tank/data, once Leave Out (data) no longer leaves it out ('.$io.'),'),
+	$gets('the copy of tank/data, which a run may not make now ('.$names_out.'),'), $gets('the copy of tank/data, once tank/data is no longer Read Only ('.$names_out.'),')), $named,
+	'a copy no run makes: a pool\'s own dataset\'s, one Leave Out leaves out, one Read Only, one both, not read, mounted legacy, with Sanoid\'s snapshots, Read Only with them, but not our own; not read with Leave Out; snapshot names not read, alone and Read Only');
 // The same names where copies under two datasets meet, and in Replace: their clause ends at the refusal's own ; or ,.
 file_put_contents($work.'/pool/datasets', "data\tfilesystem\ntank/other\tfilesystem\nbackup/tank\tfilesystem\nbackup/tank/data\tfilesystem\n", FILE_APPEND);
 file_put_contents($work.'/pool/marks', "tank/other@o\t31\t30\nbackup/tank/data@x\t71\t70\n", FILE_APPEND);

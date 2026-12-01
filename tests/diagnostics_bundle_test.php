@@ -167,6 +167,10 @@ $log_lines = array(
 	$rp_line('0a1b2c48', 'the dataset that holds the copies of the datasets in tank'),
 	$rp_line('0a1b2c49', 'the copy of tank/CanaryRp Both, once tank/CanaryRp Both is no longer Read Only and no longer has Sanoid or Syncoid snapshots'),
 	$rp_line('0a1b2c4a', 'the copy of tank/CanaryRp LoRo, once Leave Out (CanaryLoName) no longer leaves it out and tank/CanaryRp LoRo is no longer Read Only'),
+	$rp_line('0a1b2c4b', 'the copy of tank/CanaryRp Un, which a run may not make now ('.zfsmScheduleSnapshotNot('tank/CanaryRp Un', array('code' => 1, 'output' => "cannot open 'tank/CanaryRp Un': Input/output error")).')'),
+	$rp_line('0a1b2c4c', 'the copy of tank/CanaryRpLoUn, once Leave Out (CanaryLoName) no longer leaves it out ('.zfsmScheduleSnapshotNot('tank/CanaryRpLoUn', array('code' => 1, 'output' => "cannot open 'tank/CanaryRpLoUn': Input/output error")).')'),
+	$rp_line('0a1b2c4d', 'the copy of tank/CanaryRp Nm, which a run may not make now ('.zfsmScheduleNamesUnreadText('tank/CanaryRp Nm').')'),
+	$rp_line('0a1b2c4e', 'the copy of tank/CanaryRp RoNm, once tank/CanaryRp RoNm is no longer Read Only ('.zfsmScheduleNamesUnreadText('tank/CanaryRp RoNm').')'),
 	// A schedule's Keep: what it removed, what stayed and why, and holds a run could not put on or take off.
 	'Removed tank/CanaryDs One@CanaryKeepOld (not among the newest 3, 7 daily and 4 weekly its schedule keeps)',
 	// Snapshots Prefix can put any words in a snapshot's name, Keep's own among them.
@@ -381,7 +385,11 @@ foreach (array(array('0a1b2c44', 'the copy of tank/'.$token('CanaryRp Ro').', on
 	array('0a1b2c47', 'the copy of tank/'.$token('CanaryRpLo').', once Leave Out ('.$token('CanaryLoName').') no longer leaves it out'),
 	array('0a1b2c48', 'the dataset that holds the copies of the datasets in tank'),
 	array('0a1b2c49', 'the copy of tank/'.$token('CanaryRp Both').', once tank/'.$token('CanaryRp Both').' is no longer Read Only and no longer has Sanoid or Syncoid snapshots'),
-	array('0a1b2c4a', 'the copy of tank/'.$token('CanaryRp LoRo').', once Leave Out ('.$token('CanaryLoName').') no longer leaves it out and tank/'.$token('CanaryRp LoRo').' is no longer Read Only')) as list($id, $named)) {
+	array('0a1b2c4a', 'the copy of tank/'.$token('CanaryRp LoRo').', once Leave Out ('.$token('CanaryLoName').') no longer leaves it out and tank/'.$token('CanaryRp LoRo').' is no longer Read Only'),
+	array('0a1b2c4b', 'the copy of tank/'.$token('CanaryRp Un').', which a run may not make now (tank/'.$token('CanaryRp Un').' could not be read: cannot open ?tank/'.$token('CanaryRp Un').'?: Input/output error)'),
+	array('0a1b2c4c', 'the copy of tank/'.$token('CanaryRpLoUn').', once Leave Out ('.$token('CanaryLoName').') no longer leaves it out (tank/'.$token('CanaryRpLoUn').' could not be read: cannot open ?tank/'.$token('CanaryRpLoUn').'?: Input/output error)'),
+	array('0a1b2c4d', 'the copy of tank/'.$token('CanaryRp Nm').', which a run may not make now (the snapshot names of tank/'.$token('CanaryRp Nm').' could not be read, so it may be left to Sanoid or Syncoid)'),
+	array('0a1b2c4e', 'the copy of tank/'.$token('CanaryRp RoNm').', once tank/'.$token('CanaryRp RoNm').' is no longer Read Only (the snapshot names of tank/'.$token('CanaryRp RoNm').' could not be read, so it may be left to Sanoid or Syncoid)')) as list($id, $named)) {
 	has($rp_seen($id, $named), $log, 'Replace\'s refusal names a copy made later: each name a token, the words after it in clear ('.$id.')');
 }
 has('Schedule '.zfsmDiagToken('0a1b2c3f').': Scheduled snapshots of 0 of 0 dataset(s) taken. Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank, tank/'.$token('CanaryAgainA').', tank/'.$token('CanaryAgain B').", and 2 more)\n",
