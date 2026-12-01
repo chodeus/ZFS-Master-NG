@@ -261,7 +261,7 @@ function zfsmScheduleSnapshotRun($job, $jobs, $cfg, $now, $notify, $wait = ZFSM_
 // $run of $job (it tells its own result, and gives 0, or 1 after a problem) under the job's lock; $not starts what a run that can't
 // start says. One at a time: a run still going at the next one's time stops that one (zfsmScheduleLockedSkip).
 function zfsmScheduleLockedRun($job, $title, $not, $notify, $run, $grace, $now) {
-	$file = zfsmJobDir('schedule').'/'.$job['id'].'.lock';
+	$file = zfsmScheduleLockFile($job['id']);
 	$lock = zfsmJobLock($file);
 	if ($lock === null) return zfsmScheduleSnapshotTell($job, $not.'the lock file could not be opened', true, $notify, $title);
 	if ($lock === false) return zfsmScheduleLockedSkip($job, $title, $not, $notify, $file, $grace, $now);
@@ -280,6 +280,7 @@ function zfsmScheduleLockedSkip($job, $title, $not, $notify, $file, $grace, $now
 	$minutes = intdiv($now, 60) - intdiv((int)@filemtime($file), 60);
 	if ($minutes >= 0 && $minutes * 60 < $grace) {
 		zfsmLog('Schedule '.$job['id'].': '.$not.'the run before is still going', LOG_NOTICE);
+		$notify($title, zfsmSafeText($not.'the run before is still going'), 'skipped');
 		return 0;
 	}
 	return zfsmScheduleSnapshotTell($job, $not.'the run before is still going'.($minutes >= 0 ? ', '.(int)round($minutes / 60).' hour(s) after it started' : ''), true, $notify, $title);

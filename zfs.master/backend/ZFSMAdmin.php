@@ -299,6 +299,11 @@ try {
 			echo zfsmJson(($removed['why'] !== '' ? array('error' => $removed['why']) : array()) + ($removed['saved'] ? array('schedules_html' => zfsmSchedulesHtml($zfsm_cfg)) : array()));
 			break;
 
+		case 'schedulerun':
+			$ran = zfsmScheduleRunNow(zfsmPostString('id'), $zfsm_cfg, time());
+			echo zfsmJson(array_filter(array('said' => $ran['said'], 'error' => $ran['why'])));
+			break;
+
 		case 'schedulekeepchange':
 			echo zfsmScheduleSavedJson(zfsmScheduleKeepChange(zfsmPostString('id'), zfsmPostKeep(), zfsmPostCopyKeeps()) + array('said' => ''), $zfsm_cfg);
 			break;

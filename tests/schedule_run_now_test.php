@@ -1,0 +1,166 @@
+<?php
+// Settings' Run Now (zfsmScheduleRunNow): its refusals, the run it starts through the real scripts/schedule.php in ZFSM_TEST_DOCROOT,
+// and what a run by hand notifies, on the fake zfs's small pool (ZFSM_TEST_REPL_DIR).
+
+error_reporting(E_ALL);
+set_error_handler(function($severity, $message, $file, $line) {
+	if (!(error_reporting() & $severity)) return false;
+	throw new ErrorException($message, 0, $severity, $file, $line);
+});
+
+require __DIR__.'/fixtures/fake_bin_guard.php';
+require_once __DIR__.'/../zfs.master/backend/ZFSMOperations.php';
+require_once __DIR__.'/fixtures/schedule_rows.php';
+
+function same($expected, $actual, $message) {
+	if ($expected === $actual) return;
+	fwrite(STDERR, "FAILED: $message\nExpected: ".var_export($expected, true)."\nActual: ".var_export($actual, true)."\n");
+	exit(1);
+}
+
+// The run it starts reads the real paths, as this test does: the schedules on the tmpfs the runner mounts on /boot/config, and a
+// notify script put in ZFSM_TEST_DOCROOT.
+zfsmTestScratch('/boot/config');
+$docroot = getenv('ZFSM_TEST_DOCROOT');
+same(false, file_exists($docroot.'/plugins/dynamix'), 'no notify script in ZFSM_TEST_DOCROOT before this test puts its own');
+mkdir($docroot.'/plugins/dynamix/scripts', 0755, true);
+copy(__DIR__.'/fixtures/unraid/notify', $docroot.'/plugins/dynamix/scripts/notify');
+chmod($docroot.'/plugins/dynamix/scripts/notify', 0755);
+@mkdir('/boot/config/plugins/zfs.master', 0700, true);
+$work = sys_get_temp_dir().'/zfsm-run-now-'.getmypid().'-'.bin2hex(random_bytes(4));
+mkdir($work.'/pool', 0700, true);
+register_shutdown_function(function() use ($work, $docroot) {
+	exec('rm -rf '.escapeshellarg($work).' '.escapeshellarg($docroot.'/plugins/dynamix'));
+	@unlink(zfsmScheduleFile());
+});
+putenv('ZFSM_TEST_REPL_DIR='.$work.'/pool');
+putenv('ZFSM_TEST_JOB_DIR='.$work.'/state');
+putenv('ZFSM_TEST_CALL_LOG='.$work.'/calls.log');
+putenv('ZFSM_TEST_NOTIFY_LOG='.$work.'/notify.log');
+putenv('ZFSM_TEST_NOTIFY_DETAIL_LOG='.$work.'/notify-detail.log');
+$GLOBALS['docroot'] = $docroot;
+$GLOBALS['zfsm_php'] = PHP_BINARY;
+
+$pool = function($file, $lines) use ($work) { file_put_contents($work.'/pool/'.$file, $lines ? implode("\n", $lines)."\n" : ''); };
+$read = function($name) use ($work) { return is_file($work.'/'.$name) ? file($work.'/'.$name, FILE_IGNORE_NEW_LINES) : array(); };
+$names = function($dataset, $types) { return array_column(zfsmReplicaMarks($dataset, $types) ?? array(), 'name'); };
+$sends = function() use ($read) { return array_values(array_filter($read('calls.log'), function($line) { return strpos($line, 'send ') === 0 && strpos($line, ' -n ') === false; })); };
+$reset = function() use ($work) { foreach (array('notify.log', 'notify-detail.log', 'calls.log') as $name) @unlink($work.'/'.$name); };
+// What this test logged: the log is shared with the tests before it and the runs it starts.
+clearstatcache();
+$from = (int)@filesize(zfsmLogFile());
+$logged = function($pattern) use ($from) { return preg_match($pattern.'m', (string)@file_get_contents(zfsmLogFile(), false, null, $from)); };
+$until = function($done) { for ($waited = 0; $waited < 200 && !$done(); $waited++) usleep(50000); return $done(); };
+// A copy that someone destroyed: gone from the pool with its snapshots.
+$drop = function($dataset) use ($work) {
+	foreach (array('datasets', 'marks') as $file) {
+		$kept = array_filter(file($work.'/pool/'.$file, FILE_IGNORE_NEW_LINES), function($line) use ($dataset) { return preg_match('~^'.preg_quote($dataset, '~').'[@\t]~', $line) !== 1; });
+		file_put_contents($work.'/pool/'.$file, $kept ? implode("\n", $kept)."\n" : '');
+	}
+};
+$pool('datasets', array("tank\tfilesystem", "tank/data\tfilesystem", "backup\tfilesystem"));
+$pool('marks', array("tank/data@a\t11\t10"));
+$pool('props', array());
+$pool('holds', array());
+// As the run's own settings (tests/fixtures/unraid/Helpers.php).
+$cfg = array('snap_prefix' => '', 'snap_pattern' => 'Y-m-d-His', 'snap_utc' => 0);
+$copy = array('id' => '0c0c0c0c', 'dataset' => 'tank/data', 'dest' => 'backup/data', 'server' => '', 'every' => 'hourly', 'minute' => 30, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0);
+$none = array('id' => '0d0d0d0d', 'dest' => '', 'every' => 'none') + $copy;
+file_put_contents(zfsmScheduleFile(), json_encode(array($copy, $none)));
+same(array('0c0c0c0c', '0d0d0d0d'), array_keys(zfsmScheduleRead()['valid'] ?? array()), 'a copy every hour, and tank/data\'s snapshots set to None');
+same(0, zfsmRunReplicate('tank/data', 'a', 'backup/data'), 'the copy, made once by hand');
+
+// Settings: Run Now in a row that repeats, with what its dialog says; none in a None row.
+$html = zfsmSchedulesHtml($cfg);
+same(array(1, array(array('No snapshots', 'tank/data and below', '', '', '', '[Remove]'))), array(substr_count($html, '<input type="button" value="Run Now" data-id="0c0c0c0c" data-dataset="tank/data"'
+	.' data-what="The copy to backup/data, every hour at :30" onclick="zfsmScheduleRunDialog(this)">'), zfsmTestScheduleRowsOf($html, 'tank/data and below')), 'Run Now in the copy\'s row; none in the None row: '.$html);
+same(' data-id="a&quot;b" data-what="&lt;i&gt; &amp; &#039;"', zfsmHtmlData(array('id' => 'a"b', 'what' => '<i> & \'')), 'each value of a button\'s data is escaped');
+
+// Refusals, in the order it checks: none starts a run. A press at 10:00, half an hour from the copy's runs.
+$reset();
+$calm = mktime(10, 0, 0, 6, 1, 2026);
+$refused = function($why) { return array('said' => '', 'why' => 'Not started: '.$why); };
+$gone = 'no such schedule; it may have been removed already. Reload the page';
+same($refused($gone), zfsmScheduleRunNow('../x', $cfg, $calm), 'an id that is no id');
+same($refused($gone), zfsmScheduleRunNow('abcdef01', $cfg, $calm), 'a schedule removed since the page showed it');
+same($refused('this schedule is None now. Reload the page'), zfsmScheduleRunNow('0d0d0d0d', $cfg, $calm), 'one set to None since');
+same($refused('Snapshots Pattern has no seconds, so this run could take the snapshot name a scheduled run needs: add the seconds (s) to Snapshots Pattern'),
+	zfsmScheduleRunNow('0c0c0c0c', array('snap_pattern' => 'Y-m-d-Hi') + $cfg, $calm), 'a Snapshots Pattern with no seconds');
+$held = zfsmJobLock(zfsmScheduleLockFile('0c0c0c0c'));
+same($refused('a run of this schedule is still going'), zfsmScheduleRunNow('0c0c0c0c', $cfg, $calm), 'while a run of it goes');
+zfsmJobUnlock($held);
+// Cron starts a run at :00 and names it from its clock; this one could start a few seconds before, or get the same second.
+$at = mktime(10, 30, 0, 6, 1, 2026);
+$near = 'Snapshots Pattern could give the run at 10:30 of the copy to backup/data the same snapshot name as this run. Try again in 10 seconds';
+same($refused($near), zfsmScheduleRunNow('0c0c0c0c', $cfg, $at), 'at the second a cron run of it starts');
+$jobs = zfsmScheduleRead()['valid'];
+same(array('', $near, $near, ''), array_map(function($now) use ($copy, $jobs) { return zfsmScheduleRunNowClash($copy, $jobs, $now); }, array($at - 3, $at - 2, $at + 7, $at + 8)),
+	'from 2 seconds before a run of it to 7 after');
+$snaps = array('id' => '0e0e0e0e', 'dest' => '', 'every' => 'hourly', 'minute' => 45) + $copy;
+$other = array('id' => '0f0f0f0f', 'dataset' => 'tank/other', 'minute' => 45) + $snaps;
+same(array('Snapshots Pattern could give the run at 10:45 of the snapshot schedule of tank/data the same snapshot name as this run. Try again in 10 seconds', ''),
+	array(zfsmScheduleRunNowClash($copy, array($copy, $snaps), $at + 900), zfsmScheduleRunNowClash($copy, array($copy, $other), $at + 900)),
+	'and of a schedule that shares its dataset, but not of one that shares none');
+$GLOBALS['zfsm_php'] = $work.'/no-php';
+$failed = zfsmScheduleRunNow('0c0c0c0c', $cfg, $calm);
+same(array('', 1), array($failed['said'], preg_match('/^Not started: schedule\.php could not be started \(.*no-php.*\)$/D', $failed['why'])), 'a script that can\'t start says what was printed: '.$failed['why']);
+$GLOBALS['zfsm_php'] = PHP_BINARY;
+$listed = file_get_contents(zfsmScheduleFile());
+file_put_contents(zfsmScheduleFile(), '{');
+same($refused(zfsmScheduleUnreadable()), zfsmScheduleRunNow('0c0c0c0c', $cfg, $calm), 'a list that can\'t be read');
+same($refused($gone), zfsmScheduleRunNow('../x', $cfg, $calm), 'an id that is no id is refused before the list is read');
+file_put_contents(zfsmScheduleFile(), $listed);
+usleep(300000);
+same(array(array(), array(), 0), array($sends(), $read('notify.log'), $logged('/Run Now/')), 'none of them ran, notified or logged anything');
+
+// Started: the real script runs it as cron does, under the schedule's lock, and notifies a run that works too.
+$reset();
+$before = count($names('backup/data', 'snapshot'));
+same(array('said' => 'Started: a notification says when it is done.', 'why' => ''), zfsmScheduleRunNow('0c0c0c0c', $cfg, $calm), 'Run Now starts it');
+same(true, $until(function() use ($read) { return $read('notify-detail.log') !== array(); }) && $until(function() { return !zfsmJobRunning(zfsmScheduleLockFile('0c0c0c0c')); }), 'its run ends');
+same(array(1, $before + 1), array(count($sends()), count($names('backup/data', 'snapshot'))), 'it sent the copy a new snapshot: '.implode(' | ', $sends()));
+same(1, preg_match('/^normal: Replication of tank\/data@[0-9-]{17} to backup\/data finished \(changes since a\)\.$/D', implode("\n", $read('notify-detail.log'))),
+	'and notified that it worked: '.implode(' | ', $read('notify-detail.log')));
+same(1, $logged('/ notice \[\d+\] Schedule 0c0c0c0c: started by Run Now in Settings$/'), 'the log says Run Now started it');
+
+// By hand each problem notifies, where cron's runs notify the first only; the count is the schedule's, and a run that works clears it.
+$reset();
+$drop('backup/data');
+$copy_gone = 'warning: Replication of tank/data to backup/data not started: backup/data is gone, though this dataset made a copy there before; this schedule sends only changes, so replicate it once by hand to make a new copy';
+same(array(1, 1, 1), array(zfsmScheduleRunByHand('0c0c0c0c', $cfg, time() + 3600), zfsmScheduleRun('0c0c0c0c', $cfg, time() + 7200), zfsmScheduleRunByHand('0c0c0c0c', $cfg, time() + 10800)),
+	'by hand, by cron, by hand: each a problem');
+same(array(array($copy_gone.'. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.', $copy_gone), 3),
+	array($read('notify-detail.log'), zfsmScheduleFailures('0c0c0c0c')), 'both runs by hand notify, cron\'s does not, and all three count');
+same(0, zfsmRunReplicate('tank/data', 'a', 'backup/data'), 'the copy, made again by hand');
+$reset();
+same(0, zfsmScheduleRunByHand('0c0c0c0c', $cfg, time() + 14400), 'a run by hand that works');
+same(array(1, 0), array(preg_match('/^normal: Replication of tank\/data@[0-9-]{17} to backup\/data finished \(changes since [^)]+\)\. It works again after 3 run\(s\) with a problem\.$/D',
+	implode("\n", $read('notify-detail.log'))), zfsmScheduleFailures('0c0c0c0c')), 'says it works again, and clears the count: '.implode(' | ', $read('notify-detail.log')));
+
+// One that did not start notifies why, as it logs it, and counts as no problem: here a start while a run goes, and a removed schedule.
+$reset();
+$held = zfsmJobLock(zfsmScheduleLockFile('0c0c0c0c'));
+touch(zfsmScheduleLockFile('0c0c0c0c'), time() + 18000);
+same(0, zfsmScheduleRunByHand('0c0c0c0c', $cfg, time() + 18000), 'a run by hand while another goes');
+zfsmJobUnlock($held);
+same(array(array('normal: ZFS Replication'), array('normal: Replication of tank/data to backup/data not started: the run before is still going'), array(), 0, 1, 0),
+	array($read('notify.log'), $read('notify-detail.log'), $sends(), zfsmScheduleFailures('0c0c0c0c'),
+	$logged('/ Schedule 0c0c0c0c: Replication of tank\/data to backup\/data not started: the run before is still going$/'), $logged('/ Schedule 0c0c0c0c: Run Now is done$/')),
+	'it sends nothing, and notifies and logs why, not that it is done');
+$reset();
+same(array(0, array('normal: Schedule abcdef01 not started: Settings has no such schedule')), array(zfsmScheduleRunByHand('abcdef01', $cfg, time()), $read('notify-detail.log')),
+	'one whose schedule was removed before it ran');
+
+// One that ran and ends only logged, here snapshots of a pool not imported: it notifies that it is done, and the log says what it did.
+$reset();
+file_put_contents(zfsmScheduleFile(), json_encode(array($copy, $none, array('id' => '0e0e0e0e', 'dataset' => 'gone/data', 'dest' => '', 'minute' => 15) + $copy)));
+same(0, zfsmScheduleRunByHand('0e0e0e0e', $cfg, time()), 'snapshots by hand of a pool not imported');
+same(array(array('normal: ZFS Schedule'), array('normal: Run Now of the snapshot schedule of gone/data is done: /var/log/zfs.master.log says what it did'), 1, 1),
+	array($read('notify.log'), $read('notify-detail.log'), $logged('/ Schedule 0e0e0e0e: Scheduled snapshots of gone\/data not taken: its pool is not imported$/'), $logged('/ notice \[\d+\] Schedule 0e0e0e0e: Run Now is done$/')),
+	'it notifies that it is done, and logs what it did and that it is done');
+
+// The script's now takes a schedule id only.
+exec(escapeshellarg(PHP_BINARY).' -n '.escapeshellarg($docroot.'/plugins/zfs.master/scripts/schedule.php').' now ../x 2>&1', $said, $code);
+same(array(2, array('Usage: schedule.php run <schedule id> | schedule.php now <schedule id> | schedule.php start | schedule.php heal')), array($code, $said), 'now with anything but an id is refused');
+
+echo "schedule run now tests passed\n";

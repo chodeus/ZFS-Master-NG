@@ -432,12 +432,14 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
   assert.equal(refusal(), 'Unknown or missing command', 'as does a backend failure');
   (await save()).done({schedules_html: 'saved'});
   await settle();
-  assert.deepEqual([shown(), text('zfsm-schedules'), text('zfsm-schedules-status')], [false, 'saved', ''], 'one saved closes it and shows the list it answers');
+  assert.deepEqual([shown(), text('zfsm-schedules'), text('zfsm-schedules-status'), window.document.getElementById('zfsm-schedules-status').style.color], [false, 'saved', '', ''],
+    'one saved closes it, shows the list it answers and clears the line under it');
   await open(0);
   (await save()).done({error: 'The schedules were saved, but Unraid\'s crontab could not be rebuilt (x)', schedules_html: 'tank/a to backup/a'});
   await settle();
-  assert.deepEqual([shown(), text('zfsm-schedules'), text('zfsm-schedules-status')], [false, 'tank/a to backup/a', 'The schedules were saved, but Unraid\'s crontab could not be rebuilt (x)'],
-    'one saved whose crontab was not rebuilt closes it, shows the list it saved and says so under it');
+  assert.deepEqual([shown(), text('zfsm-schedules'), text('zfsm-schedules-status'), window.document.getElementById('zfsm-schedules-status').style.color],
+    [false, 'tank/a to backup/a', 'The schedules were saved, but Unraid\'s crontab could not be rebuilt (x)', 'rgb(226, 40, 40)'],
+    'one saved whose crontab was not rebuilt closes it, shows the list it saved and says so under it, in red');
   await open(0);
   const [here, onServer] = keepButtons.match(/<input[^>]*>/g);
   (await save()).done({schedules_html: '<table><tbody><tr><td>' + onServer + here + '</td></tr></tbody></table>'});
@@ -476,5 +478,59 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
   await settle();
   assert.deepEqual([shown(), posts.length, $('#zfsm-schedules input[type=button]').length, window.document.activeElement === $('#zfsm-schedules input[type=button]').get(0)], [false, sent, 2, true],
     'Cancel sends nothing, keeps the list and puts focus back on the Change Keep it opened from');
+
+  // Run Now from the buttons Settings' list makes (zfsmScheduleRunButton): it asks first, saying what it runs; Cancel sends nothing; Run Now
+  // sends the id with the list's buttons off until the answer, which shows under the list, why not in red. Focus stays on the button.
+  const runButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {} require $argv[1]; $job = json_decode($argv[2], true);'
+    + ' echo zfsmScheduleRunButton($job, "tank/<b>data", "every hour at :05 <i>"), zfsmScheduleKeepButton($job, "backup/data", "every hour at :05");',
+    path.join(__dirname, '../zfs.master/backend/ZFSMOperations.php'), JSON.stringify({id: '0a1b2c3d', dataset: 'tank/data', dest: 'backup/data', server: '', every: 'hourly', minute: 5, hour: 0,
+      days: [0, 1, 2, 3, 4, 5, 6], keep: '7d', copy_keeps: ''})], {encoding: 'utf8'});
+  const runRow = '<table><tbody><tr><td>' + runButtons + '</td></tr></tbody></table>';
+  const status = () => [text('zfsm-schedules-status'), window.document.getElementById('zfsm-schedules-status').style.color];
+  const runNow = async () => {
+    $('#zfsm-schedules').html(runRow);
+    const button = $('#zfsm-schedules input[value="Run Now"]').get(0);
+    assert.equal(button.getAttribute('onclick'), 'zfsmScheduleRunDialog(this)');
+    button.focus();
+    window.zfsmScheduleRunDialog(button);
+    await settle();
+    return button;
+  };
+  let runButton = await runNow();
+  assert.deepEqual([popup().querySelector('.swal2-title').innerHTML, popup().querySelector('.swal2-html-container p').textContent, window.Swal2.getConfirmButton().textContent],
+    ['<strong>Run Now<br>tank/&lt;b&gt;data</strong>', 'The copy to backup/data, every hour at :05 <i>. It runs once now, as it does at its times, Keep included.', 'Run Now'], 'it asks first, saying what it runs');
+  const before = posts.length;
+  window.Swal2.clickCancel();
+  await settle();
+  assert.deepEqual([shown(), posts.length, window.document.activeElement === runButton], [false, before, true], 'Cancel sends nothing and leaves focus on Run Now');
+  runButton = await runNow();
+  window.Swal2.clickConfirm();
+  await settle();
+  const started = posts.pop();
+  assert.deepEqual([{...started.data}, shown(), $('#zfsm-schedules input[type=button]').prop('disabled'), $('#zfsm-copysched-save').prop('disabled')],
+    [{cmd: 'schedulerun', id: '0a1b2c3d'}, false, true, true], 'Run Now sends its id and closes, with the list\'s buttons and the Every Dataset Saves off until the answer');
+  dropFocus(runButton);
+  started.done({said: 'Started: a notification says when it is done.'});
+  assert.deepEqual([status(), $('#zfsm-schedules input[type=button]').prop('disabled'), window.document.activeElement === runButton],
+    [['Started: a notification says when it is done.', ''], false, true], 'what it started shows under the list, not in red, and focus comes back to Run Now');
+  await runNow();
+  window.Swal2.clickConfirm();
+  await settle();
+  posts.pop().done({error: 'Not started: a run of this schedule is still going'});
+  assert.deepEqual(status(), ['Not started: a run of this schedule is still going', 'rgb(226, 40, 40)'], 'why not shows in red');
+  window.zfsmScheduleRemove('0a1b2c3d');
+  posts.pop().done({schedules_html: runRow});
+  assert.deepEqual(status(), ['', ''], 'a removal clears it');
+  window.zfsmScheduleRemove('0a1b2c3d');
+  posts.pop().done({error: 'No such schedule'});
+  assert.deepEqual(status(), ['No such schedule', 'rgb(226, 40, 40)'], 'and a refusal of Remove is red too');
+  // Run Now has its row's id too: after a save focus still goes to the row's Change Keep.
+  await open(0);
+  const focused = [], note = event => focused.push(event.target.value);
+  window.document.addEventListener('focusin', note);
+  (await save()).done({schedules_html: runRow});
+  await settle();
+  window.document.removeEventListener('focusin', note);
+  assert.deepEqual([focused, window.document.activeElement.value], [['Change Keep'], 'Change Keep'], 'one saved puts focus on its row\'s Change Keep, never on the Run Now before it');
   console.log('settings send tests passed on jQuery ' + window.$.fn.jquery);
 })().catch(error => { console.error(error); process.exit(1); });

@@ -107,7 +107,7 @@ same(array('saved' => true, 'why' => '', 'said' => 'Saved: a copy of each of 2 d
 same(array('dataset' => '', 'dest' => 'copies/', 'server' => 'nas', 'every' => 'hourly', 'keep' => 1), array_intersect_key($job, array_flip(array('dataset', 'dest', 'server', 'every', 'keep'))), 'as the record');
 same(array('copies/', 'nas'), array(zfsmScheduleShown('zfsmScheduleCopiesUnder')['dest'], zfsmScheduleShown('zfsmScheduleCopiesUnder')['server']), 'Settings shows it');
 same('', zfsmScheduleCopiesNot(array('dest' => 'tank/') + $job, array(), 'tank/data', array('off', '/mnt/tank/data', false), $name(1800000000)), 'a pool here named as its Copy Under is copied: the copies go on nas');
-same(array(array('Copies', 'Every dataset', 'under copies on server nas', 'every hour at :'.sprintf('%02d', $job['minute']), 'the newest 1', '')), zfsmTestScheduleRows(zfsmSchedulesHtml($cfg)), 'the list names the server');
+same(array(array('Copies', 'Every dataset', 'under copies on server nas', 'every hour at :'.sprintf('%02d', $job['minute']), 'the newest 1', '[Run Now]')), zfsmTestScheduleRows(zfsmSchedulesHtml($cfg)), 'the list names the server');
 same(array(array(), array()), array($read('ssh.log'), $calls('(snapshot|send|receive|create)')), 'no ssh, and nothing copied on saving');
 // Inside nas's area Copy Under's first part is no pool: it takes the names a repeat to nas takes (zfsmReplicaTargetDest).
 same(array('', '', ''), array_map(function($under) use ($cfg) { return zfsmScheduleCopiesSave($under, 'hourly', '', '', 1, $cfg, null, 'nas')['why']; }, array('2026', 'my copies', '_copies')), 'Copy Under on nas named as no pool is');
@@ -164,7 +164,7 @@ exit($code);
 putenv('ZFSM_TEST_SERVE='.$work.'/old_serve.php');
 $reset();
 same(1, zfsmScheduleRun($id, $cfg, $t + 7200), 'a run to an older nas');
-same(array('warning: Scheduled copies not made: nas runs an older ZFS Master NG, which takes no copies under a dataset: update it there. Later problems of this schedule are logged in /var/log/zfs.master.log, not notified, until a run works again.'),
+same(array('warning: Scheduled copies not made: nas runs an older ZFS Master NG, which takes no copies under a dataset: update it there. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.'),
 	$read('notify-detail.log'), 'says to update it');
 same(array(), $calls('(snapshot|send|receive|create)'), 'and copies nothing');
 same(array(1, 1), array(count(array_keys($read('ssh.log'), 'login', true)), count(array_keys($read('ssh.log'), 'connection ends', true))), 'one connection, ended');

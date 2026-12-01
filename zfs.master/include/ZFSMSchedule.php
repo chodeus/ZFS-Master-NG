@@ -212,7 +212,7 @@ function zfsmScheduleRuns($job, $from, $until) {
 }
 
 // Why Snapshots Pattern gives one of $job's runs in the next two weeks the name of another snapshot it or a schedule in $jobs
-// sharing a dataset with it takes (or zfsmScheduleStartClash), so that run can't take its own; $first: Repeat's run at $now is one. '' when none.
+// sharing a dataset with it takes (or zfsmScheduleStartClash), so one of those runs can't take its own; $first: Repeat's run at $now is one. '' when none.
 function zfsmScheduleClash($job, $jobs, $cfg, $now, $first) {
 	$until = $now + 14 * 86400 + 3600;
 	$named = $first ? array(zfsmNewSnapshotName($cfg, $now) => 'this run') : array();
@@ -220,7 +220,12 @@ function zfsmScheduleClash($job, $jobs, $cfg, $now, $first) {
 		if ($other['id'] === $job['id'] || !zfsmScheduleShare($job, $other, $jobs)) continue;
 		$start = zfsmScheduleStartClash($job, $other, $cfg, $now);
 		if ($start !== '') return $start;
-		foreach (zfsmScheduleRuns($other, $now, $until) as $at) $named[zfsmNewSnapshotName($cfg, $at)] = 'the run at '.date('D j M H:i', $at).' of '.zfsmScheduleWhat($other);
+		foreach (zfsmScheduleRuns($other, $now, $until) as $at) {
+			$name = zfsmNewSnapshotName($cfg, $at);
+			$run = 'the run at '.date('D j M H:i', $at).' of '.zfsmScheduleWhat($other);
+			if (($named[$name] ?? '') === 'this run') return 'Snapshots Pattern would give '.$run.' the same snapshot name as this run';
+			$named[$name] = $run;
+		}
 	}
 	foreach (zfsmScheduleRuns($job, $now, $until) as $at) {
 		// Cron starts it again where the clock went back: that run leaves out what the first took (zfsmScheduleTakenBefore).
@@ -236,8 +241,7 @@ function zfsmScheduleClash($job, $jobs, $cfg, $now, $first) {
 // other runs, and Snapshots Pattern has no seconds. '' when not.
 function zfsmScheduleStartClash($job, $other, $cfg, $now) {
 	if (($job['every'] === 'start') === ($other['every'] === 'start')) return '';
-	$minute = $now - $now % 60;
-	if (zfsmNewSnapshotName($cfg, $minute) !== zfsmNewSnapshotName($cfg, $minute + 1)) return '';
+	if (zfsmNewSnapshotNameHasSeconds($cfg, $now)) return '';
 	list($start, $timed) = $job['every'] === 'start' ? array('this schedule', zfsmScheduleWhat($other)) : array(zfsmScheduleWhat($other), 'this schedule');
 	return $start.' runs when the array starts, and Snapshots Pattern has no seconds: if that is in the minute '.$timed.' runs, both get one snapshot name';
 }

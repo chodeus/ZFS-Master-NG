@@ -423,6 +423,12 @@ function zfsmNewSnapshotNameRepeats($cfg, $at) {
 	return $before !== null && zfsmNewSnapshotName($cfg, $before) === zfsmNewSnapshotName($cfg, $at);
 }
 
+// Whether Snapshots Pattern has seconds: it names the first two seconds of $at's minute apart.
+function zfsmNewSnapshotNameHasSeconds($cfg, $at) {
+	$minute = $at - $at % 60;
+	return zfsmNewSnapshotName($cfg, $minute) !== zfsmNewSnapshotName($cfg, $minute + 1);
+}
+
 // A name zfsmNewSnapshotName gives that ZFS refuses after $zdataset's @ (as zfsmValidSnapshotPart), now or half a year on (T and P
 // change with summer time); null when it takes both.
 function zfsmNewSnapshotNameRefused($cfg, $now, $zdataset = 'p') {
