@@ -140,19 +140,25 @@ function zfsmScheduleRunNow($id, $cfg, $now) {
 	if (!zfsmScheduleRepeats($job['every'])) return $not('this schedule is None now. Reload the page');
 	if (!zfsmNewSnapshotNameHasSeconds($cfg, $now)) return $not('Snapshots Pattern has no seconds, so this run could take the snapshot name a scheduled run needs: add the seconds (s) to Snapshots Pattern');
 	if (zfsmJobRunning(zfsmScheduleLockFile($id))) return $not('a run of this schedule is still going');
-	$clash = zfsmScheduleRunNowClash($job, $read['valid'], $now);
+	$clash = zfsmScheduleRunNowClash($job, $read['valid'], $cfg, $now);
 	if ($clash !== '') return $not($clash);
 	list($state, $printed) = zfsmStartJob('schedule.php', array('now', $id), null);
 	if ($state !== 'started') return $not('schedule.php could not be started'.($printed !== '' ? ' ('.$printed.')' : ''));
 	return array('said' => 'Started: a notification says when it is done.', 'why' => '');
 }
 
-// Why a run started at $now could get the snapshot name of a cron run, of $job or of one sharing a dataset, starting 2 seconds later to 7 before; '' when none.
-function zfsmScheduleRunNowClash($job, $jobs, $now) {
+// Why a run started at $now could get the snapshot name of a cron run in the next two weeks, of $job or of one sharing a dataset:
+// this run names from $now to 2 seconds on, cron's from its minute to 7 seconds on. '' when none.
+function zfsmScheduleRunNowClash($job, $jobs, $cfg, $now) {
+	$named = function($from, $to) use ($cfg) {
+		return array_flip(array_map(function($at) use ($cfg) { return zfsmNewSnapshotName($cfg, $at); }, range($from, $to)));
+	};
+	$mine = $named($now, $now + 2);
 	foreach ($jobs as $other) {
 		if ($other['id'] !== $job['id'] && !zfsmScheduleShare($job, $other, $jobs)) continue;
-		$runs = zfsmScheduleRuns($other, $now - 8, $now + 3);
-		if ($runs) return 'Snapshots Pattern could give the run at '.date('H:i', $runs[0]).' of '.zfsmScheduleWhat($other).' the same snapshot name as this run. Try again in 10 seconds';
+		foreach (zfsmScheduleRuns($other, $now - 8, $now + ZFSM_SCHEDULE_CLASH_AHEAD) as $at) {
+			if (array_intersect_key($named($at, $at + 7), $mine)) return 'Snapshots Pattern could give the run at '.date('D j M H:i', $at).' of '.zfsmScheduleWhat($other).' the same snapshot name as this run. Try again in 10 seconds';
+		}
 	}
 	return '';
 }

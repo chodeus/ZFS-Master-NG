@@ -79,6 +79,8 @@ same(' data-id="a&quot;b" data-what="&lt;i&gt; &amp; &#039;"', zfsmHtmlData(arra
 // Refusals, in the order it checks: none starts a run. A press at 10:00, half an hour from the copy's runs.
 $reset();
 $calm = mktime(10, 0, 0, 6, 1, 2026);
+clearstatcache();
+$quiet = (int)@filesize(zfsmLogFile());
 $refused = function($why) { return array('said' => '', 'why' => 'Not started: '.$why); };
 $gone = 'no such schedule; it may have been removed already. Reload the page';
 same($refused($gone), zfsmScheduleRunNow('../x', $cfg, $calm), 'an id that is no id');
@@ -91,16 +93,20 @@ same($refused('a run of this schedule is still going'), zfsmScheduleRunNow('0c0c
 zfsmJobUnlock($held);
 // Cron starts a run at :00 and names it from its clock; this one could start a few seconds before, or get the same second.
 $at = mktime(10, 30, 0, 6, 1, 2026);
-$near = 'Snapshots Pattern could give the run at 10:30 of the copy to backup/data the same snapshot name as this run. Try again in 10 seconds';
+$near = 'Snapshots Pattern could give the run at Mon 1 Jun 10:30 of the copy to backup/data the same snapshot name as this run. Try again in 10 seconds';
 same($refused($near), zfsmScheduleRunNow('0c0c0c0c', $cfg, $at), 'at the second a cron run of it starts');
 $jobs = zfsmScheduleRead()['valid'];
-same(array('', $near, $near, ''), array_map(function($now) use ($copy, $jobs) { return zfsmScheduleRunNowClash($copy, $jobs, $now); }, array($at - 3, $at - 2, $at + 7, $at + 8)),
+same(array('', $near, $near, ''), array_map(function($now) use ($copy, $jobs, $cfg) { return zfsmScheduleRunNowClash($copy, $jobs, $cfg, $now); }, array($at - 3, $at - 2, $at + 7, $at + 8)),
 	'from 2 seconds before a run of it to 7 after');
 $snaps = array('id' => '0e0e0e0e', 'dest' => '', 'every' => 'hourly', 'minute' => 45) + $copy;
 $other = array('id' => '0f0f0f0f', 'dataset' => 'tank/other', 'minute' => 45) + $snaps;
-same(array('Snapshots Pattern could give the run at 10:45 of the snapshot schedule of tank/data the same snapshot name as this run. Try again in 10 seconds', ''),
-	array(zfsmScheduleRunNowClash($copy, array($copy, $snaps), $at + 900), zfsmScheduleRunNowClash($copy, array($copy, $other), $at + 900)),
+same(array('Snapshots Pattern could give the run at Mon 1 Jun 10:45 of the snapshot schedule of tank/data the same snapshot name as this run. Try again in 10 seconds', ''),
+	array(zfsmScheduleRunNowClash($copy, array($copy, $snaps), $cfg, $at + 900), zfsmScheduleRunNowClash($copy, array($copy, $other), $cfg, $at + 900)),
 	'and of a schedule that shares its dataset, but not of one that shares none');
+// A pattern with seconds but no minutes names a run at 10:30 as any press at second 0 to 7 of that hour; Save takes it for an hourly schedule.
+$hours = array('snap_pattern' => 'Y-m-d-Hs') + $cfg;
+same(array($near, ''), array(zfsmScheduleRunNowClash($copy, $jobs, $hours, $calm), zfsmScheduleRunNowClash($copy, $jobs, $hours, $calm + 10)),
+	'a press half an hour before a run that would take its name, but not one 10 seconds later');
 $GLOBALS['zfsm_php'] = $work.'/no-php';
 $failed = zfsmScheduleRunNow('0c0c0c0c', $cfg, $calm);
 same(array('', 1), array($failed['said'], preg_match('/^Not started: schedule\.php could not be started \(.*no-php.*\)$/D', $failed['why'])), 'a script that can\'t start says what was printed: '.$failed['why']);
@@ -111,7 +117,7 @@ same($refused(zfsmScheduleUnreadable()), zfsmScheduleRunNow('0c0c0c0c', $cfg, $c
 same($refused($gone), zfsmScheduleRunNow('../x', $cfg, $calm), 'an id that is no id is refused before the list is read');
 file_put_contents(zfsmScheduleFile(), $listed);
 usleep(300000);
-same(array(array(), array(), 0), array($sends(), $read('notify.log'), $logged('/Run Now/')), 'none of them ran, notified or logged anything');
+same(array(array(), array(), ''), array($sends(), $read('notify.log'), (string)@file_get_contents(zfsmLogFile(), false, null, $quiet)), 'none of them ran, notified or logged anything');
 
 // Started: the real script runs it as cron does, under the schedule's lock, and notifies a run that works too.
 $reset();

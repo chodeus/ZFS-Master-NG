@@ -381,6 +381,8 @@ same(array('tank/data' => 'Nothing was scheduled: the copy to backup/data ('.zfs
 	zfsmScheduleAdd('tank/data', '', 'backup/two', '', 'days', sprintf('05:%02d', $jobs[0]['minute']), '3', 0, $cfg)['failed'], 'one that starts in the minute of another of the dataset');
 same(1, preg_match('/^Nothing was scheduled: Snapshots Pattern would give the run at .+ the same snapshot name as .+; add the time to it in Settings$/D', zfsmScheduleAdd('tank/data', '', 'backup/two', '', 'hourly', '', '', 0, array('snap_pattern' => 'Ymd') + $cfg)['failed']['tank/data'] ?? ''), 'an hourly one whose pattern has no hour');
 // Twelve hours off: it shares a name with the hourly schedule's run in that hour, and first with its run later in this one, where its own first run is.
+// Out of a minute's last seconds: zfsmScheduleAdd reads the clock again.
+while ((int)date('s') >= 58) usleep(100000);
 $later = (int)date('i') < $jobs[0]['minute'];
 same(1, preg_match('/^Nothing was scheduled: Snapshots Pattern would give the run at .+ '.($later ? 'of the copy to backup\/data the same snapshot name as this run' : 'the same snapshot name as the run at .+ of the copy to backup\/data').'; add the time to it in Settings$/D',
 	zfsmScheduleAdd('tank/data', '', 'backup/two', '', 'days', sprintf('%02d:%02d', ((int)date('G') + 12) % 24, ($jobs[0]['minute'] + 30) % 60), $every, 0, $hours)['failed']['tank/data'] ?? ''),

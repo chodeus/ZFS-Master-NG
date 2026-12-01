@@ -561,10 +561,10 @@ function zfsmScheduleRunDialog(button) {
 	var data = button.dataset, esc = zfsmEscape;
 	zfsmFormDialog({
 		title: '<strong>Run Now<br>' + esc(data.dataset) + '</strong>',
-		html: '<p style="margin:.2em 0 .8em">' + esc(data.what) + '. It runs once now, as it does at its times, Keep included.</p>',
+		html: '<p style="margin:.2em 0 .8em">' + esc(data.what) + '. It runs once now, as it does when it runs, Keep included.</p>',
 		showCancelButton: true, confirmButtonText: 'Run Now'
 	}).then(function(result) {
-		// Focus first: zfsmSchedulesSend gives it back, after the answer, to what had it when the send started.
+		// Focus first: if turning the buttons off takes it, zfsmSchedulesSend gives it back after the answer.
 		button.focus();
 		if (result.isConfirmed) zfsmSchedulesSend({cmd: 'schedulerun', id: data.id}, zfsmSchedulesStatus);
 	});

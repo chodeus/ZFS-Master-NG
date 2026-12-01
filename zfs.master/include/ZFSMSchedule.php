@@ -211,10 +211,13 @@ function zfsmScheduleRuns($job, $from, $until) {
 	return $runs;
 }
 
+// How far Save and Run Now look ahead for runs whose snapshot names clash.
+define('ZFSM_SCHEDULE_CLASH_AHEAD', 14 * 86400 + 3600);
+
 // Why Snapshots Pattern gives one of $job's runs in the next two weeks the name of another snapshot it or a schedule in $jobs
 // sharing a dataset with it takes (or zfsmScheduleStartClash), so one of those runs can't take its own; $first: Repeat's run at $now is one. '' when none.
 function zfsmScheduleClash($job, $jobs, $cfg, $now, $first) {
-	$until = $now + 14 * 86400 + 3600;
+	$until = $now + ZFSM_SCHEDULE_CLASH_AHEAD;
 	$named = $first ? array(zfsmNewSnapshotName($cfg, $now) => 'this run') : array();
 	foreach ($jobs as $other) {
 		if ($other['id'] === $job['id'] || !zfsmScheduleShare($job, $other, $jobs)) continue;

@@ -498,7 +498,7 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
   };
   let runButton = await runNow();
   assert.deepEqual([popup().querySelector('.swal2-title').innerHTML, popup().querySelector('.swal2-html-container p').textContent, window.Swal2.getConfirmButton().textContent],
-    ['<strong>Run Now<br>tank/&lt;b&gt;data</strong>', 'The copy to backup/data, every hour at :05 <i>. It runs once now, as it does at its times, Keep included.', 'Run Now'], 'it asks first, saying what it runs');
+    ['<strong>Run Now<br>tank/&lt;b&gt;data</strong>', 'The copy to backup/data, every hour at :05 <i>. It runs once now, as it does when it runs, Keep included.', 'Run Now'], 'it asks first, saying what it runs');
   const before = posts.length;
   window.Swal2.clickCancel();
   await settle();
