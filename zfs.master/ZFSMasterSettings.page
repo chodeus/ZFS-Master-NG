@@ -372,7 +372,7 @@ _(Leave Out)_:
 <dl style="display:none"></dl>
 
 :zc_settings_schedules_plug:
-> Every schedule on this server. **Run Now** runs a schedule once, now, as at its times. **Change Keep** changes what a repeat keeps. **Remove** removes a repeat, or sets a dataset's own schedule back to Default. [Replicate repeats](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#replicate-repeats)
+> Every schedule on this server. **Run Now** runs a schedule once, now, as at its times. **Change Keep** changes what a repeat keeps. **Remove** removes a repeat, or sets a dataset's own schedule back to Default. [Replicate repeats](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#replicate-repeats) [Array checks](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#array-checks)
 :end
 
 </details>

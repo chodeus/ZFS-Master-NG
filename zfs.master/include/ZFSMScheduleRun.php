@@ -73,7 +73,7 @@ function zfsmScheduleNamesSaid($datasets) {
 	return '('.zfsmKeepFirst($datasets, ', ').')';
 }
 
-// A run's $problem, but null (only logged: no run that works again) when it did nothing but leave out $again.
+// A run's $problem, but null (only logged: no run that works again) when it did nothing but leave out $again, or hold copies (zfsmArrayHold).
 function zfsmScheduleTakenBeforeProblem($again, $done, $problem) {
 	return $again && !$done && !$problem ? null : $problem;
 }
@@ -94,10 +94,10 @@ function zfsmScheduleRun($id, $cfg, $now, $wait = ZFSM_SCHEDULE_WAIT, $notify = 
 		return 1;
 	}
 	$job = $read['valid'][$id] ?? null;
-	// Its line outlived the schedule, or its Repeat is None now: say, the list was saved and Unraid's crontab was not rebuilt.
-	if ($job === null || !zfsmScheduleRepeats($job['every'])) {
-		$not = 'Schedule '.$id.' not started: '.($job === null ? 'Settings has no such schedule' : 'it is None now');
-		zfsmLog($not);
+	list($not, $level) = zfsmScheduleNotNow($job);
+	if ($not !== '') {
+		$not = 'Schedule '.$id.' not started: '.$not;
+		zfsmLog($not, $level);
 		$notify('ZFS Schedule', $not, 'skipped');
 		return 0;
 	}
@@ -128,6 +128,20 @@ function zfsmScheduleRun($id, $cfg, $now, $wait = ZFSM_SCHEDULE_WAIT, $notify = 
 	}
 }
 
+// Why zfsmScheduleRun leaves $job's run, and its log level; '' when it starts. Gone ($job null) or None: a crontab line Unraid didn't
+// rebuild. The array comes before zfs is asked, as Unraid exports every pool while it is stopped.
+function zfsmScheduleNotNow($job) {
+	if ($job === null) return array('Settings has no such schedule', LOG_ERR);
+	if (!zfsmScheduleRepeats($job['every'])) return array('it is None now', LOG_ERR);
+	$array = zfsmScheduleArrayWhyNot($job);
+	return array($array !== '' ? 'the array '.$array : '', LOG_NOTICE);
+}
+
+// Why $job's run can't start now (zfsmArrayWhyNot); '' when it can.
+function zfsmScheduleArrayWhyNot($job) {
+	return zfsmArrayWhyNot(zfsmArrayVar(), $job['every'] === 'start');
+}
+
 // Settings' Run Now: starts schedule $id's run (scripts/schedule.php now) in a session of its own. array('said' => what to show,
 // 'why' => '') once it started, else array('said' => '', 'why' => why not).
 function zfsmScheduleRunNow($id, $cfg, $now) {
@@ -139,6 +153,8 @@ function zfsmScheduleRunNow($id, $cfg, $now) {
 	$job = $read['valid'][$id] ?? null;
 	if ($job === null) return $not($gone);
 	if (!zfsmScheduleRepeats($job['every'])) return $not('this schedule is None now. Reload the page');
+	$array = zfsmScheduleArrayWhyNot($job);
+	if ($array !== '') return $not('the array '.$array);
 	if (!zfsmNewSnapshotNameHasSeconds($cfg, $now)) return $not('Snapshots Pattern has no seconds, so this run could take the snapshot name a scheduled run needs: add the seconds (s) to Snapshots Pattern');
 	$theirs = array_filter($read['valid'], function($other) use ($job, $read) { return $other['id'] === $job['id'] || zfsmScheduleShare($job, $other, $read['valid']); });
 	$clash = zfsmScheduleNameClash($theirs, $cfg, $now);
@@ -226,8 +242,7 @@ function zfsmScheduleStartHook() {
 // At each array start (scripts/schedule.php start): each When the array starts schedule's run, in a session of its own as cron starts
 // one; none in Maintenance mode (var.ini unread: as Normal). One that can't start is its schedule's problem; schedules.json unread: logged, notified. 0, else 1.
 function zfsmScheduleStartRuns() {
-	$var = @parse_ini_file(zfsmStatePath('/var/local/emhttp/var.ini'));
-	if (is_array($var) && ($var['startMode'] ?? '') === 'Maintenance') {
+	if ((zfsmArrayVar()['startMode'] ?? '') === 'Maintenance') {
 		zfsmLog('Schedules not started when the array started: it started in Maintenance mode', LOG_NOTICE);
 		return 0;
 	}

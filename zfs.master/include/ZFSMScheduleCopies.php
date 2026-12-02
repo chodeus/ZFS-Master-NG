@@ -226,17 +226,18 @@ function zfsmScheduleCopiesMadeOn($target, $job, $jobs, $cfg, $now, $wait) {
 	$datasets = array_values(array_diff($datasets, $again));
 	$long = zfsmScheduleCopiesTooLong($target, $job, $datasets, $name);
 	$datasets = array_values(array_diff($datasets, $long));
-	list($made, $due, $waiting, $problems) = zfsmScheduleCopiesEach($target, $job, $jobs, $cfg, $datasets, $listed, $name, $wait);
-	return array(zfsmScheduleCopiesSaid(zfsmScheduleCopiesUnderText($job), $made.' of '.$due, zfsmScheduleLeaveOutRan($listed, $job, $jobs), $again, $long, $waiting, $unread, $problems), zfsmScheduleTakenBeforeProblem($again, $made, $waiting || $unread !== '' || $problems));
+	list($made, $due, $waiting, $problems, $held) = zfsmScheduleCopiesEach($target, $job, $jobs, $cfg, $datasets, $listed, $name, $wait);
+	return array(zfsmScheduleCopiesSaid(zfsmScheduleCopiesUnderText($job), $made.' of '.$due, zfsmScheduleLeaveOutRan($listed, $job, $jobs), $again, $long, $waiting, $held, $unread, $problems), zfsmScheduleTakenBeforeProblem(array_merge($again, $held), $made, $waiting || $unread !== '' || $problems));
 }
 
 // The copies of $datasets, parents first, for zfsmScheduleCopiesMadeOn: array(how many made, of how many still due, those waiting
-// for their parent's copy, the problems).
+// for their parent's copy, the problems, those a check on the array held).
 function zfsmScheduleCopiesEach($target, $job, $jobs, $cfg, $datasets, $listed, $name, $wait) {
 	$rows = zfsmScheduleListed($listed)[0];
 	list($here, $coming) = zfsmScheduleCopiesKnown($job, $jobs, $listed, $rows);
 	$made = $left = 0;
-	$problems = $waiting = array();
+	$problems = $waiting = $held = array();
+	$running = '';
 	$stopped = function($zdataset, $why) use (&$problems) { $problems[] = $zdataset.' and the datasets after it were not copied: '.$why; };
 	foreach ($datasets as $zdataset) {
 		$saved = zfsmScheduleCopiesStill($job, $zdataset, $rows[$zdataset], $listed['name']);
@@ -255,20 +256,28 @@ function zfsmScheduleCopiesEach($target, $job, $jobs, $cfg, $datasets, $listed, 
 			break;
 		}
 		$zdest = zfsmScheduleCopiesDest($job, $zdataset);
-		$place = zfsmScheduleCopiesPlace($job['dest'], $zdest, $coming, $here, $cfg, $target);
+		// A held copy sends nothing (zfsmReplicateHeld), so it needs no level above it. Its run takes this answer, and the check holds this
+		// run's later copies on an array disk too: no child waits for a parent it held.
+		$check = zfsmArrayHold($zdataset, $zdest, $job['server'], $running);
+		$running = $check !== '' ? $check : $running;
+		$place = $check !== '' ? '' : zfsmScheduleCopiesPlace($job['dest'], $zdest, $coming, $here, $cfg, $target);
 		if ($place === null) $waiting[] = $zdataset;
 		if ($place !== '') {
 			if ($place !== null) $problems[] = $place;
 			continue;
 		}
-		list($code, $said) = zfsmScheduleCopiesOne($saved, $zdataset, $zdest, $name, $wait);
+		list($code, $said) = zfsmScheduleCopiesOne($saved, $zdataset, $zdest, $name, $wait, $check);
+		if ($said[1] === 'skipped') {
+			$held[] = $zdataset;
+			continue;
+		}
 		if ($code === 0) {
 			$made++;
 			$here[$zdest] = true;
 		}
 		if ($code !== 0 || $said[1] !== 'normal') $problems[] = $said[0];
 	}
-	return array($made, count($datasets) - $left, $waiting, $problems);
+	return array($made, count($datasets) - $left, $waiting, $problems, $held);
 }
 
 // What a run knows is there and coming before its first copy: here the datasets listed and the copies due (zfsmScheduleCopiesComing);
@@ -323,14 +332,14 @@ function zfsmScheduleCopiesRepeatsTo($jobs, $server = '') {
 }
 
 // One dataset's copy (zfsmRunReplicate): array(its code, array(its text, type)); an error ends only this one. $wait: what the run has
-// left to wait, less what this one waits.
-function zfsmScheduleCopiesOne($job, $zdataset, $zdest, $name, &$wait) {
+// left to wait, less what this one waits. $held: zfsmArrayHold's answer for it, null to ask.
+function zfsmScheduleCopiesOne($job, $zdataset, $zdest, $name, &$wait, $held = null) {
 	$said = array('', 'normal');
 	$tell = function($title, $text, $type) use (&$said) { $said = array(rtrim($text, '.'), $type); };
 	$waited = function($seconds) use (&$wait) { $wait = max(0, $wait - $seconds); };
 	try {
 		$code = zfsmRunReplicate($zdataset, $name, $zdest, null, true, $job['server'], array('notify' => $tell, 'wait' => $wait, 'waited' => $waited,
-			'tag' => zfsmKeepTag($job['server'], $job['dest']), 'remake' => true, 'under' => true, 'copy_keeps' => $job['copy_keeps'] ?? null), $job['keep']);
+			'tag' => zfsmKeepTag($job['server'], $job['dest']), 'remake' => true, 'under' => true, 'copy_keeps' => $job['copy_keeps'] ?? null, 'held' => $held), $job['keep']);
 	} catch (Throwable $error) {
 		$failed = 'Replication of '.$zdataset.' to '.zfsmReplicaTargetWhere(array('server' => $job['server']), $zdest).' failed: '.zfsmOneLine($error->getMessage());
 		zfsmLog($failed);
@@ -339,13 +348,14 @@ function zfsmScheduleCopiesOne($job, $zdataset, $zdest, $name, &$wait) {
 	return array($code, $said);
 }
 
-// A run's line: how many it copied and left out ($left: zfsmScheduleLeaveOutRan's), those waiting for their parent's copy, the datasets
-// not read, the first problems.
-function zfsmScheduleCopiesSaid($under, $made, $left, $again, $long, $waiting, $unread, $problems) {
+// A run's line: how many it copied and left out ($left: zfsmScheduleLeaveOutRan's), those waiting for their parent's copy, those held
+// (zfsmArrayHold), the datasets not read, the first problems.
+function zfsmScheduleCopiesSaid($under, $made, $left, $again, $long, $waiting, $held, $unread, $problems) {
 	return 'Scheduled copies under '.$under.': '.$made.' dataset(s) copied'.$left.zfsmScheduleTakenBeforeSaid($again)
 		.($long ? '. Left out, as the names of each and its copy there are too long for the bookmark a copy keeps '.zfsmScheduleNamesSaid($long) : '')
 		// Before the problems, which the log's cut can drop (zfsmSafeText).
 		.($waiting ? '. Not copied, as the copy of a dataset above it is missing '.zfsmScheduleNamesSaid($waiting) : '')
+		.($held ? '. Snapshot taken, not sent while a parity operation runs; the first run after the check sends the changes '.zfsmScheduleNamesSaid($held) : '')
 		.($unread !== '' ? '. Not every dataset could be read: '.$unread : '').($problems ? '. '.zfsmKeepFirst($problems) : '');
 }
 

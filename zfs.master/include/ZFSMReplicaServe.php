@@ -222,6 +222,12 @@ function zfsmReplicaUnzipStop($unzip) {
 	proc_close($unzip[0]);
 }
 
+// Why this server can't take $checked's request now: its array isn't started, or $area isn't ready (zfsmReplicaAreaReady); '' when it can.
+function zfsmReplicaServeReady($checked, $area) {
+	$array = zfsmArrayWhyNot(zfsmArrayVar());
+	return $array !== '' ? 'The array on the receiving server '.$array : zfsmReplicaAreaReady($area, $checked['verb'] === 'hello');
+}
+
 // sshd's forced command (scripts/replica-serve.php): $sender's area and Keep Replicas, from $cfg (loadConfig's).
 function zfsmServeReplicaSettings($request, $cfg, $sender) {
 	return zfsmServeReplica($request, zfsmReplicaArea($cfg['replica_accept'], $sender), null, $cfg['replica_keep']);
@@ -233,7 +239,8 @@ function zfsmServeReplica($request, $area, $io = null, $keep = 0) {
 	$io = $io ?? array(STDIN, STDOUT, STDERR);
 	$from = explode(' ', (string)getenv('SSH_CLIENT'))[0] ?: 'an unknown address';
 	$checked = zfsmReplicaServeCheck($request, $area);
-	$why = $checked['error'] ?? zfsmReplicaAreaReady($area, $checked['verb'] === 'hello');
+	// After the key's check: a sender this server doesn't accept learns nothing of its array.
+	$why = $checked['error'] ?? zfsmReplicaServeReady($checked, $area);
 	if ($why !== '') return zfsmReplicaRefuse($why, $request, $from, $io);
 	if ($checked['verb'] === 'hello') {
 		fwrite($io[1], "zfsm-replica 1\narea ".$area."\n");

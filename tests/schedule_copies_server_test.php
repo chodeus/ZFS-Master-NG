@@ -326,6 +326,22 @@ same(array('backup/replicas/tower/mine', 'backup/replicas/tower/mine/tank', 'bac
 same(array('create -o canmount=off -o readonly=on -o zfs.master:holder=on backup/replicas/tower/mine', 'create -o canmount=off -o readonly=on -o zfs.master:holder=on backup/replicas/tower/mine/tank'),
 	array_values(preg_grep('/holder=on/', $calls('create'))), 'holders made for Copy Under and tank');
 
+// nas's array stopped: nas says so, and the run counts a problem, notified once.
+$nas = $work.'/nas';
+mkdir($nas.'/var/local/emhttp', 0700, true);
+mkdir($nas.'/var/log', 0700, true);
+file_put_contents($nas.'/var/local/emhttp/var.ini', "mdState=\"STOPPED\"\nfsState=\"Stopped\"\n");
+file_put_contents($work.'/stopped_serve.php', '<?php $GLOBALS["zfsm_root"] = '.var_export($nas, true).'; require '.var_export(__DIR__.'/fixtures/fake_ssh_serve.php', true).';');
+putenv('ZFSM_TEST_SERVE='.$work.'/stopped_serve.php');
+@unlink(zfsmScheduleStateFile($id));
+$reset();
+same(array(1, 1), array(zfsmScheduleRun($id, $cfg, $t + 32400), zfsmScheduleRun($id, $cfg, $t + 36000)), 'two runs while nas\'s array is stopped');
+same(array('warning: Scheduled copies not made: The array on the receiving server is stopped. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.'),
+	$read('notify-detail.log'), 'said as nas says it, notified once');
+same(array(2, 1, array()), array(preg_match_all('/ Schedule '.$id.': Scheduled copies not made: The array on the receiving server is stopped$/m', (string)file_get_contents(zfsmLogFile())),
+	$logged('/ Schedule '.$id.': 2 run\(s\) in a row with a problem$/'), $calls('(snapshot|send|receive|create)')), 'both runs logged, the second counted, and nothing copied');
+putenv('ZFSM_TEST_SERVE='.__DIR__.'/fixtures/fake_ssh_serve.php');
+
 // nas removed since: it stays picked, and Snapshots saves beside the copies as saved; changed copies are refused.
 same('', zfsmReplicaRemoteRemove('nas'), 'nas removed');
 same(array('nas', array('nas'), 'No server here is named nas'), array($shown()['server'], $shown()['servers'], $shown()['skipped']), 'nas stays picked, and the dialog says it is gone');
