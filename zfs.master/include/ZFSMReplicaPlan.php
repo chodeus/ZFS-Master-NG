@@ -165,8 +165,8 @@ function zfsmReplicatePlan($zdataset, $snapshot, $zdest, $with = array()) {
 	// refill what someone removed.
 	if (($missing || $plan['holder']) && ($with['scheduled'] ?? false)) {
 		$prefix = $zdataset.'#'.zfsmReplicaBookmarkPrefix($key);
-		$now = $missing ? ' is gone' : ' only holds the copies of datasets below this one';
-		foreach ($marks as $mark) if (strncmp($mark['name'], $prefix, strlen($prefix)) === 0) return zfsmReplicaRefusal($where.$now.', though this dataset made a copy there before; this schedule sends only changes, so replicate it once by hand to make a new copy');
+		$now = $missing ? $where.' is gone' : zfsmReplicaHolderSaid($where);
+		foreach ($marks as $mark) if (strncmp($mark['name'], $prefix, strlen($prefix)) === 0) return zfsmReplicaRefusal($now.', though this dataset made a copy there before; this schedule sends only changes, so replicate it once by hand to make a new copy');
 	}
 	$plan = zfsmReplicaPlanCrypt($plan, $target, $zdataset);
 	if (is_string($plan)) return zfsmReplicaRefusal($plan);
@@ -196,7 +196,7 @@ function zfsmReplicaPlanResume($plan, $target, $zdataset, $token) {
 		if ($held === null) return zfsmReplicaUnread($where, $why);
 		$holder = $held === array();
 		$mounted = $holder ? zfsmReplicaHolderMounted($zdest) : '';
-		if ($mounted !== '') return $where.' only holds the copies of datasets below this one, and '.$mounted;
+		if ($mounted !== '') return zfsmReplicaHolderSaid($where).', and '.$mounted;
 	}
 	return array_merge($plan, array('mode' => 'resume', 'snapshot' => $snapshot, 'token' => $token, 'size' => zfsmReplicateSize($info['output']), 'holder' => $holder,
 		'raw' => preg_match('/^\s*rawok = 1\s*$/m', (string)$info['output']) === 1, 'how' => $plan['how'] === '' ? '' : 'token'));
@@ -293,6 +293,11 @@ function zfsmReplicaPlanReplace($plan, $target, $zdataset, $unmatched, $newer) {
 }
 
 // Why the snapshots of the copy at $where (zfsmReplicaTargetSnapshots) could not be read.
+// A holder (zfsmReplicaHolder) as each refusal over it names it.
+function zfsmReplicaHolderSaid($where) {
+	return $where.' is an empty dataset that holds the copies below it';
+}
+
 function zfsmReplicaUnread($where, $why) {
 	return 'The snapshots of '.$where.' could not be read'.($why !== '' ? ': '.$why : '');
 }
@@ -304,17 +309,16 @@ function zfsmReplicaPlanHolder($plan, $target) {
 	$taken = function($why) use ($where) { return zfsmReplicaRefusal($why, $where.' already exists and has no snapshots', 'Replicate can\'t put a copy there', 'the-name-is-taken'); };
 	if ($target['server'] !== '') return $taken($where.' already exists and holds no snapshot, such as an empty dataset made to hold the copies below it; nothing is received over a dataset on another server');
 	if (!zfsmReplicaHolder($target, $plan['dest'])) return $taken($where.' already exists and holds no snapshot, so it can\'t be updated without destroying it');
-	$held = $where.' only holds the copies of datasets below this one, and ';
-	$holder = function($why, $impact = 'Replicate can\'t put a copy there') use ($where) {
-		$fact = $where.' is an empty dataset that holds the copies below it';
+	$fact = zfsmReplicaHolderSaid($where);
+	$holder = function($why, $impact = 'Replicate can\'t put a copy there') use ($fact) {
 		return zfsmReplicaRefusal($fact.'. '.$why, $fact, $impact, 'an-empty-dataset-holds-the-copies-below-it');
 	};
 	$crypt = getDatasetProperty('', $plan['dest'], 'encryption');
-	if ($crypt === null) return $held.'whether it is encrypted could not be read';
+	if ($crypt === null) return $fact.', and whether it is encrypted could not be read';
 	if ($crypt !== 'off') return $holder('It is encrypted, so zfs cannot receive this copy over it');
 	if ($plan['raw']) return $holder('zfs cannot receive the raw copy of an encrypted dataset over it. Pick Decrypted under Send in Replicate', 'Replicate can\'t put a raw copy there. Pick Decrypted under Send');
 	$mounted = zfsmReplicaHolderMounted($plan['dest']);
-	return $mounted === '' ? array_merge($plan, array('holder' => true)) : $held.$mounted;
+	return $mounted === '' ? array_merge($plan, array('holder' => true)) : $fact.', and '.$mounted;
 }
 
 // The ticks of $choices (zfsmPostChoices) a plan takes in its $with: 'decrypt' (zfsmReplicaPlanCrypt) and 'replace' (zfsmReplicaPlanReplace).

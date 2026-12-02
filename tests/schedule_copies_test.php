@@ -256,14 +256,14 @@ same('an-empty-dataset-holds-the-copies-below-it', zfsmNotifyGuide('ZFS Replicat
 same(1, preg_match('/^backup\/tank\/sealed is an empty dataset that holds the copies below it\. It is encrypted, so zfs cannot receive this copy over it$/', zfsmReplicatePlan('tank/enc', 'a', 'backup/tank/sealed', array('estimate' => false))['error']),
 	'a raw one too: Decrypted would not help there');
 putenv('ZFSM_TEST_CRYPT_FAIL=backup/tank/sealed');
-same(array('can_proceed' => false, 'error' => 'backup/tank/sealed only holds the copies of datasets below this one, and whether it is encrypted could not be read'), $plan(), 'one whose encryption could not be read');
+same(array('can_proceed' => false, 'error' => 'backup/tank/sealed is an empty dataset that holds the copies below it, and whether it is encrypted could not be read'), $plan(), 'one whose encryption could not be read');
 putenv('ZFSM_TEST_CRYPT_FAIL');
 // Nor while a copy below it is mounted, which receiving over it would unmount; one not read is not sent over.
 $pool('datasets', array_merge($read('pool/datasets'), array("tank/mnt\tfilesystem", "backup/tank/mnt\tfilesystem", "backup/tank/mnt/kid\tfilesystem")));
 $pool('marks', array_merge($read('pool/marks'), array("tank/mnt@a\t4747\t9005")));
 $pool('props', array_merge($read('pool/props'), array("backup/tank/mnt\tzfs.master:holder\ton", "backup/tank/mnt/kid\tmounted\tyes")));
 $plan = function() { return zfsmReplicatePlan('tank/mnt', 'a', 'backup/tank/mnt', array('estimate' => false)); };
-$over = 'backup/tank/mnt only holds the copies of datasets below this one, and ';
+$over = 'backup/tank/mnt is an empty dataset that holds the copies below it, and ';
 same(array('can_proceed' => false, 'error' => $over.'backup/tank/mnt/kid below it is mounted, which receiving this copy over it would unmount: unmount it first'), $plan(), 'one with a copy below it mounted');
 putenv('ZFSM_TEST_MOUNTED_FAIL=1');
 same(array('can_proceed' => false, 'error' => $over.'whether a copy below it is mounted could not be read: cannot open \'backup/tank/mnt\': Input/output error'), $plan(), 'one where that could not be read');
@@ -277,7 +277,7 @@ $refill = function($zdataset, $scheduled) {
 	$plan = zfsmReplicatePlan($zdataset, 'a', 'backup/'.$zdataset, array('estimate' => false, 'scheduled' => $scheduled));
 	return $plan['can_proceed'] ? $plan['holder'] : $plan['error'];
 };
-same(array('backup/tank/rf only holds the copies of datasets below this one, though this dataset made a copy there before; this schedule sends only changes, so replicate it once by hand to make a new copy', true, true),
+same(array('backup/tank/rf is an empty dataset that holds the copies below it, though this dataset made a copy there before; this schedule sends only changes, so replicate it once by hand to make a new copy', true, true),
 	array($refill('tank/rf', true), $refill('tank/rf', false), $refill('tank/rf2', true)), 'a scheduled one where it made a copy is refused; by hand, or where it made none, it goes');
 // No holder is made for a dataset renamed or destroyed since a run listed it, nor where whether it is still there could not be read (as a rename asks).
 $placed = array();
@@ -315,7 +315,7 @@ putenv('ZFSM_TEST_SEND_CUT');
 same(array(true, 'resume'), array(zfsmReplicaHolder(array('server' => ''), 'backup/tank/res'), zfsmReplicatePlan('tank/res', 'a', 'backup/tank/res', array('estimate' => false))['mode']), 'still a holder, part-received');
 $pool('datasets', array_merge($read('pool/datasets'), array("backup/tank/res/kid\tfilesystem")));
 $pool('props', array_merge($read('pool/props'), array("backup/tank/res/kid\tmounted\tyes")));
-same(array('can_proceed' => false, 'error' => 'backup/tank/res only holds the copies of datasets below this one, and backup/tank/res/kid below it is mounted, which receiving this copy over it would unmount: unmount it first'),
+same(array('can_proceed' => false, 'error' => 'backup/tank/res is an empty dataset that holds the copies below it, and backup/tank/res/kid below it is mounted, which receiving this copy over it would unmount: unmount it first'),
 	zfsmReplicatePlan('tank/res', 'a', 'backup/tank/res', array('estimate' => false)), 'nor carried on over a copy below it mounted');
 $pool('props', array_values(preg_grep("~^backup/tank/res/kid\tmounted\t~", $read('pool/props'), PREG_GREP_INVERT)));
 putenv('ZFSM_TEST_MARKS_FAIL=backup/tank/res');
