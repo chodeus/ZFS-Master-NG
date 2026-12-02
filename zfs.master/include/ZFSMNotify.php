@@ -1,7 +1,8 @@
 <?php
 // Notifications, through Unraid's notify script: one that names a problem links to its section of the wiki's Warnings page (View).
 
-// Each problem's words in a notification, and its section; notify_guide_test sends each. ^ and $ hold a title to its own line.
+// Each problem's words in a notification, and its section; notify_guide_test checks each, and each test that sends one its link.
+// ^ and $ hold a title to its own line.
 define('ZFSM_NOTIFY_GUIDES', array(
 	'/^ZFS pool \S+ is not imported$/m' => 'pool-not-imported',
 	'/^ZFS pool \S+ (?:has errors|is [A-Z]+)$/m' => 'pool-has-errors',
