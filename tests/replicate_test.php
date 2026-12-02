@@ -118,7 +118,13 @@ same('backup/data already holds tank/data@d, which is newer than tank/data@b', $
 same('backup/empty already exists and holds no snapshot, so it can\'t be updated without destroying it', $refuse('d', 'backup/empty'), 'an existing dataset without snapshots');
 // The Replicate dialog's warning for a refusal the wiki explains; each guide is its heading on the Warnings page, as GitHub names it:
 // change the page and these together.
-$guided = function($snapshot, $dest, $with = array()) { return zfsmReplicatePlan('tank/data', $snapshot, $dest, $with)['refusal'] ?? null; };
+// A plan's warning, once its notice (zfsmReplicateNotStarted) is checked to open the same section (View).
+$guide = function($plan) {
+	$refusal = $plan['refusal'] ?? null;
+	if ($refusal !== null) same($refusal['guide'], zfsmNotifyGuide('ZFS Replication', 'Replication of tank/data not started: '.zfsmSafeText($plan['error'])), 'its notice links its section: '.$plan['error']);
+	return $refusal;
+};
+$guided = function($snapshot, $dest, $with = array()) use ($guide) { return $guide(zfsmReplicatePlan('tank/data', $snapshot, $dest, $with)); };
 $warning = function($fact, $impact, $guide) { return array('fact' => $fact, 'impact' => $impact, 'guide' => $guide); };
 same(array(null, $warning('backup/data already holds d, which is newer than b', 'Replicate can\'t send an older snapshot to it', 'the-copy-holds-a-newer-snapshot'),
 	$warning('backup/empty already exists and has no snapshots', 'Replicate can\'t put a copy there', 'the-name-is-taken')),
@@ -283,7 +289,7 @@ same($warning('backup/data holds a stopped replication that can\'t carry on', 'R
 $tall = str_repeat('s', 218);
 runProcess('zfs', array('snapshot', 'tank/data@'.$tall));
 file_put_contents($work.'/pool/props', "backup/data\treceive_resume_token\ttok:tank/data@".$tall."\n", FILE_APPEND);
-same(array('The names are too long for the bookmark that keeps the next replication incremental',
+same(array('backup/data holds a stopped replication that can\'t carry on: the names are too long for the bookmark that keeps the next replication incremental',
 	$warning('backup/data holds a stopped replication that can\'t carry on', 'Replicate can\'t send to it until that is discarded', 'a-stopped-replication-that-cant-carry-on')),
 	array($refuse('b', 'backup/data'), $guided('b', 'backup/data')), 'a stopped run whose snapshot\'s bookmark would be too long is not carried on, and its warning says to discard it');
 // zfs send -P -v -n -t as it prints after the source and the copy were renamed, values made up: toname still says src@b.
@@ -429,7 +435,7 @@ same(array(0, array('send -P -v -t tok:tank/enc@h')), array(zfsmRunReplicate('ta
 // A holder takes only a plain stream over it: Decrypted replaces it, marked, and Raw is still refused.
 file_put_contents($work.'/pool/datasets', "backup/hold\tfilesystem\n", FILE_APPEND);
 file_put_contents($work.'/pool/props', "tank/enc\tkeystatus\tavailable\nbackup/hold\tzfs.master:holder\ton\n", FILE_APPEND);
-same(1, preg_match('/^backup\/hold only holds the copies of datasets below this one, and zfs cannot receive the raw copy of this encrypted dataset over it: /', $enc('h', 'backup/hold', false)), 'Raw onto a holder is refused');
+same('backup/hold is an empty dataset that holds the copies below it. zfs cannot receive the raw copy of an encrypted dataset over it. Pick Decrypted under Send in Replicate', $enc('h', 'backup/hold', false), 'Raw onto a holder is refused');
 $reset();
 same(0, $decrypted('h', 'backup/hold'), 'Decrypted onto it runs');
 same(array(array('receive -s -u -o readonly=on -F -o canmount=noauto -o zfs.master:raw=off backup/hold'), array('backup/hold@h'), array('encryption' => 'off', 'keystatus' => '-', 'decrypted' => true)),
@@ -501,7 +507,7 @@ same(array(), array_values(array_filter($read('calls.log'), function($line) { re
 // tank/data#zfsm_ plus the hex of this name (2 x 117) plus _ is 250, which fits; the new snapshot's repl-<14 digits> takes it past ZFS's 255.
 $long = 'backup/'.str_repeat('x', 110);
 same('The names are too long for the bookmark that keeps the next replication incremental', zfsmReplicatePreview('tank/data', '', $long, $cfg)['error'], 'a new snapshot whose bookmark would be too long');
-same($warning('The names are too long for this copy\'s bookmark', 'Replicate can\'t send it', 'names-too-long'), zfsmReplicatePreview('tank/data', '', $long, $cfg)['refusal'] ?? null, 'is a warning in the dialog');
+same($warning('The names are too long for this copy\'s bookmark', 'Replicate can\'t send it', 'names-too-long'), $guide(zfsmReplicatePreview('tank/data', '', $long, $cfg)), 'is a warning in the dialog');
 $other = function($named) { return array('name' => 'tank/data#zfsm_'.bin2hex($named).'_daily', 'guid' => '1', 'txg' => 1); };
 same(array(null, null, null), array_map('zfsmReplicaLastDestination', array(array(array('name' => 'tank/data#zfsm_ab_daily', 'guid' => '1', 'txg' => 1)), array($other('a@b@c/d')), array($other('bad name@pool/copy')))), 'another tool\'s zfsm_ bookmark names no destination');
 
@@ -616,13 +622,13 @@ same(array('backup/replicas/tower/data on server nas already holds tank/data@c')
 same('backup/replicas/tower/data on server nas already holds tank/data@c, which is newer than tank/data@b; only a copy on this server is replaced',
 	zfsmReplicatePreview('tank/data', 'b', 'data', $cfg, 'nas', false, array('replace' => true))['error'], 'and one there is never replaced');
 same($warning('backup/replicas/tower/data on server nas already holds c, which is newer than b', 'Replicate can\'t send an older snapshot to it', 'the-copy-holds-a-newer-snapshot'),
-	zfsmReplicatePreview('tank/data', 'b', 'data', $cfg, 'nas')['refusal'] ?? null, 'a copy there ahead of the snapshot is a warning');
+	$guide(zfsmReplicatePreview('tank/data', 'b', 'data', $cfg, 'nas')), 'a copy there ahead of the snapshot is a warning');
 file_put_contents($work.'/pool/datasets', "backup/replicas/tower/empty\tfilesystem\n", FILE_APPEND);
 same($warning('backup/replicas/tower/empty on server nas already exists and has no snapshots', 'Replicate can\'t put a copy there', 'the-name-is-taken'),
-	zfsmReplicatePreview('tank/data', 'b', 'empty', $cfg, 'nas')['refusal'] ?? null, 'and so is a name taken there');
+	$guide(zfsmReplicatePreview('tank/data', 'b', 'empty', $cfg, 'nas')), 'and so is a name taken there');
 file_put_contents($work.'/pool/datasets', implode('', array_filter(file($work.'/pool/datasets'), function($line) { return strpos($line, "backup/replicas/tower/empty\t") !== 0; })));
 // What stops the plan at nas's hello, or at this server's key before it: the error as the log has it, and the warning.
-$hello = function() use ($cfg) { $plan = zfsmReplicatePreview('tank/data', 'c', 'data', $cfg, 'nas'); return array($plan['error'], $plan['refusal'] ?? null); };
+$hello = function() use ($cfg, $guide) { $plan = zfsmReplicatePreview('tank/data', 'c', 'data', $cfg, 'nas'); return array($plan['error'], $guide($plan)); };
 putenv('ZFSM_TEST_ACCEPT=');
 same(array('This server does not accept replicas from this key', $warning('nas doesn\'t accept copies from this server', 'Replicate can\'t send to it', 'copies-not-accepted')), $hello(), 'nas accepting nothing');
 putenv('ZFSM_TEST_ACCEPT=backup/replicas');

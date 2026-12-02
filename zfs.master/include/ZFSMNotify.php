@@ -12,9 +12,22 @@ define('ZFSM_NOTIFY_GUIDES', array(
 	'/the run before is still going[^.]*\. This run was skipped/' => 'the-run-before-is-still-going',
 	'/The bookmark for the next run could not be made: /' => 'no-bookmark-for-the-next-run',
 	'/The copy still has the mark of the empty dataset it replaced: /' => 'the-copy-still-has-the-holder-mark',
-	'/The snapshot it carries on from could not be held: |Whether it can carry on from where it stopped could not be read/' => 'a-stopped-replication-that-cant-carry-on',
+	'/The snapshot it carries on from could not be held: |Whether it can carry on from where it stopped could not be read| holds a part-received replication that can.t be resumed | holds a stopped replication that can.t carry on: /' => 'a-stopped-replication-that-cant-carry-on',
 	'/(?:Keep|Keep Replicas|Copy Keeps) could not (?:remove |read the snapshots of )/' => 'keep-could-not-remove-a-snapshot',
 	'/A hold for this copy may still be on /' => 'a-hold-is-still-on-snapshots',
+	// A Replicate Every Dataset run's line when a part follows its count, but not once it works again: one link for all its parts.
+	'/^Scheduled copies under (?![^\n]* It works again after )[^\n]*? dataset\(s\) copied(?:, \d+ left out by Leave Out)?\. /m' => 'scheduled-copies',
+	'/ could not be read as a list of schedules\. No schedule runs /' => 'the-schedules-file-cant-be-read',
+	'/ is an empty dataset that holds the copies below it\. /' => 'an-empty-dataset-holds-the-copies-below-it',
+	// Replicate's refusals that its dialog guides (zfsmReplicaRefusal); replicate_test checks each against its guide.
+	'/This server has no key yet, or its RAM copy could not be made/' => 'no-key-or-the-key-could-not-be-used',
+	'/This server does not accept replicas from this key/' => 'copies-not-accepted',
+	'/ must keep [^\n]*?, so nothing replicated into it mounts or runs/' => 'the-copies-dataset-was-changed',
+	'/The names are too long for the bookmark that keeps the next replication incremental/' => 'names-too-long',
+	'/ holds a part-received replication of \S+, not of this dataset/' => 'a-stopped-replication-of-another-dataset',
+	'/ is not on this dataset, so [^\n]*? can.t be updated without destroying it/' => 'the-copy-no-longer-matches',
+	'/ already holds \S+, which is newer than /' => 'the-copy-holds-a-newer-snapshot',
+	'/ already exists and holds no snapshot/' => 'the-name-is-taken',
 ));
 
 // The section of the problem named first in the notification ($subject, then $description), as its first problem leads; '' for none.

@@ -189,7 +189,7 @@ function zfsmReplicaPlanResume($plan, $target, $zdataset, $token) {
 			'Replicate can\'t send to it until that one is finished or discarded', 'a-stopped-replication-of-another-dataset');
 	}
 	// A new pick or a shorter prefix can't help: the run carries on its own snapshot.
-	if (!zfsmReplicaBookmarkFits($zdataset, $plan['mark'], substr($snapshot, strlen($zdataset) + 1))) return $stuck(ZFSM_REPLICA_TOO_LONG);
+	if (!zfsmReplicaBookmarkFits($zdataset, $plan['mark'], substr($snapshot, strlen($zdataset) + 1))) return $stuck($where.' holds a stopped replication that can\'t carry on: '.lcfirst(ZFSM_REPLICA_TOO_LONG));
 	$holder = false;
 	if (zfsmReplicaHolder($target, $zdest)) {
 		list($held, $why) = zfsmReplicaTargetSnapshots($target, $zdest);
@@ -305,11 +305,14 @@ function zfsmReplicaPlanHolder($plan, $target) {
 	if ($target['server'] !== '') return $taken($where.' already exists and holds no snapshot, such as an empty dataset made to hold the copies below it; nothing is received over a dataset on another server');
 	if (!zfsmReplicaHolder($target, $plan['dest'])) return $taken($where.' already exists and holds no snapshot, so it can\'t be updated without destroying it');
 	$held = $where.' only holds the copies of datasets below this one, and ';
-	$fix = 'copy it elsewhere instead, or, as a copy destroyed loses the snapshots only it had, move aside (zfs rename) each copy below it you want to keep, such as one of a dataset since destroyed, then destroy that dataset and the rest below it for the next run to send them all (one a repeat set in Replicate made asks for one Replicate by hand)';
+	$holder = function($why, $impact = 'Replicate can\'t put a copy there') use ($where) {
+		$fact = $where.' is an empty dataset that holds the copies below it';
+		return zfsmReplicaRefusal($fact.'. '.$why, $fact, $impact, 'an-empty-dataset-holds-the-copies-below-it');
+	};
 	$crypt = getDatasetProperty('', $plan['dest'], 'encryption');
 	if ($crypt === null) return $held.'whether it is encrypted could not be read';
-	if ($crypt !== 'off') return $held.'zfs cannot receive a copy over it, as it is encrypted: '.$fix;
-	if ($plan['raw']) return $held.'zfs cannot receive the raw copy of this encrypted dataset over it: pick Decrypted under Send in Replicate, '.$fix;
+	if ($crypt !== 'off') return $holder('It is encrypted, so zfs cannot receive this copy over it');
+	if ($plan['raw']) return $holder('zfs cannot receive the raw copy of an encrypted dataset over it. Pick Decrypted under Send in Replicate', 'Replicate can\'t put a raw copy there. Pick Decrypted under Send');
 	$mounted = zfsmReplicaHolderMounted($plan['dest']);
 	return $mounted === '' ? array_merge($plan, array('holder' => true)) : $held.$mounted;
 }

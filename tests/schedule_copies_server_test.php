@@ -217,7 +217,7 @@ $long = 'tank/'.str_repeat('l', 55);
 $pool('datasets', array_merge($read('pool/datasets'), array("$long\tfilesystem")));
 $reset();
 same(0, zfsmScheduleRun($id, $cfg, $t + 14700), 'a run with a name too long there');
-same(1, $logged('/ Schedule '.$id.': Scheduled copies under copies on server nas: 3 of 3 dataset\(s\) copied\. Left out, as the names of each and its copy there are too long for the bookmark a copy keeps \('.preg_quote($long, '/').'\)$/'), 'leaves it out, and says so');
+same(1, $logged('/ Schedule '.$id.': Scheduled copies under copies on server nas: 3 of 3 dataset\(s\) copied\. Left out, because the names of each and its copy are too long for a bookmark \('.preg_quote($long, '/').'\)$/'), 'leaves it out, and says so');
 same(array(array(), array()), array(preg_grep('~/'.$long.'$~', $area()), preg_grep('~^'.$long.'@~', array_keys($snaps($long)))), 'nothing of it copied or taken');
 $pool('datasets', array_values(preg_grep('~^'.$long.'~', $read('pool/datasets'), PREG_GREP_INVERT)));
 
@@ -297,7 +297,7 @@ file_put_contents(zfsmScheduleFile(), json_encode(array_merge(array_values($stor
 $reset();
 same(1, zfsmScheduleRun($id, $cfg, $t + 25200), 'a run while it is due');
 same(array(array(), array()), array(preg_grep('~/fresh~', $area()), $calls('(create|receive)')), 'makes and copies nothing there');
-same(1, $logged('/ Schedule '.$id.': Scheduled copies under fresh on server nas: 0 of \d+ dataset\(s\) copied\. Not copied, as the copy of a dataset above it is missing /'), 'and says they wait');
+same(1, $logged('/ Schedule '.$id.': Scheduled copies under fresh on server nas: 0 of \d+ dataset\(s\) copied\. Not copied yet, because the copy of the dataset above each is missing /'), 'and says they wait');
 
 // The Schedules dialog: tank/solo's own copies on nas. What is wrong is said by part, and nothing saved; Save asks nas nothing.
 $pool('datasets', array_merge($read('pool/datasets'), array("tank/solo\tfilesystem")));

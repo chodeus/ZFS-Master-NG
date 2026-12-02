@@ -20,7 +20,7 @@ function zfsmScheduleCopiesPlace($dest, $zdest, $coming, &$here, $cfg = null, $t
 		if (isset($here[$level])) continue;
 		if (isset($coming[$level])) return null;
 		$missing = $missing ?? zfsmDatasetMissing($zdataset);
-		if ($missing !== false) return ($missing ? $zdataset.' is gone' : 'whether '.$zdataset.' is still there could not be read').', so no dataset was made to hold its copy';
+		if ($missing !== false) return ($missing ? $zdataset.' is gone' : 'whether '.$zdataset.' is still there could not be read').', so it was not copied';
 		// Read again, as a run takes hours: another may have made it since, or a schedule been saved to copy there.
 		$there = zfsmReplicaTargetName($target, $level);
 		list($held, $unread) = zfsmReplicaTargetFilesystem($target, $there);

@@ -120,7 +120,7 @@ $mark = strlen((string)@file_get_contents('/var/log/zfs.master.log'));
 $logged = function() use ($mark) { return substr((string)@file_get_contents('/var/log/zfs.master.log'), $mark); };
 same(array(array(0, ''), ''), array($run('heal'), $logged()), 'no schedules: nothing said or logged');
 file_put_contents('/boot/config/plugins/zfs.master/schedules.json', '{');
-$unread = 'Schedules: /boot/config/plugins/zfs.master/schedules.json could not be read as a list of schedules; fix or remove it first';
+$unread = 'Schedules: /boot/config/plugins/zfs.master/schedules.json could not be read as a list of schedules. No schedule runs until it is fixed or removed';
 same(array(array(1, $unread), 1), array($run('heal'), substr_count($logged(), $unread)), 'an unread file is said and logged, exit 1');
 copy($fixture.'/schedules.json', '/boot/config/plugins/zfs.master/schedules.json');
 $said = $run('heal');
