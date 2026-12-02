@@ -277,6 +277,11 @@ function zfsmScheduleSnapshotRun($job, $jobs, $cfg, $now, $notify, $wait = ZFSM_
 function zfsmScheduleLockedRun($job, $title, $not, $notify, $run, $grace, $now) {
 	$file = zfsmScheduleLockFile($job['id']);
 	$lock = zfsmJobLock($file);
+	// A probe (zfsmJobRunning) holds it for an instant: only one still held after a second is a run still going.
+	for ($try = 0; $lock === false && $try < 10; $try++) {
+		usleep(100000);
+		$lock = zfsmJobLock($file);
+	}
 	if ($lock === null) return zfsmScheduleSnapshotTell($job, $not.'the lock file could not be opened', true, $notify, $title);
 	if ($lock === false) return zfsmScheduleLockedSkip($job, $title, $not, $notify, $file, $grace, $now);
 	// Its time is this run's start, which the next start reads.
