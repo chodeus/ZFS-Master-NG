@@ -279,13 +279,13 @@ $refill = function($zdataset, $scheduled) {
 };
 same(array('backup/tank/rf only holds the copies of datasets below this one, though this dataset made a copy there before; this schedule sends only changes, so replicate it once by hand to make a new copy', true, true),
 	array($refill('tank/rf', true), $refill('tank/rf', false), $refill('tank/rf2', true)), 'a scheduled one where it made a copy is refused; by hand, or where it made none, it goes');
-// No holder is made for a dataset renamed or destroyed since a run listed it, nor where whether it is still there could not be read.
+// No holder is made for a dataset renamed or destroyed since a run listed it, nor where whether it is still there could not be read (as a rename asks).
 $placed = array();
 $gone = zfsmScheduleCopiesPlace('backup/', 'backup/tank/gp/sub', array(), $placed);
 putenv('ZFSM_TEST_LIST_FAIL=tank/gp/sub');
 $unsure = zfsmScheduleCopiesPlace('backup/', 'backup/tank/gp/sub', array(), $placed);
 putenv('ZFSM_TEST_LIST_FAIL');
-same(array('tank/gp/sub is gone, so it was not copied', 'whether tank/gp/sub is still there could not be read, so it was not copied', array(), array()),
+same(array('tank/gp/sub is gone, so no dataset was made to hold its copy', 'whether tank/gp/sub is still there could not be read, so no dataset was made to hold its copy', array(), array()),
 	array($gone, $unsure, $placed, array_values(preg_grep('~^backup/tank/gp[\t/]~', $read('pool/datasets')))), 'no holder for a dataset gone, or not read');
 // One another run made since this one listed is there to copy into; a create that fails where none is still says why.
 $pool('datasets', array_merge($read('pool/datasets'), array("tank/ar\tfilesystem", "tank/ar/slow\tfilesystem", "backup/tank/ar\tfilesystem")));
@@ -583,5 +583,15 @@ same(array(0, 1, array('normal: Scheduled copies under backup: 1 of 1 dataset(s)
 $reset();
 same(array(0, 2), array(zfsmScheduleRun($id, $local, 1806769802), count(preg_grep('/^send -P -v -L /', $read('calls.log')))), 'one a second later copies both');
 date_default_timezone_set($zone);
+// A run that can't read whether a dataset is still there, as it makes the dataset to hold its copy: it was not copied.
+$pool('datasets', array("tank\tfilesystem", "tank/gone\tfilesystem", "backup\tfilesystem"));
+$pool('marks', array());
+@unlink(zfsmScheduleStateFile($id));
+$reset();
+putenv('ZFSM_TEST_LIST_FAIL=tank/gone');
+same(array(1, array('warning: Scheduled copies under backup: 0 of 1 dataset(s) copied. whether tank/gone is still there could not be read, so it was not copied. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.'), array('tank', 'tank/gone', 'backup')),
+	array(zfsmScheduleRun($id, $cfg, 1806780000), $read('notify-detail.log'), $datasets()), 'a run that can\'t read whether a dataset is there does not copy it');
+putenv('ZFSM_TEST_LIST_FAIL');
+same('warning: '.$wiki.'scheduled-copies', $linked(), 'with its View link');
 
 echo "schedule copies tests passed\n";

@@ -51,6 +51,8 @@ $notices = array(
 	array('ZFS Replication', 'Replication of tank/data to backup/data not started: backup/data holds a stopped replication that can?t carry on: the names are too long for the bookmark that keeps the next replication incremental', 'a-stopped-replication-that-cant-carry-on'),
 	array('ZFS Replication', 'Replication of tank/data to backup/data not started: backup/data@x is not on this dataset, so backup/data can?t be updated without destroying it', 'the-copy-no-longer-matches'),
 	array('ZFS Replication', 'Replication of tank/data to backup/data not started: backup/data already holds tank/data@d, which is newer than tank/data@b', 'the-copy-holds-a-newer-snapshot'),
+	array('ZFS Replication', 'Replication of tank/my data to backup/my data not started: backup/my data already holds tank/my data@d, which is newer than tank/my data@b', 'the-copy-holds-a-newer-snapshot'),
+	array('ZFS Replication', 'Replication of tank/my data to backup/my data not started: backup/my data holds a part-received replication of tank/my vol@v, not of this dataset', 'a-stopped-replication-of-another-dataset'),
 	array('ZFS Replication', 'Replication of tank/data to backup/data not started: backup/data already exists and holds no snapshot, so it can?t be updated without destroying it', 'the-name-is-taken'),
 );
 $covered = array();
@@ -75,10 +77,9 @@ foreach (array(
 	array('ZFS Snapshot', 'Scheduled snapshots of 4 of 4 dataset(s) taken'),
 	array('ZFS Replication', 'Scheduled copies under backup: 6 of 6 dataset(s) copied'),
 	array('ZFS Replication', 'Scheduled copies under backup: 4 of 4 dataset(s) copied, 2 left out by Leave Out'),
-	array('ZFS Replication', 'Scheduled copies under backup: 1 of 1 dataset(s) copied. Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank/data). It works again after 1 run(s) with a problem.'),
 ) as list($subject, $description)) same('', zfsmNotifyGuide($subject, $description), 'no link: '.$subject.': '.$description);
 
-// zfsnotify adds -l only for a problem, to Unraid's notify script (faked here).
+// zfsnotify adds -l only for a problem in a warning or alert, to Unraid's notify script (faked here).
 $tmp = sys_get_temp_dir().'/zfsm-notify-guide-'.getmypid().'-'.bin2hex(random_bytes(4));
 mkdir($tmp.'/docroot/plugins/dynamix/scripts', 0755, true);
 register_shutdown_function(function() use ($tmp) { exec('rm -rf '.escapeshellarg($tmp)); });
@@ -89,7 +90,12 @@ putenv('ZFSM_TEST_NOTIFY_LOG='.$tmp.'/notify.log');
 putenv('ZFSM_TEST_NOTIFY_LINK_LOG='.$tmp.'/link.log');
 same(array(true, true), array(zfsnotify('ZFS pool tank has errors', 'sda: 0 read, 0 write, 2 checksum errors. Until this is fixed, data on it may be at risk.', '', 'alert'),
 	zfsnotify('Resolved: ZFS pool tank has errors', 'No longer found at the last check.', '', 'normal')), 'both sent');
-same(array(array('alert: ZFS pool tank has errors', 'normal: Resolved: ZFS pool tank has errors'), array('alert: https://github.com/chodeus/ZFS-Master-NG/wiki/Warnings#pool-has-errors', 'normal: -')),
-	array(file($tmp.'/notify.log', FILE_IGNORE_NEW_LINES), file($tmp.'/link.log', FILE_IGNORE_NEW_LINES)), 'a View link to its section for the problem, none once resolved');
+// Every run's line that names no problem, held by a parity check or once it works again: a part, but normal, so no link.
+foreach (array('Scheduled copies under backup: 6 of 6 dataset(s) copied. Snapshot taken, not sent while a parity operation runs; the first run after the check sends the changes (tank/data)',
+	'Scheduled copies under backup: 1 of 1 dataset(s) copied. Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank/data). It works again after 1 run(s) with a problem.') as $text) {
+	same(array('scheduled-copies', true), array(zfsmNotifyGuide('ZFS Replication', $text), zfsnotify('ZFS Replication', $text, '', 'normal')), 'its words alone link, but it is normal: '.$text);
+}
+same(array(array('alert: ZFS pool tank has errors', 'normal: Resolved: ZFS pool tank has errors', 'normal: ZFS Replication', 'normal: ZFS Replication'), array('alert: https://github.com/chodeus/ZFS-Master-NG/wiki/Warnings#pool-has-errors', 'normal: -', 'normal: -', 'normal: -')),
+	array(file($tmp.'/notify.log', FILE_IGNORE_NEW_LINES), file($tmp.'/link.log', FILE_IGNORE_NEW_LINES)), 'a View link to its section for the problem, none once resolved nor for a normal one');
 
 echo "notify guide tests passed\n";

@@ -264,7 +264,7 @@ function zfsmScheduleCopiesEach($target, $job, $jobs, $cfg, $datasets, $listed, 
 		$zdest = zfsmScheduleCopiesDest($job, $zdataset);
 		// A held copy sends nothing (zfsmReplicateHeld), so it needs no level above it: no child waits for a parent it held.
 		$check = $hold($zdataset, $zdest);
-		$place = $check !== '' ? '' : zfsmScheduleCopiesPlace($job['dest'], $zdest, $coming, $here, $cfg, $target);
+		$place = $check !== '' ? '' : zfsmScheduleCopiesPlace($job['dest'], $zdest, $coming, $here, $cfg, $target, ', so it was not copied');
 		if ($place === null) $waiting[] = $zdataset;
 		if ($place !== '') {
 			if ($place !== null) $problems[] = $place;
