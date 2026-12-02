@@ -421,6 +421,21 @@ switch ($check) {
 		}
 		break;
 
+	case 'settings_note':
+		// Snapshot Every Dataset's note shows as saved, escaped, on the page alone, as Unraid loads it (no ZFSMOperations.php).
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		require_once $docroot.'/webGui/include/Helpers.php';
+		$schedules = '/boot/config/plugins/zfs.master/schedules.json';
+		file_put_contents($schedules, json_encode(array(array('id' => '0a1b2c3d', 'dataset' => '', 'dest' => '', 'server' => '', 'every' => 'hourly', 'minute' => 5, 'hour' => 0,
+			'days' => range(0, 6), 'keep' => 0, 'note' => 'Hourly <auto> & "kept"'))));
+		try {
+			$html = run_page($docroot.'/plugins/zfs.master/ZFSMasterSettings.page', true);
+		} finally {
+			unlink($schedules);
+		}
+		if (strpos($html, '<input type="text" id="zfsm-snapsched-note" maxlength="255" placeholder="No note" value="Hourly &lt;auto&gt; &amp; &quot;kept&quot;">') === false) { fwrite(STDERR, "settings page does not show the note as saved\n"); exit(1); }
+		break;
+
 	case 'create_popup':
 		$_SERVER['REQUEST_METHOD'] = 'GET';
 		$_GET = array('zpool' => 'tank');

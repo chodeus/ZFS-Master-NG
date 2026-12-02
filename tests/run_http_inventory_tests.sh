@@ -70,6 +70,9 @@ umount /usr/local/sbin
 "$zfsm_php" -n "$zfsm_repo/tests/replica_remote_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/pool_features_test.php"
 sh "$zfsm_repo/tests/directory_real_fs_test.sh" "$zfsm_php" "$zfsm_repo"
-for route in createdataset editdatasetproperty snapshotdataset snapshotdataset_utc snapshotclash snapshotdatasetnote snapshotnote snapshotnotewrong rollbacksnapshot renamesnapshot destroysnapshot destroydataset previewrewrite rewritedataset previewreplicate previewreplicateopen replicatedataset previewcryptopen previewdecrypt replicatedecrypt scheduledecrypt previewsendwrong replicatesendwrong schedulesendwrong scheduleremake previewreplace previewremakewrong previewreplacewrong replicatereplacewrong schedulereplace scheduletickswrong schedulepicked schedulenowhere schedulekeep schedulecopykeeps schedulekeepchange schedulekeepchangewrong scheduleremove scheduleremovesaved schedulerun schedulerunsaved schedulesnapshots schedulesnapshotstiers schedulesnapshotswrong schedulesnapshotsown schedulecopies schedulecopiesnowhere schedulecopiesserver scheduledataset scheduledatasetwrong scheduledatasetserver previewschedules previewschedulesbad replicaremove; do
+# Every route admin_route_test.php has, so none is left out of a list kept by hand.
+routes=$("$zfsm_php" -n "$zfsm_repo/tests/admin_route_test.php" --list)
+[ -n "$routes" ] || { echo 'FAILED: admin_route_test.php --list names no route' >&2; exit 1; }
+for route in $routes; do
     "$zfsm_php" -n ${ZFSM_TEST_POSIX:+-d "extension=$ZFSM_TEST_POSIX"} "$zfsm_repo/tests/admin_route_test.php" "$route"
 done

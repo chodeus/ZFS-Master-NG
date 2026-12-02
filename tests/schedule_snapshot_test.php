@@ -60,6 +60,9 @@ $every = array('id' => '0a1b2c3d', 'dataset' => '', 'dest' => '', 'server' => ''
 $records = array($every, array('dataset' => 'tank/data') + $every, array('dataset' => 'tank/data', 'every' => 'none') + $every, array('server' => 'nas') + $every,
 	array('every' => 'none') + $every, array('dataset' => 'tank/bad name!') + $every, array('every' => array('hourly')) + $every, $copy, array('every' => 'none') + $copy);
 same(array(true, true, true, false, false, false, false, true, false), array_map('zfsmScheduleValid', $records), 'which records are snapshot schedules');
+$notes = array(array('note' => 'Hourly auto') + $every, array('note' => "two\nlines") + $every, array('note' => str_repeat("\u{1F4BE}", 255)) + $every, array('note' => 'x') + $copy,
+	array('note' => '') + $every, array('note' => ' x') + $every, array('note' => "a\tb") + $every, array('note' => str_repeat('x', 256)) + $every, array('note' => 5) + $every, array('note' => null) + $every);
+same(array(true, true, true, false, false, false, false, false, false, false), array_map('zfsmScheduleValid', $notes), 'a note only on a snapshot schedule, as Save makes it: trimmed text zfs takes');
 same(array(array('tank' => array('tank/data', 'tank/docker', 'tank/vm'), 'backup' => array('backup/media')), ''), zfsmScheduleCovered(zfsmScheduleCoverRead(array(), 30), $every, array($every)),
 	'it covers every dataset but read-only and legacy ones and each pool\'s own, by pool');
 $pool_own = array('id' => '0a1b2c3e', 'dataset' => 'tank') + $every;
@@ -76,6 +79,15 @@ zfsmScheduleSnapshotSave('', 'hourly', '', '', 0, $cfg);
 $first = array_values($stored())[0];
 $again = array_map(function() use ($cfg, $stored) { zfsmScheduleSnapshotSave('', 'hourly', '', '', 0, $cfg); return array_values($stored()); }, range(1, 3));
 same(array_fill(0, 3, array($first)), $again, 'its id and minute stay');
+// A note is saved trimmed, and Settings shows it; one zfs can't take saves nothing; an empty one is none, as before notes.
+same('', zfsmScheduleSnapshotSave('', 'hourly', '', '', 0, $cfg, 1, array(), " Hourly auto \n")['why'], 'saved with a note');
+same(array($first, 'Hourly auto', 'Hourly auto'), array(array_diff_key(array_values($stored())[0], array('note' => 0)), array_values($stored())[0]['note'] ?? null, zfsmScheduleShown()['note'] ?? null),
+	'trimmed, on its record, and in Settings');
+same(array('Nothing was saved: under Note, write the note as plain text, with no tabs or other control characters', 'Nothing was saved: under Note, keep the note to 255 characters or fewer'),
+	array_map(function($note) use ($cfg) { return zfsmScheduleSnapshotSave('', 'hourly', '', '', 0, $cfg, 1, array(), $note)['why']; }, array("before\tafter", str_repeat('x', 256))), 'a note zfs can\'t take is refused');
+same('Hourly auto', array_values($stored())[0]['note'] ?? null, 'and the note it had stays');
+zfsmScheduleSnapshotSave('', 'hourly', '', '', 0, $cfg, 1, array(), '  ');
+same(array($first), array_values($stored()), 'an empty note is none');
 
 // Every hour: at the one minute no copy schedule takes, as the copy's would clash; nothing is taken on saving.
 $copies = array_map(function($minute) use ($copy) { return array('id' => sprintf('%08x', $minute + 1), 'minute' => $minute, 'dest' => 'backup/c'.$minute) + $copy; }, array_diff(range(0, 59), array(30)));
@@ -365,11 +377,11 @@ same(array(array(array('Snapshots', 'Every dataset', '', 'every Monday at 05:00'
 $preview = function($zdataset) use ($cfg) { return array_diff_key(zfsmScheduleDialogPreview($zdataset, $cfg), array('copies' => true)); };
 $previews = array_map($preview, array('tank/data', 'tank/docker', 'tank/docker/0a1b', 'tank', 'backup'));
 same(array(
-	array('every' => 'days', 'time' => '05:00', 'days' => array(1), 'keep' => '1', 'inherited' => 'the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes', 'warning' => null, 'skipped' => ''),
-	array('every' => 'none', 'time' => '00:00', 'days' => range(0, 6), 'keep' => '', 'inherited' => 'the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes', 'warning' => null, 'skipped' => ''),
-	array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'keep' => '', 'inherited' => 'the snapshot schedule of tank/docker, None: no scheduled snapshots', 'warning' => array('fact' => 'tank/docker/0a1b is mounted legacy', 'impact' => 'Scheduled snapshots and copies skip it', 'guide' => 'mounted-legacy'), 'skipped' => ''),
-	array('every' => 'days', 'time' => '06:00', 'days' => array(2), 'keep' => '', 'inherited' => 'Snapshot Every Dataset, which leaves out a pool\'s own dataset: no scheduled snapshots', 'warning' => null, 'skipped' => ''),
-	array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'keep' => '', 'inherited' => 'Snapshot Every Dataset, which leaves out a pool\'s own dataset: no scheduled snapshots', 'warning' => null, 'skipped' => ''),
+	array('every' => 'days', 'time' => '05:00', 'days' => array(1), 'keep' => '1', 'note' => '', 'inherited' => 'the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes', 'warning' => null, 'skipped' => ''),
+	array('every' => 'none', 'time' => '00:00', 'days' => range(0, 6), 'keep' => '', 'note' => '', 'inherited' => 'the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes', 'warning' => null, 'skipped' => ''),
+	array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'keep' => '', 'note' => '', 'inherited' => 'the snapshot schedule of tank/docker, None: no scheduled snapshots', 'warning' => array('fact' => 'tank/docker/0a1b is mounted legacy', 'impact' => 'Scheduled snapshots and copies skip it', 'guide' => 'mounted-legacy'), 'skipped' => ''),
+	array('every' => 'days', 'time' => '06:00', 'days' => array(2), 'keep' => '', 'note' => '', 'inherited' => 'Snapshot Every Dataset, which leaves out a pool\'s own dataset: no scheduled snapshots', 'warning' => null, 'skipped' => ''),
+	array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'keep' => '', 'note' => '', 'inherited' => 'Snapshot Every Dataset, which leaves out a pool\'s own dataset: no scheduled snapshots', 'warning' => null, 'skipped' => ''),
 ), $previews, 'the dialog\'s start');
 same(array('Invalid dataset name'), array_values($preview('tank/bad name!')['failed']), 'a name that is none');
 // Each warning's section of the wiki's Warnings page, as GitHub names its heading: change the page and this together.
@@ -534,5 +546,21 @@ $reset();
 $n = $name($t + 72000);
 same(array(1, array("snapshot -o zfs.master:schedule=snapshots tank/sanoid/kid@$n"), array('warning: Scheduled snapshots of 1 of 1 dataset(s) (tank/sanoid and below) taken. Not taken: '.$sanoid.'. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.')),
 	array(zfsmScheduleRun($ids['tank/sanoid'], $cfg, $t + 72000), $takes(), $read('notify-detail.log')), 'one with datasets below takes them, and says why not its own');
+
+// A run puts its schedule's note on each snapshot it takes, one at a time too (Run Now runs the same); a dataset's own schedule uses its own.
+$pool('datasets', array("tank\tfilesystem", "tank/plain2\tfilesystem", "tank/notes\tfilesystem", "tank/notes/a\tfilesystem"));
+$pool('marks', array());
+$pool('props', array());
+$noted = function($n) use ($read) { return array_column(array_map(function($line) { return explode("\t", $line, 3); }, preg_grep('/@'.preg_quote($n, '/')."\tzfs\.master:note\t/", $read('pool/props'))), 2, 0); };
+same(array('', ''), array(zfsmScheduleSnapshotSave('', 'hourly', '', '', 0, $cfg, 1, array(), 'Hourly auto')['why'], zfsmScheduleSnapshotSave('tank/notes', 'days', '11:07', '3', 0, $cfg, 1, array(), 'Before the update')['why']),
+	'the default and a dataset\'s own, each with a note');
+$ids = array_column($stored(), 'id', 'dataset');
+$reset();
+$n = $name($t + 75600);
+same(array(0, array("tank/plain2@$n" => 'Hourly auto')), array(zfsmScheduleRun($ids[''], $cfg, $t + 75600), $noted($n)), 'each snapshot the default takes has its note');
+putenv('ZFSM_TEST_SNAP_FAIL=tank/notes/a');
+$n = $name($t + 79200);
+same(array(1, array("tank/notes@$n" => 'Before the update')), array(zfsmScheduleRun($ids['tank/notes'], $cfg, $t + 79200), $noted($n)), 'one at a time after a failed command, the dataset\'s own note');
+putenv('ZFSM_TEST_SNAP_FAIL');
 
 echo "snapshot schedule tests passed\n";

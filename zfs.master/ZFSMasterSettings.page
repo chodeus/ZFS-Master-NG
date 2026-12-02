@@ -293,6 +293,13 @@ _(Leave Out)_:
 > Datasets at the top of a pool to skip, split by commas, such as `appdata, backup_*`. [Leave Out](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#leave-out)
 :end
 
+_(Note)_:
+: <input type="text" id="zfsm-snapsched-note" maxlength="255" placeholder="No note" value="<?=zfsmHtml($zfsm_snapsched['note'] ?? '')?>">
+
+:zc_settings_snapsched_note_plug:
+> Each snapshot this schedule takes gets this note, shown in Snapshots Admin. A dataset with its own schedule uses that schedule's note. [Snapshot notes](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#snapshot-notes)
+:end
+
 &nbsp;
 : <input type="button" id="zfsm-snapsched-save" value="_(Save)_" onclick="zfsmEverySave('zfsm-snapsched', 'schedulesnapshots')"> <span id="zfsm-snapsched-status" aria-live="polite"></span>
 
@@ -583,6 +590,7 @@ function zfsmEverySync(prefix) {
 	show('#' + prefix + '-cron', every === 'cron');
 	show('#' + prefix + '-keep', every !== 'off');
 	show('#' + prefix + '-leave-out', every !== 'off');
+	show('#' + prefix + '-note', every !== 'off');
 	show('#' + prefix + '-copy-keeps', every !== 'off' && !$('#' + prefix + '-server').val());
 	show('#' + prefix + '-server', every !== 'off');
 	show('#' + prefix + '-under', every !== 'off');
@@ -605,6 +613,8 @@ function zfsmEverySave(prefix, cmd) {
 	if (copy.length) post.copy_keeps = post.server ? '' : copy.val();
 	var leave = $('#' + prefix + '-leave-out');
 	if (leave.length) post.leave_out = leave.val();
+	var note = $('#' + prefix + '-note');
+	if (note.length) post.note = note.val();
 	zfsmSchedulesSend(post, function(answer) {
 		status.css('color', answer.error ? '#e22828' : '').text([answer.said, answer.error].filter(Boolean).join('. '));
 	});

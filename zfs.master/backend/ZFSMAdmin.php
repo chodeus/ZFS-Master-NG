@@ -277,13 +277,13 @@ try {
 		case 'schedulesnapshots':
 			// zdataset: '' (Settings) for the default.
 			echo zfsmScheduleSavedJson(zfsmScheduleSnapshotSave(zfsmPostString('zdataset'), zfsmPostString('every'), zfsmPostString('time'), zfsmPostString('days'), zfsmPostKeep(), $zfsm_cfg,
-				ZFSM_SCHEDULE_COUNT_WAIT, zfsmPostLeaveOut()), $zfsm_cfg);
+				ZFSM_SCHEDULE_COUNT_WAIT, zfsmPostLeaveOut(), zfsmPostString('note')), $zfsm_cfg);
 			break;
 
 		case 'scheduledataset':
 			// Main's Schedules dialog: a dataset's own snapshot schedule and its own copies (copy_*, under, server) at once.
 			echo zfsmScheduleSavedJson(zfsmScheduleDialogSave(zfsmPostString('zdataset'),
-				array('every' => zfsmPostString('every'), 'time' => zfsmPostString('time'), 'days' => zfsmPostString('days'), 'keep' => zfsmPostKeep()),
+				array('every' => zfsmPostString('every'), 'time' => zfsmPostString('time'), 'days' => zfsmPostString('days'), 'keep' => zfsmPostKeep(), 'note' => zfsmPostString('note')),
 				array('every' => zfsmPostString('copy_every'), 'time' => zfsmPostString('copy_time'), 'days' => zfsmPostString('copy_days'), 'keep' => zfsmPostKeep('copy_keep'), 'copy_keeps' => zfsmPostCopyKeeps(), 'under' => zfsmPostString('under'), 'server' => zfsmPostString('server')), $zfsm_cfg), $zfsm_cfg);
 			break;
 

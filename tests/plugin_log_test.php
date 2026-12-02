@@ -65,26 +65,28 @@ list($lines, $plugin_lines) = $debug_lines('1', function() {
 	runProcess('zfs', array('create', '-o', 'encryption=on', '-o', 'keylocation=prompt', 'tank/new'));
 	runProcess('zfs', array('set', 'zfs.master:note=CanaryNote before the update', 'tank/data@a'));
 	runProcess('zfs', array('snapshot', '-r', '-o', 'zfs.master:note=CanaryNote', 'tank@b'));
+	runProcess('sh', array('-c', 'zfs set zfs.master:note=CanaryNote tank@c'));
 	try { runProcess('echo', 'not a list'); } catch (Throwable $error) {}
 	runProcess('echo', array(str_repeat('a', 600)));
 	zfsmDebug("request snapshotdataset\nsecond line");
 });
-same(array(15, array()), array(count($lines), $plugin_lines), 'with it on, each command is a line of the debug log and none goes to the plugin\'s own log');
+same(array(16, array()), array(count($lines), $plugin_lines), 'with it on, each command is a line of the debug log and none goes to the plugin\'s own log');
 same(array(1, 1, 1), array(preg_match('/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d debug \[\d+\] exit 0 in \d+\.\d{3} s: echo hello tank\/data$/D', $lines[0]), preg_match('/ debug \[\d+\] exit 3 in \d+\.\d{3} s: sh -c exit 3$/D', $lines[1]), preg_match('/ debug \[\d+\] timed out in 0\.\d{3} s: sleep 5$/D', $lines[2])),
 	'with it on a command is a line of the debug log with its exit code or its timeout, its time, then its arguments: '.implode(' | ', $lines));
 same(array(1, 1, 1, 1, 1, 1, 1, false), array(preg_match('/ s: zfs load-key \(its arguments are left out\)$/D', $lines[3]), preg_match('/ s: zfs set \(its arguments are left out\)$/D', $lines[4]), preg_match('/ s: zpool create \(its arguments are left out\)$/D', $lines[5]), preg_match('/ s: rsync \(its arguments are left out\)$/D', $lines[6]),
 	preg_match('/ s: sh \(its arguments are left out\)$/D', $lines[7]), preg_match('/ s: echo \(its arguments are left out\)$/D', $lines[8]), preg_match('/ s: zfs create -o encryption=on -o keylocation=prompt tank\/new$/D', $lines[9]), strpos(implode('', $lines), 'secret.key')),
 	'rsync\'s arguments and those of any command that names where a key is kept are left out, wrapped or across a line break; keylocation=prompt names none');
-same(array(1, 1, false), array(preg_match('/ s: zfs set \(its arguments are left out\)$/D', $lines[10]), preg_match('/ s: zfs snapshot \(its arguments are left out\)$/D', $lines[11]), strpos(implode('', $lines), 'CanaryNote')),
-	'nor those of one that sets a snapshot note, which is the user\'s own words');
-same(array(1, 1), array(preg_match('/ debug \[\d+\] failed: .+ in \d+\.\d{3} s: echo not a list$/D', $lines[12]), preg_match('/ debug \[\d+\] exit 0 in \d+\.\d{3} s: echo a{100,}$/D', $lines[13])), 'a command that could not run says why, and a long one keeps how it ended: '.$lines[12].' | '.$lines[13]);
-same(1, preg_match('/ debug \[\d+\] request snapshotdataset; second line$/D', $lines[14]), 'a debug line is one line, like any other');
+same(array(1, 1, 1, false), array(preg_match('/ s: zfs set zfs\.master:note \(left out\) tank\/data@a$/D', $lines[10]), preg_match('/ s: zfs snapshot -r -o zfs\.master:note \(left out\) tank@b$/D', $lines[11]),
+	preg_match('/ s: sh \(its arguments are left out\)$/D', $lines[12]), strpos(implode('', $lines), 'CanaryNote')),
+	'a snapshot note, the user\'s own words, is left out and the names stay; inside another argument, all of them are left out');
+same(array(1, 1), array(preg_match('/ debug \[\d+\] failed: .+ in \d+\.\d{3} s: echo not a list$/D', $lines[13]), preg_match('/ debug \[\d+\] exit 0 in \d+\.\d{3} s: echo a{100,}$/D', $lines[14])), 'a command that could not run says why, and a long one keeps how it ended: '.$lines[13].' | '.$lines[14]);
+same(1, preg_match('/ debug \[\d+\] request snapshotdataset; second line$/D', $lines[15]), 'a debug line is one line, like any other');
 file_put_contents($root.'/boot/config/plugins/zfs.master/zfs.master.cfg', "[general]\ndebug_log=\"0\"\n");
 runProcess('echo', array('again'));
-same(16, count(file($debug_log)), 'the setting is read once for each run');
+same(17, count(file($debug_log)), 'the setting is read once for each run');
 // A long result is cut so the command still fits the line.
 zfsmDebugCommand('zfs', array('destroy', 'tank/end'), 'failed: '.str_repeat('m', 600), microtime(true));
-same(1, preg_match('/ failed: m{100,} in \d+\.\d{3} s: zfs destroy tank\/end$/D', file($debug_log, FILE_IGNORE_NEW_LINES)[16]), 'a long failure keeps the command it is about');
+same(1, preg_match('/ failed: m{100,} in \d+\.\d{3} s: zfs destroy tank\/end$/D', file($debug_log, FILE_IGNORE_NEW_LINES)[17]), 'a long failure keeps the command it is about');
 // The setting is read from the saved file alone: Unraid would merge a default.cfg first, and the plugin ships none.
 same(false, file_exists(__DIR__.'/../zfs.master/default.cfg'), 'the plugin ships no default.cfg, so the saved file is the whole setting');
 unset($GLOBALS['zfsm_debug']);

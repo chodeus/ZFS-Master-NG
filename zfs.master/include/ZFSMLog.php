@@ -36,12 +36,14 @@ function zfsmDebug($message) {
 function zfsmDebugCommand($command, $args, $result, $began) {
 	$seconds = number_format(microtime(true) - $began, 3, '.', '');
 	if (!zfsmDebugOn()) return;
-	$line = substr($result, 0, 200).' in '.$seconds.' s: '.zfsmCommandShown(basename((string)$command).' '.implode(' ', (array)$args));
+	// Only a note's own argument goes here; zfsmCommandShown still hides them all when another one needs it.
+	$args = array_map(function($arg) { return strpos((string)$arg, 'zfs.master:note=') === 0 ? 'zfs.master:note (left out)' : $arg; }, (array)$args);
+	$line = substr($result, 0, 200).' in '.$seconds.' s: '.zfsmCommandShown(basename((string)$command).' '.implode(' ', $args));
 	zfsmLogKeep(zfsmSafeText($line), LOG_DEBUG, zfsmDebugFile());
 }
 
-// A command line as the plugin shows it anywhere: rsync's arguments, and those of any command that loads a key, names where one
-// is kept (keylocation=prompt names none) or sets a snapshot note, are left out, whatever wraps it and across line breaks.
+// A command line as the plugin shows it: rsync's arguments, and those of any command that loads a key, names where one is kept
+// (keylocation=prompt names none) or holds a snapshot note's text, are left out, whatever wraps it and across line breaks.
 function zfsmCommandShown($line) {
 	if (preg_match('#^(\S*/)?rsync(\s|$)#', $line) === 1) return 'rsync (its arguments are left out)';
 	if (preg_match('#\bload-key\b|(?i:keylocation)=(?!prompt(?:\s|$))|zfs\.master:note=#', $line) !== 1) return $line;

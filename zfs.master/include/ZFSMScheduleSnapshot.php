@@ -15,6 +15,19 @@ function zfsmScheduleSnapshotValid($job) {
 	return $dataset === '' ? zfsmScheduleRepeats($every) : zfsmValidDatasetName($dataset) && (zfsmScheduleRepeats($every) || $every === 'none');
 }
 
+// A note (on each snapshot it takes) only on a snapshot schedule, as zfsmScheduleSnapshotRecord saves one: trimmed and not empty.
+function zfsmScheduleNoteValid($job) {
+	if (!array_key_exists('note', $job)) return true;
+	$note = $job['note'];
+	return zfsmScheduleSnapshotsOnly($job) && is_string($note) && $note !== '' && $note === trim($note) && zfsmSnapshotNoteWhy($note) === '';
+}
+
+// What zfsmScheduleWrong asks of $job's note; '' when it has none or one zfs can take.
+function zfsmScheduleNoteWrong($job) {
+	$why = isset($job['note']) ? zfsmSnapshotNoteWhy($job['note']) : '';
+	return $why === '' ? '' : 'under Note, '.$why;
+}
+
 // Whether $job covers datasets below its own: a snapshot schedule or copies under a dataset, not one copy's.
 function zfsmScheduleCovers($job) {
 	return zfsmScheduleSnapshotsOnly($job) || zfsmScheduleCopiesUnder($job);
@@ -65,10 +78,11 @@ function zfsmScheduleShown($kind = 'zfsmScheduleSnapshotsOnly') {
 	return $job['every'] === 'hourly' ? array('minute' => $off['minute'], 'hour' => $off['hour']) + $job : $job;
 }
 
-// The record Save makes of what the page sent: None runs at no time and keeps all.
-function zfsmScheduleSnapshotRecord($zdataset, $every, $time, $days, $keep) {
+// The record Save makes of what the page sent: None runs at no time, keeps all and has no note; an empty note is none.
+function zfsmScheduleSnapshotRecord($zdataset, $every, $time, $days, $keep, $note = '') {
 	$at = $every === 'none' ? array('minute' => 0, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0) : zfsmScheduleAt($every, $time, $days) + array('keep' => $keep);
-	return array('id' => '00000000', 'dataset' => $zdataset, 'dest' => '', 'server' => '', 'every' => $every) + $at;
+	$note = $every === 'none' ? '' : trim($note);
+	return array('id' => '00000000', 'dataset' => $zdataset, 'dest' => '', 'server' => '', 'every' => $every) + $at + ($note === '' ? array() : array('note' => $note));
 }
 
 // What the user fixes for Save to make $job (or $remove it), as zfsmScheduleWrong says it; None only for a dataset.
@@ -77,11 +91,11 @@ function zfsmScheduleSnapshotWrong($job, $remove) {
 	return $remove || ($job['every'] === 'none' && $job['dataset'] !== '') ? '' : zfsmScheduleWrong($job);
 }
 
-// Saves Snapshot Every Dataset ($zdataset '', with $leave_out: zfsmLeaveOutParse's) or a dataset's own in place (zfsmScheduleSnapshotPut);
-// 'off' or 'default' removes it. Nothing is taken now. As zfsmScheduleChange answers, and 'said'.
-function zfsmScheduleSnapshotSave($zdataset, $every, $time, $days, $keep, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT, $leave_out = array()) {
+// Saves Snapshot Every Dataset ($zdataset '', with $leave_out: zfsmLeaveOutParse's) or a dataset's own in place (zfsmScheduleSnapshotPut),
+// with $note for each snapshot it takes; 'off' or 'default' removes it. Nothing is taken now. As zfsmScheduleChange answers, and 'said'.
+function zfsmScheduleSnapshotSave($zdataset, $every, $time, $days, $keep, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT, $leave_out = array(), $note = '') {
 	$remove = $every === ($zdataset === '' ? 'off' : 'default');
-	$job = zfsmScheduleLeaveOutSet(zfsmScheduleSnapshotRecord($zdataset, $every, $time, $days, $keep), $zdataset === '' && !$remove ? $leave_out : array());
+	$job = zfsmScheduleLeaveOutSet(zfsmScheduleSnapshotRecord($zdataset, $every, $time, $days, $keep, $note), $zdataset === '' && !$remove ? $leave_out : array());
 	$wrong = zfsmScheduleSnapshotWrong($job, $remove);
 	if ($wrong !== '') return array('saved' => false, 'why' => 'Nothing was saved: '.$wrong, 'said' => '');
 	// One zfsmScheduleCoverRead: a dataset's own must be one a run can take, and the answer counts what a schedule that runs takes.
@@ -215,15 +229,15 @@ function zfsmScheduleSnapshotSaid($job, $remove, $jobs, $listed, $now) {
 	return 'Saved: a snapshot of '.$count.' '.zfsmScheduleWhenNext($job, $now).'; it '.zfsmScheduleKeepText($job).($unread !== '' ? '; not every dataset could be read: '.$unread : '').($leave !== '' ? '. '.$leave : '');
 }
 
-// Takes $name of each of $datasets (one pool's) with the snapshots tag in one command, all at one moment; when that fails (one name
-// already taken fails all), one at a time. One that $name is too long after (zfsmValidSnapshotPart) is left out of both. The datasets
-// taken, and each snapshot not taken with why.
-function zfsmScheduleSnapshotTake($datasets, $name) {
+// Takes $name of each of $datasets (one pool's) with the snapshots tag and $note in one command; when that fails (one name taken
+// fails all), one at a time; one that $name makes too long (zfsmValidSnapshotPart) is skipped. The datasets taken, each not taken with why.
+function zfsmScheduleSnapshotTake($datasets, $name, $note = '') {
 	$long = array_values(array_filter($datasets, function($zdataset) use ($name) { return !zfsmValidSnapshotPart($name, $zdataset); }));
 	$failed = array_map(function($zdataset) use ($name) { return $zdataset.'@'.$name.' (with its dataset and @ a name may be up to 255 long)'; }, $long);
 	$datasets = array_values(array_diff($datasets, $long));
 	if (!$datasets) return array(array(), $failed);
-	$take = function($snapshots) { return runProcess('zfs', array_merge(array('snapshot', '-o', ZFSM_KEEP_TAG.'='.ZFSM_KEEP_SNAPSHOTS), $snapshots)); };
+	$props = array_merge(array('-o', ZFSM_KEEP_TAG.'='.ZFSM_KEEP_SNAPSHOTS), $note === '' ? array() : array('-o', ZFSM_SNAPSHOT_NOTE.'='.$note));
+	$take = function($snapshots) use ($props) { return runProcess('zfs', array_merge(array('snapshot'), $props, $snapshots)); };
 	$all = $take(array_map(function($zdataset) use ($name) { return $zdataset.'@'.$name; }, $datasets));
 	if (($all['code'] ?? 1) === 0) return array($datasets, $failed);
 	$taken = array();
@@ -299,7 +313,7 @@ function zfsmScheduleSnapshotsTaken($job, $jobs, $cfg, $now, $wait) {
 	$failed = $stayed = array();
 	$again = zfsmScheduleTakenBefore($cfg, $now, array_merge(...array_values($pools)), $listed);
 	foreach ($pools as $pool => $datasets) {
-		list($took, $not) = zfsmScheduleSnapshotTake(array_values(array_diff($datasets, $again)), $name);
+		list($took, $not) = zfsmScheduleSnapshotTake(array_values(array_diff($datasets, $again)), $name, $job['note'] ?? '');
 		$taken += count($took);
 		$failed = array_merge($failed, $not);
 		$stayed = array_merge($stayed, zfsmScheduleSnapshotKeep($pool, $took, $job['keep']));
