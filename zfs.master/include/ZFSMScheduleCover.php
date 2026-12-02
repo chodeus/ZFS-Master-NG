@@ -246,11 +246,11 @@ function zfsmScheduleTakes($job, $jobs, $zdataset, $row, $name) {
 }
 
 // Of $jobs, each that repeats and whose run can take $zdataset ($below: or a dataset below it) with a new snapshot named $name. Read
-// without zfs, so as one that nothing skips; with $below, each schedule of a dataset below it counts too.
+// without zfs, so as one that nothing skips; with $below, each schedule of a dataset below it, but copies under its own pool (none).
 function zfsmScheduleTaking($jobs, $zdataset, $below, $name) {
 	return array_filter($jobs, function($job) use ($jobs, $zdataset, $below, $name) {
 		if (!zfsmScheduleRepeats($job['every'])) return false;
-		if ($below && zfsmUnderAny($job['dataset'], array($zdataset))) return true;
+		if ($below && zfsmUnderAny($job['dataset'], array($zdataset))) return !zfsmScheduleCopiesUnder($job) || !zfsmScheduleCopiesInPool($job, $job['dataset']);
 		if (!zfsmScheduleCovers($job)) return $job['dataset'] === $zdataset;
 		return ($below && zfsmScheduleTakesBelow($job, $jobs, $zdataset)) || zfsmScheduleTakes($job, $jobs, $zdataset, array('off', '', false), $name);
 	});

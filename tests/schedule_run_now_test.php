@@ -217,6 +217,10 @@ $home = array('id' => '2b2b2b2b', 'dest' => 'tank/') + $away;
 same(array(array('2c2c2c2c'), array('2c2c2c2c', '2a2a2a2a'), array('0c0c0c0c'), array('0c0c0c0c')),
 	array($taking(array($own, $away), 'tank/data', false), $taking(array($own, $away), 'tank/data', true), $taking(array($copy, $home), 'tank/data', false), $taking(array($copy, $home), 'tank/data', true)),
 	'Replicate Every Dataset: not tank/data, which repeats that copy itself, but those below; and none in the pool it copies into');
+$in_pool = array('id' => '2d2d2d2d', 'dataset' => 'tank/data/child', 'dest' => 'tank/backup/') + $copy;
+$out_pool = array('id' => '2e2e2e2e', 'dataset' => 'tank/data/kid', 'dest' => 'backup/') + $copy;
+same(array('2e2e2e2e'), $taking(array($in_pool, $out_pool), 'tank/data', true),
+	'below tank/data, copies of a dataset there under another pool, not under its own pool, where a run takes none');
 
 // Take one now, a repeat's first run and Take Snapshot, at the second the copy's cron run starts: refused, and nothing taken, started or saved.
 $reset();
