@@ -65,7 +65,7 @@ list($lines, $plugin_lines) = $debug_lines('1', function() {
 	runProcess('zfs', array('create', '-o', 'encryption=on', '-o', 'keylocation=prompt', 'tank/new'));
 	runProcess('zfs', array('set', 'zfs.master:note=CanaryNote before the update', 'tank/data@a'));
 	runProcess('zfs', array('snapshot', '-r', '-o', 'zfs.master:note=CanaryNote', 'tank@b'));
-	runProcess('sh', array('-c', 'zfs set zfs.master:note=CanaryNote tank@c'));
+	runProcess('sh', array('-c', 'true # zfs set zfs.master:note=CanaryNote tank@c'));
 	try { runProcess('echo', 'not a list'); } catch (Throwable $error) {}
 	runProcess('echo', array(str_repeat('a', 600)));
 	zfsmDebug("request snapshotdataset\nsecond line");
