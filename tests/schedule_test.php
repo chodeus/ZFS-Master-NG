@@ -66,6 +66,8 @@ $stored = 'zfsmTestStored';
 $cron = function() { return is_file(zfsmScheduleCronFile()) ? file_get_contents(zfsmScheduleCronFile()) : null; };
 // An add starts its first run as Replicate does, from the plugin in ZFSM_TEST_DOCROOT; it answers once that run is done.
 $add = function(...$args) use ($work) {
+	// Its first run, named from the clock, is refused in a cron run's first 8 seconds (zfsmScheduleHandClash): from 58 the add can reach one.
+	while ((int)date('s') < 9 || (int)date('s') > 57) usleep(250000);
 	$GLOBALS['docroot'] = getenv('ZFSM_TEST_DOCROOT');
 	$GLOBALS['zfsm_php'] = PHP_BINARY;
 	$answer = zfsmScheduleAdd(...$args);
