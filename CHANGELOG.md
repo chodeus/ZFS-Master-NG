@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- Snapshot notes: add a note when you take a snapshot, or later in Snapshots Admin
+- Run Now in Settings runs a repeating schedule once
+- Snapshots Admin drops the Holds column (the held tag shows the count) and offers Release only on a held snapshot
+- A snapshot taken by hand refuses a name a scheduled run could take
+- Refusals about Replicate copies are clearer
+
 ## 2026.11.26.4 (beta)
 
 - Each Settings help is one short line under its own setting
