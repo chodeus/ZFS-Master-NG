@@ -471,7 +471,7 @@ same(1, zfsmScheduleRun($id, $cfg, time() + 15500, 1), 'a run that waited a seco
 putenv('ZFSM_TEST_NOTIFY_FAIL=0');
 same(array(array(), array(1, false)), array($sends(), array_values(zfsmScheduleState($id))), 'sent nothing; counted, and the user not told yet');
 same(1, zfsmScheduleRun($id, $cfg, time() + 15600, 1), 'and the next one');
-$busy = 'warning: Replication of tank/data to backup/data not started: another replication of this dataset was still running after this run waited 1 minute(s) for it';
+$busy = 'warning: Replication of tank/data to backup/data not started: another replication of this dataset was still running after 1 minute(s). Nothing was sent. The next run sends the changes';
 same(array($busy.'. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.'), $read('notify-detail.log'), 'which notifies, as the first notification was not sent');
 zfsmScheduleRun($id, $cfg, time() + 15700, 1);
 same(array(1, 3), array(count($read('notify-detail.log')), zfsmScheduleFailures($id)), 'and a third one only logs');
@@ -562,24 +562,24 @@ same(array($own_count, array(), array(), 0, 1), array(count($names('tank/data', 
 	'takes and sends nothing, notifies and counts nothing, and logs why');
 touch($own_lock, $at + 18060 - 90000);
 same(1, zfsmScheduleRun($id, $cfg, $at + 18060), 'a start a day after it');
-same(array(array(), array('warning: Replication of tank/data to backup/data not started: the run before is still going, 25 hour(s) after it started. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.')),
+same(array(array(), array('warning: Replication of tank/data to backup/data not started: the run before is still going, 25 hour(s) after it started. This run was skipped. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.')),
 	array($sends(), $read('notify-detail.log')), 'sends nothing, and notifies');
 @unlink(zfsmScheduleStateFile($id));
 // In clock minutes: a daily repeat's start counts the day though the run before started later in its minute; one before that minute counts at once, with no age.
 $own_minute = (intdiv($at, 60) + 302) * 60;
 touch($own_lock, $own_minute + 50 - 86400);
 $reset();
-same(array(1, array('warning: Replication of tank/data to backup/data not started: the run before is still going, 24 hour(s) after it started'.$later)),
+same(array(1, array('warning: Replication of tank/data to backup/data not started: the run before is still going, 24 hour(s) after it started. This run was skipped'.$later)),
 	array(zfsmScheduleRun($id, $cfg, $own_minute + 5), $read('notify-detail.log')), 'a start a day of clock minutes after it, 45 seconds short of a day');
 @unlink(zfsmScheduleStateFile($id));
 touch($own_lock, $at + 18180 + 7200);
 $reset();
-same(array(1, array('warning: Replication of tank/data to backup/data not started: the run before is still going'.$later)),
+same(array(1, array('warning: Replication of tank/data to backup/data not started: the run before is still going. This run was skipped'.$later)),
 	array(zfsmScheduleRun($id, $cfg, $at + 18180), $read('notify-detail.log')), 'a start after the clock was set back');
 @unlink(zfsmScheduleStateFile($id));
 touch($own_lock, $at + 18240 + 600);
 $reset();
-same(array(1, array('warning: Replication of tank/data to backup/data not started: the run before is still going'.$later)),
+same(array(1, array('warning: Replication of tank/data to backup/data not started: the run before is still going. This run was skipped'.$later)),
 	array(zfsmScheduleRun($id, $cfg, $at + 18240), $read('notify-detail.log')), 'a start after the clock was set back 10 minutes');
 zfsmJobUnlock($own_held);
 @unlink(zfsmScheduleStateFile($id));

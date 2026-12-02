@@ -172,9 +172,12 @@ function zfsmKeepFirst($items, $join = '; ') {
 	return implode($join, array_slice($items, 0, 3)).(count($items) > 3 ? $join.'and '.(count($items) - 3).' more' : '');
 }
 
-// What $stayed (each a snapshot and why) says in a log line or notification, '' when none; the next $then tries again.
+// What $stayed (each a snapshot, or a pool's snapshots, and why) says in a log line or notification, '' when none; the next $then tries again.
 function zfsmKeepStayed($who, $stayed, $then) {
-	return $stayed ? $who.' could not remove '.zfsmKeepFirst($stayed).'; the next '.$then.' tries again' : '';
+	if (!$stayed) return '';
+	// A snapshot's name comes before its " (why)"; the snapshots of a pool (zfsmScheduleSnapshotKeep) are more than one.
+	$one = count($stayed) === 1 && strpos((string)strstr($stayed[0], ' (', true), '@') !== false;
+	return $who.' could not remove '.zfsmKeepFirst($stayed).'. '.($one ? 'It stays' : 'They stay').', and the next '.$then.' tries again';
 }
 
 // After a receive into $zdataset here landed: its snapshots $keep doesn't keep (Settings, Keep Replicas; 0 keeps all) go, every
@@ -218,32 +221,28 @@ function zfsmKeepHolds($snapshots) {
 }
 
 // After a run to the copy landed, or stopped with nothing to carry on: the copy's holds (zfsmKeepHold) come off every snapshot of
-// $zdataset. '' or why not.
+// $zdataset. '' or what its log line and notification say of those that may still have one.
 function zfsmKeepRelease($zdataset, $tag) {
 	$hold = zfsmKeepHoldTag($tag);
-	$snapshots = zfsmKeepSnapshots($zdataset);
-	if ($snapshots === null) return 'the snapshots of '.$zdataset.' could not be read';
-	$held = array_column(array_filter($snapshots, function($snapshot) { return $snapshot['held']; }), 'name');
-	$holds = $held ? zfsmKeepHolds($held) : array();
-	if (is_string($holds)) return $holds;
+	$by = zfsmKeepSnapshotsOf(array($zdataset));
+	$held = is_string($by) ? array() : array_column(array_filter($by[$zdataset], function($snapshot) { return $snapshot['held']; }), 'name');
+	$holds = is_string($by) ? $by : ($held ? zfsmKeepHolds($held) : array());
+	if (is_string($holds)) return 'A hold for this copy may still be on its snapshots, as they could not be read: '.$holds.'. They stay until a run that lands takes the hold off';
 	$failed = array();
 	foreach ($holds as list($snapshot, $on)) {
 		if ($on !== $hold) continue;
 		$released = runProcess('zfs', array('release', $hold, $snapshot));
 		if (($released['code'] ?? 1) !== 0) $failed[] = $snapshot.' ('.zfsmCommandError($released, 'zfs release failed').')';
 	}
-	return implode('; ', $failed);
-}
-
-function zfsmKeepReleaseNote($released) {
-	return $released === '' ? '' : 'A hold for this copy may still be on its snapshots, so they stay until a run that lands takes it off: '.$released;
+	if (!$failed) return '';
+	return 'A hold for this copy may still be on '.zfsmKeepFirst($failed).'. '.(count($failed) > 1 ? 'They stay' : 'It stays').' until a run that lands takes the hold off';
 }
 
 // A run that stopped: what it carries on from stays held ($held: zfsmKeepHold's answer); with nothing to carry on ($token ''), the
 // copy's holds come off. '' or what its log line and notification add.
 function zfsmKeepStopped($zdataset, $tag, $token, $held) {
-	$unheld = $held === '' ? '' : 'What it carries on from could not be held, so a Keep or a removal by hand can take it first: '.$held;
-	$note = $token === '' ? zfsmKeepReleaseNote(zfsmKeepRelease($zdataset, $tag)) : $unheld;
+	$unheld = $held === '' ? '' : 'The snapshot it carries on from could not be held: '.$held.'. If Keep or a removal by hand takes it first, this copy cannot carry on';
+	$note = $token === '' ? zfsmKeepRelease($zdataset, $tag) : $unheld;
 	return $note === '' ? '' : ' '.$note.'.';
 }
 

@@ -272,7 +272,7 @@ file_put_contents($work.'/pool/holds', '');
 putenv('ZFSM_TEST_DESTROY_FAIL='.$copy.'@c');
 same(array(0, '', ''), $land('g', 2), 'a removal that fails leaves the receive\'s answer as it was');
 putenv('ZFSM_TEST_DESTROY_FAIL');
-$stayed = zfsmSafeText("Keep Replicas could not remove $copy@c (cannot destroy '$copy@c': Input/output error); the next receive tries again");
+$stayed = zfsmSafeText("Keep Replicas could not remove $copy@c (cannot destroy '$copy@c': Input/output error). It stays, and the next receive tries again");
 same(array(array('c', 'e', 'f', 'g'), array(array('warning: Replication from 192.0.2.7 into '.$copy.' received: '.$stayed), array('warning: Replication from 192.0.2.7 into '.$copy.' received. '.$stayed.'.'))),
 	array($on(), $said()), 'the log and a notification here say which stayed and why');
 same(array(0, '', ''), $land('h', 2), 'the next receive');

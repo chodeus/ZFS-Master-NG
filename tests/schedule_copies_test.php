@@ -322,7 +322,7 @@ $reset();
 putenv('ZFSM_TEST_INHERIT_FAIL=1');
 same(0, zfsmRunReplicate('tank/mark', 'a', 'backup/tank/mark'), 'a first copy onto a holder whose mark stays');
 putenv('ZFSM_TEST_INHERIT_FAIL');
-same(array('warning: Replication of tank/mark@a to backup/tank/mark finished (in full). The copy still carries the mark of the empty dataset it replaced: cannot inherit zfs.master:holder for ?backup/tank/mark?: permission denied'), $read('notify-detail.log'), 'says so');
+same(array('warning: Replication of tank/mark@a to backup/tank/mark finished (in full). The copy still has the mark of the empty dataset it replaced: cannot inherit zfs.master:holder for ?backup/tank/mark?: permission denied. If the copy ever loses all its snapshots, a run could write over it.'), $read('notify-detail.log'), 'says so');
 $reset();
 putenv('ZFSM_TEST_SEND_CUT=1');
 same(1, zfsmRunReplicate('tank/mark', 'b', 'backup/tank/mark'), 'its changes, cut off');
@@ -346,7 +346,7 @@ $reset();
 putenv('ZFSM_TEST_BOOKMARK_FAIL=1');
 zfsmScheduleRun($id, $cfg, $t + 13500);
 putenv('ZFSM_TEST_BOOKMARK_FAIL');
-same(1, preg_match('/^warning: .*'.preg_quote('tank/cv@'.$name($t + 13500), '/').' to backup\/tank\/cv finished \(changes since \S+\)\. The bookmark that keeps the next run incremental could not be made: [^.]*permission denied\. Before it: Replication of '.preg_quote('tank/cv@'.$p, '/').' to backup\/tank\/cv finished \(carried on from where it stopped\)/',
+same(1, preg_match('/^warning: .*'.preg_quote('tank/cv@'.$name($t + 13500), '/').' to backup\/tank\/cv finished \(changes since \S+\)\. The bookmark for the next run could not be made: [^.]*permission denied\. The next run needs the snapshot of this run to send only the changes\. Before it: Replication of '.preg_quote('tank/cv@'.$p, '/').' to backup\/tank\/cv finished \(carried on/',
 	implode("\n", $read('notify-detail.log'))), 'the second step\'s warning whole, then the first\'s: '.implode("\n", $read('notify-detail.log')));
 // A first copy onto a holder, cut off, then carried on: a mark that stays is a problem of the run, though the next step lands cleanly
 // (the notification's cut ends the line before that step).
@@ -360,7 +360,7 @@ $reset();
 putenv('ZFSM_TEST_INHERIT_FAIL=1');
 zfsmScheduleRun($id, $cfg, $t + 14100);
 putenv('ZFSM_TEST_INHERIT_FAIL');
-same(array(1, 1), array(preg_match('/^warning: Scheduled copies under backup: .*'.preg_quote('tank/ahres@'.$name($t + 13800), '/').' to backup\/tank\/ahres finished \(carried on from where it stopped\)\. The copy still carries the mark/m',
+same(array(1, 1), array(preg_match('/^warning: Scheduled copies under backup: .*'.preg_quote('tank/ahres@'.$name($t + 13800), '/').' to backup\/tank\/ahres finished \(carried on from where it stopped\)\. The copy still has the mark/m',
 	implode("\n", $read('notify-detail.log'))), count(preg_grep('~^'.preg_quote('backup/tank/ahres@'.$name($t + 14100), '~').'\t~', $read('pool/marks')))),
 	'the mark told, and the next step landed: '.implode("\n", $read('notify-detail.log')));
 // Carried on with a warning, then the next step can't be planned: the first step's warning is told with why.
@@ -374,7 +374,7 @@ putenv('ZFSM_TEST_MARKS_FAIL=backup/tank/data');
 $code = zfsmRunReplicate('tank/data', 'cut2', 'backup/tank/data', null, true, '', $by);
 putenv('ZFSM_TEST_BOOKMARK_FAIL');
 putenv('ZFSM_TEST_MARKS_FAIL');
-same(array(1, 1), array($code, preg_match('/^\w+: Replication of tank\/data to backup\/tank\/data not started: The snapshots of backup\/tank\/data could not be read\. Before it: Replication of tank\/data@cut1 to backup\/tank\/data finished \(carried on from where it stopped\)\. The bookmark that keeps the next run incremental could not be made: .*$/', implode("\n", $told))),
+same(array(1, 1), array($code, preg_match('/^\w+: Replication of tank\/data to backup\/tank\/data not started: The snapshots of backup\/tank\/data could not be read\. Before it: Replication of tank\/data@cut1 to backup\/tank\/data finished \(carried on from where it stopped\)\. The bookmark for the next run could not be made: .*$/', implode("\n", $told))),
 	'why the next was not started, then the first step\'s warning: '.implode("\n", $told));
 
 // Other replications of tank/docker and tank/vm still running, after tank/data's send outlasted the budget: only waits use it, and
@@ -388,7 +388,7 @@ $GLOBALS['zfsm_publish'] = 3;
 same(1, zfsmScheduleRun($id, $cfg, $t + 14400, 2), 'a run that waits');
 array_map('zfsmJobUnlock', $locks);
 same(true, time() - $started < 8, 'in all, its budget and the slow send');
-same(1, preg_match('/^warning: Scheduled copies under backup: 4 of 6 dataset\(s\) copied\. Replication of tank\/docker to backup\/tank\/docker not started: another replication of this dataset was still running after this run waited 1 minute\(s\) for it; Replication of tank\/vm to backup\/tank\/vm not started: another replication of this dataset was still running, and the run had no time left to wait for it/', $read('notify-detail.log')[0] ?? ''), 'each says so');
+same(1, preg_match('/^warning: Scheduled copies under backup: 4 of 6 dataset\(s\) copied\. Replication of tank\/docker to backup\/tank\/docker not started: another replication of this dataset was still running after 1 minute\(s\)\. Nothing was sent\. The next run sends the changes; Replication of tank\/vm to backup\/tank\/vm not started: another replication of this dataset was still running, and this run had no time left to wait for it\. Nothing was sent\. The next run sends the changes/', $read('notify-detail.log')[0] ?? ''), 'each says so');
 
 // A run marks its start on its lock file, which the next start reads.
 $file = zfsmJobDir('schedule').'/'.$id.'.lock';

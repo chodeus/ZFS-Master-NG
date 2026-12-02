@@ -295,6 +295,15 @@ $reset();
 same(0, zfsmRunReplicate('tank/data', 'b', 'backup/data'), 'runs again into a new copy');
 same(array('normal: Replication of tank/data@b to backup/data finished (in full).'), $read('notify-detail.log'), 'and finishes without a bookmark warning');
 same(array($bookmark('backup/data', 'b')), $names('tank/data', 'bookmark'), 'with its one bookmark');
+// A bookmark that fails with no words is still a failure.
+$fresh();
+putenv('ZFSM_TEST_BOOKMARK_FAIL=quiet');
+same(0, zfsmRunReplicate('tank/data', 'b', 'backup/data'), 'a run whose bookmark fails still landed');
+putenv('ZFSM_TEST_BOOKMARK_FAIL');
+same(array(array(), array('warning: Replication of tank/data@b to backup/data finished (in full). The bookmark for the next run could not be made: zfs bookmark failed (exit 1). The next run needs the snapshot of this run to send only the changes.')),
+	array($names('tank/data', 'bookmark'), $read('notify-detail.log')), 'no bookmark, and the notification says so');
+same(1, substr_count((string)@file_get_contents(zfsmLogFile()), 'Replication of tank/data@b to backup/data finished (in full). The bookmark for the next run could not be made: zfs bookmark failed (exit 1). The next run needs the snapshot of this run to send only the changes.'."\n"),
+	'as does the log');
 
 // When one side fails the other does too; the notification gives the side that failed first.
 $fresh();
@@ -340,7 +349,7 @@ putenv('ZFSM_TEST_TOKEN_FAIL=1');
 same(1, zfsmRunReplicate('tank/data', 'repl-11', 'backup/data', null, true), 'a cut-off run whose token can\'t be read');
 putenv('ZFSM_TEST_SEND_CUT');
 same(true, in_array('tank/data@repl-11', $names('tank/data', 'snapshot'), true), 'keeps the snapshot it took');
-same(true, strpos($read('notify-detail.log')[0] ?? '', 'incomplete stream. Whether it can carry on could not be read; the snapshot it took is kept.') !== false, 'and says so: '.($read('notify-detail.log')[0] ?? ''));
+same(true, strpos($read('notify-detail.log')[0] ?? '', 'incomplete stream. Whether it can carry on from where it stopped could not be read. The snapshot it took stays for the next try.') !== false, 'and says so: '.($read('notify-detail.log')[0] ?? ''));
 same('Could not check whether backup/data holds a part-received replication', $refuse('repl-11', 'backup/data'), 'the next plan refuses while the token can\'t be read');
 putenv('ZFSM_TEST_TOKEN_FAIL');
 
