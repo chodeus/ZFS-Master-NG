@@ -35,6 +35,10 @@ chmod($work.'/docroot/plugins/dynamix/scripts/notify', 0755);
 $GLOBALS['docroot'] = $work.'/docroot';
 putenv('ZFSM_TEST_NOTIFY_LOG='.$work.'/notify.log');
 putenv('ZFSM_TEST_NOTIFY_DETAIL_LOG='.$work.'/notify-detail.log');
+putenv('ZFSM_TEST_NOTIFY_LINK_LOG='.$work.'/notify-link.log');
+// The View link of the last notification sent (fixtures/unraid/notify): its importance and link, '-' for none.
+$linked = function() use ($work) { $lines = @file($work.'/notify-link.log', FILE_IGNORE_NEW_LINES) ?: array(); return (string)end($lines); };
+$wiki = 'https://github.com/chodeus/ZFS-Master-NG/wiki/Warnings#';
 $root = $work.'/root';
 $GLOBALS['zfsm_root'] = $root;
 mkdir($root.'/boot/config/plugins/zfs.master', 0700, true);
@@ -130,9 +134,10 @@ putenv('ZFSM_TEST_DESTROY_FAIL=backup/data@'.$n(4));
 $reset();
 same(0, $run(6), 'a run whose Keep fails still landed');
 putenv('ZFSM_TEST_DESTROY_FAIL');
-$kept = 'Keep could not remove backup/data@'.$n(4).' (cannot destroy \'backup/data@'.$n(4).'\': Input/output error), so its source stays too: tank/data@'.$n(4).'. It stays, and the next run tries again';
+$kept = 'Keep could not remove backup/data@'.$n(4).' (cannot destroy \'backup/data@'.$n(4).'\': Input/output error), so its source stays too: tank/data@'.$n(4).'. They stay, and the next run tries again';
 same(array(array('warning: Replication of tank/data@'.$n(6).' to backup/data finished (changes since '.$n(5).'). '.zfsmSafeText($kept).'. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.'),
 	array($n(4), $n(5), $n(6)), 1), array($notified(), array_slice($short('tank/data'), -3), zfsmScheduleFailures($id)), 'says which stays and why; both stay; counted');
+same('warning: '.$wiki.'keep-could-not-remove-a-snapshot', $linked(), 'with its View link');
 same(1, substr_count($log(), zfsmSafeText('Replication of tank/data to backup/data: '.$kept)), 'and logs it');
 same(array(array('a', 'b', 'c', $n(4), $n(5), $n(6)), array($n(4), $n(5), $n(6))), array($short('tank/data'), $short('backup/data')), 'with its hold off, the copy\'s one went with its twin here');
 $reset();
@@ -145,7 +150,7 @@ putenv('ZFSM_TEST_GUID_SWAP=backup/data@'.$n(6));
 $reset();
 $run(8);
 putenv('ZFSM_TEST_GUID_SWAP');
-same(array(array(), 1), array($destroys(), preg_match('/Keep could not remove backup\/data@'.$n(6).' \(another snapshot has its name now\), so its source stays too: tank\/data@'.$n(6).'\. It stays, and the next run tries again\./', $notified()[0] ?? '')), 'nothing is destroyed, and it says why');
+same(array(array(), 1), array($destroys(), preg_match('/Keep could not remove backup\/data@'.$n(6).' \(another snapshot has its name now\), so its source stays too: tank\/data@'.$n(6).'\. They stay, and the next run tries again\./', $notified()[0] ?? '')), 'nothing is destroyed, and it says why');
 // A list that can't be read removes nothing.
 putenv('ZFSM_TEST_KEEP_LIST_FAIL=backup/data');
 $reset();
@@ -157,7 +162,7 @@ putenv('ZFSM_TEST_KEEP_LIST_FAIL=tank/data');
 $reset();
 $run(10);
 putenv('ZFSM_TEST_KEEP_LIST_FAIL');
-same(array(array(), 1), array($destroys(), preg_match('/finished \(changes since [^)]+\)\. A hold for this copy may still be on its snapshots, as they could not be read: .+\. They stay until a run that lands takes the hold off\. Keep could not read the snapshots of tank\/data\./', $notified()[0] ?? '')),
+same(array(array(), 1), array($destroys(), preg_match('/finished \(changes since [^)]+\)\. A hold for this copy may still be on its snapshots, as they or their holds could not be read: .+\. They stay until a run that lands takes the hold off\. Keep could not read the snapshots of tank\/data\./', $notified()[0] ?? '')),
 	'nor does a dataset whose own can\'t, and the run says its holds may be on');
 @unlink(zfsmScheduleStateFile($id));
 $reset();
@@ -204,8 +209,9 @@ putenv('ZFSM_TEST_SEND_CUT');
 $which = ' The snapshot it carries on from could not be held: tank/data@'.$n(14).' (cannot hold snapshot \'tank/data@'.$n(14).'\': permission denied); tank/data@'.$n(13.9).' (cannot hold snapshot \'tank/data@'.$n(13.9).'\': permission denied).';
 $unheld = $which.' If Keep or a removal by hand takes it first, this copy cannot carry on.';
 // The log line also has the run's base, so its 500 characters (zfsmSafeText) end before what that means.
-same(array(array(), 1, 1, array()), array($read('pool/holds'), substr_count($notified()[0] ?? '', zfsmSafeText($unheld)), substr_count($log(), zfsmSafeText('incomplete stream.'.$which)), $destroys()),
+same(array(array(), 1, 1, array()), array($read('pool/holds'), substr_count($notified()[0] ?? '', 'from where it stopped. '.zfsmSafeText($unheld)), substr_count($log(), zfsmSafeText('incomplete stream.'.$which)), $destroys()),
 	'the notification says which and what that means, the log which, and Keep removes nothing after a run that did not land, held or not');
+same('warning: '.$wiki.'a-stopped-replication-that-cant-carry-on', $linked(), 'with its View link');
 // Only zfs's closing diagnostic counts as held already: a snapshot's name can hold the words.
 $twice = array(zfsmKeepHoldOne('zfsm-test', 'tank/data@'.$n(13.9)), zfsmKeepHoldOne('zfsm-test', 'tank/data@'.$n(13.9)));
 runProcess('zfs', array('release', 'zfsm-test', 'tank/data@'.$n(13.9)));
@@ -223,10 +229,16 @@ $reset();
 $run(17);
 putenv('ZFSM_TEST_RELEASE_FAIL');
 same(array(3, 1), array(count($read('pool/holds')), preg_match('/A hold for this copy may still be on tank\/data@'.$n(15).' \(cannot release hold from snapshot \?tank\/data@'.$n(15).'\?: permission denied\); tank\/data@'.$n(16).' \(.*\)\. They stay until a run that lands takes the hold off\./', $notified()[0] ?? '')), 'says so');
+same('warning: '.$wiki.'a-hold-is-still-on-snapshots', $linked(), 'with its View link');
 putenv('ZFSM_TEST_RELEASE_FAIL=tank/data@'.$n(15));
 $one = zfsmKeepRelease('tank/data', $tag);
 putenv('ZFSM_TEST_RELEASE_FAIL');
 same('A hold for this copy may still be on tank/data@'.$n(15).' (cannot release hold from snapshot \'tank/data@'.$n(15).'\': permission denied). It stays until a run that lands takes the hold off', $one, 'one that stays is "It"');
+putenv('ZFSM_TEST_HOLDS_READ_FAIL=dot');
+$unread = zfsmKeepRelease('tank/data', $tag);
+putenv('ZFSM_TEST_HOLDS_READ_FAIL');
+same(1, preg_match('/^A hold for this copy may still be on its snapshots, as they or their holds could not be read: cannot get holds for \S+: permission denied\. They stay until a run that lands takes the hold off$/', $unread),
+	'holds that cannot be read say so, with one full stop: '.$unread);
 $reset();
 $run(18);
 same(array(array(), array($n(17), $n(18))), array($read('pool/holds'), array_slice($short('tank/data'), 3)), 'the next run takes them off, and Keep catches up');

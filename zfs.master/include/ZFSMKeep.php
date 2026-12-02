@@ -8,6 +8,8 @@ define('ZFSM_KEEP_TAG', 'zfs.master:schedule');
 // The tag on every snapshot a snapshot schedule takes: no copy's (16 hex), and one value for all, so a rename keeps counting them.
 define('ZFSM_KEEP_SNAPSHOTS', 'snapshots');
 define('ZFSM_KEEP_HOLD', 'zfsm-resume-');
+// Between a copy's snapshot that stayed and its source, which stays with it (zfsmKeepRemove); zfsmKeepStayed counts such a line as two.
+define('ZFSM_KEEP_TWIN', ', so its source stays too: ');
 // A run or receive removes at most this many of a dataset's snapshots, oldest first, and their twins in a copy here; the next
 // one removes more.
 define('ZFSM_KEEP_PER_RUN', 50);
@@ -158,7 +160,7 @@ function zfsmKeepRemove($removable, $copies, $why) {
 		$copy = $copies[$snapshot['guid']] ?? null;
 		$failed = $copy === null ? '' : zfsmKeepDestroy($copy['name'], $copy['guid'], $why);
 		if ($failed !== '') {
-			$stayed[] = $copy['name'].' ('.$failed.'), so its source stays too: '.$snapshot['name'];
+			$stayed[] = $copy['name'].' ('.$failed.')'.ZFSM_KEEP_TWIN.$snapshot['name'];
 			continue;
 		}
 		$failed = zfsmKeepDestroy($snapshot['name'], $snapshot['guid'], $why);
@@ -175,8 +177,8 @@ function zfsmKeepFirst($items, $join = '; ') {
 // What $stayed (each a snapshot, or a pool's snapshots, and why) says in a log line or notification, '' when none; the next $then tries again.
 function zfsmKeepStayed($who, $stayed, $then) {
 	if (!$stayed) return '';
-	// A snapshot's name comes before its " (why)"; the snapshots of a pool (zfsmScheduleSnapshotKeep) are more than one.
-	$one = count($stayed) === 1 && strpos((string)strstr($stayed[0], ' (', true), '@') !== false;
+	// A snapshot's name comes before its " (why)"; a pool's snapshots (zfsmScheduleSnapshotKeep) and a copy's with its source are more than one.
+	$one = count($stayed) === 1 && strpos((string)strstr($stayed[0], ' (', true), '@') !== false && strpos($stayed[0], ZFSM_KEEP_TWIN) === false;
 	return $who.' could not remove '.zfsmKeepFirst($stayed).'. '.($one ? 'It stays' : 'They stay').', and the next '.$then.' tries again';
 }
 
@@ -227,7 +229,7 @@ function zfsmKeepRelease($zdataset, $tag) {
 	$by = zfsmKeepSnapshotsOf(array($zdataset));
 	$held = is_string($by) ? array() : array_column(array_filter($by[$zdataset], function($snapshot) { return $snapshot['held']; }), 'name');
 	$holds = is_string($by) ? $by : ($held ? zfsmKeepHolds($held) : array());
-	if (is_string($holds)) return 'A hold for this copy may still be on its snapshots, as they could not be read: '.$holds.'. They stay until a run that lands takes the hold off';
+	if (is_string($holds)) return 'A hold for this copy may still be on its snapshots, as they or their holds could not be read: '.rtrim($holds, '.').'. They stay until a run that lands takes the hold off';
 	$failed = array();
 	foreach ($holds as list($snapshot, $on)) {
 		if ($on !== $hold) continue;

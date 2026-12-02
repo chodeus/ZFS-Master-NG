@@ -376,7 +376,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		awk -F'\t' -v n="$3" -v t="$2" '!($1 == n && $2 == t)' "$R/holds" > "$R/holds.new" && mv "$R/holds.new" "$R/holds"
 		exit 0 ;;
 	holds)
-		[ "${ZFSM_TEST_HOLDS_READ_FAIL:-0}" = 1 ] && { printf "cannot get holds for '%s': permission denied\n" "$3" >&2; exit 1; }
+		# ZFSM_TEST_HOLDS_READ_FAIL: 1, or dot for zfs's words ending in a full stop.
+		case "${ZFSM_TEST_HOLDS_READ_FAIL:-0}" in 1|dot) printf "cannot get holds for '%s': permission denied%s\n" "$3" "$([ "$ZFSM_TEST_HOLDS_READ_FAIL" = dot ] && echo .)" >&2; exit 1 ;; esac
 		shift 2
 		for s in "$@"; do awk -F'\t' -v n="$s" '$1 == n { print $1 "\t" $2 "\tSun Nov 15 10:00 2026" }' "$R/holds"; done
 		exit 0 ;;

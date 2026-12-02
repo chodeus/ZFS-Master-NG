@@ -223,7 +223,7 @@ function zfsmReplicateLockFor($run) {
 	if ($lock === null) return zfsmReplicateNotStarted($run, 'its lock file could not be opened');
 	// No page starts a scheduled run again: one that waited in vain is a problem.
 	$waited = (int)ceil(($schedule['wait'] ?? 0) / 60);
-	if ($lock === false && $schedule !== null) return zfsmReplicateNotStarted($run, 'another replication of this dataset was still running'.($waited > 0 ? ' after '.$waited.' minute(s)' : ', and this run had no time left to wait for it').'. Nothing was sent. The next run sends the changes');
+	if ($lock === false && $schedule !== null) return zfsmReplicateNotStarted($run, 'another replication of this dataset was still running'.($waited > 0 ? ' after this run waited '.$waited.' minute(s) for it' : ', and this run had no time left to wait for it').'. Nothing was sent. The next run tries again');
 	// Another run holds it: two starts at once leave one replication, and that one sends the notification.
 	if ($lock === false) {
 		zfsmLog('Replication of '.$run['dataset'].' to '.$run['to'].' not started: another replication of this dataset is running', LOG_NOTICE);
@@ -324,7 +324,7 @@ function zfsmReplicateSent($plan, $zdataset, $snapshot, $take, $target, $tag) {
 		$unheld = zfsmKeepStopped($zdataset, $tag, $token, $held);
 		if ($take && $token === '' && !$lost) runProcess('zfs', array('destroy', $zdataset.'@'.$snapshot));
 		zfsmLog('Replication of '.$what.$how.' failed: '.$why.($unheld !== '' ? '.'.$unheld : ''));
-		return array(1, 'Replication of '.$what.' failed: '.zfsmSafeText($why).$then.zfsmSafeText($unheld), 'warning');
+		return array(1, 'Replication of '.$what.' failed: '.zfsmSafeText($why).$then.($unheld !== '' ? ' '.zfsmSafeText($unheld) : ''), 'warning');
 	}
 	$marked = zfsmReplicaMark($zdataset, $plan);
 	$unmarked = $marked === '' ? '' : 'The bookmark for the next run could not be made: '.rtrim($marked, '.').'. The next run needs the snapshot of this run to send only the changes';

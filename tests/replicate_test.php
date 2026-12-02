@@ -34,6 +34,10 @@ chmod($work.'/docroot/plugins/dynamix/scripts/notify', 0755);
 $GLOBALS['docroot'] = $work.'/docroot';
 putenv('ZFSM_TEST_NOTIFY_LOG='.$work.'/notify.log');
 putenv('ZFSM_TEST_NOTIFY_DETAIL_LOG='.$work.'/notify-detail.log');
+putenv('ZFSM_TEST_NOTIFY_LINK_LOG='.$work.'/notify-link.log');
+// The View link of the last notification sent (fixtures/unraid/notify): its importance and link, '-' for none.
+$linked = function() use ($work) { $lines = @file($work.'/notify-link.log', FILE_IGNORE_NEW_LINES) ?: array(); return (string)end($lines); };
+$wiki = 'https://github.com/chodeus/ZFS-Master-NG/wiki/Warnings#';
 
 $pool = function($file, $lines) use ($work) { file_put_contents($work.'/pool/'.$file, $lines ? implode("\n", $lines)."\n" : ''); };
 $read = function($name) use ($work) { return is_file($work.'/'.$name) ? file($work.'/'.$name, FILE_IGNORE_NEW_LINES) : array(); };
@@ -302,6 +306,7 @@ same(0, zfsmRunReplicate('tank/data', 'b', 'backup/data'), 'a run whose bookmark
 putenv('ZFSM_TEST_BOOKMARK_FAIL');
 same(array(array(), array('warning: Replication of tank/data@b to backup/data finished (in full). The bookmark for the next run could not be made: zfs bookmark failed (exit 1). The next run needs the snapshot of this run to send only the changes.')),
 	array($names('tank/data', 'bookmark'), $read('notify-detail.log')), 'no bookmark, and the notification says so');
+same('warning: '.$wiki.'no-bookmark-for-the-next-run', $linked(), 'with its View link');
 same(1, substr_count((string)@file_get_contents(zfsmLogFile()), 'Replication of tank/data@b to backup/data finished (in full). The bookmark for the next run could not be made: zfs bookmark failed (exit 1). The next run needs the snapshot of this run to send only the changes.'."\n"),
 	'as does the log');
 
@@ -350,6 +355,7 @@ same(1, zfsmRunReplicate('tank/data', 'repl-11', 'backup/data', null, true), 'a 
 putenv('ZFSM_TEST_SEND_CUT');
 same(true, in_array('tank/data@repl-11', $names('tank/data', 'snapshot'), true), 'keeps the snapshot it took');
 same(true, strpos($read('notify-detail.log')[0] ?? '', 'incomplete stream. Whether it can carry on from where it stopped could not be read. The snapshot it took stays for the next try.') !== false, 'and says so: '.($read('notify-detail.log')[0] ?? ''));
+same('warning: '.$wiki.'a-stopped-replication-that-cant-carry-on', $linked(), 'with its View link');
 same('Could not check whether backup/data holds a part-received replication', $refuse('repl-11', 'backup/data'), 'the next plan refuses while the token can\'t be read');
 putenv('ZFSM_TEST_TOKEN_FAIL');
 

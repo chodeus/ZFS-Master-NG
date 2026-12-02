@@ -25,7 +25,7 @@ $notices = array(
 	array('Snapshots are out of date', '1 dataset(s) have no snapshot in the last 30 days: tank/a. Changes made since their newest snapshot can\'t be rolled back.', 'snapshots-are-out-of-date'),
 	array('ZFS Master NG could not read pool health', 'zpool timed out. New pool problems are not reported until a check can read them again.', 'pool-health-could-not-be-read'),
 	array('ZFS Master NG could not read snapshots', 'zfs timed out. New out-of-date snapshots are not reported until a check can read them again.', 'pool-health-could-not-be-read'),
-	array('ZFS Replication', 'Replication of tank/data to backup/data not started: another replication of this dataset was still running after 55 minute(s). Nothing was sent. The next run sends the changes', 'another-replication-was-still-running'),
+	array('ZFS Replication', 'Replication of tank/data to backup/data not started: another replication of this dataset was still running after this run waited 55 minute(s) for it. Nothing was sent. The next run tries again', 'another-replication-was-still-running'),
 	array('ZFS Snapshot', 'Scheduled snapshots not taken: the run before is still going, 2 hour(s) after it started. This run was skipped.', 'the-run-before-is-still-going'),
 	array('ZFS Replication', 'Replication of tank/data@a to backup/data finished (in full). The bookmark for the next run could not be made: I/O error. The next run needs the snapshot of this run to send only the changes.', 'no-bookmark-for-the-next-run'),
 	array('ZFS Replication', 'Replication of tank/data@a to backup/data finished (in full). The copy still has the mark of the empty dataset it replaced: permission denied. If the copy ever loses all its snapshots, a run could write over it.', 'the-copy-still-has-the-holder-mark'),
@@ -44,7 +44,7 @@ foreach ($notices as list($subject, $description, $section)) {
 same(array(), array_values(array_diff(array_unique(array_values(ZFSM_NOTIFY_GUIDES)), array_keys($covered))), 'every section has a notice above');
 
 // A run's line names its own problem first (zfsmReplicateTold): that one's section, wherever its row is.
-same('keep-could-not-remove-a-snapshot', zfsmNotifyGuide('ZFS Replication', 'Replication of tank/a@y to backup/a finished (in full). Keep could not remove tank/a@x (dataset is busy). It stays, and the next run tries again. Before it: Replication of tank/a to backup/a not started: another replication of this dataset was still running after 1 minute(s). Nothing was sent. The next run sends the changes'),
+same('keep-could-not-remove-a-snapshot', zfsmNotifyGuide('ZFS Replication', 'Replication of tank/a@y to backup/a finished (in full). Keep could not remove tank/a@x (dataset is busy). It stays, and the next run tries again. Before it: Replication of tank/a to backup/a not started: another replication of this dataset was still running after this run waited 1 minute(s) for it. Nothing was sent. The next run tries again'),
 	'the problem named first');
 
 // No problem, no link.

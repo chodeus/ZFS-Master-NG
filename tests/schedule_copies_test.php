@@ -37,6 +37,10 @@ chmod($work.'/docroot/plugins/dynamix/scripts/notify', 0755);
 $GLOBALS['docroot'] = $work.'/docroot';
 putenv('ZFSM_TEST_NOTIFY_LOG='.$work.'/notify.log');
 putenv('ZFSM_TEST_NOTIFY_DETAIL_LOG='.$work.'/notify-detail.log');
+putenv('ZFSM_TEST_NOTIFY_LINK_LOG='.$work.'/notify-link.log');
+// The View link of the last notification sent (fixtures/unraid/notify): its importance and link, '-' for none.
+$linked = function() use ($work) { $lines = @file($work.'/notify-link.log', FILE_IGNORE_NEW_LINES) ?: array(); return (string)end($lines); };
+$wiki = 'https://github.com/chodeus/ZFS-Master-NG/wiki/Warnings#';
 $root = $work.'/root';
 $GLOBALS['zfsm_root'] = $root;
 mkdir($root.'/boot/config/plugins/zfs.master', 0700, true);
@@ -323,6 +327,7 @@ putenv('ZFSM_TEST_INHERIT_FAIL=1');
 same(0, zfsmRunReplicate('tank/mark', 'a', 'backup/tank/mark'), 'a first copy onto a holder whose mark stays');
 putenv('ZFSM_TEST_INHERIT_FAIL');
 same(array('warning: Replication of tank/mark@a to backup/tank/mark finished (in full). The copy still has the mark of the empty dataset it replaced: cannot inherit zfs.master:holder for ?backup/tank/mark?: permission denied. If the copy ever loses all its snapshots, a run could write over it.'), $read('notify-detail.log'), 'says so');
+same('warning: '.$wiki.'the-copy-still-has-the-holder-mark', $linked(), 'with its View link');
 $reset();
 putenv('ZFSM_TEST_SEND_CUT=1');
 same(1, zfsmRunReplicate('tank/mark', 'b', 'backup/tank/mark'), 'its changes, cut off');
@@ -388,7 +393,7 @@ $GLOBALS['zfsm_publish'] = 3;
 same(1, zfsmScheduleRun($id, $cfg, $t + 14400, 2), 'a run that waits');
 array_map('zfsmJobUnlock', $locks);
 same(true, time() - $started < 8, 'in all, its budget and the slow send');
-same(1, preg_match('/^warning: Scheduled copies under backup: 4 of 6 dataset\(s\) copied\. Replication of tank\/docker to backup\/tank\/docker not started: another replication of this dataset was still running after 1 minute\(s\)\. Nothing was sent\. The next run sends the changes; Replication of tank\/vm to backup\/tank\/vm not started: another replication of this dataset was still running, and this run had no time left to wait for it\. Nothing was sent\. The next run sends the changes/', $read('notify-detail.log')[0] ?? ''), 'each says so');
+same(1, preg_match('/^warning: Scheduled copies under backup: 4 of 6 dataset\(s\) copied\. Replication of tank\/docker to backup\/tank\/docker not started: another replication of this dataset was still running after this run waited 1 minute\(s\) for it\. Nothing was sent\. The next run tries again; Replication of tank\/vm to backup\/tank\/vm not started: another replication of this dataset was still running, and this run had no time left to wait for it\. Nothing was sent\. The next run tries again/', $read('notify-detail.log')[0] ?? ''), 'each says so');
 
 // A run marks its start on its lock file, which the next start reads.
 $file = zfsmJobDir('schedule').'/'.$id.'.lock';

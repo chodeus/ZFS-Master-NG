@@ -39,6 +39,10 @@ chmod($work.'/docroot/plugins/dynamix/scripts/notify', 0755);
 $GLOBALS['docroot'] = $work.'/docroot';
 putenv('ZFSM_TEST_NOTIFY_LOG='.$work.'/notify.log');
 putenv('ZFSM_TEST_NOTIFY_DETAIL_LOG='.$work.'/notify-detail.log');
+putenv('ZFSM_TEST_NOTIFY_LINK_LOG='.$work.'/notify-link.log');
+// The View link of the last notification sent (fixtures/unraid/notify): its importance and link, '-' for none.
+$linked = function() use ($work) { $lines = @file($work.'/notify-link.log', FILE_IGNORE_NEW_LINES) ?: array(); return (string)end($lines); };
+$wiki = 'https://github.com/chodeus/ZFS-Master-NG/wiki/Warnings#';
 $root = $work.'/root';
 $GLOBALS['zfsm_root'] = $root;
 mkdir($root.'/boot/config/plugins/zfs.master', 0700, true);
@@ -471,8 +475,9 @@ same(1, zfsmScheduleRun($id, $cfg, time() + 15500, 1), 'a run that waited a seco
 putenv('ZFSM_TEST_NOTIFY_FAIL=0');
 same(array(array(), array(1, false)), array($sends(), array_values(zfsmScheduleState($id))), 'sent nothing; counted, and the user not told yet');
 same(1, zfsmScheduleRun($id, $cfg, time() + 15600, 1), 'and the next one');
-$busy = 'warning: Replication of tank/data to backup/data not started: another replication of this dataset was still running after 1 minute(s). Nothing was sent. The next run sends the changes';
+$busy = 'warning: Replication of tank/data to backup/data not started: another replication of this dataset was still running after this run waited 1 minute(s) for it. Nothing was sent. The next run tries again';
 same(array($busy.'. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.'), $read('notify-detail.log'), 'which notifies, as the first notification was not sent');
+same('warning: '.$wiki.'another-replication-was-still-running', $linked(), 'with its View link');
 zfsmScheduleRun($id, $cfg, time() + 15700, 1);
 same(array(1, 3), array(count($read('notify-detail.log')), zfsmScheduleFailures($id)), 'and a third one only logs');
 zfsmJobUnlock($held);
