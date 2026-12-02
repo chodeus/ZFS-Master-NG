@@ -17,11 +17,11 @@ const tools = page.match(/<div class="zfsm-snap-tools">[\s\S]*?<\/div>/);
 assert.ok(footer && thead && tools, 'header, filter bar and footer found in the page');
 const bar = tools[0].replace(/<\?php[\s\S]*?\?>/g, '');
 
-// [name, used bytes, created epoch, used as shown, dataset], in the order zfs listed them. With children the page lists whole names.
+// [name, used bytes, created epoch, used as shown, dataset, note], in the order zfs listed them. With children the page lists whole names.
 function load(snapshots, {children = false} = {}) {
-  const rows = snapshots.map(([name, used, created, usedText = '', dataset = 'tank/data']) => [children ? dataset+'@'+name : name, name, used, created, usedText, dataset]).map(([listed, name, used, created, usedText, dataset]) => `<tr data-snapshot="${listed}" data-automatic="${/^(autosnap_|syncoid_)/.test(name) ? 1 : 0}">`
-    + `<td><input class="snapl-check" type="checkbox" value="${dataset}@${name}"></td><td data-text="${listed}">${listed}</td>`
-    + `<td class="num" data-text="${used}">${usedText}</td><td class="num" data-text="0"></td><td class="num" data-text="0"></td><td class="num" data-text="0"></td>`
+  const rows = snapshots.map(([name, used, created, usedText = '', dataset = 'tank/data', note = '']) => [children ? dataset+'@'+name : name, name, used, created, usedText, dataset, note]).map(([listed, name, used, created, usedText, dataset, note]) => `<tr data-snapshot="${listed}" data-automatic="${/^(autosnap_|syncoid_)/.test(name) ? 1 : 0}" data-note="${note}">`
+    + `<td><input class="snapl-check" type="checkbox" value="${dataset}@${name}"></td><td data-text="${listed}">${listed}</td><td class="zfsm-snap-note" data-text="${note}"><span title="${note}">${note}</span></td>`
+    + `<td class="num" data-text="${used}">${usedText}</td><td class="num" data-text="0"></td><td class="num" data-text="0"></td>`
     + `<td data-text="${created}"></td><td></td></tr>`).join('');
   const {window} = new JSDOM(`<!doctype html><body>${snapshots.length ? bar : ''}<table class="zfsm-snap-table">${thead[0]}<tbody id="zpools">${rows}</tbody></table>${footer[0]}</body>`, {runScripts: 'outside-only'});
   window.eval(fs.readFileSync(jquery, 'utf8'));
@@ -60,9 +60,9 @@ assert.deepEqual(three.ticked(), [], 'and clears them again');
 
 // Sorting goes by the raw bytes: as text, 2.00 KiB would sort before 10 B.
 assert.deepEqual(three.shown(), ['a', 'b', 'c'], 'starts oldest first, as listed');
-await three.sortBy(2);
+await three.sortBy(3);
 assert.deepEqual(three.shown(), ['b', 'a', 'c'], 'Used sorts by size');
-await three.sortBy(2);
+await three.sortBy(3);
 assert.deepEqual(three.shown(), ['c', 'a', 'b'], 'and again the other way');
 const unsortable = three.window.$('.zfsm-snap-table thead th').map(function(index) { return this.classList.contains('sorter-false') ? index : null; }).get();
 assert.deepEqual(Array.from(unsortable), [0, 7], 'only the tick box and Actions columns do not sort');
@@ -96,10 +96,27 @@ assert.deepEqual(mixed.state(), {delete: 'Delete selected', deleteOff: true, all
 mixed.filter('');
 mixed.hideAutomatic(true);
 assert.deepEqual(mixed.shown(), ['daily', 'Weekly'], 'Hide Sanoid and Syncoid snapshots');
-await mixed.sortBy(2);
-await mixed.sortBy(2);
+await mixed.sortBy(3);
+await mixed.sortBy(3);
 mixed.hideAutomatic(false);
 assert.deepEqual(mixed.shown(), ['Weekly', 'syncoid_tower_2026-11-06:00:00:02-GMT08:00', 'autosnap_2026-11-06_00:00:01_hourly', 'daily'], 'and back, in the sorted order');
+
+// Notes: the filter finds one in any case, also with a / typed, which matches a name's case exactly, and across a line break, which the
+// table shows as a space; the Note column sorts by them.
+const noted = load([['a', 1, 1, '', 'tank/data', 'weekly check'], ['b', 2, 2, '', 'tank/data', 'nightly, before tank/Media\nmoved'], ['c', 3, 3, '', 'tank/data', 'before the Nextcloud update']]);
+noted.filter('NEXTCLOUD');
+assert.deepEqual(noted.shown(), ['c'], 'a note is found in any case');
+noted.filter('tank/media');
+assert.deepEqual(noted.shown(), ['b'], 'and with a / typed too');
+noted.filter('Media moved');
+assert.deepEqual(noted.shown(), ['b'], 'and across a line break, as the space the table shows');
+noted.filter('Before');
+assert.deepEqual(noted.shown(), ['b', 'c'], 'each note that has it');
+noted.filter('');
+await noted.sortBy(2);
+const byNote = noted.shown();
+await noted.sortBy(2);
+assert.deepEqual([byNote.join(), noted.shown().join()].sort(), ['a,b,c', 'c,b,a'], 'Note sorts by the note, both ways');
 
 // With child datasets: Delete works on one dataset's snapshots, and the filter matches the dataset too.
 const family = [['daily', 5, 1, '', 'tank/a'], ['daily', 6, 2, '', 'tank/b'], ['weekly', 7, 3, '', 'tank/b']];
@@ -175,6 +192,37 @@ assert.deepEqual(shown, [
   ['error', 'The answer could not be read. The page will reload to show what changed.'],
   ['error', 'The request failed. The page will reload to show what changed.'],
 ], 'every outcome shows a dialog');
+
+// The Note dialog on the bundled SweetAlert2: it opens on the snapshot's note, line breaks and all, where Enter is a line break, not Save;
+// Save sends what the field holds, emptied too, and Cancel nothing.
+const noting = load([['a', 1, 1, '', 'tank/data', 'Before the update']]);
+noting.window.matchMedia = () => ({matches: false, addEventListener() {}, removeEventListener() {}});
+noting.window.eval(fs.readFileSync(path.resolve(__dirname, '../zfs.master/assets/sweetalert2.all.min.js'), 'utf8'));
+const sent = [];
+noting.window.$.post = (url, data) => { sent.push({url, ...data}); return noting.window.$.Deferred().promise(); };
+noting.window.zfsm_csrf_token = 'token';
+noting.window.eval(helpers + '\n' + pageFunction('function noteSnapshot('));
+const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => noting.window.setTimeout(resolve, 0)); };
+const field = () => noting.window.Swal2.getInput();
+const saved = [];
+for (const [shown, typed] of [['Before the update\nKeep it a week', 'Last working state\n\nuntil the fix'], ['Last working state\n\nuntil the fix', '']]) {
+  noting.window.noteSnapshot('tank/data@a', shown);
+  await settle();
+  assert.deepEqual([noting.window.document.querySelector('.swal2-title').textContent, field().value], ['Note for tank/data@a', shown], 'the dialog opens on the note it has');
+  field().dispatchEvent(new noting.window.KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+  await settle();
+  assert.deepEqual([sent.length, noting.window.Swal2.getPopup().classList.contains('swal2-hide')], [saved.length, false], 'Enter in the note saves nothing');
+  field().value = typed;
+  noting.window.Swal2.clickConfirm();
+  await settle();
+  saved.push(typed);
+}
+assert.deepEqual(sent, saved.map(note => ({url: '/zfsm-admin', cmd: 'snapshotnote', snapshot: 'tank/data@a', note, csrf_token: 'token'})), 'Save sends the note, and an emptied one as empty');
+noting.window.noteSnapshot('tank/data@a', '');
+await settle();
+noting.window.Swal2.clickCancel();
+await settle();
+assert.equal(sent.length, 2, 'Cancel sends nothing');
 
 // The row's icons act as buttons: Enter and Space press them, other keys pass through.
 const keys = load([['a', 1, 1]]);

@@ -236,6 +236,20 @@ usleep(300000);
 same(array($taken, array(), $listed), array($names('tank/data', 'snapshot'), $sends(), file_get_contents(zfsmScheduleFile())), 'none took a snapshot, sent one or saved a schedule');
 same(array(array('tank@2026-06-01-103000' => 0), array('tank/data@2026-06-01-103008' => 0)), array(zfsmSnapshotByHand('tank', '0', $cfg, $at)['succeeded'], zfsmSnapshotByHand('tank/data', '0', $cfg, $at + 8)['succeeded']),
 	'Take Snapshot of tank alone, and 8 seconds later of tank/data, are taken');
+// Take Snapshot with a note: on the snapshot, trimmed; with those below, one zfs snapshot -r -o gives each it takes the note (checked on 2.4.4).
+$reset();
+same(array('tank/data@2026-06-01-103016' => 0), zfsmSnapshotByHand('tank/data', '0', $cfg, $at + 16, " Before the Nextcloud update \n")['succeeded'], 'Take Snapshot with a note');
+same(array('tank/data@2026-06-01-103016' => 'Before the Nextcloud update'), zfsmSnapshotNotes('tank/data', false), 'the note is on it, trimmed');
+same(array('tank@2026-06-01-103024' => 0, 'tank/data@2026-06-01-103032' => 0), zfsmSnapshotByHand('tank', '1', $cfg, $at + 24, 'Both')['succeeded'] + zfsmSnapshotByHand('tank/data', '0', $cfg, $at + 32, '')['succeeded'],
+	'with those below, and with no note');
+$commands = array_values(preg_grep('/^snapshot /', $read('calls.log')));
+same(array('snapshot -o zfs.master:note=Before the Nextcloud update tank/data@2026-06-01-103016', 'snapshot -r -o zfs.master:note=Both tank@2026-06-01-103024', 'snapshot tank/data@2026-06-01-103032'), $commands,
+	'the note goes with the snapshot command, and none without one');
+$taken = $names('tank/data', 'snapshot');
+same(array(array('tank/data' => 'No snapshot was taken: keep the note to 255 characters or fewer'), array('tank/data' => 'No snapshot was taken: write the note as plain text, with no tabs or other control characters'), array('tank/data' => $by_hand)),
+	array(zfsmSnapshotByHand('tank/data', '0', $cfg, $at + 40, str_repeat('x', 256))['failed'], zfsmSnapshotByHand('tank/data', '0', $cfg, $at + 48, "a\tb")['failed'], zfsmSnapshotByHand('tank/data', '0', $cfg, $at, 'x')['failed']),
+	'a note that cannot be saved, and the name check with a note given');
+same($taken, $names('tank/data', 'snapshot'), 'none of them took a snapshot');
 file_put_contents(zfsmScheduleFile(), '{');
 same('', zfsmScheduleHandClash('tank/data', false, $cfg, $at, 'this run'), 'with schedules.json unread none is checked, as no cron run starts');
 file_put_contents(zfsmScheduleFile(), $listed);

@@ -133,6 +133,8 @@ $log_lines = array(
 	// Run Now: who started a run, and the end of one that only logged.
 	'Schedule 0a1b2c3d: started by Run Now in Settings',
 	'Schedule 0a1b2c3d: Run Now is done',
+	// A snapshot note zfs refused: the snapshot is named, the note never is.
+	$action('ZFS Snapshot Note', 'tank/CanaryDs One@CanaryNoted', "cannot set property for 'tank/CanaryDs One@CanaryNoted': permission denied"),
 	'Replication of tank/CanarySrc to canarytyped/CanaryDest not started: The copy goes inside canarytyped/CanaryDest, which doesn\'t exist',
 	$action('ZFS Dataset Creation', "tank/Canary's CanaryFiles (CanarySmith 2024)", 'Invalid dataset name'),
 	'ZFS Master NG backend exception: '.$private_key,
@@ -295,6 +297,8 @@ $log = $files['plugin/log.txt'];
 $gone = 'tank/'.$token('CanaryGone').'@'.$token('CanarySnap');
 has("ZFS Snapshot Destroy: $gone failed: cannot destroy ?$gone?: dataset is busy\n", $log, 'a name that is gone is a token too, and the words after it stay');
 has('Jan  2 10:00:00 '.$token('CanaryTower').' zfs.master[41]: ZFS Snapshot Destroy: '.$gone, $log, 'the server\'s own name, as the system log has it, is a token');
+$noted = "tank/$ds@".$token('CanaryNoted');
+has("ZFS Snapshot Note: $noted failed: cannot set property for ?$noted?: permission denied\n", $log, 'a note zfs refused names its snapshot by tokens, as any other action');
 has("Rewrite of tank/$ds started: zfs rewrite -r tank/$ds\n", $log, 'a known name with a space ends where it ends');
 has(": started by Run Now in Settings\n", $log, 'the words of Run Now\'s start stay as logged');
 has(": Run Now is done\n", $log, 'and those of its end');

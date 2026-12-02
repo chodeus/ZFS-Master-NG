@@ -40,11 +40,11 @@ function zfsmDebugCommand($command, $args, $result, $began) {
 	zfsmLogKeep(zfsmSafeText($line), LOG_DEBUG, zfsmDebugFile());
 }
 
-// A command line as the plugin shows it anywhere: rsync's arguments, and those of any command that loads a key or names where one
-// is kept (keylocation=prompt names none), are left out, whatever wraps it and across line breaks.
+// A command line as the plugin shows it anywhere: rsync's arguments, and those of any command that loads a key, names where one
+// is kept (keylocation=prompt names none) or sets a snapshot note, are left out, whatever wraps it and across line breaks.
 function zfsmCommandShown($line) {
 	if (preg_match('#^(\S*/)?rsync(\s|$)#', $line) === 1) return 'rsync (its arguments are left out)';
-	if (preg_match('#\bload-key\b|(?i:keylocation)=(?!prompt(?:\s|$))#', $line) !== 1) return $line;
+	if (preg_match('#\bload-key\b|(?i:keylocation)=(?!prompt(?:\s|$))|zfs\.master:note=#', $line) !== 1) return $line;
 	// Only zfs and zpool keep their subcommand: any other command's next word is an argument.
 	return preg_replace('#^(?:\S*/)?((?:zfs|zpool)\s+[a-z][a-z-]*|\S+).*#s', '$1', $line).' (its arguments are left out)';
 }
