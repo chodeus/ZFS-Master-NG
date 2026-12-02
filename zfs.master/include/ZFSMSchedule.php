@@ -13,6 +13,7 @@ require_once __DIR__.'/ZFSMScheduleDialog.php';
 require_once __DIR__.'/ZFSMScheduleKeep.php';
 require_once __DIR__.'/ZFSMScheduleHtml.php';
 require_once __DIR__.'/ZFSMScheduleTimes.php';
+require_once __DIR__.'/ZFSMArray.php';
 require_once __DIR__.'/ZFSMScheduleRun.php';
 
 define('ZFSM_SCHEDULE_SCRIPT', '/usr/local/emhttp/plugins/zfs.master/scripts/schedule.php');
