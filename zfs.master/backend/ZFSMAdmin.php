@@ -351,8 +351,7 @@ try {
 			break;
 
 		case 'snapshotdataset':
-			$snapshot = zfsmNewSnapshotName($zfsm_cfg, time());
-			zfsmReturnAnswer(createDatasetSnapshot(zfsmPostString('zdataset'), $snapshot, zfsmPostString('recursive')), 'ZFS Snapshot Create', 'Snapshot created successfully', 'Unable to create snapshot');
+			zfsmReturnAnswer(zfsmSnapshotByHand(zfsmPostString('zdataset'), zfsmPostString('recursive'), $zfsm_cfg, time()), 'ZFS Snapshot Create', 'Snapshot created successfully', 'Unable to create snapshot');
 			break;
 
 		default:

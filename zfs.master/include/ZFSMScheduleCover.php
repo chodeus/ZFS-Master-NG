@@ -245,6 +245,24 @@ function zfsmScheduleTakes($job, $jobs, $zdataset, $row, $name) {
 	return zfsmScheduleLeftOut($job, $jobs, $zdataset, $row, $name) === '' && (zfsmScheduleFollowed($zdataset, $jobs, zfsmScheduleKindOf($job))['id'] ?? null) === $job['id'];
 }
 
+// Of $jobs, each that repeats and whose run can take $zdataset ($below: or a dataset below it) with a new snapshot named $name. Read
+// without zfs, so as one that nothing skips; with $below, each schedule of a dataset below it, but copies under its own pool (none).
+function zfsmScheduleTaking($jobs, $zdataset, $below, $name) {
+	return array_filter($jobs, function($job) use ($jobs, $zdataset, $below, $name) {
+		if (!zfsmScheduleRepeats($job['every'])) return false;
+		if ($below && zfsmUnderAny($job['dataset'], array($zdataset))) return !zfsmScheduleCopiesUnder($job) || !zfsmScheduleCopiesInPool($job, $job['dataset']);
+		if (!zfsmScheduleCovers($job)) return $job['dataset'] === $zdataset;
+		return ($below && zfsmScheduleTakesBelow($job, $jobs, $zdataset)) || zfsmScheduleTakes($job, $jobs, $zdataset, array('off', '', false), $name);
+	});
+}
+
+// Whether a run of $job, one that covers, can take a dataset below $zdataset: one follows it when $zdataset does, unless Leave Out, or
+// the pool it copies into, leaves out $zdataset and all below (zfsmScheduleLeftOut).
+function zfsmScheduleTakesBelow($job, $jobs, $zdataset) {
+	if (zfsmScheduleLeaveOutBy($job, $zdataset) !== null || (zfsmScheduleCopiesUnder($job) && zfsmScheduleCopiesInPool($job, $zdataset))) return false;
+	return (zfsmScheduleFollowed($zdataset, $jobs, zfsmScheduleKindOf($job))['id'] ?? null) === $job['id'];
+}
+
 // From $listed: by pool, each dataset that follows $job (zfsmScheduleFollowed of its kind in $jobs) and a run can take
 // (zfsmScheduleLeftOut); and why some weren't read ('' when all were).
 function zfsmScheduleCovered($listed, $job, $jobs) {

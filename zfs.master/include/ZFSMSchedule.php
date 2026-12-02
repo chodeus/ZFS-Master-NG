@@ -326,14 +326,15 @@ function zfsmScheduleWrong($job) {
 
 // Saves a schedule for a copy and starts its first run now with Keep 0, as it may never be saved: one whose first run can't start isn't.
 // $keep: zfsmKeepParse's (-1: what the page sent is no Keep; empty is 0, all); $copy_keeps: zfsmCopyKeepsParse's; $choices: zfsmPostChoices'.
-function zfsmScheduleAdd($zdataset, $snapshot, $zdest, $server, $every, $time, $days, $keep, $cfg, $copy_keeps = null, $choices = array()) {
+function zfsmScheduleAdd($zdataset, $snapshot, $zdest, $server, $every, $time, $days, $keep, $cfg, $copy_keeps = null, $choices = array(), $now = null) {
+	$now = $now ?? time();
 	$job = zfsmScheduleCopyKeepsSet(array('id' => '00000000', 'dataset' => $zdataset, 'dest' => $zdest, 'server' => $server, 'every' => $every) + zfsmScheduleAt($every, $time, $days)
 		+ array('keep' => $keep), $copy_keeps) + array_filter(array('decrypted' => ($choices['decrypt'] ?? false) === true, 'remake' => ($choices['remake'] ?? false) === true,
 		'replace' => ($choices['replace'] ?? false) === true));
 	$wrong = zfsmScheduleWrong($job);
 	if ($wrong !== '') return zfsmFailure($zdataset, 'Nothing was scheduled: '.$wrong);
 	if ($snapshot !== '') return zfsmFailure($zdataset, 'Nothing was scheduled: a schedule takes a new snapshot each run, so pick Take one now');
-	$named = zfsmNewSnapshotNamesWhy($cfg, time());
+	$named = zfsmNewSnapshotNamesWhy($cfg, $now);
 	if ($named !== '') return zfsmFailure($zdataset, 'Nothing was scheduled: '.$named);
 	$repeat = zfsmScheduleRepeatRead($zdataset, $cfg, ZFSM_SCHEDULE_COUNT_WAIT);
 	$not = zfsmScheduleSkippedText($repeat['warning']) ?: (string)$repeat['unread'];
@@ -344,9 +345,9 @@ function zfsmScheduleAdd($zdataset, $snapshot, $zdest, $server, $every, $time, $
 	$same = zfsmScheduleSame($read['valid'], $job);
 	if ($same !== '') return zfsmFailure($zdataset, 'Nothing was scheduled: '.$same);
 	$job['id'] = zfsmScheduleNewId($read['valid']);
-	$clash = zfsmScheduleClash($job, $read['valid'], $cfg, time(), true);
+	$clash = zfsmScheduleClash($job, $read['valid'], $cfg, $now, true);
 	if ($clash !== '') return zfsmFailure($zdataset, 'Nothing was scheduled: '.$clash.'; add the time to it in Settings');
-	$started = zfsmStartReplicate($zdataset, '', $zdest, $cfg, $server, 0, $choices);
+	$started = zfsmStartReplicate($zdataset, '', $zdest, $cfg, $server, 0, $choices, $now);
 	if (!isset($started['succeeded'][$zdataset])) return zfsmFailure($zdataset, 'Nothing was scheduled: '.($started['failed'][$zdataset] ?? 'the first run did not start'));
 	$changed = zfsmScheduleChange(function($jobs) use (&$job) { return zfsmScheduleAddTo($jobs, $job); });
 	$said = $started['succeeded'][$zdataset];

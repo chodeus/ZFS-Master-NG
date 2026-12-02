@@ -1,5 +1,6 @@
 <?php
-// Cron's and Run Now's run of one schedule (zfsmScheduleRun, from scripts/schedule.php) and its count of runs in a row with a problem.
+// Cron's and Run Now's run of one schedule (zfsmScheduleRun, from scripts/schedule.php) and its count of runs in a row with a problem;
+// zfsmScheduleNameClash refuses a snapshot name, of Run Now or one taken by hand, that a scheduled run could take.
 
 // A run's failures in a row, in RAM: a restart counts again from none.
 function zfsmScheduleStateFile($id) {
@@ -139,28 +140,61 @@ function zfsmScheduleRunNow($id, $cfg, $now) {
 	if ($job === null) return $not($gone);
 	if (!zfsmScheduleRepeats($job['every'])) return $not('this schedule is None now. Reload the page');
 	if (!zfsmNewSnapshotNameHasSeconds($cfg, $now)) return $not('Snapshots Pattern has no seconds, so this run could take the snapshot name a scheduled run needs: add the seconds (s) to Snapshots Pattern');
-	if (zfsmJobRunning(zfsmScheduleLockFile($id))) return $not('a run of this schedule is still going');
-	$clash = zfsmScheduleRunNowClash($job, $read['valid'], $cfg, $now);
+	$theirs = array_filter($read['valid'], function($other) use ($job, $read) { return $other['id'] === $job['id'] || zfsmScheduleShare($job, $other, $read['valid']); });
+	$clash = zfsmScheduleNameClash($theirs, $cfg, $now);
 	if ($clash !== '') return $not($clash);
+	// Only now: a cron run of it that starts in the probe's instant would skip as still going, and one starting now is refused above.
+	if (zfsmJobRunning(zfsmScheduleLockFile($id))) return $not('a run of this schedule is still going');
 	list($state, $printed) = zfsmStartJob('schedule.php', array('now', $id, (string)$now), null);
 	if ($state !== 'started') return $not('schedule.php could not be started'.($printed !== '' ? ' ('.$printed.')' : ''));
 	return array('said' => 'Started: a notification says when it is done.', 'why' => '');
 }
 
-// Why a Run Now pressed at $now could get the snapshot name of a cron run in the next two weeks, of $job or of one sharing a dataset:
-// this run names from $now (schedule.php now takes it); a cron run is taken as naming from its minute to 7 seconds on. '' when none.
-function zfsmScheduleRunNowClash($job, $jobs, $cfg, $now) {
-	$named = function($from, $to) use ($cfg) {
-		return array_flip(array_map(function($at) use ($cfg) { return zfsmNewSnapshotName($cfg, $at); }, range($from, $to)));
-	};
-	$mine = $named($now, $now);
-	foreach ($jobs as $other) {
-		if ($other['id'] !== $job['id'] && !zfsmScheduleShare($job, $other, $jobs)) continue;
-		foreach (zfsmScheduleRuns($other, $now - 8, $now + ZFSM_SCHEDULE_CLASH_AHEAD) as $at) {
-			if (array_intersect_key($named($at, $at + 7), $mine)) return 'Snapshots Pattern could give the run at '.date('D j M H:i', $at).' of '.zfsmScheduleWhat($other).' the same snapshot name as this run. Try again in 10 seconds';
+// Why a snapshot named from $now ($what: this run, or this snapshot) could get the snapshot name of a run of one of $theirs
+// (zfsmScheduleNameTaker); '' when none.
+function zfsmScheduleNameClash($theirs, $cfg, $now, $what = 'this run') {
+	$taker = zfsmScheduleNameTaker($theirs, $cfg, $now);
+	if ($taker === null) return '';
+	$said = 'Snapshots Pattern could give the run at '.date('D j M H:i', $taker[0]).' of '.zfsmScheduleWhat($taker[1]).' the same snapshot name as '.$what.'. ';
+	if (zfsmNewSnapshotNameHasSeconds($cfg, $now)) return $said.'Try again in 10 seconds';
+	$add = 'add the seconds (s) to Snapshots Pattern';
+	// A minute helps only when it changes the name: a run before holds its name for as long as the pattern gives it.
+	$later = zfsmNewSnapshotName($cfg, $now + 60) !== zfsmNewSnapshotName($cfg, $now) && zfsmScheduleNameTaker($theirs, $cfg, $now + 60) === null;
+	return $said.($later ? 'Try again in a minute, or '.$add : ucfirst($add));
+}
+
+// The start and schedule of a run of one of $theirs that could name its snapshot as $now does: a cron run from just before $now to two
+// weeks on, taken as naming from its minute to 7 seconds on, or one still going, named from its lock's time; null when none.
+function zfsmScheduleNameTaker($theirs, $cfg, $now) {
+	$mine = zfsmNewSnapshotName($cfg, $now);
+	// A copy's run reads zfs (up to two waits of ZFSM_SCHEDULE_COVER_WAIT) before its lock tells its name; till then only its start does.
+	$back = 2 * ZFSM_SCHEDULE_COVER_WAIT + 30;
+	foreach ($theirs as $other) {
+		foreach (zfsmScheduleRuns($other, $now - $back, $now + ZFSM_SCHEDULE_CLASH_AHEAD) as $at) {
+			foreach (range($at, $at + 7) as $named) if (zfsmNewSnapshotName($cfg, $named) === $mine) return array($at, $other);
 		}
 	}
-	return '';
+	// Last, and only when the name matches: a cron run that starts in a probe's instant skips as still going; one starting now is found above.
+	foreach ($theirs as $other) {
+		$file = zfsmScheduleLockFile($other['id']);
+		$started = @filemtime($file);
+		if ($started !== false && zfsmNewSnapshotName($cfg, $started) === $mine && zfsmJobRunning($file)) return array($started, $other);
+	}
+	return null;
+}
+
+// zfsmScheduleNameClash for a snapshot of $zdataset ($below: and of each dataset below it) named from $now by hand; '' too when
+// schedules.json can't be read, as no cron run starts then.
+function zfsmScheduleHandClash($zdataset, $below, $cfg, $now, $what) {
+	$read = zfsmScheduleRead();
+	if ($read === null) return '';
+	return zfsmScheduleNameClash(zfsmScheduleTaking($read['valid'], $zdataset, $below, zfsmNewSnapshotName($cfg, $now)), $cfg, $now, $what);
+}
+
+// Take Snapshot's: named from $now, unless a scheduled run could take that name (zfsmScheduleHandClash).
+function zfsmSnapshotByHand($zdataset, $recursive, $cfg, $now) {
+	$clash = zfsmScheduleHandClash($zdataset, (string)$recursive === '1', $cfg, $now, 'this snapshot');
+	return $clash !== '' ? zfsmFailure($zdataset, $clash) : createDatasetSnapshot($zdataset, zfsmNewSnapshotName($cfg, $now), $recursive);
 }
 
 // Run Now's run (scripts/schedule.php now): cron's, with each result notified; one that ended only logged notifies that it is done.

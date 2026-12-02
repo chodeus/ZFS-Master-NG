@@ -14,6 +14,7 @@ $routes = array(
 	'editdatasetproperty' => array('cmd' => 'editdatasetproperty', 'zdataset' => 'tank/data', 'property' => 'compression', 'value' => 'zstd'),
 	'snapshotdataset' => array('cmd' => 'snapshotdataset', 'zdataset' => 'tank/data', 'recursive' => '1'),
 	'snapshotdataset_utc' => array('cmd' => 'snapshotdataset', 'zdataset' => 'tank/data', 'recursive' => '0'),
+	'snapshotclash' => array('cmd' => 'snapshotdataset', 'zdataset' => 'tank/data', 'recursive' => '0'),
 	'rollbacksnapshot' => array('cmd' => 'rollbacksnapshot', 'snapshot' => 'tank/data@daily', 'destroy_newer' => '0'),
 	'renamesnapshot' => array('cmd' => 'renamesnapshot', 'snapshot' => 'tank/data@daily', 'newname' => 'renamed'),
 	'destroysnapshot' => array('cmd' => 'destroysnapshot', 'snapshot' => 'tank/data@daily', 'recursive' => '0'),
@@ -120,6 +121,15 @@ if ($route === 'rollbacksnapshot') $_POST['token'] = zfsmRollbackPreview($_POST[
 if ($route === 'destroydataset') $_POST['token'] = zfsmDestroyPreview($_POST['zdataset'], $_POST['force'])['token'];
 if ($route === 'destroysnapshot') $_POST['token'] = zfsmDestroyPreview($_POST['snapshot'], $_POST['recursive'])['token'];
 
+// A snapshot schedule of tank/data on every minute, and Snapshots Pattern with no seconds: Take Snapshot is refused at any second.
+if ($route === 'snapshotclash') {
+	zfsmTestScratch('/boot/config');
+	putenv('ZFSM_TEST_JOB_DIR='.sys_get_temp_dir().'/zfsm-route-jobs-'.getmypid());
+	putenv('ZFSM_TEST_SNAP_PATTERN=Y-m-d-Hi');
+	@mkdir('/boot/config/plugins/zfs.master', 0700, true);
+	file_put_contents('/boot/config/plugins/zfs.master/schedules.json', json_encode(array(array('id' => '0a1b2c3d', 'dataset' => 'tank/data', 'dest' => '', 'server' => '', 'every' => 'cron', 'cron' => '* * * * *', 'minute' => 0, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0))));
+	register_shutdown_function(function() { @unlink('/boot/config/plugins/zfs.master/schedules.json'); });
+}
 // Perth is UTC+8 all year, so a name on the wrong clock is 8 hours off.
 if ($route === 'snapshotdataset_utc') {
 	putenv('ZFSM_TEST_SNAP_UTC=1');
@@ -227,6 +237,14 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 			&& array_column(json_decode(file_get_contents('/boot/config/plugins/zfs.master/ssh/remotes.json'), true), 'name') === array('nas'),
 	)[$route];
 	if (!$ok) {
+		fwrite(STDERR, $route.' answered: '.$output."\n");
+		exit(1);
+	}
+	echo $route." route passed\n";
+	exit(0);
+}
+if ($route === 'snapshotclash') {
+	if (($answer['succeeded'] ?? null) !== array() || preg_match('/^Snapshots Pattern could give the run at .+ of the snapshot schedule of tank\/data the same snapshot name as this snapshot\. Add the seconds \(s\) to Snapshots Pattern$/D', $answer['failed']['tank/data'] ?? '') !== 1) {
 		fwrite(STDERR, $route.' answered: '.$output."\n");
 		exit(1);
 	}

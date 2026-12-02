@@ -5,8 +5,9 @@
 // Starts scripts/replicate.php in the background (zfsmStartJob). With no snapshot picked, the job takes one under its lock;
 // a copy with a stopped run carries that run on instead of the snapshot picked. $server: zfsmReplicaTargetOpen's. $keep: a
 // schedule's first run (zfsmScheduleAdd), as zfsmRunReplicate takes it; $choices: Replicate's ticks, of which it takes zfsmReplicateTicks'.
-function zfsmStartReplicate($zdataset, $snapshot, $zdest, $cfg, $server = '', $keep = null, $choices = array()) {
-	$new_name = $snapshot === '' ? zfsmNewSnapshotName($cfg, time()) : '';
+function zfsmStartReplicate($zdataset, $snapshot, $zdest, $cfg, $server = '', $keep = null, $choices = array(), $now = null) {
+	$now = $now ?? time();
+	$new_name = $snapshot === '' ? zfsmNewSnapshotName($cfg, $now) : '';
 	$ticks = zfsmReplicateTicks($choices);
 	$target = zfsmReplicaTargetOpen($server);
 	try {
@@ -20,6 +21,8 @@ function zfsmStartReplicate($zdataset, $snapshot, $zdest, $cfg, $server = '', $k
 	}
 	if (!$plan['can_proceed']) return zfsmFailure($zdataset, $plan['error']);
 	$resume = $plan['mode'] === 'resume';
+	$clash = !$resume && $new_name !== '' ? zfsmScheduleHandClash($zdataset, false, $cfg, $now, 'this run') : '';
+	if ($clash !== '') return zfsmFailure($zdataset, $clash);
 	$from = $resume ? substr($plan['snapshot'], strlen($zdataset) + 1) : ($new_name !== '' ? $new_name : $snapshot);
 	$args = array($zdataset, $from, $zdest, !$resume && $new_name !== '' ? 'new' : 'existing', $server, (string)$keep, $ticks['decrypt'] ? 'decrypted' : '', $ticks['replace'] ? 'replace' : '');
 	list($state, $why) = zfsmStartJob('replicate.php', $args, zfsmJobLockFile($zdataset, 'replicate'));

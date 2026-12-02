@@ -127,6 +127,9 @@ $log_lines = array(
 	$action('ZFS Replication', 'tank/CanaryDs One', "The copy goes inside bakup/CanaryTyped, which doesn't exist"),
 	$action('ZFS Replication', 'tank/CanaryDs One', 'Nothing was scheduled: the copy to tank/Canary Sched Two (every day at 03:07) starts then too; pick another time'),
 	$action('ZFS Replication', 'tank/CanaryDs One', 'Nothing was scheduled: Snapshots Pattern would give the run at Wed 2 Dec 23:00 of the snapshot schedule of tank/CanaryClash Own the same snapshot name as this run; add the time to it in Settings'),
+	// Take one now and Take Snapshot refused, as a scheduled run could take the name: a copy to a server, and copies under a dataset.
+	$action('ZFS Replication', 'tank/CanaryDs One', 'Snapshots Pattern could give the run at Wed 2 Dec 23:00 of the copy to Canary Clash Copy on server canary.clash the same snapshot name as this run. Try again in 10 seconds'),
+	$action('ZFS Snapshot Create', 'tank/CanaryDs One', 'Snapshots Pattern could give the run at Wed 2 Dec 23:00 of the copies of tank/CanaryClash Under and below the same snapshot name as this snapshot. Try again in a minute, or add the seconds (s) to Snapshots Pattern'),
 	// Run Now: who started a run, and the end of one that only logged.
 	'Schedule 0a1b2c3d: started by Run Now in Settings',
 	'Schedule 0a1b2c3d: Run Now is done',
@@ -418,6 +421,12 @@ same(array(1, 1), array(preg_match('/Replication request from ip-[0-9a-f]{8} ref
 has('Using it now: container '.$token('canarycontainer').' has it mounted; process '.$token('canary_backup').'.sh (pid 9) may be using it through /mnt/user'."\n", $log, 'a container and a process in the busy text are tokens');
 has('such as backup/'.$token('CanaryLeaf')."\n", $log, 'the name in a refusal\'s example is a token');
 has('Nothing was scheduled: the copy to tank/'.$token('Canary Sched Two').' (every day at 03:07) starts then too; pick another time'."\n", $log, 'a copy that starts in the same minute is one token, and the words after it stay');
+has('ZFS Replication: tank/'.$ds.' failed: Nothing was scheduled: Snapshots Pattern would give the run at Wed 2 Dec 23:00 of the snapshot schedule of tank/'.$token('CanaryClash Own')
+	.' the same snapshot name as this run; add the time to it in Settings'."\n", $log, 'a refusal for a snapshot name keeps its words after a snapshot schedule\'s dataset');
+has('ZFS Replication: tank/'.$ds.' failed: Snapshots Pattern could give the run at Wed 2 Dec 23:00 of the copy to '.$token('Canary Clash Copy').' on server '.zfsmDiagToken('canary.clash')
+	.' the same snapshot name as this run. Try again in 10 seconds'."\n", $log, 'and after a copy and its server, each a token');
+has('ZFS Snapshot Create: tank/'.$ds.' failed: Snapshots Pattern could give the run at Wed 2 Dec 23:00 of the copies of tank/'.$token('CanaryClash Under')
+	.' and below the same snapshot name as this snapshot. Try again in a minute, or add the seconds (s) to Snapshots Pattern'."\n", $log, 'and after a dataset with a space, and below');
 has('Using it now: container '.$token('chrome')." has it mounted\n", $log, 'a word of a browser\'s report is a name in the log: only that report takes those words');
 has('The copy goes inside '.$token('bakup').'/'.$token('CanaryTyped').', which doesn?t exist'."\n", $log, 'a dataset the user typed, of a pool there is not, is tokens');
 has('Replication of tank/'.$token('CanarySrc').' to '.$token('canarytyped').'/'.$token('CanaryDest').' not started: The copy goes inside '.$token('canarytyped').'/'.$token('CanaryDest').', which doesn?t exist'."\n", $log,
