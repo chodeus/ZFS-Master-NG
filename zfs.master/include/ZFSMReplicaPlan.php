@@ -292,12 +292,12 @@ function zfsmReplicaPlanReplace($plan, $target, $zdataset, $unmatched, $newer) {
 	return array_merge($plan, array('replace' => $plan['dest'].'_replaced_'.date('Ymd_Hi'), 'newer' => $newer));
 }
 
-// Why the snapshots of the copy at $where (zfsmReplicaTargetSnapshots) could not be read.
 // A holder (zfsmReplicaHolder) as each refusal over it names it.
 function zfsmReplicaHolderSaid($where) {
 	return $where.' is an empty dataset that holds the copies below it';
 }
 
+// Why the snapshots of the copy at $where (zfsmReplicaTargetSnapshots) could not be read.
 function zfsmReplicaUnread($where, $why) {
 	return 'The snapshots of '.$where.' could not be read'.($why !== '' ? ': '.$why : '');
 }
