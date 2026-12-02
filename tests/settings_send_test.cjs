@@ -24,7 +24,7 @@ const {window} = new JSDOM('<!doctype html><body><span id="zfsm-send-key"></span
   + '<dl><dt>Snapshot Every Dataset:</dt><dd><select id="zfsm-snapsched-every"><option value="off" selected>Off</option><option value="hourly">Every hour</option><option value="days">On days</option><option value="cron">Custom (cron)</option><option value="start">When the array starts</option></select></dd>'
   + '<dt>Days:</dt><dd><span id="zfsm-snapsched-days"><input type="checkbox" class="zfsm-snapsched-day" value="1" checked><input type="checkbox" class="zfsm-snapsched-day" value="2">'
   + '<input type="checkbox" class="zfsm-snapsched-day" value="0" checked></span></dd><dt>Starts At:</dt><dd><input id="zfsm-snapsched-time" value="04:00"></dd><dt>Cron Line:</dt><dd><input id="zfsm-snapsched-cron" value=""></dd>'
-  + '<dt>Snapshots To Keep:</dt><dd><input id="zfsm-snapsched-keep" value="3"></dd><dt>Leave Out:</dt><dd><input id="zfsm-snapsched-leave-out" value=""></dd>'
+  + '<dt>Snapshots To Keep:</dt><dd><input id="zfsm-snapsched-keep" value="3"></dd><dt>Leave Out:</dt><dd><input id="zfsm-snapsched-leave-out" value=""></dd><dt>Note:</dt><dd><input id="zfsm-snapsched-note" value=""></dd>'
   + '<dt>&nbsp;</dt><dd><input type="button" id="zfsm-snapsched-save"> <span id="zfsm-snapsched-status"></span></dd>'
   + '<dt>Replicate Every Dataset:</dt><dd><select id="zfsm-copysched-every"><option value="off">Off</option><option value="hourly" selected>Every hour</option><option value="days">On days</option><option value="cron">Custom (cron)</option><option value="start">When the array starts</option></select></dd>'
   + '<dt>Server:</dt><dd><select id="zfsm-copysched-server"><option value="" selected>This server</option><option value="nas">nas</option></select></dd>'
@@ -292,36 +292,38 @@ elsewhere.focus();
 posts.pop().done({error: 'No such schedule'});
 assert.equal(window.document.activeElement, elsewhere, 'after a refusal too');
 
-// Snapshot Every Dataset: Off shows only its own row, Every hour adds Keep and Leave Out, On days Days and Starts At too, Custom (cron) Cron Line
+// Snapshot Every Dataset: Off shows only its own row, Every hour adds Keep, Leave Out and Note, On days Days and Starts At too, Custom (cron) Cron Line
 // in place of those two; each row with its name.
-const shown = () => ['zfsm-snapsched-days', 'zfsm-snapsched-time', 'zfsm-snapsched-keep', 'zfsm-snapsched-leave-out', 'zfsm-snapsched-cron'].map(id => {
+const shown = () => ['zfsm-snapsched-days', 'zfsm-snapsched-time', 'zfsm-snapsched-keep', 'zfsm-snapsched-leave-out', 'zfsm-snapsched-note', 'zfsm-snapsched-cron'].map(id => {
   const dd = window.document.getElementById(id).closest('dd');
   return [dd.style.display, dd.previousElementSibling.style.display].join('/');
 });
-assert.deepEqual(shown(), ['none/none', 'none/none', 'none/none', 'none/none', 'none/none'], 'Off on load shows none of its other rows');
+assert.deepEqual(shown(), ['none/none', 'none/none', 'none/none', 'none/none', 'none/none', 'none/none'], 'Off on load shows none of its other rows');
 $('#zfsm-snapsched-every').val('days').trigger('change');
-assert.deepEqual(shown(), ['/', '/', '/', '/', 'none/none'], 'On days shows all but Cron Line');
+assert.deepEqual(shown(), ['/', '/', '/', '/', '/', 'none/none'], 'On days shows all but Cron Line');
 $('#zfsm-snapsched-every').val('hourly').trigger('change');
-assert.deepEqual(shown(), ['none/none', 'none/none', '/', '/', 'none/none'], 'Every hour shows Keep and Leave Out only');
+assert.deepEqual(shown(), ['none/none', 'none/none', '/', '/', '/', 'none/none'], 'Every hour shows Keep, Leave Out and Note only');
 $('#zfsm-snapsched-every').val('cron').trigger('change');
-assert.deepEqual(shown(), ['none/none', 'none/none', '/', '/', '/'], 'Custom (cron) shows Cron Line, Keep and Leave Out');
+assert.deepEqual(shown(), ['none/none', 'none/none', '/', '/', '/', '/'], 'Custom (cron) shows Cron Line, Keep, Leave Out and Note');
 $('#zfsm-snapsched-cron').val('*/15 * * * *');
 window.zfsmEverySave('zfsm-snapsched', 'schedulesnapshots');
 const cron = posts.pop();
-assert.deepEqual({...cron.data}, {cmd: 'schedulesnapshots', every: 'cron', time: '*/15 * * * *', days: '1,0', keep: '3', leave_out: ''}, 'its Save sends the Cron Line as the time');
+assert.deepEqual({...cron.data}, {cmd: 'schedulesnapshots', every: 'cron', time: '*/15 * * * *', days: '1,0', keep: '3', leave_out: '', note: ''}, 'its Save sends the Cron Line as the time');
 cron.done({said: 'Saved', schedules_html: '<span>Snapshot Every Dataset</span>'});
 $('#zfsm-snapsched-every').val('start').trigger('change');
-assert.deepEqual(shown(), ['none/none', 'none/none', '/', '/', 'none/none'], 'When the array starts shows Keep and Leave Out only');
+assert.deepEqual(shown(), ['none/none', 'none/none', '/', '/', '/', 'none/none'], 'When the array starts shows Keep, Leave Out and Note only');
 window.zfsmEverySave('zfsm-snapsched', 'schedulesnapshots');
 const start = posts.pop();
-assert.deepEqual({...start.data}, {cmd: 'schedulesnapshots', every: 'start', time: '04:00', days: '1,0', keep: '3', leave_out: ''}, 'its Save sends When the array starts');
+assert.deepEqual({...start.data}, {cmd: 'schedulesnapshots', every: 'start', time: '04:00', days: '1,0', keep: '3', leave_out: '', note: ''}, 'its Save sends When the array starts');
 start.done({said: 'Saved', schedules_html: '<span>Snapshot Every Dataset</span>'});
 const color = () => window.document.getElementById('zfsm-snapsched-status').style.color;
 // Save sends what the rows say, the ticked days in their order; it is off while it saves, and the answer's list replaces Settings'.
 $('#zfsm-snapsched-every').val('days').trigger('change');
+$('#zfsm-snapsched-note').val(' Hourly auto ');
 window.zfsmEverySave('zfsm-snapsched', 'schedulesnapshots');
 const snapshots = posts.pop();
-assert.deepEqual({...snapshots.data}, {cmd: 'schedulesnapshots', every: 'days', time: '04:00', days: '1,0', keep: '3', leave_out: ''}, 'an empty Leave Out is sent, so Save clears it');
+assert.deepEqual({...snapshots.data}, {cmd: 'schedulesnapshots', every: 'days', time: '04:00', days: '1,0', keep: '3', leave_out: '', note: ' Hourly auto '},
+  'the note is sent as typed, and an empty Leave Out is sent, so Save clears it');
 assert.deepEqual([$('#zfsm-snapsched-save').prop('disabled'), text('zfsm-snapsched-status')], [true, 'Saving…'], 'Save is off while it saves');
 snapshots.done({said: 'Saved: a snapshot of each of 5 dataset(s)', schedules_html: '<span>Snapshot Every Dataset</span>'});
 assert.deepEqual([$('#zfsm-snapsched-save').prop('disabled'), text('zfsm-snapsched-status'), color(), text('zfsm-schedules')],
@@ -343,7 +345,7 @@ const copyShown = () => ['zfsm-copysched-server', 'zfsm-copysched-under', 'zfsm-
 assert.deepEqual(copyShown(), ['', '', 'none', 'none', '', '', '', 'none'], 'Every hour on load shows Server, Copy Under, Keep, Copy Keeps and Leave Out only');
 $('#zfsm-copysched-every').val('off').trigger('change');
 assert.deepEqual(copyShown(), ['none', 'none', 'none', 'none', 'none', 'none', 'none', 'none'], 'Off shows none of its other rows');
-assert.deepEqual(shown(), ['/', '/', '/', '/', 'none/none'], 'and leaves Snapshot Every Dataset\'s rows as they were');
+assert.deepEqual(shown(), ['/', '/', '/', '/', '/', 'none/none'], 'and leaves Snapshot Every Dataset\'s rows as they were');
 $('#zfsm-copysched-every').val('days').trigger('change');
 $('#zfsm-schedules').html('<span>tank/a to backup/a<input type="button" id="zfsm-row-remove"></span>');
 $('#zfsm-copysched-save').get(0).focus();

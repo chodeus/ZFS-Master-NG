@@ -197,10 +197,10 @@ $build = function() use ($work, $root, $put, $private_key, $public_key, $send_ke
 	// A server this one sends to: in a row of its file, only the collector's zfsmDiagKnowWord makes its bare name a token.
 	$put('/boot/config/plugins/zfs.master/ssh/remotes.json', json_encode(array(array('name' => 'canarybackup', 'host' => '203.0.113.9', 'port' => 2222, 'key' => $remote_key))));
 	$put('/boot/config/plugins/zfs.master/ssh/id_ed25519', "CanaryPrivateKey\n");
-	// Schedules here and to a server not in remotes.json, and a record the plugin can't use: only their collector names them.
+	// Schedules here and to a server not in remotes.json, and a record the plugin can't use: only their collector names them. No note is listed.
 	$put('/boot/config/plugins/zfs.master/schedules.json', json_encode(array(array('id' => '0a1b2c3d', 'dataset' => 'tank/CanaryDs One', 'dest' => 'backup/CanarySchedCopy', 'server' => '', 'every' => 'daily', 'hour' => 3, 'day' => 0),
 		array('id' => '0a1b2c3e', 'dataset' => 'tank/CanarySchedSrc', 'dest' => 'CanarySchedRemote', 'server' => 'canaryschedserver', 'every' => 'hourly', 'hour' => 0, 'day' => 0), array('id' => 'zz', 'dataset' => 'tank/CanaryOdd'),
-		array('id' => '0a1b2c3f', 'dataset' => '', 'dest' => '', 'server' => '', 'every' => 'hourly', 'minute' => 30, 'hour' => 0, 'days' => range(0, 6), 'keep' => 2))));
+		array('id' => '0a1b2c3f', 'dataset' => '', 'dest' => '', 'server' => '', 'every' => 'hourly', 'minute' => 30, 'hour' => 0, 'days' => range(0, 6), 'keep' => 2, 'note' => 'CanarySchedNote'))));
 	$put('/boot/config/plugins/zfs.master/ssh/id_ed25519.pub', $send_key." zfs.master@CanaryNas\n");
 	$put('/boot/config/ident.cfg', "NAME=\"CanaryNas\"\n");
 	$put('/var/log/syslog', "Jan  2 10:00:00 CanaryTower zfs.master[41]: ".$log_lines[0]."\n");

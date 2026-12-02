@@ -133,18 +133,19 @@ assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'incrementa
 assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'resume', size: 1, raw: false, type: 'volume'}), /has no \/dev\/zvol device \(one it has now is removed\), so/, 'so does a resumed run');
 
 // The Schedules and Replicate forms: a hint in each row it explains, linked to that section of the wiki's guide, in place of help paragraphs.
-const schedules = context.zfsmScheduleDialogHtml({every: 'default', time: '', days: [], keep: '', inherited: 'x', skipped: '',
+const schedules = context.zfsmScheduleDialogHtml({every: 'default', time: '', days: [], keep: '', note: 'n"<b>\'', inherited: 'x', skipped: '',
   copies: {every: 'default', time: '', days: [], keep: '', under: '', server: '', servers: ['a"<b>'], servers_error: '<i>unread</i>', inherited: 'y', skipped: ''}});
 const words = html => html.replace(/<select[\s\S]*?<\/select>/g, '').replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
-assert.ok(words(schedules) < 320 && words(encrypted) < 200, `the forms read in a glance, hidden lines too: ${words(schedules)} and ${words(encrypted)} words`);
+assert.ok(words(schedules) < 330 && words(encrypted) < 200, `the forms read in a glance, hidden lines too: ${words(schedules)} and ${words(encrypted)} words`);
 // A copy of the wiki headings these link to, as GitHub names them: change the wiki's Schedules page and this together.
-const sections = ['replication', 'snapshots-to-keep', 'copy-keeps', 'custom-times', 'datasets-left-out', 'replicate-repeats', 'copies-on-another-server', 'encrypted-datasets'];
+const sections = ['replication', 'snapshots-to-keep', 'copy-keeps', 'custom-times', 'datasets-left-out', 'replicate-repeats', 'copies-on-another-server', 'encrypted-datasets', 'snapshot-notes'];
 const guides = (schedules + encrypted).match(/<a [^>]*>Guide<\/a>/g);
 for (const guide of guides) {
   const [, section] = guide.match(/^<a href="https:\/\/github\.com\/chodeus\/ZFS-Master-NG\/wiki\/Schedules#([a-z-]+)" target="_blank" rel="noopener noreferrer">Guide<\/a>$/) || [];
   assert.ok(sections.includes(section), `${guide}: opens a section of the guide in a new tab, which can't reach back to this page`);
 }
-assert.equal(guides.length, 13, 'Snapshots to keep and Cron line three times each, Copy Keeps twice, Copy Under for this server and another, and the footer; Replicate\'s repeat line and Send');
+assert.equal(guides.length, 14, 'Snapshots to keep and Cron line three times each, Copy Keeps twice, Copy Under for this server and another, Note, and the footer; Replicate\'s repeat line and Send');
+assert.ok(schedules.includes(' placeholder="No note" value="n&quot;&lt;b&gt;&#039;"'), 'a note is text in its field');
 // A warning opens each dialog: amber, its fact and what that does as text, and Guide to its section of the wiki's Warnings page.
 const warning = {fact: 'tank/<i>x</i> is Read Only', impact: 'Scheduled snapshots and copies skip it', guide: 'read-only'};
 const box = id => '<div id="' + id + '" style="border-left:4px solid #f0a30a;padding:.2em .6em;margin:.5em 0"><b><i class="fa fa-exclamation-triangle" style="color:#f0a30a" aria-hidden="true"></i> tank/&lt;i&gt;x&lt;/i&gt; is Read Only</b>'
