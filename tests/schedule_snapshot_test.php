@@ -248,16 +248,22 @@ zfsmJobUnlock($held);
 same(array(array(), array('warning: Scheduled snapshots not taken: the run before is still going, 1 hour(s) after it started. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.')),
 	array($takes(), $read('notify-detail.log')), 'takes none, and says why');
 // A probe's shared lock (zfsmJobRunning, from Run Now or a name check: zfsmScheduleNameTaker) as cron's run starts: the run waits it out.
-$probe = proc_open(array(PHP_BINARY, '-r', '$f = fopen($argv[1], "c"); flock($f, LOCK_SH); echo "held\n"; usleep(300000); flock($f, LOCK_UN);', '--', $own_lock), array(1 => array('pipe', 'w')), $pipes);
-same("held\n", fgets($pipes[1]), 'the probe holds the lock');
-$ran = 0;
-$told = array();
-$began = microtime(true);
-$locked = zfsmScheduleLockedRun(array('id' => $id), 'ZFS Snapshot', 'Scheduled snapshots not taken: ', function(...$said) use (&$told) { $told[] = $said; },
-	function() use (&$ran) { $ran++; return 0; }, ZFSM_SCHEDULE_SNAPSHOT_GRACE, $own_start + 7300);
-same(array(0, 1, array(), true), array($locked, $ran, $told, microtime(true) - $began >= 0.1), 'a run that meets a probe waits it out, still runs, and tells nothing of it');
-fclose($pipes[1]);
-proc_close($probe);
+// A try that starts after the probe let go (a slow CI runner) proves nothing but must still run: up to 5 tries, one must wait.
+$waited = false;
+for ($try = 0; $try < 5 && !$waited; $try++) {
+	$probe = proc_open(array(PHP_BINARY, '-r', '$f = fopen($argv[1], "c"); flock($f, LOCK_SH); echo "held\n"; usleep(300000); flock($f, LOCK_UN);', '--', $own_lock), array(1 => array('pipe', 'w')), $pipes);
+	same("held\n", fgets($pipes[1]), 'the probe holds the lock');
+	$ran = 0;
+	$told = array();
+	$began = microtime(true);
+	$locked = zfsmScheduleLockedRun(array('id' => $id), 'ZFS Snapshot', 'Scheduled snapshots not taken: ', function(...$said) use (&$told) { $told[] = $said; },
+		function() use (&$ran) { $ran++; return 0; }, ZFSM_SCHEDULE_SNAPSHOT_GRACE, $own_start + 7300);
+	$waited = microtime(true) - $began >= 0.1;
+	fclose($pipes[1]);
+	proc_close($probe);
+	same(array(0, 1, array()), array($locked, $ran, $told), 'a run that meets a probe waits it out, still runs, and tells nothing of it');
+}
+same(true, $waited, 'one of 5 tries met the probe');
 $reset();
 touch($work.'/plain-file');
 putenv('ZFSM_TEST_JOB_DIR='.$work.'/plain-file');
