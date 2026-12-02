@@ -185,6 +185,17 @@ _(Stale Snapshot Alerts)_:
 > With **Pool Health Alerts** on, also notifies when a dataset's newest snapshot is older than **Dataset Icon Alert Max Days**.
 :end
 
+_(Schedule Notifications)_:
+: <select name="schedule_notify">
+	<?=mk_option($zfsm_cfg['schedule_notify'], "problems", _('Problems'))?>
+	<?=mk_option($zfsm_cfg['schedule_notify'], "all", _('Every run'))?>
+	<?=mk_option($zfsm_cfg['schedule_notify'], "none", _('Off'))?>
+  </select>
+
+:zc_settings_alerts_schedule_notify_plug:
+> Which scheduled runs send an Unraid notification. Problems: the first run with a problem, and the run that works again. The log has every run. [Notifications](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#notifications-and-the-log)
+:end
+
 </details>
 
 <details class="zfsm-section" open markdown="1">
@@ -419,6 +430,7 @@ var zfsm_tips = <?=zfsmJson(array(
 	'snap_utc' => _('Clock used for the date in new snapshot names.'),
 	'alert_interval' => _('How often to check pool health and send Unraid notifications.'),
 	'alert_stale' => _('Also notify when snapshots are older than the Max Days setting.'),
+	'schedule_notify' => _('Which scheduled runs send an Unraid notification.'),
 	'replica_accept' => _('An existing dataset other servers may send copies into. Empty turns this off.'),
 	'replica_keep' => _('Which snapshots each copy received here keeps, by the rules of Snapshots To Keep. Empty keeps all.'),
 ), JSON_HEX_TAG | JSON_HEX_AMP)?>;

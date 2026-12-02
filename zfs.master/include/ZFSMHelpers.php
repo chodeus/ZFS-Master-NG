@@ -35,6 +35,8 @@ function loadConfig($config) {
 		'snap_utc' => zfsmSettingInt($general, 'snap_utc', 0),
 		'alert_interval' => zfsmSettingInt($general, 'alert_interval', 0),
 		'alert_stale' => zfsmSettingInt($general, 'alert_stale', 0),
+		// Which scheduled runs notify (zfsmScheduleNotifier); any other value is the default.
+		'schedule_notify' => in_array($general['schedule_notify'] ?? '', array('all', 'none'), true) ? $general['schedule_notify'] : 'problems',
 		'size_units' => ($general['size_units'] ?? '') === 'decimal' ? 'decimal' : 'binary',
 		'debug_log' => zfsmSettingInt($general, 'debug_log', 0),
 		'replica_accept' => trim((string)zfsmSettingText($general, 'replica_accept', '')),
