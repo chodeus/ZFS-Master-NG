@@ -244,6 +244,21 @@ same(array(), array_values(preg_grep('~^send .* disk1/~', $read('calls.log'))), 
 putenv('ZFSM_TEST_SNAP_RACE');
 putenv('ZFSM_TEST_SNAP_RACE_INI');
 $fresh();
+// A check that starts as disk1/data's snapshot is taken: its run asks again, so that copy waits, and its child with it.
+$save($job('dd000004', '', 'backup/'));
+$var(array('mdResync' => '976762552', 'mdResyncAction' => 'recon D1'));
+rename($root.'/var/local/emhttp/var.ini', $root.'/var/local/emhttp/var.ini.next');
+$var();
+putenv('ZFSM_TEST_SNAP_RACE=disk1/data');
+putenv('ZFSM_TEST_SNAP_RACE_INI='.$root.'/var/local/emhttp/var.ini');
+$reset();
+same(array(0, false), array(zfsmScheduleRun('dd000004', $cfg, $t += 600), is_file($root.'/var/local/emhttp/var.ini.next')), 'a check that starts during the run');
+same(1, $logged('/ Schedule dd000004: Scheduled copies under backup: 2 of 4 dataset\(s\) copied\. Snapshot taken, not sent while a parity operation runs; the first run after the check sends the changes \(disk1\/data, disk1\/data\/kid\)$/'), 'both of disk1\'s held');
+same(array(), array_values(preg_grep('~^send .* disk1/~', $read('calls.log'))), 'none of disk1\'s sent');
+putenv('ZFSM_TEST_SNAP_RACE');
+putenv('ZFSM_TEST_SNAP_RACE_INI');
+$var();
+$fresh();
 
 // This server receiving: while its array is not started it refuses each request, after the sender's key is checked.
 $serve = function($request, $area = 'backup/replicas/tower') use ($work) {
