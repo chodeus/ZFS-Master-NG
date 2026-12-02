@@ -15,6 +15,9 @@ $routes = array(
 	'snapshotdataset' => array('cmd' => 'snapshotdataset', 'zdataset' => 'tank/data', 'recursive' => '1'),
 	'snapshotdataset_utc' => array('cmd' => 'snapshotdataset', 'zdataset' => 'tank/data', 'recursive' => '0'),
 	'snapshotclash' => array('cmd' => 'snapshotdataset', 'zdataset' => 'tank/data', 'recursive' => '0'),
+	'snapshotdatasetnote' => array('cmd' => 'snapshotdataset', 'zdataset' => 'tank/data', 'recursive' => '0', 'note' => ' Before the update '),
+	'snapshotnote' => array('cmd' => 'snapshotnote', 'snapshot' => 'tank/data@daily', 'note' => " Before the update \n"),
+	'snapshotnotewrong' => array('cmd' => 'snapshotnote', 'snapshot' => 'tank/data@daily', 'note' => "before\tafter"),
 	'rollbacksnapshot' => array('cmd' => 'rollbacksnapshot', 'snapshot' => 'tank/data@daily', 'destroy_newer' => '0'),
 	'renamesnapshot' => array('cmd' => 'renamesnapshot', 'snapshot' => 'tank/data@daily', 'newname' => 'renamed'),
 	'destroysnapshot' => array('cmd' => 'destroysnapshot', 'snapshot' => 'tank/data@daily', 'recursive' => '0'),
@@ -135,6 +138,12 @@ if ($route === 'snapshotdataset_utc') {
 	putenv('ZFSM_TEST_SNAP_UTC=1');
 	date_default_timezone_set('Australia/Perth');
 }
+// The note routes: the commands that reach the fake zfs.
+$commands = sys_get_temp_dir().'/zfsm-route-commands-'.getmypid();
+if (isset($_POST['note'])) {
+	putenv('ZFSM_TEST_LOG='.$commands);
+	register_shutdown_function(function() use ($commands) { @unlink($commands); });
+}
 $started = time();
 ob_start();
 require $docroot.'/plugins/zfs.master/backend/ZFSMAdmin.php';
@@ -246,6 +255,22 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 if ($route === 'snapshotclash') {
 	if (($answer['succeeded'] ?? null) !== array() || preg_match('/^Snapshots Pattern could give the run at .+ of the snapshot schedule of tank\/data the same snapshot name as this snapshot\. Add the seconds \(s\) to Snapshots Pattern$/D', $answer['failed']['tank/data'] ?? '') !== 1) {
 		fwrite(STDERR, $route.' answered: '.$output."\n");
+		exit(1);
+	}
+	echo $route." route passed\n";
+	exit(0);
+}
+// A note reaches zfs trimmed, on the snapshot named or the one Take Snapshot takes; one with a tab is refused before zfs runs.
+if (isset($_POST['note'])) {
+	$sent = array_values(preg_grep('/^(set|inherit|snapshot) /', is_file($commands) ? file($commands, FILE_IGNORE_NEW_LINES) : array()));
+	$saved = array_keys($answer['succeeded'] ?? array());
+	$ok = array(
+		'snapshotnote' => $saved === array('tank/data@daily') && ($answer['failed'] ?? null) === array() && $sent === array('set zfs.master:note=Before the update tank/data@daily'),
+		'snapshotnotewrong' => ($answer['succeeded'] ?? null) === array() && ($answer['failed'] ?? null) === array('tank/data@daily' => 'Nothing was changed: write the note as plain text, with no tabs or other control characters') && $sent === array(),
+		'snapshotdatasetnote' => count($saved) === 1 && ($answer['failed'] ?? null) === array() && $sent === array('snapshot -o zfs.master:note=Before the update '.$saved[0]),
+	)[$route];
+	if (!$ok) {
+		fwrite(STDERR, $route.' answered: '.$output.' and sent: '.implode(' | ', $sent)."\n");
 		exit(1);
 	}
 	echo $route." route passed\n";

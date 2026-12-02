@@ -332,6 +332,10 @@ try {
 			zfsmReturnAnswer(renameDatasetSnapshot($pool, $snapshot, zfsmPostString('newname')), 'ZFS Snapshot Rename', 'Snapshot renamed successfully', 'Unable to rename snapshot');
 			break;
 
+		case 'snapshotnote':
+			zfsmReturnAnswer(zfsmSnapshotNoteSet(zfsmPostString('snapshot'), zfsmPostString('note')), 'ZFS Snapshot Note', 'Snapshot note saved', 'Unable to save the note');
+			break;
+
 		case 'holdsnapshot':
 			zfsmReturnAnswer(holdDatasetSnapshot(zfsmPostString('snapshot')), 'ZFS Snapshot Reference', 'Snapshot reference added successfully', 'Unable to add reference');
 			break;
@@ -351,7 +355,7 @@ try {
 			break;
 
 		case 'snapshotdataset':
-			zfsmReturnAnswer(zfsmSnapshotByHand(zfsmPostString('zdataset'), zfsmPostString('recursive'), $zfsm_cfg, time()), 'ZFS Snapshot Create', 'Snapshot created successfully', 'Unable to create snapshot');
+			zfsmReturnAnswer(zfsmSnapshotByHand(zfsmPostString('zdataset'), zfsmPostString('recursive'), $zfsm_cfg, time(), zfsmPostString('note')), 'ZFS Snapshot Create', 'Snapshot created successfully', 'Unable to create snapshot');
 			break;
 
 		default:

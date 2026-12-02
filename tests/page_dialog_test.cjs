@@ -83,6 +83,26 @@ async function confirm() {
   rename.querySelector('input[type="checkbox"]').checked = true;
   assert.deepEqual(await confirm(), {cmd: 'renamedataset', zdataset: 'tank/data', newname: 'tank/renamed', force: 1});
 
+  // Take Snapshot: the cursor starts in the note, Enter there takes it, and the note and the box go as given; none is an empty note.
+  window.eval(handlers('function takeDatasetSnapshot(', 'function getPropertyEditHTML('));
+  window.takeDatasetSnapshot('tank/data');
+  await settle();
+  const snapshotNote = window.document.getElementById('zfsm-snapshot-note');
+  assert.equal(window.document.activeElement, snapshotNote, 'the cursor starts in the note');
+  snapshotNote.value = 'Before the Nextcloud update';
+  window.document.getElementById('zfsm-snapshot-recursive').checked = true;
+  posts.length = 0;
+  snapshotNote.dispatchEvent(new window.KeyboardEvent('keydown', {key: 'Enter', isComposing: true, bubbles: true}));
+  snapshotNote.dispatchEvent(new window.KeyboardEvent('keydown', {key: 'Enter', keyCode: 229, bubbles: true}));
+  await settle();
+  assert.deepEqual([posts, window.Swal2.getPopup().classList.contains('swal2-hide')], [[], false], 'an Enter that picks an input method\'s word takes nothing, and the dialog stays open');
+  snapshotNote.dispatchEvent(new window.KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+  await settle();
+  assert.deepEqual(posts, [{cmd: 'snapshotdataset', zdataset: 'tank/data', recursive: 1, note: 'Before the Nextcloud update'}], 'Enter in the note takes the snapshot with it');
+  window.takeDatasetSnapshot('tank/data');
+  await settle();
+  assert.deepEqual(await confirm(), {cmd: 'snapshotdataset', zdataset: 'tank/data', recursive: 0, note: ''}, 'no note and the box off');
+
   properties = {compression: 'lz4', mountpoint: '/mnt/tank/data', quota: 2473901162496};
   let select = (await open('editDatasetProperty', 'tank/data', 'compression')).querySelector('select');
   assert.equal(select.value, 'lz4', 'the current value is preselected');

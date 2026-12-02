@@ -191,10 +191,14 @@ function zfsmScheduleHandClash($zdataset, $below, $cfg, $now, $what) {
 	return zfsmScheduleNameClash(zfsmScheduleTaking($read['valid'], $zdataset, $below, zfsmNewSnapshotName($cfg, $now)), $cfg, $now, $what);
 }
 
-// Take Snapshot's: named from $now, unless a scheduled run could take that name (zfsmScheduleHandClash).
-function zfsmSnapshotByHand($zdataset, $recursive, $cfg, $now) {
+// Take Snapshot's: named from $now, with $note when it has one; none is taken for a note that can't be saved, or a name a scheduled
+// run could take (zfsmScheduleHandClash).
+function zfsmSnapshotByHand($zdataset, $recursive, $cfg, $now, $note = '') {
+	$note = trim((string)$note);
+	$why = zfsmSnapshotNoteWhy($note);
+	if ($why !== '') return zfsmFailure($zdataset, 'No snapshot was taken: '.$why);
 	$clash = zfsmScheduleHandClash($zdataset, (string)$recursive === '1', $cfg, $now, 'this snapshot');
-	return $clash !== '' ? zfsmFailure($zdataset, $clash) : createDatasetSnapshot($zdataset, zfsmNewSnapshotName($cfg, $now), $recursive);
+	return $clash !== '' ? zfsmFailure($zdataset, $clash) : createDatasetSnapshot($zdataset, zfsmNewSnapshotName($cfg, $now), $recursive, $note !== '' ? array(ZFSM_SNAPSHOT_NOTE => $note) : array());
 }
 
 // Run Now's run (scripts/schedule.php now): cron's, with each result notified; one that ended only logged notifies that it is done.
