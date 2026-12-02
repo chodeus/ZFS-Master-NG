@@ -345,7 +345,7 @@ function zfsmScheduleSnapshotNone($job, $listed, $unread) {
 	return array('Scheduled snapshots of '.$job['dataset'].' not taken: '.zfsmScheduleSnapshotNot($job['dataset'], $listed).'. Remove its schedule in Settings', true);
 }
 
-// Logs a run's $text and has $notify tell it under $title; 1 for a problem. A null $problem (nothing to take) is told as 'skipped':
+// Logs a run's $text and has $notify tell it under $title; 1 for a problem. A null $problem (each caller says when) is told as 'skipped':
 // no run that works again.
 function zfsmScheduleSnapshotTell($job, $text, $problem, $notify, $title = 'ZFS Snapshot') {
 	zfsmLog('Schedule '.$job['id'].': '.$text, $problem ? LOG_WARNING : LOG_NOTICE);

@@ -92,7 +92,8 @@ same(array('first copy' => array('normal'), 'changes' => array('normal'), 'probl
 	'works again' => array('normal, works again after 2'), 'count after' => 0), $streak('all'), 'Every run: each result, and no problem says later ones are only logged');
 same(array('first copy' => array(), 'changes' => array(), 'problem' => array(), 'next problem' => array(), 'counted' => 2, 'works again' => array(), 'count after' => 0),
 	$streak('none'), 'Off: nothing, while the problems are counted and the count is cleared');
-same(1, $logged('/ Schedule cc000001: 2 run\(s\) in a row with a problem$/'), 'Off: each problem is logged with its count');
+same(array(1, 1), array($logged('/ Schedule cc000001: 1 run\(s\) in a row with a problem$/'), $logged('/ Schedule cc000001: 2 run\(s\) in a row with a problem$/')),
+	'Off: each problem is logged with its count');
 // A first copy that made backup/deep to hold it (its schedule makes its copy again if it is gone): news, notified unless Off.
 foreach (array('problems' => array('normal'), 'all' => array('normal'), 'none' => array()) as $saved => $expected) {
 	$fresh();
@@ -114,6 +115,18 @@ foreach (array('Off' => array('none', false), 'Every run' => array('all', false)
 		$what.', then Problems: the next problem says later ones are only logged, the one after is only logged, and all three are counted');
 	putenv('ZFSM_TEST_SEND_FAIL=0');
 }
+
+// A row already told whose count can't be written now (a folder where the atomic write's temp file goes): Problems still notifies it.
+$fresh();
+$level('problems');
+$run();
+file_put_contents(zfsmScheduleStateFile('cc000001'), '{"failures":1,"told":true}'."\n");
+mkdir(zfsmScheduleStateFile('cc000001').'.tmp'.getmypid());
+putenv('ZFSM_TEST_SEND_FAIL=1');
+$seen = $told($run());
+putenv('ZFSM_TEST_SEND_FAIL=0');
+rmdir(zfsmScheduleStateFile('cc000001').'.tmp'.getmypid());
+same(array(array('warning'), 1), array($seen, zfsmScheduleFailures('cc000001')), 'Problems, a told row whose count cannot be written: the problem is notified');
 
 // A run that did not start (the array stopped), and one with nothing to do (its pool not imported): notified at Every run only.
 $fresh();
@@ -137,8 +150,8 @@ foreach (array('problems' => 1, 'all' => 1, 'none' => 0) as $saved => $count) {
 	$level($saved);
 	$reset();
 	@unlink(zfsmLogFile());
-	same(array(1, $count, 1), array(zfsmScheduleStartRuns(), count(preg_grep('/^warning: Schedules not read when the array started, so no run for When the array starts started: /', $read('notify-detail.log'))),
-		$logged('/ Schedules not read when the array started, so no run for When the array starts started: /')), $saved.': schedules.json unread when the array starts');
+	same(array(1, $count, $count, 1), array(zfsmScheduleStartRuns(), count(preg_grep('/^warning: Schedules not read when the array started, so no run for When the array starts started: /', $read('notify-detail.log'))),
+		count($read('notify-detail.log')), $logged('/ Schedules not read when the array started, so no run for When the array starts started: /')), $saved.': schedules.json unread when the array starts, and no other notification');
 }
 file_put_contents(zfsmScheduleFile(), $jobs);
 

@@ -193,7 +193,7 @@ _(Schedule Notifications)_:
   </select>
 
 :zc_settings_alerts_schedule_notify_plug:
-> Which scheduled runs send an Unraid notification. Problems: the first run with a problem, the run that works again, and a run that makes datasets or replaces a copy. Run Now always notifies. [Notifications](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#notifications-and-the-log)
+> Which scheduled runs send an Unraid notification. Problems: the first run with a problem, the run that works again, and a copy of one dataset that makes datasets or replaces its copy. Run Now always notifies. [Notifications](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#notifications-and-the-log)
 :end
 
 </details>

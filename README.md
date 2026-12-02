@@ -24,7 +24,7 @@ See and manage your ZFS pools, datasets and snapshots from Unraid's **Main** tab
 - **Encryption** — create encrypted datasets, lock and unlock them
 - **Directories** — list, move or delete folders, or convert one to a dataset (cloned instead of copied where it can)
 - **Rewrite Files** — apply new compression or checksum settings to existing data (Unraid 7.3+)
-- **Alerts** — optional notifications for pool problems and datasets whose newest snapshot is too old
+- **Alerts** — optional notifications for pool problems and datasets whose newest snapshot is too old, and a choice of which schedule runs notify you
 - **ZnapZend** — optionally show each dataset's backup plans
 - **Light** — no background daemon; reads ZFS only while the Main tab is open, or for alerts and schedules you turn on
 - **Your view** — collapse datasets, or hide some with an exclusion pattern
@@ -45,7 +45,6 @@ Each dataset row has an **Actions** menu. These items do more than their name sa
 ## Coming next
 
 - **Snapshot preview** — open a snapshot as a writable copy outside your shares, look through it or point a container at it, then discard it
-- **Notifications** — choose which schedule runs notify you
 - **Move from a replication script** — copies a script made carry on here without sending everything again
 - **More places to copy to** — any ZFS server over SSH, without ZFS Master NG there, or a folder on a disk without ZFS, as a mirror or as dated versions
 - **Skip empty snapshots** — no new snapshot when nothing changed since the last one

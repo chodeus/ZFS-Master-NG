@@ -38,7 +38,7 @@ function zfsmScheduleNotifyHow($level, $hand) {
 	return array($hand || $level === 'all', !$hand && $level === 'none');
 }
 
-// $type 'skipped': a run that did not start or had nothing to do, notified only when every result is (zfsmScheduleNotifyHow).
+// $type 'skipped': a run that did not start, had nothing to do, or had its send held by a check; told only when every result is.
 function zfsmScheduleNotifier($id, $hand = false) {
 	$level = zfsmScheduleNotifyLevel();
 	list($every, $quiet) = zfsmScheduleNotifyHow($level, $hand);
@@ -59,11 +59,9 @@ function zfsmScheduleNotifier($id, $hand = false) {
 	};
 }
 
-// Logged always, counted when its file can be written; at 'none' (not by hand) never told. Else each is told when every result is or
-// it isn't counted, else the first in a row not yet told at 'problems' that later ones are only logged (the next, if Unraid didn't take it).
+// Logged always, counted when its file can be written, and told as zfsmScheduleProblemSaid says.
 function zfsmScheduleProblem($id, $state, $level, $hand, $said) {
 	list($title, $text, $type) = $said;
-	list($every, $quiet) = zfsmScheduleNotifyHow($level, $hand);
 	$file = zfsmScheduleStateFile($id);
 	$failures = $state['failures'] + 1;
 	$told = $failures > 1 && $state['told'];
@@ -71,9 +69,17 @@ function zfsmScheduleProblem($id, $state, $level, $hand, $said) {
 	$save = function($told) use ($file, $failures) { return zfsmWriteFileAtomic($file, zfsmJson(array('failures' => $failures, 'told' => $told))."\n"); };
 	$kept = $save($told);
 	zfsmLog('Schedule '.$id.': '.$failures.' run(s) in a row with a problem');
-	if ($quiet || (!$every && $kept && $told)) return;
-	$later = $kept && !$told && $level === 'problems' ? ' Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.' : '';
+	$later = zfsmScheduleProblemSaid($level, $hand, $kept, $told);
+	if ($later === null) return;
 	if (zfsnotify($title, $later !== '' ? rtrim($text, '.').'.'.$later : $text, '', $type) && $later !== '') $save(true);
+}
+
+// What a problem's notification adds; null: not told. Never at 'none' (not by hand); each when every result is or it isn't counted, else
+// the first in a row not yet told, and at 'problems' it says later ones are only logged (the next says it, if Unraid didn't take it).
+function zfsmScheduleProblemSaid($level, $hand, $kept, $told) {
+	list($every, $quiet) = zfsmScheduleNotifyHow($level, $hand);
+	if ($quiet || (!$every && $kept && $told)) return null;
+	return $kept && !$told && $level === 'problems' ? ' Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.' : '';
 }
 
 // Of $datasets, each $listed (zfsmScheduleCoverRead) shows has the name of a run cron starts at $now again, as the clock went back.
@@ -255,7 +261,7 @@ function zfsmScheduleStartRuns() {
 	if ($read === null) {
 		$not = 'Schedules not read when the array started, so no run for When the array starts started: ';
 		zfsmLog($not.zfsmScheduleUnreadable());
-		if (zfsmScheduleNotifyLevel() !== 'none') zfsnotify('ZFS Schedule', $not.zfsmSafeText(zfsmScheduleUnreadable()), '', 'warning');
+		if (!zfsmScheduleNotifyHow(zfsmScheduleNotifyLevel(), false)[1]) zfsnotify('ZFS Schedule', $not.zfsmSafeText(zfsmScheduleUnreadable()), '', 'warning');
 		return 1;
 	}
 	$code = 0;
