@@ -259,6 +259,27 @@ putenv('ZFSM_TEST_SNAP_RACE');
 putenv('ZFSM_TEST_SNAP_RACE_INI');
 $var();
 $fresh();
+// One that starts at disk1/data's snapshot and ends at cache/data's: the run's hold still holds disk1/data/kid, copied after both.
+$save($job('dd000005', '', 'backup/'));
+$ini = $root.'/var/local/emhttp/var.ini';
+$var();
+rename($ini, $ini.'.later');
+$var(array('mdResync' => '976762552', 'mdResyncAction' => 'recon D1'));
+rename($ini, $ini.'.next');
+$var();
+putenv('ZFSM_TEST_SNAP_RACE=disk1/data|cache/data');
+putenv('ZFSM_TEST_SNAP_RACE_INI='.$ini);
+$reset();
+$valid = zfsmScheduleRead()['valid'];
+$n = $name($t += 600);
+same(array(array(1, 3, array(), array(), array('disk1/data', 'disk1/data/kid')), array(false, false)),
+	array(zfsmScheduleCopiesEach(zfsmReplicaTargetOpen(''), $valid['dd000005'], $valid, $cfg, array('disk1/data', 'cache/data', 'disk1/data/kid'), zfsmScheduleCoverRead($cfg, ZFSM_SCHEDULE_COVER_WAIT), $n, 0),
+	array(is_file($ini.'.next'), is_file($ini.'.later'))), 'a check that starts and ends between two copies: cache/data copied, both of disk1\'s held');
+same(array(), array_values(preg_grep('~^send .* disk1/~', $read('calls.log'))), 'none of disk1\'s sent');
+putenv('ZFSM_TEST_SNAP_RACE');
+putenv('ZFSM_TEST_SNAP_RACE_INI');
+$var();
+$fresh();
 
 // This server receiving: while its array is not started it refuses each request, after the sender's key is checked.
 $serve = function($request, $area = 'backup/replicas/tower') use ($work) {

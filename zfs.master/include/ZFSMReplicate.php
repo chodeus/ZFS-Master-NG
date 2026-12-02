@@ -158,7 +158,7 @@ function zfsmReplicateLevels($schedule, $target, $zdataset, $zdest) {
 // $started runs once the plan holds, before zfs send; until then the reason a run doesn't start also goes to the starting page.
 // $schedule, for a scheduled run (zfsmScheduleRun): its 'notify'(title, text, importance), the seconds to 'wait' out another run, and no full send to a copy that is gone;
 // optional: 'waited'(seconds) told the wait, 'gone' what to do when the dataset is, a 'tag' (zfsmKeepTag) for Keep, 'remake' a gone copy in full (zfsmReplicateLevels),
-// 'copy_keeps' a copy here's Copy Keeps (zfsmKeepCopyPrune), 'under' a copy under a dataset, whose run made the levels above it, 'held' zfsmArrayHold's hold ('' asks again).
+// 'copy_keeps' a copy here's Copy Keeps (zfsmKeepCopyPrune), 'under' a copy under a dataset, whose run made the levels above it, 'hold'() its check after the snapshot (else zfsmArrayHold).
 // $keep, for any run of a schedule: the snapshot it takes is tagged for the copy (zfsmKeepTag), and once it lands only those of
 // them $keep keeps stay (0: all, zfsmKeepPrune). $choices: Replicate's ticks, of which it takes zfsmReplicateTicks'; a schedule's remake comes in $schedule.
 function zfsmRunReplicate($zdataset, $snapshot, $zdest, $started = null, $take = false, $server = '', $schedule = null, $keep = null, $choices = array()) {
@@ -172,9 +172,8 @@ function zfsmRunReplicate($zdataset, $snapshot, $zdest, $started = null, $take =
 			$taken = createDatasetSnapshot($zdataset, $snapshot, 0, zfsmKeepProps($keep, $run['tag']));
 			if ($taken['failed']) return zfsmReplicateNotStarted($run, implode('; ', $taken['failed']));
 		}
-		// Asked again after the lock and the snapshot, unless it holds already: a check may have started since.
-		$held = $schedule['held'] ?? '';
-		$check = $take && $schedule !== null ? ($held !== '' ? $held : zfsmArrayHold($zdataset, $zdest, $server)) : '';
+		// Asked again after the lock and the snapshot: a check may have started since.
+		$check = $take && $schedule !== null ? (isset($schedule['hold']) ? $schedule['hold']() : zfsmArrayHold($zdataset, $zdest, $server)) : '';
 		if ($check !== '') return zfsmReplicateHeld($run, $check);
 		$target = zfsmReplicaTargetOpen($server);
 		$target = zfsmReplicaTargetZstd($target);

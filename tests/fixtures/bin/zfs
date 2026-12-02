@@ -356,8 +356,11 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			fi
 			prev=$a
 		done
-		# ZFSM_TEST_SNAP_RACE names a dataset whose snapshot ends a check: ZFSM_TEST_SNAP_RACE_INI.next then takes var.ini's place.
-		for a in "$@"; do [ "${a%@*}" = "${ZFSM_TEST_SNAP_RACE:-}" ] && mv "$ZFSM_TEST_SNAP_RACE_INI.next" "$ZFSM_TEST_SNAP_RACE_INI" 2>/dev/null; done
+		# ZFSM_TEST_SNAP_RACE names datasets (split by |) whose snapshot changes the check: ZFSM_TEST_SNAP_RACE_INI.next then takes
+		# var.ini's place, and .later the place of .next.
+		for a in "$@"; do
+			case "|${ZFSM_TEST_SNAP_RACE:-}|" in *"|${a%@*}|"*) mv "$ZFSM_TEST_SNAP_RACE_INI.next" "$ZFSM_TEST_SNAP_RACE_INI" 2>/dev/null; mv "$ZFSM_TEST_SNAP_RACE_INI.later" "$ZFSM_TEST_SNAP_RACE_INI.next" 2>/dev/null ;; esac
+		done
 		exit 0 ;;
 	hold)
 		[ -n "$(mark "$3" 2)" ] || { printf "cannot hold snapshot '%s': dataset does not exist\n" "$3" >&2; exit 1; }

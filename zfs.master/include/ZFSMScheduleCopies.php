@@ -238,6 +238,12 @@ function zfsmScheduleCopiesEach($target, $job, $jobs, $cfg, $datasets, $listed, 
 	$made = $left = 0;
 	$problems = $waiting = $held = array();
 	$running = '';
+	// A copy's check (zfsmArrayHold), before its snapshot and after: one that held it holds the run's later ones on an array disk too.
+	$hold = function($zdataset, $zdest) use ($job, &$running) {
+		$check = zfsmArrayHold($zdataset, $zdest, $job['server'], $running);
+		$running = $check !== '' ? $check : $running;
+		return $check;
+	};
 	$stopped = function($zdataset, $why) use (&$problems) { $problems[] = $zdataset.' and the datasets after it were not copied: '.$why; };
 	foreach ($datasets as $zdataset) {
 		$saved = zfsmScheduleCopiesStill($job, $zdataset, $rows[$zdataset], $listed['name']);
@@ -256,17 +262,15 @@ function zfsmScheduleCopiesEach($target, $job, $jobs, $cfg, $datasets, $listed, 
 			break;
 		}
 		$zdest = zfsmScheduleCopiesDest($job, $zdataset);
-		// A held copy sends nothing (zfsmReplicateHeld), so it needs no level above it. Its run keeps a hold, and the check holds this
-		// run's later copies on an array disk too: no child waits for a parent it held.
-		$check = zfsmArrayHold($zdataset, $zdest, $job['server'], $running);
-		$running = $check !== '' ? $check : $running;
+		// A held copy sends nothing (zfsmReplicateHeld), so it needs no level above it: no child waits for a parent it held.
+		$check = $hold($zdataset, $zdest);
 		$place = $check !== '' ? '' : zfsmScheduleCopiesPlace($job['dest'], $zdest, $coming, $here, $cfg, $target);
 		if ($place === null) $waiting[] = $zdataset;
 		if ($place !== '') {
 			if ($place !== null) $problems[] = $place;
 			continue;
 		}
-		list($code, $said) = zfsmScheduleCopiesOne($saved, $zdataset, $zdest, $name, $wait, $check);
+		list($code, $said) = zfsmScheduleCopiesOne($saved, $zdataset, $zdest, $name, $wait, function() use ($hold, $zdataset, $zdest) { return $hold($zdataset, $zdest); });
 		if ($said[1] === 'skipped') {
 			$held[] = $zdataset;
 			continue;
@@ -332,14 +336,14 @@ function zfsmScheduleCopiesRepeatsTo($jobs, $server = '') {
 }
 
 // One dataset's copy (zfsmRunReplicate): array(its code, array(its text, type)); an error ends only this one. $wait: what the run has
-// left to wait, less what this one waits. $held: zfsmArrayHold's answer for it; '' or null asks again.
-function zfsmScheduleCopiesOne($job, $zdataset, $zdest, $name, &$wait, $held = null) {
+// left to wait, less what this one waits. $hold(): its check after its snapshot (zfsmScheduleCopiesEach); null asks the array.
+function zfsmScheduleCopiesOne($job, $zdataset, $zdest, $name, &$wait, $hold = null) {
 	$said = array('', 'normal');
 	$tell = function($title, $text, $type) use (&$said) { $said = array(rtrim($text, '.'), $type); };
 	$waited = function($seconds) use (&$wait) { $wait = max(0, $wait - $seconds); };
 	try {
 		$code = zfsmRunReplicate($zdataset, $name, $zdest, null, true, $job['server'], array('notify' => $tell, 'wait' => $wait, 'waited' => $waited,
-			'tag' => zfsmKeepTag($job['server'], $job['dest']), 'remake' => true, 'under' => true, 'copy_keeps' => $job['copy_keeps'] ?? null, 'held' => $held), $job['keep']);
+			'tag' => zfsmKeepTag($job['server'], $job['dest']), 'remake' => true, 'under' => true, 'copy_keeps' => $job['copy_keeps'] ?? null, 'hold' => $hold), $job['keep']);
 	} catch (Throwable $error) {
 		$failed = 'Replication of '.$zdataset.' to '.zfsmReplicaTargetWhere(array('server' => $job['server']), $zdest).' failed: '.zfsmOneLine($error->getMessage());
 		zfsmLog($failed);
