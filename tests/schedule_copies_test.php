@@ -142,7 +142,7 @@ same(array_replace($every, array('id' => $job['id'], 'minute' => $job['minute'])
 same(true, $job['minute'] !== $taken, 'at a minute of its own');
 same(array(), preg_grep('/^(snapshot|send|receive|create) /', $read('calls.log')), 'nothing copied on saving');
 same(array('hourly', 'backup/'), array(zfsmScheduleShown('zfsmScheduleCopiesUnder')['every'], zfsmScheduleShown('zfsmScheduleCopiesUnder')['dest']), 'Settings shows it');
-same(array(array('Snapshots', 'Every dataset', '', 'every hour at :'.sprintf('%02d', $taken), 'all', ''), array('Copies', 'Every dataset', 'under backup', 'every hour at :'.sprintf('%02d', $job['minute']), 'all', '')),
+same(array(array('Snapshots', 'Every dataset', '', 'every hour at :'.sprintf('%02d', $taken), 'all', '[Run Now]'), array('Copies', 'Every dataset', 'under backup', 'every hour at :'.sprintf('%02d', $job['minute']), 'all', '[Run Now]')),
 	zfsmTestScheduleRows(zfsmSchedulesHtml($cfg)), 'the list names it, after Snapshot Every Dataset');
 // On days at the time Snapshot Every Dataset runs then: refused; saved again it keeps its id.
 $at = sprintf('04:%02d', ($job['minute'] + 1) % 60);
@@ -561,7 +561,7 @@ $pool('datasets', array_merge($made, array("tank/bad\tfilesystem")));
 $reset();
 @unlink(zfsmScheduleStateFile($id));
 putenv('ZFSM_TEST_COVER_FAIL=tank/bad');
-same(array(1, array('warning: Scheduled copies under backup: 0 of 0 dataset(s) copied. Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank/data). Not every dataset could be read: cannot open ?tank/bad?: Input/output error. Later problems of this schedule are logged in /var/log/zfs.master.log, not notified, until a run works again.')),
+same(array(1, array('warning: Scheduled copies under backup: 0 of 0 dataset(s) copied. Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank/data). Not every dataset could be read: cannot open ?tank/bad?: Input/output error. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.')),
 	array(zfsmScheduleRun($id, $local, 1806769801), $read('notify-detail.log')), 'one cron starts then with tank/bad unreadable warns');
 putenv('ZFSM_TEST_COVER_FAIL');
 $pool('datasets', array_merge($made, array("tank/new\tfilesystem")));

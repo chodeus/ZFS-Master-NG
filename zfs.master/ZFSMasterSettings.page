@@ -359,13 +359,13 @@ _(Leave Out)_:
 &nbsp;
 : <input type="button" id="zfsm-copysched-save" value="_(Save)_" onclick="zfsmEverySave('zfsm-copysched', 'schedulecopies')"> <span id="zfsm-copysched-status" aria-live="polite"></span>
 
-<div class="zfsm-sched-block"><div id="zfsm-schedules"><?=zfsmSchedulesHtml($zfsm_cfg)?></div><div id="zfsm-schedules-status" style="color:#e22828"></div></div>
+<div class="zfsm-sched-block"><div id="zfsm-schedules"><?=zfsmSchedulesHtml($zfsm_cfg)?></div><div id="zfsm-schedules-status" aria-live="polite"></div></div>
 
 <!-- Unraid opens a help from the last label of the list before it: this empty list leaves the Schedules help to the Help button. -->
 <dl style="display:none"></dl>
 
 :zc_settings_schedules_plug:
-> Every schedule on this server. **Change Keep** changes what a repeat keeps. **Remove** removes a repeat, or sets a dataset's own schedule back to Default. [Replicate repeats](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#replicate-repeats)
+> Every schedule on this server. **Run Now** runs a schedule once, now, as at its times. **Change Keep** changes what a repeat keeps. **Remove** removes a repeat, or sets a dataset's own schedule back to Default. [Replicate repeats](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#replicate-repeats)
 :end
 
 </details>
@@ -506,7 +506,7 @@ function zfsmSendRemove(name) {
 		if (!answer.error) zfsmSendServersShown(answer);
 	});
 }
-// Every Dataset's Saves, Remove and Change Keep, one at a time as each answer redraws the list: all their buttons are off until it lands.
+// Every Dataset's Saves, Run Now, Remove and Change Keep, one at a time, as an answer can redraw the list: all their buttons are off until it lands.
 function zfsmSchedulesSend(data, done) {
 	var pressed = document.activeElement, buttons = $('#zfsm-snapsched-save, #zfsm-copysched-save, #zfsm-schedules input[type=button]').prop('disabled', true);
 	zfsmSendPost(data, function(answer) {
@@ -523,7 +523,7 @@ function zfsmScheduleRemove(id) {
 	var rows = function() { return $('#zfsm-schedules tbody'); };
 	var at = rows().index($(document.activeElement).closest('#zfsm-schedules tbody'));
 	zfsmSchedulesSend({cmd: 'scheduleremove', id: id}, function(answer) {
-		$('#zfsm-schedules-status').text(answer.error || '');
+		zfsmSchedulesStatus(answer);
 		if (at >= 0 && document.activeElement === document.body) rows().eq(Math.min(at, rows().length - 1)).find('input[type=button]').last().trigger('focus');
 	});
 }
@@ -550,11 +550,27 @@ function zfsmScheduleKeepDialog(button) {
 		// Focus goes back to the button, or after a save, whose redraw drops it, to its row's new one, which the library can't find.
 		returnFocus: false,
 		didClose: function() {
-			$(button.isConnected ? button : $('#zfsm-schedules input[type=button]').filter(function() { return this.dataset.id === data.id; })).trigger('focus');
+			$(button.isConnected ? button : $('#zfsm-schedules input[type=button]').filter(function() { return this.dataset.id === data.id && 'keep' in this.dataset; })).trigger('focus');
 		}
 	}).then(function(result) {
-		if (result.isConfirmed) $('#zfsm-schedules-status').text(result.value.error || '');
+		if (result.isConfirmed) zfsmSchedulesStatus(result.value);
 	});
+}
+// Run Now, from its button's data (zfsmScheduleRunButton): asks first, then starts the run; what it said, or why not, shows under the list.
+function zfsmScheduleRunDialog(button) {
+	var data = button.dataset, esc = zfsmEscape;
+	zfsmFormDialog({
+		title: '<strong>Run Now<br>' + esc(data.dataset) + '</strong>',
+		html: '<p style="margin:.2em 0 .8em">' + esc(data.what) + '. It runs once now, as it does when it runs, Keep included.</p>',
+		showCancelButton: true, confirmButtonText: 'Run Now'
+	}).then(function(result) {
+		// Focus first: if turning the buttons off takes it, zfsmSchedulesSend gives it back after the answer.
+		button.focus();
+		if (result.isConfirmed) zfsmSchedulesSend({cmd: 'schedulerun', id: data.id}, zfsmSchedulesStatus);
+	});
+}
+function zfsmSchedulesStatus(answer) {
+	$('#zfsm-schedules-status').text(answer.error || answer.said || '').css('color', answer.error ? '#e22828' : '');
 }
 // Snapshot and Replicate Every Dataset, by their rows' id prefix: Days and Starts At for days of the week, Cron Line for Custom (cron),
 // the rest for any repeat.

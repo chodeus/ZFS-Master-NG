@@ -126,6 +126,10 @@ $log_lines = array(
 	$action('ZFS Dataset Destroy', 'tank/CanaryDs One', "cannot destroy 'tank/CanaryDs One': dataset is busy. Using it now: container chrome has it mounted"),
 	$action('ZFS Replication', 'tank/CanaryDs One', "The copy goes inside bakup/CanaryTyped, which doesn't exist"),
 	$action('ZFS Replication', 'tank/CanaryDs One', 'Nothing was scheduled: the copy to tank/Canary Sched Two (every day at 03:07) starts then too; pick another time'),
+	$action('ZFS Replication', 'tank/CanaryDs One', 'Nothing was scheduled: Snapshots Pattern would give the run at Wed 2 Dec 23:00 of the snapshot schedule of tank/CanaryClash Own the same snapshot name as this run; add the time to it in Settings'),
+	// Run Now: who started a run, and the end of one that only logged.
+	'Schedule 0a1b2c3d: started by Run Now in Settings',
+	'Schedule 0a1b2c3d: Run Now is done',
 	'Replication of tank/CanarySrc to canarytyped/CanaryDest not started: The copy goes inside canarytyped/CanaryDest, which doesn\'t exist',
 	$action('ZFS Dataset Creation', "tank/Canary's CanaryFiles (CanarySmith 2024)", 'Invalid dataset name'),
 	'ZFS Master NG backend exception: '.$private_key,
@@ -289,6 +293,8 @@ $gone = 'tank/'.$token('CanaryGone').'@'.$token('CanarySnap');
 has("ZFS Snapshot Destroy: $gone failed: cannot destroy ?$gone?: dataset is busy\n", $log, 'a name that is gone is a token too, and the words after it stay');
 has('Jan  2 10:00:00 '.$token('CanaryTower').' zfs.master[41]: ZFS Snapshot Destroy: '.$gone, $log, 'the server\'s own name, as the system log has it, is a token');
 has("Rewrite of tank/$ds started: zfs rewrite -r tank/$ds\n", $log, 'a known name with a space ends where it ends');
+has(": started by Run Now in Settings\n", $log, 'the words of Run Now\'s start stay as logged');
+has(": Run Now is done\n", $log, 'and those of its end');
 has("ZFS Dataset Destroy: tank/".$token('Canary failed Vol')." succeeded\n", $log, 'a known name is whole though one of the plugin\'s own words is in it');
 has("ZFS Dataset Destroy: tank/".$token('Canary Old Stuff')." succeeded\n", $log, 'a name with a space that is gone ends at the plugin\'s own word');
 has("ZFS Dataset Destroy: tank/".$token('Canary Gone finished movies')." succeeded\n", $log, 'and one of the plugin\'s words in it ends it only with what follows that word in a log line');
