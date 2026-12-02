@@ -98,7 +98,7 @@ same($refused($near), zfsmScheduleRunNow('0c0c0c0c', $cfg, $at), 'at the second 
 $held = zfsmJobLock(zfsmScheduleLockFile('0c0c0c0c'));
 same($refused($near), zfsmScheduleRunNow('0c0c0c0c', $cfg, $at), 'and so before its lock is probed, though a run of it holds it');
 zfsmJobUnlock($held);
-same(array('', $near, $near, ''), array_map(function($now) use ($copy, $cfg) { return zfsmScheduleRunNowClash(array($copy), $cfg, $now); }, array($at - 1, $at, $at + 7, $at + 8)),
+same(array('', $near, $near, ''), array_map(function($now) use ($copy, $cfg) { return zfsmScheduleNameClash(array($copy), $cfg, $now); }, array($at - 1, $at, $at + 7, $at + 8)),
 	'from the second a run of it starts to 7 after');
 // Of the schedules read, a run of one that shares its dataset; one that shares none lets it go on to start (here schedule.php can't).
 $snaps = array('id' => '0e0e0e0e', 'dest' => '', 'every' => 'hourly', 'minute' => 45) + $copy;
@@ -116,29 +116,29 @@ same(array('', 1), array($failed['said'], preg_match('/^Not started: schedule\.p
 	'but not of one that shares none, and a script that can\'t start says what was printed: '.$failed['why']);
 // A pattern with seconds but no minutes names a run at 10:30 as any press at second 0 to 7 of that hour; Save takes it for an hourly schedule.
 $hours = array('snap_pattern' => 'Y-m-d-Hs') + $cfg;
-same(array($near, ''), array(zfsmScheduleRunNowClash(array($copy), $hours, $calm), zfsmScheduleRunNowClash(array($copy), $hours, $calm + 10)),
+same(array($near, ''), array(zfsmScheduleNameClash(array($copy), $hours, $calm), zfsmScheduleNameClash(array($copy), $hours, $calm + 10)),
 	'a press half an hour before a run that would take its name, but not one 10 seconds later');
 // A run still going keeps the name it started with, its lock's time: with that pattern a press at 10:10:20 gets one started at 10:00:20's.
 $held = zfsmJobLock(zfsmScheduleLockFile('0c0c0c0c'));
 touch(zfsmScheduleLockFile('0c0c0c0c'), $calm + 20);
 $going = 'Snapshots Pattern could give the run at Mon 1 Jun 10:00 of the copy to backup/data the same snapshot name as this run. Try again in 10 seconds';
-same(array($going, ''), array(zfsmScheduleRunNowClash(array($copy), $hours, $calm + 620), zfsmScheduleRunNowClash(array($copy), $hours, $calm + 630)),
+same(array($going, ''), array(zfsmScheduleNameClash(array($copy), $hours, $calm + 620), zfsmScheduleNameClash(array($copy), $hours, $calm + 630)),
 	'a press with the name of a run still going, but not one 10 seconds later');
 $by_hour = array('snap_pattern' => 'Y-m-d-H') + $cfg;
-same(1, preg_match('/^Snapshots Pattern could give the run at Mon 1 Jun 10:30 of /', zfsmScheduleRunNowClash(array($copy), $by_hour, $at)), 'a cron run that takes the name too is found before the lock is probed');
+same(1, preg_match('/^Snapshots Pattern could give the run at Mon 1 Jun 10:30 of /', zfsmScheduleNameClash(array($copy), $by_hour, $at)), 'a cron run that takes the name too is found before the lock is probed');
 zfsmJobUnlock($held);
-same('', zfsmScheduleRunNowClash(array($copy), $hours, $calm + 620), 'nor once that run has ended');
+same('', zfsmScheduleNameClash(array($copy), $hours, $calm + 620), 'nor once that run has ended');
 // With no seconds a name holds its minute or more: the wait it says is a minute only when a minute on clears it.
 $minutes = array('snap_pattern' => 'Y-m-d-Hi') + $cfg;
 $by_minute = 'Snapshots Pattern could give the run at Mon 1 Jun 10:30 of the copy to backup/data the same snapshot name as this snapshot. ';
 same(array('', $by_minute.'Try again in a minute, or add the seconds (s) to Snapshots Pattern', ''),
-	array_map(function($now) use ($copy, $minutes) { return zfsmScheduleRunNowClash(array($copy), $minutes, $now, 'this snapshot'); }, array($at - 1, $at + 59, $at + 60)),
+	array_map(function($now) use ($copy, $minutes) { return zfsmScheduleNameClash(array($copy), $minutes, $now, 'this snapshot'); }, array($at - 1, $at + 59, $at + 60)),
 	'with no seconds, from a run\'s minute to its end');
 $next = array('id' => '0b0b0b0b', 'dest' => 'backup/next', 'minute' => 31) + $copy;
-same(array_fill(0, 2, $by_minute.'Add the seconds (s) to Snapshots Pattern'), array(zfsmScheduleRunNowClash(array($copy, $next), $minutes, $at + 30, 'this snapshot'),
-	zfsmScheduleRunNowClash(array($copy), $by_hour, $at - 1500, 'this snapshot')),
+same(array_fill(0, 2, $by_minute.'Add the seconds (s) to Snapshots Pattern'), array(zfsmScheduleNameClash(array($copy, $next), $minutes, $at + 30, 'this snapshot'),
+	zfsmScheduleNameClash(array($copy), $by_hour, $at - 1500, 'this snapshot')),
 	'only the seconds when a run a minute on takes the name too, or the pattern has no minutes either');
-same($by_minute.'Add the seconds (s) to Snapshots Pattern', zfsmScheduleRunNowClash(array($copy), $by_hour, $at + 80, 'this snapshot'),
+same($by_minute.'Add the seconds (s) to Snapshots Pattern', zfsmScheduleNameClash(array($copy), $by_hour, $at + 80, 'this snapshot'),
 	'a copy\'s run that may still be reading zfs, with no lock to name it yet');
 $listed = file_get_contents(zfsmScheduleFile());
 file_put_contents(zfsmScheduleFile(), '{');

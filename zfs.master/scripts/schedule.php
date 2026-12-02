@@ -28,5 +28,5 @@ if (!in_array($argv[1] ?? '', array('run', 'now'), true) || !zfsmScheduleId($arg
 // zfsmScheduleStartRuns and zfsmScheduleRunNow wait for it (zfsmStartJob); cron drops what a run prints.
 zfsmJobStarted();
 $cfg = loadConfig(parse_plugin_cfg('zfs.master', true));
-// now: names its snapshots from the time Run Now checked (zfsmScheduleRunNowClash), however late this starts.
+// now: names its snapshots from the time Run Now checked (zfsmScheduleNameClash), however late this starts.
 exit($argv[1] === 'now' ? zfsmScheduleRunByHand($argv[2], $cfg, (int)$argv[3]) : zfsmScheduleRun($argv[2], $cfg, time()));
