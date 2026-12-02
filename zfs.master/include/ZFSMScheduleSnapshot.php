@@ -260,7 +260,7 @@ function zfsmScheduleSnapshotKeep($pool, $taken, $keep) {
 	return $stayed;
 }
 
-// A snapshot run's start while the run before still goes is only logged for an hour (zfsmScheduleLockedSkip).
+// A snapshot run's start while the run before still goes is no problem for an hour (zfsmScheduleLockedSkip).
 define('ZFSM_SCHEDULE_SNAPSHOT_GRACE', 3600);
 
 // Cron's run of a snapshot schedule ($jobs: all of them, which share the datasets out): a snapshot of every dataset it covers, then its
@@ -288,7 +288,7 @@ function zfsmScheduleLockedRun($job, $title, $not, $notify, $run, $grace, $now) 
 	}
 }
 
-// A start while the run before still goes: only logged until that run, which started at $file's time, has gone on $grace seconds.
+// A start while the run before still goes: skipped, no problem, until that run, which started at $file's time, has gone on $grace seconds.
 // In clock minutes between the two starts ($now), as cron starts runs on the minute; one before that run's minute (a clock set back) counts at once.
 function zfsmScheduleLockedSkip($job, $title, $not, $notify, $file, $grace, $now) {
 	$minutes = intdiv($now, 60) - intdiv((int)@filemtime($file), 60);
@@ -330,12 +330,12 @@ function zfsmScheduleSnapshotSelf($job, $listed) {
 	return $row === null ? '' : zfsmScheduleSkipped($job['dataset'], $row);
 }
 
-// A run that took nothing: why, and whether that is a problem. The default with nothing to take is only logged; a dataset's own
+// A run that took nothing: why, and whether that is a problem. The default with nothing to take is no problem; a dataset's own
 // schedule whose dataset no run can take asks for it to go.
 function zfsmScheduleSnapshotNone($job, $listed, $unread) {
 	if ($unread !== '') return array('Scheduled snapshots not taken: the datasets could not be read: '.$unread, true);
 	if ($job['dataset'] === '') return array('Scheduled snapshots not taken: no pool has a dataset it takes', null);
-	// A stopped array exports its pools: only logged, as for the default.
+	// A stopped array exports its pools: no problem, as for the default.
 	if (!isset(zfsmScheduleListed($listed)[0][explode('/', $job['dataset'])[0]])) return array('Scheduled snapshots of '.$job['dataset'].' not taken: its pool is not imported', null);
 	return array('Scheduled snapshots of '.$job['dataset'].' not taken: '.zfsmScheduleSnapshotNot($job['dataset'], $listed).'. Remove its schedule in Settings', true);
 }

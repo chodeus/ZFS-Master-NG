@@ -2,7 +2,7 @@
 // Copies under a dataset, here or in a trusted server's area: dest, a dataset and '/', holds each covered dataset's copy (backup/ and
 // cache/appdata: backup/cache/appdata). Dataset '' is Replicate Every Dataset; None is dest '/'. Coverage: zfsmScheduleFollowed.
 
-// For copies and a copy's repeat, a start while the run before still goes is only logged for a day (zfsmScheduleLockedSkip): a first
+// For copies and a copy's repeat, a start while the run before still goes is no problem for a day (zfsmScheduleLockedSkip): a first
 // run sends in full.
 define('ZFSM_SCHEDULE_COPIES_GRACE', 86400);
 

@@ -130,7 +130,7 @@ $log_lines = array(
 	// Take one now and Take Snapshot refused, as a scheduled run could take the name: a copy to a server, and copies under a dataset.
 	$action('ZFS Replication', 'tank/CanaryDs One', 'Snapshots Pattern could give the run at Wed 2 Dec 23:00 of the copy to Canary Clash Copy on server canary.clash the same snapshot name as this run. Try again in 10 seconds'),
 	$action('ZFS Snapshot Create', 'tank/CanaryDs One', 'Snapshots Pattern could give the run at Wed 2 Dec 23:00 of the copies of tank/CanaryClash Under and below the same snapshot name as this snapshot. Try again in a minute, or add the seconds (s) to Snapshots Pattern'),
-	// Run Now: who started a run, and the end of one that only logged.
+	// Run Now: who started a run, and the end of one that only logged, as older versions log it.
 	'Schedule 0a1b2c3d: started by Run Now in Settings',
 	'Schedule 0a1b2c3d: Run Now is done',
 	// A snapshot note zfs refused: the snapshot is named, the note never is.

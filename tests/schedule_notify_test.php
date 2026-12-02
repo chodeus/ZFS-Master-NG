@@ -100,18 +100,20 @@ foreach (array('problems' => array('normal'), 'all' => array('normal'), 'none' =
 	same($expected, $told($run('cc000003')), $saved.': a copy that made a dataset to hold it');
 }
 
-// Turned from Off to Problems in a row of problems: the next problem is notified, as none was.
-$fresh();
-$level('all');
-$run();
-$level('none');
-putenv('ZFSM_TEST_SEND_FAIL=1');
-$run();
-$run();
-$level('problems');
-same(array('warning, later ones only logged'), $told($run()), 'the first problem notified after Off');
-same(array(), $told($run()), 'and the next only logged');
-putenv('ZFSM_TEST_SEND_FAIL=0');
+// Turned to Problems in a row of problems none of whose notifications said later ones are only logged: the next one says it.
+foreach (array('Off' => array('none', false), 'Every run' => array('all', false), 'Run Now at Off' => array('none', true)) as $what => list($saved, $hand)) {
+	$fresh();
+	$level('all');
+	$run();
+	$level($saved);
+	putenv('ZFSM_TEST_SEND_FAIL=1');
+	if ($hand) zfsmScheduleRunByHand('cc000001', $cfg, $t += 3600);
+	else $run();
+	$level('problems');
+	same(array(array('warning, later ones only logged'), array(), 3), array($told($run()), $told($run()), zfsmScheduleFailures('cc000001')),
+		$what.', then Problems: the next problem says later ones are only logged, the one after is only logged, and all three are counted');
+	putenv('ZFSM_TEST_SEND_FAIL=0');
+}
 
 // A run that did not start (the array stopped), and one with nothing to do (its pool not imported): notified at Every run only.
 $fresh();

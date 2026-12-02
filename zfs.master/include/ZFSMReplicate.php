@@ -252,7 +252,7 @@ function zfsmReplicatePasses($run, $made, $with) {
 		}
 		list($text, $type) = zfsmKeepAfter($code, $run['dataset'], $plan, $run['keep'], $run['tag'], $run['to'], $text, $type, $schedule['copy_keeps'] ?? null);
 		list($text, $type) = zfsmReplicateTold($first, zfsmReplicateMade($made, $text), $type);
-		// One that made datasets or replaced the copy is news, told even while its schedule works (zfsmScheduleNotifier).
+		// One that made datasets or replaced the copy is news, told even while its schedule works, unless Off (zfsmScheduleNotifier).
 		$run['notify']('ZFS Replication', $text, $type, $made !== array() || $plan['replace'] !== null);
 		return $code;
 	}
