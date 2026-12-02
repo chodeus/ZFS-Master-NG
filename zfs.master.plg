@@ -6,13 +6,20 @@
 <!ENTITY launch "Settings/ZFSMasterSettings">
 <!ENTITY plugdir "/usr/local/emhttp/plugins/&name;">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/beta/&name;.plg">
-<!ENTITY version "2026.11.26.4">
-<!ENTITY md5 "96090a6bc45a6b050f766f9d34113594">
+<!ENTITY version "2026.12.02.1">
+<!ENTITY md5 "13060666ea751490f1d8a96669d5874c">
 <!ENTITY pkgname "&name;-&version;-x86_64-1">
 ]>
 
 <PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" support="https://forums.unraid.net/topic/122261-plugin-zfs-master/" icon="database" min="6.9.2">
 <CHANGES>
+
+###2026.12.02.1
+- Snapshot notes: add a note when you take a snapshot, or later in Snapshots Admin
+- Run Now in Settings runs a repeating schedule once
+- Snapshots Admin drops the Holds column (the held tag shows the count) and offers Release only on a held snapshot
+- A snapshot taken by hand refuses a name a scheduled run could take
+- Refusals about Replicate copies are clearer
 
 ###2026.11.26.4
 - Each Settings help is one short line under its own setting
