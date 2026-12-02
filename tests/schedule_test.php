@@ -381,12 +381,13 @@ same(array('tank/data' => 'Nothing was scheduled: the copy to backup/data ('.zfs
 	zfsmScheduleAdd('tank/data', '', 'backup/two', '', 'days', sprintf('05:%02d', $jobs[0]['minute']), '3', 0, $cfg)['failed'], 'one that starts in the minute of another of the dataset');
 same(1, preg_match('/^Nothing was scheduled: Snapshots Pattern would give the run at .+ the same snapshot name as .+; add the time to it in Settings$/D', zfsmScheduleAdd('tank/data', '', 'backup/two', '', 'hourly', '', '', 0, array('snap_pattern' => 'Ymd') + $cfg)['failed']['tank/data'] ?? ''), 'an hourly one whose pattern has no hour');
 // Twelve hours off: it shares a name with the hourly schedule's run in that hour, and first with its run later in this one, where its own first run is.
-// Out of a minute's last seconds: zfsmScheduleAdd reads the clock again.
-while ((int)date('s') >= 58) usleep(100000);
-$later = (int)date('i') < $jobs[0]['minute'];
-same(1, preg_match('/^Nothing was scheduled: Snapshots Pattern would give the run at .+ '.($later ? 'of the copy to backup\/data the same snapshot name as this run' : 'the same snapshot name as the run at .+ of the copy to backup\/data').'; add the time to it in Settings$/D',
-	zfsmScheduleAdd('tank/data', '', 'backup/two', '', 'days', sprintf('%02d:%02d', ((int)date('G') + 12) % 24, ($jobs[0]['minute'] + 30) % 60), $every, 0, $hours)['failed']['tank/data'] ?? ''),
-	'a daily one whose names an hourly one of the dataset takes too'.($later ? ', its first run\'s among them' : ''));
+// zfsmScheduleAdd reads the clock itself: a minute that turns during the call allows the message of either side.
+$later = function() use ($jobs) { return (int)date('i') < $jobs[0]['minute']; };
+$was = $later();
+$said = zfsmScheduleAdd('tank/data', '', 'backup/two', '', 'days', sprintf('%02d:%02d', ((int)date('G') + 12) % 24, ($jobs[0]['minute'] + 30) % 60), $every, 0, $hours)['failed']['tank/data'] ?? '';
+$forms = array_map(function($first) { return $first ? 'of the copy to backup\/data the same snapshot name as this run' : 'the same snapshot name as the run at .+ of the copy to backup\/data'; }, array_unique(array($was, $later())));
+same(1, preg_match('/^Nothing was scheduled: Snapshots Pattern would give the run at .+ ('.implode('|', $forms).'); add the time to it in Settings$/D', $said),
+	'a daily one whose names an hourly one of the dataset takes too'.($was ? ', its first run\'s among them' : '').': '.$said);
 $untaken = 'Snapshots Pattern and Prefix in Settings give new snapshots a name ZFS refuses: a name may hold only letters, digits, spaces and _ . : -, and with its dataset and @ be up to 255 long';
 same(array(array('tank/data' => 'Nothing was scheduled: '.$untaken), $listed), array(zfsmScheduleAdd('tank/data', '', 'backup/two', '', 'hourly', '', '', 0, array('snap_pattern' => 'Y/m/d-His') + $cfg)['failed'],
 	file_get_contents(zfsmScheduleFile())), 'one whose new snapshots ZFS refuses the names of: none saved, no run started');
