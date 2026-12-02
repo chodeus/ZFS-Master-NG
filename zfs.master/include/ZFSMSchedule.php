@@ -8,6 +8,7 @@ require_once __DIR__.'/ZFSMSnapshotNotes.php';
 require_once __DIR__.'/ZFSMScheduleSnapshot.php';
 require_once __DIR__.'/ZFSMScheduleCover.php';
 require_once __DIR__.'/ZFSMScheduleCopies.php';
+require_once __DIR__.'/ZFSMScheduleCopiesLevels.php';
 require_once __DIR__.'/ZFSMScheduleCopiesRename.php';
 require_once __DIR__.'/ZFSMScheduleDialog.php';
 require_once __DIR__.'/ZFSMScheduleKeep.php';

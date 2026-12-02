@@ -76,7 +76,7 @@ function zfsmScheduleRowHtml($job, $jobs, $cfg) {
 	// Each clash starts with the plugin's own words ("the copy to", "this schedule"), never a dataset's name.
 	if ($clash !== '') $warnings[] = ucfirst($clash).', so that run fails: add the time to Snapshots Pattern';
 	$failures = zfsmScheduleProblems($job);
-	if ($failures > 0) $warnings[] = $failures.' run(s) in a row with a problem: the first one\'s notification and /var/log/zfs.master.log say why';
+	if ($failures > 0) $warnings[] = $failures.' run(s) in a row with a problem: /var/log/zfs.master.log says why';
 	$warnings = implode('', array_map(function($warning) { return '<tr><td colspan="6" style="color:#e22828">'.zfsmHtml($warning).'</td></tr>'; }, $warnings));
 	return '<tbody'.($job['every'] === 'none' ? ' class="zfsm-sched-off"' : '').'><tr>'.$cells.'</tr>'.$warnings.'</tbody>';
 }

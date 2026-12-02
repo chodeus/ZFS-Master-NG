@@ -439,7 +439,7 @@ same(array($gone.'. Later problems of its runs at its times are logged in /var/l
 same(array(array(), $taken + 1), array($sends(), count($names('tank/data', 'snapshot'))), 'sends nothing and removes the snapshot it took');
 same(1, zfsmScheduleRun($id, $cfg, time() + 10800), 'the next one fails too');
 same(array(1, 2), array(count($read('notify-detail.log')), zfsmScheduleFailures($id)), 'without another notification; the problems are counted');
-same(array('2 run(s) in a row with a problem: the first one\'s notification and /var/log/zfs.master.log say why'), zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), 'tank/data')[1] ?? null,
+same(array('2 run(s) in a row with a problem: /var/log/zfs.master.log says why'), zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), 'tank/data')[1] ?? null,
 	'and Settings shows the count on a line across, under its row: '.zfsmSchedulesHtml($cfg));
 same(array(false, 1), array(strpos(zfsmSchedulesHtml($cfg), 'Snapshots Pattern'), preg_match('/Snapshots Pattern would give the run at [^<]+ the same snapshot name as the run at [^<]+, so that run fails: add the time to Snapshots Pattern/', zfsmSchedulesHtml($days))), 'and, with Snapshots Pattern changed since, that its runs\' names repeat');
 // And with another schedule of the dataset whose runs share an hour's names with it, on both rows.

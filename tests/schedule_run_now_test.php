@@ -178,21 +178,21 @@ $held = zfsmJobLock(zfsmScheduleLockFile('0c0c0c0c'));
 touch(zfsmScheduleLockFile('0c0c0c0c'), time() + 18000);
 same(0, zfsmScheduleRunByHand('0c0c0c0c', $cfg, time() + 18000), 'a run by hand while another goes');
 zfsmJobUnlock($held);
-same(array(array('normal: ZFS Replication'), array('normal: Replication of tank/data to backup/data not started: the run before is still going'), array(), 0, 1, 0),
+same(array(array('normal: ZFS Replication'), array('normal: Replication of tank/data to backup/data not started: the run before is still going'), array(), 0, 1),
 	array($read('notify.log'), $read('notify-detail.log'), $sends(), zfsmScheduleFailures('0c0c0c0c'),
-	$logged('/ Schedule 0c0c0c0c: Replication of tank\/data to backup\/data not started: the run before is still going$/'), $logged('/ Schedule 0c0c0c0c: Run Now is done$/')),
-	'it sends nothing, and notifies and logs why, not that it is done');
+	$logged('/ Schedule 0c0c0c0c: Replication of tank\/data to backup\/data not started: the run before is still going$/')),
+	'it sends nothing, and notifies and logs why');
 $reset();
 same(array(0, array('normal: Schedule abcdef01 not started: Settings has no such schedule')), array(zfsmScheduleRunByHand('abcdef01', $cfg, time()), $read('notify-detail.log')),
 	'one whose schedule was removed before it ran');
 
-// One that ran and ends only logged, here snapshots of a pool not imported: it notifies that it is done, and the log says what it did.
+// One with nothing to do, here snapshots of a pool not imported: it notifies what it logs.
 $reset();
 file_put_contents(zfsmScheduleFile(), json_encode(array($copy, $none, array('id' => '0e0e0e0e', 'dataset' => 'gone/data', 'dest' => '', 'minute' => 15) + $copy)));
 same(0, zfsmScheduleRunByHand('0e0e0e0e', $cfg, time()), 'snapshots by hand of a pool not imported');
-same(array(array('normal: ZFS Schedule'), array('normal: Run Now of the snapshot schedule of gone/data is done: /var/log/zfs.master.log says what it did'), 1, 1),
-	array($read('notify.log'), $read('notify-detail.log'), $logged('/ Schedule 0e0e0e0e: Scheduled snapshots of gone\/data not taken: its pool is not imported$/'), $logged('/ notice \[\d+\] Schedule 0e0e0e0e: Run Now is done$/')),
-	'it notifies that it is done, and logs what it did and that it is done');
+same(array(array('normal: ZFS Snapshot'), array('normal: Scheduled snapshots of gone/data not taken: its pool is not imported.'), 1),
+	array($read('notify.log'), $read('notify-detail.log'), $logged('/ Schedule 0e0e0e0e: Scheduled snapshots of gone\/data not taken: its pool is not imported$/')),
+	'it notifies and logs what it did');
 
 // Which schedules a snapshot by hand of a dataset ($below: and of those below it) can share a name with, read without zfs: its own
 // copy, and Snapshot Every Dataset unless a None of its own or Leave Out stops it; below it, each of a dataset there and each it follows.
