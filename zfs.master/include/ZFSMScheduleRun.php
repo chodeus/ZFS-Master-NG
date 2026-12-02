@@ -175,7 +175,7 @@ function zfsmScheduleRunNow($id, $cfg, $now) {
 	$theirs = array_filter($read['valid'], function($other) use ($job, $read) { return $other['id'] === $job['id'] || zfsmScheduleShare($job, $other, $read['valid']); });
 	$clash = zfsmScheduleNameClash($theirs, $cfg, $now);
 	if ($clash !== '') return $not($clash);
-	// Only now: a cron run of it that starts in the probe's instant would skip as still going, and one starting now is refused above.
+	// Last: a cron run of it that meets the probe waits up to a second for it (zfsmScheduleLockedRun), and one starting now is refused above.
 	if (zfsmJobRunning(zfsmScheduleLockFile($id))) return $not('a run of this schedule is still going');
 	list($state, $printed) = zfsmStartJob('schedule.php', array('now', $id, (string)$now), null);
 	if ($state !== 'started') return $not('schedule.php could not be started'.($printed !== '' ? ' ('.$printed.')' : ''));
@@ -206,7 +206,7 @@ function zfsmScheduleNameTaker($theirs, $cfg, $now) {
 			foreach (range($at, $at + 7) as $named) if (zfsmNewSnapshotName($cfg, $named) === $mine) return array($at, $other);
 		}
 	}
-	// Last, and only when the name matches: a cron run that starts in a probe's instant skips as still going; one starting now is found above.
+	// Last, and only when the name matches: a cron run that meets a probe waits up to a second for it; one starting now is found above.
 	foreach ($theirs as $other) {
 		$file = zfsmScheduleLockFile($other['id']);
 		$started = @filemtime($file);

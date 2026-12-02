@@ -277,7 +277,7 @@ function zfsmScheduleSnapshotRun($job, $jobs, $cfg, $now, $notify, $wait = ZFSM_
 function zfsmScheduleLockedRun($job, $title, $not, $notify, $run, $grace, $now) {
 	$file = zfsmScheduleLockFile($job['id']);
 	$lock = zfsmJobLock($file);
-	// A probe (zfsmJobRunning) holds it for an instant: only one still held after a second is a run still going.
+	// A probe (zfsmJobRunning) that lets go within about a second is waited out; one held longer counts as a run still going.
 	for ($try = 0; $lock === false && $try < 10; $try++) {
 		usleep(100000);
 		$lock = zfsmJobLock($file);

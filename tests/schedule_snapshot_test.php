@@ -247,14 +247,15 @@ same(1, zfsmScheduleRun($id, $cfg, $own_start + 3605), 'a run 60 clock minutes a
 zfsmJobUnlock($held);
 same(array(array(), array('warning: Scheduled snapshots not taken: the run before is still going, 1 hour(s) after it started. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.')),
 	array($takes(), $read('notify-detail.log')), 'takes none, and says why');
-// A probe's shared lock (zfsmJobRunning, from Run Now) for an instant as cron's run starts: the run waits it out and runs.
-$probe = proc_open(array(PHP_BINARY, '-r', '$f = fopen($argv[1], "c"); flock($f, LOCK_SH); echo "held\n"; usleep(400000);', '--', $own_lock), array(1 => array('pipe', 'w')), $pipes);
+// A probe's shared lock (zfsmJobRunning, from Run Now or a name check: zfsmScheduleNameTaker) as cron's run starts: the run waits it out.
+$probe = proc_open(array(PHP_BINARY, '-r', '$f = fopen($argv[1], "c"); flock($f, LOCK_SH); echo "held\n"; usleep(150000); flock($f, LOCK_UN);', '--', $own_lock), array(1 => array('pipe', 'w')), $pipes);
 same("held\n", fgets($pipes[1]), 'the probe holds the lock');
 $ran = 0;
 $told = array();
 $locked = zfsmScheduleLockedRun(array('id' => $id), 'ZFS Snapshot', 'Scheduled snapshots not taken: ', function(...$said) use (&$told) { $told[] = $said; },
 	function() use (&$ran) { $ran++; return 0; }, ZFSM_SCHEDULE_SNAPSHOT_GRACE, $own_start + 7300);
 same(array(0, 1, array()), array($locked, $ran, $told), 'a run that meets a probe still runs, and tells nothing of it');
+fclose($pipes[1]);
 proc_close($probe);
 $reset();
 touch($work.'/plain-file');
