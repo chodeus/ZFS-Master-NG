@@ -269,16 +269,17 @@ function zfsmServeReplica($request, $area, $io = null, $keep = 0) {
 		$why = zfsmReplicaStreamCheck($record);
 		if ($why !== '') return zfsmReplicaRefuse($why, $request, $from, $io);
 		$code = zfsmReplicaRun(zfsmReplicaReceiveMarked($checked['args'], $record), $io, $record);
+		// A receive that ends during an array stop here (zfsmJobsStop) is no problem: zfs receive -s kept what it got.
+		$stopped = $code !== 0 && zfsmJobStopping();
+		$said = $code === 0 ? ' received' : ($stopped ? ' stopped: the array here is stopping. The next run of the sender carries on.' : ' failed with exit code '.$code);
+		zfsmLog('Replication from '.$from.' into '.$checked['name'].$said, $code === 0 || $stopped ? LOG_NOTICE : LOG_ERR);
+		// Under the slot, so an array stop (zfsmJobsStop) waits for Keep Replicas' destroys as for the receive.
+		if ($code === 0) zfsmKeepReplica($from, $checked['name'], $keep);
+		return $code;
 	} finally {
 		zfsmReplicaUnzipStop($unzip);
 		zfsmJobUnlock($slot);
 	}
-	// A receive that ends during an array stop here (zfsmJobsStop) is no problem: zfs receive -s kept what it got.
-	$stopped = $code !== 0 && zfsmJobStopping();
-	$said = $code === 0 ? ' received' : ($stopped ? ' stopped: the array here is stopping. The next run of the sender carries on.' : ' failed with exit code '.$code);
-	zfsmLog('Replication from '.$from.' into '.$checked['name'].$said, $code === 0 || $stopped ? LOG_NOTICE : LOG_ERR);
-	if ($code === 0) zfsmKeepReplica($from, $checked['name'], $keep);
-	return $code;
 }
 
 // The keys in root's authorized_keys whose command names the checker: each one's sender (when the command is exactly the installed

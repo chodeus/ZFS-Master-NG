@@ -14,6 +14,11 @@ for arg in "$@"; do last_arg="$arg"; done
 
 # Every call, for a test that counts how many reads a page makes.
 if [ -n "${ZFSM_TEST_CALL_LOG:-}" ]; then printf '%s\n' "$*" >> "$ZFSM_TEST_CALL_LOG"; fi
+# ZFSM_TEST_DESTROY_PROBE: a lock file; each destroy (not a dry run) adds to its .seen whether a process held it then.
+if [ "$1" = destroy ] && [ -n "${ZFSM_TEST_DESTROY_PROBE:-}" ] && ! contains_arg -n "$@"; then
+	flock -n -E 75 "$ZFSM_TEST_DESTROY_PROBE" true; case $? in 0) w=free ;; 75) w=held ;; *) w=unprobed ;; esac
+	printf '%s\n' "$w" >> "$ZFSM_TEST_DESTROY_PROBE.seen"
+fi
 
 # Replication (include/ZFSMReplicate.php) against the pool in ZFSM_TEST_REPL_DIR: datasets, marks (oldest first), props, holds and
 # tokens ("token<TAB>guid<TAB>1 when raw"), tab-separated. destroy refuses a held or cloned snapshot; receive makes only the checks below.

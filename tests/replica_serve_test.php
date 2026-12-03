@@ -262,8 +262,12 @@ $said = function() use ($work) {
 };
 foreach (array('a', 'b', 'c') as $snapshot) same(array(0, '', ''), $land($snapshot, 0), 'a receive with Keep Replicas empty lands');
 same(array(array('a', 'b', 'c'), array(array(), array())), array($on(), $said()), 'and keeps all');
+$slot = substr(zfsmJobLockFile('backup/replicas/tower', 'replica-serve'), 0, -strlen('.lock')).'.0.lock';
+putenv('ZFSM_TEST_DESTROY_PROBE='.$slot);
 same(array(0, '', ''), $land('d', 2), 'one with Keep Replicas 2 answers as before');
+putenv('ZFSM_TEST_DESTROY_PROBE');
 same(array('c', 'd'), $on(), 'and the copy keeps its newest 2');
+same(array(array('held', 'held'), false), array(file($slot.'.seen', FILE_IGNORE_NEW_LINES), zfsmJobRunning($slot)), 'its destroys run under the receive\'s slot, which an array stop waits for (zfsmJobsStop), then the slot is free');
 same(array(array('notice: Removed backup/replicas/tower/kept@a (not among the newest 2 Keep Replicas keeps)', 'notice: Removed backup/replicas/tower/kept@b (not among the newest 2 Keep Replicas keeps)'), array()), $said(), 'each removal logged, with no notification');
 file_put_contents($work.'/pool/holds', "$copy@c\tmine\n");
 same(array(0, '', ''), $land('e', 1), 'with Keep Replicas 1');
