@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.04.1 (beta)
 
 - A snapshot schedule can have a note: each snapshot it takes carries it
 - Schedule Notifications in Settings picks which runs notify: Problems, Every run or Off
