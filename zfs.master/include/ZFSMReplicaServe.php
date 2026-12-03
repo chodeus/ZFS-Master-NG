@@ -152,7 +152,9 @@ function zfsmReplicaReceiveSlot($area) {
 }
 
 function zfsmReplicaRefuse($why, $request, $from, $io) {
-	zfsmLog('Replication request from '.$from.' refused: '.$why.' ('.substr((string)$request, 0, 120).')');
+	// Refused because the array is stopping: a notice, as a receive the stop ends (zfsmServeReplica).
+	$stopping = $why === zfsmReplicaServeArrayNot(ZFSM_ARRAY_NOT['Stopping']);
+	zfsmLog('Replication request from '.$from.' refused: '.$why.' ('.substr((string)$request, 0, 120).')', $stopping ? LOG_NOTICE : LOG_ERR);
 	fwrite($io[2], $why."\n");
 	return 1;
 }

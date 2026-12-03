@@ -1,5 +1,7 @@
 <?php
 // The plugin's own log: every line it sends to the system log, kept in RAM (/var/log is a 128 MB tmpfs) under a fixed ceiling.
+// It loads nothing else and calls only PHP and its own: an array stop logs through it before it waits for an update
+// (scripts/schedule.php stop).
 
 define('ZFSM_LOG_BYTES', 524288);
 
@@ -13,42 +15,6 @@ function zfsmLog($message, $priority = LOG_ERR) {
 	syslog($priority, $text);
 	closelog();
 	zfsmLogKeep($text, $priority);
-}
-
-// Debug Log's lines have a file of their own under the same ceiling, so they never push the plugin's other lines out.
-function zfsmDebugFile() {
-	return zfsmStatePath('/var/log/zfs.master.debug.log');
-}
-
-// Whether Debug Log is on, from the saved settings by loadConfig's own rule, read once for each run.
-function zfsmDebugOn() {
-	if (!isset($GLOBALS['zfsm_debug'])) $GLOBALS['zfsm_debug'] = zfsmSavedConfig()['debug_log'] === 1;
-	return $GLOBALS['zfsm_debug'];
-}
-
-function zfsmDebug($message) {
-	if (zfsmDebugOn()) zfsmLogKeep(zfsmSafeText($message), LOG_DEBUG, zfsmDebugFile());
-}
-
-// A command the plugin ran, for the debug log: how it ended and how long it took first, the result cut to 200 bytes so a long one
-// leaves room for the command (zfsmSafeText cuts a line at 500).
-// The time is taken before the setting is read: the first command of a run would carry that read.
-function zfsmDebugCommand($command, $args, $result, $began) {
-	$seconds = number_format(microtime(true) - $began, 3, '.', '');
-	if (!zfsmDebugOn()) return;
-	// Only a note's own argument goes here; zfsmCommandShown still hides them all when another one needs it.
-	$args = array_map(function($arg) { return strpos((string)$arg, 'zfs.master:note=') === 0 ? 'zfs.master:note (left out)' : $arg; }, (array)$args);
-	$line = substr($result, 0, 200).' in '.$seconds.' s: '.zfsmCommandShown(basename((string)$command).' '.implode(' ', $args));
-	zfsmLogKeep(zfsmSafeText($line), LOG_DEBUG, zfsmDebugFile());
-}
-
-// A command line as the plugin shows it: rsync's arguments, and those of any command that loads a key, names where one is kept
-// (keylocation=prompt names none) or holds a snapshot note's text, are left out, whatever wraps it and across line breaks.
-function zfsmCommandShown($line) {
-	if (preg_match('#^(\S*/)?rsync(\s|$)#', $line) === 1) return 'rsync (its arguments are left out)';
-	if (preg_match('#\bload-key\b|(?i:keylocation)=(?!prompt(?:\s|$))|zfs\.master:note=#', $line) !== 1) return $line;
-	// Only zfs and zpool keep their subcommand: any other command's next word is an argument.
-	return preg_replace('#^(?:\S*/)?((?:zfs|zpool)\s+[a-z][a-z-]*|\S+).*#s', '$1', $line).' (its arguments are left out)';
 }
 
 // At ZFSM_LOG_BYTES the file becomes .1, replacing the last one, so the two never pass about 1 MB. A line that can't be written
@@ -74,4 +40,20 @@ function zfsmLogKeep($text, $priority, $file = null) {
 			fclose($handle);
 		}
 	}
+}
+
+// A path outside the plugin's folder. A test that sets $GLOBALS['zfsm_root'] reads and writes it under that folder instead.
+function zfsmStatePath($path) {
+	return ($GLOBALS['zfsm_root'] ?? '').$path;
+}
+
+// File and process names are anyone's to choose, and these strings reach notifications and the log.
+function zfsmSafeText($text) {
+	return substr(preg_replace('/[^\x20-\x7E]|[<>&"\']/', '?', zfsmOneLine($text)), 0, 500);
+}
+
+// Command output as one line: dialogs run lines together and syslog prints a newline as ?.
+// CR and LF by name: without /u, \R also matches the 0x85 byte inside UTF-8 such as Å.
+function zfsmOneLine($text) {
+	return preg_replace(array('/:\s*(?:\r\n|\r|\n)\s*/', '/\s*(?:\r\n|\r|\n)\s*/'), array(': ', '; '), trim((string)$text));
 }

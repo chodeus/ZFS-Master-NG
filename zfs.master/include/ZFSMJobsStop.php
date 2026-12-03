@@ -1,6 +1,6 @@
 <?php
-// scripts/schedule.php stop loads this before it waits for an update to install (include/ZFSMInstallLock.php): it loads nothing else
-// and calls only PHP, so no file it needs can be one being replaced.
+// scripts/schedule.php stop loads this and ZFSMLog.php before it waits for an update to install (include/ZFSMInstallLock.php): they
+// load nothing else and call only PHP and each other, so no file they need can be one being replaced.
 
 // The folder of a job's locks. Tests set it in the environment, so the background script they start uses it too.
 function zfsmJobDir($job) {
@@ -12,16 +12,17 @@ function zfsmJobDir($job) {
 define('ZFSM_JOBS_STOPPED', '~/plugins/zfs\.master/scripts/(schedule\.php\x00(run|now)|replicate\.php|replica-serve\.php)\x00~');
 
 // Unraid's stopping event (event/stopping): each run and its commands get SIGUSR1 (zfsmJobStoppable), and what is left of them after
-// $grace seconds is killed. The line schedule.php stop logs for that, or '' when nothing was killed.
+// $grace seconds is killed, logged. 0, or 1 when one was killed.
 function zfsmJobsStop($grace = 20) {
 	// SIGUSR1 and SIGKILL as Linux numbers them: pcntl, which names them, may not be loaded here.
 	$left = zfsmJobHolders();
 	foreach ($left as $pid) posix_kill($pid, 10);
 	$left = zfsmJobsLeft($left, $grace);
-	if ($left === array()) return '';
+	if ($left === array()) return 0;
 	foreach ($left as $pid) posix_kill($pid, 9);
 	// Unraid releases the pools next: what was killed gets time to go first.
-	return zfsmJobsKilledSaid(count($left), count(array_intersect($left, zfsmJobsLeft($left, 5))), $grace);
+	zfsmLog(zfsmJobsKilledSaid(count($left), count(array_intersect($left, zfsmJobsLeft($left, 5))), $grace));
+	return 1;
 }
 
 // zfsmJobsStop's line for $killed processes, $still of them not gone 5 seconds later (a zfs stuck on a disk outlives SIGKILL).
