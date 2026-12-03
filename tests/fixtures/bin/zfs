@@ -367,6 +367,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		for a in "$@"; do
 			case "|${ZFSM_TEST_SNAP_RACE:-}|" in *"|${a%@*}|"*) mv "$ZFSM_TEST_SNAP_RACE_INI.next" "$ZFSM_TEST_SNAP_RACE_INI" 2>/dev/null; mv "$ZFSM_TEST_SNAP_RACE_INI.later" "$ZFSM_TEST_SNAP_RACE_INI.next" 2>/dev/null ;; esac
 		done
+		# ZFSM_TEST_SNAP_HANG names a dataset whose snapshot, once taken, ends 2 s later whatever SIGUSR1 comes: under way as a stop lands.
+		for a in "$@"; do [ "${a%@*}" = "${ZFSM_TEST_SNAP_HANG:-}" ] && { trap '' USR1; sleep 2; }; done
 		exit 0 ;;
 	hold)
 		[ -n "$(mark "$3" 2)" ] || { printf "cannot hold snapshot '%s': dataset does not exist\n" "$3" >&2; exit 1; }

@@ -318,20 +318,25 @@ function zfsmScheduleSnapshotsTaken($job, $jobs, $cfg, $now, $wait) {
 	list($pools, $unread) = zfsmScheduleCovered($listed, $job, $jobs);
 	if (!$pools) return zfsmScheduleSnapshotNone($job, $listed, $unread);
 	$self = zfsmScheduleSnapshotSelf($job, $listed);
-	$taken = 0;
+	$taken = $left = 0;
 	$failed = $stayed = array();
 	$again = zfsmScheduleTakenBefore($cfg, $now, array_merge(...array_values($pools)), $listed);
 	foreach ($pools as $pool => $datasets) {
-		if (zfsmJobStopping()) return array('Scheduled snapshots stopped: '.ZFSM_JOBS_STOP_WHY.'. The next run takes the rest', null);
-		list($took, $not) = zfsmScheduleSnapshotTake(array_values(array_diff($datasets, $again)), $name, $job['note'] ?? '');
+		$todo = array_values(array_diff($datasets, $again));
+		// An array stop (zfsmJobStopping) leaves the pools after it to the next run; what came before is still told.
+		if (zfsmJobStopping()) {
+			$left += count($todo);
+			continue;
+		}
+		list($took, $not) = zfsmScheduleSnapshotTake($todo, $name, $job['note'] ?? '');
 		$taken += count($took);
 		$failed = array_merge($failed, $not);
 		$stayed = array_merge($stayed, zfsmScheduleSnapshotKeep($pool, $took, $job['keep']));
 	}
 	$of = $job['dataset'] === '' ? '' : ' ('.$job['dataset'].' and below)';
-	return array('Scheduled snapshots of '.$taken.' of '.($taken + count($failed)).' dataset(s)'.$of.' taken'.zfsmScheduleLeaveOutRan($listed, $job, $jobs).zfsmScheduleTakenBeforeSaid($again).($self !== '' ? '. Not taken: '.$self : '')
+	return array('Scheduled snapshots of '.$taken.' of '.($taken + count($failed) + $left).' dataset(s)'.$of.' taken'.zfsmScheduleLeaveOutRan($listed, $job, $jobs).zfsmScheduleTakenBeforeSaid($again).($self !== '' ? '. Not taken: '.$self : '')
 		.($unread !== '' ? '. Not every dataset could be read: '.$unread : '').($failed ? '. Could not take '.zfsmKeepFirst($failed) : '')
-		.($stayed ? '. '.zfsmKeepStayed('Keep', $stayed, 'run') : ''), zfsmScheduleTakenBeforeProblem($again, $taken, $self !== '' || $unread !== '' || $failed || $stayed));
+		.($stayed ? '. '.zfsmKeepStayed('Keep', $stayed, 'run') : '').($left ? '. Stopped: '.ZFSM_JOBS_STOP_WHY.'. The next run takes the rest' : ''), zfsmScheduleTakenBeforeProblem($again, $taken, $self !== '' || $unread !== '' || $failed || $stayed));
 }
 
 // Why a dataset's own run, which took datasets below its dataset, did not take that one; '' when it did, was not read, or is the default.

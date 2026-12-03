@@ -344,8 +344,8 @@ $reset();
 same(array(1, array(), array(), array(), true, false), array(zfsmRunReplicate('cache/data', 'late', 'backup/late', null, true), $calls('snapshot'), $calls('send'), $read('notify-detail.log'), zfsmJobStopping(), zfsmJobRunning(zfsmJobLockFile('cache/data', 'replicate'))), 'Replicate by hand that takes its lock while the array is stopping takes no snapshot, sends and notifies nothing, frees its lock');
 same(1, $logged('/ notice \[\d+\] Replication of cache\/data to backup\/late not started: the array is stopping$/'), 'Replicate by hand logged why');
 $var();
-// One asked to end after it took its lock stops between pools (here the part of the run under its lock), and between datasets.
-same(array('Scheduled snapshots stopped: the array is stopping. The next run takes the rest', null), zfsmScheduleSnapshotsTaken($valid['ee000002'], $valid, $cfg, $t += 600, ZFSM_SCHEDULE_COVER_WAIT), 'a snapshot run an array stop ends takes none');
+// One asked to end after it took its lock stops before each pool (here the part of the run under its lock).
+same(array('Scheduled snapshots of 0 of 1 dataset(s) (cache/data and below) taken. Stopped: the array is stopping. The next run takes the rest', false), zfsmScheduleSnapshotsTaken($valid['ee000002'], $valid, $cfg, $t += 600, ZFSM_SCHEDULE_COVER_WAIT), 'a snapshot run an array stop ends takes none');
 same(array(), $calls('snapshot'), 'not one');
 $stop(false);
 $reset();
@@ -440,6 +440,23 @@ if ($pcntl) {
 	exec(escapeshellarg($work.'/php').' -q '.escapeshellarg($docroot.'/plugins/zfs.master/scripts/schedule.php').' stop', $out, $code);
 	same(array(0, false, array()), array($code, zfsmJobRunning(zfsmJobLockFile('cache/data', 'replicate')), $read('notify-detail.log')), 'schedule.php stop ends a scheduled run, nothing notified');
 	same(1, preg_match('/ notice \[\d+\] Replication of cache\/data@\S+ to backup\/sched \(in full\) stopped: the array is stopping\. The next run carries on from where it stopped\.$/m', $job_log()), 'the scheduled run logged why');
+	// A default snapshot run the stop reaches in its first pool: what that pool took and could not take is still logged.
+	$was = array_map(function($file) use ($read) { return $read('pool/'.$file); }, array('datasets' => 'datasets', 'marks' => 'marks', 'props' => 'props', 'holds' => 'holds'));
+	$fresh();
+	$reset();
+	$save($job('ee000006', '', ''));
+	copy(zfsmScheduleFile(), '/boot/config/plugins/zfs.master/schedules.json');
+	putenv('ZFSM_TEST_SNAP_FAIL=cache/other');
+	putenv('ZFSM_TEST_SNAP_HANG=cache/data');
+	zfsmStartJob('schedule.php', array('run', 'ee000006'), null);
+	for ($i = 0; $i < 200 && !preg_grep('/^snapshot .* cache\/data@\S+$/', $read('calls.log')); $i++) usleep(50000);
+	exec(escapeshellarg($work.'/php').' -q '.escapeshellarg($docroot.'/plugins/zfs.master/scripts/schedule.php').' stop', $out, $code);
+	putenv('ZFSM_TEST_SNAP_HANG');
+	putenv('ZFSM_TEST_SNAP_FAIL');
+	$took = array_values(array_map(function($line) { return explode('@', explode("\t", $line)[0])[0]; }, preg_grep('/@/', $read('pool/marks'))));
+	same(array(0, array(), array('cache/data')), array($code, $read('notify-detail.log'), $took), 'a snapshot run the stop reaches in its first pool takes no pool after it, notifies nothing');
+	same(1, preg_match('/ notice \[\d+\] Schedule ee000006: Scheduled snapshots of 1 of 5 dataset\(s\) taken\. Could not take cache\/other@\S+ \(cannot create snapshot .cache\/other@\S+.: out of space\)\. Stopped: the array is stopping\. The next run takes the rest$/m', $job_log()), 'and logs what that pool took and could not take');
+	foreach ($was as $file => $lines) $pool($file, $lines);
 	runProcess('zfs', array('snapshot', 'cache/data@s'));
 	runProcess('zfs', array('snapshot', 'cache/other@s'));
 	$reset();
