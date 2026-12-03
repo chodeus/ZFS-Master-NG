@@ -9,9 +9,11 @@ set_error_handler(function($severity, $message, $file, $line) {
 });
 
 require __DIR__.'/fixtures/fake_bin_guard.php';
-// An array stop's SIGUSR1 as it lands during a send (zfsmJobStopping), when a test arms it: at the send's first progress.
+// An array stop's SIGUSR1 as it lands during a send (zfsmJobStopping), when a test arms it: at the send's first progress, or as it ends.
 function publish($channel, $message) {
-	if (($GLOBALS['zfsm_stop_mid_send'] ?? false) && (json_decode($message, true)['op'] ?? '') === 'replicate_progress') $GLOBALS['zfsm_stopping'] = true;
+	$op = json_decode($message, true)['op'] ?? '';
+	if (($GLOBALS['zfsm_stop_mid_send'] ?? false) && $op === 'replicate_progress') $GLOBALS['zfsm_stopping'] = true;
+	if (($GLOBALS['zfsm_stop_after_send'] ?? false) && $op === 'replicate_stop') $GLOBALS['zfsm_stopping'] = true;
 }
 require_once __DIR__.'/../zfs.master/backend/ZFSMOperations.php';
 
@@ -322,9 +324,15 @@ $GLOBALS['zfsm_stop_mid_send'] = false;
 $stop(false);
 same(array(2, array()), array(zfsmScheduleFailures('ee000001'), $read('notify-detail.log')), 'not notified, its problems in a row as they were');
 same(1, $logged('/ notice \[\d+\] Replication of cache\/data@'.$name($at).' to backup\/edata \(in full\) stopped: the array is stopping\. The next run carries on from where it stopped\.$/'), 'logged as a notice');
+// The next run carries on from the token; a stop as that pass lands begins no second pass, and the snapshot it took goes.
 $reset();
-same(0, zfsmScheduleRun('ee000001', $cfg, $t += 600), 'the next run');
-same(1, count(preg_grep('/^send -P -v -t tok:cache\/data@'.$name($at).'$/', $read('calls.log'))), 'carries on from where the stopped one stopped');
+$GLOBALS['zfsm_stop_after_send'] = true;
+$next = $t += 600;
+same(1, zfsmScheduleRun('ee000001', $cfg, $next), 'the next run, stopped as its first pass lands');
+$GLOBALS['zfsm_stop_after_send'] = false;
+$stop(false);
+same(array(array('send -P -v -t tok:cache/data@'.$name($at)), array(), array(), 2, array()), array(array_values(preg_grep('/ -n /', $calls('send'), PREG_GREP_INVERT)), array_values(preg_grep('/@'.$name($next).'\b/', array_merge($calls('send'), $calls('hold')))), preg_grep('/@'.$name($next).'$/', $snapshots('cache/data')), zfsmScheduleFailures('ee000001'), $read('notify-detail.log')), 'carries on from where the stopped one stopped, then plans, holds and sends nothing more: the snapshot it took is gone, nothing counted or notified');
+same(1, $logged('/ notice \[\d+\] Replication of cache\/data to backup\/edata not started: the array is stopping$/'), 'the second pass logged why');
 // A run that takes its lock once the array is stopping (zfsmJobStopNow), as zfsmJobsStop may have looked before it: it gives it back.
 $reset();
 $var(array('fsState' => 'Stopping'));

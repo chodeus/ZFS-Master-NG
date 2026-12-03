@@ -248,6 +248,8 @@ function zfsmReplicatePasses($run, $made, $with) {
 	$schedule = $run['schedule'];
 	$first = array('', 'normal');
 	for ($pass = 1; ; $pass++) {
+		// A stop since the lock (zfsmJobStopNow) or during a first pass that landed: no pass begins, and a snapshot the run took goes.
+		if (zfsmJobStopping()) return zfsmReplicateRefused($run, $made, ZFSM_JOBS_STOP_WHY, $first);
 		$plan = zfsmReplicatePlan($run['dataset'], $run['snapshot'], $run['dest'], $with);
 		if (!$plan['can_proceed']) return zfsmReplicateRefused($run, $made, $plan['error'], $first);
 		$aside = zfsmReplicateAside($plan, $run['dataset']);
