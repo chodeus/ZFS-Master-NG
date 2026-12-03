@@ -244,7 +244,7 @@
 </CHANGES>
 
 <!-- A failed download never reaches upgradepkg: the running install and the archive the next boot needs stay intact.
-     The lock (include/ZFSMInstallLock.php) keeps scripts/ from loading while upgradepkg replaces the plugin's files. -->
+     The lock (include/ZFSMInstallLock.php) keeps scripts/ from loading the plugin while upgradepkg replaces its files. -->
 <FILE Name="/boot/config/plugins/&name;/&pkgname;.txz" Run="flock /var/run/zfs.master.install.lock upgradepkg --install-new --reinstall">
 <URL>https://github.com/&github;/releases/download/v&version;/&pkgname;.txz</URL>
 <MD5>&md5;</MD5>

@@ -237,13 +237,14 @@ chmod($work.'/docroot/plugins/dynamix/scripts/notify', 0755);
 $GLOBALS['docroot'] = $work.'/docroot';
 putenv('ZFSM_TEST_NOTIFY_LOG='.$work.'/notify.log');
 putenv('ZFSM_TEST_NOTIFY_DETAIL_LOG='.$work.'/notify-detail.log');
+putenv('ZFSM_TEST_NOTIFY_LINK_LOG='.$work.'/notify-link.log');
 putenv('SSH_CLIENT=192.0.2.7 50000 22');
 touch($work.'/pool/holds');
 file_put_contents($work.'/pool/datasets', "tank/kept\tfilesystem\n", FILE_APPEND);
 $copy = 'backup/replicas/tower/kept';
 $prev = null;
 $land = function($snapshot, $keep, $taken = null) use ($serve, $req, $work, $copy, &$prev) {
-	foreach (array('notify-detail.log', 'notify.log') as $name) @unlink($work.'/'.$name);
+	foreach (array('notify-detail.log', 'notify.log', 'notify-link.log') as $name) @unlink($work.'/'.$name);
 	@unlink(zfsmLogFile());
 	runProcess('zfs', array('snapshot', 'tank/kept@'.$snapshot));
 	if ($taken !== null) file_put_contents($work.'/pool/props', "tank/kept@$snapshot\tcreation\t$taken\n", FILE_APPEND);
@@ -253,14 +254,20 @@ $land = function($snapshot, $keep, $taken = null) use ($serve, $req, $work, $cop
 	return $answer;
 };
 $on = function() use ($copy) { return array_map(function($snapshot) { return explode('@', $snapshot['name'])[1]; }, zfsmKeepSnapshots($copy)); };
+// The View links of this receive's notifications (fixtures/unraid/notify).
+$linked = function() use ($work) { return @file($work.'/notify-link.log', FILE_IGNORE_NEW_LINES) ?: array(); };
 $said = function() use ($work) {
 	$removed = preg_grep('/Removed |Keep Replicas/', file(zfsmLogFile(), FILE_IGNORE_NEW_LINES) ?: array());
 	return array(array_values(array_map(function($line) { return preg_replace('/^\S+ \S+ (\S+) \[[0-9]+\] /', '$1: ', $line); }, $removed)), is_file($work.'/notify-detail.log') ? file($work.'/notify-detail.log', FILE_IGNORE_NEW_LINES) : array());
 };
 foreach (array('a', 'b', 'c') as $snapshot) same(array(0, '', ''), $land($snapshot, 0), 'a receive with Keep Replicas empty lands');
 same(array(array('a', 'b', 'c'), array(array(), array())), array($on(), $said()), 'and keeps all');
+$slot = substr(zfsmJobLockFile('backup/replicas/tower', 'replica-serve'), 0, -strlen('.lock')).'.0.lock';
+putenv('ZFSM_TEST_DESTROY_PROBE='.$slot);
 same(array(0, '', ''), $land('d', 2), 'one with Keep Replicas 2 answers as before');
+putenv('ZFSM_TEST_DESTROY_PROBE');
 same(array('c', 'd'), $on(), 'and the copy keeps its newest 2');
+same(array(array('held', 'held'), false), array(file($slot.'.seen', FILE_IGNORE_NEW_LINES), zfsmJobRunning($slot)), 'its destroys run under the receive\'s slot, which an array stop waits for (zfsmJobsStop), then the slot is free');
 same(array(array('notice: Removed backup/replicas/tower/kept@a (not among the newest 2 Keep Replicas keeps)', 'notice: Removed backup/replicas/tower/kept@b (not among the newest 2 Keep Replicas keeps)'), array()), $said(), 'each removal logged, with no notification');
 file_put_contents($work.'/pool/holds', "$copy@c\tmine\n");
 same(array(0, '', ''), $land('e', 1), 'with Keep Replicas 1');
@@ -272,9 +279,10 @@ file_put_contents($work.'/pool/holds', '');
 putenv('ZFSM_TEST_DESTROY_FAIL='.$copy.'@c');
 same(array(0, '', ''), $land('g', 2), 'a removal that fails leaves the receive\'s answer as it was');
 putenv('ZFSM_TEST_DESTROY_FAIL');
-$stayed = zfsmSafeText("Keep Replicas could not remove $copy@c (cannot destroy '$copy@c': Input/output error); the next receive tries again");
+$stayed = zfsmSafeText("Keep Replicas could not remove $copy@c (cannot destroy '$copy@c': Input/output error). It stays, and the next receive tries again");
 same(array(array('c', 'e', 'f', 'g'), array(array('warning: Replication from 192.0.2.7 into '.$copy.' received: '.$stayed), array('warning: Replication from 192.0.2.7 into '.$copy.' received. '.$stayed.'.'))),
 	array($on(), $said()), 'the log and a notification here say which stayed and why');
+same(array('warning: https://github.com/chodeus/ZFS-Master-NG/wiki/Warnings#keep-could-not-remove-a-snapshot'), $linked(), 'with its View link');
 same(array(0, '', ''), $land('h', 2), 'the next receive');
 same(array('e', 'g', 'h'), $on(), 'removes it');
 putenv('ZFSM_TEST_KEEP_LIST_FAIL='.$copy);
@@ -283,6 +291,7 @@ putenv('ZFSM_TEST_KEEP_LIST_FAIL');
 $unread = 'Keep Replicas could not read the snapshots of '.$copy;
 same(array(array('e', 'g', 'h', 'i'), array(array('warning: Replication from 192.0.2.7 into '.$copy.' received: '.$unread), array('warning: Replication from 192.0.2.7 into '.$copy.' received. '.$unread.'.'))),
 	array($on(), $said()), 'removes nothing and says so');
+same(array('warning: https://github.com/chodeus/ZFS-Master-NG/wiki/Warnings#keep-could-not-remove-a-snapshot'), $linked(), 'with the same View link');
 putenv('ZFSM_TEST_RECV_FAIL=changes');
 same(1, $land('j', 1)[0], 'a receive that fails');
 putenv('ZFSM_TEST_RECV_FAIL');

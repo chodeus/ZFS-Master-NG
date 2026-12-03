@@ -17,7 +17,7 @@ $size_text = function($bytes) use ($config, $size_display) { return zfsmSize($by
 $exclusion = (string)($config['dataset_exclusion'] ?? '');
 $with_children = ($_GET['children'] ?? '') === '1';
 // A stuck zfs mustn't hold the popup open: its reads share one time limit, and a read that runs out counts as a failed read.
-list($snapshot_result, $children_found, $snapshot_access) = zfsmWithDeadline($GLOBALS['zfsm_popup_read_seconds'] ?? 45, function() use ($zpool, $zdataset, $with_children, $exclusion) {
+list($snapshot_result, $children_found, $snapshot_access, $snapshot_notes) = zfsmWithDeadline($GLOBALS['zfsm_popup_read_seconds'] ?? 45, function() use ($zpool, $zdataset, $with_children, $exclusion) {
 	$timed = function($read, $failed) { try { return $read(); } catch (RuntimeException $error) { return $failed; } };
 	$result = $timed(function() use ($zpool, $zdataset, $with_children, $exclusion) { return getDatasetSnapshotsResult($zpool, $zdataset, $with_children, $exclusion); },
 		array('ok' => false, 'snapshots' => array(), 'error' => 'Listing the snapshots took too long'));
@@ -26,7 +26,8 @@ list($snapshot_result, $children_found, $snapshot_access) = zfsmWithDeadline($GL
 	$access = !$result['snapshots'] ? array() : $timed(function() use ($zpool, $zdataset, $with_children) {
 		return $with_children ? zfsmSnapshotAccessTree($zdataset) : array($zdataset => zfsmSnapshotAccess($zpool, $zdataset));
 	}, null);
-	return array($result, $children, $access);
+	$notes = !$result['snapshots'] ? array() : $timed(function() use ($zdataset, $with_children) { return zfsmSnapshotNotes($zdataset, $with_children); }, null);
+	return array($result, $children, $access, $notes);
 });
 $snapshots = $snapshot_result['snapshots'];
 $snapshot_error = $snapshot_result['error'];
@@ -36,6 +37,9 @@ $offer_children = $children_found;
 // A failed read leaves the icons off and says so (zfsm-access-unread), rather than hiding them without a word.
 $access_unread = $snapshot_access === null || !empty($snapshot_access[$zdataset]['unread']);
 $snapshot_access = $snapshot_access ?? array();
+// A failed read leaves the Note column empty and its action off (zfsm-notes-unread): Save would wipe a note it could not show.
+$notes_unread = $snapshot_notes === null;
+$snapshot_notes = $snapshot_notes ?? array();
 
 ?>
 
@@ -62,6 +66,7 @@ $snapshot_access = $snapshot_access ?? array();
   .zfsm-snap-table .num{text-align:right}
   .zfsm-snap-name{font-family:monospace}
   .zfsm-snap-name .zfsm-ds{opacity:.55}
+  .zfsm-snap-note span{display:block;max-width:18em;overflow:hidden;text-overflow:ellipsis}
   .zfsm-badge{display:inline-block;margin-left:8px;padding:0 6px;border-radius:3px;font-size:.8em;border:1px solid rgba(255,140,47,.6);color:#ff8c2f}
   .zfsm-actions{display:flex;gap:14px}
   .zfsm-actions a{cursor:pointer;opacity:.8}
@@ -75,7 +80,7 @@ $snapshot_access = $snapshot_access ?? array();
   #delete-snaps{margin-left:auto}
   .zfsm-status{opacity:.75}
   .zfsm-snap-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px;padding:10px 12px}
-  .zfsm-snap-tools input[type=text]{width:16em;margin:0}
+  .zfsm-snap-tools input[type=text]{width:18em;margin:0}
   .zfsm-hidden{display:none}
   .zfsm-snap-table .tablesorter-header:not(.sorter-false){cursor:pointer}
   .zfsm-snap-table .tablesorter-header-inner{display:inline}
@@ -105,7 +110,7 @@ $snapshot_access = $snapshot_access ?? array();
 	$in_datasets = $with_children ? ' in '.$dataset_count.' dataset'.($dataset_count === 1 ? '' : 's') : '';
 	$count_text = $snapshot_error !== '' ? 'Snapshots could not be listed' : count($snapshots).' snapshot'.(count($snapshots) === 1 ? '' : 's').$in_datasets.' · '.$size_text($total_used).' used';
 	$has_automatic = (bool)array_filter(array_column($snapshots, 'name'), 'zfsmIsAutomaticSnapshot');
-	$filter_hint = $with_children ? 'Filter by dataset or name' : 'Filter by name';
+	$filter_hint = $with_children ? 'Filter by dataset, name or note' : 'Filter by name or note';
 	?>
 	<div class="zfsm-snaps">
 	<details class="zfsm-section" open>
@@ -117,6 +122,7 @@ $snapshot_access = $snapshot_access ?? array();
 		<?php if ($has_automatic): ?><label><input type="checkbox" id="zfsm-hide-auto"> Hide Sanoid and Syncoid snapshots</label><?php endif; ?>
 		<span id="zfsm-snap-shown" class="zfsm-status"></span>
 		<?php if ($access_unread): ?><span id="zfsm-access-unread" class="zfsm-status zfsm-error">Browse and changes are off: the mount details could not be read.</span><?php endif; ?>
+		<?php if ($snapshots && $notes_unread): ?><span id="zfsm-notes-unread" class="zfsm-status zfsm-error">Notes are off: they could not be read.</span><?php endif; ?>
 	</div>
 	<?php endif; ?>
 	<div class="zfsm-table-scroll">
@@ -125,10 +131,10 @@ $snapshot_access = $snapshot_access ?? array();
 		<tr>
 		<th><input type="checkbox" id="checkAll" title="Select all"></th>
 		<th>Snapshot</th>
+		<th>Note</th>
 		<th class="num">Used</th>
 		<th class="num">Refer</th>
 		<th class="num">Written</th>
-		<th class="num">Holds</th>
 		<th>Created</th>
 		<th>Actions</th>
 		</tr>
@@ -150,29 +156,35 @@ $snapshot_access = $snapshot_access ?? array();
 			list($snapshot_dataset, $snapshot_short) = array_pad(explode('@', $snapshot_name, 2), 2, '');
 			$snapshot_html = zfsmHtml($snapshot_name);
 			$snapshot_js = zfsmHtml(zfsmJson($snapshot_name));
+			$note = (string)($snapshot_notes[$snapshot_name] ?? '');
 			$holds = (int)($snap['userrefs'] ?? 0);
 			// With child datasets the filter and sort go by the whole name, so a dataset's rows can be picked out.
 			$listed_name = $with_children ? $snapshot_name : $snapshot_short;
 			// A volume has no mount, so the read has no entry for it and its rows offer neither.
 			$access = $snapshot_access[$snapshot_dataset] ?? zfsmSnapshotAccessFrom('', null);
-			echo '<tr id="snap-'.sha1($snapshot_name).'" data-snapshot="'.zfsmHtml($listed_name).'" data-automatic="'.(zfsmIsAutomaticSnapshot($snapshot_name) ? '1' : '0').'">';
+			echo '<tr id="snap-'.sha1($snapshot_name).'" data-snapshot="'.zfsmHtml($listed_name).'" data-automatic="'.(zfsmIsAutomaticSnapshot($snapshot_name) ? '1' : '0').'" data-note="'.zfsmHtml($note).'">';
 			echo '<td><input class="snapl-check" type="checkbox" value="'.$snapshot_html.'"></td>';
-			echo '<td class="zfsm-snap-name"'.$sort_value($listed_name).'><span class="zfsm-ds">'.zfsmHtml($snapshot_dataset).'@</span>'.zfsmHtml($snapshot_short);
-				if ($holds > 0) echo '<span class="zfsm-badge">held</span>';
+			// The title bar names the opened dataset: its own snapshots show their name alone, a child's its path from there.
+			$shown_dataset = $snapshot_dataset === $zdataset ? '' : substr($snapshot_dataset, strlen($zdataset) + 1);
+			echo '<td class="zfsm-snap-name" title="'.$snapshot_html.'"'.$sort_value($listed_name).'>';
+				if ($shown_dataset !== '') echo '<span class="zfsm-ds">'.zfsmHtml($shown_dataset).'@</span>';
+				echo zfsmHtml($snapshot_short);
+				if ($holds > 0) echo '<span class="zfsm-badge" title="'.$holds.($holds === 1 ? ' hold' : ' holds').'">held</span>';
 				if (($snap['defer_destroy'] ?? '') === 'on') echo '<span class="zfsm-badge">deferred</span>';
 			echo '</td>';
+			echo '<td class="zfsm-snap-note"'.$sort_value($note).'><span title="'.zfsmHtml($note).'">'.zfsmHtml($note).'</span></td>';
 			echo '<td class="num"'.$sort_value($snap['used']).'>'.$size_text($snap['used']).'</td>';
 			echo '<td class="num"'.$sort_value($snap['referenced']).'>'.$size_text($snap['referenced']).'</td>';
 			echo '<td class="num"'.$sort_value($snap['written']).'>'.$size_text($snap['written']).'</td>';
-			echo '<td class="num"'.$sort_value($holds).'>'.$holds.'</td>';
 			echo '<td'.$sort_value($snap['creation']).'>'.zfsmHtml(zfsmTime($snap['creation'])).'</td>';
 			echo '<td><span class="zfsm-actions">';
 				if ($access['browse'] !== '') echo '<a title="Browse files in this snapshot" href="/Main/Browse?dir='.zfsmHtml(rawurlencode($access['browse'].'/'.$snapshot_short)).'" target="_blank" rel="noopener"><i class="fa fa-folder-open-o"></i></a>';
 				if ($access['diff']) echo '<a title="Show changes since this snapshot" role="button" tabindex="0" onclick="diffSnapshot('.$snapshot_js.')"><i class="fa fa-history"></i></a>';
 				echo '<a class="zfsm-rollback" title="Roll back to this snapshot" role="button" tabindex="0" onclick="rollbackSnapshot('.$snapshot_js.')"><i class="fa fa-backward"></i></a>';
 				echo '<a title="Rename" role="button" tabindex="0" onclick="renameSnapshot('.$snapshot_js.')"><i class="fa fa-font"></i></a>';
+				if (!$notes_unread) echo '<a title="'.($note === '' ? 'Add a note' : 'Change or remove its note').'" role="button" tabindex="0" onclick="noteSnapshot('.$snapshot_js.', '.zfsmHtml(zfsmJson($note)).')"><i class="fa fa-sticky-note'.($note === '' ? '-o' : '').'"></i></a>';
 				echo '<a title="Hold, so it cannot be deleted" role="button" tabindex="0" onclick="holdSnapshot('.$snapshot_js.')"><i class="fa fa-pause"></i></a>';
-				echo '<a title="Release a hold" role="button" tabindex="0" onclick="releaseSnapshot('.$snapshot_js.')"><i class="fa fa-play"></i></a>';
+				if ($holds > 0) echo '<a title="Release a hold" role="button" tabindex="0" onclick="releaseSnapshot('.$snapshot_js.')"><i class="fa fa-play"></i></a>';
 				echo '<a title="Clone to a new dataset" role="button" tabindex="0" onclick="cloneSnapshot('.$snapshot_js.')"><i class="fa fa-clone"></i></a>';
 			echo '</span></td>';
 			echo '</tr>';
@@ -280,6 +292,22 @@ $snapshot_access = $snapshot_access ?? array();
 	}).then((result) => {
 		if (!result.isConfirmed) return;
 		showResult('Rename Result', $.post('<?=$urlzmadmin?>', {cmd: 'renamesnapshot', snapshot: snapshot, newname: result.value, csrf_token: zfsm_csrf_token}));
+	});
+  }
+
+  function noteSnapshot(snapshot, note) {
+	Swal2.fire({
+		title: '<strong>Note for '+escapeHtml(snapshot)+'</strong>',
+		html: 'Empty removes the note.',
+		input: 'textarea',
+		inputValue: note,
+		inputPlaceholder: 'No note',
+		inputAttributes: {maxlength: 255},
+		confirmButtonText: 'Save',
+		showCancelButton: true
+	}).then((result) => {
+		if (!result.isConfirmed) return;
+		showResult('Note Result', $.post('<?=$urlzmadmin?>', {cmd: 'snapshotnote', snapshot: snapshot, note: result.value, csrf_token: zfsm_csrf_token}));
 	});
   }
 

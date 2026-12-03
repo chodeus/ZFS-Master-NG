@@ -2,7 +2,7 @@
 // Copies under a dataset, here or in a trusted server's area: dest, a dataset and '/', holds each covered dataset's copy (backup/ and
 // cache/appdata: backup/cache/appdata). Dataset '' is Replicate Every Dataset; None is dest '/'. Coverage: zfsmScheduleFollowed.
 
-// For copies and a copy's repeat, a start while the run before still goes is only logged for a day (zfsmScheduleLockedSkip): a first
+// For copies and a copy's repeat, a start while the run before still goes is no problem for a day (zfsmScheduleLockedSkip): a first
 // run sends in full.
 define('ZFSM_SCHEDULE_COPIES_GRACE', 86400);
 
@@ -45,20 +45,22 @@ function zfsmScheduleCopiesMeet($job, $other, $jobs) {
 		$theirs = zfsmScheduleCopyAt($other, $jobs, $zdest);
 		if ($mine === null || $theirs === null || $mine === $theirs) continue;
 		$what = zfsmScheduleCopiesUnder($other) ? zfsmScheduleWhat($other).', ' : '';
-		return 'the copy of '.$theirs.' ('.$what.zfsmScheduleWhen($other).') has the name this would give the copy of '.$mine.'; remove that schedule in Settings first, or pick another Copy Under';
+		$mine = zfsmScheduleCopyText($job, $mine, '', '; remove that schedule in Settings first, or pick another Copy Under');
+		return zfsmScheduleCopyText($other, $theirs, ' ('.$what.zfsmScheduleWhen($other).')', ' has the name this would give '.$mine);
 	}
 	return zfsmScheduleCopiesInside($job, $other, $jobs);
 }
 
-// Why Replicate Every Dataset, $job or $other in $jobs, can't copy under the copy the other makes of a dataset: the copy of a pool
-// there could get the name of the copy of a dataset in it. '' when it doesn't.
+// Why Replicate Every Dataset, $job or $other in $jobs, can't copy under the copy the other makes of a dataset: the dataset there
+// that holds the copies of the datasets in a pool could get the name of the copy of a dataset in it. '' when it doesn't.
 function zfsmScheduleCopiesInside($job, $other, $jobs) {
-	$clash = function($in) { return ', so the copy of a pool there could get the name of the copy of a dataset in '.$in; };
+	$clash = function($in) { return ', so the dataset there that holds the copies of the datasets in a pool could get the name of the copy of a dataset in '.$in; };
 	$in = $job['dataset'] === '' ? zfsmScheduleCopiesOf($other, $jobs, substr($job['dest'], 0, -1)) : null;
-	if ($in !== null) return 'Copy Under '.zfsmScheduleCopiesUnderText($job).' is the copy of '.$in.' ('.zfsmScheduleWhat($other).', '.zfsmScheduleWhen($other).')'.$clash($in).'; pick another Copy Under';
+	if ($in !== null) return 'Copy Under '.zfsmScheduleCopiesUnderText($job).' is '.zfsmScheduleCopyText($other, $in, ' ('.zfsmScheduleWhat($other).', '.zfsmScheduleWhen($other).')', $clash($in).'; pick another Copy Under');
 	$in = $other['dataset'] === '' ? zfsmScheduleCopiesOf($job, $jobs, substr($other['dest'], 0, -1)) : null;
 	if ($in === null) return '';
-	return 'Replicate Every Dataset copies under '.zfsmScheduleCopiesUnderText($other).' ('.zfsmScheduleWhen($other).'), which is the copy this would make of '.$in.$clash($in).'; change it in Settings first, or pick another Copy Under';
+	return 'Replicate Every Dataset copies under '.zfsmScheduleCopiesUnderText($other).' ('.zfsmScheduleWhen($other).'), which is the copy this would make of '.$in
+		.zfsmScheduleCopyUntil($job, $in, $clash($in).'; change it in Settings first, or pick another Copy Under');
 }
 
 // Whether $other (null: none) puts its copies where $job does: under the same Copy Under, on the same server.
@@ -224,19 +226,30 @@ function zfsmScheduleCopiesMadeOn($target, $job, $jobs, $cfg, $now, $wait) {
 	$datasets = array_values(array_diff($datasets, $again));
 	$long = zfsmScheduleCopiesTooLong($target, $job, $datasets, $name);
 	$datasets = array_values(array_diff($datasets, $long));
-	list($made, $due, $waiting, $problems) = zfsmScheduleCopiesEach($target, $job, $jobs, $cfg, $datasets, $listed, $name, $wait);
-	return array(zfsmScheduleCopiesSaid(zfsmScheduleCopiesUnderText($job), $made.' of '.$due, zfsmScheduleLeaveOutRan($listed, $job, $jobs), $again, $long, $waiting, $unread, $problems), zfsmScheduleTakenBeforeProblem($again, $made, $waiting || $unread !== '' || $problems));
+	list($made, $due, $waiting, $problems, $held) = zfsmScheduleCopiesEach($target, $job, $jobs, $cfg, $datasets, $listed, $name, $wait);
+	return array(zfsmScheduleCopiesSaid(zfsmScheduleCopiesUnderText($job), $made.' of '.$due, zfsmScheduleLeaveOutRan($listed, $job, $jobs), $again, $long, $waiting, $held, $unread, $problems), zfsmScheduleTakenBeforeProblem(array_merge($again, $held), $made, $waiting || $unread !== '' || $problems));
 }
 
 // The copies of $datasets, parents first, for zfsmScheduleCopiesMadeOn: array(how many made, of how many still due, those waiting
-// for their parent's copy, the problems).
+// for their parent's copy, the problems, those a check on the array held).
 function zfsmScheduleCopiesEach($target, $job, $jobs, $cfg, $datasets, $listed, $name, $wait) {
 	$rows = zfsmScheduleListed($listed)[0];
 	list($here, $coming) = zfsmScheduleCopiesKnown($job, $jobs, $listed, $rows);
 	$made = $left = 0;
-	$problems = $waiting = array();
+	$problems = $waiting = $held = array();
+	$running = '';
+	// A copy's check (zfsmArrayHold), before its snapshot and after: one that held it holds the run's later ones on an array disk too.
+	$hold = function($zdataset, $zdest) use ($job, &$running) {
+		$check = zfsmArrayHold($zdataset, $zdest, $job['server'], $running);
+		$running = $check !== '' ? $check : $running;
+		return $check;
+	};
 	$stopped = function($zdataset, $why) use (&$problems) { $problems[] = $zdataset.' and the datasets after it were not copied: '.$why; };
 	foreach ($datasets as $zdataset) {
+		if (zfsmJobStopping()) {
+			$stopped($zdataset, ZFSM_JOBS_STOP_WHY);
+			break;
+		}
 		$saved = zfsmScheduleCopiesStill($job, $zdataset, $rows[$zdataset], $listed['name']);
 		if ($saved === null) {
 			$stopped($zdataset, zfsmScheduleUnreadable());
@@ -253,20 +266,26 @@ function zfsmScheduleCopiesEach($target, $job, $jobs, $cfg, $datasets, $listed, 
 			break;
 		}
 		$zdest = zfsmScheduleCopiesDest($job, $zdataset);
-		$place = zfsmScheduleCopiesPlace($job['dest'], $zdest, $coming, $here, $cfg, $target);
+		// A held copy sends nothing (zfsmReplicateHeld), so it needs no level above it: no child waits for a parent it held.
+		$check = $hold($zdataset, $zdest);
+		$place = $check !== '' ? '' : zfsmScheduleCopiesPlace($job['dest'], $zdest, $coming, $here, $cfg, $target, ', so it was not copied');
 		if ($place === null) $waiting[] = $zdataset;
 		if ($place !== '') {
 			if ($place !== null) $problems[] = $place;
 			continue;
 		}
-		list($code, $said) = zfsmScheduleCopiesOne($saved, $zdataset, $zdest, $name, $wait);
+		list($code, $said) = zfsmScheduleCopiesOne($saved, $zdataset, $zdest, $name, $wait, function() use ($hold, $zdataset, $zdest) { return $hold($zdataset, $zdest); });
+		if ($said[1] === 'skipped') {
+			$held[] = $zdataset;
+			continue;
+		}
 		if ($code === 0) {
 			$made++;
 			$here[$zdest] = true;
 		}
 		if ($code !== 0 || $said[1] !== 'normal') $problems[] = $said[0];
 	}
-	return array($made, count($datasets) - $left, $waiting, $problems);
+	return array($made, count($datasets) - $left, $waiting, $problems, $held);
 }
 
 // What a run knows is there and coming before its first copy: here the datasets listed and the copies due (zfsmScheduleCopiesComing);
@@ -321,14 +340,14 @@ function zfsmScheduleCopiesRepeatsTo($jobs, $server = '') {
 }
 
 // One dataset's copy (zfsmRunReplicate): array(its code, array(its text, type)); an error ends only this one. $wait: what the run has
-// left to wait, less what this one waits.
-function zfsmScheduleCopiesOne($job, $zdataset, $zdest, $name, &$wait) {
+// left to wait, less what this one waits. $hold(): its check after its snapshot (zfsmScheduleCopiesEach); null asks the array.
+function zfsmScheduleCopiesOne($job, $zdataset, $zdest, $name, &$wait, $hold = null) {
 	$said = array('', 'normal');
 	$tell = function($title, $text, $type) use (&$said) { $said = array(rtrim($text, '.'), $type); };
 	$waited = function($seconds) use (&$wait) { $wait = max(0, $wait - $seconds); };
 	try {
 		$code = zfsmRunReplicate($zdataset, $name, $zdest, null, true, $job['server'], array('notify' => $tell, 'wait' => $wait, 'waited' => $waited,
-			'tag' => zfsmKeepTag($job['server'], $job['dest']), 'remake' => true, 'under' => true, 'copy_keeps' => $job['copy_keeps'] ?? null), $job['keep']);
+			'tag' => zfsmKeepTag($job['server'], $job['dest']), 'remake' => true, 'under' => true, 'copy_keeps' => $job['copy_keeps'] ?? null, 'hold' => $hold), $job['keep']);
 	} catch (Throwable $error) {
 		$failed = 'Replication of '.$zdataset.' to '.zfsmReplicaTargetWhere(array('server' => $job['server']), $zdest).' failed: '.zfsmOneLine($error->getMessage());
 		zfsmLog($failed);
@@ -337,66 +356,13 @@ function zfsmScheduleCopiesOne($job, $zdataset, $zdest, $name, &$wait) {
 	return array($code, $said);
 }
 
-// A run's line: how many it copied and left out ($left: zfsmScheduleLeaveOutRan's), those waiting for their parent's copy, the datasets
-// not read, the first problems.
-function zfsmScheduleCopiesSaid($under, $made, $left, $again, $long, $waiting, $unread, $problems) {
+// A run's line: how many it copied and left out ($left: zfsmScheduleLeaveOutRan's), those waiting for their parent's copy, those held
+// (zfsmArrayHold), the datasets not read, the first problems.
+function zfsmScheduleCopiesSaid($under, $made, $left, $again, $long, $waiting, $held, $unread, $problems) {
 	return 'Scheduled copies under '.$under.': '.$made.' dataset(s) copied'.$left.zfsmScheduleTakenBeforeSaid($again)
-		.($long ? '. Left out, as the names of each and its copy there are too long for the bookmark a copy keeps '.zfsmScheduleNamesSaid($long) : '')
+		.($long ? '. Left out, because the names of each and its copy are too long for a bookmark '.zfsmScheduleNamesSaid($long) : '')
 		// Before the problems, which the log's cut can drop (zfsmSafeText).
-		.($waiting ? '. Not copied, as the copy of a dataset above it is missing '.zfsmScheduleNamesSaid($waiting) : '')
+		.($waiting ? '. Not copied yet, because the copy of the dataset above each is missing '.zfsmScheduleNamesSaid($waiting) : '')
+		.($held ? '. Snapshot taken, not sent while a parity operation runs; the first run after the check sends the changes '.zfsmScheduleNamesSaid($held) : '')
 		.($unread !== '' ? '. Not every dataset could be read: '.$unread : '').($problems ? '. '.zfsmKeepFirst($problems) : '');
-}
-
-// The datasets above $zdest, a copy under $dest, top first: those below $dest's dataset, or with $whole (on a server, where a run
-// makes Copy Under too) all of them.
-function zfsmScheduleCopiesLevels($dest, $zdest, $whole = false) {
-	$parts = explode('/', $zdest);
-	$levels = array();
-	for ($i = 1; $i < count($parts); $i++) $levels[] = implode('/', array_slice($parts, 0, $i));
-	return $whole ? $levels : array_slice($levels, substr_count($dest, '/'));
-}
-
-// The levels above $zdest, a copy under $dest on $target: '' when each is there or made a holder, null to wait where a copy is $coming
-// or (given $cfg) due by the schedules saved now, else why not, such as a dataset gone since. $here gains each.
-function zfsmScheduleCopiesPlace($dest, $zdest, $coming, &$here, $cfg = null, $target = array('server' => '')) {
-	$zdataset = substr($zdest, strlen($dest));
-	$missing = null;
-	foreach (zfsmScheduleCopiesLevels($dest, $zdest, $target['server'] !== '') as $level) {
-		if (isset($here[$level])) continue;
-		if (isset($coming[$level])) return null;
-		$missing = $missing ?? zfsmDatasetMissing($zdataset);
-		if ($missing !== false) return ($missing ? $zdataset.' is gone' : 'whether '.$zdataset.' is still there could not be read').', so no dataset was made to hold its copy';
-		// Read again, as a run takes hours: another may have made it since, or a schedule been saved to copy there.
-		$there = zfsmReplicaTargetName($target, $level);
-		list($held, $unread) = zfsmReplicaTargetFilesystem($target, $there);
-		if ($held === null) return 'whether '.zfsmReplicaTargetWhere($target, $there).' is there could not be read: '.$unread;
-		if (!$held) {
-			if ($cfg !== null && zfsmScheduleCopiesDueNow($dest, $level, $cfg, $target['server'])) return null;
-			$why = zfsmReplicaHolderMake($target, $there);
-			if ($why !== '') return $why;
-		}
-		$here[$level] = true;
-	}
-	return '';
-}
-
-// Whether the schedules saved now copy a dataset to $level under $dest here or on $server (zfsmScheduleCopiesTo), or that could not be read.
-function zfsmScheduleCopiesDueNow($dest, $level, $cfg, $server = '') {
-	$read = zfsmScheduleRead();
-	return $read === null || zfsmScheduleCopiesTo($dest, $level, $read['valid'], $cfg, $server) !== array();
-}
-
-// The datasets $jobs copy to $level under $dest here or on $server, as zfsmScheduleCopiesComing reads a run's: its own where a run
-// takes it there, and each a repeat set in Replicate sends there; null when whether a run takes it could not be read.
-function zfsmScheduleCopiesTo($dest, $level, $jobs, $cfg, $server = '') {
-	$repeats = zfsmScheduleCopiesRepeatsTo($jobs, $server)[$level] ?? array();
-	// Copy Under and above, made on a server: no copy under it lands there.
-	if (strncmp($level, $dest, strlen($dest)) !== 0) return $repeats;
-	$zdataset = substr($level, strlen($dest));
-	$job = zfsmScheduleFollowed($zdataset, $jobs, 'zfsmScheduleCopiesUnder');
-	if (!zfsmScheduleCopiesSame(array('dest' => $dest, 'server' => $server), $job) || zfsmScheduleRootOut($job, $zdataset)) return $repeats;
-	$listed = zfsmScheduleCoverRead($cfg, ZFSM_SCHEDULE_COVER_WAIT, array('-d', '1', $zdataset));
-	$row = zfsmScheduleListed($listed)[0][$zdataset] ?? null;
-	if ($row === null || $row[2] === null) return null;
-	return zfsmScheduleLeftOut($job, $jobs, $zdataset, $row, $listed['name']) === '' ? array_merge(array($zdataset), $repeats) : $repeats;
 }

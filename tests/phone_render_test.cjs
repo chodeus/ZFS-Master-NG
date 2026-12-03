@@ -55,8 +55,8 @@ let checked = 0;
 try {
   // The Replicate and Schedules dialogs with a repeat on days, Schedules' copies to a server, as on the Main tab of a 390 px phone.
   const repeats = [['Replicate', "zfsmReplicateHtml({snapshots: ['tank/data@a'], warning: {fact: 'tank/data is Read Only', impact: 'Scheduled snapshots and copies skip it', guide: 'read-only'}}, 'tank/data')", 'zfsm-replicate', 'zfsmReplicateRepeatSync'],
-    ['Schedules', "zfsmScheduleDialogHtml({every: 'days', time: '05:00', days: [1], keep: '', inherited: 'Snapshot Every Dataset, every hour at :30; it keeps all it takes', warning: {fact: 'tank/appdata has Sanoid or Syncoid snapshots', impact: 'Scheduled snapshots and copies skip it', guide: 'sanoid-or-syncoid-snapshots'}, copies: {every: 'days', time: '06:00', days: [1], keep: '', under: 'backup', server: 'nas', servers: ['nas'], inherited: 'Replicate Every Dataset, which is off: no scheduled copies', skipped: ''}})", 'zfsm-schedules', 'zfsmScheduleDialogSync'],
-    ['Schedules', "zfsmScheduleDialogHtml({every: 'days', time: '05:00', days: [1], keep: '', inherited: 'Snapshot Every Dataset, every hour at :30; it keeps all it takes', warning: {fact: 'tank/appdata has Sanoid or Syncoid snapshots', impact: 'Scheduled snapshots and copies skip it', guide: 'sanoid-or-syncoid-snapshots'}, copies: {every: 'days', time: '06:00', days: [1], keep: '', under: 'backup', server: 'nas', servers: ['nas'], inherited: 'Replicate Every Dataset, which is off: no scheduled copies', skipped: ''}})", 'zfsm-copies', 'zfsmScheduleDialogSync']];
+    ['Schedules', "zfsmScheduleDialogHtml({every: 'days', time: '05:00', days: [1], keep: '', note: 'Before the Nextcloud update', inherited: 'Snapshot Every Dataset, every hour at :30; it keeps all it takes', warning: {fact: 'tank/appdata has Sanoid or Syncoid snapshots', impact: 'Scheduled snapshots and copies skip it', guide: 'sanoid-or-syncoid-snapshots'}, copies: {every: 'days', time: '06:00', days: [1], keep: '', under: 'backup', server: 'nas', servers: ['nas'], inherited: 'Replicate Every Dataset, which is off: no scheduled copies', skipped: ''}})", 'zfsm-schedules', 'zfsmScheduleDialogSync'],
+    ['Schedules', "zfsmScheduleDialogHtml({every: 'days', time: '05:00', days: [1], keep: '', note: 'Before the Nextcloud update', inherited: 'Snapshot Every Dataset, every hour at :30; it keeps all it takes', warning: {fact: 'tank/appdata has Sanoid or Syncoid snapshots', impact: 'Scheduled snapshots and copies skip it', guide: 'sanoid-or-syncoid-snapshots'}, copies: {every: 'days', time: '06:00', days: [1], keep: '', under: 'backup', server: 'nas', servers: ['nas'], inherited: 'Replicate Every Dataset, which is off: no scheduled copies', skipped: ''}})", 'zfsm-copies', 'zfsmScheduleDialogSync']];
   for (const [dialog, html, prefix, sync] of repeats) for (const theme of ['black', 'white', 'azure', 'gray']) {
     const where = `${dialog} dialog (${prefix}), ${theme} theme`;
     const shown = render(where, 390, sheets(theme, 'main') + dialogs + forms, `<script>
@@ -91,7 +91,7 @@ window.addEventListener('load', () => {
     const where = `Schedules dialog on Default, ${theme} theme`;
     const shown = render(where, 390, sheets(theme, 'main') + dialogs + forms, `<script>
 window.addEventListener('load', () => {
-  zfsmFormDialog({title: 'Schedules', html: zfsmScheduleDialogHtml({every: 'default', time: '', days: [], keep: '', inherited: 'the snapshot schedule of ${deep}, every hour at :30; it keeps all it takes', skipped: '',
+  zfsmFormDialog({title: 'Schedules', html: zfsmScheduleDialogHtml({every: 'default', time: '', days: [], keep: '', note: '', inherited: 'the snapshot schedule of ${deep}, every hour at :30; it keeps all it takes', skipped: '',
     copies: {every: 'default', time: '', days: [], keep: '', under: '', server: '', servers: [], inherited: 'the copies of ${deep} and below, under backup every hour at :40; it keeps all its snapshots', skipped: ''}}), showCancelButton: true, confirmButtonText: 'Save'});
   zfsmScheduleDialogSync(Swal2.getPopup());
 });
@@ -117,12 +117,14 @@ window.addEventListener('load', () => {
     checked++;
   }
 
-  // Snapshots Admin in Shadowbox's 342 px frame: rows of two datasets with long names, as the page prints them.
+  // Snapshots Admin in Shadowbox's 342 px frame: rows of two datasets below tank/appdata, with long names and notes (one line break), as the
+  // page prints them.
   const admin = page('ZFSMAdminDatasetSnaps.php');
-  const rows = ['tank/appdata/plex', 'tank/appdata/nextcloud'].flatMap(dataset => [1, 2, 3].map(n => `<tr data-snapshot="${dataset}@autosnap_2026-11-16_17:3${n}:44_hourly" data-automatic="1">`
-    + `<td><input class="snapl-check" type="checkbox" value="${dataset}@autosnap_2026-11-16_17:3${n}:44_hourly"></td><td class="zfsm-snap-name"><span class="zfsm-ds">${dataset}@</span>autosnap_2026-11-16_17:3${n}:44_hourly<span class="zfsm-badge">held</span></td>`
-    + '<td class="num">1.21 GiB</td><td class="num">48.6 GiB</td><td class="num">312 MiB</td><td class="num">1</td><td>16/11/2026, 17:30:44</td><td><span class="zfsm-actions">'
-    + ['folder-open-o', 'history', 'backward', 'font', 'pause', 'play', 'clone'].map(icon => `<a><i class="fa fa-${icon}"></i></a>`).join('') + '</span></td></tr>').join(''));
+  const note = 'Before the Nextcloud 29 update,\nwith the old PHP 8.2 image kept for a week in case it goes wrong';
+  const rows = ['plex', 'nextcloud'].flatMap(dataset => [1, 2, 3].map(n => `<tr data-snapshot="tank/appdata/${dataset}@autosnap_2026-11-16_17:3${n}:44_hourly" data-automatic="1" data-note="${note}">`
+    + `<td><input class="snapl-check" type="checkbox" value="tank/appdata/${dataset}@autosnap_2026-11-16_17:3${n}:44_hourly"></td><td class="zfsm-snap-name"><span class="zfsm-ds">${dataset}@</span>autosnap_2026-11-16_17:3${n}:44_hourly<span class="zfsm-badge">held</span></td>`
+    + `<td class="zfsm-snap-note"><span title="${note}">${note}</span></td><td class="num">1.21 GiB</td><td class="num">48.6 GiB</td><td class="num">312 MiB</td><td>16/11/2026, 17:30:44</td><td><span class="zfsm-actions">`
+    + ['folder-open-o', 'history', 'backward', 'font', 'sticky-note', 'pause', 'play', 'clone'].map(icon => `<a><i class="fa fa-${icon}"></i></a>`).join('') + '</span></td></tr>').join(''));
   const body = admin.body.replace('<tbody id="zpools">', '<tbody id="zpools">' + rows);
   // In the page's order: its own style block first, then Unraid's sheets and ours.
   const head = admin.style + sheets('black', 'popup') + link(path.join(plugin, 'styles/zfsm-forms.css')) + dialogs
@@ -137,14 +139,18 @@ window.addEventListener('load', () => {
   const flush = table.getBoundingClientRect().left - section.getBoundingClientRect().left - px(section, 'borderLeftWidth');
   box.scrollLeft = box.scrollWidth;
   const last = table.querySelector('th:last-child').getBoundingClientRect(), frame = box.getBoundingClientRect(), b = button.getBoundingClientRect();
+  const note = table.querySelector('.zfsm-snap-note span');
   return {view: innerWidth, page: document.documentElement.scrollWidth, flush, scrolls: box.scrollWidth > box.clientWidth, actions: [last.right, frame.right],
+    note: [note.scrollWidth > note.clientWidth, getComputedStyle(note).textOverflow, note.getBoundingClientRect().width / px(note, 'fontSize'), note.getBoundingClientRect().height / px(note, 'lineHeight')],
     end: button.parentElement.getBoundingClientRect().right - px(button.parentElement, 'paddingRight') - b.right - px(button, 'marginRight'),
     button: {text: button.textContent, status: document.getElementById('zfs_status').textContent, wide: [button.scrollWidth, button.clientWidth], tall: [button.scrollHeight, button.clientHeight], right: b.right}};
 }`);
     const all = JSON.stringify(shown);
+    assert.ok(shown.note[3] < 2, `${where}: a note must show on one line, its line break as a space: ${all}`);
     assert.equal(shown.page, shown.view, `${where}: nothing may reach past the popup's right edge: ${all}`);
     assert.ok(Math.abs(shown.flush) <= 0.5, `${where}: the table must sit flush with its section's border, as before: ${all}`);
     assert.ok(shown.scrolls && shown.actions[0] <= shown.actions[1] + 1, `${where}: the table must scroll sideways until Actions shows: ${all}`);
+    assert.ok(shown.note[0] && shown.note[1] === 'ellipsis' && shown.note[2] <= 18.01, `${where}: a long note must end in ... at 18em at most: ${all}`);
     assert.match(shown.button.text, /^Delete selected \(\d\)$/, `${where}: Delete counts the ticked: ${all}`);
     const {wide, tall, right} = shown.button;
     assert.ok(wide[0] <= wide[1] && tall[0] <= tall[1] && right <= shown.view, `${where}: Delete's text must stay inside its border and the popup: ${all}`);

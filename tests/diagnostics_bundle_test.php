@@ -77,6 +77,11 @@ $remote_key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICanaryHostKeyCanaryHostKeyCa
 $action = function($title, $subject, $failed = null) {
 	return zfsmActionLogLines($title, $failed === null ? array('succeeded' => array($subject => 0)) : array('failed' => array($subject => $failed)))[0];
 };
+// Replace's refusal of a copy that has the name a schedule gives one it makes now or later (zfsmReplicaPlanReplace, zfsmScheduleCopyText).
+$rp_line = function($id, $named) {
+	return 'Schedule '.$id.': Replication of tank/CanaryRpSrc to tank/CanaryRpTo not started: tank/CanaryRpTo@CanaryPrefix_1 is not on this dataset, so tank/CanaryRpTo '
+		.'can\'t be updated without destroying it; it has the name a schedule gives '.$named.', so it is not replaced: give this copy another name';
+};
 $log_lines = array(
 	$action('ZFS Snapshot Destroy', 'tank/CanaryGone@CanarySnap', "cannot destroy 'tank/CanaryGone@CanarySnap': dataset is busy"),
 	'Rewrite of tank/CanaryDs One started: zfs rewrite -r tank/CanaryDs One',
@@ -93,13 +98,15 @@ $log_lines = array(
 	// A folder's name holding what ends a dataset's in a log line.
 	'Convert: cloning /mnt/tank/CanaryDs One/Canary Mix | Live (in full) failed, so rsync copies it: cp failed',
 	'Replication from 2001:db8::77 into tank/CanaryDs One/canarysender/CanaryIn received',
+	// One an array stop ended (zfsmServeReplica).
+	'Replication from 2001:db8::77 into tank/CanaryDs One/canarysender/CanaryStopIn stopped: the array here is stopping. The next run of the sender carries on.',
 	// A copy that no longer matched, renamed aside (zfsmReplicateAside).
 	'Replication of tank/CanaryDs One to tank/CanaryCopy replaces the copy, which no longer matched; the old copy is now tank/CanaryCopy_replaced_20261124_1251',
 	'Replication of tank/CanaryDs One to tank/CanaryCopy failed, so the old copy is back at tank/CanaryCopy',
 	'Replication of tank/CanaryDs One to tank/CanaryAhead replaces the copy, which held a newer snapshot than the one sent; the old copy is now tank/CanaryAhead_replaced_20261124_1252',
 	// Keep Replicas on what was received: what it removed, what stayed and why, and a read that failed.
 	'Removed tank/CanaryDs One/canarysender/CanaryIn@CanaryRecvOld (not among the newest 2 Keep Replicas keeps)',
-	"Replication from 2001:db8::77 into tank/CanaryDs One/canarysender/CanaryIn received: Keep Replicas could not remove tank/CanaryDs One/canarysender/CanaryIn@CanaryRecvStayed (cannot destroy 'tank/CanaryDs One/canarysender/CanaryIn@CanaryRecvStayed': Input/output error); the next receive tries again",
+	"Replication from 2001:db8::77 into tank/CanaryDs One/canarysender/CanaryIn received: Keep Replicas could not remove tank/CanaryDs One/canarysender/CanaryIn@CanaryRecvStayed (cannot destroy 'tank/CanaryDs One/canarysender/CanaryIn@CanaryRecvStayed': Input/output error). It stays, and the next receive tries again",
 	'Replication from 2001:db8::77 into tank/CanaryDs One/canarysender/CanaryRecvUnread received: Keep Replicas could not read the snapshots of tank/CanaryDs One/canarysender/CanaryRecvUnread',
 	$action('ZFS Replication', 'tank/CanaryDs One', 'ssh: connect to host canarynas port 22: Connection refused, as root@canaryhost:backup/CanaryRemote'),
 	$action('ZFS Dataset Destroy', 'tank/Canary failed Vol'),
@@ -121,12 +128,21 @@ $log_lines = array(
 	$action('ZFS Dataset Destroy', 'tank/CanaryDs One', "cannot destroy 'tank/CanaryDs One': dataset is busy. Using it now: container chrome has it mounted"),
 	$action('ZFS Replication', 'tank/CanaryDs One', "The copy goes inside bakup/CanaryTyped, which doesn't exist"),
 	$action('ZFS Replication', 'tank/CanaryDs One', 'Nothing was scheduled: the copy to tank/Canary Sched Two (every day at 03:07) starts then too; pick another time'),
+	$action('ZFS Replication', 'tank/CanaryDs One', 'Nothing was scheduled: Snapshots Pattern would give the run at Wed 2 Dec 23:00 of the snapshot schedule of tank/CanaryClash Own the same snapshot name as this run; add the time to it in Settings'),
+	// Take one now and Take Snapshot refused, as a scheduled run could take the name: a copy to a server, and copies under a dataset.
+	$action('ZFS Replication', 'tank/CanaryDs One', 'Snapshots Pattern could give the run at Wed 2 Dec 23:00 of the copy to Canary Clash Copy on server canary.clash the same snapshot name as this run. Try again in 10 seconds'),
+	$action('ZFS Snapshot Create', 'tank/CanaryDs One', 'Snapshots Pattern could give the run at Wed 2 Dec 23:00 of the copies of tank/CanaryClash Under and below the same snapshot name as this snapshot. Try again in a minute, or add the seconds (s) to Snapshots Pattern'),
+	// Run Now: who started a run, and the end of one that only logged, as older versions log it.
+	'Schedule 0a1b2c3d: started by Run Now in Settings',
+	'Schedule 0a1b2c3d: Run Now is done',
+	// A snapshot note zfs refused: the snapshot is named, the note never is.
+	$action('ZFS Snapshot Note', 'tank/CanaryDs One@CanaryNoted', "cannot set property for 'tank/CanaryDs One@CanaryNoted': permission denied"),
 	'Replication of tank/CanarySrc to canarytyped/CanaryDest not started: The copy goes inside canarytyped/CanaryDest, which doesn\'t exist',
 	$action('ZFS Dataset Creation', "tank/Canary's CanaryFiles (CanarySmith 2024)", 'Invalid dataset name'),
 	'ZFS Master NG backend exception: '.$private_key,
 	// Snapshot Every Dataset: the first few it could not take, each with why, and a pool whose snapshots its Keep could not read.
 	"Schedule 0a1b2c3f: Scheduled snapshots of 3 of 5 dataset(s) taken. Could not take tank/CanarySnapSched@CanaryPrefix_1 (cannot create snapshot 'tank/CanarySnapSched@CanaryPrefix_1': out of space); "
-		."tank/CanaryDs One@CanaryPrefix_1 (cannot create snapshot 'tank/CanaryDs One@CanaryPrefix_1': dataset is busy). Keep could not remove the snapshots of tank (they could not be read: cannot open 'tank': Input/output error); the next run tries again",
+		."tank/CanaryDs One@CanaryPrefix_1 (cannot create snapshot 'tank/CanaryDs One@CanaryPrefix_1': dataset is busy). Keep could not remove the snapshots of tank (they could not be read: cannot open 'tank': Input/output error). They stay, and the next run tries again",
 	// One cron starts again where the clock went back: the datasets it left out.
 	'Schedule 0a1b2c3f: Scheduled snapshots of 0 of 0 dataset(s) taken. Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank, tank/CanaryAgainA, tank/CanaryAgain B, and 2 more)',
 	// A dataset's own snapshot schedule: its dataset in running text, and why it takes none of one, in zfsmScheduleSkipped's words.
@@ -143,26 +159,51 @@ $log_lines = array(
 	'Schedule 0a1b2c42: Replication of tank/CanaryRepUn to tank/CanaryRepTo not started: '.zfsmScheduleSnapshotNot('tank/CanaryRepUn', array('code' => 1, 'output' => "cannot open 'tank/CanaryRepUn': Input/output error")),
 	'Schedule 0a1b2c43: Replication of tank/CanaryRepNm to tank/CanaryRepTo not started: '.zfsmScheduleNamesUnreadText('tank/CanaryRepNm'),
 	// Replicate Every Dataset: how many it copied, those waiting for the copy above them, a holder it could not make, one in a copy's place.
-	'Schedule 0a1b2c40: Scheduled copies under tank/CanaryUnder: 1 of 8 dataset(s) copied. Not copied, as the copy of a dataset above it is missing (tank/CanaryWaitA, tank/CanaryWait B, tank/CanaryWaitC, and 2 more). '
+	'Schedule 0a1b2c40: Scheduled copies under tank/CanaryUnder: 1 of 8 dataset(s) copied. Not copied yet, because the copy of the dataset above each is missing (tank/CanaryWaitA, tank/CanaryWait B, tank/CanaryWaitC, and 2 more). '
 		."The dataset to hold the copies below tank/CanaryUnder/tank/CanaryHold could not be made: cannot create 'tank/CanaryUnder/tank/CanaryHold': out of space",
 	// Leave Out's count after how many a run took or copied, before the names.
 	"Schedule 0a1b2c3f: Scheduled snapshots of 3 of 5 dataset(s) taken, 2 left out by Leave Out. Could not take tank/CanaryLeaveSnap@CanaryPrefix_1 (cannot create snapshot 'tank/CanaryLeaveSnap@CanaryPrefix_1': out of space)",
-	'Schedule 0a1b2c40: Scheduled copies under tank/CanaryUnder: 1 of 8 dataset(s) copied, 2 left out by Leave Out. Not copied, as the copy of a dataset above it is missing (tank/CanaryLeaveWait)',
+	'Schedule 0a1b2c40: Scheduled copies under tank/CanaryUnder: 1 of 8 dataset(s) copied, 2 left out by Leave Out. Not copied yet, because the copy of the dataset above each is missing (tank/CanaryLeaveWait)',
 	'Replication of tank/CanaryCpSrc to tank/CanaryUnder/tank/CanaryCpSrc not started: tank/CanaryUnder/tank/CanaryCpSrc only holds the copies of datasets below this one, made while it was not copied; its own copy cannot go there without destroying them',
+	// A dataset gone, or not read, before its copy; a holder an encrypted copy can't go onto; a stopped run whose bookmark would be too long.
+	'Schedule 0a1b2c40: Scheduled copies under tank/CanaryUnder: 1 of 8 dataset(s) copied. tank/CanaryLost is gone, so it was not copied',
+	'Schedule 0a1b2c40: Scheduled copies under tank/CanaryUnder: 1 of 8 dataset(s) copied. whether tank/CanaryLostUn is still there could not be read, so it was not copied',
+	'Replication of tank/CanaryEnc to tank/CanaryUnder/tank/CanaryEnc not started: tank/CanaryUnder/tank/CanaryEnc is an empty dataset that holds the copies below it. It is encrypted, so zfs cannot receive this copy over it',
+	'Replication of tank/CanaryMnt to tank/CanaryUnder/tank/CanaryMnt not started: tank/CanaryUnder/tank/CanaryMnt is an empty dataset that holds the copies below it, and tank/CanaryUnder/tank/CanaryMnt/CanaryMntKid below it is mounted, which receiving this copy over it would unmount: unmount it first',
+	"Replication of tank/CanaryStuck to tank/CanaryStuckTo not started: tank/CanaryStuckTo holds a stopped replication that can't carry on: the names are too long for the bookmark that keeps the next replication incremental",
+	"Replication of tank/CanaryStuck to tank/CanaryStuckOn not started: tank/CanaryStuckOn holds a part-received replication that can't be resumed (cannot open 'tank/CanaryStuck@CanaryGoneSnap': dataset does not exist); zfs receive -A on that dataset discards it",
+	'Replication of tank/CanaryStuck to tank/CanaryStuckBy not started: tank/CanaryStuckBy holds a part-received replication of tank/CanaryOther@CanaryOtherSnap, not of this dataset',
 	'ZFS Dataset Rename: Schedules of tank/CanaryMvFrom failed: not moved to tank/CanaryMvTo (Another change to the schedules is being saved; try again): Remove them in Settings and set them again under Actions, Schedules or Replicate',
 	"ZFS Dataset Rename: Copy tank/CanaryUnder/tank/CanaryMvCopy failed: not renamed with it: cannot rename 'tank/CanaryUnder/tank/CanaryMvCopy': dataset is busy. It stays under its old name, so the next copy of the renamed dataset is a full one",
 	'ZFS Dataset Rename: Copy tank/CanaryUnder/tank/CanaryMvRep failed: the repeats set in Replicate that send into it still send to tank/CanaryUnder/tank/CanaryMvRep (Another change to the schedules is being saved; try again): set them again under Actions, Replicate',
 	// A rename a default's Leave Out matches on one side only: its entry, and the dataset's name last.
 	'ZFS Dataset Rename: Snapshot Every Dataset failed: its Leave Out (CanaryLoName) matched only the old name, so it no longer leaves out tank/CanaryLoOut',
 	'ZFS Dataset Rename: Replicate Every Dataset failed: its Leave Out (CanaryLo*) matches the new name, so it now leaves out tank/CanaryLo In',
+	$rp_line('0a1b2c44', 'the copy of tank/CanaryRp Ro, once tank/CanaryRp Ro is no longer Read Only'),
+	$rp_line('0a1b2c45', 'the copy of tank/CanaryRp Leg, once tank/CanaryRp Leg is no longer mounted legacy'),
+	$rp_line('0a1b2c46', 'the copy of tank/CanaryRp San, once tank/CanaryRp San no longer has Sanoid or Syncoid snapshots'),
+	$rp_line('0a1b2c47', 'the copy of tank/CanaryRpLo, once Leave Out (CanaryLoName) no longer leaves it out'),
+	$rp_line('0a1b2c48', 'the dataset that holds the copies of the datasets in tank'),
+	$rp_line('0a1b2c49', 'the copy of tank/CanaryRp Both, once tank/CanaryRp Both is no longer Read Only and no longer has Sanoid or Syncoid snapshots'),
+	$rp_line('0a1b2c4a', 'the copy of tank/CanaryRp LoRo, once Leave Out (CanaryLoName) no longer leaves it out and tank/CanaryRp LoRo is no longer Read Only'),
+	$rp_line('0a1b2c4b', 'the copy of tank/CanaryRp Un, which a run may not make now ('.zfsmScheduleSnapshotNot('tank/CanaryRp Un', array('code' => 1, 'output' => "cannot open 'tank/CanaryRp Un': Input/output error")).')'),
+	$rp_line('0a1b2c4c', 'the copy of tank/CanaryRpLoUn, once Leave Out (CanaryLoName) no longer leaves it out ('.zfsmScheduleSnapshotNot('tank/CanaryRpLoUn', array('code' => 1, 'output' => "cannot open 'tank/CanaryRpLoUn': Input/output error")).')'),
+	$rp_line('0a1b2c4d', 'the copy of tank/CanaryRp Nm, which a run may not make now ('.zfsmScheduleNamesUnreadText('tank/CanaryRp Nm').')'),
+	$rp_line('0a1b2c4e', 'the copy of tank/CanaryRp RoNm, once tank/CanaryRp RoNm is no longer Read Only ('.zfsmScheduleNamesUnreadText('tank/CanaryRp RoNm').')'),
 	// A schedule's Keep: what it removed, what stayed and why, and holds a run could not put on or take off.
 	'Removed tank/CanaryDs One@CanaryKeepOld (not among the newest 3, 7 daily and 4 weekly its schedule keeps)',
 	// Snapshots Prefix can put any words in a snapshot's name, Keep's own among them.
 	'Removed tank/CanaryDs One@CanaryPfx: cannot destroy private 1 stays too (not among the newest 3, 7 daily and 4 weekly its schedule keeps)',
 	'Replication of tank/CanaryDs One to tank/CanaryCopy: Keep could not read the snapshots of tank/CanaryCopy',
-	"Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryCopy finished (changes since CanaryBase). A hold for this copy may still be on its snapshots, so they stay until a run that lands takes it off: tank/CanaryDs One@CanaryKeepHeld (cannot release hold from snapshot 'tank/CanaryDs One@CanaryKeepHeld': permission denied); tank/CanaryDs One@CanaryPfx: cannot destroy private 2 (cannot release hold from snapshot 'tank/CanaryDs One@CanaryPfx: cannot destroy private 2': permission denied)",
-	"Replication of tank/CanaryDs One to tank/CanaryCopy: Keep could not remove tank/CanaryCopy@CanaryKeepCopy (cannot destroy 'tank/CanaryCopy@CanaryKeepCopy': Input/output error), so its source stays too: tank/CanaryDs One@CanaryKeepCopy; the next run tries again",
-	"Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryCopy (changes since CanaryBase) failed: cut. What it carries on from could not be held, so a Keep or a removal by hand can take it first: tank/CanaryDs One@CanarySnapA (cannot hold snapshot 'tank/CanaryDs One@CanarySnapA': permission denied).",
+	// A copy a check on the array held (zfsmReplicateHeld), and copies under a dataset it held.
+	'Replication of tank/CanaryDs One to tank/CanaryCopy: snapshot taken, not sent while a Parity-Check runs; the first run after the check sends the changes',
+	'Schedule 0a1b2c40: Scheduled copies under tank/CanaryUnder: 1 of 8 dataset(s) copied. Snapshot taken, not sent while a parity operation runs; the first run after the check sends the changes (tank/CanaryWaitA, tank/CanaryWait B)',
+	"Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryCopy finished (changes since CanaryBase). A hold for this copy may still be on tank/CanaryDs One@CanaryKeepHeld (cannot release hold from snapshot 'tank/CanaryDs One@CanaryKeepHeld': permission denied); tank/CanaryDs One@CanaryPfx: cannot destroy private 2 (cannot release hold from snapshot 'tank/CanaryDs One@CanaryPfx: cannot destroy private 2': permission denied). They stay until a run that lands takes the hold off.",
+	"Replication of tank/CanaryDs One to tank/CanaryCopy: Keep could not remove tank/CanaryCopy@CanaryKeepCopy (cannot destroy 'tank/CanaryCopy@CanaryKeepCopy': Input/output error), so its source stays too: tank/CanaryDs One@CanaryKeepCopy. They stay, and the next run tries again",
+	// Copy Keeps on the copy (zfsmKeepCopyPrune), alone and after Keep's line.
+	"Replication of tank/CanaryDs One to tank/CanaryCopy: Copy Keeps could not remove tank/CanaryCopy@CanaryCopyKept (cannot destroy 'tank/CanaryCopy@CanaryCopyKept': Input/output error). It stays, and the next run tries again",
+	'Replication of tank/CanaryDs One to tank/CanaryCopy: Keep could not read the snapshots of tank/CanaryDs One. Copy Keeps could not read the snapshots of tank/CanaryCopy',
+	"Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryCopy (changes since CanaryBase) failed: cut. The snapshot it carries on from could not be held: tank/CanaryDs One@CanarySnapA (cannot hold snapshot 'tank/CanaryDs One@CanarySnapA': permission denied). If Keep or a removal by hand takes it first, this copy cannot carry on.",
 );
 $build = function() use ($work, $root, $put, $private_key, $public_key, $send_key, $remote_key, $log_lines) {
 	exec('rm -rf '.escapeshellarg($root).' '.escapeshellarg($work.'/jobs'));
@@ -172,10 +213,10 @@ $build = function() use ($work, $root, $put, $private_key, $public_key, $send_ke
 	// A server this one sends to: in a row of its file, only the collector's zfsmDiagKnowWord makes its bare name a token.
 	$put('/boot/config/plugins/zfs.master/ssh/remotes.json', json_encode(array(array('name' => 'canarybackup', 'host' => '203.0.113.9', 'port' => 2222, 'key' => $remote_key))));
 	$put('/boot/config/plugins/zfs.master/ssh/id_ed25519', "CanaryPrivateKey\n");
-	// Schedules here and to a server not in remotes.json, and a record the plugin can't use: only their collector names them.
+	// Schedules here and to a server not in remotes.json, and a record the plugin can't use: only their collector names them. No note is listed.
 	$put('/boot/config/plugins/zfs.master/schedules.json', json_encode(array(array('id' => '0a1b2c3d', 'dataset' => 'tank/CanaryDs One', 'dest' => 'backup/CanarySchedCopy', 'server' => '', 'every' => 'daily', 'hour' => 3, 'day' => 0),
 		array('id' => '0a1b2c3e', 'dataset' => 'tank/CanarySchedSrc', 'dest' => 'CanarySchedRemote', 'server' => 'canaryschedserver', 'every' => 'hourly', 'hour' => 0, 'day' => 0), array('id' => 'zz', 'dataset' => 'tank/CanaryOdd'),
-		array('id' => '0a1b2c3f', 'dataset' => '', 'dest' => '', 'server' => '', 'every' => 'hourly', 'minute' => 30, 'hour' => 0, 'days' => range(0, 6), 'keep' => 2))));
+		array('id' => '0a1b2c3f', 'dataset' => '', 'dest' => '', 'server' => '', 'every' => 'hourly', 'minute' => 30, 'hour' => 0, 'days' => range(0, 6), 'keep' => 2, 'note' => 'CanarySchedNote'))));
 	$put('/boot/config/plugins/zfs.master/ssh/id_ed25519.pub', $send_key." zfs.master@CanaryNas\n");
 	$put('/boot/config/ident.cfg', "NAME=\"CanaryNas\"\n");
 	$put('/var/log/syslog', "Jan  2 10:00:00 CanaryTower zfs.master[41]: ".$log_lines[0]."\n");
@@ -272,7 +313,11 @@ $log = $files['plugin/log.txt'];
 $gone = 'tank/'.$token('CanaryGone').'@'.$token('CanarySnap');
 has("ZFS Snapshot Destroy: $gone failed: cannot destroy ?$gone?: dataset is busy\n", $log, 'a name that is gone is a token too, and the words after it stay');
 has('Jan  2 10:00:00 '.$token('CanaryTower').' zfs.master[41]: ZFS Snapshot Destroy: '.$gone, $log, 'the server\'s own name, as the system log has it, is a token');
+$noted = "tank/$ds@".$token('CanaryNoted');
+has("ZFS Snapshot Note: $noted failed: cannot set property for ?$noted?: permission denied\n", $log, 'a note zfs refused names its snapshot by tokens, as any other action');
 has("Rewrite of tank/$ds started: zfs rewrite -r tank/$ds\n", $log, 'a known name with a space ends where it ends');
+has(": started by Run Now in Settings\n", $log, 'the words of Run Now\'s start stay as logged');
+has(": Run Now is done\n", $log, 'and those of its end');
 has("ZFS Dataset Destroy: tank/".$token('Canary failed Vol')." succeeded\n", $log, 'a known name is whole though one of the plugin\'s own words is in it');
 has("ZFS Dataset Destroy: tank/".$token('Canary Old Stuff')." succeeded\n", $log, 'a name with a space that is gone ends at the plugin\'s own word');
 has("ZFS Dataset Destroy: tank/".$token('Canary Gone finished movies')." succeeded\n", $log, 'and one of the plugin\'s words in it ends it only with what follows that word in a log line');
@@ -312,17 +357,21 @@ $copy = 'tank/'.zfsmDiagToken('CanaryCopy');
 has("Removed tank/$ds@".zfsmDiagToken('CanaryKeepOld')." (not among the newest 3, 7 daily and 4 weekly its schedule keeps)\n", $log, 'a removal keeps its why');
 has("Removed tank/$ds@".zfsmDiagToken('CanaryPfx: cannot destroy private 1 stays too')." (not among the newest 3, 7 daily and 4 weekly its schedule keeps)\n", $log, 'and a snapshot named with Keep\'s words stays one name');
 has("Replication of tank/$ds to $copy: Keep could not read the snapshots of $copy\n", $log, 'a read that failed keeps what failed');
-has("Replication of tank/$ds to $copy: Keep could not remove $copy@".zfsmDiagToken('CanaryKeepCopy')." (cannot destroy ?$copy@".zfsmDiagToken('CanaryKeepCopy')."?: Input/output error), so its source stays too: tank/$ds@".zfsmDiagToken('CanaryKeepCopy')."; the next run tries again\n", $log,
+has("Replication of tank/$ds to $copy: snapshot taken, not sent while a Parity-Check runs; the first run after the check sends the changes\n", $log, 'a held copy keeps its name and why');
+has("Replication of tank/$ds to $copy: Keep could not remove $copy@".zfsmDiagToken('CanaryKeepCopy')." (cannot destroy ?$copy@".zfsmDiagToken('CanaryKeepCopy')."?: Input/output error), so its source stays too: tank/$ds@".zfsmDiagToken('CanaryKeepCopy').". They stay, and the next run tries again\n", $log,
 	'a removal that failed keeps what stayed and why');
+has("Replication of tank/$ds to $copy: Copy Keeps could not remove $copy@".zfsmDiagToken('CanaryCopyKept')." (cannot destroy ?$copy@".zfsmDiagToken('CanaryCopyKept')."?: Input/output error). It stays, and the next run tries again\n", $log,
+	'and Copy Keeps\' words after the copy');
+has("Replication of tank/$ds to $copy: Keep could not read the snapshots of tank/$ds. Copy Keeps could not read the snapshots of $copy\n", $log, 'each read that failed');
 $pfx = "tank/$ds@".zfsmDiagToken('CanaryPfx: cannot destroy private 2');
-has("takes it off: tank/$ds@".zfsmDiagToken('CanaryKeepHeld')." (cannot release hold from snapshot ?tank/$ds@".zfsmDiagToken('CanaryKeepHeld')."?: permission denied); $pfx (cannot release hold from snapshot ?$pfx?: permission denied)\n", $log,
+has("may still be on tank/$ds@".zfsmDiagToken('CanaryKeepHeld')." (cannot release hold from snapshot ?tank/$ds@".zfsmDiagToken('CanaryKeepHeld')."?: permission denied); $pfx (cannot release hold from snapshot ?$pfx?: permission denied). They stay until a run that lands takes the hold off.\n", $log,
 	'a hold left on keeps zfs\'s why, a name with Keep\'s words too');
-has("can take it first: tank/$ds@".zfsmDiagToken('CanarySnapA')." (cannot hold snapshot ?tank/$ds@".zfsmDiagToken('CanarySnapA')."?: permission denied).\n", $log, 'and one not put on');
+has("could not be held: tank/$ds@".zfsmDiagToken('CanarySnapA')." (cannot hold snapshot ?tank/$ds@".zfsmDiagToken('CanarySnapA')."?: permission denied). If Keep or a removal by hand takes it first, this copy cannot carry on.\n", $log, 'and one not put on');
 // Snapshot Every Dataset's run: each snapshot it could not take is its dataset's token and the snapshot's, and every why stays;
 // in running text its id is a word the plugin doesn't use, so a token too.
 $snap = zfsmDiagToken('CanaryPrefix_1');
 has("Schedule ".zfsmDiagToken('0a1b2c3f').": Scheduled snapshots of 3 of 5 dataset(s) taken. Could not take tank/".$token('CanarySnapSched')."@$snap (cannot create snapshot ?tank/".$token('CanarySnapSched')."@$snap?: out of space); tank/$ds@$snap (cannot create snapshot ?tank/$ds@$snap?: dataset is busy). "
-	."Keep could not remove the snapshots of tank (they could not be read: cannot open ?tank?: Input/output error); the next run tries again\n", $log, 'a snapshot run\'s line');
+	."Keep could not remove the snapshots of tank (they could not be read: cannot open ?tank?: Input/output error). They stay, and the next run tries again\n", $log, 'a snapshot run\'s line');
 has("\n0a1b2c3f\t(every dataset)\t(snapshots only)\tevery hour at :30\t2\t0\n", $files['plugin/replication-schedules.txt'], 'its row');
 // A dataset's own: its name a token, and the plugin's words after it in clear.
 $own = 'Schedule '.zfsmDiagToken('0a1b2c3e').': Scheduled snapshots ';
@@ -347,19 +396,48 @@ $under = 'tank/'.$token('CanaryUnder');
 // Below Copy Under a copy's path names its pool again, as a dataset there: a token too.
 $cp = $under.'/'.zfsmDiagToken('tank').'/'.$token('CanaryCpSrc');
 $hold = $under.'/'.zfsmDiagToken('tank').'/'.$token('CanaryHold');
-has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 8 dataset(s) copied. Not copied, as the copy of a dataset above it is missing (tank/".$token('CanaryWaitA').', tank/'.$token('CanaryWait B').', tank/'.$token('CanaryWaitC').', and 2 more). '
+has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 8 dataset(s) copied. Not copied yet, because the copy of the dataset above each is missing (tank/".$token('CanaryWaitA').', tank/'.$token('CanaryWait B').', tank/'.$token('CanaryWaitC').', and 2 more). '
 	."The dataset to hold the copies below $hold could not be made: cannot create ?$hold?: out of space\n", $log, 'a run of copies under a dataset: each name a token, the plugin\'s words in clear');
 has("Schedule ".zfsmDiagToken('0a1b2c3f').": Scheduled snapshots of 3 of 5 dataset(s) taken, 2 left out by Leave Out. Could not take tank/".$token('CanaryLeaveSnap')."@$snap (cannot create snapshot ?tank/".$token('CanaryLeaveSnap')."@$snap?: out of space)\n",
 	$log, 'Leave Out\'s count in a snapshot run\'s line');
-has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 8 dataset(s) copied, 2 left out by Leave Out. Not copied, as the copy of a dataset above it is missing (tank/".$token('CanaryLeaveWait').")\n",
+has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 8 dataset(s) copied, 2 left out by Leave Out. Not copied yet, because the copy of the dataset above each is missing (tank/".$token('CanaryLeaveWait').")\n",
 	$log, 'and in a run of copies\' line');
+has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 8 dataset(s) copied. Snapshot taken, not sent while a parity operation runs; the first run after the check sends the changes (tank/".$token('CanaryWaitA').', tank/'.$token('CanaryWait B').")\n", $log, 'copies under it a check held');
 has('ZFS Dataset Rename: Snapshot Every Dataset failed: its Leave Out ('.$token('CanaryLoName').') matched only the old name, so it no longer leaves out tank/'.$token('CanaryLoOut')."\n",
 	$log, 'a rename\'s Leave Out note: its entry and the dataset are tokens, its words stay');
 has('ZFS Dataset Rename: Replicate Every Dataset failed: its Leave Out ('.$token('CanaryLo').'*) matches the new name, so it now leaves out tank/'.$token('CanaryLo In')."\n",
 	$log, 'and a prefix keeps its *');
+$rp_seen = function($id, $named) use ($token, $snap) {
+	$to = 'tank/'.$token('CanaryRpTo');
+	// The log's quote ends the run, so "can" stays in the token before it: a name can end in that word.
+	return 'Schedule '.zfsmDiagToken($id).': Replication of tank/'.$token('CanaryRpSrc')." to $to not started: $to@$snap is not on this dataset, so tank/".$token('CanaryRpTo can').'?t be updated without destroying it; '
+		.'it has the name a schedule gives '.$named.", so it is not replaced: give this copy another name\n";
+};
+foreach (array(array('0a1b2c44', 'the copy of tank/'.$token('CanaryRp Ro').', once tank/'.$token('CanaryRp Ro').' is no longer Read Only'),
+	array('0a1b2c45', 'the copy of tank/'.$token('CanaryRp Leg').', once tank/'.$token('CanaryRp Leg').' is no longer mounted legacy'),
+	array('0a1b2c46', 'the copy of tank/'.$token('CanaryRp San').', once tank/'.$token('CanaryRp San').' no longer has Sanoid or Syncoid snapshots'),
+	array('0a1b2c47', 'the copy of tank/'.$token('CanaryRpLo').', once Leave Out ('.$token('CanaryLoName').') no longer leaves it out'),
+	array('0a1b2c48', 'the dataset that holds the copies of the datasets in tank'),
+	array('0a1b2c49', 'the copy of tank/'.$token('CanaryRp Both').', once tank/'.$token('CanaryRp Both').' is no longer Read Only and no longer has Sanoid or Syncoid snapshots'),
+	array('0a1b2c4a', 'the copy of tank/'.$token('CanaryRp LoRo').', once Leave Out ('.$token('CanaryLoName').') no longer leaves it out and tank/'.$token('CanaryRp LoRo').' is no longer Read Only'),
+	array('0a1b2c4b', 'the copy of tank/'.$token('CanaryRp Un').', which a run may not make now (tank/'.$token('CanaryRp Un').' could not be read: cannot open ?tank/'.$token('CanaryRp Un').'?: Input/output error)'),
+	array('0a1b2c4c', 'the copy of tank/'.$token('CanaryRpLoUn').', once Leave Out ('.$token('CanaryLoName').') no longer leaves it out (tank/'.$token('CanaryRpLoUn').' could not be read: cannot open ?tank/'.$token('CanaryRpLoUn').'?: Input/output error)'),
+	array('0a1b2c4d', 'the copy of tank/'.$token('CanaryRp Nm').', which a run may not make now (the snapshot names of tank/'.$token('CanaryRp Nm').' could not be read, so it may be left to Sanoid or Syncoid)'),
+	array('0a1b2c4e', 'the copy of tank/'.$token('CanaryRp RoNm').', once tank/'.$token('CanaryRp RoNm').' is no longer Read Only (the snapshot names of tank/'.$token('CanaryRp RoNm').' could not be read, so it may be left to Sanoid or Syncoid)')) as list($id, $named)) {
+	has($rp_seen($id, $named), $log, 'Replace\'s refusal names a copy made later: each name a token, the words after it in clear ('.$id.')');
+}
 has('Schedule '.zfsmDiagToken('0a1b2c3f').': Scheduled snapshots of 0 of 0 dataset(s) taken. Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank, tank/'.$token('CanaryAgainA').', tank/'.$token('CanaryAgain B').", and 2 more)\n",
 	$log, 'a run cron started again where the clock went back: each name a token, the pool in clear');
 has('Replication of tank/'.$token('CanaryCpSrc')." to $cp not started: $cp only holds the copies of datasets below this one, made while it was not copied; its own copy cannot go there without destroying them\n", $log, 'and one in a copy\'s place');
+has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 8 dataset(s) copied. tank/".$token('CanaryLost')." is gone, so it was not copied\n", $log, 'a dataset gone before its copy');
+has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 8 dataset(s) copied. whether tank/".$token('CanaryLostUn')." is still there could not be read, so it was not copied\n", $log, 'or not read');
+$enc = $under.'/'.zfsmDiagToken('tank').'/'.$token('CanaryEnc');
+has('Replication of tank/'.$token('CanaryEnc')." to $enc not started: $enc is an empty dataset that holds the copies below it. It is encrypted, so zfs cannot receive this copy over it\n", $log, 'an encrypted holder');
+$mnt = $under.'/'.zfsmDiagToken('tank').'/'.$token('CanaryMnt');
+has('Replication of tank/'.$token('CanaryMnt')." to $mnt not started: $mnt is an empty dataset that holds the copies below it, and $mnt/".$token('CanaryMntKid')." below it is mounted, which receiving this copy over it would unmount: unmount it first\n", $log, 'a holder with a copy below it mounted');
+has('Replication of tank/'.$token('CanaryStuck').' to tank/'.$token('CanaryStuckTo').' not started: tank/'.$token('CanaryStuckTo')." holds a stopped replication that can?t carry on: the names are too long for the bookmark that keeps the next replication incremental\n", $log, 'a stopped run that can\'t carry on');
+has('Replication of tank/'.$token('CanaryStuck').' to tank/'.$token('CanaryStuckOn').' not started: tank/'.$token('CanaryStuckOn')." holds a part-received replication that can?t be resumed (cannot open ?tank/".$token('CanaryStuck').'@'.$token('CanaryGoneSnap')."?: dataset does not exist); zfs receive -A on that dataset discards it\n", $log, 'one that can\'t be resumed');
+has('Replication of tank/'.$token('CanaryStuck').' to tank/'.$token('CanaryStuckBy').' not started: tank/'.$token('CanaryStuckBy').' holds a part-received replication of tank/'.$token('CanaryOther').'@'.$token('CanaryOtherSnap').", not of this dataset\n", $log, 'one of another dataset');
 has('ZFS Dataset Rename: Schedules of tank/'.$token('CanaryMvFrom').' failed: not moved to tank/'.$token('CanaryMvTo').' (Another change to the schedules is being saved; try again): Remove them in Settings and set them again under Actions, Schedules or Replicate'."\n",
 	$log, 'a rename whose schedules were not moved');
 $mv = $under.'/'.zfsmDiagToken('tank').'/'.$token('CanaryMvCopy');
@@ -372,11 +450,18 @@ $in = 'tank/'.$ds.'/'.zfsmDiagToken('canarysender').'/';
 has('Removed '.$in.$token('CanaryIn').'@'.zfsmDiagToken('CanaryRecvOld')." (not among the newest 2 Keep Replicas keeps)\n", $log, 'a removal here keeps its why');
 same(array(1, 1), array(preg_match('~ into '.$in.$token('CanaryIn').' received: Keep Replicas could not remove '.$in.$token('CanaryIn').'@'.zfsmDiagToken('CanaryRecvStayed').' \(cannot destroy ~', $log),
 	preg_match('~ into '.$in.$token('CanaryRecvUnread').' received: Keep Replicas could not read the snapshots of '.$in.$token('CanaryRecvUnread').'\n~', $log)), 'and what stayed or could not be read');
+has(' into '.$in.$token('CanaryStopIn')." stopped: the array here is stopping. The next run of the sender carries on.\n", $log, 'and one an array stop ended, its words kept');
 same(array(1, 1), array(preg_match('/Replication request from ip-[0-9a-f]{8} refused: /', $log), preg_match('~Replication from ip-[0-9a-f]{8} into tank/'.$ds.'/'.zfsmDiagToken('canarysender').'/'.$token('CanaryIn').' received\n~', $log)), 'an address is a token: '.$log);
 // No rule marks these names: they are tokens because they are no words of the plugin's.
 has('Using it now: container '.$token('canarycontainer').' has it mounted; process '.$token('canary_backup').'.sh (pid 9) may be using it through /mnt/user'."\n", $log, 'a container and a process in the busy text are tokens');
 has('such as backup/'.$token('CanaryLeaf')."\n", $log, 'the name in a refusal\'s example is a token');
 has('Nothing was scheduled: the copy to tank/'.$token('Canary Sched Two').' (every day at 03:07) starts then too; pick another time'."\n", $log, 'a copy that starts in the same minute is one token, and the words after it stay');
+has('ZFS Replication: tank/'.$ds.' failed: Nothing was scheduled: Snapshots Pattern would give the run at Wed 2 Dec 23:00 of the snapshot schedule of tank/'.$token('CanaryClash Own')
+	.' the same snapshot name as this run; add the time to it in Settings'."\n", $log, 'a refusal for a snapshot name keeps its words after a snapshot schedule\'s dataset');
+has('ZFS Replication: tank/'.$ds.' failed: Snapshots Pattern could give the run at Wed 2 Dec 23:00 of the copy to '.$token('Canary Clash Copy').' on server '.zfsmDiagToken('canary.clash')
+	.' the same snapshot name as this run. Try again in 10 seconds'."\n", $log, 'and after a copy and its server, each a token');
+has('ZFS Snapshot Create: tank/'.$ds.' failed: Snapshots Pattern could give the run at Wed 2 Dec 23:00 of the copies of tank/'.$token('CanaryClash Under')
+	.' and below the same snapshot name as this snapshot. Try again in a minute, or add the seconds (s) to Snapshots Pattern'."\n", $log, 'and after a dataset with a space, and below');
 has('Using it now: container '.$token('chrome')." has it mounted\n", $log, 'a word of a browser\'s report is a name in the log: only that report takes those words');
 has('The copy goes inside '.$token('bakup').'/'.$token('CanaryTyped').', which doesn?t exist'."\n", $log, 'a dataset the user typed, of a pool there is not, is tokens');
 has('Replication of tank/'.$token('CanarySrc').' to '.$token('canarytyped').'/'.$token('CanaryDest').' not started: The copy goes inside '.$token('canarytyped').'/'.$token('CanaryDest').', which doesn?t exist'."\n", $log,
@@ -439,7 +524,7 @@ zfsmDiagStart();
 // can name a pool that never was, and a name can hold a success word.
 $at = '2026-01-02 10:00:00 notice [41] ';
 $said = $at."ZFS Snapshot: gonepool/a@b succeeded\n"
-	.$at."Replication of gonepool/a@b to otherpool/a finished (in full). The bookmark that keeps the next run incremental could not be made: I/O error on read/write\n"
+	.$at."Replication of gonepool/a@b to otherpool/a finished (in full). The bookmark for the next run could not be made: I/O error on read/write. The next run needs the snapshot of this run to send only the changes.\n"
 	.$at."Replication of gonepool/Jobs finished 2024 to typedpool/a not started: The copy goes inside typedpool/a, which doesn?t exist\n"
 	.$at."Replication of gonepool/Jobs finished.2024 to dottedpool/a not started: The copy goes inside dottedpool/a, which doesn?t exist\n"
 	."Jan  2 10:00:01 Tower zfs.master[41]: Replication request from 203.0.113.7 refused: askedpool/x is not inside otherpool/area (zfsm-replica 1 exists 616263)\n";

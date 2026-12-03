@@ -1,4 +1,4 @@
-// Settings' Schedules list as zfsmSchedulesHtml makes it, and the Change Keep dialog it opens, in every Unraid theme at phone and desktop width.
+// Settings' Schedules list as zfsmSchedulesHtml makes it, and the Change Keep and Run Now dialogs it opens, in every Unraid theme at phone and desktop width.
 // Usage: schedules_render_test.cjs <webgui-tree>; php on PATH, CHROME to override the browser.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -40,6 +40,7 @@ try {
     path.join(plugin, 'backend/ZFSMOperations.php'), root], {encoding: 'utf8', env: {...process.env, ZFSM_TEST_JOB_DIR: jobs}});
   assert.equal((table.match(/<tbody/g) || []).length, 5, 'a tbody for each schedule');
   assert.match(table, /<tr><td colspan="6"[^>]*>3 run\(s\) in a row with a problem/, 'and the copy\'s warning on a line across');
+  assert.deepEqual(table.match(/(?<=value="Run Now" data-id=")\w+/g), ['1a2b3c4d', '2b3c4d5e', '3c4d5e6f', '4d5e6f70'], 'Run Now on each schedule that repeats, a cron line\'s too, and not on the None');
 
   for (const theme of ['black', 'white', 'azure', 'gray']) for (const width of [500, 1280]) {
     const styles = path.join(dynamix, 'styles');
@@ -57,7 +58,7 @@ ${found.map(sheet => `<link rel="stylesheet" href="file://${sheet}">`).join('\n'
 ${['assets/sweetalert2.all.min.js', 'frontend/ZFSMDialogs.js', 'frontend/ZFSMImpact.js', 'frontend/ZFSMForm.js'].map(name => `<script src="file://${plugin}/${name}"></script>`).join('\n')}
 </head><body><details class="zfsm-section" open><summary>Schedules</summary>
 <dl><dt>Replicate Every Dataset:</dt><dd><select><option>Off</option></select></dd></dl>
-<div class="zfsm-sched-block"><div id="zfsm-schedules">${table}</div><div id="zfsm-schedules-status" style="color:#e22828"></div></div>
+<div class="zfsm-sched-block"><div id="zfsm-schedules">${table}</div><div id="zfsm-schedules-status" aria-live="polite"></div></div>
 </details>
 <script>${script}</script>
 <script>
@@ -69,14 +70,21 @@ window.addEventListener('load', () => {
   const list = {page: document.documentElement.scrollWidth - document.documentElement.clientWidth, scroll: scroll.scrollWidth - scroll.clientWidth,
     keep: lines(rows[0].cells[4].firstElementChild), buttons: buttons.map(button => Math.round(button.getBoundingClientRect().top)),
     dash: getComputedStyle(rows[0].cells[2], '::before').content, warning: Math.round(document.querySelector('td[colspan="6"]').getBoundingClientRect().width - rows[2].getBoundingClientRect().width)};
-  buttons[0].click();
+  buttons.find(button => button.value === 'Change Keep').click();
   setTimeout(() => {
     const size = selector => Math.round(1000 * parseFloat(getComputedStyle(document.querySelector(selector)).fontSize) / parseFloat(getComputedStyle(document.documentElement).fontSize)) / 1000;
     const popup = Swal2.getPopup().getBoundingClientRect();
     const dialog = {title: Swal2.getTitle().textContent, popup: size('.swal2-popup'), text: size('.swal2-html-container p'), hint: size('#zfsm-change-keep-hint'), input: size('#zfsm-change-copy-keeps'), button: size('.swal2-confirm'),
       inside: popup.left >= 0 && popup.right <= document.documentElement.clientWidth, wide: Swal2.getHtmlContainer().scrollWidth - Swal2.getHtmlContainer().clientWidth};
-    const out = document.createElement('pre'); out.id = 'zfsm-result'; out.textContent = JSON.stringify({list, dialog});
-    document.documentElement.appendChild(out);
+    Swal2.close();
+    buttons[0].click();
+    setTimeout(() => {
+      const box = Swal2.getPopup().getBoundingClientRect();
+      const run = {title: Swal2.getTitle().textContent, button: Swal2.getConfirmButton().textContent, inside: box.left >= 0 && box.right <= document.documentElement.clientWidth,
+        wide: Swal2.getHtmlContainer().scrollWidth - Swal2.getHtmlContainer().clientWidth};
+      const out = document.createElement('pre'); out.id = 'zfsm-result'; out.textContent = JSON.stringify({list, dialog, run});
+      document.documentElement.appendChild(out);
+    }, 50);
   }, 50);
 });
 </script></body></html>`);
@@ -85,21 +93,22 @@ window.addEventListener('load', () => {
     const match = dom.match(/<pre id="zfsm-result">([^<]+)<\/pre>/);
     const at = `${theme} at ${width}`;
     assert.ok(match, `${at}: the list or its dialog did not render`);
-    const {list, dialog} = JSON.parse(match[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+    const {list, dialog, run} = JSON.parse(match[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
     assert.ok(list.page <= 0, `${at}: the list widens the page by ${list.page}px`);
     // A phone scrolls the table on its own (.zfsm-table-scroll); a desktop has room for it all.
     if (width === 1280) assert.equal(list.keep, 1, `${at}: the newest 2 takes ${list.keep} lines`);
     if (width === 1280) assert.ok(list.scroll <= 0, `${at}: the table is ${list.scroll}px wider than the section`);
-    assert.deepEqual([list.buttons.length, new Set(list.buttons).size], [2, 1], `${at}: Change Keep and Remove are not side by side: ${list.buttons}`);
+    assert.deepEqual([list.buttons.length, new Set(list.buttons).size], [3, 1], `${at}: Run Now, Change Keep and Remove are not side by side: ${list.buttons}`);
     assert.equal(list.dash, '"–"', `${at}: an empty cell shows ${list.dash}, not a dash`);
     assert.ok(Math.abs(list.warning) <= 1, `${at}: the warning is ${list.warning}px off its row's width`);
     // The library sizes its text 1.125 times the popup's, a hint is .9 of that: 15.2px and 13.7px on Unraid's 10px root.
     assert.deepEqual([dialog.title, dialog.popup, dialog.text, dialog.hint, dialog.input, dialog.button], ['Change Keepcache/appdata/a-long-dataset-name', 1.35, 1.519, 1.367, 1.5, 1.25],
       `${at}: Change Keep's dialog, or its text sizes (in rem): ${JSON.stringify(dialog)}`);
     assert.ok(dialog.inside && dialog.wide <= 0, `${at}: the dialog is outside the page, or its fields ${dialog.wide}px wider than it`);
+    assert.deepEqual([run.title, run.button, run.inside, run.wide <= 0], ['Run Nowcache/appdata/a-long-dataset-name', 'Run Now', true, true], `${at}: Run Now's dialog: ${JSON.stringify(run)}`);
     checked++;
   }
 } finally {
   fs.rmSync(work, {recursive: true, force: true});
 }
-console.log(`the Schedules list and Change Keep fit ${checked} renders in 4 themes, phone and desktop`);
+console.log(`the Schedules list, Change Keep and Run Now fit ${checked} renders in 4 themes, phone and desktop`);

@@ -1,5 +1,6 @@
 <?php
 // Background jobs (scripts/rewrite.php, scripts/replicate.php): one per dataset at a time, each in a session of its own.
+require_once __DIR__.'/ZFSMJobsStop.php';
 
 // One lock file per dataset and job, named by the dataset's guid: the lock follows a renamed dataset, and a long name can't make the file name too long.
 // The file stays after a run, so two runs never lock different files for one dataset; a crashed run's lock goes with its process.
@@ -10,12 +11,6 @@ function zfsmJobLockFile($zdataset, $job) {
 // zfsmJobLockFile of the dataset zfs gave $guid; null when that is no guid.
 function zfsmJobGuidLock($guid, $job) {
 	return is_string($guid) && preg_match('/^[0-9]+$/D', $guid) ? zfsmJobDir($job).'/'.$guid.'.lock' : null;
-}
-
-// The folder of a job's locks. Tests set it in the environment, so the background script they start uses it too.
-function zfsmJobDir($job) {
-	$test_dir = getenv('ZFSM_TEST_JOB_DIR');
-	return $test_dir ? rtrim($test_dir, '/').'/'.$job : '/var/run/zfs.master.'.$job;
 }
 
 function zfsmJobRunning($lock_file) {
@@ -64,4 +59,27 @@ function zfsmJobStarted() {
 	fclose(STDERR);
 	// Reopened on /dev/null they take fds 0-2 again, so nothing opened later is written to as stdout or stderr.
 	$GLOBALS['zfsm_stdio'] = array(fopen('/dev/null', 'r'), fopen('/dev/null', 'w'), fopen('/dev/null', 'w'));
+}
+
+// Why a scheduled run or Replicate logs that it stopped (zfsmJobsStop).
+define('ZFSM_JOBS_STOP_WHY', 'the array is stopping');
+
+// For a run zfsmJobsStop ends: SIGUSR1 sets zfsmJobStopping in place of ending PHP, so the run's finally blocks still run. Without
+// pcntl it ends PHP at once.
+function zfsmJobStoppable() {
+	if (!function_exists('pcntl_async_signals')) return;
+	pcntl_async_signals(true);
+	pcntl_signal(SIGUSR1, function() { $GLOBALS['zfsm_stopping'] = true; });
+}
+
+// Whether zfsmJobsStop has asked this run to end (zfsmJobStoppable).
+function zfsmJobStopping() {
+	return ($GLOBALS['zfsm_stopping'] ?? false) === true;
+}
+
+// For a run that has just taken its lock: whether to give it back unused, as an array stop asked it to end, or the array is stopping
+// already and zfsmJobsStop may have looked before the lock was taken. zfsmJobStopping says so from then on.
+function zfsmJobStopNow() {
+	if (zfsmArrayWhyNot(zfsmArrayVar()) === ZFSM_ARRAY_NOT['Stopping']) $GLOBALS['zfsm_stopping'] = true;
+	return zfsmJobStopping();
 }

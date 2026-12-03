@@ -874,15 +874,23 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 	  Swal2.fire({
 		  title: '<strong>Take Dataset <br>'+escapeHtml(zdataset)+'</strong> Snapshot',
 		  icon: 'question',
-		  html: 'This operation will take a Snapshot of the Dataset, are you sure?',
-		  input: 'checkbox',
-		  inputPlaceholder: 'Recursively create snapshots of all descendent datasets',
+		  html: '<p style="margin:.5em 0">This operation will take a Snapshot of the Dataset, are you sure?</p>'
+			  +'<p style="margin:.5em 0"><label style="display:block">Note:<input id="zfsm-snapshot-note" type="text" maxlength="255" style="width:100%" placeholder="Optional, such as: before the Nextcloud update"></label></p>'
+			  +'<p style="margin:.5em 0"><label style="display:flex;align-items:center;gap:.5em"><input type="checkbox" id="zfsm-snapshot-recursive" style="margin:0">Recursively create snapshots of all descendant datasets</label></p>',
 		  showConfirmButton: true,
 		  confirmButtonText: 'Snapshot',
-		  showCancelButton: true
+		  showCancelButton: true,
+		  focusConfirm: false,
+		  didOpen: (popup) => {
+			  const note = popup.querySelector('#zfsm-snapshot-note');
+			  // An Enter that picks an input method's word is not the user's Enter, as SweetAlert2's own input treats it.
+			  note.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) Swal2.clickConfirm(); });
+			  note.focus();
+		  },
+		  preConfirm: () => ({note: $('#zfsm-snapshot-note').val(), recursive: $('#zfsm-snapshot-recursive').prop('checked') ? 1 : 0})
 	  }).then((result) => {
 		  if (result.isConfirmed) {
-			  $.post('<?=$urlzmadmin?>',{cmd: 'snapshotdataset', zdataset: zdataset, recursive: result.value}, function(data) {
+			  $.post('<?=$urlzmadmin?>',{cmd: 'snapshotdataset', zdataset: zdataset, recursive: result.value.recursive, note: result.value.note}, function(data) {
 				Swal2.fire({
 					title: 'Snapshot Result',
 					icon: 'info',
@@ -981,7 +989,7 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
   }
 
   function adminDatasetSnaps(zpool, zdataset, children = false) {
-	openBox('<?=$urladmindatasetsnaps?>?zpool='+encodeURIComponent(zpool)+'&zdataset='+encodeURIComponent(zdataset)+(children ? '&children=1' : ''), zdataset+' - Admin Snapshots',680,680,false);
+	openBox('<?=$urladmindatasetsnaps?>?zpool='+encodeURIComponent(zpool)+'&zdataset='+encodeURIComponent(zdataset)+(children ? '&children=1' : ''), zdataset+' - Snapshots Admin',680,680,false);
   }
 
   function unlockDataset(zdataset) {

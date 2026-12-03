@@ -37,7 +37,8 @@ function zfsmShowChildren(children) {
 }
 
 function zfsmFilterSnapshots() {
-	// A / or @ means a dataset or snapshot path, and ZFS names differ by case: tank/Media is not tank/media.
+	// A / or @ means a dataset or snapshot path, and ZFS names differ by case: tank/Media is not tank/media. A note matches in any case,
+	// its line breaks as the spaces the table shows.
 	const typed = String($('#zfsm-snap-filter').val() || '');
 	const exact = /[\/@]/.test(typed);
 	const text = exact ? typed : typed.toLowerCase();
@@ -47,7 +48,8 @@ function zfsmFilterSnapshots() {
 	rows.each(function() {
 		const row = $(this);
 		const name = String(row.attr('data-snapshot'));
-		const hide = (text !== '' && (exact ? name : name.toLowerCase()).indexOf(text) === -1) || (hideAutomatic && row.attr('data-automatic') === '1');
+		const found = (exact ? name : name.toLowerCase()).indexOf(text) !== -1 || String(row.attr('data-note') || '').replace(/\s+/g, ' ').toLowerCase().indexOf(typed.toLowerCase()) !== -1;
+		const hide = (text !== '' && !found) || (hideAutomatic && row.attr('data-automatic') === '1');
 		row.toggleClass('zfsm-hidden', hide);
 		if (hide) row.find('.snapl-check').prop('checked', false);
 		else shown++;

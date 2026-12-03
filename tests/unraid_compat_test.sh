@@ -154,7 +154,7 @@ cp "$repo/tests/fixtures/bin/zfs" "$repo/tests/fixtures/bin/zpool" /usr/bin/ && 
 rm -f /usr/sbin/zpool
 php -n -d display_errors=stderr "$repo/tests/unraid_compat_check.php" menu_order "$version" || fail 'menu without ZFS'
 mkdir -p /usr/sbin; ln -sf /usr/bin/zpool /usr/sbin/zpool
-for check in menu_order body_token no_token wrong_token main_page invalid_utf8_setting main_page_stuck_zfs settings_page settings_copy_keeps settings_cron settings_start settings_leave_out create_popup snapshot_popup snapshot_popup_parent snapshot_popup_children snapshot_popup_excluded snapshot_popup_unread snapshot_popup_children_unread snapshot_popup_automatic snapshot_popup_failed snapshot_popup_stuck_zfs snapshot_popup_stubborn_zfs snapshot_popup_held_zfs snapshot_popup_unmounted snapshot_popup_elsewhere pool_info_popup pool_info_popup_read_only pool_info_popup_compat pool_info_popup_compat_unread pool_info_popup_unknown_upgrade pool_info_popup_failed pool_info_popup_bad_name pool_info_popup_stuck_zpool unraid_sizes time_format settings_roundtrip; do
+for check in menu_order body_token no_token wrong_token main_page invalid_utf8_setting main_page_stuck_zfs settings_page settings_copy_keeps settings_cron settings_start settings_leave_out settings_note create_popup snapshot_popup snapshot_popup_notes snapshot_popup_notes_unread snapshot_popup_parent snapshot_popup_children snapshot_popup_excluded snapshot_popup_unread snapshot_popup_children_unread snapshot_popup_automatic snapshot_popup_failed snapshot_popup_stuck_zfs snapshot_popup_stubborn_zfs snapshot_popup_held_zfs snapshot_popup_unmounted snapshot_popup_elsewhere pool_info_popup pool_info_popup_read_only pool_info_popup_compat pool_info_popup_compat_unread pool_info_popup_unknown_upgrade pool_info_popup_failed pool_info_popup_bad_name pool_info_popup_stuck_zpool unraid_sizes time_format settings_roundtrip; do
 	php -n -d display_errors=stderr "$repo/tests/unraid_compat_check.php" "$check" "$version" || fail "$check"
 done
 # Saving the settings runs the installed scripts/alerts.php schedule (#command): it writes or removes Unraid's cron file.
@@ -183,6 +183,9 @@ if [ -f "$web/sbin/emhttp_event" ]; then
 	grep -q 'Replication of tank/gone to backup/gone not started' /var/log/zfs.master.log || fail 'the array start did not start the schedule run'
 	rm -f "$flash/schedules.json" /var/log/zfs.master.log
 fi
+# As the array stops Unraid runs event/stopping first, and waits for it: with no run going it returns 0 at once.
+[ -x "$live/event/stopping" ] || fail 'the installed array stop script is not executable'
+timeout 40 "$live/event/stopping" || fail 'the installed array stop script failed'
 # Diagnostics from the package. This version's own diagnostics script can't run to its end here (it reads Unraid's state and
 # runs its tools), so a stand-in holds the script's own line that names its zip: the plugin must find that zip and pack it as it is.
 unraid_script=$docroot/webGui/scripts/diagnostics

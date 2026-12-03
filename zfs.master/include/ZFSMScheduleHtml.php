@@ -42,13 +42,26 @@ function zfsmScheduleCells($job) {
 	return array($snapshots ? 'Snapshots' : ($covers ? 'Copies' : 'Copy'), $dataset, $to, zfsmScheduleWhen($job), $keep);
 }
 
+function zfsmHtmlData($data) {
+	$attributes = '';
+	foreach ($data as $name => $value) $attributes .= ' data-'.$name.'="'.zfsmHtml($value).'"';
+	return $attributes;
+}
+
+// Run Now in the row of a repeat in Settings' list, with what its dialog shows: the row's $dataset, $job's name and $when.
+function zfsmScheduleRunButton($job, $dataset, $when) {
+	return '<input type="button" value="Run Now"'.zfsmHtmlData(array('id' => $job['id'], 'dataset' => $dataset, 'what' => ucfirst(zfsmScheduleWhat($job)).', '.$when))
+		.' onclick="zfsmScheduleRunDialog(this)">';
+}
+
 // Settings' rows of $job, one of $jobs, in a tbody of its own: its cells, with what else it does as notes under Dataset and Copy To,
 // and its buttons; then a line across for each warning.
 function zfsmScheduleRowHtml($job, $jobs, $cfg) {
 	$id = $job['id'];
 	list($what, $dataset, $to, $when, $keep) = zfsmScheduleCells($job);
 	// The default changes and turns off in its own row above; a dataset's goes here too, as one whose dataset is gone can't be opened.
-	$buttons = zfsmScheduleKeepButton($job, $to, $when).($job['dataset'] !== '' ? ' <input type="button" value="Remove" onclick="zfsmScheduleRemove(\''.$id.'\')">' : '');
+	$buttons = implode(' ', array_filter(array(zfsmScheduleRepeats($job['every']) ? zfsmScheduleRunButton($job, $dataset, $when) : '', zfsmScheduleKeepButton($job, $to, $when),
+		$job['dataset'] !== '' ? '<input type="button" value="Remove" onclick="zfsmScheduleRemove(\''.$id.'\')">' : ''), 'strlen'));
 	$lines = function($lines, $class = '') {
 		return implode('', array_map(function($line) use ($class) { return '<div'.$class.'>'.zfsmHtml($line).'</div>'; }, array_filter($lines, 'strlen')));
 	};
@@ -63,7 +76,7 @@ function zfsmScheduleRowHtml($job, $jobs, $cfg) {
 	// Each clash starts with the plugin's own words ("the copy to", "this schedule"), never a dataset's name.
 	if ($clash !== '') $warnings[] = ucfirst($clash).', so that run fails: add the time to Snapshots Pattern';
 	$failures = zfsmScheduleProblems($job);
-	if ($failures > 0) $warnings[] = $failures.' run(s) in a row with a problem: the first one\'s notification and /var/log/zfs.master.log say why';
+	if ($failures > 0) $warnings[] = $failures.' run(s) in a row with a problem: /var/log/zfs.master.log says why';
 	$warnings = implode('', array_map(function($warning) { return '<tr><td colspan="6" style="color:#e22828">'.zfsmHtml($warning).'</td></tr>'; }, $warnings));
 	return '<tbody'.($job['every'] === 'none' ? ' class="zfsm-sched-off"' : '').'><tr>'.$cells.'</tr>'.$warnings.'</tbody>';
 }

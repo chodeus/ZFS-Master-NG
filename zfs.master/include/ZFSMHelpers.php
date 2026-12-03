@@ -1,6 +1,8 @@
 <?php
 require_once __DIR__.'/ZFSMLog.php';
+require_once __DIR__.'/ZFSMDebugLog.php';
 require_once __DIR__.'/ZFSMKeepRules.php';
+require_once __DIR__.'/ZFSMNotify.php';
 
 // A general setting as an integer, or $default when it isn't there.
 function zfsmSettingInt($general, $key, $default) {
@@ -35,6 +37,8 @@ function loadConfig($config) {
 		'snap_utc' => zfsmSettingInt($general, 'snap_utc', 0),
 		'alert_interval' => zfsmSettingInt($general, 'alert_interval', 0),
 		'alert_stale' => zfsmSettingInt($general, 'alert_stale', 0),
+		// Which scheduled runs notify (zfsmScheduleNotifier); any other value is the default.
+		'schedule_notify' => in_array($general['schedule_notify'] ?? '', array('all', 'none'), true) ? $general['schedule_notify'] : 'problems',
 		'size_units' => ($general['size_units'] ?? '') === 'decimal' ? 'decimal' : 'binary',
 		'debug_log' => zfsmSettingInt($general, 'debug_log', 0),
 		'replica_accept' => trim((string)zfsmSettingText($general, 'replica_accept', '')),
@@ -44,16 +48,10 @@ function loadConfig($config) {
 	);
 }
 
-// Whether Unraid's notify script took the notification.
-function zfsnotify( $subject, $description, $message, $type="normal") {
-	$notify = ($GLOBALS["docroot"] ?? '/usr/local/emhttp').'/plugins/dynamix/scripts/notify';
-	return (runProcess($notify, array('-e', 'ZFS Master NG', '-s', $subject, '-d', $description, '-m', (string)$message, '-i', $type))['code'] ?? 1) === 0;
-}
-
-// Plain text: notification agents such as Discord and email show HTML tags as typed.
-function zfsmNotifyAnswer($title, $answer, $success_text, $failed_text) {
-	if ($answer['succeeded']) zfsnotify($title, $success_text.': '.implode(', ', array_keys($answer['succeeded'])), '', 'normal');
-	if ($answer['failed']) zfsnotify($title, $failed_text.': '.implodeWithKeys('; ', $answer['failed']), '', 'warning');
+// The saved settings by loadConfig's rule, as a schedule's run reads them; its defaults when the file can't be read.
+function zfsmSavedConfig() {
+	$saved = @parse_ini_file(zfsmStatePath('/boot/config/plugins/zfs.master/zfs.master.cfg'), true);
+	return loadConfig(is_array($saved) ? $saved : array());
 }
 
 function fromBytesToString($bytes) {
@@ -338,20 +336,9 @@ function zfsmPluginVersion($manifest) {
 	return preg_match('/^[\w.+-]+$/D', $version) === 1 ? $version : '';
 }
 
-// File and process names are anyone's to choose, and these strings reach notifications and the log.
-function zfsmSafeText($text) {
-	return substr(preg_replace('/[^\x20-\x7E]|[<>&"\']/', '?', zfsmOneLine($text)), 0, 500);
-}
-
 // A read's lines, empty ones left out, split only at a line feed: a mountpoint or a property's value in zfs's rows can hold a carriage return.
 function zfsmLines($text) {
 	return preg_split('/\n/', (string)$text, -1, PREG_SPLIT_NO_EMPTY) ?: array();
-}
-
-// Command output as one line: dialogs run lines together and syslog prints a newline as ?.
-// CR and LF by name: without /u, \R also matches the 0x85 byte inside UTF-8 such as Å.
-function zfsmOneLine($text) {
-	return preg_replace(array('/:\s*(?:\r\n|\r|\n)\s*/', '/\s*(?:\r\n|\r|\n)\s*/'), array(': ', '; '), trim((string)$text));
 }
 
 // runProcess output is always a string, so a command killed or failing silently needs this fallback.
@@ -417,6 +404,12 @@ function zfsmNewSnapshotNameRepeats($cfg, $at) {
 	return $before !== null && zfsmNewSnapshotName($cfg, $before) === zfsmNewSnapshotName($cfg, $at);
 }
 
+// Whether Snapshots Pattern has seconds: it names the first two seconds of $at's minute apart.
+function zfsmNewSnapshotNameHasSeconds($cfg, $at) {
+	$minute = $at - $at % 60;
+	return zfsmNewSnapshotName($cfg, $minute) !== zfsmNewSnapshotName($cfg, $minute + 1);
+}
+
 // A name zfsmNewSnapshotName gives that ZFS refuses after $zdataset's @ (as zfsmValidSnapshotPart), now or half a year on (T and P
 // change with summer time); null when it takes both.
 function zfsmNewSnapshotNameRefused($cfg, $now, $zdataset = 'p') {
@@ -439,11 +432,6 @@ function zfsmNewSnapshotNameWhy($name, $show = false, $zdataset = 'p') {
 function zfsmNewSnapshotNamesWhy($cfg, $now, $show = false) {
 	$refused = zfsmNewSnapshotNameRefused($cfg, $now);
 	return $refused === null ? '' : zfsmNewSnapshotNameWhy($refused, $show);
-}
-
-// A path outside the plugin's folder. A test that sets $GLOBALS['zfsm_root'] reads and writes it under that folder instead.
-function zfsmStatePath($path) {
-	return ($GLOBALS['zfsm_root'] ?? '').$path;
 }
 
 function commandAnswer($subject, $result) {

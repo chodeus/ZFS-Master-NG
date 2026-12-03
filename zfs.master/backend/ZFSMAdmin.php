@@ -277,13 +277,13 @@ try {
 		case 'schedulesnapshots':
 			// zdataset: '' (Settings) for the default.
 			echo zfsmScheduleSavedJson(zfsmScheduleSnapshotSave(zfsmPostString('zdataset'), zfsmPostString('every'), zfsmPostString('time'), zfsmPostString('days'), zfsmPostKeep(), $zfsm_cfg,
-				ZFSM_SCHEDULE_COUNT_WAIT, zfsmPostLeaveOut()), $zfsm_cfg);
+				ZFSM_SCHEDULE_COUNT_WAIT, zfsmPostLeaveOut(), zfsmPostString('note')), $zfsm_cfg);
 			break;
 
 		case 'scheduledataset':
 			// Main's Schedules dialog: a dataset's own snapshot schedule and its own copies (copy_*, under, server) at once.
 			echo zfsmScheduleSavedJson(zfsmScheduleDialogSave(zfsmPostString('zdataset'),
-				array('every' => zfsmPostString('every'), 'time' => zfsmPostString('time'), 'days' => zfsmPostString('days'), 'keep' => zfsmPostKeep()),
+				array('every' => zfsmPostString('every'), 'time' => zfsmPostString('time'), 'days' => zfsmPostString('days'), 'keep' => zfsmPostKeep(), 'note' => zfsmPostString('note')),
 				array('every' => zfsmPostString('copy_every'), 'time' => zfsmPostString('copy_time'), 'days' => zfsmPostString('copy_days'), 'keep' => zfsmPostKeep('copy_keep'), 'copy_keeps' => zfsmPostCopyKeeps(), 'under' => zfsmPostString('under'), 'server' => zfsmPostString('server')), $zfsm_cfg), $zfsm_cfg);
 			break;
 
@@ -297,6 +297,11 @@ try {
 			// Saved with only its cron step failed, the list changed all the same: the answer has both.
 			$removed = zfsmScheduleRemove(zfsmPostString('id'), $zfsm_cfg);
 			echo zfsmJson(($removed['why'] !== '' ? array('error' => $removed['why']) : array()) + ($removed['saved'] ? array('schedules_html' => zfsmSchedulesHtml($zfsm_cfg)) : array()));
+			break;
+
+		case 'schedulerun':
+			$ran = zfsmScheduleRunNow(zfsmPostString('id'), $zfsm_cfg, time());
+			echo zfsmJson(array_filter(array('said' => $ran['said'], 'error' => $ran['why'])));
 			break;
 
 		case 'schedulekeepchange':
@@ -327,6 +332,10 @@ try {
 			zfsmReturnAnswer(renameDatasetSnapshot($pool, $snapshot, zfsmPostString('newname')), 'ZFS Snapshot Rename', 'Snapshot renamed successfully', 'Unable to rename snapshot');
 			break;
 
+		case 'snapshotnote':
+			zfsmReturnAnswer(zfsmSnapshotNoteSet(zfsmPostString('snapshot'), zfsmPostString('note')), 'ZFS Snapshot Note', 'Snapshot note saved', 'Unable to save the note');
+			break;
+
 		case 'holdsnapshot':
 			zfsmReturnAnswer(holdDatasetSnapshot(zfsmPostString('snapshot')), 'ZFS Snapshot Reference', 'Snapshot reference added successfully', 'Unable to add reference');
 			break;
@@ -346,8 +355,7 @@ try {
 			break;
 
 		case 'snapshotdataset':
-			$snapshot = zfsmNewSnapshotName($zfsm_cfg, time());
-			zfsmReturnAnswer(createDatasetSnapshot(zfsmPostString('zdataset'), $snapshot, zfsmPostString('recursive')), 'ZFS Snapshot Create', 'Snapshot created successfully', 'Unable to create snapshot');
+			zfsmReturnAnswer(zfsmSnapshotByHand(zfsmPostString('zdataset'), zfsmPostString('recursive'), $zfsm_cfg, time(), zfsmPostString('note')), 'ZFS Snapshot Create', 'Snapshot created successfully', 'Unable to create snapshot');
 			break;
 
 		default:

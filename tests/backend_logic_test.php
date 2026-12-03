@@ -63,6 +63,9 @@ assertSameValue(45, $config['refresh_interval'], 'A saved refresh interval was i
 assertSameValue(0, $config['snap_utc'], 'Snapshot names did not default to local time');
 assertSameValue(0, $config['alert_interval'], 'Pool health alerts did not default to off');
 assertSameValue(0, $config['alert_stale'], 'Stale snapshot alerts did not default to off');
+assertSameValue('problems', $config['schedule_notify'], 'Schedule notifications did not default to problems');
+foreach (array('all' => 'all', 'none' => 'none', 'error' => 'problems', 'All' => 'problems', '' => 'problems') as $saved => $level)
+	assertSameValue($level, loadConfig(array('general' => array('schedule_notify' => $saved)))['schedule_notify'], "Schedule notifications saved as '$saved' read wrong");
 
 // New snapshot names: the prefix, then the date on the clock the settings name. Perth is UTC+8 all year.
 $zone = date_default_timezone_get();
