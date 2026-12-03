@@ -19,7 +19,7 @@ See and manage your ZFS pools, datasets and snapshots from Unraid's **Main** tab
 - **Snapshot schedules** — snapshot every dataset hourly, on chosen days, on a cron line or when the array starts, and keep the newest, plus the newest of each of the last days, weeks, months or years you choose; a dataset can have its own (not a read-only, legacy-mounted or Sanoid/Syncoid one), or none
 - **Replication** — copy datasets to another pool or ZFS Master NG server, once or on a schedule, or every dataset into one dataset, here or on another ZFS Master NG server, on a schedule (Replicate Every Dataset)
 - **Run Now** — run a schedule straight away from Settings
-- **Array checks** — schedules wait while the array is stopped or starting (a When the array starts schedule runs as it starts), and scheduled copies that use one of this server's array disks wait during its parity check or rebuild
+- **Array checks** — schedules wait while the array is stopped or starting (a When the array starts schedule runs as it starts), and scheduled copies that use one of this server's array disks wait during its parity check or rebuild, and a stop ends the runs still going so the array can stop; a copy carries on at its next run
 - **Reviews** — destroy, rollback and bulk delete show what they'll remove first
 - **Encryption** — create encrypted datasets, lock and unlock them
 - **Directories** — list, move or delete folders, or convert one to a dataset (cloned instead of copied where it can)
@@ -44,10 +44,10 @@ Each dataset row has an **Actions** menu. These items do more than their name sa
 
 ## Coming next
 
-- **Snapshot preview** — open a snapshot as a writable copy outside your shares, look through it or point a container at it, then discard it
 - **Move from a replication script** — copies a script made carry on here without sending everything again
 - **More places to copy to** — any ZFS server over SSH, without ZFS Master NG there, or a folder on a disk without ZFS, as a mirror or as dated versions
 - **Skip empty snapshots** — no new snapshot when nothing changed since the last one
+- **Snapshot preview** — open a snapshot as a writable copy outside your shares, look through it or point a container at it, then discard it
 
 ## Requirements
 
