@@ -120,13 +120,13 @@ $mark = strlen((string)@file_get_contents('/var/log/zfs.master.log'));
 $logged = function() use ($mark) { return substr((string)@file_get_contents('/var/log/zfs.master.log'), $mark); };
 same(array(array(0, ''), ''), array($run('heal'), $logged()), 'no schedules: nothing said or logged');
 file_put_contents('/boot/config/plugins/zfs.master/schedules.json', '{');
-$unread = 'Schedules: /boot/config/plugins/zfs.master/schedules.json could not be read as a list of schedules; fix or remove it first';
+$unread = 'Schedules: /boot/config/plugins/zfs.master/schedules.json could not be read as a list of schedules. No schedule runs until it is fixed or removed';
 same(array(array(1, $unread), 1), array($run('heal'), substr_count($logged(), $unread)), 'an unread file is said and logged, exit 1');
 copy($fixture.'/schedules.json', '/boot/config/plugins/zfs.master/schedules.json');
 $said = $run('heal');
 same(array(1, 1, 1), array($said[0], preg_match('~^Schedules: The schedules were saved, but Unraid\'s crontab could not be rebuilt \(~', $said[1]),
 	substr_count((string)@file_get_contents('/boot/config/plugins/zfs.master/schedules.cron'), ' run 5e1f0001 ')), 'with no update_cron here, the rebuild failing is said, exit 1, and the files are written');
 same(array(array(0, ''), 2), array($run('heal'), substr_count($logged(), 'Schedules: ')), 'the next heal has nothing to do');
-same(array(2, 'Usage: schedule.php run <schedule id> | schedule.php start | schedule.php heal'), $run('heal x'), 'heal takes nothing more');
+same(array(2, 'Usage: schedule.php run <schedule id> | schedule.php now <schedule id> <time> | schedule.php start | schedule.php stop | schedule.php heal'), $run('heal x'), 'heal takes nothing more');
 
 echo "schedule_downgrade_test passed\n";

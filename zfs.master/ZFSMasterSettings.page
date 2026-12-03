@@ -185,6 +185,17 @@ _(Stale Snapshot Alerts)_:
 > With **Pool Health Alerts** on, also notifies when a dataset's newest snapshot is older than **Dataset Icon Alert Max Days**.
 :end
 
+_(Schedule Notifications)_:
+: <select name="schedule_notify">
+	<?=mk_option($zfsm_cfg['schedule_notify'], "problems", _('Problems'))?>
+	<?=mk_option($zfsm_cfg['schedule_notify'], "all", _('Every run'))?>
+	<?=mk_option($zfsm_cfg['schedule_notify'], "none", _('Off'))?>
+  </select>
+
+:zc_settings_alerts_schedule_notify_plug:
+> Which scheduled runs send an Unraid notification. Problems: the first run with a problem, the run that works again, and a copy of one dataset that makes datasets or replaces its copy. Run Now always notifies. [Notifications](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#notifications-and-the-log)
+:end
+
 </details>
 
 <details class="zfsm-section" open markdown="1">
@@ -293,6 +304,13 @@ _(Leave Out)_:
 > Datasets at the top of a pool to skip, split by commas, such as `appdata, backup_*`. [Leave Out](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#leave-out)
 :end
 
+_(Note)_:
+: <input type="text" id="zfsm-snapsched-note" maxlength="255" placeholder="No note" value="<?=zfsmHtml($zfsm_snapsched['note'] ?? '')?>">
+
+:zc_settings_snapsched_note_plug:
+> Each snapshot this schedule takes gets this note, shown in Snapshots Admin. A dataset with its own schedule uses that schedule's note. [Snapshot notes](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#snapshot-notes)
+:end
+
 &nbsp;
 : <input type="button" id="zfsm-snapsched-save" value="_(Save)_" onclick="zfsmEverySave('zfsm-snapsched', 'schedulesnapshots')"> <span id="zfsm-snapsched-status" aria-live="polite"></span>
 
@@ -359,13 +377,13 @@ _(Leave Out)_:
 &nbsp;
 : <input type="button" id="zfsm-copysched-save" value="_(Save)_" onclick="zfsmEverySave('zfsm-copysched', 'schedulecopies')"> <span id="zfsm-copysched-status" aria-live="polite"></span>
 
-<div class="zfsm-sched-block"><div id="zfsm-schedules"><?=zfsmSchedulesHtml($zfsm_cfg)?></div><div id="zfsm-schedules-status" style="color:#e22828"></div></div>
+<div class="zfsm-sched-block"><div id="zfsm-schedules"><?=zfsmSchedulesHtml($zfsm_cfg)?></div><div id="zfsm-schedules-status" aria-live="polite"></div></div>
 
 <!-- Unraid opens a help from the last label of the list before it: this empty list leaves the Schedules help to the Help button. -->
 <dl style="display:none"></dl>
 
 :zc_settings_schedules_plug:
-> Every schedule on this server. **Change Keep** changes what a repeat keeps. **Remove** removes a repeat, or sets a dataset's own schedule back to Default. [Replicate repeats](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#replicate-repeats)
+> Every schedule on this server. **Run Now** runs a schedule once, now, as at its times. **Change Keep** changes what a repeat keeps. **Remove** removes a repeat, or sets a dataset's own schedule back to Default. [Replicate repeats](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#replicate-repeats) [Array checks](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#array-checks)
 :end
 
 </details>
@@ -412,6 +430,7 @@ var zfsm_tips = <?=zfsmJson(array(
 	'snap_utc' => _('Clock used for the date in new snapshot names.'),
 	'alert_interval' => _('How often to check pool health and send Unraid notifications.'),
 	'alert_stale' => _('Also notify when snapshots are older than the Max Days setting.'),
+	'schedule_notify' => _('Which scheduled runs send an Unraid notification.'),
 	'replica_accept' => _('An existing dataset other servers may send copies into. Empty turns this off.'),
 	'replica_keep' => _('Which snapshots each copy received here keeps, by the rules of Snapshots To Keep. Empty keeps all.'),
 ), JSON_HEX_TAG | JSON_HEX_AMP)?>;
@@ -506,7 +525,7 @@ function zfsmSendRemove(name) {
 		if (!answer.error) zfsmSendServersShown(answer);
 	});
 }
-// Every Dataset's Saves, Remove and Change Keep, one at a time as each answer redraws the list: all their buttons are off until it lands.
+// Every Dataset's Saves, Run Now, Remove and Change Keep, one at a time, as an answer can redraw the list: all their buttons are off until it lands.
 function zfsmSchedulesSend(data, done) {
 	var pressed = document.activeElement, buttons = $('#zfsm-snapsched-save, #zfsm-copysched-save, #zfsm-schedules input[type=button]').prop('disabled', true);
 	zfsmSendPost(data, function(answer) {
@@ -523,7 +542,7 @@ function zfsmScheduleRemove(id) {
 	var rows = function() { return $('#zfsm-schedules tbody'); };
 	var at = rows().index($(document.activeElement).closest('#zfsm-schedules tbody'));
 	zfsmSchedulesSend({cmd: 'scheduleremove', id: id}, function(answer) {
-		$('#zfsm-schedules-status').text(answer.error || '');
+		zfsmSchedulesStatus(answer);
 		if (at >= 0 && document.activeElement === document.body) rows().eq(Math.min(at, rows().length - 1)).find('input[type=button]').last().trigger('focus');
 	});
 }
@@ -550,11 +569,27 @@ function zfsmScheduleKeepDialog(button) {
 		// Focus goes back to the button, or after a save, whose redraw drops it, to its row's new one, which the library can't find.
 		returnFocus: false,
 		didClose: function() {
-			$(button.isConnected ? button : $('#zfsm-schedules input[type=button]').filter(function() { return this.dataset.id === data.id; })).trigger('focus');
+			$(button.isConnected ? button : $('#zfsm-schedules input[type=button]').filter(function() { return this.dataset.id === data.id && 'keep' in this.dataset; })).trigger('focus');
 		}
 	}).then(function(result) {
-		if (result.isConfirmed) $('#zfsm-schedules-status').text(result.value.error || '');
+		if (result.isConfirmed) zfsmSchedulesStatus(result.value);
 	});
+}
+// Run Now, from its button's data (zfsmScheduleRunButton): asks first, then starts the run; what it said, or why not, shows under the list.
+function zfsmScheduleRunDialog(button) {
+	var data = button.dataset, esc = zfsmEscape;
+	zfsmFormDialog({
+		title: '<strong>Run Now<br>' + esc(data.dataset) + '</strong>',
+		html: '<p style="margin:.2em 0 .8em">' + esc(data.what) + '. It runs once now, as it does when it runs, Keep included.</p>',
+		showCancelButton: true, confirmButtonText: 'Run Now'
+	}).then(function(result) {
+		// Focus first: if turning the buttons off takes it, zfsmSchedulesSend gives it back after the answer.
+		button.focus();
+		if (result.isConfirmed) zfsmSchedulesSend({cmd: 'schedulerun', id: data.id}, zfsmSchedulesStatus);
+	});
+}
+function zfsmSchedulesStatus(answer) {
+	$('#zfsm-schedules-status').text(answer.error || answer.said || '').css('color', answer.error ? '#e22828' : '');
 }
 // Snapshot and Replicate Every Dataset, by their rows' id prefix: Days and Starts At for days of the week, Cron Line for Custom (cron),
 // the rest for any repeat.
@@ -567,6 +602,7 @@ function zfsmEverySync(prefix) {
 	show('#' + prefix + '-cron', every === 'cron');
 	show('#' + prefix + '-keep', every !== 'off');
 	show('#' + prefix + '-leave-out', every !== 'off');
+	show('#' + prefix + '-note', every !== 'off');
 	show('#' + prefix + '-copy-keeps', every !== 'off' && !$('#' + prefix + '-server').val());
 	show('#' + prefix + '-server', every !== 'off');
 	show('#' + prefix + '-under', every !== 'off');
@@ -589,6 +625,8 @@ function zfsmEverySave(prefix, cmd) {
 	if (copy.length) post.copy_keeps = post.server ? '' : copy.val();
 	var leave = $('#' + prefix + '-leave-out');
 	if (leave.length) post.leave_out = leave.val();
+	var note = $('#' + prefix + '-note');
+	if (note.length) post.note = note.val();
 	zfsmSchedulesSend(post, function(answer) {
 		status.css('color', answer.error ? '#e22828' : '').text([answer.said, answer.error].filter(Boolean).join('. '));
 	});

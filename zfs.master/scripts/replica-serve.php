@@ -14,4 +14,5 @@ require_once "$docroot/plugins/zfs.master/backend/ZFSMOperations.php";
 zfsmInstallDone($zfsm_install_hold, $zfsm_install_waited);
 
 $sender = $argc === 2 ? $argv[1] : null;
+zfsmJobStoppable();
 exit(zfsmServeReplicaSettings((string)getenv('SSH_ORIGINAL_COMMAND'), loadConfig(parse_plugin_cfg('zfs.master', true)), $sender));

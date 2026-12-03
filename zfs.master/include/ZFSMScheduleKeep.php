@@ -91,7 +91,5 @@ function zfsmScheduleKeepButton($job, $to, $when) {
 	if (zfsmScheduleCovers($job)) return '';
 	$data = array('id' => $job['id'], 'dataset' => $job['dataset'], 'to' => $to, 'when' => $when, 'keep' => zfsmKeepField($job['keep']));
 	if ($job['server'] === '') $data['copy-keeps'] = zfsmCopyKeepsField($job['copy_keeps'] ?? null);
-	$attributes = '';
-	foreach ($data as $name => $value) $attributes .= ' data-'.$name.'="'.zfsmHtml($value).'"';
-	return '<input type="button" value="Change Keep"'.$attributes.' onclick="zfsmScheduleKeepDialog(this)">';
+	return '<input type="button" value="Change Keep"'.zfsmHtmlData($data).' onclick="zfsmScheduleKeepDialog(this)">';
 }

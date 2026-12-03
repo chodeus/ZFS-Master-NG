@@ -11,13 +11,16 @@ define('ZFSM_DIAG_FINGERPRINT', 'SHA256:[A-Za-z0-9+/]{43}(?![A-Za-z0-9+/=])');
 define('ZFSM_DIAG_MOUNTS', 'user0?|disks|remotes|addons|rootshare|disk\d+');
 // What the plugin's log lines put after a dataset's name, each word with what follows it there: a name can hold the word alone.
 define('ZFSM_DIAG_DONE', 'started: |finished(?:: |\.| \(|$)|received(?:: |$)|succeeded$|replaces the copy$');
-define('ZFSM_DIAG_FAILED', 'not started: |failed(?:: | after | with exit code |$)');
-// Keep's words after a copy's name (ZFSMKeep.php); in Keep's lines a snapshot's name ends at ( or ;, which no name holds.
-define('ZFSM_DIAG_KEEP', '(?<=: )Keep could not ');
-// Schedules' runs: why one leaves a dataset out (zfsmScheduleSkipped; read-only in older logs) or can't read it, and whose datasets it took;
-// copies under a dataset (ZFSMScheduleCopies.php): how many a run copied, a holder it could not make, one in a copy's place.
-define('ZFSM_DIAG_SCHEDULE', 'not taken: |is (?:gone|Read Only|read-only|mounted legacy)(?:\\. |$)|has Sanoid or Syncoid snapshots(?:\\. | *$)|could not be read(?:: |$)|and below$|\\d+ of \\d+ dataset$|could not be made: |only holds the copies ');
-define('ZFSM_DIAG_AFTER', ZFSM_DIAG_DONE.'|'.ZFSM_DIAG_FAILED.'|'.ZFSM_DIAG_KEEP.'|'.ZFSM_DIAG_SCHEDULE.'|is not inside |(?:to [^/\s]+(?: [^/\s]+)*? )?on server |\((?:in full|changes since|carried on)|\| ');
+define('ZFSM_DIAG_FAILED', 'not started: |stopped: |failed(?:: | after | with exit code |$)');
+// Keep's and Copy Keeps' words after a name (ZFSMKeep.php); in their lines a snapshot's name ends at ( or ;, which no name holds, or
+// before the sentence that says it stays (zfsmKeepStayed).
+define('ZFSM_DIAG_KEEP', '(?<=: |\. )(?:Keep|Copy Keeps) could not |(?<=\. )(?:It stays|They stay)$');
+// A copy's words after its name when a check on the array holds it (zfsmReplicateHeld).
+define('ZFSM_DIAG_HELD', '(?<=: )snapshot taken(?:, not sent while |$)');
+// Schedules' runs: why one leaves a dataset out (zfsmScheduleSkipped; read-only in older logs), when it no longer does (zfsmScheduleSkippedUntil)
+// or can't read it, and whose datasets it took; copies under a dataset (ZFSMScheduleCopies.php): how many a run copied, a holder it could not make, one in a copy's place.
+define('ZFSM_DIAG_SCHEDULE', 'the same snapshot name as this |not taken: |is (?:gone|still there could not be read|Read Only|read-only|mounted legacy)(?:\\. |$)|has Sanoid or Syncoid snapshots(?:\\. | *$)|could not be read(?:: |$)|and below(?:$| the same snapshot name as )|\\d+ of \\d+ dataset$|could not be made: |only holds the copies |is an empty dataset that holds |holds a (?:part-received|stopped) replication |below it is mounted(?:, |$)|is no longer (?:Read Only|mounted legacy)(?: and | *$)|no longer has Sanoid or Syncoid snapshots(?: and |$)');
+define('ZFSM_DIAG_AFTER', ZFSM_DIAG_DONE.'|'.ZFSM_DIAG_FAILED.'|'.ZFSM_DIAG_KEEP.'|'.ZFSM_DIAG_HELD.'|'.ZFSM_DIAG_SCHEDULE.'|is not inside |is not on this dataset$|(?:to [^/\s]+(?: [^/\s]+)*? )?on server |\((?:in full|changes since|carried on)|\| ');
 // And after a folder's path: an action's result (zfsmActionLogLines), Convert's fallback to rsync and a nested mount's refusal (backend/ZFSMOperations.php).
 define('ZFSM_DIAG_FOLDER_AFTER', ' succeeded$| failed(?:: |, so rsync copies it: )|; unmount or move it first$');
 

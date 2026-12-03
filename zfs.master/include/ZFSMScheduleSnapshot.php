@@ -15,6 +15,19 @@ function zfsmScheduleSnapshotValid($job) {
 	return $dataset === '' ? zfsmScheduleRepeats($every) : zfsmValidDatasetName($dataset) && (zfsmScheduleRepeats($every) || $every === 'none');
 }
 
+// A note (on each snapshot it takes) only on a snapshot schedule, as zfsmScheduleSnapshotRecord saves one: trimmed and not empty.
+function zfsmScheduleNoteValid($job) {
+	if (!array_key_exists('note', $job)) return true;
+	$note = $job['note'];
+	return zfsmScheduleSnapshotsOnly($job) && is_string($note) && $note !== '' && $note === trim($note) && zfsmSnapshotNoteWhy($note) === '';
+}
+
+// What zfsmScheduleWrong asks of $job's note; '' when it has none or one zfs can take.
+function zfsmScheduleNoteWrong($job) {
+	$why = isset($job['note']) ? zfsmSnapshotNoteWhy($job['note']) : '';
+	return $why === '' ? '' : 'under Note, '.$why;
+}
+
 // Whether $job covers datasets below its own: a snapshot schedule or copies under a dataset, not one copy's.
 function zfsmScheduleCovers($job) {
 	return zfsmScheduleSnapshotsOnly($job) || zfsmScheduleCopiesUnder($job);
@@ -65,10 +78,11 @@ function zfsmScheduleShown($kind = 'zfsmScheduleSnapshotsOnly') {
 	return $job['every'] === 'hourly' ? array('minute' => $off['minute'], 'hour' => $off['hour']) + $job : $job;
 }
 
-// The record Save makes of what the page sent: None runs at no time and keeps all.
-function zfsmScheduleSnapshotRecord($zdataset, $every, $time, $days, $keep) {
+// The record Save makes of what the page sent: None runs at no time, keeps all and has no note; an empty note is none.
+function zfsmScheduleSnapshotRecord($zdataset, $every, $time, $days, $keep, $note = '') {
 	$at = $every === 'none' ? array('minute' => 0, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0) : zfsmScheduleAt($every, $time, $days) + array('keep' => $keep);
-	return array('id' => '00000000', 'dataset' => $zdataset, 'dest' => '', 'server' => '', 'every' => $every) + $at;
+	$note = $every === 'none' ? '' : trim($note);
+	return array('id' => '00000000', 'dataset' => $zdataset, 'dest' => '', 'server' => '', 'every' => $every) + $at + ($note === '' ? array() : array('note' => $note));
 }
 
 // What the user fixes for Save to make $job (or $remove it), as zfsmScheduleWrong says it; None only for a dataset.
@@ -77,11 +91,11 @@ function zfsmScheduleSnapshotWrong($job, $remove) {
 	return $remove || ($job['every'] === 'none' && $job['dataset'] !== '') ? '' : zfsmScheduleWrong($job);
 }
 
-// Saves Snapshot Every Dataset ($zdataset '', with $leave_out: zfsmLeaveOutParse's) or a dataset's own in place (zfsmScheduleSnapshotPut);
-// 'off' or 'default' removes it. Nothing is taken now. As zfsmScheduleChange answers, and 'said'.
-function zfsmScheduleSnapshotSave($zdataset, $every, $time, $days, $keep, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT, $leave_out = array()) {
+// Saves Snapshot Every Dataset ($zdataset '', with $leave_out: zfsmLeaveOutParse's) or a dataset's own in place (zfsmScheduleSnapshotPut),
+// with $note for each snapshot it takes; 'off' or 'default' removes it. Nothing is taken now. As zfsmScheduleChange answers, and 'said'.
+function zfsmScheduleSnapshotSave($zdataset, $every, $time, $days, $keep, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT, $leave_out = array(), $note = '') {
 	$remove = $every === ($zdataset === '' ? 'off' : 'default');
-	$job = zfsmScheduleLeaveOutSet(zfsmScheduleSnapshotRecord($zdataset, $every, $time, $days, $keep), $zdataset === '' && !$remove ? $leave_out : array());
+	$job = zfsmScheduleLeaveOutSet(zfsmScheduleSnapshotRecord($zdataset, $every, $time, $days, $keep, $note), $zdataset === '' && !$remove ? $leave_out : array());
 	$wrong = zfsmScheduleSnapshotWrong($job, $remove);
 	if ($wrong !== '') return array('saved' => false, 'why' => 'Nothing was saved: '.$wrong, 'said' => '');
 	// One zfsmScheduleCoverRead: a dataset's own must be one a run can take, and the answer counts what a schedule that runs takes.
@@ -215,15 +229,15 @@ function zfsmScheduleSnapshotSaid($job, $remove, $jobs, $listed, $now) {
 	return 'Saved: a snapshot of '.$count.' '.zfsmScheduleWhenNext($job, $now).'; it '.zfsmScheduleKeepText($job).($unread !== '' ? '; not every dataset could be read: '.$unread : '').($leave !== '' ? '. '.$leave : '');
 }
 
-// Takes $name of each of $datasets (one pool's) with the snapshots tag in one command, all at one moment; when that fails (one name
-// already taken fails all), one at a time. One that $name is too long after (zfsmValidSnapshotPart) is left out of both. The datasets
-// taken, and each snapshot not taken with why.
-function zfsmScheduleSnapshotTake($datasets, $name) {
+// Takes $name of each of $datasets (one pool's) with the snapshots tag and $note in one command; when that fails (one name taken
+// fails all), one at a time; one that $name makes too long (zfsmValidSnapshotPart) is skipped. The datasets taken, each not taken with why.
+function zfsmScheduleSnapshotTake($datasets, $name, $note = '') {
 	$long = array_values(array_filter($datasets, function($zdataset) use ($name) { return !zfsmValidSnapshotPart($name, $zdataset); }));
 	$failed = array_map(function($zdataset) use ($name) { return $zdataset.'@'.$name.' (with its dataset and @ a name may be up to 255 long)'; }, $long);
 	$datasets = array_values(array_diff($datasets, $long));
 	if (!$datasets) return array(array(), $failed);
-	$take = function($snapshots) { return runProcess('zfs', array_merge(array('snapshot', '-o', ZFSM_KEEP_TAG.'='.ZFSM_KEEP_SNAPSHOTS), $snapshots)); };
+	$props = array_merge(array('-o', ZFSM_KEEP_TAG.'='.ZFSM_KEEP_SNAPSHOTS), $note === '' ? array() : array('-o', ZFSM_SNAPSHOT_NOTE.'='.$note));
+	$take = function($snapshots) use ($props) { return runProcess('zfs', array_merge(array('snapshot'), $props, $snapshots)); };
 	$all = $take(array_map(function($zdataset) use ($name) { return $zdataset.'@'.$name; }, $datasets));
 	if (($all['code'] ?? 1) === 0) return array($datasets, $failed);
 	$taken = array();
@@ -246,7 +260,7 @@ function zfsmScheduleSnapshotKeep($pool, $taken, $keep) {
 	return $stayed;
 }
 
-// A snapshot run's start while the run before still goes is only logged for an hour (zfsmScheduleLockedSkip).
+// A snapshot run's start while the run before still goes is no problem for an hour (zfsmScheduleLockedSkip).
 define('ZFSM_SCHEDULE_SNAPSHOT_GRACE', 3600);
 
 // Cron's run of a snapshot schedule ($jobs: all of them, which share the datasets out): a snapshot of every dataset it covers, then its
@@ -261,10 +275,19 @@ function zfsmScheduleSnapshotRun($job, $jobs, $cfg, $now, $notify, $wait = ZFSM_
 // $run of $job (it tells its own result, and gives 0, or 1 after a problem) under the job's lock; $not starts what a run that can't
 // start says. One at a time: a run still going at the next one's time stops that one (zfsmScheduleLockedSkip).
 function zfsmScheduleLockedRun($job, $title, $not, $notify, $run, $grace, $now) {
-	$file = zfsmJobDir('schedule').'/'.$job['id'].'.lock';
+	$file = zfsmScheduleLockFile($job['id']);
 	$lock = zfsmJobLock($file);
+	// A probe (zfsmJobRunning) that lets go within about a second is waited out; one held longer counts as a run still going.
+	for ($try = 0; $lock === false && $try < 10; $try++) {
+		usleep(100000);
+		$lock = zfsmJobLock($file);
+	}
 	if ($lock === null) return zfsmScheduleSnapshotTell($job, $not.'the lock file could not be opened', true, $notify, $title);
 	if ($lock === false) return zfsmScheduleLockedSkip($job, $title, $not, $notify, $file, $grace, $now);
+	if (zfsmJobStopNow()) {
+		zfsmJobUnlock($lock);
+		return zfsmScheduleSnapshotTell($job, $not.ZFSM_JOBS_STOP_WHY, null, $notify, $title);
+	}
 	// Its time is this run's start, which the next start reads.
 	@touch($file, $now);
 	try {
@@ -274,15 +297,16 @@ function zfsmScheduleLockedRun($job, $title, $not, $notify, $run, $grace, $now) 
 	}
 }
 
-// A start while the run before still goes: only logged until that run, which started at $file's time, has gone on $grace seconds.
+// A start while the run before still goes: skipped, no problem, until that run, which started at $file's time, has gone on $grace seconds.
 // In clock minutes between the two starts ($now), as cron starts runs on the minute; one before that run's minute (a clock set back) counts at once.
 function zfsmScheduleLockedSkip($job, $title, $not, $notify, $file, $grace, $now) {
 	$minutes = intdiv($now, 60) - intdiv((int)@filemtime($file), 60);
 	if ($minutes >= 0 && $minutes * 60 < $grace) {
 		zfsmLog('Schedule '.$job['id'].': '.$not.'the run before is still going', LOG_NOTICE);
+		$notify($title, zfsmSafeText($not.'the run before is still going'), 'skipped');
 		return 0;
 	}
-	return zfsmScheduleSnapshotTell($job, $not.'the run before is still going'.($minutes >= 0 ? ', '.(int)round($minutes / 60).' hour(s) after it started' : ''), true, $notify, $title);
+	return zfsmScheduleSnapshotTell($job, $not.'the run before is still going'.($minutes >= 0 ? ', '.(int)round($minutes / 60).' hour(s) after it started' : '').'. This run was skipped', true, $notify, $title);
 }
 
 // What a run took and kept, and its problem: null when zfs read every pool and the default had none to take, or it only left out.
@@ -294,19 +318,25 @@ function zfsmScheduleSnapshotsTaken($job, $jobs, $cfg, $now, $wait) {
 	list($pools, $unread) = zfsmScheduleCovered($listed, $job, $jobs);
 	if (!$pools) return zfsmScheduleSnapshotNone($job, $listed, $unread);
 	$self = zfsmScheduleSnapshotSelf($job, $listed);
-	$taken = 0;
+	$taken = $left = 0;
 	$failed = $stayed = array();
 	$again = zfsmScheduleTakenBefore($cfg, $now, array_merge(...array_values($pools)), $listed);
 	foreach ($pools as $pool => $datasets) {
-		list($took, $not) = zfsmScheduleSnapshotTake(array_values(array_diff($datasets, $again)), $name);
+		$todo = array_values(array_diff($datasets, $again));
+		// An array stop (zfsmJobStopping) leaves the pools after it to the next run; what came before is still told.
+		if (zfsmJobStopping()) {
+			$left += count($todo);
+			continue;
+		}
+		list($took, $not) = zfsmScheduleSnapshotTake($todo, $name, $job['note'] ?? '');
 		$taken += count($took);
 		$failed = array_merge($failed, $not);
 		$stayed = array_merge($stayed, zfsmScheduleSnapshotKeep($pool, $took, $job['keep']));
 	}
 	$of = $job['dataset'] === '' ? '' : ' ('.$job['dataset'].' and below)';
-	return array('Scheduled snapshots of '.$taken.' of '.($taken + count($failed)).' dataset(s)'.$of.' taken'.zfsmScheduleLeaveOutRan($listed, $job, $jobs).zfsmScheduleTakenBeforeSaid($again).($self !== '' ? '. Not taken: '.$self : '')
+	return array('Scheduled snapshots of '.$taken.' of '.($taken + count($failed) + $left).' dataset(s)'.$of.' taken'.zfsmScheduleLeaveOutRan($listed, $job, $jobs).zfsmScheduleTakenBeforeSaid($again).($self !== '' ? '. Not taken: '.$self : '')
 		.($unread !== '' ? '. Not every dataset could be read: '.$unread : '').($failed ? '. Could not take '.zfsmKeepFirst($failed) : '')
-		.($stayed ? '. '.zfsmKeepStayed('Keep', $stayed, 'run') : ''), zfsmScheduleTakenBeforeProblem($again, $taken, $self !== '' || $unread !== '' || $failed || $stayed));
+		.($stayed ? '. '.zfsmKeepStayed('Keep', $stayed, 'run') : '').($left ? '. Stopped: '.ZFSM_JOBS_STOP_WHY.'. The next run takes the rest' : ''), zfsmScheduleTakenBeforeProblem($again, $taken, $self !== '' || $unread !== '' || $failed || $stayed));
 }
 
 // Why a dataset's own run, which took datasets below its dataset, did not take that one; '' when it did, was not read, or is the default.
@@ -315,20 +345,22 @@ function zfsmScheduleSnapshotSelf($job, $listed) {
 	return $row === null ? '' : zfsmScheduleSkipped($job['dataset'], $row);
 }
 
-// A run that took nothing: why, and whether that is a problem. The default with nothing to take is only logged; a dataset's own
+// A run that took nothing: why, and whether that is a problem. The default with nothing to take is no problem; a dataset's own
 // schedule whose dataset no run can take asks for it to go.
 function zfsmScheduleSnapshotNone($job, $listed, $unread) {
 	if ($unread !== '') return array('Scheduled snapshots not taken: the datasets could not be read: '.$unread, true);
 	if ($job['dataset'] === '') return array('Scheduled snapshots not taken: no pool has a dataset it takes', null);
-	// A stopped array exports its pools: only logged, as for the default.
+	// A stopped array exports its pools: no problem, as for the default.
 	if (!isset(zfsmScheduleListed($listed)[0][explode('/', $job['dataset'])[0]])) return array('Scheduled snapshots of '.$job['dataset'].' not taken: its pool is not imported', null);
 	return array('Scheduled snapshots of '.$job['dataset'].' not taken: '.zfsmScheduleSnapshotNot($job['dataset'], $listed).'. Remove its schedule in Settings', true);
 }
 
-// Logs a run's $text and has $notify tell it under $title; 1 for a problem. A null $problem (nothing to take) is only logged: no run
-// that works again.
+// Logs a run's $text and has $notify tell it under $title; 1 for a problem. A null $problem (each caller says when) is told as 'skipped':
+// no run that works again.
 function zfsmScheduleSnapshotTell($job, $text, $problem, $notify, $title = 'ZFS Snapshot') {
+	// A run an array stop ended (zfsmJobsStop) is no problem.
+	if (zfsmJobStopping()) $problem = null;
 	zfsmLog('Schedule '.$job['id'].': '.$text, $problem ? LOG_WARNING : LOG_NOTICE);
-	if ($problem !== null) $notify($title, zfsmSafeText($text).'.', $problem ? 'warning' : 'normal');
+	$notify($title, zfsmSafeText($text).'.', $problem === null ? 'skipped' : ($problem ? 'warning' : 'normal'));
 	return $problem ? 1 : 0;
 }

@@ -199,7 +199,7 @@ switch ($check) {
 		require_once $docroot.'/webGui/include/Helpers.php';
 		require_once $docroot.'/plugins/zfs.master/backend/ZFSMOperations.php';
 		$saved = loadConfig(parse_plugin_cfg('zfs.master', true));
-		$expected = array('refresh_interval' => 300, 'lazy_load' => 0, 'destructive_mode' => 1, 'snap_max_days_alert' => 7, 'snap_prefix' => 'auto-', 'snap_pattern' => 'Y-m-d', 'snap_utc' => 1, 'alert_interval' => 60, 'alert_stale' => 1, 'size_units' => 'binary',
+		$expected = array('refresh_interval' => 300, 'lazy_load' => 0, 'destructive_mode' => 1, 'snap_max_days_alert' => 7, 'snap_prefix' => 'auto-', 'snap_pattern' => 'Y-m-d', 'snap_utc' => 1, 'alert_interval' => 60, 'alert_stale' => 1, 'schedule_notify' => 'problems', 'size_units' => 'binary',
 			'replica_keep' => '24 7d 4w', 'dataset_exclusion' => '/docker%-old/.*', 'directory_listing' => array('cache/appdata', 'cache/My Share'));
 		foreach ($expected as $key => $value) if ($saved[$key] !== $value) { fwrite(STDERR, "saved $key read as ".json_encode($saved[$key])."\n"); exit(1); }
 		if (!zfsmMatchesExclusion('cache/docker-old/abc', $saved['dataset_exclusion']) || zfsmMatchesExclusion('cache/data', $saved['dataset_exclusion'])) { fwrite(STDERR, "saved exclusion no longer matches\n"); exit(1); }
@@ -327,7 +327,7 @@ switch ($check) {
 				fwrite(STDERR, "settings page lost the Days of $prefix, or a day is not ticked\n"); exit(1);
 			}
 		}
-		foreach (array('Pool Health Alerts' => 'alert_interval', 'Stale Snapshot Alerts' => 'alert_stale', 'Size Units' => 'size_units') as $label => $name) {
+		foreach (array('Pool Health Alerts' => 'alert_interval', 'Stale Snapshot Alerts' => 'alert_stale', 'Schedule Notifications' => 'schedule_notify', 'Size Units' => 'size_units') as $label => $name) {
 			if (!$row_has($label, '<select name="'.$name.'">')) { fwrite(STDERR, "settings page lost the $label row\n"); exit(1); }
 		}
 		// The Diagnostics section is after the form, so its tick box never arms Apply; its button and link are there for the script.
@@ -421,6 +421,21 @@ switch ($check) {
 		}
 		break;
 
+	case 'settings_note':
+		// Snapshot Every Dataset's note shows as saved, escaped, on the page alone, as Unraid loads it (no ZFSMOperations.php).
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		require_once $docroot.'/webGui/include/Helpers.php';
+		$schedules = '/boot/config/plugins/zfs.master/schedules.json';
+		file_put_contents($schedules, json_encode(array(array('id' => '0a1b2c3d', 'dataset' => '', 'dest' => '', 'server' => '', 'every' => 'hourly', 'minute' => 5, 'hour' => 0,
+			'days' => range(0, 6), 'keep' => 0, 'note' => 'Hourly <auto> & "kept"'))));
+		try {
+			$html = run_page($docroot.'/plugins/zfs.master/ZFSMasterSettings.page', true);
+		} finally {
+			unlink($schedules);
+		}
+		if (strpos($html, '<input type="text" id="zfsm-snapsched-note" maxlength="255" placeholder="No note" value="Hourly &lt;auto&gt; &amp; &quot;kept&quot;">') === false) { fwrite(STDERR, "settings page does not show the note as saved\n"); exit(1); }
+		break;
+
 	case 'create_popup':
 		$_SERVER['REQUEST_METHOD'] = 'GET';
 		$_GET = array('zpool' => 'tank');
@@ -445,7 +460,10 @@ switch ($check) {
 		if (strpos($html, 'tank/data@daily') === false) { fwrite(STDERR, "snapshot popup did not list the snapshot\n"); exit(1); }
 		if (strpos($html, '1 snapshot · ') === false) { fwrite(STDERR, "snapshot popup header did not count one snapshot\n"); exit(1); }
 		// Filter and sort read these attributes: ZFSMSnapshotList.js.
-		if (!preg_match('#<tr id="snap-[0-9a-f]{40}" data-snapshot="daily" data-automatic="0">.*<td class="num" data-text="2">[^<]+</td><td class="num" data-text="50">.*<td data-text="1700000400">#', $html)) { fwrite(STDERR, "snapshot row lost its filter or sort values\n"); exit(1); }
+		if (!preg_match('#<tr id="snap-[0-9a-f]{40}" data-snapshot="daily" data-automatic="0" data-note="">.*<td class="zfsm-snap-note" data-text=""><span title=""></span></td><td class="num" data-text="2">[^<]+</td><td class="num" data-text="50">.*<td data-text="1700000400">#', $html)) { fwrite(STDERR, "snapshot row lost its filter or sort values\n"); exit(1); }
+		if (strpos($html, '<a title="Add a note" role="button" tabindex="0" onclick="noteSnapshot(&quot;tank\\/data@daily&quot;, &quot;&quot;)"><i class="fa fa-sticky-note-o"></i></a>') === false || strpos($html, 'id="zfsm-notes-unread"') !== false) { fwrite(STDERR, "a snapshot with no note does not offer to add one, with the empty note icon\n"); exit(1); }
+		if (strpos($html, 'onclick="releaseSnapshot(') !== false) { fwrite(STDERR, "a snapshot with no hold offers to release one\n"); exit(1); }
+		if (strpos($html, '<td class="zfsm-snap-name" title="tank/data@daily" data-text="daily">daily</td>') === false) { fwrite(STDERR, "the opened dataset's own snapshot does not show its name alone, whole in its title\n"); exit(1); }
 		if (strpos($html, 'id="zfsm-snap-filter"') === false || strpos($html, 'ZFSMSnapshotList.js') === false) { fwrite(STDERR, "snapshot popup lost its filter box or list script\n"); exit(1); }
 		if (strpos($html, 'id="zfsm-hide-auto"') !== false) { fwrite(STDERR, "snapshot popup offers to hide automatic snapshots it does not have\n"); exit(1); }
 		if (strpos($html, '<a title="Browse files in this snapshot" href="/Main/Browse?dir=%2Fmnt%2Ftank%2Fdata%2F.zfs%2Fsnapshot%2Fdaily" target="_blank" rel="noopener">') === false) { fwrite(STDERR, "snapshot row does not open the snapshot in the file browser\n"); exit(1); }
@@ -458,6 +476,32 @@ switch ($check) {
 		popup_styles($html, $docroot);
 		break;
 
+	// A note as the page prints it in the row, its Note cell and its Note action; one that could not be read turns notes off and says so.
+	case 'snapshot_popup_notes':
+	case 'snapshot_popup_notes_unread':
+		$unread = $check === 'snapshot_popup_notes_unread';
+		putenv('ZFSM_TEST_HOLDS=1');
+		file_put_contents('/tmp/zfsm-notes', "tank/data@daily\t<b>Canary</b> & \"quoted\" 'note'\non a second line\n");
+		putenv($unread ? 'ZFSM_TEST_NOTES_FAIL=1' : 'ZFSM_TEST_NOTES=/tmp/zfsm-notes');
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		$_GET = array('zpool' => 'tank', 'zdataset' => 'tank/data');
+		ob_start();
+		require $docroot.'/plugins/zfs.master/frontend/ZFSMAdminDatasetSnaps.php';
+		$html = ob_get_clean();
+		if (strpos($html, 'tank/data@daily') === false) { fwrite(STDERR, "snapshot popup did not list the snapshot\n"); exit(1); }
+		$note = '&lt;b&gt;Canary&lt;/b&gt; &amp; &quot;quoted&quot; &#039;note&#039;'."\n".'on a second line';
+		if ($unread) {
+			if (strpos($html, '<span id="zfsm-notes-unread" class="zfsm-status zfsm-error">Notes are off: they could not be read.</span>') === false) { fwrite(STDERR, "notes that could not be read are not said to be off\n"); exit(1); }
+			if (strpos($html, 'onclick="noteSnapshot(') !== false || strpos($html, ' data-note="">') === false) { fwrite(STDERR, "notes that could not be read still offer a Note action, whose Save would remove the note\n"); exit(1); }
+			break;
+		}
+		if (strpos($html, ' data-note="'.$note.'">') === false || strpos($html, '<td class="zfsm-snap-note" data-text="'.$note.'"><span title="'.$note.'">'.$note.'</span></td>') === false) { fwrite(STDERR, "the note is not in its row and Note cell, as text\n"); exit(1); }
+		if (strpos($html, '<a title="Change or remove its note" role="button" tabindex="0" onclick="noteSnapshot(&quot;tank\\/data@daily&quot;, &quot;&lt;b&gt;Canary&lt;\\/b&gt; &amp; \\&quot;quoted\\&quot; &#039;note&#039;\\non a second line&quot;)"><i class="fa fa-sticky-note"></i></a>') === false) { fwrite(STDERR, "the Note action does not open on the note, line break and all, with the full note icon\n"); exit(1); }
+		if (strpos($html, '<b>Canary') !== false || strpos($html, 'id="zfsm-notes-unread"') !== false) { fwrite(STDERR, "the note is printed as HTML, or notes are said to be off\n"); exit(1); }
+		if (strpos($html, 'placeholder="Filter by name or note"') === false) { fwrite(STDERR, "the filter does not say it finds notes\n"); exit(1); }
+		if (strpos($html, 'data-text="daily">daily<span class="zfsm-badge" title="1 hold">held</span></td>') === false || strpos($html, 'onclick="releaseSnapshot(&quot;tank\\/data@daily&quot;)"') === false) { fwrite(STDERR, "a held snapshot is not tagged with its one hold, or offers no Release\n"); exit(1); }
+		break;
+
 	// A parent dataset offers its children's snapshots; with them, each row browses its own dataset.
 	case 'snapshot_popup_parent':
 	case 'snapshot_popup_children':
@@ -468,6 +512,7 @@ switch ($check) {
 		$_SERVER['REQUEST_METHOD'] = 'GET';
 		$_GET = array('zpool' => 'tank', 'zdataset' => 'tank');
 		if ($check !== 'snapshot_popup_parent') $_GET['children'] = '1';
+		putenv('ZFSM_TEST_HOLDS='.($check === 'snapshot_popup_children' ? '2' : '0'));
 		putenv('ZFSM_TEST_CALL_LOG=/tmp/zfsm-calls-'.$check);
 		$cfg = '/boot/config/plugins/zfs.master/zfs.master.cfg';
 		$saved_cfg = @file_get_contents($cfg);
@@ -487,7 +532,12 @@ switch ($check) {
 		if (strpos($html, '<input type="checkbox" id="zfsm-children"'.($children ? ' checked' : '').'>') === false) { fwrite(STDERR, "snapshot popup lost its Include child datasets box\n"); exit(1); }
 		if (!$children) break;
 		if (strpos($html, '2 snapshots in 2 datasets · ') === false) { fwrite(STDERR, "snapshot popup header did not count the datasets\n"); exit(1); }
-		if (strpos($html, 'data-snapshot="tank/data@daily"') === false || strpos($html, 'placeholder="Filter by dataset or name"') === false) { fwrite(STDERR, "the filter does not match dataset names\n"); exit(1); }
+		if (strpos($html, 'data-snapshot="tank/data@daily"') === false || strpos($html, 'placeholder="Filter by dataset, name or note"') === false) { fwrite(STDERR, "the filter does not match dataset names\n"); exit(1); }
+		if (strpos($html, '<td class="zfsm-snap-name" title="tank@root" data-text="tank@root">root</td>') === false
+			|| strpos($html, '<td class="zfsm-snap-name" title="tank/data@daily" data-text="tank/data@daily"><span class="zfsm-ds">data@</span>daily<span class="zfsm-badge" title="2 holds">held</span></td>') === false) {
+			fwrite(STDERR, "with child datasets, a row does not show its name from the opened dataset, or a held one its holds\n"); exit(1);
+		}
+		if (strpos($html, 'onclick="releaseSnapshot(&quot;tank\\/data@daily&quot;)"') === false || strpos($html, 'onclick="releaseSnapshot(&quot;tank@root&quot;)"') !== false) { fwrite(STDERR, "Release is not offered on the held snapshot alone\n"); exit(1); }
 		foreach (array('%2Fmnt%2Ftank%2F.zfs%2Fsnapshot%2Froot', '%2Fmnt%2Ftank%2Fdata%2F.zfs%2Fsnapshot%2Fdaily') as $dir) {
 			if (strpos($html, 'href="/Main/Browse?dir='.$dir.'"') === false) { fwrite(STDERR, "a child dataset's snapshot does not browse its own dataset\n"); exit(1); }
 		}

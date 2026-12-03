@@ -152,7 +152,9 @@ function zfsmReplicaReceiveSlot($area) {
 }
 
 function zfsmReplicaRefuse($why, $request, $from, $io) {
-	zfsmLog('Replication request from '.$from.' refused: '.$why.' ('.substr((string)$request, 0, 120).')');
+	// Refused because the array is stopping: a notice, as a receive the stop ends (zfsmServeReplica).
+	$stopping = $why === zfsmReplicaServeArrayNot(ZFSM_ARRAY_NOT['Stopping']);
+	zfsmLog('Replication request from '.$from.' refused: '.$why.' ('.substr((string)$request, 0, 120).')', $stopping ? LOG_NOTICE : LOG_ERR);
 	fwrite($io[2], $why."\n");
 	return 1;
 }
@@ -222,6 +224,17 @@ function zfsmReplicaUnzipStop($unzip) {
 	proc_close($unzip[0]);
 }
 
+// Why this server can't take $checked's request now: its array isn't started, or $area isn't ready (zfsmReplicaAreaReady); '' when it can.
+function zfsmReplicaServeReady($checked, $area) {
+	$array = zfsmArrayWhyNot(zfsmArrayVar());
+	return $array !== '' ? zfsmReplicaServeArrayNot($array) : zfsmReplicaAreaReady($area, $checked['verb'] === 'hello');
+}
+
+// What the sender is told when this server's array $array (zfsmArrayWhyNot's).
+function zfsmReplicaServeArrayNot($array) {
+	return 'The array on the receiving server '.$array;
+}
+
 // sshd's forced command (scripts/replica-serve.php): $sender's area and Keep Replicas, from $cfg (loadConfig's).
 function zfsmServeReplicaSettings($request, $cfg, $sender) {
 	return zfsmServeReplica($request, zfsmReplicaArea($cfg['replica_accept'], $sender), null, $cfg['replica_keep']);
@@ -233,7 +246,8 @@ function zfsmServeReplica($request, $area, $io = null, $keep = 0) {
 	$io = $io ?? array(STDIN, STDOUT, STDERR);
 	$from = explode(' ', (string)getenv('SSH_CLIENT'))[0] ?: 'an unknown address';
 	$checked = zfsmReplicaServeCheck($request, $area);
-	$why = $checked['error'] ?? zfsmReplicaAreaReady($area, $checked['verb'] === 'hello');
+	// After the key's check: a sender this server doesn't accept learns nothing of its array.
+	$why = $checked['error'] ?? zfsmReplicaServeReady($checked, $area);
 	if ($why !== '') return zfsmReplicaRefuse($why, $request, $from, $io);
 	if ($checked['verb'] === 'hello') {
 		fwrite($io[1], "zfsm-replica 1\narea ".$area."\n");
@@ -242,6 +256,10 @@ function zfsmServeReplica($request, $area, $io = null, $keep = 0) {
 	if ($checked['verb'] !== 'receive' && $checked['verb'] !== 'receive-zstd') return zfsmReplicaServeAsk($checked, $area, $io);
 	$slot = zfsmReplicaReceiveSlot($area);
 	if (is_string($slot)) return zfsmReplicaRefuse($slot, $request, $from, $io);
+	if (zfsmJobStopNow()) {
+		zfsmJobUnlock($slot);
+		return zfsmReplicaRefuse(zfsmReplicaServeArrayNot(ZFSM_ARRAY_NOT['Stopping']), $request, $from, $io);
+	}
 	$unzip = null;
 	try {
 		if ($checked['verb'] === 'receive-zstd') {
@@ -253,13 +271,17 @@ function zfsmServeReplica($request, $area, $io = null, $keep = 0) {
 		$why = zfsmReplicaStreamCheck($record);
 		if ($why !== '') return zfsmReplicaRefuse($why, $request, $from, $io);
 		$code = zfsmReplicaRun(zfsmReplicaReceiveMarked($checked['args'], $record), $io, $record);
+		// A receive that ends during an array stop here (zfsmJobsStop) is no problem: zfs receive -s kept what it got.
+		$stopped = $code !== 0 && zfsmJobStopping();
+		$said = $code === 0 ? ' received' : ($stopped ? ' stopped: the array here is stopping. The next run of the sender carries on.' : ' failed with exit code '.$code);
+		zfsmLog('Replication from '.$from.' into '.$checked['name'].$said, $code === 0 || $stopped ? LOG_NOTICE : LOG_ERR);
+		// Under the slot, so an array stop (zfsmJobsStop) waits for Keep Replicas' destroys as for the receive.
+		if ($code === 0) zfsmKeepReplica($from, $checked['name'], $keep);
+		return $code;
 	} finally {
 		zfsmReplicaUnzipStop($unzip);
 		zfsmJobUnlock($slot);
 	}
-	zfsmLog('Replication from '.$from.' into '.$checked['name'].($code === 0 ? ' received' : ' failed with exit code '.$code), $code === 0 ? LOG_NOTICE : LOG_ERR);
-	if ($code === 0) zfsmKeepReplica($from, $checked['name'], $keep);
-	return $code;
 }
 
 // The keys in root's authorized_keys whose command names the checker: each one's sender (when the command is exactly the installed

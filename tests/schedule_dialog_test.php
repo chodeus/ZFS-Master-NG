@@ -99,8 +99,12 @@ same(array(1, array()), array(count($read('cron.log')), preg_grep('/^(snapshot|s
 same($fields('hourly', '00:00', null, '2') + array('under' => 'usb', 'server' => '', 'servers' => array(), 'inherited' => $every, 'skipped' => ''), $copies('tank/data'), 'the dialog starts at its own');
 same(array('default', 'usb', 'the copies of tank/data and below, under usb every hour at '.$at.'; it keeps the newest 2 of the snapshots of each dataset it copies'),
 	array($copies('tank/data/sub')['every'], $copies('tank/data/sub')['under'], $copies('tank/data/sub')['inherited']), 'the one below follows it');
-same(array(array('Snapshots', 'tank/data and below', '', 'every Monday at '.$free, 'the newest 1', '[Remove]'), array('Copies', 'tank/data and below', 'under usb', 'every hour at '.$at, 'the newest 2', '[Remove]')),
+same(array(array('Snapshots', 'tank/data and below', '', 'every Monday at '.$free, 'the newest 1', '[Run Now] [Remove]'), array('Copies', 'tank/data and below', 'under usb', 'every hour at '.$at, 'the newest 2', '[Run Now] [Remove]')),
 	zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), 'tank/data and below'), 'Settings lists both, snapshots first');
+// Snapshots' note goes on its record alone, trimmed, and the dialog starts at it; a save with none, or None, leaves none.
+$noteOf = function() use ($stored) { return array_column(array_filter($stored(), function($job) { return $job['dataset'] === 'tank/data'; }), 'note', 'dest'); };
+same('', $save('tank/data', $part('days', $free, '1', 1) + array('note' => ' Before the update '), $part('hourly', '', '', 2, 'usb'))['why'], 'saved with a note');
+same(array('Before the update', array('' => 'Before the update')), array(zfsmScheduleDialogPreview('tank/data', $cfg)['note'], $noteOf()), 'on the snapshot schedule alone, and the dialog starts at it');
 // Snapshots on a cron line: one Save does not take is said by part; saved, said with its next run, and the dialog shows its line.
 $line = (int)substr($free, 3).' 5 * * 1';
 same('Nothing was saved: Snapshots: under Cron line, in the minute, 50-10 goes from high to low: write the low number first', $save('tank/data', $part('cron', '50-10 * * * *'), $part('hourly', '', '', 2, 'usb'))['why'],
@@ -112,6 +116,7 @@ $next = function($now) use ($line, $nextAt) { return 'Saved: a snapshot of each 
 same(array(true, true, array('every' => 'cron', 'time' => $line, 'days' => range(0, 6), 'keep' => '1')),
 	array($cronned['saved'], strpos($cronned['said'], $next($from)) === 0 || strpos($cronned['said'], $next(time())) === 0, array_intersect_key(zfsmScheduleDialogPreview('tank/data', $cfg), array_flip(array('every', 'time', 'days', 'keep')))),
 	'Snapshots on a cron line: '.$cronned['said']);
+same(array(array(), ''), array($noteOf(), zfsmScheduleDialogPreview('tank/data', $cfg)['note']), 'a save with no note leaves none');
 touch($work.'/cron-fail');
 $failed = $save('tank/data', $part('cron', $line, '', 1), $part('hourly', '', '', 2, 'usb'));
 unlink($work.'/cron-fail');
@@ -120,13 +125,14 @@ same(array(true, 1, 0), array($failed['saved'], preg_match('/^The schedules were
 // Its Copy Under offline: Snapshots set to None saves beside the copies as saved; copies changed are checked.
 $all = $read('pool/datasets');
 $pool('datasets', array_values(preg_grep('~^usb[\t/]~', $all, PREG_GREP_INVERT)));
-$down = $save('tank/data', $part('none'), $part('hourly', '', '', 2, 'usb'));
+$down = $save('tank/data', $part('none') + array('note' => 'Not kept'), $part('hourly', '', '', 2, 'usb'));
 $offline = array($down['saved'], preg_match('/ under usb every hour at :\d\d; it keeps the newest 2 of the snapshots of each dataset it copies; no run copies while usb does not exist on this server$/', $down['said']));
 $offline[] = array_column(array_filter($stored(), function($job) { return $job['dataset'] === 'tank/data' && $job['dest'] === ''; }), 'every');
+$offline[] = $noteOf();
 $offline[] = $save('tank/data', $part('none'), $part('hourly', '', '', 3, 'usb'))['why'];
 $pool('datasets', $all);
-same(array(true, 1, array('none'), 'Nothing was saved: Replication: usb does not exist on this server'), $offline,
-	'with its Copy Under offline, Snapshots None saves and says no run copies: '.$down['said'].'; changed copies are refused');
+same(array(true, 1, array('none'), array(), 'Nothing was saved: Replication: usb does not exist on this server'), $offline,
+	'with its Copy Under offline, Snapshots None saves with no note and says no run copies: '.$down['said'].'; changed copies are refused');
 // Sanoid snapshots on it since: Replication set to None saves beside the snapshots as saved; snapshots changed are checked.
 $late = array($save('tank/data', $part('days', $free, '1', 1), $part('hourly', '', '', 2, 'usb'))['saved']);
 $marks = $read('pool/marks');

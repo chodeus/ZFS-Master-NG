@@ -1,9 +1,16 @@
 #!/usr/bin/php -q
 <?php
-// Cron runs "run <id>" from schedules.cron (include/ZFSMSchedule.php writes it), event/disks_mounted "start", and zfs.master.plg "heal".
+// Cron runs "run <id>" from schedules.cron (include/ZFSMSchedule.php writes it), Settings' Run Now "now <id> <time>", event/disks_mounted "start",
+// event/stopping "stop", and zfs.master.plg "heal".
 // Must stay executable: pkg_build.sh.
 // PHP's command line leaves DOCUMENT_ROOT empty; only the test harness sets ZFSM_TEST_DOCROOT.
 $docroot = getenv('ZFSM_TEST_DOCROOT') ?: '/usr/local/emhttp';
+// An array stop ends the runs and logs before the wait below, which an update may hold past event/stopping's 30 seconds.
+if (($argv[1] ?? '') === 'stop' && !isset($argv[2])) {
+	require_once "$docroot/plugins/zfs.master/include/ZFSMLog.php";
+	require_once "$docroot/plugins/zfs.master/include/ZFSMJobsStop.php";
+	exit(zfsmJobsStop());
+}
 // Waits while an update installs (include/ZFSMInstallLock.php); here, as any file loaded first could be one it is replacing.
 $zfsm_install_hold = @fopen('/var/run/zfs.master.install.lock', 'ce');
 $zfsm_install_waited = $zfsm_install_hold !== false && flock($zfsm_install_hold, LOCK_SH);
@@ -20,10 +27,13 @@ if (($argv[1] ?? '') === 'heal' && !isset($argv[2])) {
 	exit($healed['why'] === '' ? 0 : 1);
 }
 if (($argv[1] ?? '') === 'start' && !isset($argv[2])) exit(zfsmScheduleStartRuns());
-if (($argv[1] ?? '') !== 'run' || !zfsmScheduleId($argv[2] ?? null)) {
-	fwrite(STDERR, "Usage: schedule.php run <schedule id> | schedule.php start | schedule.php heal\n");
+if (!in_array($argv[1] ?? '', array('run', 'now'), true) || !zfsmScheduleId($argv[2] ?? null) || ($argv[1] === 'now' && !ctype_digit($argv[3] ?? ''))) {
+	fwrite(STDERR, "Usage: schedule.php run <schedule id> | schedule.php now <schedule id> <time> | schedule.php start | schedule.php stop | schedule.php heal\n");
 	exit(2);
 }
-// zfsmScheduleStartRuns waits for it (zfsmStartJob); cron drops what a run prints.
+// zfsmScheduleStartRuns and zfsmScheduleRunNow wait for it (zfsmStartJob); cron drops what a run prints.
 zfsmJobStarted();
-exit(zfsmScheduleRun($argv[2], loadConfig(parse_plugin_cfg('zfs.master', true)), time()));
+zfsmJobStoppable();
+$cfg = loadConfig(parse_plugin_cfg('zfs.master', true));
+// now: names its snapshots from the time Run Now checked (zfsmScheduleNameClash), however late this starts.
+exit($argv[1] === 'now' ? zfsmScheduleRunByHand($argv[2], $cfg, (int)$argv[3]) : zfsmScheduleRun($argv[2], $cfg, time()));
