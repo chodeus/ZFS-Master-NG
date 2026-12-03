@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__.'/ZFSMLog.php';
+require_once __DIR__.'/ZFSMDebugLog.php';
 require_once __DIR__.'/ZFSMKeepRules.php';
 require_once __DIR__.'/ZFSMNotify.php';
 
@@ -335,20 +336,9 @@ function zfsmPluginVersion($manifest) {
 	return preg_match('/^[\w.+-]+$/D', $version) === 1 ? $version : '';
 }
 
-// File and process names are anyone's to choose, and these strings reach notifications and the log.
-function zfsmSafeText($text) {
-	return substr(preg_replace('/[^\x20-\x7E]|[<>&"\']/', '?', zfsmOneLine($text)), 0, 500);
-}
-
 // A read's lines, empty ones left out, split only at a line feed: a mountpoint or a property's value in zfs's rows can hold a carriage return.
 function zfsmLines($text) {
 	return preg_split('/\n/', (string)$text, -1, PREG_SPLIT_NO_EMPTY) ?: array();
-}
-
-// Command output as one line: dialogs run lines together and syslog prints a newline as ?.
-// CR and LF by name: without /u, \R also matches the 0x85 byte inside UTF-8 such as Å.
-function zfsmOneLine($text) {
-	return preg_replace(array('/:\s*(?:\r\n|\r|\n)\s*/', '/\s*(?:\r\n|\r|\n)\s*/'), array(': ', '; '), trim((string)$text));
 }
 
 // runProcess output is always a string, so a command killed or failing silently needs this fallback.
@@ -442,11 +432,6 @@ function zfsmNewSnapshotNameWhy($name, $show = false, $zdataset = 'p') {
 function zfsmNewSnapshotNamesWhy($cfg, $now, $show = false) {
 	$refused = zfsmNewSnapshotNameRefused($cfg, $now);
 	return $refused === null ? '' : zfsmNewSnapshotNameWhy($refused, $show);
-}
-
-// A path outside the plugin's folder. A test that sets $GLOBALS['zfsm_root'] reads and writes it under that folder instead.
-function zfsmStatePath($path) {
-	return ($GLOBALS['zfsm_root'] ?? '').$path;
 }
 
 function commandAnswer($subject, $result) {

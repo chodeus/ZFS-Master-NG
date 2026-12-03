@@ -270,7 +270,7 @@ $script = function($args) use ($docroot) {
 	exec(escapeshellarg(PHP_BINARY).' -n '.escapeshellarg($docroot.'/plugins/zfs.master/scripts/schedule.php').' now '.$args.' 2>&1', $said, $code);
 	return array($code, $said);
 };
-$usage = array(2, array('Usage: schedule.php run <schedule id> | schedule.php now <schedule id> <time> | schedule.php start | schedule.php heal'));
+$usage = array(2, array('Usage: schedule.php run <schedule id> | schedule.php now <schedule id> <time> | schedule.php start | schedule.php stop | schedule.php heal'));
 same(array($usage, $usage, $usage), array($script('../x 1780300800'), $script('0c0c0c0c'), $script('0c0c0c0c -5')), 'now with no id, no time or a time that is not one is refused');
 
 echo "schedule run now tests passed\n";

@@ -14,6 +14,11 @@ for arg in "$@"; do last_arg="$arg"; done
 
 # Every call, for a test that counts how many reads a page makes.
 if [ -n "${ZFSM_TEST_CALL_LOG:-}" ]; then printf '%s\n' "$*" >> "$ZFSM_TEST_CALL_LOG"; fi
+# ZFSM_TEST_DESTROY_PROBE: a lock file; each destroy (not a dry run) adds to its .seen whether a process held it then.
+if [ "$1" = destroy ] && [ -n "${ZFSM_TEST_DESTROY_PROBE:-}" ] && ! contains_arg -n "$@"; then
+	flock -n -E 75 "$ZFSM_TEST_DESTROY_PROBE" true; case $? in 0) w=free ;; 75) w=held ;; *) w=unprobed ;; esac
+	printf '%s\n' "$w" >> "$ZFSM_TEST_DESTROY_PROBE.seen"
+fi
 
 # Replication (include/ZFSMReplicate.php) against the pool in ZFSM_TEST_REPL_DIR: datasets, marks (oldest first), props, holds and
 # tokens ("token<TAB>guid<TAB>1 when raw"), tab-separated. destroy refuses a held or cloned snapshot; receive makes only the checks below.
@@ -238,11 +243,16 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		printf '00:00:01\t500\t%s\n' "$snap" >&2
 		begin "$raw"
 		printf 'ZFSMSTREAM\t%s\t%s\t%s\t%s\t%s\n' "$snap" "$base" "$guid" "$raw" "$(prop "$snap" creation "$(mark "$snap" 3)")"
+		# ZFSM_TEST_SEND_HANG: the stream stops part-way until a signal ends the send (1), or only a kill does (stubborn).
+		[ "${ZFSM_TEST_SEND_HANG:-0}" = stubborn ] && trap '' TERM USR1
+		[ "${ZFSM_TEST_SEND_HANG:-0}" = 0 ] || exec sleep 30
 		[ "${ZFSM_TEST_SEND_CUT:-0}" = 1 ] || printf 'ZFSMEND\n'
 		# ZFSM_TEST_SEND_PAD: that many bytes more, past a pipe's buffer; a pipe that never breaks costs 10 seconds, not the suite.
 		[ -z "${ZFSM_TEST_SEND_PAD:-}" ] || timeout 10 head -c "$ZFSM_TEST_SEND_PAD" /dev/zero || exit 1
 		exit 0 ;;
 	receive)
+		# zfs receive -s keeps what it got whatever signal ends it: under a ZFSM_TEST_SEND_HANG send, this one reads on to the stream's end.
+		[ "${ZFSM_TEST_SEND_HANG:-0}" = 0 ] || trap '' TERM USR1
 		dest=$last_arg
 		force=0; contains_arg -F "$@" && force=1
 		# ZFSM_TEST_RECV_FAIL=early: fails before it reads, as a receive that stops part-way leaves the rest unread.
@@ -362,6 +372,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		for a in "$@"; do
 			case "|${ZFSM_TEST_SNAP_RACE:-}|" in *"|${a%@*}|"*) mv "$ZFSM_TEST_SNAP_RACE_INI.next" "$ZFSM_TEST_SNAP_RACE_INI" 2>/dev/null; mv "$ZFSM_TEST_SNAP_RACE_INI.later" "$ZFSM_TEST_SNAP_RACE_INI.next" 2>/dev/null ;; esac
 		done
+		# ZFSM_TEST_SNAP_HANG names a dataset whose snapshot, once taken, ends 2 s later whatever SIGUSR1 comes: under way as a stop lands.
+		for a in "$@"; do [ "${a%@*}" = "${ZFSM_TEST_SNAP_HANG:-}" ] && { trap '' USR1; sleep 2; }; done
 		exit 0 ;;
 	hold)
 		[ -n "$(mark "$3" 2)" ] || { printf "cannot hold snapshot '%s': dataset does not exist\n" "$3" >&2; exit 1; }

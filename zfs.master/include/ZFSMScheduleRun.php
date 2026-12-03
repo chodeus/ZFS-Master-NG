@@ -43,6 +43,8 @@ function zfsmScheduleNotifier($id, $hand = false) {
 	$level = zfsmScheduleNotifyLevel();
 	list($every, $quiet) = zfsmScheduleNotifyHow($level, $hand);
 	return function($title, $text, $type, $news = false) use ($id, $level, $hand, $every, $quiet) {
+		// An array stop's run (zfsmJobsStop) logs its own result: none is told or counted.
+		if (zfsmJobStopping()) return;
 		if ($type === 'skipped') {
 			if ($every) zfsnotify($title, $text, '', 'normal');
 			return;

@@ -183,6 +183,9 @@ if [ -f "$web/sbin/emhttp_event" ]; then
 	grep -q 'Replication of tank/gone to backup/gone not started' /var/log/zfs.master.log || fail 'the array start did not start the schedule run'
 	rm -f "$flash/schedules.json" /var/log/zfs.master.log
 fi
+# As the array stops Unraid runs event/stopping first, and waits for it: with no run going it returns 0 at once.
+[ -x "$live/event/stopping" ] || fail 'the installed array stop script is not executable'
+timeout 40 "$live/event/stopping" || fail 'the installed array stop script failed'
 # Diagnostics from the package. This version's own diagnostics script can't run to its end here (it reads Unraid's state and
 # runs its tools), so a stand-in holds the script's own line that names its zip: the plugin must find that zip and pack it as it is.
 unraid_script=$docroot/webGui/scripts/diagnostics

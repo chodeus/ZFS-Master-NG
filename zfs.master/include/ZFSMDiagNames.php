@@ -11,7 +11,7 @@ define('ZFSM_DIAG_FINGERPRINT', 'SHA256:[A-Za-z0-9+/]{43}(?![A-Za-z0-9+/=])');
 define('ZFSM_DIAG_MOUNTS', 'user0?|disks|remotes|addons|rootshare|disk\d+');
 // What the plugin's log lines put after a dataset's name, each word with what follows it there: a name can hold the word alone.
 define('ZFSM_DIAG_DONE', 'started: |finished(?:: |\.| \(|$)|received(?:: |$)|succeeded$|replaces the copy$');
-define('ZFSM_DIAG_FAILED', 'not started: |failed(?:: | after | with exit code |$)');
+define('ZFSM_DIAG_FAILED', 'not started: |stopped: |failed(?:: | after | with exit code |$)');
 // Keep's and Copy Keeps' words after a name (ZFSMKeep.php); in their lines a snapshot's name ends at ( or ;, which no name holds, or
 // before the sentence that says it stays (zfsmKeepStayed).
 define('ZFSM_DIAG_KEEP', '(?<=: |\. )(?:Keep|Copy Keeps) could not |(?<=\. )(?:It stays|They stay)$');

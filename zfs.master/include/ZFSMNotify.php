@@ -43,6 +43,8 @@ function zfsmNotifyGuide($subject, $description) {
 
 // Whether Unraid's notify script took the notification. The link mirrors zfsmGuideLink (frontend/ZFSMForm.js).
 function zfsnotify($subject, $description, $message, $type = 'normal') {
+	// A run an array stop ends (zfsmJobsStop) only logs.
+	if (zfsmJobStopping()) return false;
 	$notify = ($GLOBALS['docroot'] ?? '/usr/local/emhttp').'/plugins/dynamix/scripts/notify';
 	$args = array('-e', 'ZFS Master NG', '-s', $subject, '-d', $description, '-m', (string)$message, '-i', $type);
 	$guide = $type === 'normal' ? '' : zfsmNotifyGuide($subject, $description);
