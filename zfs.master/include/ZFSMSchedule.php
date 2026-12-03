@@ -95,7 +95,7 @@ function zfsmScheduleUpgrade($job) {
 }
 
 function zfsmScheduleUnreadable() {
-	return zfsmScheduleFile().' could not be read as a list of schedules; fix or remove it first';
+	return zfsmScheduleFile().' could not be read as a list of schedules. No schedule runs until it is fixed or removed';
 }
 
 // schedules.json, or $text read from it, as 'valid' schedules by id and 'other' entries kept for a write; null when unread or no list.

@@ -640,12 +640,13 @@ same(array(2, 'Usage: schedule.php run <schedule id> | schedule.php now <schedul
 // A list that can't be read is never written over; records the plugin can't use are kept as they are.
 $saved = file_get_contents(zfsmScheduleFile());
 file_put_contents(zfsmScheduleFile(), '{"id":"'.$id.'"}');
-$unreadable = zfsmScheduleFile().' could not be read as a list of schedules; fix or remove it first';
+$unreadable = zfsmScheduleFile().' could not be read as a list of schedules. No schedule runs until it is fixed or removed';
 same(array(array('tank/data' => 'Nothing was scheduled: '.$unreadable), $unreadable, '{"id":"'.$id.'"}'), array(zfsmScheduleAdd('tank/data', '', 'backup/two', '', 'days', '01:00', $every, 0, $cfg)['failed'], zfsmScheduleRemove($id, $cfg)['why'], file_get_contents(zfsmScheduleFile())), 'an object is no list: nothing is added or removed');
 same(true, strpos(zfsmSchedulesHtml($cfg), zfsmHtml($unreadable)) !== false, 'Settings says so');
 $reset();
 same(1, zfsmScheduleRun($id, $cfg, time()), 'and a run can\'t start');
 same(array('warning: Scheduled run not started: '.zfsmSafeText($unreadable).'. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.'), $read('notify-detail.log'), 'which it notifies');
+same('warning: '.$wiki.'the-schedules-file-cant-be-read', $linked(), 'with its View link');
 @unlink(zfsmScheduleStateFile($id));
 file_put_contents(zfsmScheduleFile(), '[{"id":"zz"},'.substr($saved, 1));
 same(true, strpos(zfsmSchedulesHtml($cfg), '1 record(s) in '.zfsmHtml(zfsmScheduleFile()).' are not schedules the plugin can use') !== false, 'a record it can\'t use is counted in Settings');
@@ -910,5 +911,6 @@ $reset();
 file_put_contents(zfsmScheduleFile(), '{');
 unlink($root.'/var/local/emhttp/var.ini');
 same(array(1, array('warning: Schedules not read when the array started, so no run for When the array starts started: '.zfsmSafeText($unreadable))), array(zfsmScheduleStartRuns(), $read('notify-detail.log')), 'with no var.ini it reads the list: one it can\'t read starts nothing and says so');
+same('warning: '.$wiki.'the-schedules-file-cant-be-read', $linked(), 'at array start too');
 
 echo "schedule tests passed\n";
