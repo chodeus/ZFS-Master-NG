@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- A snapshot schedule can have a note: each snapshot it takes carries it
+- Schedule Notifications in Settings picks which runs notify: Problems, Every run or Off
+- A problem notification can open its wiki guide with a View button
+- Pool alerts say what the problem means for your data
+- No scheduled run starts while the array is stopped or in Maintenance mode
+- During a parity check or rebuild, scheduled copies on array disks wait to send
+- Stopping the array ends running schedules, copies and receives, so pools can be released
+- A copy cut short by an array stop carries on where it stopped
+- A server whose array is not started refuses copies sent to it
+- A bookmark that fails without saying why no longer counts as made
+
 ## 2026.12.02.1 (beta)
 
 - Snapshot notes: add a note when you take a snapshot, or later in Snapshots Admin
