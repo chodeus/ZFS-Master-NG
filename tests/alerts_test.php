@@ -32,10 +32,10 @@ $errors = "  pool: tank\n state: ONLINE\nstatus: One or more devices has experie
 $pools = zfsmParsePoolStatus($healthy."\n".str_replace('tank', 'cache', $errors));
 same(array('tank', 'cache'), array_keys($pools), 'every pool in the output');
 same(null, zfsmPoolProblem('tank', $pools['tank']), 'ONLINE with no errors, and a feature notice, is fine');
-same(array('title' => 'ZFS pool cache has errors', 'detail' => "sda: 0 read, 0 write, 12 checksum errors; errors: 2 data errors, use '-v' for a list", 'level' => 'alert'), array_diff_key(zfsmPoolProblem('cache', $pools['cache']), array('message' => 1)), 'checksum errors and damaged files on an ONLINE pool');
+same(array('title' => 'ZFS pool cache has errors', 'detail' => "sda: 0 read, 0 write, 12 checksum errors; errors: 2 data errors, use '-v' for a list. Until this is fixed, data on it may be at risk.", 'level' => 'alert'), array_diff_key(zfsmPoolProblem('cache', $pools['cache']), array('message' => 1)), 'checksum errors and damaged files on an ONLINE pool');
 $problem = zfsmPoolProblem('tank', zfsmParsePoolStatus($degraded)['tank']);
 same('ZFS pool tank is DEGRADED', $problem['title'], 'a degraded pool');
-same('mirror-0: DEGRADED; sdb: UNAVAIL corrupted data', $problem['detail'], 'only the devices that are not fine, not the wrapped status text or the spare');
+same('mirror-0: DEGRADED; sdb: UNAVAIL corrupted data. Until this is fixed, data on it may be at risk.', $problem['detail'], 'only the devices that are not fine, not the wrapped status text or the spare');
 same(true, strpos($problem['message'], 'zpool replace') !== false, 'the notice carries the pool\'s status text');
 
 same(array('cache', 'secure', 'disk1'), zfsmExpectedPools(array('cache' => array('name' => 'cache', 'fsType' => 'zfs'), 'secure' => array('name' => 'secure', 'fsType' => 'luks:zfs'), 'cache2' => array('name' => 'cache2', 'fsType' => ''), 'disk1' => array('name' => 'disk1', 'fsType' => 'zfs'), 'disk2' => array('name' => 'disk2', 'fsType' => 'xfs'))), 'ZFS pools, encrypted ones and ZFS array disks, not pool members or other filesystems');
@@ -46,12 +46,12 @@ $day = 86400;
 $listing = "tank/a@old\t".($now - 40 * $day)."\ntank/a@older\t".($now - 50 * $day)."\ntank/b@new\t".($now - 5 * $day)."\ntank/c@edge\t".($now - 31 * $day)."\ntank/d@exact\t".($now - 30 * $day - 3600)."\ntank/docker/x@old\t".($now - 90 * $day)."\ntank/f@old\t".($now - 60 * $day)."\ntank/f@new\t".($now - $day)."\n";
 $stale = zfsmStaleProblem($listing, $now, 30, 'docker');
 same(array('tank/a', 'tank/c'), $stale['items'], 'newest snapshot more than 30 whole days old, as the Main tab counts; an old snapshot beside a new one and excluded datasets left out');
-same('2 dataset(s) have no snapshot in the last 30 days: tank/a, tank/c', $stale['detail'], 'one notice listing them');
+same('2 dataset(s) have no snapshot in the last 30 days: tank/a, tank/c. Changes made since their newest snapshot can\'t be rolled back.', $stale['detail'], 'one notice listing them, and what that means');
 same(null, zfsmStaleProblem("tank/b@new\t".($now - $day)."\n", $now, 30, ''), 'all recent');
 same(null, zfsmStaleProblem("tank/docker/x@old\t".($now - 90 * $day)."\n", $now, 30, 'docker$'), 'a child of a dataset the pattern hides is left out, as on the Main tab');
 $many = '';
 for ($i = 0; $i < 12; $i++) $many .= "tank/d$i@old\t".($now - 40 * $day)."\n";
-same(1, preg_match('/: tank\/d0, [^ ]+(, [^ ]+){8} and 2 more$/', zfsmStaleProblem($many, $now, 30, '')['detail']), 'a long list shows 10 and counts the rest');
+same(1, preg_match('/: tank\/d0, [^ ]+(, [^ ]+){8} and 2 more\. Changes made since/', zfsmStaleProblem($many, $now, 30, '')['detail']), 'a long list shows 10 and counts the rest');
 
 // The real check, run as cron runs it; the boot time comes from a fake /proc/uptime.
 // Its own folder per run, so state from an earlier run can't leak in; removed again on any exit.
@@ -68,6 +68,9 @@ copy(__DIR__.'/fixtures/unraid/notify', $tmp.'/docroot/plugins/dynamix/scripts/n
 chmod($tmp.'/docroot/plugins/dynamix/scripts/notify', 0755);
 $GLOBALS['docroot'] = $tmp.'/docroot';
 putenv('ZFSM_TEST_NOTIFY_LOG='.$log);
+putenv('ZFSM_TEST_NOTIFY_DETAIL_LOG='.$log.'.detail');
+putenv('ZFSM_TEST_NOTIFY_LINK_LOG='.$log.'.link');
+$wiki = 'https://github.com/chodeus/ZFS-Master-NG/wiki/Warnings#';
 $status_file = $tmp.'/status.txt';
 putenv('ZFSM_TEST_ZPOOL_STATUS='.$status_file);
 $cfg = array('alert_interval' => 60, 'alert_stale' => 0, 'snap_max_days_alert' => 30, 'dataset_exclusion' => '');
@@ -87,10 +90,16 @@ $disks = function(...$pools) use ($tmp) {
 	}
 	file_put_contents($tmp.'/disks.ini', $ini);
 };
-$sent = function() use ($log) {
-	$lines = is_file($log) ? file($log, FILE_IGNORE_NEW_LINES) : array();
-	@unlink($log);
-	return $lines;
+// Each notification's subject; $told gets their descriptions and View links.
+$told = array();
+$sent = function() use ($log, &$told) {
+	$read = function($file) {
+		$lines = is_file($file) ? file($file, FILE_IGNORE_NEW_LINES) : array();
+		@unlink($file);
+		return $lines;
+	};
+	$told = array($read($log.'.detail'), $read($log.'.link'));
+	return $read($log);
 };
 $disks('tank=zfs');
 file_put_contents($status_file, $degraded);
@@ -107,17 +116,20 @@ same(array(), $sent(), 'nothing until the array has started');
 $array('STARTED');
 $run($cfg, $now);
 same(array('alert: ZFS pool tank is DEGRADED'), $sent(), 'a degraded pool alerts');
+same(array(array('alert: mirror-0: DEGRADED; sdb: UNAVAIL corrupted data. Until this is fixed, data on it may be at risk.'), array('alert: '.$wiki.'pool-has-errors')), $told, 'what that means, and View for its section');
 $run($cfg, $now + 60);
 same(array(), $sent(), 'once, not every run');
 file_put_contents($status_file, $errors);
 $run($cfg, $now + 120);
 same(array('alert: ZFS pool tank has errors'), $sent(), 'a different problem alerts again');
+same(array('alert: '.$wiki.'pool-has-errors'), $told[1], 'with the same section');
 file_put_contents($status_file, str_replace('12', '40', $errors));
 $run($cfg, $now + 180);
 same(array(), $sent(), 'rising counts on the same problem do not');
 file_put_contents($status_file, $healthy);
 $run($cfg, $now + 240);
 same(array('normal: Resolved: ZFS pool tank has errors'), $sent(), 'recovery sends a normal notice');
+same(array('normal: -'), $told[1], 'with no link');
 
 // A failed or hung read is a warning, and clears nothing it could not recheck.
 file_put_contents($status_file, $degraded);
@@ -126,6 +138,7 @@ same(array('alert: ZFS pool tank is DEGRADED'), $sent(), 'degraded again');
 putenv('ZFSM_TEST_ZPOOL_STATUS_FAIL=1');
 $run($cfg, $now + 360);
 same(array('warning: ZFS Master NG could not read pool health'), $sent(), 'a failed zpool status warns, without calling the pool resolved');
+same(array(1, array('warning: '.$wiki.'pool-health-could-not-be-read')), array(preg_match('/^warning: .+[^.]\. New pool problems are not reported until a check can read them again\.$/', $told[0][0] ?? ''), $told[1]), 'what that means, and its section');
 $run($cfg, $now + 420);
 same(array(), $sent(), 'once');
 putenv('ZFSM_TEST_ZPOOL_STATUS_FAIL');
@@ -135,7 +148,7 @@ $started = microtime(true);
 $run($cfg, $now + 480);
 same(true, microtime(true) - $started < 4, 'a hung zpool is stopped at the read limit');
 same(array(), $sent(), 'and stays the same read problem');
-same('zpool timed out', json_decode(file_get_contents($GLOBALS['zfsm_alert_state']), true)['problems']['read:pools']['detail'], 'naming the command');
+same('zpool timed out. New pool problems are not reported until a check can read them again.', json_decode(file_get_contents($GLOBALS['zfsm_alert_state']), true)['problems']['read:pools']['detail'], 'naming the command');
 unset($GLOBALS['zfsm_alert_read_seconds']);
 putenv('ZFSM_TEST_ZPOOL_STATUS_SLOW');
 $run($cfg, $now + 540);
@@ -167,6 +180,7 @@ $run($cfg, $t + ZFSM_ALERT_GRACE - 61);
 same(array(), $sent(), 'no missing-pool alert while pools may still be importing after boot');
 $run($cfg, $t + ZFSM_ALERT_GRACE - 60);
 same(array('alert: ZFS pool secure is not imported'), $sent(), 'still missing 10 minutes after boot');
+same(array(array('alert: Unraid lists secure as a ZFS pool, but ZFS has not imported it since the array started. Nothing on it can be read or written.'), array('alert: '.$wiki.'pool-not-imported')), $told, 'what that means, and its section');
 rename($tmp.'/disks.ini', $tmp.'/disks.ini.away');
 $run($cfg, $t + ZFSM_ALERT_GRACE);
 same(array(), $sent(), 'an unreadable disks.ini does not call the missing pool resolved');
@@ -183,6 +197,7 @@ same(array(), $sent(), 'and no second alert after it');
 $disks('tank=zfs');
 $run($cfg, $t + 1700);
 same(array('normal: Resolved: ZFS pool secure is not imported'), $sent(), 'resolved when it no longer is missing');
+same(array('normal: -'), $told[1], 'with no link');
 
 // Restarting the array long after boot: pools importing after the start get the same 10 minutes.
 $disks('tank=zfs', 'secure=luks:zfs');
@@ -224,6 +239,7 @@ $cfg['alert_stale'] = 1;
 $cfg['dataset_exclusion'] = 'docker';
 $run($cfg, $now);
 same(array('warning: Snapshots are out of date'), $sent(), 'stale snapshots warn');
+same(array(array('warning: 2 dataset(s) have no snapshot in the last 30 days: tank/a, tank/c. Changes made since their newest snapshot can\'t be rolled back.'), array('warning: '.$wiki.'snapshots-are-out-of-date')), $told, 'what that means, and its section');
 $run($cfg, $now + 60);
 same(array(), $sent(), 'once');
 file_put_contents($snapshots, $listing."tank/e@old\t".($now - 60 * $day)."\n");
@@ -232,9 +248,11 @@ same(array('warning: Snapshots are out of date'), $sent(), 'again when another d
 putenv('ZFSM_TEST_SNAPSHOT_LIST_FAIL=1');
 $run($cfg, $now + 180);
 same(array('warning: ZFS Master NG could not read snapshots'), $sent(), 'a failed snapshot list warns, without calling the snapshots up to date');
+same(array(1, array('warning: '.$wiki.'pool-health-could-not-be-read')), array(preg_match('/^warning: .+[^.]\. New out-of-date snapshots are not reported until a check can read them again\.$/', $told[0][0] ?? ''), $told[1]), 'what that means, and its section');
 putenv('ZFSM_TEST_SNAPSHOT_LIST_FAIL');
 $run($cfg, $now + 240);
 same(array('normal: Resolved: ZFS Master NG could not read snapshots'), $sent(), 'reading again resolves only the read problem');
+same(array('normal: -'), $told[1], 'with no link');
 file_put_contents($snapshots, "tank/b@new\t".($now - $day)."\n");
 $run($cfg, $now + 300);
 same(array('normal: Resolved: Snapshots are out of date'), $sent(), 'resolved');

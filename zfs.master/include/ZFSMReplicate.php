@@ -131,7 +131,7 @@ function zfsmReplicaMark($zdataset, $plan) {
 	// One already there from an earlier run of this snapshot (its copy since destroyed) is the same mark: the same guid.
 	$guids = array_column($marks ?? array(), 'guid', 'name');
 	$held = isset($guids[$plan['snapshot']], $guids[$prefix.$snapshot]) && $guids[$plan['snapshot']] === $guids[$prefix.$snapshot];
-	if (($result['code'] ?? 1) !== 0 && !$held) return zfsmOneLine($result['output'] ?? '');
+	if (($result['code'] ?? 1) !== 0 && !$held) return zfsmCommandError($result, 'zfs bookmark failed');
 	foreach ($marks ?? array() as $mark) {
 		if (strncmp($mark['name'], $prefix, strlen($prefix)) === 0 && $mark['name'] !== $prefix.$snapshot) runProcess('zfs', array('destroy', $mark['name']));
 	}
@@ -223,7 +223,7 @@ function zfsmReplicateLockFor($run) {
 	if ($lock === null) return zfsmReplicateNotStarted($run, 'its lock file could not be opened');
 	// No page starts a scheduled run again: one that waited in vain is a problem.
 	$waited = (int)ceil(($schedule['wait'] ?? 0) / 60);
-	if ($lock === false && $schedule !== null) return zfsmReplicateNotStarted($run, 'another replication of this dataset was still running'.($waited > 0 ? ' after this run waited '.$waited.' minute(s) for it' : ', and the run had no time left to wait for it'));
+	if ($lock === false && $schedule !== null) return zfsmReplicateNotStarted($run, 'another replication of this dataset was still running'.($waited > 0 ? ' after this run waited '.$waited.' minute(s) for it' : ', and this run had no time left to wait for it').'. Nothing was sent. The next run tries again');
 	// Another run holds it: two starts at once leave one replication, and that one sends the notification.
 	if ($lock === false) {
 		zfsmLog('Replication of '.$run['dataset'].' to '.$run['to'].' not started: another replication of this dataset is running', LOG_NOTICE);
@@ -316,19 +316,19 @@ function zfsmReplicateSent($plan, $zdataset, $snapshot, $take, $target, $tag) {
 		$why = rtrim($result['errors'] !== '' ? $result['errors'] : 'exit code '.$result['code'], '.');
 		list($token) = zfsmReplicaTargetToken($target, $plan['dest']);
 		$then = $token === '' ? '.' : '. Replicate it again to carry on from where it stopped.';
-		if ($token === null) $then = '. Whether it can carry on could not be read'.($take ? '; the snapshot it took is kept.' : '.');
+		if ($token === null) $then = '. Whether it can carry on from where it stopped could not be read.'.($take ? ' The snapshot it took stays for the next try.' : '');
 		// Only a copy read as holding no token, after a failure the other end saw, frees the snapshot this run took.
 		$lost = $result['lost'] ?? false;
 		if ($take && $token === '' && $lost) $then = '; the copy there may hold it already, so the snapshot it took is kept.';
 		// Before the snapshot it took goes, which its hold would refuse.
 		$unheld = zfsmKeepStopped($zdataset, $tag, $token, $held);
 		if ($take && $token === '' && !$lost) runProcess('zfs', array('destroy', $zdataset.'@'.$snapshot));
-		zfsmLog('Replication of '.$what.$how.' failed: '.$why.$unheld);
-		return array(1, 'Replication of '.$what.' failed: '.zfsmSafeText($why).$then.zfsmSafeText($unheld), 'warning');
+		zfsmLog('Replication of '.$what.$how.' failed: '.$why.($unheld !== '' ? '.'.$unheld : ''));
+		return array(1, 'Replication of '.$what.' failed: '.zfsmSafeText($why).$then.($unheld !== '' ? ' '.zfsmSafeText($unheld) : ''), 'warning');
 	}
 	$marked = zfsmReplicaMark($zdataset, $plan);
-	$note = implode('. ', array_filter(array($marked === '' ? '' : 'The bookmark that keeps the next run incremental could not be made: '.$marked,
-		$plan['holder'] ? zfsmReplicaHolderClear($plan['dest']) : '', zfsmKeepReleaseNote(zfsmKeepRelease($zdataset, $tag))), 'strlen'));
-	zfsmLog('Replication of '.$what.' finished'.$how.'.'.($note !== '' ? ' '.$note : ''), LOG_NOTICE);
-	return array(0, 'Replication of '.$what.' finished'.$how.'.'.($note !== '' ? ' '.zfsmSafeText($note) : ''), $note === '' ? 'normal' : 'warning');
+	$unmarked = $marked === '' ? '' : 'The bookmark for the next run could not be made: '.rtrim($marked, '.').'. The next run needs the snapshot of this run to send only the changes';
+	$note = implode('. ', array_filter(array($unmarked, $plan['holder'] ? zfsmReplicaHolderClear($plan['dest']) : '', zfsmKeepRelease($zdataset, $tag)), 'strlen'));
+	zfsmLog('Replication of '.$what.' finished'.$how.'.'.($note !== '' ? ' '.$note.'.' : ''), LOG_NOTICE);
+	return array(0, 'Replication of '.$what.' finished'.$how.'.'.($note !== '' ? ' '.zfsmSafeText($note.'.') : ''), $note === '' ? 'normal' : 'warning');
 }

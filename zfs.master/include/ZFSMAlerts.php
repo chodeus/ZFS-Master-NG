@@ -47,7 +47,7 @@ function zfsmPoolProblem($name, $pool) {
 	if ($pool['errors'] !== 'No known data errors') $details[] = 'errors: '.$pool['errors'];
 	if ($pool['state'] === 'ONLINE' && !$details) return null;
 	$title = $pool['state'] === 'ONLINE' ? 'ZFS pool '.$name.' has errors' : 'ZFS pool '.$name.' is '.$pool['state'];
-	return array('title' => $title, 'detail' => $details ? implode('; ', $details) : 'zpool status shows the pool as '.$pool['state'], 'level' => 'alert', 'message' => $pool['text']);
+	return array('title' => $title, 'detail' => ($details ? implode('; ', $details) : 'zpool status shows the pool as '.$pool['state']).'. Until this is fixed, data on it may be at risk.', 'level' => 'alert', 'message' => $pool['text']);
 }
 
 // ZFS pools Unraid lists in disks.ini, encrypted ones (luks:zfs) too; array disks formatted ZFS are pools named after the disk.
@@ -84,7 +84,7 @@ function zfsmStaleProblem($output, $now, $max_days, $exclusion) {
 	if (!$stale) return null;
 	sort($stale, SORT_STRING);
 	$shown = implode(', ', array_slice($stale, 0, 10)).(count($stale) > 10 ? ' and '.(count($stale) - 10).' more' : '');
-	return array('title' => 'Snapshots are out of date', 'detail' => count($stale).' dataset(s) have no snapshot in the last '.$max_days.' days: '.$shown, 'level' => 'warning', 'items' => $stale);
+	return array('title' => 'Snapshots are out of date', 'detail' => count($stale).' dataset(s) have no snapshot in the last '.$max_days.' days: '.$shown.'. Changes made since their newest snapshot can\'t be rolled back.', 'level' => 'warning', 'items' => $stale);
 }
 
 // A read for the check, under a time limit so a hung pool can't stack up cron runs; a timeout is a failed read.
@@ -98,7 +98,7 @@ function zfsmAlertProblems($cfg, $now, $previous, $disks, $missing_due) {
 	$status = zfsmAlertRead('zpool', array('status', '-p'));
 	if (($status['code'] ?? 1) !== 0) {
 		$problems = zfsmCarriedProblems($previous, array('pool:', 'missing:'));
-		$problems['read:pools'] = array('title' => 'ZFS Master NG could not read pool health', 'detail' => zfsmCommandError($status, 'zpool status failed'), 'level' => 'warning');
+		$problems['read:pools'] = array('title' => 'ZFS Master NG could not read pool health', 'detail' => rtrim(zfsmCommandError($status, 'zpool status failed'), '.').'. New pool problems are not reported until a check can read them again.', 'level' => 'warning');
 	} else {
 		$pools = zfsmParsePoolStatus($status['output']);
 		foreach ($pools as $name => $pool) if ($problem = zfsmPoolProblem($name, $pool)) $problems['pool:'.$name] = $problem;
@@ -107,7 +107,7 @@ function zfsmAlertProblems($cfg, $now, $previous, $disks, $missing_due) {
 			$problems += zfsmCarriedProblems($previous, array('missing:'));
 		} else {
 			foreach (array_diff(zfsmExpectedPools($disks), array_keys($pools)) as $name) {
-				$problems['missing:'.$name] = array('title' => 'ZFS pool '.$name.' is not imported', 'detail' => 'Unraid lists '.$name.' as a ZFS pool, but ZFS has not imported it since the array started.', 'level' => 'alert');
+				$problems['missing:'.$name] = array('title' => 'ZFS pool '.$name.' is not imported', 'detail' => 'Unraid lists '.$name.' as a ZFS pool, but ZFS has not imported it since the array started. Nothing on it can be read or written.', 'level' => 'alert');
 			}
 		}
 	}
@@ -115,7 +115,7 @@ function zfsmAlertProblems($cfg, $now, $previous, $disks, $missing_due) {
 	$snapshots = zfsmAlertRead('zfs', array('list', '-H', '-p', '-t', 'snapshot', '-o', 'name,creation'));
 	if (($snapshots['code'] ?? 1) !== 0) {
 		$problems += zfsmCarriedProblems($previous, array('stale'));
-		$problems['read:snapshots'] = array('title' => 'ZFS Master NG could not read snapshots', 'detail' => zfsmCommandError($snapshots, 'zfs list failed'), 'level' => 'warning');
+		$problems['read:snapshots'] = array('title' => 'ZFS Master NG could not read snapshots', 'detail' => rtrim(zfsmCommandError($snapshots, 'zfs list failed'), '.').'. New out-of-date snapshots are not reported until a check can read them again.', 'level' => 'warning');
 	} elseif ($problem = zfsmStaleProblem($snapshots['output'], $now, (int)$cfg['snap_max_days_alert'], $cfg['dataset_exclusion'])) {
 		$problems['stale'] = $problem;
 	}

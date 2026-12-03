@@ -302,7 +302,7 @@ function zfsmScheduleLockedSkip($job, $title, $not, $notify, $file, $grace, $now
 		$notify($title, zfsmSafeText($not.'the run before is still going'), 'skipped');
 		return 0;
 	}
-	return zfsmScheduleSnapshotTell($job, $not.'the run before is still going'.($minutes >= 0 ? ', '.(int)round($minutes / 60).' hour(s) after it started' : ''), true, $notify, $title);
+	return zfsmScheduleSnapshotTell($job, $not.'the run before is still going'.($minutes >= 0 ? ', '.(int)round($minutes / 60).' hour(s) after it started' : '').'. This run was skipped', true, $notify, $title);
 }
 
 // What a run took and kept, and its problem: null when zfs read every pool and the default had none to take, or it only left out.

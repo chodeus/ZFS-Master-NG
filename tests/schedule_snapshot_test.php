@@ -30,6 +30,10 @@ chmod($work.'/docroot/plugins/dynamix/scripts/notify', 0755);
 $GLOBALS['docroot'] = $work.'/docroot';
 putenv('ZFSM_TEST_NOTIFY_LOG='.$work.'/notify.log');
 putenv('ZFSM_TEST_NOTIFY_DETAIL_LOG='.$work.'/notify-detail.log');
+putenv('ZFSM_TEST_NOTIFY_LINK_LOG='.$work.'/notify-link.log');
+// The View link of the last notification sent (fixtures/unraid/notify): its importance and link, '-' for none.
+$linked = function() use ($work) { $lines = @file($work.'/notify-link.log', FILE_IGNORE_NEW_LINES) ?: array(); return (string)end($lines); };
+$wiki = 'https://github.com/chodeus/ZFS-Master-NG/wiki/Warnings#';
 $root = $work.'/root';
 $GLOBALS['zfsm_root'] = $root;
 mkdir($root.'/boot/config/plugins/zfs.master', 0700, true);
@@ -245,8 +249,9 @@ $reset();
 touch($own_lock, $own_start + 50);
 same(1, zfsmScheduleRun($id, $cfg, $own_start + 3605), 'a run 60 clock minutes after the one before started, 3555 seconds on');
 zfsmJobUnlock($held);
-same(array(array(), array('warning: Scheduled snapshots not taken: the run before is still going, 1 hour(s) after it started. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.')),
+same(array(array(), array('warning: Scheduled snapshots not taken: the run before is still going, 1 hour(s) after it started. This run was skipped. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.')),
 	array($takes(), $read('notify-detail.log')), 'takes none, and says why');
+same('warning: '.$wiki.'the-run-before-is-still-going', $linked(), 'with its View link');
 // A probe's shared lock (zfsmJobRunning, from Run Now or a name check: zfsmScheduleNameTaker) as cron's run starts: the run waits it out.
 // A try whose probe let go before the run (a slow CI runner) is not counted: up to 5 tries, and one must meet the probe.
 $met = false;
@@ -294,7 +299,7 @@ $reset();
 putenv('ZFSM_TEST_KEEP_LIST_FAIL=backup/media');
 same(1, zfsmScheduleRun($id, $cfg, $t + 14400), 'a Keep that can\'t read a pool');
 putenv('ZFSM_TEST_KEEP_LIST_FAIL');
-same(1, preg_match('/^warning: Scheduled snapshots of 4 of 4 dataset\(s\) taken\. Keep could not remove the snapshots of backup \(they could not be read: cannot open \?backup\/media\?: Input\/output error\); the next run tries again\./', $read('notify-detail.log')[0] ?? ''), 'says so');
+same(1, preg_match('/^warning: Scheduled snapshots of 4 of 4 dataset\(s\) taken\. Keep could not remove the snapshots of backup \(they could not be read: cannot open \?backup\/media\?: Input\/output error\)\. They stay, and the next run tries again\./', $read('notify-detail.log')[0] ?? ''), 'says so');
 same(3, count($tagged('backup/media')), 'and removes none there');
 
 // Datasets that can't be read: nothing taken, notified.

@@ -1,0 +1,78 @@
+<?php
+// Notifications' View links (ZFSMNotify.php): each problem's section of the wiki's Warnings page, through the real zfsnotify and a fake notify.
+
+error_reporting(E_ALL);
+set_error_handler(function($severity, $message, $file, $line) {
+	if (!(error_reporting() & $severity)) return false;
+	throw new ErrorException($message, 0, $severity, $file, $line);
+});
+
+require __DIR__.'/fixtures/fake_bin_guard.php';
+
+require_once __DIR__.'/../zfs.master/backend/ZFSMOperations.php';
+
+function same($expected, $actual, $message) {
+	if ($expected === $actual) return;
+	fwrite(STDERR, "FAILED: $message\nExpected: ".var_export($expected, true)."\nActual: ".var_export($actual, true)."\n");
+	exit(1);
+}
+
+// Each problem as its notification words it (the tests of each send the real one), and its section.
+$notices = array(
+	array('ZFS pool cache is not imported', 'Unraid lists cache as a ZFS pool, but ZFS has not imported it since the array started. Nothing on it can be read or written.', 'pool-not-imported'),
+	array('ZFS pool cache has errors', 'nvme0n1p1: 0 read, 0 write, 3 checksum errors. Until this is fixed, data on it may be at risk.', 'pool-has-errors'),
+	array('ZFS pool cache is DEGRADED', 'sdb: UNAVAIL corrupted data. Until this is fixed, data on it may be at risk.', 'pool-has-errors'),
+	array('Snapshots are out of date', '1 dataset(s) have no snapshot in the last 30 days: tank/a. Changes made since their newest snapshot can\'t be rolled back.', 'snapshots-are-out-of-date'),
+	array('ZFS Master NG could not read pool health', 'zpool timed out. New pool problems are not reported until a check can read them again.', 'pool-health-could-not-be-read'),
+	array('ZFS Master NG could not read snapshots', 'zfs timed out. New out-of-date snapshots are not reported until a check can read them again.', 'pool-health-could-not-be-read'),
+	array('ZFS Replication', 'Replication of tank/data to backup/data not started: another replication of this dataset was still running after this run waited 55 minute(s) for it. Nothing was sent. The next run tries again', 'another-replication-was-still-running'),
+	array('ZFS Snapshot', 'Scheduled snapshots not taken: the run before is still going, 2 hour(s) after it started. This run was skipped.', 'the-run-before-is-still-going'),
+	array('ZFS Replication', 'Replication of tank/data@a to backup/data finished (in full). The bookmark for the next run could not be made: I/O error. The next run needs the snapshot of this run to send only the changes.', 'no-bookmark-for-the-next-run'),
+	array('ZFS Replication', 'Replication of tank/data@a to backup/data finished (in full). The copy still has the mark of the empty dataset it replaced: permission denied. If the copy ever loses all its snapshots, a run could write over it.', 'the-copy-still-has-the-holder-mark'),
+	array('ZFS Replication', 'Replication of tank/data@a to backup/data failed: cut. The snapshot it carries on from could not be held: tank/data@a (permission denied). If Keep or a removal by hand takes it first, this copy cannot carry on.', 'a-stopped-replication-that-cant-carry-on'),
+	array('ZFS Replication', 'Replication of tank/data@a to backup/data failed: cut. Whether it can carry on from where it stopped could not be read.', 'a-stopped-replication-that-cant-carry-on'),
+	array('ZFS Snapshot', 'Scheduled snapshots of 2 of 2 dataset(s) taken. Keep could not remove tank/a@x (dataset is busy). It stays, and the next run tries again.', 'keep-could-not-remove-a-snapshot'),
+	array('ZFS Replication', 'Replication from nas into backup/a received. Keep Replicas could not remove backup/a@x (dataset is busy). It stays, and the next receive tries again.', 'keep-could-not-remove-a-snapshot'),
+	array('ZFS Replication', 'Replication of tank/a@y to backup/a finished (in full). Copy Keeps could not remove backup/a@x (dataset is busy). It stays, and the next run tries again.', 'keep-could-not-remove-a-snapshot'),
+	array('ZFS Replication', 'Replication of tank/a@y to backup/a finished (changes since tank/a@x). Keep could not read the snapshots of tank/a.', 'keep-could-not-remove-a-snapshot'),
+	array('ZFS Replication', 'Replication of tank/a@y to backup/a finished (in full). Copy Keeps could not read the snapshots of backup/a.', 'keep-could-not-remove-a-snapshot'),
+	array('ZFS Replication', 'Replication from nas into backup/a received. Keep Replicas could not read the snapshots of backup/a.', 'keep-could-not-remove-a-snapshot'),
+	array('ZFS Replication', 'Replication of tank/a@y to backup/a finished (in full). A hold for this copy may still be on tank/a@x (permission denied). It stays until a run that lands takes the hold off.', 'a-hold-is-still-on-snapshots'),
+);
+$covered = array();
+foreach ($notices as list($subject, $description, $section)) {
+	same($section, zfsmNotifyGuide($subject, $description), $subject.': '.$description);
+	$covered[$section] = true;
+}
+same(array(), array_values(array_diff(array_unique(array_values(ZFSM_NOTIFY_GUIDES)), array_keys($covered))), 'every section has a notice above');
+
+// A run's line names its own problem first (zfsmReplicateTold): that one's section, wherever its row is.
+same('keep-could-not-remove-a-snapshot', zfsmNotifyGuide('ZFS Replication', 'Replication of tank/a@y to backup/a finished (in full). Keep could not remove tank/a@x (dataset is busy). It stays, and the next run tries again. Before it: Replication of tank/a to backup/a not started: another replication of this dataset was still running after this run waited 1 minute(s) for it. Nothing was sent. The next run tries again'),
+	'the problem named first');
+
+// No problem, no link.
+foreach (array(
+	array('Resolved: ZFS pool tank has errors', 'No longer found at the last check.'),
+	array('Resolved: ZFS pool secure is not imported', 'No longer found at the last check.'),
+	array('Resolved: Snapshots are out of date', 'No longer found at the last check.'),
+	array('Resolved: ZFS Master NG could not read pool health', 'No longer found at the last check.'),
+	array('ZFS Snapshot', 'Scheduled snapshots not taken: the run before is still going'),
+	array('ZFS Replication', 'Replication of tank/data to backup/data not started: the run before is still going'),
+	array('ZFS Snapshot', 'Scheduled snapshots of 4 of 4 dataset(s) taken'),
+) as list($subject, $description)) same('', zfsmNotifyGuide($subject, $description), 'no link: '.$subject.': '.$description);
+
+// zfsnotify adds -l only for a problem, to Unraid's notify script (faked here).
+$tmp = sys_get_temp_dir().'/zfsm-notify-guide-'.getmypid().'-'.bin2hex(random_bytes(4));
+mkdir($tmp.'/docroot/plugins/dynamix/scripts', 0755, true);
+register_shutdown_function(function() use ($tmp) { exec('rm -rf '.escapeshellarg($tmp)); });
+copy(__DIR__.'/fixtures/unraid/notify', $tmp.'/docroot/plugins/dynamix/scripts/notify');
+chmod($tmp.'/docroot/plugins/dynamix/scripts/notify', 0755);
+$GLOBALS['docroot'] = $tmp.'/docroot';
+putenv('ZFSM_TEST_NOTIFY_LOG='.$tmp.'/notify.log');
+putenv('ZFSM_TEST_NOTIFY_LINK_LOG='.$tmp.'/link.log');
+same(array(true, true), array(zfsnotify('ZFS pool tank has errors', 'sda: 0 read, 0 write, 2 checksum errors. Until this is fixed, data on it may be at risk.', '', 'alert'),
+	zfsnotify('Resolved: ZFS pool tank has errors', 'No longer found at the last check.', '', 'normal')), 'both sent');
+same(array(array('alert: ZFS pool tank has errors', 'normal: Resolved: ZFS pool tank has errors'), array('alert: https://github.com/chodeus/ZFS-Master-NG/wiki/Warnings#pool-has-errors', 'normal: -')),
+	array(file($tmp.'/notify.log', FILE_IGNORE_NEW_LINES), file($tmp.'/link.log', FILE_IGNORE_NEW_LINES)), 'a View link to its section for the problem, none once resolved');
+
+echo "notify guide tests passed\n";

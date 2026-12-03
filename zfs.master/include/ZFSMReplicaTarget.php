@@ -75,7 +75,8 @@ function zfsmReplicaTargetFilesystem($target, $zdest) {
 // After a copy landed in a holder's place (zfsmReplicaPlanHolder), which keeps the holder's mark: clears it. '' or why not.
 function zfsmReplicaHolderClear($zdest) {
 	$cleared = runProcess('zfs', array('inherit', ZFSM_REPLICA_HOLDER, $zdest));
-	return ($cleared['code'] ?? 1) === 0 ? '' : 'The copy still carries the mark of the empty dataset it replaced: '.zfsmCommandError($cleared, 'zfs inherit failed');
+	return ($cleared['code'] ?? 1) === 0 ? '' : 'The copy still has the mark of the empty dataset it replaced: '.rtrim(zfsmCommandError($cleared, 'zfs inherit failed'), '.')
+		.'. If the copy ever loses all its snapshots, a run could write over it';
 }
 
 // Each filesystem and volume at and below $zdest with whether it is mounted (a volume's is -): array(name => mounted, ''), or array(null, why not).

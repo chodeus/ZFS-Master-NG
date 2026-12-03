@@ -325,6 +325,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		guid=$(mark "$2" 2); txg=$(mark "$2" 3)
 		[ -n "$guid" ] || { printf "cannot open '%s': dataset does not exist\n" "$2" >&2; exit 1; }
 		[ "${ZFSM_TEST_BOOKMARK_FAIL:-0}" = 1 ] && { printf "cannot create bookmark '%s': permission denied\n" "$3" >&2; exit 1; }
+		[ "${ZFSM_TEST_BOOKMARK_FAIL:-0}" = quiet ] && exit 1
 		[ -n "$(mark "$3" 1)" ] && { printf "cannot create bookmark '%s': bookmark exists\n" "$3" >&2; exit 1; }
 		printf '%s\t%s\t%s\n' "$3" "$guid" "$txg" >> "$R/marks"
 		exit 0 ;;
@@ -369,12 +370,14 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		printf '%s\t%s\n' "$3" "$2" >> "$R/holds"
 		exit 0 ;;
 	release)
-		[ "${ZFSM_TEST_RELEASE_FAIL:-0}" = 1 ] && { printf "cannot release hold from snapshot '%s': permission denied\n" "$3" >&2; exit 1; }
+		# ZFSM_TEST_RELEASE_FAIL: 1 for every snapshot, or one snapshot's name.
+		case "${ZFSM_TEST_RELEASE_FAIL:-0}" in 1|"$3") printf "cannot release hold from snapshot '%s': permission denied\n" "$3" >&2; exit 1 ;; esac
 		held "$3" "$2" || { printf "cannot release hold from snapshot '%s': no such tag on this dataset\n" "$3" >&2; exit 1; }
 		awk -F'\t' -v n="$3" -v t="$2" '!($1 == n && $2 == t)' "$R/holds" > "$R/holds.new" && mv "$R/holds.new" "$R/holds"
 		exit 0 ;;
 	holds)
-		[ "${ZFSM_TEST_HOLDS_READ_FAIL:-0}" = 1 ] && { printf "cannot get holds for '%s': permission denied\n" "$3" >&2; exit 1; }
+		# ZFSM_TEST_HOLDS_READ_FAIL: 1, or dot for zfs's words ending in a full stop.
+		case "${ZFSM_TEST_HOLDS_READ_FAIL:-0}" in 1|dot) printf "cannot get holds for '%s': permission denied%s\n" "$3" "$([ "$ZFSM_TEST_HOLDS_READ_FAIL" = dot ] && echo .)" >&2; exit 1 ;; esac
 		shift 2
 		for s in "$@"; do awk -F'\t' -v n="$s" '$1 == n { print $1 "\t" $2 "\tSun Nov 15 10:00 2026" }' "$R/holds"; done
 		exit 0 ;;

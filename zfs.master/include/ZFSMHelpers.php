@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__.'/ZFSMLog.php';
 require_once __DIR__.'/ZFSMKeepRules.php';
+require_once __DIR__.'/ZFSMNotify.php';
 
 // A general setting as an integer, or $default when it isn't there.
 function zfsmSettingInt($general, $key, $default) {
@@ -50,18 +51,6 @@ function loadConfig($config) {
 function zfsmSavedConfig() {
 	$saved = @parse_ini_file(zfsmStatePath('/boot/config/plugins/zfs.master/zfs.master.cfg'), true);
 	return loadConfig(is_array($saved) ? $saved : array());
-}
-
-// Whether Unraid's notify script took the notification.
-function zfsnotify( $subject, $description, $message, $type="normal") {
-	$notify = ($GLOBALS["docroot"] ?? '/usr/local/emhttp').'/plugins/dynamix/scripts/notify';
-	return (runProcess($notify, array('-e', 'ZFS Master NG', '-s', $subject, '-d', $description, '-m', (string)$message, '-i', $type))['code'] ?? 1) === 0;
-}
-
-// Plain text: notification agents such as Discord and email show HTML tags as typed.
-function zfsmNotifyAnswer($title, $answer, $success_text, $failed_text) {
-	if ($answer['succeeded']) zfsnotify($title, $success_text.': '.implode(', ', array_keys($answer['succeeded'])), '', 'normal');
-	if ($answer['failed']) zfsnotify($title, $failed_text.': '.implodeWithKeys('; ', $answer['failed']), '', 'warning');
 }
 
 function fromBytesToString($bytes) {
