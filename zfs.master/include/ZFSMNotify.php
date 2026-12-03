@@ -1,5 +1,5 @@
 <?php
-// Notifications, through Unraid's notify script: one that names a problem links to its section of the wiki's Warnings page (View).
+// Notifications, through Unraid's notify script: one about a problem that has a section on the wiki's Warnings page links to it (View).
 
 // Each problem's words in a notification, and its section; notify_guide_test checks each, and each test that sends one its link.
 // ^ and $ hold a title to its own line.
@@ -13,7 +13,7 @@ define('ZFSM_NOTIFY_GUIDES', array(
 	'/The bookmark for the next run could not be made: /' => 'no-bookmark-for-the-next-run',
 	'/The copy still has the mark of the empty dataset it replaced: /' => 'the-copy-still-has-the-holder-mark',
 	'/The snapshot it carries on from could not be held: |Whether it can carry on from where it stopped could not be read/' => 'a-stopped-replication-that-cant-carry-on',
-	'/(?:Keep|Keep Replicas|Copy Keeps) could not remove /' => 'keep-could-not-remove-a-snapshot',
+	'/(?:Keep|Keep Replicas|Copy Keeps) could not (?:remove |read the snapshots of )/' => 'keep-could-not-remove-a-snapshot',
 	'/A hold for this copy may still be on /' => 'a-hold-is-still-on-snapshots',
 ));
 

@@ -34,6 +34,9 @@ $notices = array(
 	array('ZFS Snapshot', 'Scheduled snapshots of 2 of 2 dataset(s) taken. Keep could not remove tank/a@x (dataset is busy). It stays, and the next run tries again.', 'keep-could-not-remove-a-snapshot'),
 	array('ZFS Replication', 'Replication from nas into backup/a received. Keep Replicas could not remove backup/a@x (dataset is busy). It stays, and the next receive tries again.', 'keep-could-not-remove-a-snapshot'),
 	array('ZFS Replication', 'Replication of tank/a@y to backup/a finished (in full). Copy Keeps could not remove backup/a@x (dataset is busy). It stays, and the next run tries again.', 'keep-could-not-remove-a-snapshot'),
+	array('ZFS Replication', 'Replication of tank/a@y to backup/a finished (changes since tank/a@x). Keep could not read the snapshots of tank/a.', 'keep-could-not-remove-a-snapshot'),
+	array('ZFS Replication', 'Replication of tank/a@y to backup/a finished (in full). Copy Keeps could not read the snapshots of backup/a.', 'keep-could-not-remove-a-snapshot'),
+	array('ZFS Replication', 'Replication from nas into backup/a received. Keep Replicas could not read the snapshots of backup/a.', 'keep-could-not-remove-a-snapshot'),
 	array('ZFS Replication', 'Replication of tank/a@y to backup/a finished (in full). A hold for this copy may still be on tank/a@x (permission denied). It stays until a run that lands takes the hold off.', 'a-hold-is-still-on-snapshots'),
 );
 $covered = array();
