@@ -5,8 +5,12 @@
 // Must stay executable: pkg_build.sh.
 // PHP's command line leaves DOCUMENT_ROOT empty; only the test harness sets ZFSM_TEST_DOCROOT.
 $docroot = getenv('ZFSM_TEST_DOCROOT') ?: '/usr/local/emhttp';
-// Before the wait below: an array stop's grace is less what it waited (zfsmJobsStopGrace).
-$zfsm_began = microtime(true);
+// An array stop ends the runs before the wait below, which an update may hold past event/stopping's 30 seconds.
+$zfsm_stop = ($argv[1] ?? '') === 'stop' && !isset($argv[2]);
+if ($zfsm_stop) {
+	require_once "$docroot/plugins/zfs.master/include/ZFSMJobsStop.php";
+	$zfsm_killed = zfsmJobsStop();
+}
 // Waits while an update installs (include/ZFSMInstallLock.php); here, as any file loaded first could be one it is replacing.
 $zfsm_install_hold = @fopen('/var/run/zfs.master.install.lock', 'ce');
 $zfsm_install_waited = $zfsm_install_hold !== false && flock($zfsm_install_hold, LOCK_SH);
@@ -23,7 +27,10 @@ if (($argv[1] ?? '') === 'heal' && !isset($argv[2])) {
 	exit($healed['why'] === '' ? 0 : 1);
 }
 if (($argv[1] ?? '') === 'start' && !isset($argv[2])) exit(zfsmScheduleStartRuns());
-if (($argv[1] ?? '') === 'stop' && !isset($argv[2])) exit(zfsmJobsStop(zfsmJobsStopGrace($zfsm_began)));
+if ($zfsm_stop) {
+	if ($zfsm_killed !== '') zfsmLog($zfsm_killed);
+	exit($zfsm_killed === '' ? 0 : 1);
+}
 if (!in_array($argv[1] ?? '', array('run', 'now'), true) || !zfsmScheduleId($argv[2] ?? null) || ($argv[1] === 'now' && !ctype_digit($argv[3] ?? ''))) {
 	fwrite(STDERR, "Usage: schedule.php run <schedule id> | schedule.php now <schedule id> <time> | schedule.php start | schedule.php stop | schedule.php heal\n");
 	exit(2);

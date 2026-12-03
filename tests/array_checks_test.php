@@ -410,12 +410,10 @@ $scripts = array(
 	array('php-fpm: pool www'),
 );
 same(array(1, 1, 1, 1, 0, 0, 0, 0), array_map(function($words) { return preg_match(ZFSM_JOBS_STOPPED, implode("\0", $words)."\0"); }, $scripts), 'the runs an array stop ends, by their command line');
-same(array(0, 0), array(zfsmJobsStop(1), $logged('/ Array stop: /')), 'none running: nothing to do');
+same('', zfsmJobsStop(1), 'none running: nothing to do');
 // Only a zfs stuck on a disk outlives SIGKILL, so its line is checked here alone.
 same('Array stop: 2 process(es) of ZFS Master NG runs had not ended after 20 seconds, so they were killed; 1 was still ending 5 seconds later and may keep a pool from being released', zfsmJobsKilledSaid(2, 1, 20), 'one the kill has not ended yet is told');
 same('Array stop: 3 process(es) of ZFS Master NG runs had not ended after 20 seconds, so they were killed; 2 were still ending 5 seconds later and may keep a pool from being released', zfsmJobsKilledSaid(3, 2, 20), 'two of them');
-$now = microtime(true);
-same(array(20, 16, 0, 20), array(zfsmJobsStopGrace($now), zfsmJobsStopGrace($now - 4.6), zfsmJobsStopGrace($now - 40), zfsmJobsStopGrace($now + 5)), 'a stop\'s grace is 20 seconds less the whole seconds it waited, never below 0, nor above 20 after a clock set back');
 $pcntl = getenv('ZFSM_TEST_PCNTL');
 $docroot = getenv('ZFSM_TEST_DOCROOT');
 if ($pcntl) {
@@ -466,7 +464,7 @@ if ($pcntl) {
 	same(array('cache/data' => 'Replication to backup/hand started; a notification says when it is done'), zfsmStartReplicate('cache/data', 's', 'backup/hand', $cfg)['succeeded'], 'Replicate by hand, its send going on');
 	$sending('backup/hand');
 	$begin = microtime(true);
-	same(0, zfsmJobsStop(10), 'an array stop ends it');
+	same('', zfsmJobsStop(10), 'an array stop ends it, nothing killed');
 	same(array(true, false, array()), array(microtime(true) - $begin < 5, zfsmJobRunning(zfsmJobLockFile('cache/data', 'replicate')), $read('notify-detail.log')), 'in seconds, its lock free, nothing notified');
 	same(1, preg_match('/ notice \[\d+\] Replication of cache\/data@s to backup\/hand \(in full\) stopped: the array is stopping\. Replicate it again to carry on from where it stopped\.$/m', $job_log()), 'it logged why, for a run by hand');
 	same(1, count(preg_grep('/^backup\/hand\treceive_resume_token\ttok:cache\/data@s$/', $read('pool/props'))), 'and its copy can carry on');
@@ -477,25 +475,31 @@ if ($pcntl) {
 	putenv('ZFSM_TEST_SEND_HANG=stubborn');
 	zfsmStartReplicate('cache/other', 's', 'backup/stubborn', $cfg);
 	$sending('backup/stubborn');
-	// Through schedule.php stop while an update installs (the plg's flock for 18 s): it waits, then has that much less grace.
-	$installing = proc_open(array('flock', '/var/run/zfs.master.install.lock', 'sleep', '18'), array(), $pipes);
+	// Through schedule.php stop while an update installs: the plg's flock, held until the run is gone, however long that takes.
+	$installing = proc_open(array('flock', '/var/run/zfs.master.install.lock', 'cat'), array(0 => array('pipe', 'r')), $update);
 	$probe = fopen('/var/run/zfs.master.install.lock', 'c');
 	for ($i = 0; $i < 100 && flock($probe, LOCK_SH | LOCK_NB); $i++) {
 		flock($probe, LOCK_UN);
 		usleep(50000);
 	}
 	fclose($probe);
-	$begin = microtime(true);
-	exec(escapeshellarg($work.'/php').' -q '.escapeshellarg($docroot.'/plugins/zfs.master/scripts/schedule.php').' stop', $out, $code);
+	$stopping = proc_open(array($work.'/php', '-q', $docroot.'/plugins/zfs.master/scripts/schedule.php', 'stop'), array(), $pipes);
+	$lock = zfsmJobLockFile('cache/other', 'replicate');
+	// Gone within 25 seconds, it was killed: the stubborn send ends by itself only at 30 (tests/fixtures/bin/zfs).
+	for ($until = microtime(true) + 25; zfsmJobRunning($lock) && microtime(true) < $until; ) usleep(200000);
+	$during = array(zfsmJobRunning($lock), zfsmJobHolders(), proc_get_status($stopping)['running'], preg_match('/ Array stop: /', $job_log()));
+	fclose($update[0]);
 	proc_close($installing);
+	for ($i = 0; $i < 100 && ($status = proc_get_status($stopping))['running']; $i++) usleep(100000);
+	proc_close($stopping);
 	putenv('ZFSM_TEST_SEND_HANG');
-	same(array(1, true), array($code, microtime(true) - $begin < 25), 'a run that does not end in time, within event/stopping\'s 30 seconds though an update held the stop 18');
-	same(array(false, array()), array(zfsmJobRunning(zfsmJobLockFile('cache/other', 'replicate')), zfsmJobHolders()), 'is killed, with its commands, gone once the stop returns');
-	same(1, preg_match('/ Array stop: [0-9]+ process\(es\) of ZFS Master NG runs had not ended after [1-3] seconds, so they were killed$/m', $job_log()), 'the kill logged, its grace less the wait');
+	same(array(false, array(), true, 0), $during, 'a run that does not end in time is killed with its commands while an update still holds the stop, the kill not yet logged');
+	same(array(false, 1), array($status['running'], $status['exitcode']), 'the stop returns once the update is done');
+	same(1, preg_match('/ Array stop: [0-9]+ process\(es\) of ZFS Master NG runs had not ended after 20 seconds, so they were killed$/m', $job_log()), 'and logs the kill then');
 	// A page that holds a dataset's lock for a moment is no run of ours.
 	$page = proc_open(array(PHP_BINARY, '-n', '-r', '$lock = fopen($argv[1], "c"); flock($lock, LOCK_EX); sleep(30);', zfsmJobLockFile('cache/data', 'replicate')), array(), $pipes);
 	for ($i = 0; $i < 100 && !zfsmJobRunning(zfsmJobLockFile('cache/data', 'replicate')); $i++) usleep(50000);
-	same(array(0, true), array(zfsmJobsStop(1), proc_get_status($page)['running']), 'a page holding a lock is left alone');
+	same(array('', true), array(zfsmJobsStop(1), proc_get_status($page)['running']), 'a page holding a lock is left alone');
 	proc_terminate($page, 9);
 	proc_close($page);
 	$GLOBALS['docroot'] = $work.'/docroot';

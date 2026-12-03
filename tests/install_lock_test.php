@@ -24,7 +24,21 @@ same(array(' Run="flock /var/run/zfs.master.install.lock upgradepkg --install-ne
 
 $scripts = glob($repo.'/zfs.master/scripts/*.php');
 same(true, count($scripts) >= 6, 'scripts/ holds its six scripts, or more');
-// Inline in each script, as nothing may load before it: the lines that open and lock zfsmInstallLockFile().
+// An array stop loads include/ZFSMJobsStop.php before the wait (scripts/schedule.php stop): it may load nothing and use only PHP and its own.
+$alone = token_get_all(file_get_contents($repo.'/zfs.master/include/ZFSMJobsStop.php'));
+$loaded = $called = $defined = $used = array();
+foreach ($alone as $i => $token) {
+	if (in_array($token[0], array(T_REQUIRE, T_REQUIRE_ONCE, T_INCLUDE, T_INCLUDE_ONCE), true)) $loaded[] = $token[1];
+	if ($token[0] !== T_STRING) continue;
+	for ($before = $i - 1; is_array($alone[$before]) && $alone[$before][0] === T_WHITESPACE; $before--);
+	if (is_array($alone[$before]) && $alone[$before][0] === T_FUNCTION) $defined[] = $token[1];
+	elseif (($alone[$i + 1] ?? '') === '(') $called[] = $token[1];
+	elseif (strpos($token[1], 'ZFSM_') === 0) $used[] = $token[1];
+}
+preg_match_all("/\\bdefine\\('(ZFSM_\\w+)'/", file_get_contents($repo.'/zfs.master/include/ZFSMJobsStop.php'), $constants);
+$foreign = array_values(array_filter(array_diff($called, $defined), function($name) { return !function_exists($name) || (new ReflectionFunction($name))->isUserDefined(); }));
+same(array(array(), array(), array()), array($loaded, $foreign, array_values(array_diff($used, $constants[1]))), 'ZFSMJobsStop.php loads nothing, and calls and names only PHP\'s and its own');
+// Inline in each script, as nothing else may load before it: the lines that open and lock zfsmInstallLockFile().
 $wait = array(
 	'// Waits while an update installs (include/ZFSMInstallLock.php); here, as any file loaded first could be one it is replacing.',
 	'$zfsm_install_hold = @fopen('.var_export($lock, true).", 'ce');",
@@ -33,7 +47,7 @@ $wait = array(
 foreach ($scripts as $script) {
 	$name = basename($script);
 	$lines = explode("\n", file_get_contents($script));
-	$loads = array_keys(array_filter($lines, function($line) { return preg_match('/^\s*(require|include)(_once)?\b/', $line) === 1; }));
+	$loads = array_keys(array_filter($lines, function($line) { return preg_match('/^\s*(require|include)(_once)?\b/', $line) === 1 && strpos($line, '/include/ZFSMJobsStop.php') === false; }));
 	same($wait, array_slice($lines, $loads[0] - 3, 3), $name.' waits while an update installs, right before its first load');
 	same(range($loads[0], end($loads)), $loads, $name.' loads the plugin in one block');
 	same('zfsmInstallDone($zfsm_install_hold, $zfsm_install_waited);', $lines[end($loads) + 1], $name.' lets go right after its last load');
