@@ -1,5 +1,32 @@
 # Changelog
 
+## Unreleased
+
+- feat(schedules): a note on a snapshot schedule
+- fix(schedules): a hold found after a copy's snapshot holds the run's later copies too
+- fix(schedules): a copy asks the array again after its snapshot, unless held
+- feat(schedules): wait for the array, and for a parity check
+- fix(schedules): the problem row names the log only, and the help names only what notifies
+- fix(schedules): comments and the probe test match the lock retry
+- fix(schedules): a run waits out a probe's lock for a second before it counts as still going
+- refactor(schedules): the levels above a copy get their own file
+- fix(schedules): a row of problems is told only once it says later ones are logged
+- feat(schedules): Schedule Notifications picks which runs notify
+- fix(notify): Keep's failed snapshot reads link the Keep section, and the receiver's notices are tested with their link
+- fix(notify): a failed run's notice keeps the space before its hold note, and each notice's link is tested where it is sent
+- feat(notify): a notification about a problem has a View link to its Warnings section
+- fix(replicate): every refusal over an empty holder dataset names it the same way, and diagnostics scrub a mounted copy below it
+- fix(notify): only a warning or alert links, names with spaces link, and a rename keeps its own words
+- feat(notify): the copies line, the schedules file and Replicate's guided refusals link their Warnings section
+- Array stop: log the kill before waiting for an update to install (8b4ebe8)
+- Array stop: end the runs before waiting for an update to install (e8bc0ca)
+- Array stop: a stop that waited for an update has that much less grace (e188ee7)
+- Array stop: Keep Replicas runs under the receive's slot (1a43b05)
+- Array stop: a stopped snapshot run still tells what it took (ce1e1c1)
+- Array stop: a stopping copy begins no second pass (62b9b3b)
+- Array stop: a run that takes its lock once the array is stopping gives it back (0c319a2)
+- Array stop: end the runs as the array stops (2d44253)
+
 ## 2026.12.02.1 (beta)
 
 - Snapshot notes: add a note when you take a snapshot, or later in Snapshots Admin
