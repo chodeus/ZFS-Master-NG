@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.04
 
 - Snapshot notes: add a note when you take a snapshot, or later in Snapshots Admin
 - Run Now in Settings runs a repeating schedule once
