@@ -60,6 +60,7 @@ done
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_run_now_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_copies_server_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_dialog_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/take_over_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/array_checks_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_notify_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/notify_guide_test.php"

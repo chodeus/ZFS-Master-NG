@@ -48,6 +48,8 @@ function zfsmDiagNotCollected() {
 		'/tmp/zfs.master-diag.' => 'the work folder of a diagnostics run itself',
 		'/var/run/zfs.master.install.lock' => 'an update\'s lock (include/ZFSMInstallLock.php), held only while upgradepkg runs: a run waits for it before it starts, or says in the plugin\'s log that it could not',
 		'/etc/zfs/compatibility.d' => 'OpenZFS\'s own feature lists, the same on every server with that OpenZFS (zfs/versions.txt)',
+		'/boot/config/plugins/user.scripts' => 'User Scripts\' scripts and schedules, which Take Over reads for one that runs Sanoid or Syncoid: a script may hold a password',
+		'/tmp/user.scripts/schedule.json' => 'User Scripts\' running copy of its schedules, as above',
 	);
 }
 
@@ -227,18 +229,10 @@ function zfsmDiagRemove($dir) {
 	return !is_dir($dir);
 }
 
-// What a read of a whole file gives ($read is file_get_contents, md5_file or parse_ini_file); false when the file can't be opened,
-// and when its read failed part-way: PHP then answers with the part it had.
-function zfsmDiagWhole($read, ...$args) {
-	error_clear_last();
-	$got = @$read(...$args);
-	return error_get_last() === null ? $got : false;
-}
-
 // A file's text; one that isn't there or can't be read says so instead of reading as empty.
 function zfsmDiagFile($file) {
 	if (!file_exists($file)) return '(not there)';
-	$text = zfsmDiagWhole('file_get_contents', $file);
+	$text = zfsmReadWhole('file_get_contents', $file);
 	return $text === false ? zfsmDiagUnread('(unreadable)') : $text;
 }
 
@@ -299,7 +293,7 @@ function zfsmDiagShow($title, $result) {
 // Null when the table can't be read.
 function zfsmDiagLockHeld($lock) {
 	$stat = @stat($lock);
-	$table = zfsmDiagWhole('file_get_contents', '/proc/locks');
+	$table = zfsmReadWhole('file_get_contents', '/proc/locks');
 	if ($stat === false || !is_string($table)) return null;
 	$device = sprintf('%02x:%02x', (($stat['dev'] >> 8) & 0xfff) | (($stat['dev'] >> 32) & ~0xfff), ($stat['dev'] & 0xff) | (($stat['dev'] >> 12) & ~0xff));
 	return preg_match('/^\d+: FLOCK\s+\S+\s+\S+\s+-?\d+\s+'.$device.':'.$stat['ino'].'\s/m', $table) === 1;

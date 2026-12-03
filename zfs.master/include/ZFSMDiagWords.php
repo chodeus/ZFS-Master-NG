@@ -39,7 +39,7 @@ function zfsmDiagVocabulary() {
 	foreach ($files as $file) {
 		// The plugin's own text only: an asset it bundles holds every word there is, and this file's lists are added as lists.
 		if (preg_match('~^(?!assets/).*\.(?:php|page|js)$~D', $file) !== 1 || $file === 'include/ZFSMDiagWords.php') continue;
-		$text = zfsmDiagWhole('file_get_contents', dirname(__DIR__).'/'.$file);
+		$text = zfsmReadWhole('file_get_contents', dirname(__DIR__).'/'.$file);
 		if ($text === false) return null;
 		preg_match_all('/[A-Za-z][A-Za-z0-9_]*/', $text, $found);
 		foreach ($found[0] as $word) $read[strtolower($word)] = true;

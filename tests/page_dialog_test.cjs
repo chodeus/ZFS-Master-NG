@@ -42,6 +42,8 @@ let rewritePreview = {};
 let replicateAnswer = () => ({});
 let schedulePreview = {};
 let scheduleAnswer = null;
+let takeOverPreview = {};
+let takeOverAnswer = {};
 // Answers held back to arrive late, as a slow plan would.
 const lateAnswers = [];
 let holdReplicate = false;
@@ -53,6 +55,8 @@ window.$.post = (url, data, done) => {
   if (data.cmd === 'previewconvert') done(JSON.stringify(convertPreview));
   if (data.cmd === 'previewschedules') done(JSON.stringify(schedulePreview));
   if (data.cmd === 'scheduledataset' && scheduleAnswer !== null) done(scheduleAnswer);
+  if (data.cmd === 'previewtakeover') done(JSON.stringify(takeOverPreview));
+  if (data.cmd === 'takeover') done(JSON.stringify(takeOverAnswer));
   const reply = window.$.Deferred();
   replies.push(reply);
   return reply.promise();
@@ -686,6 +690,56 @@ async function confirm() {
     schedulePreview = {failed: {request: 'Invalid dataset name'}};
     await schedules();
     assert.deepEqual([window.Swal2.getIcon().classList.contains('swal2-error'), text(), posts.at(-1).cmd], [true, 'Invalid dataset name', 'previewschedules'], 'a dataset it can\'t read says why, with nothing to save');
+    window.Swal2.close();
+    // Take Over: shown under a warning it lifts; its review says what runs then take, a refusal offers no Take Over, and one that worked reopens Schedules.
+    const warned = take => Object.assign({}, schedulePreview, {failed: undefined, every: 'default', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', note: '', inherited: 'Snapshot Every Dataset, which is off: no scheduled snapshots',
+      warning: {fact: 'tank/data has Sanoid or Syncoid snapshots', impact: 'Scheduled snapshots and copies skip it', guide: 'sanoid-or-syncoid-snapshots'}, skipped: '', take_over: take,
+      copies: {every: 'default', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', copy_keeps: '', under: '', server: '', servers: [], inherited: 'Replicate Every Dataset, which is off: no scheduled copies', skipped: ''}});
+    const takeOverButton = () => window.document.getElementById('zfsm-schedules-take-over');
+    schedulePreview = warned(false);
+    await schedules();
+    assert.equal(takeOverButton(), null, 'no Take Over where it would not lift the warning');
+    window.Swal2.close();
+    schedulePreview = warned(true);
+    await schedules();
+    takeOverPreview = {can_proceed: true, below: 'tank/data/kid', datasets: ['tank/data', 'tank/data/kid']};
+    takeOverButton().click();
+    await settle();
+    assert.deepEqual([posts.at(-1), window.Swal2.getTitle().textContent, text(), window.Swal2.getConfirmButton().textContent, window.Swal2.getConfirmButton().style.display !== 'none'],
+      [{cmd: 'previewtakeover', zdataset: 'tank/data'}, 'Take over tank/data?', 'Its schedules take tank/data from now on, and these below it with Sanoid or Syncoid snapshots: tank/data/kid.'
+        + 'Their Sanoid and Syncoid snapshots stay. Stop whatever takes them first: one taken after this has the schedules skip it again.'
+        + 'Copies Syncoid made stay where they are, so the first scheduled copy sends in full.', 'Take Over', true], 'Take Over asks first, naming those below it that runs then take');
+    takeOverAnswer = {said: 'tank/data taken over from Sanoid and Syncoid: its schedules take it and the datasets below it', error: ''};
+    schedulePreview = Object.assign(warned(false), {warning: null});
+    posts.length = 0;
+    await confirm();
+    assert.deepEqual([posts.map(post => post.cmd), takeOverButton(), visible('zfsm-schedules-default')], [['takeover', 'previewschedules'], null, true], 'Take Over sends it, then Schedules opens again, its warning gone');
+    window.Swal2.close();
+    schedulePreview = warned(true);
+    await schedules();
+    takeOverPreview = {can_proceed: false, error: 'User Scripts runs ZFS Replication (Scheduled Daily), which runs Sanoid or Syncoid on tank: set it to Schedule Disabled first'};
+    takeOverButton().click();
+    await settle();
+    assert.deepEqual([window.Swal2.getIcon().classList.contains('swal2-error'), text(), window.Swal2.getConfirmButton().style.display],
+      [true, 'User Scripts runs ZFS Replication (Scheduled Daily), which runs Sanoid or Syncoid on tank: set it to Schedule Disabled first.', 'none'], 'a refusal says why, with no Take Over to press');
+    posts.length = 0;
+    window.Swal2.close();
+    await settle();
+    assert.deepEqual([posts.map(post => post.cmd), visible('zfsm-schedules-default')], [['previewschedules'], true], 'closing it opens Schedules again');
+    window.Swal2.close();
+    await schedules();
+    takeOverPreview = {can_proceed: true, below: '', datasets: ['tank/data']};
+    takeOverButton().click();
+    await settle();
+    assert.equal(text().startsWith('Its schedules take tank/data from now on.'), true, 'none below it: no list');
+    takeOverAnswer = {said: '', error: "tank/data could not all be taken over: cannot set property for 'tank/data': permission denied"};
+    posts.length = 0;
+    await confirm();
+    assert.deepEqual([posts.map(post => post.cmd), window.Swal2.getIcon().classList.contains('swal2-error'), text()],
+      [['takeover'], true, "tank/data could not all be taken over: cannot set property for 'tank/data': permission denied."], 'one zfs refuses says why');
+    window.Swal2.close();
+    await settle();
+    assert.equal(visible('zfsm-schedules-default'), true, 'and Schedules opens again once it is closed');
     window.Swal2.close();
   }
   // With a trusted server: picking it fills in the dataset's name for its area, plans it there and starts it there; a name typed in stays.

@@ -274,6 +274,14 @@ try {
 			echo zfsmJson(zfsmScheduleDialogPreview(zfsmPostString('zdataset'), $zfsm_cfg), JSON_UNESCAPED_SLASHES);
 			break;
 
+		case 'previewtakeover':
+			echo zfsmJson(zfsmTakeOverPreview(zfsmPostString('zdataset'), $zfsm_cfg), JSON_UNESCAPED_SLASHES);
+			break;
+
+		case 'takeover':
+			echo zfsmJson(zfsmTakeOver(zfsmPostString('zdataset'), $zfsm_cfg), JSON_UNESCAPED_SLASHES);
+			break;
+
 		case 'schedulesnapshots':
 			// zdataset: '' (Settings) for the default.
 			echo zfsmScheduleSavedJson(zfsmScheduleSnapshotSave(zfsmPostString('zdataset'), zfsmPostString('every'), zfsmPostString('time'), zfsmPostString('days'), zfsmPostKeep(), $zfsm_cfg,

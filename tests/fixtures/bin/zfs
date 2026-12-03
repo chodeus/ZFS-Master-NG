@@ -49,9 +49,9 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 	cprop() { e=$(prop "$1" encryption off); case "$2:$e" in encryption:*) echo "$e" ;; keystatus:off) echo - ;; *) prop "$(prop "$1" encryptionroot "$1")" keystatus available ;; esac; }
 	case "$1" in
 	list)
-		# A snapshot schedule's dataset read (include/ZFSMScheduleCover.php): readonly, mountpoint set or inherited, else off, /mnt/<name> (a volume -);
-		# -d 1 <name>: it and its children. ZFSM_TEST_COVER_FAIL: 1 fails it, hang waits 30 s, a dataset's name fails that one, then exit 1.
-		if contains_arg 'name,readonly,mountpoint' "$@"; then
+		# Schedules' dataset read (include/ZFSMScheduleCover.php): readonly, Take Over's mark, mountpoint (else off, -, /mnt/<name>, a volume -); -d 1:
+		# it and its children. ZFSM_TEST_COVER_FAIL: 1 fails it, hang waits 30 s, a dataset's name fails that one and exits 1.
+		if contains_arg 'name,readonly,zfs.master:takeover,mountpoint' "$@"; then
 			[ "${ZFSM_TEST_COVER_FAIL:-0}" = 1 ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; exit 1; }
 			[ "${ZFSM_TEST_COVER_FAIL:-0}" = hang ] && { sleep 30; exit 1; }
 			code=0; under=''; deep=0
@@ -62,8 +62,20 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 				if [ -n "$under" ]; then case "$n" in "$under") ;; "$under"/*/*) [ "$deep" = 1 ] || continue ;; "$under"/*) ;; *) continue ;; esac; fi
 				[ "$n" = "${ZFSM_TEST_COVER_FAIL:-}" ] && { printf "cannot open '%s': Input/output error\n" "$n" >&2; code=1; continue; }
 				if [ "$ty" = volume ]; then mp=-; else mp=$(inherited "$n" mountpoint "/mnt/$n"); fi
-				printf '%s\t%s\t%s\n' "$n" "$(inherited "$n" readonly off)" "$mp"
+				printf '%s\t%s\t%s\t%s\n' "$n" "$(inherited "$n" readonly off)" "$(inherited "$n" zfs.master:takeover -)" "$mp"
 			done < "$R/datasets"
+			exit $code
+		fi
+		# And when the snapshots of those taken over were taken (-p), each dataset's after -d 1: its creation prop, else its txg.
+		# ZFSM_TEST_SINCE_FAIL=1 fails it.
+		if contains_arg 'name,creation' "$@" && contains_arg -p "$@"; then
+			[ "${ZFSM_TEST_SINCE_FAIL:-0}" = 1 ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; exit 1; }
+			shift 9
+			code=0
+			for d in "$@"; do
+				exists "$d" || { printf "cannot open '%s': dataset does not exist\n" "$d" >&2; code=1; continue; }
+				awk -F'\t' -v d="$d@" 'index($1, d) == 1 { print $1 "\t" $3 }' "$R/marks" | while IFS="$(printf '\t')" read -r n t; do printf '%s\t%s\n' "$n" "$(prop "$n" creation "$t")"; done
+			done
 			exit $code
 		fi
 		# And its read of snapshot names alone, sorted; with -d 1 <name> only that one's, with -r <name> its and below. ZFSM_TEST_NAMES_FAIL=1
@@ -303,10 +315,14 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		set_prop "$dest" zfsm_test_onto -
 		exit 0 ;;
 	set)
-		{ exists "$last_arg" || [ -n "$(mark "$last_arg" 1)" ]; } || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
-		[ "${ZFSM_TEST_SET_FAIL:-0}" = 1 ] && { printf "cannot set property for '%s': permission denied\n" "$last_arg" >&2; exit 1; }
-		set_prop "$last_arg" "${2%%=*}" "${2#*=}"
-		exit 0 ;;
+		# Each dataset after the property, as zfs sets each it can.
+		p=$2; shift 2; code=0
+		for d in "$@"; do
+			{ exists "$d" || [ -n "$(mark "$d" 1)" ]; } || { printf "cannot open '%s': dataset does not exist\n" "$d" >&2; code=1; continue; }
+			[ "${ZFSM_TEST_SET_FAIL:-0}" = 1 ] && { printf "cannot set property for '%s': permission denied\n" "$d" >&2; exit 1; }
+			set_prop "$d" "${p%%=*}" "${p#*=}"
+		done
+		exit $code ;;
 	inherit)
 		{ exists "$last_arg" || [ -n "$(mark "$last_arg" 1)" ]; } || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
 		[ "${ZFSM_TEST_INHERIT_FAIL:-0}" = 1 ] && { printf "cannot inherit %s for '%s': permission denied\n" "$2" "$last_arg" >&2; exit 1; }

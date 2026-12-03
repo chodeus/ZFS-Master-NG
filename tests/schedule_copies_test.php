@@ -118,7 +118,7 @@ $own = array('id' => '0b1c2d3e') + zfsmScheduleCopiesRecord('tank', 'hourly', 'u
 same(array('tank' => array('tank', 'tank/data', 'tank/docker', 'tank/san/kid', 'tank/vm')), zfsmScheduleCovered($listed(), $own, array($every, $own))[0],
 	'a pool\'s own dataset with copies of its own is copied, and those below it');
 $not = function($zdataset, $jobs = array(), $row = array('off', '/mnt/x', false)) use ($every, $name) { return zfsmScheduleCopiesNot($every, $jobs, $zdataset, $row, $name(1800000000)); };
-same(array('backup/old is in pool backup, where its copy would go', 'tank/data has a schedule of its own for that copy', '', 'the snapshot names of tank/data could not be read, so it may be left to Sanoid or Syncoid'),
+same(array('backup/old is in pool backup, where its copy would go', 'tank/data has a schedule of its own for that copy', '', 'the snapshots of tank/data could not be read, so it may be left to Sanoid or Syncoid'),
 	array($not('backup/old'), $not('tank/data', array(array('dest' => 'backup/tank/data') + $copy)), $not('tank/data'), $not('tank/data', array(), array('off', '/mnt/tank/data', null))), 'why one is left out');
 // The bookmark that keeps a copy incremental names the dataset and its copy (zfsmReplicaBookmarkFits): under backup, 71 fit.
 same(array('', 'the names of tank/'.str_repeat('a', 67).' and its copy are too long for the bookmark a copy keeps'), array($not('tank/'.str_repeat('a', 66)), $not('tank/'.str_repeat('a', 67))), 'one too long');
