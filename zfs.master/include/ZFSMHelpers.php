@@ -319,6 +319,14 @@ function zfsmPopupStylesheets($docroot) {
 	return array_values(array_filter($sheets, function($sheet) use ($docroot) { return is_file($docroot.$sheet); }));
 }
 
+// What a read of a whole file gives ($read is file_get_contents, md5_file or parse_ini_file); false when the file can't be opened,
+// and when its read failed part-way: PHP then answers with the part it had.
+function zfsmReadWhole($read, ...$args) {
+	error_clear_last();
+	$got = @$read(...$args);
+	return error_get_last() === null ? $got : false;
+}
+
 // Every HTML escape and JSON encode goes through these (tests/encoding_test.php): a non-UTF-8 byte becomes U+FFFD.
 // A value JSON can't hold (NAN) becomes 0 or null, unless the caller asks for JSON_THROW_ON_ERROR.
 function zfsmHtml($text) {
