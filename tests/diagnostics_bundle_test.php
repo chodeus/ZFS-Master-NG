@@ -98,6 +98,8 @@ $log_lines = array(
 	// A folder's name holding what ends a dataset's in a log line.
 	'Convert: cloning /mnt/tank/CanaryDs One/Canary Mix | Live (in full) failed, so rsync copies it: cp failed',
 	'Replication from 2001:db8::77 into tank/CanaryDs One/canarysender/CanaryIn received',
+	// One an array stop ended (zfsmServeReplica).
+	'Replication from 2001:db8::77 into tank/CanaryDs One/canarysender/CanaryStopIn stopped: the array here is stopping. The next run of the sender carries on.',
 	// A copy that no longer matched, renamed aside (zfsmReplicateAside).
 	'Replication of tank/CanaryDs One to tank/CanaryCopy replaces the copy, which no longer matched; the old copy is now tank/CanaryCopy_replaced_20261124_1251',
 	'Replication of tank/CanaryDs One to tank/CanaryCopy failed, so the old copy is back at tank/CanaryCopy',
@@ -448,6 +450,7 @@ $in = 'tank/'.$ds.'/'.zfsmDiagToken('canarysender').'/';
 has('Removed '.$in.$token('CanaryIn').'@'.zfsmDiagToken('CanaryRecvOld')." (not among the newest 2 Keep Replicas keeps)\n", $log, 'a removal here keeps its why');
 same(array(1, 1), array(preg_match('~ into '.$in.$token('CanaryIn').' received: Keep Replicas could not remove '.$in.$token('CanaryIn').'@'.zfsmDiagToken('CanaryRecvStayed').' \(cannot destroy ~', $log),
 	preg_match('~ into '.$in.$token('CanaryRecvUnread').' received: Keep Replicas could not read the snapshots of '.$in.$token('CanaryRecvUnread').'\n~', $log)), 'and what stayed or could not be read');
+has(' into '.$in.$token('CanaryStopIn')." stopped: the array here is stopping. The next run of the sender carries on.\n", $log, 'and one an array stop ended, its words kept');
 same(array(1, 1), array(preg_match('/Replication request from ip-[0-9a-f]{8} refused: /', $log), preg_match('~Replication from ip-[0-9a-f]{8} into tank/'.$ds.'/'.zfsmDiagToken('canarysender').'/'.$token('CanaryIn').' received\n~', $log)), 'an address is a token: '.$log);
 // No rule marks these names: they are tokens because they are no words of the plugin's.
 has('Using it now: container '.$token('canarycontainer').' has it mounted; process '.$token('canary_backup').'.sh (pid 9) may be using it through /mnt/user'."\n", $log, 'a container and a process in the busy text are tokens');

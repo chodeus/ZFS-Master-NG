@@ -1,6 +1,6 @@
 <?php
-// Array checks (include/ZFSMArray.php): no scheduled run starts while the array isn't started, and a scheduled copy on an array disk
-// waits out a parity check; through the real runs, with the fake zfs's pool (ZFSM_TEST_REPL_DIR) and var.ini under zfsm_root.
+// Array checks (include/ZFSMArray.php): no scheduled run starts while the array isn't started, a copy on an array disk waits out a
+// parity check, and an array stop ends the runs (zfsmJobsStop); through the real runs, the fake zfs's pool and var.ini under zfsm_root.
 
 error_reporting(E_ALL);
 set_error_handler(function($severity, $message, $file, $line) {
@@ -9,7 +9,10 @@ set_error_handler(function($severity, $message, $file, $line) {
 });
 
 require __DIR__.'/fixtures/fake_bin_guard.php';
-function publish($channel, $message) {}
+// An array stop's SIGUSR1 as it lands during a send (zfsmJobStopping), when a test arms it: at the send's first progress.
+function publish($channel, $message) {
+	if (($GLOBALS['zfsm_stop_mid_send'] ?? false) && (json_decode($message, true)['op'] ?? '') === 'replicate_progress') $GLOBALS['zfsm_stopping'] = true;
+}
 require_once __DIR__.'/../zfs.master/backend/ZFSMOperations.php';
 
 function same($expected, $actual, $message) {
@@ -22,7 +25,10 @@ $work = sys_get_temp_dir().'/zfsm-array-'.getmypid().'-'.bin2hex(random_bytes(4)
 mkdir($work.'/pool', 0700, true);
 register_shutdown_function(function() use ($work) { exec('rm -rf '.escapeshellarg($work)); });
 putenv('ZFSM_TEST_REPL_DIR='.$work.'/pool');
-putenv('ZFSM_TEST_JOB_DIR='.$work.'/state');
+// Through a link: /proc names a lock by its real path (zfsmJobHolders).
+mkdir($work.'/run-real', 0700);
+symlink($work.'/run-real', $work.'/run');
+putenv('ZFSM_TEST_JOB_DIR='.$work.'/run/state');
 putenv('ZFSM_TEST_CALL_LOG='.$work.'/calls.log');
 mkdir($work.'/docroot/plugins/dynamix/scripts', 0755, true);
 copy(__DIR__.'/fixtures/unraid/notify', $work.'/docroot/plugins/dynamix/scripts/notify');
@@ -299,5 +305,124 @@ $var(array('startMode' => 'Maintenance'));
 same(array(1, '', "The array on the receiving server is in Maintenance mode\n"), $serve('zfsm-replica 1 hello'), 'in Maintenance mode');
 $var();
 same(array(0, "zfsm-replica 1\narea backup/replicas/tower\n", ''), $serve('zfsm-replica 1 hello'), 'started: hello answers');
+
+// An array stop, as a run sees it once zfsmJobsStop asked it to end (zfsmJobStopping, set here as its SIGUSR1 sets it): it ends, logs
+// why as a notice, and notifies and counts nothing.
+$stop = function($on) { $GLOBALS['zfsm_stopping'] = $on; };
+$save($job('ee000001', 'cache/data', 'backup/edata'), $job('ee000002', 'cache/data', ''), $job('ee000003', '', 'backup/'), $job('ee000004', 'cache/other', 'backup/eother'));
+$failed('ee000001', 2);
+$reset();
+putenv('ZFSM_TEST_SEND_HANG=1');
+$GLOBALS['zfsm_stop_mid_send'] = true;
+$at = $t += 600;
+$begin = time();
+same(array(1, true), array(zfsmScheduleRun('ee000001', $cfg, $at), time() - $begin < 10), 'a copy an array stop ends mid-send, at once');
+putenv('ZFSM_TEST_SEND_HANG');
+$GLOBALS['zfsm_stop_mid_send'] = false;
+$stop(false);
+same(array(2, array()), array(zfsmScheduleFailures('ee000001'), $read('notify-detail.log')), 'not notified, its problems in a row as they were');
+same(1, $logged('/ notice \[\d+\] Replication of cache\/data@'.$name($at).' to backup\/edata \(in full\) stopped: the array is stopping\. The next run carries on from where it stopped\.$/'), 'logged as a notice');
+$reset();
+same(0, zfsmScheduleRun('ee000001', $cfg, $t += 600), 'the next run');
+same(1, count(preg_grep('/^send -P -v -t tok:cache\/data@'.$name($at).'$/', $read('calls.log'))), 'carries on from where the stopped one stopped');
+$reset();
+$stop(true);
+same(array(0, array(), array()), array(zfsmScheduleRun('ee000002', $cfg, $t += 600), $calls('snapshot'), $read('notify-detail.log')), 'a snapshot run an array stop ends takes none, notifies nothing');
+same(1, $logged('/ notice \[\d+\] Schedule ee000002: Scheduled snapshots stopped: the array is stopping\. The next run takes the rest$/'), 'the snapshot run logged why');
+$reset();
+same(array(0, array(), array()), array(zfsmScheduleRun('ee000003', $cfg, $t += 600), $calls('send'), $read('notify-detail.log')), 'a Replicate Every Dataset run copies none after the stop');
+same(1, $logged('/ notice \[\d+\] Schedule ee000003: Scheduled copies under backup: 0 of 4 dataset\(s\) copied\. cache\/data and the datasets after it were not copied: the array is stopping$/'), 'the copies run logged why');
+// A run that waits for another copy of its dataset stops waiting.
+$other = zfsmJobLock(zfsmJobLockFile('cache/other', 'replicate'));
+$reset();
+$begin = time();
+same(array(1, array(), 0, array()), array(zfsmScheduleRun('ee000004', $cfg, $t += 600, 3), $snapshots('cache/other'), zfsmScheduleFailures('ee000004'), $read('notify-detail.log')), 'a copy waiting for another stops waiting, its snapshot not taken, nothing counted or notified');
+same(true, time() - $begin < 2, 'at once');
+same(1, $logged('/ notice \[\d+\] Replication of cache\/other to backup\/eother not started: the array is stopping$/'), 'the copy that waited logged why');
+zfsmJobUnlock($other);
+// A receive here that an array stop ends.
+$var();
+$serve('zfsm-replica 1 hello');
+runProcess('zfs', array('snapshot', 'cache/data@sent'));
+exec(escapeshellarg(zfsmCommandPath('zfs')).' send cache/data@sent > '.escapeshellarg($work.'/stream').' 2>/dev/null');
+putenv('ZFSM_TEST_RECV_FAIL=1');
+$io = array(fopen($work.'/stream', 'r'), fopen($work.'/out', 'w'), fopen($work.'/err', 'w'));
+same(1, zfsmServeReplica('zfsm-replica 1 receive '.bin2hex('backup/replicas/tower/data'), 'backup/replicas/tower', $io), 'a receive here an array stop ends');
+foreach ($io as $handle) fclose($handle);
+putenv('ZFSM_TEST_RECV_FAIL');
+same(1, $logged('/ notice \[\d+\] Replication from an unknown address into backup\/replicas\/tower\/data stopped: the array here is stopping\. The next run of the sender carries on\.$/'), 'the receive logged why');
+$stop(false);
+$fresh();
+
+// zfsmJobsStop itself, through the scripts in sessions of their own, with pcntl as Unraid's PHP has it (ZFSM_TEST_PCNTL).
+$scripts = array(
+	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/schedule.php', 'run', '0a1b2c3d'),
+	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/schedule.php', 'now', '0a1b2c3d', '1800000000'),
+	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/replicate.php', 'tank/data', 'b', 'backup/data'),
+	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/replica-serve.php', 'nas'),
+	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/schedule.php', 'stop'),
+	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/schedule.php', 'heal'),
+	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/rewrite.php', 'tank/data'),
+	array('php-fpm: pool www'),
+);
+same(array(1, 1, 1, 1, 0, 0, 0, 0), array_map(function($words) { return preg_match(ZFSM_JOBS_STOPPED, implode("\0", $words)."\0"); }, $scripts), 'the runs an array stop ends, by their command line');
+same(array(0, 0), array(zfsmJobsStop(1), $logged('/ Array stop: /')), 'none running: nothing to do');
+$pcntl = getenv('ZFSM_TEST_PCNTL');
+$docroot = getenv('ZFSM_TEST_DOCROOT');
+if ($pcntl) {
+	file_put_contents($work.'/php', "#!/bin/sh\nexec ".escapeshellarg(PHP_BINARY).' -n -d '.escapeshellarg('extension='.$pcntl)." \"\$@\"\n");
+	chmod($work.'/php', 0755);
+	$GLOBALS['zfsm_php'] = $work.'/php';
+	$GLOBALS['docroot'] = $docroot;
+	// The script notifies through its own docroot's notify.
+	@mkdir($docroot.'/plugins/dynamix/scripts', 0755, true);
+	copy(__DIR__.'/fixtures/unraid/notify', $docroot.'/plugins/dynamix/scripts/notify');
+	chmod($docroot.'/plugins/dynamix/scripts/notify', 0755);
+	register_shutdown_function(function() use ($docroot) { exec('rm -rf '.escapeshellarg($docroot.'/plugins/dynamix')); });
+	$sending = function($zdest) use ($read) { for ($i = 0; $i < 200 && !preg_grep('/^receive .* '.preg_quote($zdest, '/').'$/', $read('calls.log')); $i++) usleep(50000); usleep(300000); };
+	$job_log = function() { return (string)@file_get_contents('/var/log/zfs.master.log'); };
+	// A scheduled run, and Unraid's stop, through the scripts.
+	$save($job('ee000005', 'cache/data', 'backup/sched'));
+	@mkdir('/boot/config/plugins/zfs.master', 0700, true);
+	copy(zfsmScheduleFile(), '/boot/config/plugins/zfs.master/schedules.json');
+	register_shutdown_function(function() { @unlink('/boot/config/plugins/zfs.master/schedules.json'); });
+	$reset();
+	putenv('ZFSM_TEST_SEND_HANG=1');
+	zfsmStartJob('schedule.php', array('run', 'ee000005'), null);
+	$sending('backup/sched');
+	exec(escapeshellarg($work.'/php').' -q '.escapeshellarg($docroot.'/plugins/zfs.master/scripts/schedule.php').' stop', $out, $code);
+	same(array(0, false, array()), array($code, zfsmJobRunning(zfsmJobLockFile('cache/data', 'replicate')), $read('notify-detail.log')), 'schedule.php stop ends a scheduled run, nothing notified');
+	same(1, preg_match('/ notice \[\d+\] Replication of cache\/data@\S+ to backup\/sched \(in full\) stopped: the array is stopping\. The next run carries on from where it stopped\.$/m', $job_log()), 'the scheduled run logged why');
+	runProcess('zfs', array('snapshot', 'cache/data@s'));
+	runProcess('zfs', array('snapshot', 'cache/other@s'));
+	$reset();
+	putenv('ZFSM_TEST_SEND_HANG=1');
+	same(array('cache/data' => 'Replication to backup/hand started; a notification says when it is done'), zfsmStartReplicate('cache/data', 's', 'backup/hand', $cfg)['succeeded'], 'Replicate by hand, its send going on');
+	$sending('backup/hand');
+	$begin = microtime(true);
+	same(0, zfsmJobsStop(10), 'an array stop ends it');
+	same(array(true, false, array()), array(microtime(true) - $begin < 5, zfsmJobRunning(zfsmJobLockFile('cache/data', 'replicate')), $read('notify-detail.log')), 'in seconds, its lock free, nothing notified');
+	same(1, preg_match('/ notice \[\d+\] Replication of cache\/data@s to backup\/hand \(in full\) stopped: the array is stopping\. Replicate it again to carry on from where it stopped\.$/m', $job_log()), 'it logged why, for a run by hand');
+	same(1, count(preg_grep('/^backup\/hand\treceive_resume_token\ttok:cache\/data@s$/', $read('pool/props'))), 'and its copy can carry on');
+	// A run that does not end, here a PHP without pcntl, which SIGUSR1 ends at once: what it started is killed.
+	file_put_contents($work.'/php-plain', "#!/bin/sh\nexec ".escapeshellarg(PHP_BINARY)." -n \"\$@\"\n");
+	chmod($work.'/php-plain', 0755);
+	$GLOBALS['zfsm_php'] = $work.'/php-plain';
+	putenv('ZFSM_TEST_SEND_HANG=stubborn');
+	zfsmStartReplicate('cache/other', 's', 'backup/stubborn', $cfg);
+	$sending('backup/stubborn');
+	same(1, zfsmJobsStop(1), 'a run that does not end in time');
+	putenv('ZFSM_TEST_SEND_HANG');
+	same(array(false, array()), array(zfsmJobRunning(zfsmJobLockFile('cache/other', 'replicate')), zfsmJobHolders()), 'is killed, with its commands, gone once the stop returns');
+	same(1, $logged('/ Array stop: [0-9]+ process\(es\) of ZFS Master NG runs had not ended after 1 seconds, so they were killed$/'), 'the kill logged');
+	// A page that holds a dataset's lock for a moment is no run of ours.
+	$page = proc_open(array(PHP_BINARY, '-n', '-r', '$lock = fopen($argv[1], "c"); flock($lock, LOCK_EX); sleep(30);', zfsmJobLockFile('cache/data', 'replicate')), array(), $pipes);
+	for ($i = 0; $i < 100 && !zfsmJobRunning(zfsmJobLockFile('cache/data', 'replicate')); $i++) usleep(50000);
+	same(array(0, true), array(zfsmJobsStop(1), proc_get_status($page)['running']), 'a page holding a lock is left alone');
+	proc_terminate($page, 9);
+	proc_close($page);
+	$GLOBALS['docroot'] = $work.'/docroot';
+}
+if (!$pcntl) echo "array checks: the array stop's run cases were not run (no ZFSM_TEST_PCNTL)\n";
 
 echo "array checks tests passed\n";

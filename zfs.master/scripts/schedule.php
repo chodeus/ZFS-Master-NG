@@ -1,7 +1,7 @@
 #!/usr/bin/php -q
 <?php
 // Cron runs "run <id>" from schedules.cron (include/ZFSMSchedule.php writes it), Settings' Run Now "now <id> <time>", event/disks_mounted "start",
-// and zfs.master.plg "heal".
+// event/stopping "stop", and zfs.master.plg "heal".
 // Must stay executable: pkg_build.sh.
 // PHP's command line leaves DOCUMENT_ROOT empty; only the test harness sets ZFSM_TEST_DOCROOT.
 $docroot = getenv('ZFSM_TEST_DOCROOT') ?: '/usr/local/emhttp';
@@ -21,12 +21,14 @@ if (($argv[1] ?? '') === 'heal' && !isset($argv[2])) {
 	exit($healed['why'] === '' ? 0 : 1);
 }
 if (($argv[1] ?? '') === 'start' && !isset($argv[2])) exit(zfsmScheduleStartRuns());
+if (($argv[1] ?? '') === 'stop' && !isset($argv[2])) exit(zfsmJobsStop());
 if (!in_array($argv[1] ?? '', array('run', 'now'), true) || !zfsmScheduleId($argv[2] ?? null) || ($argv[1] === 'now' && !ctype_digit($argv[3] ?? ''))) {
-	fwrite(STDERR, "Usage: schedule.php run <schedule id> | schedule.php now <schedule id> <time> | schedule.php start | schedule.php heal\n");
+	fwrite(STDERR, "Usage: schedule.php run <schedule id> | schedule.php now <schedule id> <time> | schedule.php start | schedule.php stop | schedule.php heal\n");
 	exit(2);
 }
 // zfsmScheduleStartRuns and zfsmScheduleRunNow wait for it (zfsmStartJob); cron drops what a run prints.
 zfsmJobStarted();
+zfsmJobStoppable();
 $cfg = loadConfig(parse_plugin_cfg('zfs.master', true));
 // now: names its snapshots from the time Run Now checked (zfsmScheduleNameClash), however late this starts.
 exit($argv[1] === 'now' ? zfsmScheduleRunByHand($argv[2], $cfg, (int)$argv[3]) : zfsmScheduleRun($argv[2], $cfg, time()));

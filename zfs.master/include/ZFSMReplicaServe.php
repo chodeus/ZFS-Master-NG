@@ -264,7 +264,10 @@ function zfsmServeReplica($request, $area, $io = null, $keep = 0) {
 		zfsmReplicaUnzipStop($unzip);
 		zfsmJobUnlock($slot);
 	}
-	zfsmLog('Replication from '.$from.' into '.$checked['name'].($code === 0 ? ' received' : ' failed with exit code '.$code), $code === 0 ? LOG_NOTICE : LOG_ERR);
+	// A receive that ends during an array stop here (zfsmJobsStop) is no problem: zfs receive -s kept what it got.
+	$stopped = $code !== 0 && zfsmJobStopping();
+	$said = $code === 0 ? ' received' : ($stopped ? ' stopped: the array here is stopping. The next run of the sender carries on.' : ' failed with exit code '.$code);
+	zfsmLog('Replication from '.$from.' into '.$checked['name'].$said, $code === 0 || $stopped ? LOG_NOTICE : LOG_ERR);
 	if ($code === 0) zfsmKeepReplica($from, $checked['name'], $keep);
 	return $code;
 }

@@ -238,11 +238,16 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		printf '00:00:01\t500\t%s\n' "$snap" >&2
 		begin "$raw"
 		printf 'ZFSMSTREAM\t%s\t%s\t%s\t%s\t%s\n' "$snap" "$base" "$guid" "$raw" "$(prop "$snap" creation "$(mark "$snap" 3)")"
+		# ZFSM_TEST_SEND_HANG: the stream stops part-way until a signal ends the send (1), or only a kill does (stubborn).
+		[ "${ZFSM_TEST_SEND_HANG:-0}" = stubborn ] && trap '' TERM USR1
+		[ "${ZFSM_TEST_SEND_HANG:-0}" = 0 ] || exec sleep 30
 		[ "${ZFSM_TEST_SEND_CUT:-0}" = 1 ] || printf 'ZFSMEND\n'
 		# ZFSM_TEST_SEND_PAD: that many bytes more, past a pipe's buffer; a pipe that never breaks costs 10 seconds, not the suite.
 		[ -z "${ZFSM_TEST_SEND_PAD:-}" ] || timeout 10 head -c "$ZFSM_TEST_SEND_PAD" /dev/zero || exit 1
 		exit 0 ;;
 	receive)
+		# zfs receive -s keeps what it got whatever signal ends it: under a ZFSM_TEST_SEND_HANG send, this one reads on to the stream's end.
+		[ "${ZFSM_TEST_SEND_HANG:-0}" = 0 ] || trap '' TERM USR1
 		dest=$last_arg
 		force=0; contains_arg -F "$@" && force=1
 		# ZFSM_TEST_RECV_FAIL=early: fails before it reads, as a receive that stops part-way leaves the rest unread.

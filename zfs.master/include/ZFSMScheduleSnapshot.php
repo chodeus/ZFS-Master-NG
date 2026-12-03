@@ -318,6 +318,7 @@ function zfsmScheduleSnapshotsTaken($job, $jobs, $cfg, $now, $wait) {
 	$failed = $stayed = array();
 	$again = zfsmScheduleTakenBefore($cfg, $now, array_merge(...array_values($pools)), $listed);
 	foreach ($pools as $pool => $datasets) {
+		if (zfsmJobStopping()) return array('Scheduled snapshots stopped: '.ZFSM_JOBS_STOP_WHY.'. The next run takes the rest', null);
 		list($took, $not) = zfsmScheduleSnapshotTake(array_values(array_diff($datasets, $again)), $name, $job['note'] ?? '');
 		$taken += count($took);
 		$failed = array_merge($failed, $not);
@@ -348,6 +349,8 @@ function zfsmScheduleSnapshotNone($job, $listed, $unread) {
 // Logs a run's $text and has $notify tell it under $title; 1 for a problem. A null $problem (each caller says when) is told as 'skipped':
 // no run that works again.
 function zfsmScheduleSnapshotTell($job, $text, $problem, $notify, $title = 'ZFS Snapshot') {
+	// A run an array stop ended (zfsmJobsStop) is no problem.
+	if (zfsmJobStopping()) $problem = null;
 	zfsmLog('Schedule '.$job['id'].': '.$text, $problem ? LOG_WARNING : LOG_NOTICE);
 	$notify($title, zfsmSafeText($text).'.', $problem === null ? 'skipped' : ($problem ? 'warning' : 'normal'));
 	return $problem ? 1 : 0;

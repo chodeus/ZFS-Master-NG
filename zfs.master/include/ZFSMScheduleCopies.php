@@ -246,6 +246,10 @@ function zfsmScheduleCopiesEach($target, $job, $jobs, $cfg, $datasets, $listed, 
 	};
 	$stopped = function($zdataset, $why) use (&$problems) { $problems[] = $zdataset.' and the datasets after it were not copied: '.$why; };
 	foreach ($datasets as $zdataset) {
+		if (zfsmJobStopping()) {
+			$stopped($zdataset, ZFSM_JOBS_STOP_WHY);
+			break;
+		}
 		$saved = zfsmScheduleCopiesStill($job, $zdataset, $rows[$zdataset], $listed['name']);
 		if ($saved === null) {
 			$stopped($zdataset, zfsmScheduleUnreadable());
