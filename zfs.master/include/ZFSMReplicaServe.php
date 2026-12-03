@@ -225,7 +225,12 @@ function zfsmReplicaUnzipStop($unzip) {
 // Why this server can't take $checked's request now: its array isn't started, or $area isn't ready (zfsmReplicaAreaReady); '' when it can.
 function zfsmReplicaServeReady($checked, $area) {
 	$array = zfsmArrayWhyNot(zfsmArrayVar());
-	return $array !== '' ? 'The array on the receiving server '.$array : zfsmReplicaAreaReady($area, $checked['verb'] === 'hello');
+	return $array !== '' ? zfsmReplicaServeArrayNot($array) : zfsmReplicaAreaReady($area, $checked['verb'] === 'hello');
+}
+
+// What the sender is told when this server's array $array (zfsmArrayWhyNot's).
+function zfsmReplicaServeArrayNot($array) {
+	return 'The array on the receiving server '.$array;
 }
 
 // sshd's forced command (scripts/replica-serve.php): $sender's area and Keep Replicas, from $cfg (loadConfig's).
@@ -249,6 +254,10 @@ function zfsmServeReplica($request, $area, $io = null, $keep = 0) {
 	if ($checked['verb'] !== 'receive' && $checked['verb'] !== 'receive-zstd') return zfsmReplicaServeAsk($checked, $area, $io);
 	$slot = zfsmReplicaReceiveSlot($area);
 	if (is_string($slot)) return zfsmReplicaRefuse($slot, $request, $from, $io);
+	if (zfsmJobStopNow()) {
+		zfsmJobUnlock($slot);
+		return zfsmReplicaRefuse(zfsmReplicaServeArrayNot(ZFSM_ARRAY_NOT['Stopping']), $request, $from, $io);
+	}
 	$unzip = null;
 	try {
 		if ($checked['verb'] === 'receive-zstd') {

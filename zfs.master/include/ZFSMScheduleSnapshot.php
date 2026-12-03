@@ -284,6 +284,10 @@ function zfsmScheduleLockedRun($job, $title, $not, $notify, $run, $grace, $now) 
 	}
 	if ($lock === null) return zfsmScheduleSnapshotTell($job, $not.'the lock file could not be opened', true, $notify, $title);
 	if ($lock === false) return zfsmScheduleLockedSkip($job, $title, $not, $notify, $file, $grace, $now);
+	if (zfsmJobStopNow()) {
+		zfsmJobUnlock($lock);
+		return zfsmScheduleSnapshotTell($job, $not.ZFSM_JOBS_STOP_WHY, null, $notify, $title);
+	}
 	// Its time is this run's start, which the next start reads.
 	@touch($file, $now);
 	try {

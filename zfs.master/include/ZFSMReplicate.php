@@ -236,6 +236,10 @@ function zfsmReplicateLockFor($run) {
 		zfsmLog('Replication of '.$run['dataset'].' to '.$run['to'].' not started: another replication of this dataset is running', LOG_NOTICE);
 		return 0;
 	}
+	if (zfsmJobStopNow()) {
+		zfsmJobUnlock($lock);
+		return zfsmReplicateNotStarted($run, ZFSM_JOBS_STOP_WHY);
+	}
 	return $lock;
 }
 

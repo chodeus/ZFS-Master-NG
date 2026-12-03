@@ -81,9 +81,15 @@ function zfsmJobsStop($grace = 20) {
 	if ($left === array()) return 0;
 	foreach ($left as $pid) posix_kill($pid, 9);
 	// Unraid releases the pools next: what was killed gets time to go first.
-	zfsmJobsLeft($left, 5);
-	zfsmLog('Array stop: '.count($left).' process(es) of ZFS Master NG runs had not ended after '.$grace.' seconds, so they were killed');
+	$still = array_intersect($left, zfsmJobsLeft($left, 5));
+	zfsmLog(zfsmJobsKilledSaid(count($left), count($still), $grace));
 	return 1;
+}
+
+// zfsmJobsStop's line for $killed processes, $still of them not gone 5 seconds later (a zfs stuck on a disk outlives SIGKILL).
+function zfsmJobsKilledSaid($killed, $still, $grace) {
+	$said = 'Array stop: '.$killed.' process(es) of ZFS Master NG runs had not ended after '.$grace.' seconds, so they were killed';
+	return $still === 0 ? $said : $said.'; '.$still.($still === 1 ? ' was' : ' were').' still ending 5 seconds later and may keep a pool from being released';
 }
 
 // What is left of $pids (zfsmJobHolders) after up to $seconds.
@@ -130,4 +136,11 @@ function zfsmJobStoppable() {
 // Whether zfsmJobsStop has asked this run to end (zfsmJobStoppable).
 function zfsmJobStopping() {
 	return ($GLOBALS['zfsm_stopping'] ?? false) === true;
+}
+
+// For a run that has just taken its lock: whether to give it back unused, as an array stop asked it to end, or the array is stopping
+// already and zfsmJobsStop may have looked before the lock was taken. zfsmJobStopping says so from then on.
+function zfsmJobStopNow() {
+	if (zfsmArrayWhyNot(zfsmArrayVar()) === ZFSM_ARRAY_NOT['Stopping']) $GLOBALS['zfsm_stopping'] = true;
+	return zfsmJobStopping();
 }
