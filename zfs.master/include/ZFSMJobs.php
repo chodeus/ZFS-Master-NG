@@ -70,10 +70,12 @@ function zfsmJobStarted() {
 define('ZFSM_JOBS_STOPPED', '~/plugins/zfs\.master/scripts/(schedule\.php\x00(run|now)|replicate\.php|replica-serve\.php)\x00~');
 // Why a scheduled run or Replicate logs that it stopped (zfsmJobsStop).
 define('ZFSM_JOBS_STOP_WHY', 'the array is stopping');
+// zfsmJobsStop's grace, and the 5 seconds after it, fit event/stopping's 30.
+define('ZFSM_JOBS_STOP_GRACE', 20);
 
 // Unraid's stopping event (event/stopping, scripts/schedule.php stop): each run and its commands get SIGUSR1 (zfsmJobStoppable), and
 // what is left of them after $grace seconds is killed, logged. 0, or 1 when one was killed.
-function zfsmJobsStop($grace = 20) {
+function zfsmJobsStop($grace = ZFSM_JOBS_STOP_GRACE) {
 	// SIGUSR1 and SIGKILL as Linux numbers them: pcntl, which names them, may not be loaded here.
 	$left = zfsmJobHolders();
 	foreach ($left as $pid) posix_kill($pid, 10);
@@ -84,6 +86,11 @@ function zfsmJobsStop($grace = 20) {
 	$still = array_intersect($left, zfsmJobsLeft($left, 5));
 	zfsmLog(zfsmJobsKilledSaid(count($left), count($still), $grace));
 	return 1;
+}
+
+// zfsmJobsStop's grace for a stop that began at $began (microtime(true)) and has waited since, as for an update to install.
+function zfsmJobsStopGrace($began) {
+	return max(0, ZFSM_JOBS_STOP_GRACE - max(0, (int)(microtime(true) - $began)));
 }
 
 // zfsmJobsStop's line for $killed processes, $still of them not gone 5 seconds later (a zfs stuck on a disk outlives SIGKILL).
