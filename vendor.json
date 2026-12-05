@@ -4,7 +4,7 @@
   "libraries": [
     {
       "npm": "sweetalert2",
-      "version": "11.26.25",
+      "version": "11.26.26",
       "files": {
         "dist/sweetalert2.all.min.js": "sweetalert2.all.min.js",
         "dist/sweetalert2.min.css": "sweetalert2.min.css"
