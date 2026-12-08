@@ -203,7 +203,7 @@ same(array('sanoid-or-syncoid-snapshots', true), $dialog('tank/data'), 'a mark t
 $sync = function($day, $second = '00') { return '@syncoid_nas_2026-12-'.$day.':00:00:'.$second.'-GMT08:00'; };
 $pool('datasets', array_map(function($name) { return $name."\tfilesystem"; }, array('tank', 'tank/data', 'tank/data/kid', 'tank/data/copy', 'tank/data/copy/sub', 'tank/data/twin',
 	'tank/data/other', 'tank/src', 'tank/src/sub', 'tank/one', 'tank/elsewhere', 'tank/solo', 'tank/solo/mirror', 'tank/live', 'tank/far', 'tank/nest', 'tank/nest/copy', 'tank/nest/copy/local',
-	'backup', 'backup/tank_src', 'backup/mirror2', 'backup/live')));
+	'tank/plain', 'tank/ns', 'tank/ns/copy', 'tank/mine', 'backup', 'backup/tank_src', 'backup/mirror2', 'backup/live', 'backup/mine')));
 // Sanoid names each run's snapshots alike on every dataset. backup/mirror2 and backup/live are copies that took one more of their own since,
 // as one Syncoid sends on does: mirror2 is a second, later source of what tank/data/copy holds; which of tank/live and backup/live is the copy is unclear.
 $pool('marks', array("tank/data@autosnap_2026-12-01_00:00:01_hourly\t21\t30", 'tank/data/kid'.$sync('01', '09')."\t22\t31", "tank/data/kid@autosnap_2026-12-01_00:00:01_hourly\t23\t32",
@@ -214,32 +214,40 @@ $pool('marks', array("tank/data@autosnap_2026-12-01_00:00:01_hourly\t21\t30", 't
 	"tank/elsewhere@autosnap_2026-12-05_00:00:01_daily\t48\t90", "tank/solo@autosnap_2026-12-01_00:00:01_daily\t49\t91", 'tank/solo/mirror'.$sync('04')."\t47\t92",
 	'tank/live'.$sync('06')."\t60\t100", 'backup/live'.$sync('06')."\t60\t14", "backup/live@syncoid_offsite_2026-12-07:00:00:00-GMT08:00\t61\t15",
 	'tank/far'.$sync('07')."\t71\t105", "tank/far@autosnap_2026-12-08_00:00:01_daily\t73\t106", "tank/nest@autosnap_2026-12-08_00:00:01_daily\t70\t110", 'tank/nest/copy'.$sync('07')."\t71\t111",
-	"tank/nest/copy/local@autosnap_2026-12-08_00:00:01_daily\t72\t112"));
+	"tank/nest/copy/local@autosnap_2026-12-08_00:00:01_daily\t72\t112", "tank/plain@autosnap_2026-12-09_00:00:01_daily\t90\t120", "tank/plain@autosnap_2026-12-10_00:00:01_daily\t91\t121",
+	"tank/ns@autosnap_2026-12-10_00:00:01_daily\t92\t122", "tank/ns/copy@autosnap_2026-12-09_00:00:01_daily\t90\t123", "tank/mine@autosnap_zfsm_2026-12-01\t95\t124", "backup/mine@autosnap_zfsm_2026-12-01\t95\t16", "backup/mine@syncoid_mine_2026-12-11:00:00:00-GMT08:00\t97\t17"));
 $base = array_merge(array("backup/mirror2\tcreation\t1650000000"), array_map(function($copy) { return $copy."\tcreation\t1700000000"; },
-	array('tank/data/copy', 'tank/data/copy/sub', 'tank/data/twin', 'tank/solo/mirror', 'tank/nest/copy', 'backup/tank_src', 'backup/live')));
+	array('tank/data/copy', 'tank/data/copy/sub', 'tank/data/twin', 'tank/solo/mirror', 'tank/nest/copy', 'tank/ns/copy', 'backup/tank_src', 'backup/live', 'backup/mine')));
 $pool('props', $base);
 $pool('holds', array());
-same(array(array('backup/tank_src' => 'tank/src', 'tank/data/copy' => 'tank/src', 'tank/data/copy/sub' => 'tank/src/sub', 'tank/data/twin' => 'tank/one', 'tank/nest/copy' => 'tank/far',
-	'tank/solo/mirror' => 'tank/elsewhere'), array('backup/live' => 'tank/live', 'backup/mirror2' => 'tank/src', 'tank/live' => 'backup/live', 'tank/src' => 'backup/mirror2'), ''),
-	zfsmTakeOverCopiesRead(array_map(function($line) { return explode("\t", $line)[0]; }, $read('pool/datasets')), 30),
-	'a copy is made later and its newest snapshot is its source\'s, or both newest are each other\'s; of two sources the first made; where those disagree, unclear');
+same(array(array('backup/tank_src' => 'tank/src', 'tank/data/copy' => 'tank/src', 'tank/data/copy/sub' => 'tank/src/sub', 'tank/data/twin' => 'tank/one',
+	'tank/nest/copy' => 'tank/far', 'tank/ns/copy' => 'tank/plain', 'tank/solo/mirror' => 'tank/elsewhere'), array('backup/live' => 'tank/live', 'backup/mine' => 'tank/mine', 'backup/mirror2' => 'tank/src', 'tank/live' => 'backup/live', 'tank/mine' => 'backup/mine',
+	'tank/src' => 'backup/mirror2'), ''),
+	zfsmTakeOverCopiesRead(array_map(function($line) { return explode("\t", $line)[0]; }, $read('pool/datasets')), '', 30),
+	'a copy is made later and its newest snapshot is its source\'s, or both newest are each other\'s, by Syncoid\'s or Sanoid\'s names; of two sources the first made; where those disagree, unclear');
+same(array(array(array(), array(), ''), true, 'Which of backup/mine and tank/mine is a copy Syncoid made of the other is not clear: set the copy Read Only first'),
+	array(zfsmTakeOverCopiesRead(array('backup/mine'), '@autosnap_zfsm', 30), zfsmTakeOverPreview('backup/mine', array('snap_prefix' => 'autosnap_zfsm') + $cfg)['can_proceed'],
+		zfsmTakeOverPreview('backup/mine', $cfg)['error'] ?? ''), 'one paired only by ours, under a Snapshots Prefix that starts as Sanoid\'s, is not read');
+$waits = array();
+zfsmTakeOverCopiesRead(array('tank/a'), '', 30, function($wait) use (&$waits) { $waits[] = $wait; return array('code' => 0, 'output' => count($waits) === 1 ? "tank/a@syncoid_x\ntank/b@syncoid_x" : ''); });
+same(array(30, 60), $waits, 'the guid read, of most of a server\'s snapshots, waits longer than the names read');
 $line = function($name, $guid, $made, $readonly = '-') { return $name."\t".$guid."\t".$guid."\t".$made."\t".$readonly; };
 same(array(array('tank/c' => 'tank/s', 'tank/r' => 'tank/w'), array('tank/d' => 'tank/s', 'tank/e1' => 'tank/e2', 'tank/e2' => 'tank/e1', 'tank/s' => 'tank/d')),
 	zfsmTakeOverCopyOf(array($line('tank/s', 1, 100, 'off'), $line('tank/s@x', 10, 100), $line('tank/c', 2, 200, 'off'), $line('tank/c@x', 10, 100), $line('tank/d', 3, 300, 'off'),
 		$line('tank/d@x', 10, 100), $line('tank/d@y', 11, 300), $line('tank/e1', 4, 500, 'off'), $line('tank/e1@z', 12, 500), $line('tank/e2', 5, 500, 'off'), $line('tank/e2@z', 12, 500),
 		$line('tank/r', 6, 50, 'on'), $line('tank/r@v', 13, 50), $line('tank/w', 7, 600, 'off'), $line('tank/w@v', 13, 50), $line('tank/w@u', 14, 600))),
 	'a copy of one is no unclear pair with a third; made at once is unclear; a Read Only one is the copy, though made first');
-same(array(null, null, 'zfs list failed (exit 1)'), zfsmTakeOverCopiesRead(array('tank/data'), 30, function() { return array('code' => 1, 'output' => ''); }), 'a read that fails saying nothing still fails');
+same(array(null, null, 'zfs list failed (exit 1)'), zfsmTakeOverCopiesRead(array('tank/data'), '', 30, function() { return array('code' => 1, 'output' => ''); }), 'a read that fails saying nothing still fails');
 @unlink($work.'/calls.log');
 same(array('can_proceed' => true, 'below' => 'tank/data/kid, tank/data/other', 'datasets' => array('tank/data', 'tank/data/kid', 'tank/data/other'),
 	'read_only' => 'tank/data/copy (a copy of tank/src), tank/data/copy/sub (a copy of tank/src/sub), tank/data/twin (a copy of tank/one)', 'copies' => array('tank/data/copy', 'tank/data/copy/sub', 'tank/data/twin')),
 	zfsmTakeOverPreview('tank/data', $cfg), 'the review sets the copies below it Read Only, and takes the rest');
-same(array('list -H -p -o name,guid,createtxg,creation,readonly -t filesystem,volume,snapshot -d 1 backup/mirror2 backup/tank_src tank/data/copy tank/data/copy/sub tank/data/other tank/data/twin tank/elsewhere tank/one tank/src tank/src/sub'),
-	array_values(preg_grep('/name,guid,createtxg,creation/', $read('calls.log'))), 'their guids are read for those alone that share a Syncoid snapshot\'s name with one at or below it');
+same(array('list -H -p -o name,guid,createtxg,creation,readonly -t filesystem,volume,snapshot -d 1 backup/mirror2 backup/tank_src tank/data tank/data/copy tank/data/copy/sub tank/data/kid tank/data/other tank/data/twin tank/elsewhere tank/one tank/src tank/src/sub'),
+	array_values(preg_grep('/name,guid,createtxg,creation/', $read('calls.log'))), 'their guids are read for those alone that share a Sanoid or Syncoid snapshot\'s name with one at or below it');
 same(array('backup/tank_src is a copy Syncoid made of tank/src: take over tank/src instead', 'Which of tank/live and backup/live is a copy Syncoid made of the other is not clear: set the copy Read Only first',
 	'tank/nest/copy/local is below tank/nest/copy, a copy Syncoid made of tank/far, but is no copy itself: move it out first, as Take Over sets tank/nest/copy Read Only'),
 	array_map(function($zdataset) use ($cfg) { return zfsmTakeOverPreview($zdataset, $cfg)['error'] ?? ''; }, array('backup/tank_src', 'tank/live', 'tank/nest')),
-	'a copy itself is refused naming its source, one unclear refused, and so is a copy below it that holds no copy');
+	'a copy itself is refused naming its source, one unclear refused, and so is a copy below it over a dataset that is no copy');
 $pool('props', array_merge($base, array("backup/live\treadonly\ton", "tank/nest/copy\treadonly\ton")));
 same(array(true, true), array(zfsmTakeOverPreview('tank/live', $cfg)['can_proceed'], zfsmTakeOverPreview('tank/nest', $cfg)['can_proceed']),
 	'once the copy is Read Only it is clear, and what is below one already Read Only is no refusal');
@@ -270,4 +278,11 @@ same(array(array('set readonly=on tank/data/copy', 'set readonly=on tank/data/co
 	'the copies are set Read Only first, then the rest get the mark, and it is logged');
 same(array(array('read-only', false), array('read-only', false), array('read-only', false), array(null, false), array(null, false)),
 	array($dialog('tank/data/copy'), $dialog('tank/data/copy/sub'), $dialog('tank/data/twin'), $dialog('tank/data/kid'), $dialog('tank/data')), 'runs then skip the copies as Read Only, and take the rest');
-same(array('said' => 'tank/solo taken over from Sanoid and Syncoid; 1 copy below it set Read Only', 'error' => ''), zfsmTakeOver('tank/solo', $cfg), 'one copy is said as one');
+same(array('can_proceed' => true, 'below' => '', 'datasets' => array('tank/ns'), 'read_only' => 'tank/ns/copy (a copy of tank/plain)', 'copies' => array('tank/ns/copy')),
+	zfsmTakeOverPreview('tank/ns', $cfg), 'a copy Syncoid sent with no snapshot of its own (--no-sync-snap) is found by Sanoid\'s names');
+$pool('props', array_merge($base, array("tank/solo/mirror\tmountpoint\tlegacy")));
+@unlink($work.'/calls.log');
+same(array(array('said' => 'tank/solo taken over from Sanoid and Syncoid; 1 copy below it set Read Only', 'error' => ''), array("tank/solo/mirror\treadonly\ton"), array('read-only', false)),
+	array(zfsmTakeOver('tank/solo', $cfg), $readonly('tank/solo/mirror'), $dialog('tank/solo/mirror')), 'one copy is said as one, and one mounted legacy, which runs skip for now, is set Read Only too');
+same(array('list -H -p -o name,guid,createtxg,creation,readonly -t filesystem,volume,snapshot -d 1 tank/elsewhere tank/solo/mirror'), array_values(preg_grep('/name,guid,createtxg,creation/', $read('calls.log'))),
+	'one whose snapshot names no other dataset shares is not read for guids');

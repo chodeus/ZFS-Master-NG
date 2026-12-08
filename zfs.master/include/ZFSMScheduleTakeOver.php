@@ -24,28 +24,28 @@ function zfsmTakeOverPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT) 
 	elseif (!zfsmTakeOverLifts($zdataset, $row)) $not = zfsmScheduleSkipped($zdataset, array($row[0], $row[1], false)) ?: 'No Sanoid or Syncoid snapshots leave '.$zdataset.' out, so there is nothing to take over';
 	else $not = zfsmUserScriptsRunning(explode('/', $zdataset)[0]);
 	if ($not !== '') return array('can_proceed' => false, 'error' => $not);
-	$copies = zfsmTakeOverCopies($zdataset, $rows, $wait);
+	$copies = zfsmTakeOverCopies($zdataset, $rows, zfsmScheduleOwnPrefix($listed), $wait);
 	if (is_string($copies)) return array('can_proceed' => false, 'error' => $copies);
 	$below = $read_only = array();
 	foreach ($rows as $name => $row) {
-		if ($name === $zdataset || !zfsmTakeOverLifts($name, $row)) continue;
+		if ($name === $zdataset) continue;
 		if (isset($copies[$name])) $read_only[$name] = $name.' (a copy of '.$copies[$name].')';
-		else $below[] = $name;
+		elseif (zfsmTakeOverLifts($name, $row)) $below[] = $name;
 	}
 	return array('can_proceed' => true, 'below' => zfsmKeepFirst($below, ', '), 'datasets' => array_merge(array($zdataset), $below),
 		'read_only' => zfsmKeepFirst(array_values($read_only), ', '), 'copies' => array_keys($read_only));
 }
 
-// The copies Syncoid made below $zdataset, listed as $rows (zfsmScheduleListed), that Take Over sets Read Only, each => its source
-// (zfsmTakeOverCopiesRead); or why it can't go on: $zdataset is one, which of two is the copy is unclear, or Read Only would reach no copy.
-function zfsmTakeOverCopies($zdataset, $rows, $wait) {
-	list($copies, $unclear, $why) = zfsmTakeOverCopiesRead(array_keys($rows), $wait);
+// The copies Syncoid made below $zdataset, listed as $rows (zfsmScheduleListed), not Read Only yet: each => its source (zfsmTakeOverCopiesRead), as
+// each inherits the mark; or why it can't go on: the read fails, $zdataset is one, which of two is the copy is unclear, or Read Only would reach no copy.
+function zfsmTakeOverCopies($zdataset, $rows, $own, $wait) {
+	list($copies, $unclear, $why) = zfsmTakeOverCopiesRead(array_keys($rows), $own, $wait);
 	if ($copies === null) return 'Whether Syncoid made copies on this server could not be read: '.$why;
 	if (isset($copies[$zdataset])) return $zdataset.' is a copy Syncoid made of '.$copies[$zdataset].': take over '.$copies[$zdataset].' instead';
-	$lifted = array_filter($rows, function($row, $name) { return zfsmTakeOverLifts($name, $row); }, ARRAY_FILTER_USE_BOTH);
-	$unclear = array_intersect_key($unclear, $lifted);
+	$open = array_filter($rows, function($row) { return $row[0] !== 'on'; });
+	$unclear = array_intersect_key($unclear, $open);
 	if ($unclear) return 'Which of '.key($unclear).' and '.current($unclear).' is a copy Syncoid made of the other is not clear: set the copy Read Only first';
-	$read_only = array_intersect_key($copies, $lifted);
+	$read_only = array_intersect_key($copies, $open);
 	foreach (array_keys($rows) as $name) {
 		$copy = isset($copies[$name]) ? null : zfsmTakeOverCopyAbove($name, $read_only);
 		if ($copy !== null) return $name.' is below '.$copy.', a copy Syncoid made of '.$copies[$copy].', but is no copy itself: move it out first, as Take Over sets '.$copy.' Read Only';

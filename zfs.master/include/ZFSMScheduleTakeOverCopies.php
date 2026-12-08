@@ -1,18 +1,20 @@
 <?php
 // Take Over's side of the copies Syncoid made on this server (include/ZFSMScheduleTakeOver.php): which dataset each is a copy of.
 
-// The datasets a Syncoid snapshot's name pairs: each, its snapshots and those directly below it (-d 1).
+// The datasets a Sanoid or Syncoid snapshot's name pairs: each, its snapshots and those directly below it (-d 1). Sanoid names each
+// run's alike on every dataset, so this reads most of a server's snapshots: longer than a count's wait (ZFSM_SCHEDULE_COUNT_WAIT).
 define('ZFSM_TAKE_OVER_GUIDS', array('list', '-H', '-p', '-o', 'name,guid,createtxg,creation,readonly', '-t', 'filesystem,volume,snapshot', '-d', '1'));
+define('ZFSM_TAKE_OVER_GUIDS_WAIT', 60);
 
-// Of $judged and those that share a Syncoid snapshot's name with one, array(each copy => its source, each that is a copy or the source of
-// another, unclear which => that one, ''), or array(null, null, why not read). Each snapshot's name first, fast with thousands; then those paired.
-function zfsmTakeOverCopiesRead($judged, $wait, $read = 'zfsmReadWithin') {
+// Of those in $judged with a Sanoid or Syncoid snapshot (zfsmScheduleTheirs, with $own) another shares, and those others: array(each copy =>
+// its source, each that is a copy or the source of another, unclear which => that one, ''), or array(null, null, why not read).
+function zfsmTakeOverCopiesRead($judged, $own, $wait, $read = 'zfsmReadWithin') {
 	$names = $read($wait, 'zfs', ZFSM_SCHEDULE_SNAPSHOTS);
 	$why = zfsmTakeOverUnread($names, 'zfsmValidSnapshotName');
 	if ($why !== '') return array(null, null, $why);
-	$paired = zfsmTakeOverPaired(zfsmLines($names['output']), $judged);
+	$paired = zfsmTakeOverPaired(zfsmLines($names['output']), $judged, $own);
 	if (!$paired) return array(array(), array(), '');
-	$listed = $read($wait, 'zfs', array_merge(ZFSM_TAKE_OVER_GUIDS, $paired));
+	$listed = $read(ZFSM_TAKE_OVER_GUIDS_WAIT, 'zfs', array_merge(ZFSM_TAKE_OVER_GUIDS, $paired));
 	$why = zfsmTakeOverUnread($listed, 'zfsmTakeOverGuidLine');
 	return $why !== '' ? array(null, null, $why) : array_merge(zfsmTakeOverCopyOf(zfsmLines($listed['output'])), array(''));
 }
@@ -24,13 +26,13 @@ function zfsmTakeOverUnread($result, $valid) {
 	return ($result['code'] ?? 1) === 0 ? '' : zfsmCommandError(array('code' => $result['code'] ?? 1), 'zfs list failed');
 }
 
-// By name, each of $judged with a Syncoid snapshot that another dataset in snapshot names $lines shares, and each that shares it: a copy
-// holds its source's.
-function zfsmTakeOverPaired($lines, $judged) {
+// By name, each of $judged with a Sanoid or Syncoid snapshot (zfsmScheduleTheirs) that another dataset in snapshot names $lines shares, and
+// each that shares it: a copy holds its source's.
+function zfsmTakeOverPaired($lines, $judged, $own) {
 	$by = $named = array();
 	foreach ($lines as $line) {
 		list($zdataset, $name) = explode('@', $line, 2);
-		if (strpos($name, 'syncoid_') !== 0) continue;
+		if (!zfsmScheduleTheirs($line, $zdataset, $own)) continue;
 		$by[$name][$zdataset] = true;
 		$named[$zdataset][] = $name;
 	}
@@ -49,7 +51,7 @@ function zfsmTakeOverGuidLine($line) {
 }
 
 // From ZFSM_TAKE_OVER_GUIDS's $lines: array(each copy => its source, the one made first of several; each of two that share a snapshot,
-// unclear which is the copy (zfsmTakeOverWhich) => the other, unless it is a copy of a third).
+// unclear which is the copy (zfsmTakeOverWhich) => one such other, unless it is a copy of a third).
 function zfsmTakeOverCopyOf($lines) {
 	$seen = zfsmTakeOverSeen($lines);
 	$copies = $unclear = array();
