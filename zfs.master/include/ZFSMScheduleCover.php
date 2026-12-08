@@ -67,10 +67,9 @@ function zfsmScheduleListedTheirs($rows, $marks, $automatic, $newest, $listed) {
 	return array($rows, array_key_exists('since', $listed) ? array() : $marked);
 }
 
-// Of $marked, those the read of when theirs were taken ($listed's 'since') failed for: each its errors name, as zfs goes on past one it
-// can't open; all of them when an error names none (a timeout too), or when it failed with none.
+// Of $marked, those the read of when theirs were taken ($listed's 'since') failed for, by its errors even at exit 0 (zfs goes on past what it
+// can't open or list): each they name; all when one names none (a timeout too), or when it failed with none.
 function zfsmScheduleSinceUnread($listed, $marked) {
-	if (($listed['since'] ?? 1) === 0) return array();
 	$named = array();
 	foreach (zfsmLines($listed['since_output'] ?? '') as $line) {
 		if (strpos($line, "\t") !== false) continue;
@@ -78,7 +77,8 @@ function zfsmScheduleSinceUnread($listed, $marked) {
 		if ($dataset === null) return $marked;
 		$named[] = $dataset;
 	}
-	return $named ? array_values(array_intersect($marked, $named)) : $marked;
+	if ($named) return array_values(array_intersect($marked, $named));
+	return ($listed['since'] ?? 1) === 0 ? array() : $marked;
 }
 
 // The dataset an error line of zfs names, a snapshot's own when it names one; null when it names none.

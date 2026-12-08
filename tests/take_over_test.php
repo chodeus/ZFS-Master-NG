@@ -169,15 +169,20 @@ putenv('ZFSM_TEST_SINCE_FAIL');
 $warning = array('fact' => 'tank/data was taken over, but its snapshots could not be read', 'impact' => 'Scheduled snapshots and copies skip it', 'guide' => 'snapshots-unread-after-take-over');
 same(array($warning, null, $warning, false, array('until' => 'tank/data can be read again', 'unread' => ''), 'tank/data was taken over, but its snapshots could not be read. Scheduled snapshots and copies skip it'),
 	array($unread['warning'], $unread['unread'], $preview['warning'], $preview['take_over'], $until, $run), 'when theirs were taken unread: left out, saying so, with no Take Over');
-$theirs = function($fail) use ($cfg) {
-	putenv('ZFSM_TEST_SINCE_FAIL='.$fail);
+$theirs = function($fail, $how = 'ZFSM_TEST_SINCE_FAIL') use ($cfg) {
+	putenv($how.'='.$fail);
 	$rows = zfsmScheduleListed(zfsmScheduleCoverRead($cfg, 30, array('-r', 'tank/data')))[0];
-	putenv('ZFSM_TEST_SINCE_FAIL');
+	putenv($how);
 	return array($rows['tank/data'][2], $rows['tank/data/kid'][2], $rows['tank/data/ro'][2]);
 };
-same(array(array('unread', 'unread', 'unread'), array(false, 'unread', false)), array($theirs('1'), $theirs('tank/data/kid')),
-	'an error that names no dataset leaves each taken over unread; one that names a dataset, that one alone');
-$failed = function($output) { return zfsmScheduleSinceUnread(array('since' => 1, 'since_output' => $output), array('tank/a', 'tank/b')); };
+same(array(array('unread', 'unread', 'unread'), array(false, 'unread', false), array('unread', 'unread', 'unread')),
+	array($theirs('1'), $theirs('tank/data/kid'), $theirs('tank/data/kid', 'ZFSM_TEST_SINCE_PARTIAL')),
+	'an error that names no dataset leaves each taken over unread; one that names a dataset, that one alone; one at exit 0 counts too');
+$failed = function($output, $code = 1) { return zfsmScheduleSinceUnread(array('since' => $code, 'since_output' => $output), array('tank/a', 'tank/b')); };
+same(array(array('tank/a', 'tank/b'), array('tank/b'), array(), array()),
+	array($failed("tank/a@autosnap_1\t1700000000\ncannot iterate filesystems: Input/output error", 0), $failed("cannot open 'tank/b': Input/output error", 0),
+		$failed("tank/a@autosnap_1\t1700000000", 0), $failed('', 0)),
+	'at exit 0, an error still leaves those it names unread, or every one; with none, none');
 same(array(array('tank/b'), array('tank/a', 'tank/b'), array('tank/a', 'tank/b'), array('tank/a', 'tank/b')),
 	array($failed("tank/a@autosnap_1\t1700000000\ncannot open 'tank/b@autosnap_2': dataset does not exist"), $failed("cannot open 'tank/b': Input/output error\ncannot iterate filesystems: Input/output error"),
 		$failed('zfs timed out'), $failed('')),

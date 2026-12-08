@@ -68,6 +68,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		fi
 		# And when the snapshots of those taken over were taken (-p), each dataset's after -d 1: its creation prop, else its txg.
 		# ZFSM_TEST_SINCE_FAIL=1 fails it; a dataset's name fails that one and lists the rest, as zfs goes on past one it can't open.
+		# ZFSM_TEST_SINCE_PARTIAL=<dataset> leaves its snapshots out and exits 0, as zfs does when it can't list them.
 		if contains_arg 'name,creation' "$@" && contains_arg -p "$@"; then
 			[ "${ZFSM_TEST_SINCE_FAIL:-0}" = 1 ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; exit 1; }
 			shift 9
@@ -75,6 +76,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			for d in "$@"; do
 				exists "$d" || { printf "cannot open '%s': dataset does not exist\n" "$d" >&2; code=1; continue; }
 				[ "$d" = "${ZFSM_TEST_SINCE_FAIL:-}" ] && { printf "cannot open '%s': Input/output error\n" "$d" >&2; code=1; continue; }
+				[ "$d" = "${ZFSM_TEST_SINCE_PARTIAL:-}" ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; continue; }
 				awk -F'\t' -v d="$d@" 'index($1, d) == 1 { print $1 "\t" $3 }' "$R/marks" | while IFS="$(printf '\t')" read -r n t; do printf '%s\t%s\n' "$n" "$(prop "$n" creation "$t")"; done
 			done
 			exit $code
