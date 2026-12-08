@@ -191,5 +191,10 @@ same(array(array('tank/b'), array('tank/a', 'tank/b'), array('tank/a', 'tank/b')
 $own = zfsmScheduleSnapshotRecord('tank/data', 'hourly', '', '', 0);
 $why = function($fail) use ($cfg, $own) { putenv('ZFSM_TEST_COVER_FAIL='.$fail); $covered = zfsmScheduleCovered(zfsmScheduleCoverRead($cfg, 30), $own, array($own)); putenv('ZFSM_TEST_COVER_FAIL'); return $covered[1]; };
 same(array("cannot open 'tank/data/kid': Input/output error", ''), array($why('tank/data/kid'), $why('tank/legacy')), 'its own run names a read that failed below its dataset, and not one elsewhere');
+putenv('ZFSM_TEST_SINCE_PARTIAL=tank/data');
+$partial = array(zfsmScheduleCovered(zfsmScheduleCoverRead($cfg, 30), $own, array($own))[1], zfsmTakeOverPreview('tank/data', $cfg)['error']);
+putenv('ZFSM_TEST_SINCE_PARTIAL');
+same(array('cannot iterate filesystems: Input/output error', 'tank/data and the datasets below it could not all be read: cannot iterate filesystems: Input/output error'), $partial,
+	'a read of when theirs were taken that leaves some out at exit 0 failed: its run says why, and Take Over refuses saying so');
 file_put_contents($work.'/pool/props', "tank/data\tzfs.master:takeover\tsoon\n", FILE_APPEND);
 same(array('sanoid-or-syncoid-snapshots', true), $dialog('tank/data'), 'a mark that is no time takes nothing over');

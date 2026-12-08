@@ -27,7 +27,9 @@ function zfsmScheduleCoverRead($cfg, $wait, $more = array(), $read = 'zfsmReadWi
 	$marked = zfsmScheduleListed($listed)[2];
 	if (!$marked) return $listed;
 	$since = $read($wait, 'zfs', array_merge(ZFSM_SCHEDULE_SINCE, $marked));
-	return array('code' => $listed['code'] !== 0 ? $listed['code'] : $since['code'], 'output' => $listed['output']."\n".$since['output'], 'since' => $since['code'],
+	// zfs exits 0 past snapshots it can't list (cmd/zfs/zfs_iter.c): a line that is no snapshot fails the read all the same.
+	$code = $since['code'] === 0 && preg_match('/^[^\t\n]+$/m', (string)$since['output']) ? 1 : $since['code'];
+	return array('code' => $listed['code'] !== 0 ? $listed['code'] : $code, 'output' => $listed['output']."\n".$since['output'], 'since' => $code,
 		'since_output' => $since['output']) + $listed;
 }
 
