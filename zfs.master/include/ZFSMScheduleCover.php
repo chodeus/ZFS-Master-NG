@@ -37,7 +37,7 @@ function zfsmScheduleCoverRead($cfg, $wait, $more = array(), $read = 'zfsmReadWi
 // that is unread); lines that don't parse; those taken over with theirs, before that read. Under a Snapshots Prefix that starts as theirs, ours.
 function zfsmScheduleListed($listed) {
 	$rows = $errors = $automatic = $marks = $newest = array();
-	$own = zfsmIsAutomaticSnapshot('@'.($listed['prefix'] ?? '')) ? '@'.$listed['prefix'] : '';
+	$own = zfsmScheduleOwnPrefix($listed);
 	foreach (zfsmLines($listed['output'] ?? '') as $line) {
 		$parts = explode("\t", $line, 4);
 		$of = (string)strstr($parts[0], '@', true);
@@ -92,6 +92,12 @@ function zfsmScheduleErrorDataset($line) {
 // timed out has a null code.
 function zfsmScheduleNamesUnread($listed) {
 	return array_key_exists('names', $listed) && $listed['names'] !== 0;
+}
+
+// '@' and $listed's (zfsmScheduleCoverRead) Snapshots Prefix when it starts as theirs do, for zfsmScheduleTheirs; else ''.
+function zfsmScheduleOwnPrefix($listed) {
+	$prefix = (string)($listed['prefix'] ?? '');
+	return zfsmIsAutomaticSnapshot('@'.$prefix) ? '@'.$prefix : '';
 }
 
 // Whether snapshot $line of $of is Sanoid's or Syncoid's: not ours, under a Snapshots Prefix that starts as theirs do ($own).
