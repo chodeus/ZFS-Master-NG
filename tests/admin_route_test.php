@@ -256,7 +256,7 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 		'previewschedules' => $answer === array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'keep' => '', 'note' => '', 'inherited' => 'Snapshot Every Dataset, which is off: no scheduled snapshots', 'warning' => null, 'skipped' => '', 'take_over' => false,
 			'copies' => array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'keep' => '', 'copy_keeps' => '', 'under' => '', 'server' => '', 'servers' => array(), 'inherited' => 'Replicate Every Dataset, which is off: no scheduled copies', 'skipped' => '')),
 		'previewschedulesbad' => ($answer['failed'] ?? null) === array('request' => 'Invalid dataset name'),
-		'previewtakeover' => $answer === array('can_proceed' => true, 'below' => '', 'datasets' => array('tank/data')),
+		'previewtakeover' => $answer === array('can_proceed' => true, 'below' => '', 'datasets' => array('tank/data'), 'read_only' => '', 'copies' => array()),
 		'takeover' => $answer === array('said' => 'tank/data taken over from Sanoid and Syncoid', 'error' => '')
 			&& preg_match("/^tank\\/data\tzfs\\.master:takeover\t[0-9]+$/m", file_get_contents(getenv('ZFSM_TEST_REPL_DIR').'/props')) === 1,
 		// A server removed while Server has it chosen stays there, chosen: Save says why not.

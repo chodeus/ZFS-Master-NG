@@ -93,6 +93,23 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			[ -z "$f" ] || { printf "cannot open '%s': Input/output error\n" "$f" >&2; exit 1; }
 			exit 0
 		fi
+		# Take Over's read of the datasets a Syncoid snapshot's name pairs (include/ZFSMScheduleTakeOverCopies.php): each, its snapshots and those
+		# directly below it; createtxg and creation props, else 1, 1600000000 and a snapshot's txg. ZFSM_TEST_GUIDS_FAIL: 1 fails it, a
+		# dataset's name fails that one and exits 0, as zfs does past one it can't list.
+		if contains_arg 'name,guid,createtxg,creation' "$@"; then
+			[ "${ZFSM_TEST_GUIDS_FAIL:-0}" = 1 ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; exit 1; }
+			shift 9
+			code=0
+			for d in "$@"; do
+				exists "$d" || { printf "cannot open '%s': dataset does not exist\n" "$d" >&2; code=1; continue; }
+				[ "$d" = "${ZFSM_TEST_GUIDS_FAIL:-}" ] && { printf "cannot open '%s': Input/output error\n" "$d" >&2; continue; }
+				awk -F'\t' -v d="$d" '$1 == d || (index($1, d "/") == 1 && index(substr($1, length(d) + 2), "/") == 0) { print $1 }' "$R/datasets" | while IFS= read -r n; do
+					printf '%s\t%s\t%s\t%s\n' "$n" "$(guid_of "$n")" "$(prop "$n" createtxg 1)" "$(prop "$n" creation 1600000000)"
+				done
+				awk -F'\t' -v d="$d@" 'index($1, d) == 1 { print $1 "\t" $2 "\t" $3 }' "$R/marks" | while IFS="$(printf '\t')" read -r n g t; do printf '%s\t%s\t%s\t%s\n' "$n" "$g" "$t" "$(prop "$n" creation "$t")"; done
+			done
+			exit $code
+		fi
 		# Retention's read (include/ZFSMKeep.php) of each dataset after the options, as zfs does: one that can't be read fails the
 		# command, the others still listed. ZFSM_TEST_KEEP_LIST_FAIL names a dataset whose read fails. creation: its prop, else its txg.
 		if contains_arg 'name,guid,createtxg,creation,userrefs,clones,zfs.master:schedule' "$@"; then

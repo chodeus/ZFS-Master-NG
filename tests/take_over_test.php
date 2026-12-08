@@ -51,7 +51,7 @@ same(array(array('sanoid-or-syncoid-snapshots', true), array('mounted-legacy', f
 same(array(), $since(), 'and with none taken over, no read of when snapshots were taken');
 
 // The review: those below it that runs then no longer skip, not one Read Only.
-same(array('can_proceed' => true, 'below' => 'tank/data/kid', 'datasets' => array('tank/data', 'tank/data/kid')), zfsmTakeOverPreview('tank/data', $cfg), 'the review names those below it that runs then no longer skip');
+same(array('can_proceed' => true, 'below' => 'tank/data/kid', 'datasets' => array('tank/data', 'tank/data/kid'), 'read_only' => '', 'copies' => array()), zfsmTakeOverPreview('tank/data', $cfg), 'the review names those below it that runs then no longer skip');
 same(array('tank/legacy is mounted legacy. Scheduled snapshots and copies skip it', 'tank/data/ro is Read Only. Scheduled snapshots and copies skip it',
 	'No Sanoid or Syncoid snapshots leave tank/data/plain out, so there is nothing to take over', 'Invalid dataset name', "tank/gone could not be read: cannot open 'tank/gone': dataset does not exist"),
 	array_map(function($zdataset) use ($cfg) { return zfsmTakeOverPreview($zdataset, $cfg)['error'] ?? ''; }, array('tank/legacy', 'tank/data/ro', 'tank/data/plain', 'tank/bad name!', 'tank/gone')),
@@ -154,7 +154,7 @@ same(array(array('fact' => 'tank/data/kid has a Sanoid or Syncoid snapshot taken
 	array($again['warning'], $again['take_over'], $dialog('tank/data')), 'one of theirs taken after it leaves out that one alone, with Take Over again');
 $GLOBALS['zfsm_skipped'] = array();
 same(array('until' => 'tank/data/kid is taken over again', 'unread' => ''), zfsmScheduleSkippedUntil('tank/data/kid'), 'and is named for when a run takes it');
-same(array(array('can_proceed' => true, 'below' => '', 'datasets' => array('tank/data/kid')), 'No Sanoid or Syncoid snapshots leave tank/data out, so there is nothing to take over'),
+same(array(array('can_proceed' => true, 'below' => '', 'datasets' => array('tank/data/kid'), 'read_only' => '', 'copies' => array()), 'No Sanoid or Syncoid snapshots leave tank/data out, so there is nothing to take over'),
 	array(zfsmTakeOverPreview('tank/data/kid', $cfg), zfsmTakeOverPreview('tank/data', $cfg)['error']), 'Take Over again takes that one; the one taken before has nothing to take over');
 sleep(1);
 same(array('said' => 'tank/data/kid taken over from Sanoid and Syncoid', 'error' => ''), zfsmTakeOver('tank/data/kid', $cfg), 'none below it: no count');
@@ -198,3 +198,51 @@ same(array('cannot iterate filesystems: Input/output error', 'tank/data and the 
 	'a read of when theirs were taken that leaves some out at exit 0 failed: its run says why, and Take Over refuses saying so');
 file_put_contents($work.'/pool/props', "tank/data\tzfs.master:takeover\tsoon\n", FILE_APPEND);
 same(array('sanoid-or-syncoid-snapshots', true), $dialog('tank/data'), 'a mark that is no time takes nothing over');
+
+// Copies Syncoid made here (include/ZFSMScheduleTakeOverCopies.php): those below it are set Read Only, not taken; Take Over of a copy is refused.
+$sync = function($day, $second = '00') { return '@syncoid_nas_2026-12-'.$day.':00:00:'.$second.'-GMT08:00'; };
+$pool('datasets', array_map(function($name) { return $name."\tfilesystem"; }, array('tank', 'tank/data', 'tank/data/kid', 'tank/data/copy', 'tank/data/copy/sub', 'tank/data/twin',
+	'tank/data/other', 'tank/src', 'tank/src/sub', 'tank/one', 'tank/elsewhere', 'tank/solo', 'tank/solo/mirror', 'backup', 'backup/tank_src', 'backup/mirror2')));
+// Sanoid names each run's snapshots alike on every dataset; backup/mirror2, a copy of tank/src that took one more since, is a second, later
+// source of what tank/data/copy and backup/tank_src hold.
+$pool('marks', array("tank/data@autosnap_2026-12-01_00:00:01_hourly\t21\t30", 'tank/data/kid'.$sync('01', '09')."\t22\t31", "tank/data/kid@autosnap_2026-12-01_00:00:01_hourly\t23\t32",
+	'backup/mirror2'.$sync('01')."\t41\t12", "backup/mirror2@autosnap_2026-12-02_00:00:01_daily\t51\t13", "tank/src@autosnap_2026-11-30_00:00:01_daily\t40\t20",
+	'tank/src'.$sync('01')."\t41\t35", "tank/src@autosnap_2026-12-02_00:00:01_daily\t42\t60", 'tank/src/sub'.$sync('01', '05')."\t46\t36", "tank/data/copy@autosnap_2026-11-30_00:00:01_daily\t40\t70",
+	'tank/data/copy'.$sync('01')."\t41\t71", 'tank/data/copy/sub'.$sync('01', '05')."\t46\t72", 'backup/tank_src'.$sync('01')."\t41\t10", 'tank/one'.$sync('02')."\t43\t80",
+	'tank/data/twin'.$sync('02')."\t43\t81", 'tank/data/other'.$sync('03')."\t44\t82", 'tank/elsewhere'.$sync('03')."\t45\t83", 'tank/elsewhere'.$sync('04')."\t47\t84",
+	"tank/elsewhere@autosnap_2026-12-05_00:00:01_daily\t48\t90", "tank/solo@autosnap_2026-12-01_00:00:01_daily\t49\t91", 'tank/solo/mirror'.$sync('04')."\t47\t92"));
+$pool('props', array_merge(array("backup/mirror2\tcreation\t1650000000"),
+	array_map(function($copy) { return $copy."\tcreation\t1700000000"; }, array('tank/data/copy', 'tank/data/copy/sub', 'tank/data/twin', 'tank/solo/mirror', 'backup/tank_src'))));
+$pool('holds', array());
+@unlink($work.'/calls.log');
+same(array(array('backup/tank_src' => 'tank/src', 'tank/data/copy' => 'tank/src', 'tank/data/copy/sub' => 'tank/src/sub', 'tank/data/twin' => 'tank/one', 'tank/solo/mirror' => 'tank/elsewhere'), ''),
+	zfsmTakeOverCopiesRead(30), 'a copy\'s newest snapshot is its source\'s, the first made of two; when each one\'s newest is the other\'s, the one made later is the copy; a Syncoid name shared with another guid makes none');
+same(array(null, 'zfs list failed (exit 1)'), zfsmTakeOverCopiesRead(30, function() { return array('code' => 1, 'output' => ''); }), 'a read that fails saying nothing still fails');
+same(array('list -H -p -o name,guid,createtxg,creation -t filesystem,volume,snapshot -d 1 backup/mirror2 backup/tank_src tank/data/copy tank/data/copy/sub tank/data/other tank/data/twin tank/elsewhere tank/one tank/solo/mirror tank/src tank/src/sub'),
+	array_values(preg_grep('/name,guid,createtxg,creation/', $read('calls.log'))), 'their guids are read for those alone that share a Syncoid snapshot\'s name');
+same(array('can_proceed' => true, 'below' => 'tank/data/kid, tank/data/other', 'datasets' => array('tank/data', 'tank/data/kid', 'tank/data/other'),
+	'read_only' => 'tank/data/copy (a copy of tank/src), tank/data/copy/sub (a copy of tank/src/sub), tank/data/twin (a copy of tank/one)', 'copies' => array('tank/data/copy', 'tank/data/copy/sub', 'tank/data/twin')),
+	zfsmTakeOverPreview('tank/data', $cfg), 'the review sets the copies below it Read Only, and takes the rest');
+same('backup/tank_src is a copy Syncoid made of tank/src: take over tank/src instead', zfsmTakeOverPreview('backup/tank_src', $cfg)['error'] ?? '', 'a copy itself is refused, naming its source');
+$unread = function($how, $fail) use ($cfg) { putenv($how.'='.$fail); $error = zfsmTakeOverPreview('tank/data', $cfg)['error'] ?? ''; putenv($how); return $error; };
+$whether = 'Whether Syncoid made copies on this server could not be read: ';
+same(array($whether.'cannot iterate filesystems: Input/output error', $whether."cannot open 'tank/one': Input/output error", $whether."cannot open 'tank/elsewhere': Input/output error"),
+	array($unread('ZFSM_TEST_GUIDS_FAIL', '1'), $unread('ZFSM_TEST_GUIDS_FAIL', 'tank/one'), $unread('ZFSM_TEST_COVER_FAIL', 'tank/elsewhere')),
+	'a guid read that fails refuses it, one past a dataset it can\'t list at exit 0 too, and a names read failing outside it');
+$readonly = function($zdataset) use ($read) { return array_values(preg_grep('/^'.preg_quote($zdataset, '/')."\treadonly\t/", $read('pool/props'))); };
+putenv('ZFSM_TEST_SET_FAIL=1');
+$failed = zfsmTakeOver('tank/data', $cfg);
+putenv('ZFSM_TEST_SET_FAIL');
+same(array(array('said' => '', 'error' => "tank/data could not be taken over: tank/data/copy could not be set Read Only: cannot set property for 'tank/data/copy': permission denied"), null, array(),
+	1), array($failed, $mark('tank/data'), $readonly('tank/data/copy'), preg_match("/ error \\[\\d+\\] tank\\/data could not be taken over: tank\\/data\\/copy could not be set Read Only: /", $log())),
+	'a copy zfs won\'t set Read Only stops it before the mark, said and logged');
+@unlink($work.'/calls.log');
+same(array('said' => 'tank/data taken over from Sanoid and Syncoid, with 2 dataset(s) below it; 3 copies below it set Read Only', 'error' => ''), zfsmTakeOver('tank/data', $cfg), 'Take Over says it set the copies Read Only');
+$sets = array_values(preg_grep('/^set /', $read('calls.log')));
+same(array(array('set readonly=on tank/data/copy', 'set readonly=on tank/data/copy/sub', 'set readonly=on tank/data/twin'), 1, 1),
+	array(array_slice($sets, 0, 3), preg_match('/^set zfs\.master:takeover=[0-9]+ tank\/data tank\/data\/kid tank\/data\/other$/D', $sets[3] ?? ''),
+		preg_match("/ notice \\[\\d+\\] tank\\/data taken over from Sanoid and Syncoid, with 2 dataset\\(s\\) below it; 3 copies below it set Read Only\n/", $log())),
+	'the copies are set Read Only first, then the rest get the mark, and it is logged');
+same(array(array('read-only', false), array('read-only', false), array('read-only', false), array(null, false), array(null, false)),
+	array($dialog('tank/data/copy'), $dialog('tank/data/copy/sub'), $dialog('tank/data/twin'), $dialog('tank/data/kid'), $dialog('tank/data')), 'runs then skip the copies as Read Only, and take the rest');
+same(array('said' => 'tank/solo taken over from Sanoid and Syncoid; 1 copy below it set Read Only', 'error' => ''), zfsmTakeOver('tank/solo', $cfg), 'one copy is said as one');
