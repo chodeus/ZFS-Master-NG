@@ -152,8 +152,10 @@ $log_lines = array(
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwnLeg not taken: '.zfsmScheduleSkipped('tank/CanaryOwnLeg', array('off', 'legacy', false)).'. Remove its schedule in Settings',
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwnSan not taken: '.zfsmScheduleSkipped('tank/CanaryOwnSan', array('off', '/mnt/tank/CanaryOwnSan', true)).'. Remove its schedule in Settings',
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwn Again not taken: '.zfsmScheduleSkipped('tank/CanaryOwn Again', array('off', '/mnt/tank/CanaryOwn Again', 'again')).'. Remove its schedule in Settings',
+	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwn Unread not taken: '.zfsmScheduleSkipped('tank/CanaryOwn Unread', array('off', '/mnt/tank/CanaryOwn Unread', 'unread')).'. Remove its schedule in Settings',
 	// Take Over's: a dataset taken over, and one that could not be.
-	'tank/CanaryTk Done taken over from Sanoid and Syncoid: its schedules take it and the datasets below it',
+	'tank/CanaryTk Done taken over from Sanoid and Syncoid, with 2 dataset(s) below it',
+	'tank/CanaryTk Solo taken over from Sanoid and Syncoid',
 	"tank/CanaryTk Fail could not all be taken over: cannot set property for 'tank/CanaryTk Fail/kid': permission denied",
 	'Schedule 0a1b2c3e: Scheduled snapshots of 1 of 1 dataset(s) (tank/CanaryOwnSelf and below) taken. Not taken: '.zfsmScheduleSkipped('tank/CanaryOwnSelf', array('off', '/mnt/tank/CanaryOwnSelf', true)),
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwnOff not taken: its pool is not imported',
@@ -196,6 +198,7 @@ $log_lines = array(
 	$rp_line('0a1b2c4e', 'the copy of tank/CanaryRp RoNm, once tank/CanaryRp RoNm is no longer Read Only ('.zfsmScheduleNamesUnreadText('tank/CanaryRp RoNm').')'),
 	$rp_line('0a1b2c4f', 'the copy of tank/CanaryRp Tko, once tank/CanaryRp Tko '.zfsmScheduleSkipReasons(array('off', '', true))['sanoid-or-syncoid-snapshots']['until']),
 	$rp_line('0a1b2c50', 'the copy of tank/CanaryRp Ag, once tank/CanaryRp Ag '.zfsmScheduleSkipReasons(array('off', '', 'again'))['sanoid-or-syncoid-snapshots-after-take-over']['until']),
+	$rp_line('0a1b2c51', 'the copy of tank/CanaryRp Ur, once tank/CanaryRp Ur '.zfsmScheduleSkipReasons(array('off', '', 'unread'))['snapshots-unread-after-take-over']['until']),
 	// A schedule's Keep: what it removed, what stayed and why, and holds a run could not put on or take off.
 	'Removed tank/CanaryDs One@CanaryKeepOld (not among the newest 3, 7 daily and 4 weekly its schedule keeps)',
 	// Snapshots Prefix can put any words in a snapshot's name, Keep's own among them.
@@ -391,7 +394,10 @@ has($own.'of 1 of 1 dataset(s) (tank/'.$token('CanaryOwnSelf').' and below) take
 	$log, 'and one that took those below but not its own');
 has($own.'of tank/'.$token('CanaryOwn Again').' not taken: tank/'.$token('CanaryOwn Again')." has a Sanoid or Syncoid snapshot taken after Take Over. Scheduled snapshots and copies skip it. Remove its schedule in Settings\n",
 	$log, 'of one with Sanoid\'s snapshots taken after Take Over');
-has('tank/'.$token('CanaryTk Done')." taken over from Sanoid and Syncoid: its schedules take it and the datasets below it\n", $log, 'a dataset taken over');
+has($own.'of tank/'.$token('CanaryOwn Unread').' not taken: tank/'.$token('CanaryOwn Unread')." was taken over, but its snapshots could not be read. Scheduled snapshots and copies skip it. Remove its schedule in Settings\n",
+	$log, 'of one taken over whose snapshots could not be read');
+has('tank/'.$token('CanaryTk Done')." taken over from Sanoid and Syncoid, with 2 dataset(s) below it\n", $log, 'a dataset taken over with those below it');
+has('tank/'.$token('CanaryTk Solo')." taken over from Sanoid and Syncoid\n", $log, 'and one alone');
 has('tank/'.$token('CanaryTk Fail').' could not all be taken over: cannot set property for ?tank/'.$token('CanaryTk Fail').'/'.$token('kid')."?: permission denied\n", $log, 'and one that could not be');
 has($own.'of tank/'.$token('CanaryOwnOff')." not taken: its pool is not imported\n", $log, 'of one whose pool is not imported');
 has($own.'of tank/'.$token('CanaryOldRo').' not taken: tank/'.$token('CanaryOldRo').' is read-only, as a copy received here is: a snapshot in it stops the next replication into it; remove its schedule in Settings'."\n",
@@ -435,7 +441,8 @@ foreach (array(array('0a1b2c44', 'the copy of tank/'.$token('CanaryRp Ro').', on
 	array('0a1b2c4d', 'the copy of tank/'.$token('CanaryRp Nm').', which a run may not make now (the snapshots of tank/'.$token('CanaryRp Nm').' could not be read, so it may be left to Sanoid or Syncoid)'),
 	array('0a1b2c4e', 'the copy of tank/'.$token('CanaryRp RoNm').', once tank/'.$token('CanaryRp RoNm').' is no longer Read Only (the snapshots of tank/'.$token('CanaryRp RoNm').' could not be read, so it may be left to Sanoid or Syncoid)'),
 	array('0a1b2c4f', 'the copy of tank/'.$token('CanaryRp Tko').', once tank/'.$token('CanaryRp Tko').' no longer has Sanoid or Syncoid snapshots (or is taken over)'),
-	array('0a1b2c50', 'the copy of tank/'.$token('CanaryRp Ag').', once tank/'.$token('CanaryRp Ag').' is taken over again')) as list($id, $named)) {
+	array('0a1b2c50', 'the copy of tank/'.$token('CanaryRp Ag').', once tank/'.$token('CanaryRp Ag').' is taken over again'),
+	array('0a1b2c51', 'the copy of tank/'.$token('CanaryRp Ur').', once tank/'.$token('CanaryRp Ur').' can be read again')) as list($id, $named)) {
 	has($rp_seen($id, $named), $log, 'Replace\'s refusal names a copy made later: each name a token, the words after it in clear ('.$id.')');
 }
 has('Schedule '.zfsmDiagToken('0a1b2c3f').': Scheduled snapshots of 0 of 0 dataset(s) taken. Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank, tank/'.$token('CanaryAgainA').', tank/'.$token('CanaryAgain B').", and 2 more)\n",

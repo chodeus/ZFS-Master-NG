@@ -34,16 +34,16 @@ function zfsmScheduleDialogHtml(preview) {
 		+say('Datasets below this one follow its choice, unless they have their own. Read-only datasets, those mounted legacy and those with Sanoid or Syncoid snapshots are left out, the last until you take them over. '+zfsmGuideLink('datasets-left-out'))+'</div>';
 }
 
-// Take Over's review of zdataset, from zfsmTakeOverPreview in include/ZFSMScheduleTakeOver.php: what runs then take, or why it can't.
+// Take Over's review of zdataset, from zfsmTakeOverPreview in include/ZFSMScheduleTakeOver.php: what runs then no longer skip, or why it can't.
 function zfsmTakeOverHtml(zdataset, preview) {
 	const say = text => '<p style="margin:.5em 0">'+zfsmEscape(text)+'</p>';
 	if (preview.can_proceed !== true) {
 		const why = preview.error || 'The answer could not be read.';
 		return '<p style="color:#e22828;margin:.5em 0">'+zfsmEscape(/[.!?]$/.test(why) ? why : why+'.')+'</p>';
 	}
-	return '<div style="text-align:left">'+say('Its schedules take '+zdataset+' from now on'+(preview.below ? ', and these below it with Sanoid or Syncoid snapshots: '+preview.below : '')+'.')
+	return '<div style="text-align:left">'+say('Scheduled snapshots and copies no longer skip '+zdataset+(preview.below ? ', or these below it with Sanoid or Syncoid snapshots: '+preview.below : '')+'.')
 		+say('Their Sanoid and Syncoid snapshots stay. Stop whatever takes them first: one taken after this has the schedules skip it again.')
-		+say('Copies Syncoid made stay where they are, so the first scheduled copy sends in full.')+'</div>';
+		+say('Copies Syncoid made stay where they are, so the first scheduled copy sends in full, unless it goes where one of them is.')+'</div>';
 }
 
 // Shows the rows that fit each choice; Snapshots' value.

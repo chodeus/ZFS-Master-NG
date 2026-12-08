@@ -1,5 +1,5 @@
 <?php
-// Take Over, under the Schedules dialog's warning: runs take a dataset that Sanoid's or Syncoid's snapshots left out, and those below it,
+// Take Over, under the Schedules dialog's warning: runs no longer skip a dataset that Sanoid's or Syncoid's snapshots left out, nor those below it,
 // once no User Script runs either on its pool; one of theirs taken after that leaves it out again (zfsmScheduleListedTheirs).
 
 define('ZFSM_USER_SCRIPTS', '/boot/config/plugins/user.scripts');
@@ -7,12 +7,12 @@ define('ZFSM_USER_SCRIPTS', '/boot/config/plugins/user.scripts');
 define('ZFSM_USER_SCRIPTS_EVERY', array('hourly' => 'Scheduled Hourly', 'daily' => 'Scheduled Daily', 'weekly' => 'Scheduled Weekly', 'monthly' => 'Scheduled Monthly',
 	'start' => 'At Startup of Array', 'stop' => 'At Stopping of Array', 'boot' => 'At First Array Start Only', 'custom' => 'Custom'));
 
-// Whether Take Over makes runs take $zdataset, listed as $row (zfsmScheduleListed): theirs are all that leave it out.
+// Whether Take Over has runs no longer skip $zdataset, listed as $row (zfsmScheduleListed): theirs are all that leave it out.
 function zfsmTakeOverLifts($zdataset, $row) {
 	return ($row[2] === true || $row[2] === 'again') && zfsmScheduleSkipped($zdataset, array($row[0], $row[1], false)) === '';
 }
 
-// Take Over's review of $zdataset: 'below', those below it that runs then take (zfsmKeepFirst), and 'datasets', each it marks; else
+// Take Over's review of $zdataset: 'below', those below it that runs then no longer skip (zfsmKeepFirst), and 'datasets', each it marks; else
 // 'error', why not.
 function zfsmTakeOverPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT) {
 	if (!zfsmValidDatasetName($zdataset)) return array('can_proceed' => false, 'error' => 'Invalid dataset name');
@@ -43,7 +43,8 @@ function zfsmTakeOver($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT) {
 		zfsmLog($error);
 		return array('said' => '', 'error' => $error);
 	}
-	$said = $zdataset.' taken over from Sanoid and Syncoid: its schedules take it and the datasets below it';
+	$below = count($preview['datasets']) - 1;
+	$said = $zdataset.' taken over from Sanoid and Syncoid'.($below ? ', with '.$below.' dataset(s) below it' : '');
 	zfsmLog($said, LOG_NOTICE);
 	return array('said' => $said, 'error' => '');
 }

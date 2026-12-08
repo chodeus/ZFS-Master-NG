@@ -691,7 +691,7 @@ async function confirm() {
     await schedules();
     assert.deepEqual([window.Swal2.getIcon().classList.contains('swal2-error'), text(), posts.at(-1).cmd], [true, 'Invalid dataset name', 'previewschedules'], 'a dataset it can\'t read says why, with nothing to save');
     window.Swal2.close();
-    // Take Over: shown under a warning it lifts; its review says what runs then take, a refusal offers no Take Over, and one that worked reopens Schedules.
+    // Take Over: shown under a warning it lifts; its review says what runs then no longer skip, a refusal offers no Take Over, and one that worked reopens Schedules.
     const warned = take => Object.assign({}, schedulePreview, {failed: undefined, every: 'default', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', note: '', inherited: 'Snapshot Every Dataset, which is off: no scheduled snapshots',
       warning: {fact: 'tank/data has Sanoid or Syncoid snapshots', impact: 'Scheduled snapshots and copies skip it', guide: 'sanoid-or-syncoid-snapshots'}, skipped: '', take_over: take,
       copies: {every: 'default', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', copy_keeps: '', under: '', server: '', servers: [], inherited: 'Replicate Every Dataset, which is off: no scheduled copies', skipped: ''}});
@@ -706,10 +706,10 @@ async function confirm() {
     takeOverButton().click();
     await settle();
     assert.deepEqual([posts.at(-1), window.Swal2.getTitle().textContent, text(), window.Swal2.getConfirmButton().textContent, window.Swal2.getConfirmButton().style.display !== 'none'],
-      [{cmd: 'previewtakeover', zdataset: 'tank/data'}, 'Take over tank/data?', 'Its schedules take tank/data from now on, and these below it with Sanoid or Syncoid snapshots: tank/data/kid.'
+      [{cmd: 'previewtakeover', zdataset: 'tank/data'}, 'Take over tank/data?', 'Scheduled snapshots and copies no longer skip tank/data, or these below it with Sanoid or Syncoid snapshots: tank/data/kid.'
         + 'Their Sanoid and Syncoid snapshots stay. Stop whatever takes them first: one taken after this has the schedules skip it again.'
-        + 'Copies Syncoid made stay where they are, so the first scheduled copy sends in full.', 'Take Over', true], 'Take Over asks first, naming those below it that runs then take');
-    takeOverAnswer = {said: 'tank/data taken over from Sanoid and Syncoid: its schedules take it and the datasets below it', error: ''};
+        + 'Copies Syncoid made stay where they are, so the first scheduled copy sends in full, unless it goes where one of them is.', 'Take Over', true], 'Take Over asks first, naming those below it that runs then no longer skip');
+    takeOverAnswer = {said: 'tank/data taken over from Sanoid and Syncoid, with 1 dataset(s) below it', error: ''};
     schedulePreview = Object.assign(warned(false), {warning: null});
     posts.length = 0;
     await confirm();
@@ -731,7 +731,7 @@ async function confirm() {
     takeOverPreview = {can_proceed: true, below: '', datasets: ['tank/data']};
     takeOverButton().click();
     await settle();
-    assert.equal(text().startsWith('Its schedules take tank/data from now on.'), true, 'none below it: no list');
+    assert.equal(text().startsWith('Scheduled snapshots and copies no longer skip tank/data.'), true, 'none below it: no list');
     takeOverAnswer = {said: '', error: "tank/data could not all be taken over: cannot set property for 'tank/data': permission denied"};
     posts.length = 0;
     await confirm();

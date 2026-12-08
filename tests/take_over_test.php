@@ -50,8 +50,8 @@ same(array(array('sanoid-or-syncoid-snapshots', true), array('mounted-legacy', f
 	array($dialog('tank/data'), $dialog('tank/legacy'), $dialog('tank/data/ro'), $dialog('tank/data/plain')), 'Take Over under theirs alone; legacy and Read Only warn first, without it');
 same(array(), $since(), 'and with none taken over, no read of when snapshots were taken');
 
-// The review: those below it that runs then take, not one Read Only.
-same(array('can_proceed' => true, 'below' => 'tank/data/kid', 'datasets' => array('tank/data', 'tank/data/kid')), zfsmTakeOverPreview('tank/data', $cfg), 'the review names those below it that runs then take');
+// The review: those below it that runs then no longer skip, not one Read Only.
+same(array('can_proceed' => true, 'below' => 'tank/data/kid', 'datasets' => array('tank/data', 'tank/data/kid')), zfsmTakeOverPreview('tank/data', $cfg), 'the review names those below it that runs then no longer skip');
 same(array('tank/legacy is mounted legacy. Scheduled snapshots and copies skip it', 'tank/data/ro is Read Only. Scheduled snapshots and copies skip it',
 	'No Sanoid or Syncoid snapshots leave tank/data/plain out, so there is nothing to take over', 'Invalid dataset name', "tank/gone could not be read: cannot open 'tank/gone': dataset does not exist"),
 	array_map(function($zdataset) use ($cfg) { return zfsmTakeOverPreview($zdataset, $cfg)['error'] ?? ''; }, array('tank/legacy', 'tank/data/ro', 'tank/data/plain', 'tank/bad name!', 'tank/gone')),
@@ -103,7 +103,7 @@ same(array('said' => '', 'error' => 'User Scripts runs ZFS Dataset Replication (
 same(null, $mark('tank/data'), 'and marks nothing');
 $schedules('/tmp/user.scripts/schedule.json', array());
 
-// Take Over: it and those below it that runs then take get the time; the dialog then has no warning, and reads when theirs were taken.
+// Take Over: it and those below it that runs then no longer skip get the time; the dialog then has no warning, and reads when theirs were taken.
 putenv('ZFSM_TEST_SET_FAIL=1');
 $failed = zfsmTakeOver('tank/data', $cfg);
 putenv('ZFSM_TEST_SET_FAIL');
@@ -111,12 +111,12 @@ $log = function() use ($root) { return (string)@file_get_contents($root.'/var/lo
 same(array(array('said' => '', 'error' => "tank/data could not all be taken over: cannot set property for 'tank/data': permission denied"), 1),
 	array($failed, preg_match("/ error \\[\\d+\\] tank\\/data could not all be taken over: cannot set property for \\?tank\\/data\\?: permission denied\n/", $log())), 'a mark zfs refuses is said and logged');
 $before = time();
-same(array('said' => 'tank/data taken over from Sanoid and Syncoid: its schedules take it and the datasets below it', 'error' => ''), zfsmTakeOver('tank/data', $cfg), 'Take Over says what it did');
+same(array('said' => 'tank/data taken over from Sanoid and Syncoid, with 1 dataset(s) below it', 'error' => ''), zfsmTakeOver('tank/data', $cfg), 'Take Over says what it did, counting those below it');
 $at = $mark('tank/data');
 same(array(true, $at, null, 1), array(ctype_digit((string)$at) && (int)$at >= $before && (int)$at <= time(), $mark('tank/data/kid'), $mark('tank/data/ro'),
-	preg_match("/ notice \\[\\d+\\] tank\\/data taken over from Sanoid and Syncoid: its schedules take it and the datasets below it\n/", $log())), 'it marks them with the time, not one Read Only, and logs it');
+	preg_match("/ notice \\[\\d+\\] tank\\/data taken over from Sanoid and Syncoid, with 1 dataset\\(s\\) below it\n/", $log())), 'it marks them with the time, not one Read Only, and logs it');
 @unlink($work.'/calls.log');
-same(array(array(null, false), array(null, false), array('read-only', false)), array($dialog('tank/data'), $dialog('tank/data/kid'), $dialog('tank/data/ro')), 'runs then take them');
+same(array(array(null, false), array(null, false), array('read-only', false)), array($dialog('tank/data'), $dialog('tank/data/kid'), $dialog('tank/data/ro')), 'runs then no longer skip them');
 same(array('list -H -p -o name,creation -t snapshot -d 1 tank/data', 'list -H -p -o name,creation -t snapshot -d 1 tank/data/kid', 'list -H -p -o name,creation -t snapshot -d 1 tank/data/ro'), $since(),
 	'from a read of when the snapshots of each taken over were taken, a mark it inherits included');
 same('', zfsmScheduleSnapshotNot('tank/data', zfsmScheduleCoverRead($cfg, 30, array('-d', '1', 'tank/data'))), 'a run of its own takes it');
@@ -134,11 +134,17 @@ same(array('until' => 'tank/data/kid is taken over again', 'unread' => ''), zfsm
 same(array(array('can_proceed' => true, 'below' => '', 'datasets' => array('tank/data/kid')), 'No Sanoid or Syncoid snapshots leave tank/data out, so there is nothing to take over'),
 	array(zfsmTakeOverPreview('tank/data/kid', $cfg), zfsmTakeOverPreview('tank/data', $cfg)['error']), 'Take Over again takes that one; the one taken before has nothing to take over');
 sleep(1);
-zfsmTakeOver('tank/data/kid', $cfg);
+same(array('said' => 'tank/data/kid taken over from Sanoid and Syncoid', 'error' => ''), zfsmTakeOver('tank/data/kid', $cfg), 'none below it: no count');
 same(array(null, false), $dialog('tank/data/kid'), 'and takes it again');
 putenv('ZFSM_TEST_SINCE_FAIL=1');
 $unread = zfsmScheduleRepeatRead('tank/data', $cfg, 30);
+$preview = zfsmScheduleDialogPreview('tank/data', $cfg);
+$GLOBALS['zfsm_skipped'] = array();
+$until = zfsmScheduleSkippedUntil('tank/data');
+$run = zfsmScheduleSnapshotNot('tank/data', zfsmScheduleCoverRead($cfg, 30, array('-d', '1', 'tank/data')));
 putenv('ZFSM_TEST_SINCE_FAIL');
-same(array(true, 'sanoid-or-syncoid-snapshots', null), array($unread['row'][2], $unread['warning']['guide'], $unread['unread']), 'when theirs were taken unread: left out, as before Take Over');
+$warning = array('fact' => 'tank/data was taken over, but its snapshots could not be read', 'impact' => 'Scheduled snapshots and copies skip it', 'guide' => 'snapshots-unread-after-take-over');
+same(array($warning, null, $warning, false, array('until' => 'tank/data can be read again', 'unread' => ''), 'tank/data was taken over, but its snapshots could not be read. Scheduled snapshots and copies skip it'),
+	array($unread['warning'], $unread['unread'], $preview['warning'], $preview['take_over'], $until, $run), 'when theirs were taken unread: left out, saying so, with no Take Over');
 file_put_contents($work.'/pool/props', "tank/data\tzfs.master:takeover\tsoon\n", FILE_APPEND);
 same(array('sanoid-or-syncoid-snapshots', true), $dialog('tank/data'), 'a mark that is no time takes nothing over');

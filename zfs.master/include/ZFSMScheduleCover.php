@@ -29,8 +29,8 @@ function zfsmScheduleCoverRead($cfg, $wait, $more = array(), $read = 'zfsmReadWi
 	return array('code' => $listed['code'] !== 0 ? $listed['code'] : $since['code'], 'output' => $listed['output']."\n".$since['output'], 'since' => $since['code']) + $listed;
 }
 
-// $listed (zfsmScheduleCoverRead) by dataset as array(readonly, mountpoint, has theirs: null unread, 'again' one after Take Over, true when that
-// is unread); lines that don't parse; those taken over with theirs, before that read. Under a Snapshots Prefix that starts as theirs, ours.
+// $listed (zfsmScheduleCoverRead) by dataset as array(readonly, mountpoint, has theirs: null unread, 'again' one after Take Over, 'unread' when
+// that is unread); lines that don't parse; those taken over with theirs, before that read. Under a Snapshots Prefix that starts as theirs, ours.
 function zfsmScheduleListed($listed) {
 	$rows = $errors = $automatic = $marks = $newest = array();
 	$own = zfsmIsAutomaticSnapshot('@'.($listed['prefix'] ?? '')) ? '@'.$listed['prefix'] : '';
@@ -58,7 +58,7 @@ function zfsmScheduleListedTheirs($rows, $marks, $automatic, $newest, $listed) {
 		$theirs = $automatic[$zdataset] ?? $unknown;
 		if ($theirs === true && ctype_digit($marks[$zdataset])) {
 			$marked[] = $zdataset;
-			$theirs = ($listed['since'] ?? 1) !== 0 ? true : (($newest[$zdataset] ?? 0) > (int)$marks[$zdataset] ? 'again' : false);
+			$theirs = ($listed['since'] ?? 1) !== 0 ? 'unread' : (($newest[$zdataset] ?? 0) > (int)$marks[$zdataset] ? 'again' : false);
 		}
 		$rows[$zdataset][] = $theirs;
 	}
@@ -84,7 +84,8 @@ function zfsmScheduleSkipReasons($row) {
 	$all = array('read-only' => array('holds' => $row[0] === 'on', 'fact' => 'is Read Only', 'until' => 'is no longer Read Only'),
 		'mounted-legacy' => array('holds' => $row[1] === 'legacy', 'fact' => 'is mounted legacy', 'until' => 'is no longer mounted legacy'),
 		'sanoid-or-syncoid-snapshots' => array('holds' => $row[2] === true, 'fact' => 'has Sanoid or Syncoid snapshots', 'until' => 'no longer has Sanoid or Syncoid snapshots (or is taken over)'),
-		'sanoid-or-syncoid-snapshots-after-take-over' => array('holds' => $row[2] === 'again', 'fact' => 'has a Sanoid or Syncoid snapshot taken after Take Over', 'until' => 'is taken over again'));
+		'sanoid-or-syncoid-snapshots-after-take-over' => array('holds' => $row[2] === 'again', 'fact' => 'has a Sanoid or Syncoid snapshot taken after Take Over', 'until' => 'is taken over again'),
+		'snapshots-unread-after-take-over' => array('holds' => $row[2] === 'unread', 'fact' => 'was taken over, but its snapshots could not be read', 'until' => 'can be read again'));
 	return array_filter($all, function($reason) { return $reason['holds']; });
 }
 

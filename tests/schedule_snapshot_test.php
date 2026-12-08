@@ -409,9 +409,9 @@ same(array(
 ), $previews, 'the dialog\'s start');
 same(array('Invalid dataset name'), array_values($preview('tank/bad name!')['failed']), 'a name that is none');
 // Each warning's section of the wiki's Warnings page, as GitHub names its heading: change the page and this together.
-same(array('read-only', 'mounted-legacy', 'sanoid-or-syncoid-snapshots', 'sanoid-or-syncoid-snapshots-after-take-over', null), array_map(function($row) { return zfsmScheduleSkippedWarning('tank/x', $row)['guide'] ?? null; },
-	array(array('on', 'legacy', true), array('off', 'legacy', true), array('off', '/mnt/tank/x', true), array('off', '/mnt/tank/x', 'again'), array('off', '/mnt/tank/x', null))),
-	'Read Only first, then legacy, then Sanoid\'s, before or after Take Over; none for one a run takes');
+same(array('read-only', 'mounted-legacy', 'sanoid-or-syncoid-snapshots', 'sanoid-or-syncoid-snapshots-after-take-over', 'snapshots-unread-after-take-over', null), array_map(function($row) { return zfsmScheduleSkippedWarning('tank/x', $row)['guide'] ?? null; },
+	array(array('on', 'legacy', true), array('off', 'legacy', true), array('off', '/mnt/tank/x', true), array('off', '/mnt/tank/x', 'again'), array('off', '/mnt/tank/x', 'unread'), array('off', '/mnt/tank/x', null))),
+	'Read Only first, then legacy, then Sanoid\'s, before or after Take Over, or unread after it; none for one a run takes');
 
 // A copy of a dataset can't start with a snapshot schedule of it or of one above it; None, other datasets' and Snapshot Every Dataset's
 // on a pool's own dataset, which it leaves out, don't count.
