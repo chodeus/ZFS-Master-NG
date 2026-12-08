@@ -136,7 +136,7 @@ assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'resume', s
 const schedules = context.zfsmScheduleDialogHtml({every: 'default', time: '', days: [], keep: '', note: 'n"<b>\'', inherited: 'x', skipped: '',
   copies: {every: 'default', time: '', days: [], keep: '', under: '', server: '', servers: ['a"<b>'], servers_error: '<i>unread</i>', inherited: 'y', skipped: ''}});
 const words = html => html.replace(/<select[\s\S]*?<\/select>/g, '').replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
-assert.ok(words(schedules) < 330 && words(encrypted) < 200, `the forms read in a glance, hidden lines too: ${words(schedules)} and ${words(encrypted)} words`);
+assert.ok(words(schedules) < 335 && words(encrypted) < 200, `the forms read in a glance, hidden lines too: ${words(schedules)} and ${words(encrypted)} words`);
 // A copy of the wiki headings these link to, as GitHub names them: change the wiki's Schedules page and this together.
 const sections = ['replication', 'snapshots-to-keep', 'copy-keeps', 'custom-times', 'datasets-left-out', 'replicate-repeats', 'copies-on-another-server', 'encrypted-datasets', 'snapshot-notes'];
 const guides = (schedules + encrypted).match(/<a [^>]*>Guide<\/a>/g);

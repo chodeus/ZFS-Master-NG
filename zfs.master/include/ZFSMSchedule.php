@@ -11,6 +11,7 @@ require_once __DIR__.'/ZFSMScheduleCopies.php';
 require_once __DIR__.'/ZFSMScheduleCopiesLevels.php';
 require_once __DIR__.'/ZFSMScheduleCopiesRename.php';
 require_once __DIR__.'/ZFSMScheduleDialog.php';
+require_once __DIR__.'/ZFSMScheduleTakeOver.php';
 require_once __DIR__.'/ZFSMScheduleKeep.php';
 require_once __DIR__.'/ZFSMScheduleHtml.php';
 require_once __DIR__.'/ZFSMScheduleTimes.php';

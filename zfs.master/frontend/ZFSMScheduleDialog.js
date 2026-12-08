@@ -1,6 +1,6 @@
 // The Schedules dialog: its form, the rows each choice shows, and what it sends.
 
-// The Schedules dialog, from zfsmScheduleDialogPreview in include/ZFSMScheduleDialog.php: its warning or why no run takes it, if so; for its
+// The Schedules dialog, from zfsmScheduleDialogPreview in include/ZFSMScheduleDialog.php: its warning, with Take Over when that lifts it, or why no run takes it; for its
 // snapshots and copies (preview.copies, here or on a server) Default (what it follows), None or its own; zfsmScheduleDialogSync shows those that fit.
 function zfsmScheduleDialogHtml(preview) {
 	const esc = zfsmEscape;
@@ -8,6 +8,7 @@ function zfsmScheduleDialogHtml(preview) {
 	const copies = preview.copies;
 	const choices = [['default', 'Default'], ['none', 'None'], ['hourly', 'Every hour'], ['days', 'On days of the week'], ['cron', 'Custom (cron)'], ['start', 'When the array starts']];
 	const skipped = preview.warning ? zfsmWarningHtml(preview.warning, 'zfsm-schedules-skipped')
+		+(preview.take_over ? '<p style="margin:.5em 0"><button type="button" id="zfsm-schedules-take-over">Take Over</button></p>' : '')
 		: preview.skipped ? '<p id="zfsm-schedules-skipped" style="margin:.5em 0"><b>'+esc(preview.skipped)+'.</b></p>' : '';
 	const unsent = copies.skipped ? '<p id="zfsm-copies-skipped" style="margin:.5em 0"><b>Replication as saved: '+esc(copies.skipped)+'.</b></p>' : '';
 	// Each part's line for None, then for Default: what it follows now (zfsmScheduleDialogSync shows the one picked).
@@ -30,7 +31,19 @@ function zfsmScheduleDialogHtml(preview) {
 		+section('Snapshots', zfsmRepeatHtml('zfsm-schedules', '<b>Snapshots:</b>', choices, preview)+note+choice('schedules', 'no scheduled snapshots of this dataset, or of those below it that follow it.', preview.inherited))
 		+section('Replication', zfsmRepeatHtml('zfsm-copies', '<b>Replication:</b>', choices, copies, true, where)
 			+choice('copies', 'no scheduled copies of this dataset, or of those below it that follow it.', copies.inherited)+unsent)
-		+say('Datasets below this one follow its choice, unless they have their own. Read-only datasets, those mounted legacy and those with Sanoid or Syncoid snapshots are left out. '+zfsmGuideLink('datasets-left-out'))+'</div>';
+		+say('Datasets below this one follow its choice, unless they have their own. Read-only datasets, those mounted legacy and those with Sanoid or Syncoid snapshots are left out, the last until you take them over. '+zfsmGuideLink('datasets-left-out'))+'</div>';
+}
+
+// Take Over's review of zdataset, from zfsmTakeOverPreview in include/ZFSMScheduleTakeOver.php: what runs then no longer skip, or why it can't.
+function zfsmTakeOverHtml(zdataset, preview) {
+	const say = text => '<p style="margin:.5em 0">'+zfsmEscape(text)+'</p>';
+	if (preview.can_proceed !== true) {
+		const why = preview.error || 'The answer could not be read.';
+		return '<p style="color:#e22828;margin:.5em 0">'+zfsmEscape(/[.!?]$/.test(why) ? why : why+'.')+'</p>';
+	}
+	return '<div style="text-align:left">'+say('Scheduled snapshots and copies no longer skip '+zdataset+(preview.below ? ', or these below it with Sanoid or Syncoid snapshots: '+preview.below : '')+'.')
+		+say('Their Sanoid and Syncoid snapshots stay. Stop whatever takes them first: one taken after this has the schedules skip it again.')
+		+say('Copies Syncoid made stay where they are. A scheduled copy sends only the changes onto a copy that still matches this dataset, and in full where there is none.')+'</div>';
 }
 
 // Shows the rows that fit each choice; Snapshots' value.

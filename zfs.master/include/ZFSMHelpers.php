@@ -319,6 +319,23 @@ function zfsmPopupStylesheets($docroot) {
 	return array_values(array_filter($sheets, function($sheet) use ($docroot) { return is_file($docroot.$sheet); }));
 }
 
+// What a read of a whole file gives ($read is file_get_contents, md5_file or parse_ini_file); false when the file can't be opened,
+// and when its read failed part-way: PHP then answers with the part it had.
+function zfsmReadWhole($read, ...$args) {
+	error_clear_last();
+	$got = @$read(...$args);
+	return error_get_last() === null ? $got : false;
+}
+
+// Whether $path is surely gone: the nearest folder above it that can be listed lacks it, or the folder on the way to it.
+// One a failed stat hides is not gone.
+function zfsmPathGone($path) {
+	$parent = dirname($path);
+	if ($parent === $path) return false;
+	$names = @scandir($parent);
+	return $names === false ? zfsmPathGone($parent) : !in_array(basename($path), $names, true);
+}
+
 // Every HTML escape and JSON encode goes through these (tests/encoding_test.php): a non-UTF-8 byte becomes U+FFFD.
 // A value JSON can't hold (NAN) becomes 0 or null, unless the caller asks for JSON_THROW_ON_ERROR.
 function zfsmHtml($text) {

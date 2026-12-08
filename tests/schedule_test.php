@@ -300,7 +300,7 @@ file_put_contents($work.'/pool/props', $kept_props."tank/data\tmountpoint\tlegac
 $reset();
 $named[] = $fresh(function() use ($under, $into) { return zfsmScheduleSame(array($under), $into); });
 file_put_contents($work.'/pool/props', $kept_props);
-$again = array(zfsmScheduleSame(array($under), $into), count(preg_grep('/name,readonly,mountpoint/', $read('calls.log'))));
+$again = array(zfsmScheduleSame(array($under), $into), count(preg_grep('/name,readonly,zfs.master:takeover,mountpoint/', $read('calls.log'))));
 same(array(end($named), 1), $again, 'one request reads a dataset once, so a refusal made again says the same: '.json_encode($again));
 file_put_contents($work.'/pool/marks', "tank/data@autosnap_2026-12-01_00:00:00_daily\t61\t60\n", FILE_APPEND);
 $named[] = $fresh(function() use ($under, $into) { return zfsmScheduleSame(array($under), $into); });
@@ -320,13 +320,13 @@ file_put_contents($work.'/pool/props', $kept_props."tank/data\treadonly\ton\n");
 $named[] = $fresh(function() use ($under, $into) { return zfsmScheduleSame(array($under), $into); });
 file_put_contents($work.'/pool/props', $kept_props);
 putenv('ZFSM_TEST_NAMES_FAIL');
-$names_out = 'the snapshot names of tank/data could not be read, so it may be left to Sanoid or Syncoid';
+$names_out = 'the snapshots of tank/data could not be read, so it may be left to Sanoid or Syncoid';
 $io = 'tank/data could not be read: cannot open \'tank/data\': Input/output error';
 same(array($gets('the dataset that holds the copies of the datasets in tank'), $gets('the copy of tank/data, once Leave Out (data) no longer leaves it out,'),
 	$gets('the copy of tank/data, once tank/data is no longer Read Only,'), $gets('the copy of tank/data, once Leave Out (data) no longer leaves it out and tank/data is no longer Read Only,'),
 	$gets('the copy of tank/data, which a run may not make now ('.$io.'),'), $gets('the copy of tank/data, once tank/data is no longer mounted legacy,'),
-	$gets('the copy of tank/data, once tank/data no longer has Sanoid or Syncoid snapshots,'),
-	$gets('the copy of tank/data, once tank/data is no longer Read Only and no longer has Sanoid or Syncoid snapshots,'), $gets('the copy of tank/data'),
+	$gets('the copy of tank/data, once tank/data no longer has Sanoid or Syncoid snapshots (or is taken over),'),
+	$gets('the copy of tank/data, once tank/data is no longer Read Only and no longer has Sanoid or Syncoid snapshots (or is taken over),'), $gets('the copy of tank/data'),
 	$gets('the copy of tank/data, once Leave Out (data) no longer leaves it out ('.$io.'),'),
 	$gets('the copy of tank/data, which a run may not make now ('.$names_out.'),'), $gets('the copy of tank/data, once tank/data is no longer Read Only ('.$names_out.'),')), $named,
 	'a copy no run makes: a pool\'s own dataset\'s, one Leave Out leaves out, one Read Only, one both, not read, mounted legacy, with Sanoid\'s snapshots, Read Only with them, but not our own; not read with Leave Out; snapshot names not read, alone and Read Only');
@@ -518,7 +518,7 @@ foreach (array('ZFSM_TEST_COVER_FAIL', 'ZFSM_TEST_NAMES_FAIL') as $fail) {
 	putenv($fail);
 }
 $later = '. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.';
-$names_unread = 'the snapshot names of tank/data could not be read, so it may be left to Sanoid or Syncoid';
+$names_unread = 'the snapshots of tank/data could not be read, so it may be left to Sanoid or Syncoid';
 same(array(array(1, 0, array('warning: Replication of tank/data to backup/data not started: tank/data could not be read: cannot iterate filesystems: Input/output error'.$later),
 		array('tank/data' => 'Nothing was scheduled: tank/data could not be read: cannot iterate filesystems: Input/output error')),
 	array(1, 0, array('warning: Replication of tank/data to backup/data not started: '.$names_unread.$later), array('tank/data' => 'Nothing was scheduled: '.$names_unread)), $before),

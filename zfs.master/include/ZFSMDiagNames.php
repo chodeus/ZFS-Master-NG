@@ -18,8 +18,8 @@ define('ZFSM_DIAG_KEEP', '(?<=: |\. )(?:Keep|Copy Keeps) could not |(?<=\. )(?:I
 // A copy's words after its name when a check on the array holds it (zfsmReplicateHeld).
 define('ZFSM_DIAG_HELD', '(?<=: )snapshot taken(?:, not sent while |$)');
 // Schedules' runs: why one leaves a dataset out (zfsmScheduleSkipped; read-only in older logs), when it no longer does (zfsmScheduleSkippedUntil)
-// or can't read it, and whose datasets it took; copies under a dataset (ZFSMScheduleCopies.php): how many a run copied, a holder it could not make, one in a copy's place.
-define('ZFSM_DIAG_SCHEDULE', 'the same snapshot name as this |not taken: |is (?:gone|still there could not be read|Read Only|read-only|mounted legacy)(?:\\. |$)|has Sanoid or Syncoid snapshots(?:\\. | *$)|could not be read(?:: |$)|and below(?:$| the same snapshot name as )|\\d+ of \\d+ dataset$|could not be made: |only holds the copies |is an empty dataset that holds |holds a (?:part-received|stopped) replication |below it is mounted(?:, |$)|is no longer (?:Read Only|mounted legacy)(?: and | *$)|no longer has Sanoid or Syncoid snapshots(?: and |$)');
+// or can't read it, and whose datasets it took; Take Over's log lines; copies under a dataset (ZFSMScheduleCopies.php): how many a run copied, a holder it could not make, one in a copy's place.
+define('ZFSM_DIAG_SCHEDULE', 'the same snapshot name as this |not taken: |is (?:gone|still there could not be read|Read Only|read-only|mounted legacy)(?:\\. |$)|has (?:Sanoid or Syncoid snapshots|a Sanoid or Syncoid snapshot taken after Take Over)(?:\\. | *$)|was taken over *$|could not be read(?:: |$)|and below(?:$| the same snapshot name as )|\\d+ of \\d+ dataset$|could not be made: |only holds the copies |is an empty dataset that holds |holds a (?:part-received|stopped) replication |below it is mounted(?:, |$)|is no longer (?:Read Only|mounted legacy)(?: and | *$)|no longer has Sanoid or Syncoid snapshots(?: and | *$)|is taken over again$|can be read again *$|taken over from Sanoid and Syncoid *$|could not all be taken over: ');
 define('ZFSM_DIAG_AFTER', ZFSM_DIAG_DONE.'|'.ZFSM_DIAG_FAILED.'|'.ZFSM_DIAG_KEEP.'|'.ZFSM_DIAG_HELD.'|'.ZFSM_DIAG_SCHEDULE.'|is not inside |is not on this dataset$|(?:to [^/\s]+(?: [^/\s]+)*? )?on server |\((?:in full|changes since|carried on)|\| ');
 // And after a folder's path: an action's result (zfsmActionLogLines), Convert's fallback to rsync and a nested mount's refusal (backend/ZFSMOperations.php).
 define('ZFSM_DIAG_FOLDER_AFTER', ' succeeded$| failed(?:: |, so rsync copies it: )|; unmount or move it first$');
@@ -290,7 +290,7 @@ function zfsmDiagSystemKnown() {
 	foreach ($files as $file) $web[] = 'plugins/zfs.master/'.$file;
 	$paths = array('/dev/null', '/proc/self/mounts', '/proc/self/mountinfo', '/proc/self/ns/mnt', '/proc/locks', '/proc/uptime', '/sys/module/zfs/version',
 		'/sys/module/zfs/parameters/zfs_bclone_enabled', '/usr/share/zfs/compatibility.d', '/dev/disk/by-id', '/dev/disk/by-uuid', '/dev/disk/by-partuuid', '/dev/disk/by-path', '/dev/mapper',
-		'/usr/local/sbin/update_cron');
+		'/usr/local/sbin/update_cron', '/usr/local/emhttp/plugins/user.scripts');
 	foreach ($web as $file) array_push($paths, '/usr/local/emhttp/'.$file, '/'.$file);
 	foreach (array('/usr/local/sbin', '/usr/sbin', '/sbin', '/usr/local/bin', '/usr/bin', '/bin') as $folder) {
 		foreach (array('zfs', 'zpool', 'php', 'timeout', 'rsync', 'ssh', 'zip', 'cp', 'rm', 'rmdir', 'setsid', 'ps', 'sh', 'bash') as $program) $paths[] = $folder.'/'.$program;
