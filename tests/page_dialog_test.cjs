@@ -708,7 +708,7 @@ async function confirm() {
     assert.deepEqual([posts.at(-1), window.Swal2.getTitle().textContent, text(), window.Swal2.getConfirmButton().textContent, window.Swal2.getConfirmButton().style.display !== 'none'],
       [{cmd: 'previewtakeover', zdataset: 'tank/data'}, 'Take over tank/data?', 'Scheduled snapshots and copies no longer skip tank/data, or these below it with Sanoid or Syncoid snapshots: tank/data/kid.'
         + 'Their Sanoid and Syncoid snapshots stay. Stop whatever takes them first: one taken after this has the schedules skip it again.'
-        + 'Copies Syncoid made stay where they are, so the first scheduled copy sends in full, unless it goes where one of them is.', 'Take Over', true], 'Take Over asks first, naming those below it that runs then no longer skip');
+        + 'Copies Syncoid made stay where they are. A scheduled copy sends only the changes onto a copy that still matches this dataset, and in full where there is none.', 'Take Over', true], 'Take Over asks first, naming those below it that runs then no longer skip');
     takeOverAnswer = {said: 'tank/data taken over from Sanoid and Syncoid, with 1 dataset(s) below it', error: ''};
     schedulePreview = Object.assign(warned(false), {warning: null});
     posts.length = 0;

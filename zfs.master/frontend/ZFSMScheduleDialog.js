@@ -43,7 +43,7 @@ function zfsmTakeOverHtml(zdataset, preview) {
 	}
 	return '<div style="text-align:left">'+say('Scheduled snapshots and copies no longer skip '+zdataset+(preview.below ? ', or these below it with Sanoid or Syncoid snapshots: '+preview.below : '')+'.')
 		+say('Their Sanoid and Syncoid snapshots stay. Stop whatever takes them first: one taken after this has the schedules skip it again.')
-		+say('Copies Syncoid made stay where they are, so the first scheduled copy sends in full, unless it goes where one of them is.')+'</div>';
+		+say('Copies Syncoid made stay where they are. A scheduled copy sends only the changes onto a copy that still matches this dataset, and in full where there is none.')+'</div>';
 }
 
 // Shows the rows that fit each choice; Snapshots' value.

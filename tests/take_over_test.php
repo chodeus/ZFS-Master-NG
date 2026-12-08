@@ -102,6 +102,29 @@ same(array('said' => '', 'error' => 'User Scripts runs ZFS Dataset Replication (
 	'Take Over checks again, and refuses');
 same(null, $mark('tank/data'), 'and marks nothing');
 $schedules('/tmp/user.scripts/schedule.json', array());
+// One there that can't be read (a link to itself, a file where its folder goes) refuses it, as a failed stat is no missing file.
+$flash = $root.ZFSM_USER_SCRIPTS.'/schedule.json';
+$kept = file_get_contents($flash);
+unlink($root.'/tmp/user.scripts/schedule.json');
+unlink($flash);
+symlink('schedule.json', $flash);
+$looped = $refused();
+unlink($flash);
+same(array('User Scripts\' schedules could not be read, so whether a script there still runs Sanoid or Syncoid is not known: '.$flash.': it could not be opened', ''), array($looped, $refused()),
+	'schedules there that can\'t be read refuse it; none at all leaves nothing scheduled');
+file_put_contents($flash, $kept);
+$script('loop', '');
+unlink($scripts.'/scripts/loop/script');
+symlink('script', $scripts.'/scripts/loop/script');
+file_put_contents($scripts.'/scripts/flat', '');
+$unread = array();
+foreach (array('loop', 'flat') as $folder) {
+	$schedules('/tmp/user.scripts/schedule.json', $entry($folder, 'hourly'));
+	$unread[] = $refused();
+}
+same(array_map(function($folder) { return 'User Scripts runs '.$folder.' (Scheduled Hourly), but its script could not be read, so whether it runs Sanoid or Syncoid is not known: set it to Schedule Disabled first'; }, array('loop', 'flat')),
+	$unread, 'a script there that can\'t be opened, or whose folder can\'t be listed, refuses it');
+$schedules('/tmp/user.scripts/schedule.json', array());
 
 // Take Over: it and those below it that runs then no longer skip get the time; the dialog then has no warning, and reads when theirs were taken.
 putenv('ZFSM_TEST_SET_FAIL=1');

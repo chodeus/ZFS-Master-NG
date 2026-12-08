@@ -55,7 +55,7 @@ function zfsmUserScriptsRunning($pool) {
 	if (!is_dir(zfsmStatePath('/usr/local/emhttp/plugins/user.scripts'))) return '';
 	$file = zfsmStatePath('/tmp/user.scripts/schedule.json');
 	if (!is_file($file)) $file = zfsmStatePath(ZFSM_USER_SCRIPTS.'/schedule.json');
-	if (!is_file($file)) return '';
+	if (zfsmPathGone($file)) return '';
 	$text = @file_get_contents($file);
 	$schedules = $text === false ? null : json_decode($text, true);
 	if (!is_array($schedules)) {
@@ -76,7 +76,7 @@ function zfsmUserScriptRuns($entry, $pool) {
 	$folder = zfsmUserScriptFolder($entry['script'] ?? null);
 	if (!is_string($every) || $every === 'disabled' || $folder === '') return '';
 	$script = zfsmStatePath(ZFSM_USER_SCRIPTS.'/scripts/'.$folder.'/script');
-	$text = is_file($script) ? zfsmReadWhole('file_get_contents', $script) : '';
+	$text = zfsmPathGone($script) ? '' : zfsmReadWhole('file_get_contents', $script);
 	if ($text !== false && (!preg_match('/\b(?:sanoid|syncoid)\b/i', $text) || !preg_match('/(?<![\w.:-])'.preg_quote($pool, '/').'(?![\w.:-])/', $text))) return '';
 	$name = trim((string)@file_get_contents(zfsmStatePath(ZFSM_USER_SCRIPTS.'/scripts/'.$folder.'/name')));
 	return 'User Scripts runs '.($name !== '' ? $name : $folder).' ('.(ZFSM_USER_SCRIPTS_EVERY[$every] ?? $every).')'
