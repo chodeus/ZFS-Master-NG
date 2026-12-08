@@ -146,5 +146,22 @@ putenv('ZFSM_TEST_SINCE_FAIL');
 $warning = array('fact' => 'tank/data was taken over, but its snapshots could not be read', 'impact' => 'Scheduled snapshots and copies skip it', 'guide' => 'snapshots-unread-after-take-over');
 same(array($warning, null, $warning, false, array('until' => 'tank/data can be read again', 'unread' => ''), 'tank/data was taken over, but its snapshots could not be read. Scheduled snapshots and copies skip it'),
 	array($unread['warning'], $unread['unread'], $preview['warning'], $preview['take_over'], $until, $run), 'when theirs were taken unread: left out, saying so, with no Take Over');
+$theirs = function($fail) use ($cfg) {
+	putenv('ZFSM_TEST_SINCE_FAIL='.$fail);
+	$rows = zfsmScheduleListed(zfsmScheduleCoverRead($cfg, 30, array('-r', 'tank/data')))[0];
+	putenv('ZFSM_TEST_SINCE_FAIL');
+	return array($rows['tank/data'][2], $rows['tank/data/kid'][2], $rows['tank/data/ro'][2]);
+};
+same(array(array('unread', 'unread', 'unread'), array(false, 'unread', false)), array($theirs('1'), $theirs('tank/data/kid')),
+	'an error that names no dataset leaves each taken over unread; one that names a dataset, that one alone');
+$failed = function($output) { return zfsmScheduleSinceUnread(array('since' => 1, 'since_output' => $output), array('tank/a', 'tank/b')); };
+same(array(array('tank/b'), array('tank/a', 'tank/b'), array('tank/a', 'tank/b'), array('tank/a', 'tank/b')),
+	array($failed("tank/a@autosnap_1\t1700000000\ncannot open 'tank/b@autosnap_2': dataset does not exist"), $failed("cannot open 'tank/b': Input/output error\ncannot iterate filesystems: Input/output error"),
+		$failed('zfs timed out'), $failed('')),
+	'one naming a snapshot leaves its dataset unread; one naming none beside one that does, a timeout, or a failure that says nothing, each');
+// A run of a dataset's own schedule minds an error about one below it (zfsmScheduleErrorDataset), not one elsewhere.
+$own = zfsmScheduleSnapshotRecord('tank/data', 'hourly', '', '', 0);
+$why = function($fail) use ($cfg, $own) { putenv('ZFSM_TEST_COVER_FAIL='.$fail); $covered = zfsmScheduleCovered(zfsmScheduleCoverRead($cfg, 30), $own, array($own)); putenv('ZFSM_TEST_COVER_FAIL'); return $covered[1]; };
+same(array("cannot open 'tank/data/kid': Input/output error", ''), array($why('tank/data/kid'), $why('tank/legacy')), 'its own run names a read that failed below its dataset, and not one elsewhere');
 file_put_contents($work.'/pool/props', "tank/data\tzfs.master:takeover\tsoon\n", FILE_APPEND);
 same(array('sanoid-or-syncoid-snapshots', true), $dialog('tank/data'), 'a mark that is no time takes nothing over');
