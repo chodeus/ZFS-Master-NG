@@ -51,7 +51,7 @@ same(array(array('sanoid-or-syncoid-snapshots', true), array('mounted-legacy', f
 same(array(), $since(), 'and with none taken over, no read of when snapshots were taken');
 
 // The review: those below it that runs then no longer skip, not one Read Only.
-same(array('can_proceed' => true, 'below' => 'tank/data/kid', 'datasets' => array('tank/data', 'tank/data/kid'), 'read_only' => '', 'copies' => array()), zfsmTakeOverPreview('tank/data', $cfg), 'the review names those below it that runs then no longer skip');
+same(array('can_proceed' => true, 'below' => 'tank/data/kid', 'datasets' => array('tank/data', 'tank/data/kid'), 'read_only' => '', 'copies' => array(), 'moves' => '', 'stays' => '', 'moving' => array()), zfsmTakeOverPreview('tank/data', $cfg), 'the review names those below it that runs then no longer skip');
 same(array('tank/legacy is mounted legacy. Scheduled snapshots and copies skip it', 'tank/data/ro is Read Only. Scheduled snapshots and copies skip it',
 	'No Sanoid or Syncoid snapshots leave tank/data/plain out, so there is nothing to take over', 'Invalid dataset name', "tank/gone could not be read: cannot open 'tank/gone': dataset does not exist"),
 	array_map(function($zdataset) use ($cfg) { return zfsmTakeOverPreview($zdataset, $cfg)['error'] ?? ''; }, array('tank/legacy', 'tank/data/ro', 'tank/data/plain', 'tank/bad name!', 'tank/gone')),
@@ -154,7 +154,7 @@ same(array(array('fact' => 'tank/data/kid has a Sanoid or Syncoid snapshot taken
 	array($again['warning'], $again['take_over'], $dialog('tank/data')), 'one of theirs taken after it leaves out that one alone, with Take Over again');
 $GLOBALS['zfsm_skipped'] = array();
 same(array('until' => 'tank/data/kid is taken over again', 'unread' => ''), zfsmScheduleSkippedUntil('tank/data/kid'), 'and is named for when a run takes it');
-same(array(array('can_proceed' => true, 'below' => '', 'datasets' => array('tank/data/kid'), 'read_only' => '', 'copies' => array()), 'No Sanoid or Syncoid snapshots leave tank/data out, so there is nothing to take over'),
+same(array(array('can_proceed' => true, 'below' => '', 'datasets' => array('tank/data/kid'), 'read_only' => '', 'copies' => array(), 'moves' => '', 'stays' => '', 'moving' => array()), 'No Sanoid or Syncoid snapshots leave tank/data out, so there is nothing to take over'),
 	array(zfsmTakeOverPreview('tank/data/kid', $cfg), zfsmTakeOverPreview('tank/data', $cfg)['error']), 'Take Over again takes that one; the one taken before has nothing to take over');
 sleep(1);
 same(array('said' => 'tank/data/kid taken over from Sanoid and Syncoid', 'error' => ''), zfsmTakeOver('tank/data/kid', $cfg), 'none below it: no count');
@@ -223,9 +223,9 @@ $pool('holds', array());
 same(array(array('backup/tank_src' => 'tank/src', 'tank/data/copy' => 'tank/src', 'tank/data/copy/sub' => 'tank/src/sub', 'tank/data/twin' => 'tank/one',
 	'tank/nest/copy' => 'tank/far', 'tank/ns/copy' => 'tank/plain', 'tank/solo/mirror' => 'tank/elsewhere'), array('backup/live' => 'tank/live', 'backup/mine' => 'tank/mine', 'backup/mirror2' => 'tank/src', 'tank/live' => 'backup/live', 'tank/mine' => 'backup/mine',
 	'tank/src' => 'backup/mirror2'), ''),
-	zfsmTakeOverCopiesRead(array_map(function($line) { return explode("\t", $line)[0]; }, $read('pool/datasets')), '', 30),
+	array_slice(zfsmTakeOverCopiesRead(array_map(function($line) { return explode("\t", $line)[0]; }, $read('pool/datasets')), '', 30), 0, 3),
 	'a copy is made later and its newest snapshot is its source\'s, or both newest are each other\'s, by Syncoid\'s or Sanoid\'s names; of two sources the first made; where those disagree, unclear');
-same(array(array(array(), array(), ''), true, 'Which of backup/mine and tank/mine is a copy Syncoid made of the other is not clear: set the copy Read Only first'),
+same(array(array(array(), array(), '', array()), true, 'Which of backup/mine and tank/mine is a copy Syncoid made of the other is not clear: set the copy Read Only first'),
 	array(zfsmTakeOverCopiesRead(array('backup/mine'), '@autosnap_zfsm', 30), zfsmTakeOverPreview('backup/mine', array('snap_prefix' => 'autosnap_zfsm') + $cfg)['can_proceed'],
 		zfsmTakeOverPreview('backup/mine', $cfg)['error'] ?? ''), 'one paired only by ours, under a Snapshots Prefix that starts as Sanoid\'s, is not read');
 $waits = array();
@@ -233,14 +233,14 @@ zfsmTakeOverCopiesRead(array('tank/a'), '', 30, function($wait) use (&$waits) { 
 same(array(30, 60), $waits, 'the guid read, of most of a server\'s snapshots, waits longer than the names read');
 $line = function($name, $guid, $made, $readonly = '-') { return $name."\t".$guid."\t".$guid."\t".$made."\t".$readonly; };
 same(array(array('tank/c' => 'tank/s', 'tank/r' => 'tank/w'), array('tank/d' => 'tank/s', 'tank/e1' => 'tank/e2', 'tank/e2' => 'tank/e1', 'tank/s' => 'tank/d')),
-	zfsmTakeOverCopyOf(array($line('tank/s', 1, 100, 'off'), $line('tank/s@x', 10, 100), $line('tank/c', 2, 200, 'off'), $line('tank/c@x', 10, 100), $line('tank/d', 3, 300, 'off'),
+	zfsmTakeOverCopyOf(zfsmTakeOverSeen(array($line('tank/s', 1, 100, 'off'), $line('tank/s@x', 10, 100), $line('tank/c', 2, 200, 'off'), $line('tank/c@x', 10, 100), $line('tank/d', 3, 300, 'off'),
 		$line('tank/d@x', 10, 100), $line('tank/d@y', 11, 300), $line('tank/e1', 4, 500, 'off'), $line('tank/e1@z', 12, 500), $line('tank/e2', 5, 500, 'off'), $line('tank/e2@z', 12, 500),
-		$line('tank/r', 6, 50, 'on'), $line('tank/r@v', 13, 50), $line('tank/w', 7, 600, 'off'), $line('tank/w@v', 13, 50), $line('tank/w@u', 14, 600))),
+		$line('tank/r', 6, 50, 'on'), $line('tank/r@v', 13, 50), $line('tank/w', 7, 600, 'off'), $line('tank/w@v', 13, 50), $line('tank/w@u', 14, 600)))),
 	'a copy of one is no unclear pair with a third; made at once is unclear; a Read Only one is the copy, though made first');
-same(array(null, null, 'zfs list failed (exit 1)'), zfsmTakeOverCopiesRead(array('tank/data'), '', 30, function() { return array('code' => 1, 'output' => ''); }), 'a read that fails saying nothing still fails');
+same(array(null, null, 'zfs list failed (exit 1)', array()), zfsmTakeOverCopiesRead(array('tank/data'), '', 30, function() { return array('code' => 1, 'output' => ''); }), 'a read that fails saying nothing still fails');
 @unlink($work.'/calls.log');
 same(array('can_proceed' => true, 'below' => 'tank/data/kid, tank/data/other', 'datasets' => array('tank/data', 'tank/data/kid', 'tank/data/other'),
-	'read_only' => 'tank/data/copy (a copy of tank/src), tank/data/copy/sub (a copy of tank/src/sub), tank/data/twin (a copy of tank/one)', 'copies' => array('tank/data/copy', 'tank/data/copy/sub', 'tank/data/twin')),
+	'read_only' => 'tank/data/copy (a copy of tank/src), tank/data/copy/sub (a copy of tank/src/sub), tank/data/twin (a copy of tank/one)', 'copies' => array('tank/data/copy', 'tank/data/copy/sub', 'tank/data/twin'), 'moves' => '', 'stays' => '', 'moving' => array()),
 	zfsmTakeOverPreview('tank/data', $cfg), 'the review sets the copies below it Read Only, and takes the rest');
 same(array('list -H -p -o name,guid,createtxg,creation,readonly -t filesystem,volume,snapshot -d 1 backup/mirror2 backup/tank_src tank/data tank/data/copy tank/data/copy/sub tank/data/kid tank/data/other tank/data/twin tank/elsewhere tank/one tank/src tank/src/sub'),
 	array_values(preg_grep('/name,guid,createtxg,creation/', $read('calls.log'))), 'their guids are read for those alone that share a Sanoid or Syncoid snapshot\'s name with one at or below it');
@@ -252,7 +252,7 @@ $pool('props', array_merge($base, array("backup/live\treadonly\ton", "tank/nest/
 same(array(true, true), array(zfsmTakeOverPreview('tank/live', $cfg)['can_proceed'], zfsmTakeOverPreview('tank/nest', $cfg)['can_proceed']),
 	'once the copy is Read Only it is clear, and what is below one already Read Only is no refusal');
 $pool('props', $base);
-same(array('can_proceed' => true, 'below' => '', 'datasets' => array('tank/nest/copy/local'), 'read_only' => '', 'copies' => array()), zfsmTakeOverPreview('tank/nest/copy/local', $cfg),
+same(array('can_proceed' => true, 'below' => '', 'datasets' => array('tank/nest/copy/local'), 'read_only' => '', 'copies' => array(), 'moves' => '', 'stays' => '', 'moving' => array()), zfsmTakeOverPreview('tank/nest/copy/local', $cfg),
 	'one inside a copy, taken over alone, is not refused for it');
 $unread = function($how, $fail) use ($cfg) { putenv($how.'='.$fail); $error = zfsmTakeOverPreview('tank/data', $cfg)['error'] ?? ''; putenv($how); return $error; };
 $whether = 'Whether Syncoid made copies on this server could not be read: ';
@@ -278,7 +278,7 @@ same(array(array('set readonly=on tank/data/copy', 'set readonly=on tank/data/co
 	'the copies are set Read Only first, then the rest get the mark, and it is logged');
 same(array(array('read-only', false), array('read-only', false), array('read-only', false), array(null, false), array(null, false)),
 	array($dialog('tank/data/copy'), $dialog('tank/data/copy/sub'), $dialog('tank/data/twin'), $dialog('tank/data/kid'), $dialog('tank/data')), 'runs then skip the copies as Read Only, and take the rest');
-same(array('can_proceed' => true, 'below' => '', 'datasets' => array('tank/ns'), 'read_only' => 'tank/ns/copy (a copy of tank/plain)', 'copies' => array('tank/ns/copy')),
+same(array('can_proceed' => true, 'below' => '', 'datasets' => array('tank/ns'), 'read_only' => 'tank/ns/copy (a copy of tank/plain)', 'copies' => array('tank/ns/copy'), 'moves' => '', 'stays' => '', 'moving' => array()),
 	zfsmTakeOverPreview('tank/ns', $cfg), 'a copy Syncoid sent with no snapshot of its own (--no-sync-snap) is found by Sanoid\'s names');
 $pool('props', array_merge($base, array("tank/solo/mirror\tmountpoint\tlegacy")));
 @unlink($work.'/calls.log');
@@ -286,3 +286,189 @@ same(array(array('said' => 'tank/solo taken over from Sanoid and Syncoid; 1 copy
 	array(zfsmTakeOver('tank/solo', $cfg), $readonly('tank/solo/mirror'), $dialog('tank/solo/mirror')), 'one copy is said as one, and one mounted legacy, which runs skip for now, is set Read Only too');
 same(array('list -H -p -o name,guid,createtxg,creation,readonly -t filesystem,volume,snapshot -d 1 tank/elsewhere tank/solo/mirror'), array_values(preg_grep('/name,guid,createtxg,creation/', $read('calls.log'))),
 	'one whose snapshot names no other dataset shares is not read for guids');
+
+// Take Over moves the copies Syncoid made (include/ZFSMScheduleTakeOverMoves.php) to where the scheduled copies of their sources go.
+putenv('ZFSM_TEST_JOB_DIR='.$work.'/state');
+$c = 'backup/zfs_backups/tank_data';
+$snap = 'syncoid_nas_2026-12-03:00:00:00-GMT08:00';
+// tank/data and its child, with their copies under the script's layout (pool/parent/<pool>_<dataset>), mounted, as Syncoid leaves them; with
+// $others an older copy and one in another pool.
+$moving = function($extra = array(), $props = array(), $marks = array(), $others = false) use ($pool, $sync, $c) {
+	$pool('datasets', array_map(function($name) { return $name."\tfilesystem"; }, array_merge(array('tank', 'tank/data', 'tank/data/kid', 'backup', 'backup/zfs_backups', $c, $c.'/kid', 'backup/old_data', 'usb', 'usb/tank_data'), $extra)));
+	$pool('marks', array_merge(array("tank/data@autosnap_2026-12-01_00:00:01_daily\t101\t10", 'tank/data'.$sync('02')."\t102\t20", 'tank/data'.$sync('03')."\t103\t30", 'tank/data/kid'.$sync('03')."\t203\t31",
+		$c."@autosnap_2026-12-01_00:00:01_daily\t101\t5", $c.$sync('03')."\t103\t6", $c.'/kid'.$sync('03')."\t203\t7"),
+		$others ? array('backup/old_data'.$sync('02')."\t102\t3", 'usb/tank_data'.$sync('03')."\t103\t4") : array(), $marks));
+	$pool('props', array_merge(array($c."\tcreation\t1700000000", $c."/kid\tcreation\t1700000000", "backup/old_data\tcreation\t1700000000", "usb/tank_data\tcreation\t1700000100",
+		$c."\tmounted\tyes", $c."/kid\tmounted\tyes"), $props));
+	$pool('holds', array());
+};
+$copies_job = array('id' => '0a0a0a0a', 'dataset' => 'tank/data', 'dest' => 'backup/', 'server' => '', 'every' => 'hourly', 'minute' => 30, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0);
+$jobs = function($jobs) use ($root) { file_put_contents($root.'/boot/config/plugins/zfs.master/schedules.json', is_string($jobs) ? $jobs : json_encode($jobs)); };
+$review = function() use ($cfg) { return array_intersect_key(zfsmTakeOverPreview('tank/data', $cfg), array('error' => 0, 'moves' => 0, 'stays' => 0, 'moving' => 0)); };
+$none = 'no scheduled copies of tank/data go under a dataset on this server yet: to move it, Cancel, set Replication first, then Take Over';
+$moving(array(), array(), array(), true);
+$jobs(array());
+same(array('moves' => '', 'stays' => 'backup/old_data: '.$none.'; '.$c.': '.$none.'; usb/tank_data: '.$none, 'moving' => array()), $review(),
+	'with no scheduled copies here, each copy of one it takes stays, saying how to move it; the copy below one is not named');
+$jobs(array($copies_job));
+same(array('moves' => $c.' to backup/tank/data', 'stays' => 'backup/old_data: '.$c.', a newer copy of tank/data, moves instead; usb/tank_data: tank/data\'s copies go into pool backup, and a copy can\'t move to another pool',
+	'moving' => array($c => array('tank/data', 'backup/tank/data', 'backup/'))), $review(), 'the newest copy moves to where its scheduled copies go; an older one, and one in another pool, stay');
+$moving(array('backup/twin_data'), array("backup/twin_data\tcreation\t1700000100"), array('backup/twin_data'.$sync('03')."\t103\t9"));
+same(array('moves' => 'backup/twin_data to backup/tank/data', 'stays' => $c.': backup/twin_data, a copy of tank/data as new, moves instead', 'moving' => array('backup/twin_data' => array('tank/data', 'backup/tank/data', 'backup/'))),
+	$review(), 'of two as new, the first by name moves');
+$place = function($job, $source = 'tank/data') use ($cfg) {
+	return zfsmTakeOverMovePlace('backup/c', $source, array('off', '/mnt/'.$source, true), $job === null ? array() : array($job), zfsmNewSnapshotName($cfg, 1800000000));
+};
+same(array($none, $none, $none, $none, str_replace('tank/data', 'tank', $none), $none, array('backup/tank/data', 'backup/'), 'tank/data\'s copies go into pool usb, and a copy can\'t move to another pool'),
+	array($place(null), $place(array('server' => 'nas') + $copies_job), $place(array('every' => 'none', 'dest' => '/') + $copies_job), $place(array('dest' => 'tank/backup/') + $copies_job),
+		$place(array('dataset' => '') + $copies_job, 'tank'), $place(array('dataset' => '', 'leave_out' => array('data')) + $copies_job), $place($copies_job), $place(array('dest' => 'usb/') + $copies_job)),
+	'none go here: no schedule, one to a server, None, Copy Under in its own pool, a pool\'s own dataset under the default, one the default leaves out; else where, in its pool or not');
+$stays = function($extra = array(), $props = array(), $marks = array(), $env = '') use ($moving, $cfg) {
+	$moving($extra, $props, $marks);
+	if ($env !== '') putenv($env);
+	$preview = zfsmTakeOverPreview('tank/data', $cfg);
+	if ($env !== '') putenv(strstr($env, '=', true));
+	return $preview['stays'] ?? $preview['error'];
+};
+$repeat = array('id' => '1a2b3c4d', 'dataset' => 'tank/data', 'dest' => $c, 'server' => '', 'every' => 'hourly') + zfsmScheduleAt('hourly', '', '') + array('keep' => 0);
+$stayed = array($stays(array('backup/tank', 'backup/tank/data')), $stays(array(), array(), array(), 'ZFSM_TEST_LIST_FAIL=backup/tank/data'),
+	$stays(array(), array($c."\treadonly\ton"), array($c.$sync('04')."\t104\t8")), $stays(array($c.'/mine')), $stays(array(), array($c."\twritten\t4096")), $stays(array(), array($c."/kid\twritten\t1536")),
+	$stays(array(), array($c."\tencryption\taes-256-gcm", $c."\tencryptionroot\tbackup/zfs_backups")), $stays(array(), array(), array(), 'ZFSM_TEST_STATE_FAIL='.$c.'/kid'),
+	$stays(array(), array($c."\tencryption\taes-256-gcm", $c."\tencryptionroot\t".$c)));
+$jobs(array($copies_job, $repeat));
+$stayed[] = $stays();
+$jobs(array($copies_job, array('dest' => 'backup/tank/data') + $repeat));
+$stayed[] = $stays();
+$jobs(array($copies_job));
+same(array($c.': backup/tank/data already exists', $c.': whether it can move could not be read: backup/tank/data could not be read',
+	$c.': its newest snapshot, syncoid_nas_2026-12-04:00:00:00-GMT08:00, is not on tank/data, so a scheduled copy could not add to it',
+	$c.': '.$c.'/mine is below it but is no copy of a dataset below tank/data: move it out first', $c.': it changed by 4 KiB since its newest snapshot, '.$snap.': roll it back to that in Snapshots Admin first',
+	$c.': '.$c.'/kid below it changed by 1.5 KiB since its newest snapshot, '.$snap.': roll it back to that in Snapshots Admin first',
+	$c.': it uses the key of backup/zfs_backups, and backup/tank/data is not below backup/zfs_backups', $c.": whether it can move could not be read: cannot open '".$c."/kid': Input/output error", '',
+	$c.': a schedule sends copies into it (the copy to '.$c.')', ''), $stayed,
+	'a copy stays when a dataset is where it would go or that can\'t be read, its newest snapshot is not its source\'s, one below it is no copy, it or one below changed, zfs would not move it from its key, it can\'t be read, or a schedule sends into it; one with its own key moves, and so does one whose source has a repeat of its own to where it goes');
+$moving(array('tank/lone'), array(), array("tank/lone@autosnap_2026-12-09_00:00:01_daily\t301\t40"));
+$jobs('{');
+same(array("Where this dataset's scheduled copies go could not be read: ".$root.'/boot/config/plugins/zfs.master/schedules.json could not be read as a list of schedules. No schedule runs until it is fixed or removed', true),
+	array(zfsmTakeOverPreview('tank/data', $cfg)['error'] ?? '', zfsmTakeOverPreview('tank/lone', $cfg)['can_proceed']), 'schedules that can\'t be read refuse it where a copy would move, and only there');
+$jobs(array($copies_job));
+
+// Take Over: X's locks held, the copy made as one made here and moved, then the mark; the first scheduled copy after sends only the changes.
+$prop = function($zdataset, $property) use ($read) { $lines = preg_grep('/^'.preg_quote($zdataset, '/')."\t".preg_quote($property, '/')."\t/", $read('pool/props')); return $lines ? explode("\t", end($lines))[2] : null; };
+$moving();
+$held = zfsmScheduleCopiesHold('tank/data');
+$refused = zfsmTakeOver('tank/data', $cfg);
+array_map('zfsmJobUnlock', $held[0]);
+same(array(array('said' => '', 'error' => 'tank/data could not be taken over: a replication of tank/data is running'), null, 'yes'), array($refused, $mark('tank/data'), $prop($c, 'mounted')),
+	'a replication of it running refuses it before any change');
+$jobs(array());
+$held = zfsmScheduleCopiesHold('tank/data');
+$alone = zfsmTakeOver('tank/data', $cfg);
+array_map('zfsmJobUnlock', $held[0]);
+same('tank/data taken over from Sanoid and Syncoid, with 1 dataset(s) below it', $alone['said'], 'with nothing to move it does not wait for them');
+$jobs(array($copies_job));
+$crypt = array("tank/data\tencryption\taes-256-gcm", "tank/data/kid\tencryption\taes-256-gcm", $c."\tencryption\taes-256-gcm", $c."\tencryptionroot\tbackup", $c."/kid\tencryption\taes-256-gcm", $c."/kid\tencryptionroot\t".$c.'/kid');
+$moving(array(), $crypt);
+putenv('ZFSM_TEST_PHP='.PHP_BINARY);
+putenv('ZFSM_TEST_LOCK_PROBE='.zfsmJobGuidLock(getDatasetProperty('', 'tank/data', 'guid'), 'replicate'));
+@unlink($work.'/calls.log');
+$answer = zfsmTakeOver('tank/data', $cfg);
+putenv('ZFSM_TEST_LOCK_PROBE');
+$calls = array_values(preg_grep('/^(unmount|set|rename) /', $read('calls.log')));
+$under = function($zdataset) use ($read) {
+	$names = array_values(preg_grep('~^'.preg_quote($zdataset, '~').'(?:/|$)~', array_map(function($line) { return explode("\t", $line)[0]; }, $read('pool/datasets'))));
+	sort($names, SORT_STRING);
+	return $names;
+};
+$made = array();
+foreach (array('backup/tank/data', 'backup/tank/data/kid') as $zdest) foreach (array('mounted', 'canmount', 'readonly', 'zfs.master:raw') as $property) $made[] = $prop($zdest, $property);
+same(array(array('said' => 'tank/data taken over from Sanoid and Syncoid, with 1 dataset(s) below it', 'error' => ''),
+	array('unmount '.$c.'/kid', 'unmount '.$c, 'set canmount=noauto readonly=on '.$c.' '.$c.'/kid', 'set zfs.master:raw=off '.$c, 'rename '.$c.' backup/tank/data'), 1,
+	array('no', 'noauto', 'on', 'off', 'no', 'noauto', 'on', null), array('backup/tank', 'backup/tank/data', 'backup/tank/data/kid'), array('held'), 1),
+	array($answer, array_slice($calls, 0, 5), preg_match('/^set zfs\.master:takeover=[0-9]+ tank\/data tank\/data\/kid$/D', $calls[5] ?? ''), $made,
+		$under('backup/tank'), $read('pool/probe.log'),
+		preg_match("/ notice \\[\\d+\\] Moved backup\\/zfs_backups\\/tank_data to backup\\/tank\\/data, a copy of tank\\/data that Syncoid made\n/", $log())),
+	'the copy and the one below it are unmounted deepest first, set as copies made here are, the one Syncoid sent decrypted marked so, moved with its locks held, then the mark; logged');
+$saved = zfsmScheduleRead()['valid'];
+@unlink($work.'/calls.log');
+$ran = zfsmScheduleCopiesMade($saved['0a0a0a0a'], $saved, $cfg, time(), 30);
+$sends = array_values(preg_grep('/^send (?!.*-n )/', $read('calls.log')));
+$base = function($zdataset, $how) use ($snap) { return '/^send (?:(?!-[wL] ).)*'.$how.' -i '.preg_quote($zdataset.'@'.$snap, '/').' '.preg_quote($zdataset, '/').'@auto-[0-9]{14}$/D'; };
+same(array(false, 2, 1, 1), array($ran[1], count($sends), preg_match($base('tank/data', '-L'), $sends[0] ?? ''), preg_match($base('tank/data/kid', '-w'), $sends[1] ?? '')),
+	'the first scheduled copy after sends each only the changes since the copy\'s newest snapshot, decrypted or raw as Syncoid sent it');
+$moving();
+@unlink($work.'/calls.log');
+putenv('ZFSM_TEST_RENAME_FAIL='.$c);
+$busy = zfsmTakeOver('tank/data', $cfg);
+putenv('ZFSM_TEST_RENAME_FAIL');
+same(array(array('said' => 'tank/data taken over from Sanoid and Syncoid, with 1 dataset(s) below it',
+	'error' => 'tank/data taken over, but '.$c." did not move: cannot rename '".$c."': dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of tank/data sends in full"),
+	true, array('no', 'on'), 1),
+	array($busy, ctype_digit((string)$mark('tank/data')), array($prop($c, 'mounted'), $prop($c, 'readonly')),
+		preg_match("/ warning \\[\\d+\\] tank\\/data taken over, but backup\\/zfs_backups\\/tank_data did not move: .*\\. The first scheduled copy of tank\\/data sends in full\n/", $log())),
+	'a copy zfs won\'t rename is said, with what it set, as a warning after the mark; the take over goes on');
+$moving();
+putenv('ZFSM_TEST_UNMOUNT_FAIL='.$c.'/kid');
+$busy = zfsmTakeOver('tank/data', $cfg);
+putenv('ZFSM_TEST_UNMOUNT_FAIL');
+same('tank/data taken over, but '.$c." did not move: cannot unmount '/mnt/".$c."/kid': pool or dataset is busy. The first scheduled copy of tank/data sends in full", $busy['error'],
+	'one that could not be unmounted first says only that');
+$moving();
+putenv('ZFSM_TEST_UNMOUNT_FAIL='.$c);
+$busy = zfsmTakeOver('tank/data', $cfg);
+putenv('ZFSM_TEST_UNMOUNT_FAIL');
+same(array('tank/data taken over, but '.$c." did not move: cannot unmount '/mnt/".$c."': pool or dataset is busy. Unmounted already: ".$c.'/kid. The first scheduled copy of tank/data sends in full',
+	array('yes', 'no', null)), array($busy['error'], array($prop($c, 'mounted'), $prop($c.'/kid', 'mounted'), $prop($c, 'readonly'))),
+	'one that could not be unmounted after one below it names the one below, left unmounted');
+$moving(array(), $crypt);
+putenv('ZFSM_TEST_SET_FAIL_PROP='.ZFSM_REPLICA_RAW);
+$busy = zfsmTakeOver('tank/data', $cfg);
+putenv('ZFSM_TEST_SET_FAIL_PROP');
+same(array('tank/data taken over, but '.$c." did not move: cannot set property for '".$c."': permission denied. It is unmounted and Read Only where it was. The first scheduled copy of tank/data sends in full",
+	array('no', 'on', null)), array($busy['error'], array($prop($c, 'mounted'), $prop($c, 'readonly'), $prop($c, ZFSM_REPLICA_RAW))),
+	'one whose decrypted mark fails after Read Only says it is unmounted and Read Only');
+$moving();
+putenv('ZFSM_TEST_SET_FAIL='.$c);
+$busy = zfsmTakeOver('tank/data', $cfg);
+putenv('ZFSM_TEST_SET_FAIL');
+same(array('tank/data taken over, but '.$c." did not move: cannot set property for '".$c."': permission denied. Unmounted already: ".$c.'/kid, '.$c.'. The first scheduled copy of tank/data sends in full',
+	array('no', null)), array($busy['error'], array($prop($c, 'mounted'), $prop($c, 'readonly'))), 'one that could not be set Read Only names those it unmounted, not Read Only');
+$moving();
+putenv('ZFSM_TEST_SET_FAIL=tank/data');
+$failed = zfsmTakeOver('tank/data', $cfg);
+putenv('ZFSM_TEST_SET_FAIL');
+same(array('said' => '', 'error' => "tank/data could not all be taken over: cannot set property for 'tank/data': permission denied. Moved already: ".$c.' to backup/tank/data'), $failed,
+	'a mark that fails after a move names the move');
+$moving();
+putenv('ZFSM_TEST_RENAME_UNMOUNTED='.$c);
+$landed = zfsmTakeOver('tank/data', $cfg);
+putenv('ZFSM_TEST_RENAME_UNMOUNTED');
+same(array('', array('backup/tank/data', 'backup/tank/data/kid')), array($landed['error'], $under('backup/tank/data')), 'a rename zfs says failed after it moved, as 2.0 and 2.1 do one they can\'t mount there, moved');
+$moving(array('tank/src', 'tank/data/copy'), array("tank/data/copy\tcreation\t1700000000"), array('tank/src'.$sync('05')."\t401\t50", 'tank/data/copy'.$sync('05')."\t401\t51"));
+putenv('ZFSM_TEST_SET_FAIL=tank/data/copy');
+$stopped = zfsmTakeOver('tank/data', $cfg);
+putenv('ZFSM_TEST_SET_FAIL');
+same(array("tank/data could not be taken over: tank/data/copy could not be set Read Only: cannot set property for 'tank/data/copy': permission denied", 'yes', null),
+	array($stopped['error'], $prop($c, 'mounted'), $mark('tank/data')), 'a copy below it that can\'t be set Read Only stops it before any copy moves');
+$jobs('{');
+same(array(array(), array($c => array('tank/data', $root.'/boot/config/plugins/zfs.master/schedules.json could not be read as a list of schedules. No schedule runs until it is fixed or removed', false, array()))),
+	zfsmTakeOverMoves(array($c => array('tank/data', 'backup/tank/data', 'backup/')), $cfg), 'schedules that can\'t be read when it moves leave it where it is, saying why');
+same('tank/data taken over, but p/a did not move: busy. It is unmounted and Read Only where it was; p/b did not move: gone. Unmounted already: p/b/x, p/b/y; '
+	.'p/c did not move: lost. The first scheduled copy of tank/data, and of tank/data/kid, and of tank/data/two, sends in full',
+	zfsmTakeOverUnmoved('tank/data', array('p/a' => array('tank/data', 'busy', true, array('p/a')), 'p/b' => array('tank/data/kid', 'gone', false, array('p/b/x', 'p/b/y')),
+		'p/c' => array('tank/data/two', 'lost', false, array()))), 'those that did not move, each with why and what it left unmounted, then each source');
+$row = function($type, $mounted, $decrypted) { return array('type' => $type, 'written' => 0, 'root' => '-', 'decrypted' => $decrypted, 'mounted' => $mounted); };
+same(array(array('unmount', 'p/c/b'), array('unmount', 'p/c'), array('set', 'canmount=noauto', 'readonly=on', 'p/c', 'p/c/a', 'p/c/b'), array('set', 'volmode=none', 'readonly=on', 'p/c/v'), array('set', 'zfs.master:raw=off', 'p/c/a')),
+	zfsmTakeOverSettings(array('p/c' => $row('filesystem', true, false), 'p/c/a' => $row('filesystem', false, true), 'p/c/b' => $row('filesystem', true, false), 'p/c/v' => $row('volume', false, false))),
+	'only the mounted are unmounted, deepest first; a volume gets volmode=none, not canmount; only one received decrypted is marked so');
+$moving(array('backup/tank'));
+runProcess('zfs', array('rename', $c, 'backup/tank/data'));
+$pool('props', array_merge($read('pool/props'), array("backup/tank/data/kid\tmounted\tno")));
+$jobs(array($copies_job, array('id' => '0b0b0b0b', 'dataset' => 'tank/other', 'dest' => 'backup/tank/data/') + $copies_job));
+@unlink($work.'/calls.log');
+same(array('backup/tank/data (there already)', array('said' => 'tank/data taken over from Sanoid and Syncoid, with 1 dataset(s) below it', 'error' => '')),
+	array(zfsmTakeOverPreview('tank/data', $cfg)['moves'], zfsmTakeOver('tank/data', $cfg)), 'a copy already where its scheduled copies go is said so, though a schedule copies into it');
+same(array(array('unmount backup/tank/data', 'set canmount=noauto readonly=on backup/tank/data backup/tank/data/kid'), array(), 0),
+	array(array_slice(array_values(preg_grep('/^(unmount|set) /', $read('calls.log'))), 0, 2), preg_grep('/^rename /', $read('calls.log')), preg_match('/ Moved backup\/tank\/data /', $log())),
+	'and is made as a copy made here is, not renamed, nor logged as moved');
+$jobs(array($copies_job));

@@ -887,7 +887,8 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 			if (!result.isConfirmed) return scheduleDataset(zdataset);
 			zfsmFetchReview('<?=$urlzmadmin?>', {cmd: 'takeover', zdataset: zdataset}, function(answer) {
 				if (answer.said && !answer.error) return scheduleDataset(zdataset);
-				Swal2.fire({title: title, icon: 'error', html: zfsmTakeOverHtml(zdataset, {error: answer.error})}).then(() => scheduleDataset(zdataset));
+				// Taken over, but a copy did not move: said as a warning.
+				Swal2.fire({title: title, icon: answer.said ? 'warning' : 'error', html: zfsmTakeOverHtml(zdataset, {error: answer.error})}).then(() => scheduleDataset(zdataset));
 			}, '');
 		});
 	});

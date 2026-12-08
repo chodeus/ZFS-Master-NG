@@ -148,6 +148,18 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			done
 			exit 0
 		fi
+		# Take Over's read of a copy and below it (include/ZFSMScheduleTakeOverMoves.php): written (props, else 0), encryption, its key's
+		# dataset (- when off), mounted as props say (else no; a volume -). ZFSM_TEST_STATE_FAIL names one it can't list, and exits 0, as zfs does.
+		if contains_arg name,type,written,encryption,encryptionroot,mounted "$@"; then
+			exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
+			awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1' "$R/datasets" | while IFS="$(printf '\t')" read -r n t; do
+				[ "$n" = "${ZFSM_TEST_STATE_FAIL:-}" ] && { printf "cannot open '%s': Input/output error\n" "$n" >&2; continue; }
+				e=$(cprop "$n" encryption); k=-; [ "$e" = off ] || k=$(prop "$n" encryptionroot "$n")
+				m=-; [ "$t" = volume ] || m=$(prop "$n" mounted no)
+				printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$n" "$t" "$(prop "$n" written 0)" "$e" "$k" "$m"
+			done
+			exit 0
+		fi
 		# The bookmarks of a dataset and below; ZFSM_TEST_BOOKMARKS_FAIL=1 fails the read.
 		if [ "$4" = name,guid ] && [ "$6" = bookmark ] && [ "$7" = -r ]; then
 			[ "${ZFSM_TEST_BOOKMARKS_FAIL:-0}" = 1 ] && { printf "cannot open '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
@@ -335,15 +347,26 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		set_prop "$dest" zfsm_test_onto -
 		exit 0 ;;
 	set)
-		# Each dataset after the property, as zfs sets each it can. ZFSM_TEST_SET_FAIL: 1 fails the command, a dataset's name that one.
-		p=$2; shift 2; code=0
+		# Each dataset after the properties, as zfs sets each it can. ZFSM_TEST_SET_FAIL: 1 fails the command, a dataset's name that one;
+		# ZFSM_TEST_SET_FAIL_PROP, a property's name, each command that sets it.
+		shift; n=0
+		[ -n "${ZFSM_TEST_SET_FAIL_PROP:-}" ] && case " $* " in *" $ZFSM_TEST_SET_FAIL_PROP="*) printf "cannot set property for '%s': permission denied\n" "$last_arg" >&2; exit 1 ;; esac
+		for a in "$@"; do case "$a" in *=*) n=$((n + 1)) ;; *) break ;; esac; done
+		code=0; i=0
 		for d in "$@"; do
+			i=$((i + 1)); [ "$i" -le "$n" ] && continue
 			{ exists "$d" || [ -n "$(mark "$d" 1)" ]; } || { printf "cannot open '%s': dataset does not exist\n" "$d" >&2; code=1; continue; }
 			[ "${ZFSM_TEST_SET_FAIL:-0}" = 1 ] && { printf "cannot set property for '%s': permission denied\n" "$d" >&2; exit 1; }
 			[ "${ZFSM_TEST_SET_FAIL:-0}" = "$d" ] && { printf "cannot set property for '%s': permission denied\n" "$d" >&2; code=1; continue; }
-			set_prop "$d" "${p%%=*}" "${p#*=}"
+			j=0; for p in "$@"; do j=$((j + 1)); [ "$j" -gt "$n" ] && break; set_prop "$d" "${p%%=*}" "${p#*=}"; done
 		done
 		exit $code ;;
+	unmount)
+		# Take Over's unmount of a copy: mounted=no. ZFSM_TEST_UNMOUNT_FAIL names one that is busy.
+		exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
+		[ "${ZFSM_TEST_UNMOUNT_FAIL:-}" = "$last_arg" ] && { printf "cannot unmount '/mnt/%s': pool or dataset is busy\n" "$last_arg" >&2; exit 1; }
+		set_prop "$last_arg" mounted no
+		exit 0 ;;
 	inherit)
 		{ exists "$last_arg" || [ -n "$(mark "$last_arg" 1)" ]; } || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
 		[ "${ZFSM_TEST_INHERIT_FAIL:-0}" = 1 ] && { printf "cannot inherit %s for '%s': permission denied\n" "$2" "$last_arg" >&2; exit 1; }

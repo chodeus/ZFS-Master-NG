@@ -7,16 +7,19 @@ define('ZFSM_TAKE_OVER_GUIDS', array('list', '-H', '-p', '-o', 'name,guid,create
 define('ZFSM_TAKE_OVER_GUIDS_WAIT', 60);
 
 // Of those in $judged with a Sanoid or Syncoid snapshot (zfsmScheduleTheirs, with $own) another shares, and those others: array(each copy =>
-// its source, each that is a copy or the source of another, unclear which => that one, ''), or array(null, null, why not read).
+// its source, each that is a copy or the source of another, unclear which => that one, '', each read as zfsmTakeOverSeen gives it), or
+// array(null, null, why not read, array()).
 function zfsmTakeOverCopiesRead($judged, $own, $wait, $read = 'zfsmReadWithin') {
 	$names = $read($wait, 'zfs', ZFSM_SCHEDULE_SNAPSHOTS);
 	$why = zfsmTakeOverUnread($names, 'zfsmValidSnapshotName');
-	if ($why !== '') return array(null, null, $why);
+	if ($why !== '') return array(null, null, $why, array());
 	$paired = zfsmTakeOverPaired(zfsmLines($names['output']), $judged, $own);
-	if (!$paired) return array(array(), array(), '');
+	if (!$paired) return array(array(), array(), '', array());
 	$listed = $read(ZFSM_TAKE_OVER_GUIDS_WAIT, 'zfs', array_merge(ZFSM_TAKE_OVER_GUIDS, $paired));
 	$why = zfsmTakeOverUnread($listed, 'zfsmTakeOverGuidLine');
-	return $why !== '' ? array(null, null, $why) : array_merge(zfsmTakeOverCopyOf(zfsmLines($listed['output'])), array(''));
+	if ($why !== '') return array(null, null, $why, array());
+	$seen = zfsmTakeOverSeen(zfsmLines($listed['output']));
+	return array_merge(zfsmTakeOverCopyOf($seen), array('', $seen));
 }
 
 // Why read $result failed: its first line $valid refuses, as zfs goes on past what it can't list and may exit 0 (cmd/zfs/zfs_iter.c),
@@ -50,10 +53,9 @@ function zfsmTakeOverGuidLine($line) {
 	return preg_match("/^([^\t]+)\t[0-9]+\t[0-9]+\t[0-9]+\t(?:on|off|-)$/D", $line, $name) === 1 && (zfsmValidDatasetName($name[1]) || zfsmValidSnapshotName($name[1]));
 }
 
-// From ZFSM_TAKE_OVER_GUIDS's $lines: array(each copy => its source, the one made first of several; each of two that share a snapshot,
+// From $seen (zfsmTakeOverSeen's): array(each copy => its source, the one made first of several; each of two that share a snapshot,
 // unclear which is the copy (zfsmTakeOverWhich) => one such other, unless it is a copy of a third).
-function zfsmTakeOverCopyOf($lines) {
-	$seen = zfsmTakeOverSeen($lines);
+function zfsmTakeOverCopyOf($seen) {
 	$copies = $unclear = array();
 	foreach ($seen as $a => $one) foreach ($seen as $b => $other) {
 		if (strcmp($a, $b) >= 0 || !array_intersect_key($one['guids'], $other['guids'])) continue;
@@ -72,7 +74,8 @@ function zfsmTakeOverCopyOf($lines) {
 	return array($copies, $unclear);
 }
 
-// ZFSM_TAKE_OVER_GUIDS's $lines by dataset with snapshots: when it was made, whether it is Read Only, its snapshots' guids and its newest's.
+// ZFSM_TAKE_OVER_GUIDS's $lines by dataset with snapshots: when it was made, whether it is Read Only, its snapshots' guids (each => its
+// createtxg), and its newest's guid and short name.
 function zfsmTakeOverSeen($lines) {
 	$made = $readonly = $guids = $newest = array();
 	foreach ($lines as $line) {
@@ -84,11 +87,13 @@ function zfsmTakeOverSeen($lines) {
 			continue;
 		}
 		// guids are 64-bit, past PHP's integers: never cast to int.
-		$guids[$of][$guid] = true;
-		if (!isset($newest[$of]) || (int)$txg > $newest[$of][1]) $newest[$of] = array($guid, (int)$txg);
+		$guids[$of][$guid] = (int)$txg;
+		if (!isset($newest[$of]) || (int)$txg > $newest[$of][1]) $newest[$of] = array($guid, (int)$txg, substr($name, strlen($of) + 1));
 	}
 	$seen = array();
-	foreach ($newest as $zdataset => $last) $seen[$zdataset] = array('made' => $made[$zdataset] ?? 0, 'readonly' => $readonly[$zdataset] ?? false, 'guids' => $guids[$zdataset], 'newest' => $last[0]);
+	foreach ($newest as $zdataset => $last) {
+		$seen[$zdataset] = array('made' => $made[$zdataset] ?? 0, 'readonly' => $readonly[$zdataset] ?? false, 'guids' => $guids[$zdataset], 'newest' => $last[0], 'snapshot' => $last[2]);
+	}
 	return $seen;
 }
 
