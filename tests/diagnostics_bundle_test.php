@@ -159,6 +159,7 @@ $log_lines = array(
 	"tank/CanaryTk Fail could not all be taken over: cannot set property for 'tank/CanaryTk Fail/kid': permission denied",
 	'tank/CanaryTk Ro taken over from Sanoid and Syncoid; 1 copy below it set Read Only',
 	"tank/CanaryTk Rf could not be taken over: tank/CanaryTk Rf/copy could not be set Read Only: cannot set property for 'tank/CanaryTk Rf/copy': permission denied",
+	"tank/CanaryTk Rp could not all be taken over: cannot set property for 'tank/CanaryTk Rp': permission denied. Set Read Only already: tank/CanaryTk Rp/a b, tank/CanaryTk Rp/c, tank/CanaryTk Rp/d, and 1 more",
 	'Schedule 0a1b2c3e: Scheduled snapshots of 1 of 1 dataset(s) (tank/CanaryOwnSelf and below) taken. Not taken: '.zfsmScheduleSkipped('tank/CanaryOwnSelf', array('off', '/mnt/tank/CanaryOwnSelf', true)),
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwnOff not taken: its pool is not imported',
 	// An older log says why in its old words; a repeat set in Replicate that leaves its dataset out.
@@ -404,6 +405,9 @@ has('tank/'.$token('CanaryTk Fail').' could not all be taken over: cannot set pr
 has('tank/'.$token('CanaryTk Ro')." taken over from Sanoid and Syncoid; 1 copy below it set Read Only\n", $log, 'one with a copy below it set Read Only');
 has('tank/'.$token('CanaryTk Rf').' could not be taken over: tank/'.$token('CanaryTk Rf').'/'.$token('copy').' could not be set Read Only: cannot set property for ?tank/'.$token('CanaryTk Rf').'/'.$token('copy')."?: permission denied\n",
 	$log, 'and one whose copy could not be set Read Only');
+$rp = 'tank/'.$token('CanaryTk Rp');
+has($rp." could not all be taken over: cannot set property for ?".$rp."?: permission denied. Set Read Only already: ".$rp.'/'.$token('a b').', '.$rp.'/'.$token('c').', '.$rp.'/'.$token('d').", and 1 more\n",
+	$log, 'and the copies it set Read Only before it failed');
 has($own.'of tank/'.$token('CanaryOwnOff')." not taken: its pool is not imported\n", $log, 'of one whose pool is not imported');
 has($own.'of tank/'.$token('CanaryOldRo').' not taken: tank/'.$token('CanaryOldRo').' is read-only, as a copy received here is: a snapshot in it stops the next replication into it; remove its schedule in Settings'."\n",
 	$log, 'and one in the old words');
