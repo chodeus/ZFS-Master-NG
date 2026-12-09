@@ -98,6 +98,11 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		if contains_arg 'name,guid,createtxg,creation,readonly' "$@"; then
 			# ZFSM_TEST_GUIDS_FAIL: 1 fails it, a dataset's name fails that one and exits 0, as zfs goes on past one it can't list.
 			[ "${ZFSM_TEST_GUIDS_FAIL:-0}" = 1 ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; exit 1; }
+			# ZFSM_TEST_MARK_RACE: that snapshot destroyed between this read and the next, as the owner could.
+			if [ -n "${ZFSM_TEST_MARK_RACE:-}" ]; then
+				[ -e "$R/guids.race" ] && awk -F'\t' -v m="$ZFSM_TEST_MARK_RACE" '$1 != m' "$R/marks" > "$R/marks.race" && mv "$R/marks.race" "$R/marks"
+				: > "$R/guids.race"
+			fi
 			types=$7
 			shift 9
 			code=0

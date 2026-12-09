@@ -184,7 +184,8 @@ function zfsmTakeOverKeyAbove($target, $root, $landed = array()) {
 		if ($missing) continue;
 		$read = runProcess('zfs', array('get', '-H', '-p', '-o', 'value', 'encryptionroot', $above));
 		$why = zfsmTakeOverUnread($read, function($line) { return $line === '-' || zfsmValidDatasetName($line); });
-		$key = trim($read['output'] ?? '');
+		// Only the line's end: a name can end in a space.
+		$key = rtrim($read['output'] ?? '', "\n");
 		if ($why !== '' || $key === '') return 'whether it can move could not be read: the key of '.$above.' could not be read'.($why !== '' ? ': '.$why : '');
 		return zfsmTakeOverKeySame($root, $above, $key);
 	}
@@ -280,91 +281,108 @@ function zfsmTakeOverDisplaced($moves, $stays, $below, $top) {
 	return array($moves, $stays);
 }
 
-// Makes $copy and each below it the review saw ($newest) as a copy made here is (zfsmReplicateReceiveArgs): unmounted, deepest first, canmount=noauto or volmode=none, Read
-// Only, marked where received decrypted; then, still at $newest, renames it to $target under $dest if not there, $taken as marked. array('' or why not, whether all that ran, those unmounted).
-function zfsmTakeOverMove($copy, $target, $dest, $newest, $jobs, $taken, $cfg) {
+// Checks $copy and each below it are as the review saw them ($move, zfsmTakeOverMovesPlan's), makes them as copies made here are (zfsmTakeOverSettings), then renames $copy under Copy Under
+// if not there, by $jobs (null: not read), $taken as marked. array('why' => '' or why not, 'settled' => all settings ran, 'unmounted', 'set' => those they did, 'moved' => renamed, why then what failed).
+function zfsmTakeOverMove($copy, $move, $jobs, $taken, $cfg) {
+	list($source, $target, $dest, $along, $newest) = $move;
+	$done = array('why' => '', 'settled' => false, 'unmounted' => array(), 'set' => array(), 'moved' => false);
+	if ($jobs === null) return array('why' => zfsmScheduleUnreadable()) + $done;
+	$bases = array();
+	foreach (array_merge(array($source), $along) as $of) $bases[$copy.substr($of, strlen($source))] = $of;
 	// Checked before any setting too, on the state they use: one made since is left as it is. A copy moved before may now be above $target.
-	$state = zfsmTakeOverStill($copy, $newest);
-	$why = is_string($state) ? $state : ($copy === $target ? '' : zfsmTakeOverKeyWhy($copy, $target, $state[$copy]['root']));
-	if ($why !== '') return array($why, false, array());
-	$unmounted = array();
+	$state = zfsmTakeOverStill($copy, $newest, $bases);
+	$done['why'] = is_string($state) ? $state : ($copy === $target ? '' : zfsmTakeOverKeyWhy($copy, $target, $state[$copy]['root']));
+	if ($done['why'] !== '') return $done;
 	foreach (zfsmTakeOverSettings($state) as $args) {
-		$done = runProcess('zfs', $args);
+		$ran = runProcess('zfs', $args);
 		// Only the decrypted mark comes after Read Only.
-		if (($done['code'] ?? 1) !== 0) return array(zfsmCommandError($done, 'zfs '.$args[0].' failed'), $args[1] === ZFSM_REPLICA_RAW.'=off', $unmounted);
-		if ($args[0] === 'unmount') $unmounted[] = $args[1];
+		if (($ran['code'] ?? 1) !== 0) return array('why' => zfsmCommandError($ran, 'zfs '.$args[0].' failed'), 'settled' => $args[1] === ZFSM_REPLICA_RAW.'=off') + $done;
+		if ($args[0] === 'unmount') $done['unmounted'][] = $args[1];
+		else $done['set'][] = end($args);
 	}
+	$done['settled'] = true;
 	// One there already too: a write may have come before Read Only.
-	$still = zfsmTakeOverStill($copy, $newest);
-	$why = is_string($still) ? $still : '';
-	if ($why !== '' || $copy === $target) return array($why, true, $unmounted);
-	$why = zfsmScheduleCopiesRename($dest, $copy, $target, $jobs, $cfg, $taken);
-	return array($why !== '' && !zfsmRenameLanded($copy, $target) ? $why : '', true, $unmounted);
+	$still = zfsmTakeOverStill($copy, $newest, $bases);
+	$done['why'] = is_string($still) ? $still : '';
+	if ($done['why'] !== '' || $copy === $target) return $done;
+	$done['why'] = zfsmScheduleCopiesRename($dest, $copy, $target, $jobs, $cfg, $taken);
+	// zfs can fail after the rename itself, as on a mount: it moved, and why says what failed.
+	$done['moved'] = $done['why'] === '' || zfsmRenameLanded($copy, $target);
+	return $done;
 }
 
 // $copy and each below it (zfsmTakeOverCopyState's) when all are as the review saw them ($newest, each one's newest snapshot), with nothing written
-// since; else why not: one changed since, or that can't be read.
-function zfsmTakeOverStill($copy, $newest) {
+// since, and each of $bases' (=> its source) newest still on its source as a snapshot or bookmark; else why not: one changed or gone since, or that can't be read.
+function zfsmTakeOverStill($copy, $newest, $bases = array()) {
 	$state = zfsmTakeOverCopyState($copy);
 	if (is_string($state)) return $state;
-	$listed = runProcess('zfs', array_merge(ZFSM_TAKE_OVER_GUIDS, array_keys($state)));
+	$listed = runProcess('zfs', array_merge(ZFSM_TAKE_OVER_GUIDS, array_keys($state), array_values($bases)));
 	$why = zfsmTakeOverUnread($listed, 'zfsmTakeOverGuidLine');
 	if ($why !== '') return 'whether it can move could not be read: '.$why;
-	$now = array_map(function($seen) { return $seen['newest']; }, zfsmTakeOverSeen(zfsmLines($listed['output'])));
+	$seen = zfsmTakeOverSeen(zfsmLines($listed['output']));
 	$all = $state + $newest;
 	ksort($all, SORT_STRING);
+	$who = function($name) use ($copy) { return $name === $copy ? 'it' : "'".$name."' below it"; };
 	foreach (array_keys($all) as $name) {
-		$who = $name === $copy ? 'it' : "'".$name."' below it";
-		if (isset($state[$name], $newest[$name], $now[$name]) && $state[$name]['written'] === 0 && $now[$name] === $newest[$name]) continue;
-		$changed = !isset($newest[$name]) || (isset($now[$name]) && $now[$name] !== $newest[$name]) || ($state[$name]['written'] ?? 0) !== 0;
-		return $changed ? $who.' changed after the review' : 'the newest snapshot the review saw of '.$who.' could not be found again';
+		$now = $seen[$name]['newest'] ?? null;
+		if (isset($state[$name], $newest[$name], $now) && $state[$name]['written'] === 0 && $now === $newest[$name]) continue;
+		$changed = !isset($newest[$name]) || (isset($now) && $now !== $newest[$name]) || ($state[$name]['written'] ?? 0) !== 0;
+		return $changed ? $who($name).' changed after the review' : 'the newest snapshot the review saw of '.$who($name).' could not be found again';
+	}
+	foreach ($bases as $name => $of) {
+		if (!isset($seen[$of]['bases'][$newest[$name]])) return 'the newest snapshot of '.$who($name)." is no longer on '".$of."', so a scheduled copy could not add to it";
 	}
 	return $state;
 }
 
-// The zfs commands zfsmTakeOverMove runs on $state (zfsmTakeOverCopyState's), in order.
+// The zfs commands that make $state (zfsmTakeOverCopyState's) as copies made here are (zfsmReplicateReceiveArgs), in order: one dataset to a set, as zfs sets each of several it can.
 function zfsmTakeOverSettings($state) {
-	$unmount = $set = array();
-	foreach (array_reverse($state, true) as $name => $row) if ($row['mounted']) $unmount[] = array('unmount', $name);
-	foreach ($state as $name => $row) $set[$row['type'] === 'volume' ? 'volmode=none' : 'canmount=noauto'][] = $name;
+	$settings = array();
+	foreach (array_reverse($state, true) as $name => $row) if ($row['mounted']) $settings[] = array('unmount', $name);
+	foreach ($state as $name => $row) $settings[] = array('set', $row['type'] === 'volume' ? 'volmode=none' : 'canmount=noauto', 'readonly=on', $name);
 	$decrypted = array_keys(array_filter($state, function($row) { return $row['decrypted']; }));
-	$settings = $unmount;
-	foreach ($set as $how => $names) $settings[] = array_merge(array('set', $how, 'readonly=on'), $names);
 	if ($decrypted) $settings[] = array_merge(array('set', ZFSM_REPLICA_RAW.'=off'), $decrypted);
 	return $settings;
 }
 
 // Moves each of $moving (zfsmTakeOverPreview's; $taken, those it marks), a parent's target first, as one may go into another: array(those moved, "'<copy>' to '<where>'",
-// each not => array(sources whose first scheduled copy sends in full, what went wrong, whether to say it is unmounted and Read Only, those unmounted to say)).
+// each not, or moved with an error => array(sources whose first scheduled copy sends in full, what went wrong, what it changed where it stayed)).
 function zfsmTakeOverMoves($moving, $taken, $cfg) {
 	$read = $moving ? zfsmScheduleRead() : null;
 	uasort($moving, function($a, $b) { return strcmp($a[1], $b[1]); });
 	$moved = $failed = array();
-	foreach ($moving as $copy => list($source, $target, $dest, $along, $newest)) {
-		list($why, $settled, $unmounted) = $read === null ? array(zfsmScheduleUnreadable(), false, array()) : zfsmTakeOverMove($copy, $target, $dest, $newest, $read['valid'], $taken, $cfg);
-		$there = $copy === $target;
-		if ($why !== '') $failed[$copy] = $there ? zfsmTakeOverThereNot($why, $settled, $unmounted) : array(array_merge(array($source), $along), ' did not move: '.$why, $settled, $unmounted);
-		if ($why !== '' || $there) continue;
-		// Quoted as zfs quotes a name: diagnostics keep it whole, gone from the inventory as the old one is.
-		$moved[] = "'".$copy."' to '".$target."'";
-		zfsmLog("Moved '".$copy."' to '".$target."', a copy of '".$source."' that Syncoid made", LOG_NOTICE);
+	foreach ($moving as $copy => $move) {
+		list($source, $target, , $along) = $move;
+		$done = zfsmTakeOverMove($copy, $move, $read['valid'] ?? null, $taken, $cfg);
+		if ($done['moved']) {
+			// Quoted as zfs quotes a name: diagnostics keep it whole, gone from the inventory as the old one is.
+			$moved[] = "'".$copy."' to '".$target."'";
+			zfsmLog("Moved '".$copy."' to '".$target."', a copy of '".$source."' that Syncoid made", LOG_NOTICE);
+		}
+		if ($done['why'] === '') continue;
+		if ($done['moved']) $failed[$copy] = array(array(), ' moved with an error: '.$done['why'], '');
+		elseif ($copy === $target) $failed[$copy] = zfsmTakeOverThereNot($done);
+		else $failed[$copy] = array(array_merge(array($source), $along), ' did not move: '.$done['why'], zfsmTakeOverLeft($done));
 	}
 	return array($moved, $failed);
 }
 
-// zfsmTakeOverMoves' entry for a copy there already that zfsmTakeOverMove left with $why: no source sends in full, as the scheduled copies go there.
-function zfsmTakeOverThereNot($why, $settled, $unmounted) {
-	if ($settled) return array(array(), ', where the scheduled copies go already, is unmounted and Read Only, but '.$why, false, array());
-	return array(array(), ', where the scheduled copies go already, was not set as copies made here are: '.$why, false, $unmounted);
+// zfsmTakeOverMoves' entry for a copy there already that zfsmTakeOverMove left ($done): no source sends in full, as the scheduled copies go there.
+function zfsmTakeOverThereNot($done) {
+	if ($done['settled']) return array(array(), ', where the scheduled copies go already, is unmounted and Read Only, but '.$done['why'], '');
+	return array(array(), ', where the scheduled copies go already, was not set as copies made here are: '.$done['why'], zfsmTakeOverLeft($done));
+}
+
+// What zfsmTakeOverMove changed ($done) on a copy that stays: all of it unmounted and Read Only, else those it unmounted and those it set.
+function zfsmTakeOverLeft($done) {
+	if ($done['settled']) return '. It is unmounted and Read Only where it was';
+	return ($done['unmounted'] ? '. Unmounted already: '.zfsmKeepFirst($done['unmounted'], ', ') : '').($done['set'] ? '. Set Read Only already: '.zfsmKeepFirst($done['set'], ', ') : '');
 }
 
 // Each of $failed (zfsmTakeOverMoves'), its name quoted as zfs quotes one (diagnostics end a name there): what went wrong, and what it changed where it is.
 function zfsmTakeOverDidNot($failed) {
 	$each = array();
-	foreach ($failed as $copy => list($sources, $said, $settled, $unmounted)) {
-		$left = $unmounted ? '. Unmounted already: '.zfsmKeepFirst($unmounted, ', ') : '';
-		$each[] = "'".$copy."'".$said.($settled ? '. It is unmounted and Read Only where it was' : $left);
-	}
+	foreach ($failed as $copy => list(, $said, $left)) $each[] = "'".$copy."'".$said.$left;
 	return implode('; ', $each);
 }
 
