@@ -94,10 +94,11 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			exit 0
 		fi
 		# Take Over's read of the datasets a Syncoid snapshot's name pairs (include/ZFSMScheduleTakeOverCopies.php): each, its snapshots and those
-		# directly below it; createtxg, creation and readonly props, else 1, 1600000000 and off, a snapshot's txg, creation and -.
+		# directly below it, its bookmarks too when -t names them; createtxg, creation and readonly props, else 1, 1600000000 and off, a mark's txg, creation and -.
 		if contains_arg 'name,guid,createtxg,creation,readonly' "$@"; then
 			# ZFSM_TEST_GUIDS_FAIL: 1 fails it, a dataset's name fails that one and exits 0, as zfs goes on past one it can't list.
 			[ "${ZFSM_TEST_GUIDS_FAIL:-0}" = 1 ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; exit 1; }
+			types=$7
 			shift 9
 			code=0
 			for d in "$@"; do
@@ -106,7 +107,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 				awk -F'\t' -v d="$d" '$1 == d || (index($1, d "/") == 1 && index(substr($1, length(d) + 2), "/") == 0) { print $1 }' "$R/datasets" | while IFS= read -r n; do
 					printf '%s\t%s\t%s\t%s\t%s\n' "$n" "$(guid_of "$n")" "$(prop "$n" createtxg 1)" "$(prop "$n" creation 1600000000)" "$(inherited "$n" readonly off)"
 				done
-				awk -F'\t' -v d="$d@" 'index($1, d) == 1 { print $1 "\t" $2 "\t" $3 }' "$R/marks" | while IFS="$(printf '\t')" read -r n g t; do printf '%s\t%s\t%s\t%s\t-\n' "$n" "$g" "$t" "$(prop "$n" creation "$t")"; done
+				awk -F'\t' -v d="$d" -v t="$types" 'index($1, d "@") == 1 || (index(t, "bookmark") && index($1, d "#") == 1) { print $1 "\t" $2 "\t" $3 }' "$R/marks" | while IFS="$(printf '\t')" read -r n g t; do printf '%s\t%s\t%s\t%s\t-\n' "$n" "$g" "$t" "$(prop "$n" creation "$t")"; done
 			done
 			exit $code
 		fi
@@ -152,6 +153,11 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		# mounted (else no) and mountpoint, set or inherited (else /mnt/<name>); a volume -, -. ZFSM_TEST_STATE_FAIL names one it can't list, and exits 0, as zfs does.
 		if contains_arg name,type,written,encryption,encryptionroot,mounted,mountpoint "$@"; then
 			exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
+			# ZFSM_TEST_STATE_RACE: one made below it, mounted, between this read and the next, as another tool's run could.
+			if [ -n "${ZFSM_TEST_STATE_RACE:-}" ]; then
+				[ -e "$R/state.race" ] && ! exists "$ZFSM_TEST_STATE_RACE" && { printf '%s\tfilesystem\n' "$ZFSM_TEST_STATE_RACE" >> "$R/datasets"; set_prop "$ZFSM_TEST_STATE_RACE" mounted yes; }
+				: > "$R/state.race"
+			fi
 			awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1' "$R/datasets" | while IFS="$(printf '\t')" read -r n t; do
 				[ "$n" = "${ZFSM_TEST_STATE_FAIL:-}" ] && { printf "cannot open '%s': Input/output error\n" "$n" >&2; continue; }
 				e=$(cprop "$n" encryption); k=-; [ "$e" = off ] || k=$(prop "$n" encryptionroot "$n")

@@ -41,6 +41,10 @@ function zfsmValidSnapshotName($name) {
 	return zfsmValidDatasetName($dataset) && zfsmValidSnapshotPart($snapshot, $dataset);
 }
 
+function zfsmValidBookmarkName($name) {
+	return is_string($name) && substr_count($name, '#') === 1 && zfsmValidSnapshotName(str_replace('#', '@', $name));
+}
+
 function zfsmDatasetExists($name, $types = 'filesystem,volume') {
 	if (!zfsmValidDatasetName($name)) return false;
 	$result = runProcess('zfs', array('list', '-H', '-o', 'name', '-t', $types, $name));
