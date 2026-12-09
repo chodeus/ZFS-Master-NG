@@ -74,18 +74,34 @@ function zfsmTakeOverCopyAbove($zdataset, $copies) {
 	return null;
 }
 
-// Takes $zdataset over, its review (zfsmTakeOverPreview) checked again, its replication locks held while copies move (zfsmTakeOverMarked).
+// Takes $zdataset over, its review (zfsmTakeOverPreview) checked again, its and its moving copies' replication locks held while they move (zfsmTakeOverMarked).
 // 'said' when it did, with 'error' when a copy did not move; else 'error' alone.
 function zfsmTakeOver($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT) {
 	$preview = zfsmTakeOverPreview($zdataset, $cfg, $wait);
 	if ($preview['can_proceed'] !== true) return array('said' => '', 'error' => $preview['error']);
-	$held = $preview['moving'] ? zfsmScheduleCopiesHold($zdataset) : array(array());
+	$held = $preview['moving'] ? zfsmTakeOverHold(array_merge(array($zdataset), array_keys($preview['moving']))) : array();
 	if (is_string($held)) return array('said' => '', 'error' => $zdataset.' could not be taken over: '.$held);
 	try {
 		return zfsmTakeOverMarked($zdataset, $preview, $cfg);
 	} finally {
-		array_map('zfsmJobUnlock', $held[0]);
+		array_map('zfsmJobUnlock', $held);
 	}
+}
+
+// The replication locks of each of $roots and those below it (zfsmScheduleCopiesHold), each once: a second lock of one file in this process
+// would find it held. Why not when one is held or can't be had.
+function zfsmTakeOverHold($roots) {
+	$locks = array();
+	foreach ($roots as $root) {
+		if (zfsmUnderAny($root, array_diff($roots, array($root)))) continue;
+		$held = zfsmScheduleCopiesHold($root);
+		if (is_string($held)) {
+			array_map('zfsmJobUnlock', $locks);
+			return $held;
+		}
+		$locks = array_merge($locks, $held[0]);
+	}
+	return $locks;
 }
 
 // zfsmTakeOver's steps: the copies below set Read Only first, as the mark they inherit would have runs take them; the copies Syncoid made of

@@ -46,9 +46,9 @@ function zfsmTakeOverHtml(zdataset, preview) {
 		+(preview.read_only ? say('These below it are copies Syncoid made of other datasets here, so they are set Read Only and the schedules leave them out: '+preview.read_only+'.') : '')
 		+say('Their Sanoid and Syncoid snapshots stay. Stop whatever takes them first: one taken after this has the schedules skip it again.')
 		+(preview.moves ? say('Copies Syncoid made here move to where this dataset\'s scheduled copies go, unmounted and Read Only as copies made here are, so the first scheduled copy sends only the changes: '+preview.moves+'.') : '')
-		+(preview.stays ? say('These stay where they are, so the first scheduled copy of each sends in full: '+preview.stays+'.') : '')
-		+(preview.along ? say('These move with the copy above them, but the first scheduled copy of each sends in full: '+preview.along+'.') : '')
-		+say('Copies on other servers stay where they are: a scheduled copy sends only the changes onto one that still matches, and in full where there is none.')+'</div>';
+		+(preview.stays ? say('These stay where they are: '+preview.stays+'.') : '')
+		+(preview.along ? say('These move with the copy above them: '+preview.along+'.') : '')
+		+say('Copies on other servers stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and in full where there is none.')+'</div>';
 }
 
 // Shows the rows that fit each choice; Snapshots' value.
