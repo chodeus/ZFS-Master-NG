@@ -43,7 +43,7 @@ function zfsmTakeOverPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT) 
 	if (is_string($moving)) return array('can_proceed' => false, 'error' => $moving);
 	list($moves, $stays, $along) = $moving;
 	// Moves, stays and those taken along in full, not zfsmKeepFirst: the owner confirms each move, and each other carries its own why.
-	$said = function($items) { return implode('; ', array_map(function($copy, $why) { return $copy.': '.$why; }, array_keys($items), $items)); };
+	$said = function($items) { return implode('; ', array_map(function($copy, $why) { return $copy.($why === '' ? '' : ': '.$why); }, array_keys($items), $items)); };
 	return array('can_proceed' => true, 'below' => zfsmKeepFirst($below, ', '), 'datasets' => $datasets,
 		'read_only' => zfsmKeepFirst(array_values($read_only), ', '), 'copies' => array_keys($read_only),
 		'moves' => implode(', ', array_map(function($copy, $move) { return $copy === $move[1] ? $copy.' (there already)' : $copy.' to '.$move[1]; }, array_keys($moves), $moves)),
