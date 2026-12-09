@@ -63,10 +63,10 @@ function zfsmTakeOverUnderWhy($dest, $source) {
 	$read = runProcess('zfs', array('list', '-H', '-o', 'name,type', $under));
 	$type = ($read['code'] ?? 1) === 0 ? (explode("\t", (string)$read['output'])[1] ?? null) : null;
 	if ($type === 'filesystem') return '';
-	$where = 'the scheduled copies of '.$source.' go under '.$under;
+	$where = "the scheduled copies of '".$source."' go under '".$under."'";
 	if ($type !== null) return $where.', a '.$type.', which holds no datasets';
 	if (zfsmDatasetMissingSaid($read['output'] ?? '')) return $where.', which does not exist: Cancel, set Copy Under in Replication again, then Take Over';
-	return 'whether '.$under.', where the scheduled copies of '.$source.' go, is there could not be read: '.zfsmCommandError($read, 'zfs list failed');
+	return "whether '".$under."', where the scheduled copies of '".$source."' go, is there could not be read: ".zfsmCommandError($read, 'zfs list failed');
 }
 
 // Why $copy, of $source, can't move to $target under Copy Under $dest ($place): it is in another pool, zfsmTakeOverUnderWhy's, zfsmTakeOverTargetWhy's,
@@ -184,7 +184,7 @@ function zfsmTakeOverStateWhy($copy, $source, $target, $state, $copies, $seen, $
 // Why zfs would not rename $copy, using $root's key (- for none), to $target: not below $root, or zfsmTakeOverKeyAbove's reason; '' when it would.
 function zfsmTakeOverKeyWhy($copy, $target, $root, $landed = array()) {
 	if ($root === '-' || $root === $copy) return '';
-	return zfsmUnderAny($target, array($root)) ? zfsmTakeOverKeyAbove($target, $root, $landed) : 'it uses the key of '.$root.', and '.$target.' is not below '.$root;
+	return zfsmUnderAny($target, array($root)) ? zfsmTakeOverKeyAbove($target, $root, $landed) : "it uses the key of '".$root."', and '".$target."' is not below '".$root."'";
 }
 
 // Why zfs would not rename a copy using $root's key, not its own, to $target below $root: the nearest dataset above $target, or copy landing there
@@ -196,13 +196,13 @@ function zfsmTakeOverKeyAbove($target, $root, $landed = array()) {
 		if ($above === $root) return '';
 		if (isset($landed[$above])) return zfsmTakeOverKeySame($root, $above, $landed[$above]);
 		$missing = zfsmDatasetMissing($above);
-		if ($missing === null) return 'whether it can move could not be read: '.$above.' could not be read';
+		if ($missing === null) return "whether it can move could not be read: '".$above."' could not be read";
 		if ($missing) continue;
 		$read = runProcess('zfs', array('get', '-H', '-p', '-o', 'value', 'encryptionroot', $above));
 		$why = zfsmTakeOverUnread($read, function($line) { return $line === '-' || zfsmValidDatasetName($line); });
 		// Only the line's end: a name can end in a space.
 		$key = rtrim($read['output'] ?? '', "\n");
-		if ($why !== '' || $key === '') return 'whether it can move could not be read: the key of '.$above.' could not be read'.($why !== '' ? ': '.$why : '');
+		if ($why !== '' || $key === '') return "whether it can move could not be read: the key of '".$above."' could not be read".($why !== '' ? ': '.$why : '');
 		return zfsmTakeOverKeySame($root, $above, $key);
 	}
 	return '';
@@ -210,7 +210,7 @@ function zfsmTakeOverKeyAbove($target, $root, $landed = array()) {
 
 // Why a copy using $root's key can't go below $above, which uses $key's (- for none); '' when they are the same.
 function zfsmTakeOverKeySame($root, $above, $key) {
-	return $key === $root ? '' : 'it uses the key of '.$root.', and '.$above.', above where it would go, uses '.($key === '-' ? 'no key' : 'the key of '.$key);
+	return $key === $root ? '' : "it uses the key of '".$root."', and '".$above."', above where it would go, uses ".($key === '-' ? 'no key' : "the key of '".$key."'");
 }
 
 // $copy and those below it, by name (ZFSM_TAKE_OVER_STATE): type, written, whose key it uses (- for none), whether it was received decrypted

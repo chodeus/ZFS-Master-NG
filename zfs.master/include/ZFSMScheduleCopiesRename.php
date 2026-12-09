@@ -63,7 +63,8 @@ function zfsmScheduleCopiesMovedRow($row, $name, $from, $parent, $sources) {
 // The replication locks (zfsmJobLock, no command started holds them) of $zdataset and each dataset below it a run can copy, by
 // name, and the names of all of them; why not when one is held or can't be had.
 function zfsmScheduleCopiesHold($zdataset) {
-	$listed = runProcess('zfs', array('list', '-H', '-o', 'name,guid,mountpoint', '-t', 'filesystem,volume', '-r', $zdataset));
+	// Under a limit: Take Over holds the schedules lock meanwhile, which a hung pool would hold for good (ZFSMScheduleCover.php).
+	$listed = zfsmReadWithin(ZFSM_SCHEDULE_COVER_WAIT, 'zfs', array('list', '-H', '-o', 'name,guid,mountpoint', '-t', 'filesystem,volume', '-r', $zdataset));
 	if (($listed['code'] ?? 1) !== 0) return 'the datasets at and below '.$zdataset.' could not be read: '.zfsmCommandError($listed, 'zfs list failed');
 	$read = zfsmScheduleRead();
 	$repeats = array();
@@ -259,7 +260,7 @@ function zfsmScheduleCopiesKept($zdataset, $job, $jobs) {
 // zfs rename of copy $old to $new under $dest, after a holder is made where a level above $new is missing, as zfs rename needs its
 // parent, unless that holder would stop a copy $jobs make there, $taken as Take Over marks them (zfsmScheduleCopiesBlocked). '' or why not.
 function zfsmScheduleCopiesRename($dest, $old, $new, $jobs, $cfg, $taken = array()) {
-	// Reads only, under one limit: the schedules lock is held meanwhile, and a hung pool would hold it for good (ZFSMScheduleCover.php).
+	// Reads only, under one limit: callers hold locks meanwhile (Take Over the schedules', a rename its copies'), which a hung pool would hold for good.
 	try {
 		$checked = zfsmWithDeadline(ZFSM_SCHEDULE_COVER_WAIT, function() use ($dest, $new, $jobs, $cfg, $taken) {
 			$here = zfsmScheduleCopiesHere($dest, $new);

@@ -14,6 +14,12 @@ for arg in "$@"; do last_arg="$arg"; done
 
 # Every call, for a test that counts how many reads a page makes.
 if [ -n "${ZFSM_TEST_CALL_LOG:-}" ]; then printf '%s\n' "$*" >> "$ZFSM_TEST_CALL_LOG"; fi
+# ZFSM_TEST_LIMIT_LOG: every call and its time limit, as timeout (the parent of one run under a limit) was given it; none when run straight.
+if [ -n "${ZFSM_TEST_LIMIT_LOG:-}" ]; then
+	limit=none
+	[ "$(cat "/proc/$PPID/comm" 2>/dev/null)" = timeout ] && limit=$(tr '\0' '\n' < "/proc/$PPID/cmdline" | sed -n 4p)
+	printf '%s\t%s\n' "$*" "$limit" >> "$ZFSM_TEST_LIMIT_LOG"
+fi
 # ZFSM_TEST_DESTROY_PROBE: a lock file; each destroy (not a dry run) adds to its .seen whether a process held it then.
 if [ "$1" = destroy ] && [ -n "${ZFSM_TEST_DESTROY_PROBE:-}" ] && ! contains_arg -n "$@"; then
 	flock -n -E 75 "$ZFSM_TEST_DESTROY_PROBE" true; case $? in 0) w=free ;; 75) w=held ;; *) w=unprobed ;; esac
@@ -194,8 +200,9 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			exit 0
 		fi
 		# A rename's read of a dataset and those below it: guid (as get reads it), mountpoint (as the schedule's dataset read);
-		# ZFSM_TEST_TREE_FAIL=1 fails it.
+		# ZFSM_TEST_TREE_FAIL=1 fails it, ZFSM_TEST_LIST_HANG names one whose read waits 30 s.
 		if [ "$4" = name,guid,mountpoint ] && [ "$6" = filesystem,volume ] && [ "$7" = -r ]; then
+			[ "${ZFSM_TEST_LIST_HANG:-}" = "$last_arg" ] && exec sleep 30
 			[ "${ZFSM_TEST_TREE_FAIL:-0}" = 1 ] && { printf "cannot open '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
 			exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
 			awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1' "$R/datasets" | while IFS="$(printf '\t')" read -r n ty; do

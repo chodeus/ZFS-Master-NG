@@ -19,12 +19,10 @@ function zfsmScheduleCopiesPlace($dest, $zdest, $coming, &$here, $cfg = null, $t
 	foreach (zfsmScheduleCopiesLevels($dest, $zdest, $target['server'] !== '') as $level) {
 		if (isset($here[$level])) continue;
 		if (isset($coming[$level])) return null;
-		$missing = $missing ?? zfsmDatasetMissing($zdataset);
-		if ($missing !== false) return ($missing ? $zdataset.' is gone' : 'whether '.$zdataset.' is still there could not be read').$gone;
 		// Read again, as a run takes hours: another may have made it since, or a schedule been saved to copy there.
 		$there = zfsmReplicaTargetName($target, $level);
-		list($held, $unread) = zfsmReplicaTargetFilesystem($target, $there);
-		if ($held === null) return 'whether '.zfsmReplicaTargetWhere($target, $there).' is there could not be read: '.$unread;
+		$held = zfsmScheduleCopiesThere($zdataset, $target, $there, $missing, $gone);
+		if (is_string($held)) return $held;
 		if (!$held) {
 			if ($cfg !== null && zfsmScheduleCopiesDueNow($dest, $level, $cfg, $target['server'])) return null;
 			$why = zfsmReplicaHolderMake($target, $there);
@@ -33,6 +31,22 @@ function zfsmScheduleCopiesPlace($dest, $zdest, $coming, &$here, $cfg = null, $t
 		$here[$level] = true;
 	}
 	return '';
+}
+
+// Whether $there on $target is a filesystem, once $zdataset is still here ($missing keeps that read); else why not. Reads only, under one limit:
+// Take Over or a run holds locks meanwhile, which a hung pool would hold for good (ZFSMScheduleCover.php). A holder is made after, under none.
+function zfsmScheduleCopiesThere($zdataset, $target, $there, &$missing, $gone) {
+	$read = function() use ($zdataset, $target, $there, &$missing, $gone) {
+		$missing = $missing ?? zfsmDatasetMissing($zdataset);
+		if ($missing !== false) return ($missing ? $zdataset.' is gone' : 'whether '.$zdataset.' is still there could not be read').$gone;
+		list($held, $unread) = zfsmReplicaTargetFilesystem($target, $there);
+		return $held ?? 'whether '.zfsmReplicaTargetWhere($target, $there).' is there could not be read: '.$unread;
+	};
+	try {
+		return zfsmWithDeadline(ZFSM_SCHEDULE_COVER_WAIT, $read);
+	} catch (ZFSMTimeout $error) {
+		return 'whether '.$zdataset.' is still there, and each dataset above its copy, could not be read: '.$error->getMessage().$gone;
+	}
 }
 
 // Whether the schedules saved now copy a dataset to $level under $dest here or on $server (zfsmScheduleCopiesTo), or that could not be read.
