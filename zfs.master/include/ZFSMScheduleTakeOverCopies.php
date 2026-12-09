@@ -73,8 +73,8 @@ function zfsmTakeOverCopyOf($seen) {
 	return array($copies, $unclear);
 }
 
-// ZFSM_TAKE_OVER_GUIDS's $lines by dataset with snapshots: when it was made, whether it is Read Only, its snapshots' guids, those of its
-// snapshots and bookmarks (each => its createtxg), which a scheduled copy can add from (zfsmReplicaPlanBase), and its newest's guid and short name.
+// ZFSM_TAKE_OVER_GUIDS's $lines by dataset with snapshots or bookmarks: when it was made, whether it is Read Only, its snapshots' guids, those of
+// its snapshots and bookmarks (each => its createtxg), which a scheduled copy can add from (zfsmReplicaPlanBase), its newest snapshot's guid and short name (null: none).
 function zfsmTakeOverSeen($lines) {
 	$made = $readonly = $guids = $bases = $newest = array();
 	foreach ($lines as $line) {
@@ -93,8 +93,9 @@ function zfsmTakeOverSeen($lines) {
 		if (!isset($newest[$of]) || (int)$txg > $newest[$of][1]) $newest[$of] = array($guid, (int)$txg, substr($name, strlen($of) + 1));
 	}
 	$seen = array();
-	foreach ($newest as $zdataset => $last) {
-		$seen[$zdataset] = array('made' => $made[$zdataset] ?? 0, 'readonly' => $readonly[$zdataset] ?? false, 'guids' => $guids[$zdataset], 'bases' => $bases[$zdataset], 'newest' => $last[0], 'snapshot' => $last[2]);
+	foreach ($bases as $zdataset => $kept) {
+		$last = $newest[$zdataset] ?? array(null, 0, null);
+		$seen[$zdataset] = array('made' => $made[$zdataset] ?? 0, 'readonly' => $readonly[$zdataset] ?? false, 'guids' => $guids[$zdataset] ?? array(), 'bases' => $kept, 'newest' => $last[0], 'snapshot' => $last[2]);
 	}
 	return $seen;
 }

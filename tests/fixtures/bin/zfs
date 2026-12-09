@@ -169,6 +169,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 				[ -e "$R/state.later" ] && fail=$ZFSM_TEST_STATE_FAIL_LATER
 				: > "$R/state.later"
 			fi
+			# =hang: the read waits 30 s, as on a pool that stopped answering.
+			[ "$fail" = hang ] && exec sleep 30
 			awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1' "$R/datasets" | while IFS="$(printf '\t')" read -r n t; do
 				[ "$n" = "$fail" ] && { printf "cannot open '%s': Input/output error\n" "$n" >&2; continue; }
 				e=$(cprop "$n" encryption); k=-; [ "$e" = off ] || k=$(prop "$n" encryptionroot "$n")
@@ -202,8 +204,9 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			done
 			exit 0
 		fi
-		# A name's read; ZFSM_TEST_LIST_FAIL names one whose read fails.
+		# A name's read; ZFSM_TEST_LIST_FAIL names one whose read fails, ZFSM_TEST_LIST_HANG one whose read waits 30 s.
 		if [ "$2" = -H ] && [ "$3" = -o ] && [ "$4" = name ]; then
+			[ "${ZFSM_TEST_LIST_HANG:-}" = "$last_arg" ] && exec sleep 30
 			[ "${ZFSM_TEST_LIST_FAIL:-}" = "$last_arg" ] && { printf "cannot open '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
 			{ exists "$last_arg" || [ -n "$(mark "$last_arg" 2)" ]; } && { echo "$last_arg"; exit 0; }
 			printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1

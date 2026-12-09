@@ -259,9 +259,17 @@ function zfsmScheduleCopiesKept($zdataset, $job, $jobs) {
 // zfs rename of copy $old to $new under $dest, after a holder is made where a level above $new is missing, as zfs rename needs its
 // parent, unless that holder would stop a copy $jobs make there, $taken as Take Over marks them (zfsmScheduleCopiesBlocked). '' or why not.
 function zfsmScheduleCopiesRename($dest, $old, $new, $jobs, $cfg, $taken = array()) {
-	$here = zfsmScheduleCopiesHere($dest, $new);
-	if ($here === null) return 'the datasets above its new name could not be read';
-	$blocked = zfsmScheduleCopiesBlocked($dest, $new, $here, $jobs, $cfg, $taken);
+	// Reads only, under one limit: the schedules lock is held meanwhile, and a hung pool would hold it for good (ZFSMScheduleCover.php).
+	try {
+		$checked = zfsmWithDeadline(ZFSM_SCHEDULE_COVER_WAIT, function() use ($dest, $new, $jobs, $cfg, $taken) {
+			$here = zfsmScheduleCopiesHere($dest, $new);
+			return $here === null ? null : array($here, zfsmScheduleCopiesBlocked($dest, $new, $here, $jobs, $cfg, $taken));
+		});
+	} catch (ZFSMTimeout $error) {
+		return 'the datasets above its new name could not be read: '.$error->getMessage();
+	}
+	if ($checked === null) return 'the datasets above its new name could not be read';
+	list($here, $blocked) = $checked;
 	if ($blocked !== '') return $blocked;
 	$why = zfsmScheduleCopiesPlace($dest, $new, array(), $here);
 	if ($why !== '') return $why;
