@@ -428,6 +428,10 @@ same(array(array('moves' => 'backup/a to backup/tank/data/kid', 'stays' => $stay
 	array('moves' => '', 'stays' => 'backup/a: zfs could not receive the copy due at backup/tank/data over the dataset made there to hold this one, as one of the two is encrypted; '.$stayed_c, 'along' => ''),
 	array('moves' => '', 'stays' => 'backup/a: whether it can move could not be read: the datasets above backup/tank/data/kid could not be read; '.$c.': whether it can move could not be read: backup/tank/data could not be read'.$kid, 'along' => '')), $holders,
 	'one whose place needs a dataset made above it to hold it stays where that would stop the copy due there, of one taken over too, or where the levels can\'t be read');
+$deep = $along(array('tank/data/kid/g', 'tank/data/kid/g/h', 'backup/b'), array("backup/b\tcreation\t1700000100", $c."/kid\tencryption\taes-256-gcm", $c."/kid\tencryptionroot\t".$c.'/kid'),
+	array('tank/data/kid/g/h'.$sync('03')."\t803\t38", 'backup/b'.$sync('03')."\t803\t9"));
+same(array('moves' => $c.' to backup/tank/data', 'stays' => 'backup/b: zfs could not receive the copy due at backup/tank/data/kid/g over the dataset made there to hold this one, as one of the two is encrypted', 'along' => ''),
+	$deep, 'where another copy lands above where a dataset would be made to hold one, that copy\'s encryption is read, as zfs rename keeps it');
 $jobs(array($copies_job, array('id' => '0d0d0d0d', 'dataset' => 'tank/data/kid', 'server' => 'nas') + $copies_job));
 $far = $along();
 $jobs(array($copies_job));
@@ -590,7 +594,7 @@ $moving();
 putenv('ZFSM_TEST_SET_FAIL=tank/data');
 $failed = $take('tank/data');
 putenv('ZFSM_TEST_SET_FAIL');
-same(array('said' => '', 'error' => "tank/data could not all be taken over: cannot set property for 'tank/data': permission denied. Moved already: ".$c.' to backup/tank/data'), $failed,
+same(array('said' => '', 'error' => "tank/data could not all be taken over: cannot set property for 'tank/data': permission denied; moved already: ".$c.' to backup/tank/data'), $failed,
 	'a mark that fails after a move names the move');
 $moving(array(), array($c."\tencryption\taes-256-gcm", $c."\tencryptionroot\t".$c, $c."/kid\tencryption\taes-256-gcm", $c."/kid\tencryptionroot\t".$c));
 same(array('', null, null), array($take('tank/data')['error'], $prop('backup/tank/data', ZFSM_REPLICA_RAW), $prop('backup/tank/data/kid', ZFSM_REPLICA_RAW)),
@@ -614,14 +618,26 @@ putenv('ZFSM_TEST_SET_FAIL=tank/data');
 $failed = $take('tank/data');
 putenv('ZFSM_TEST_SET_FAIL');
 putenv('ZFSM_TEST_RENAME_FAIL');
-$said = "tank/data could not all be taken over: cannot set property for 'tank/data': permission denied. Moved already: backup/x to backup/tank/data. backup/a did not move: cannot rename 'backup/a': dataset is busy. It is unmounted and Read Only where it was";
+$said = "tank/data could not all be taken over: cannot set property for 'tank/data': permission denied; moved already: backup/x to backup/tank/data. backup/a did not move: cannot rename 'backup/a': dataset is busy. It is unmounted and Read Only where it was";
 same(array(array('said' => '', 'error' => $said), 1), array($failed, substr_count($log(), str_replace("'", '?', $said)."\n")), 'a mark that fails names the moves, and each that did not move with why, logged once');
 $pair();
 putenv('ZFSM_TEST_RENAME_FAIL=backup/a');
 $half = $take('tank/data');
 putenv('ZFSM_TEST_RENAME_FAIL');
-same("tank/data taken over, but backup/a did not move: cannot rename 'backup/a': dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of tank/data/kid sends in full. Moved: backup/x to backup/tank/data",
+same("tank/data taken over; moved backup/x to backup/tank/data, but backup/a did not move: cannot rename 'backup/a': dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of tank/data/kid sends in full",
 	$half['error'], 'one that did not move is said with each that did, and where to');
+$encrypted = function() use ($pair, $pool, $read) { $pair(); $pool('props', array_merge($read('pool/props'), array("tank/data\tencryption\taes-256-gcm"))); };
+$encrypted();
+putenv('ZFSM_TEST_UNMOUNT_FAIL=backup/x');
+@unlink($work.'/calls.log');
+$stuck = $take('tank/data');
+putenv('ZFSM_TEST_UNMOUNT_FAIL');
+same(array("tank/data taken over, but backup/x did not move: cannot unmount '/mnt/backup/x': pool or dataset is busy; backup/a did not move: zfs could not receive the copy due at backup/tank/data "
+	.'over the dataset made there to hold this one, as one of the two is encrypted. It is unmounted and Read Only where it was. The first scheduled copy of tank/data, and of tank/data/kid, sends in full', array(), array()),
+	array($stuck['error'], array_values(preg_grep('/^rename /', $read('calls.log'))), $under('backup/tank')),
+	'where the copy due to land above one does not move, the one below makes no dataset to hold it there, as that would stop the first scheduled copy of the one taken over');
+$encrypted();
+same(array('', array('backup/tank', 'backup/tank/data', 'backup/tank/data/kid')), array($take('tank/data')['error'], $under('backup/tank')), 'once it lands there, the one below moves into it');
 $moving();
 putenv('ZFSM_TEST_RENAME_UNMOUNTED='.$c);
 $landed = $take('tank/data');
@@ -637,7 +653,7 @@ $moving(array(), array($c."/kid\twritten\t512"));
 @unlink($work.'/calls.log');
 $seen_newest = array($c => '103', $c.'/kid' => '203');
 same(array(array(array(), array($c => array(array('tank/data', 'tank/data/kid'), ' did not move: '.$c.'/kid below it changed after the review', true, array($c.'/kid', $c)))), array()),
-	array(zfsmTakeOverMoves(array($c => array('tank/data', 'backup/tank/data', 'backup/', array('tank/data/kid'), $seen_newest)), $cfg), preg_grep('/^rename /', $read('calls.log'))),
+	array(zfsmTakeOverMoves(array($c => array('tank/data', 'backup/tank/data', 'backup/', array('tank/data/kid'), $seen_newest)), array('tank/data', 'tank/data/kid'), $cfg), preg_grep('/^rename /', $read('calls.log'))),
 	'one changed after the review, checked again once Read Only, does not move, saying which');
 putenv('ZFSM_TEST_STATE_FAIL='.$c.'/kid');
 $still = array(zfsmTakeOverStill($c, $seen_newest));
@@ -657,11 +673,11 @@ same(array("whether it can move could not be read: cannot open '".$c."/kid': Inp
 	'one that can\'t be read again, a snapshot taken of it after the review, one made below it or one gone is said; one as the review saw it is not stopped');
 $jobs('{');
 same(array(array(), array($c => array(array('tank/data', 'tank/data/kid'), ' did not move: '.$root.'/boot/config/plugins/zfs.master/schedules.json could not be read as a list of schedules. No schedule runs until it is fixed or removed', false, array()))),
-	zfsmTakeOverMoves(array($c => array('tank/data', 'backup/tank/data', 'backup/', array('tank/data/kid'), $seen_newest)), $cfg), 'schedules that can\'t be read when it moves leave it where it is, saying why');
-same('tank/data taken over, but p/a did not move: busy. It is unmounted and Read Only where it was; p/b did not move: gone. Unmounted already: p/b/x, p/b/y; '
-	.'p/c did not move: lost. The first scheduled copy of tank/data, and of tank/data/kid, and of tank/data/kid/sub, and of tank/data/two, sends in full. Moved: p/d to q/d, p/e to q/e',
+	zfsmTakeOverMoves(array($c => array('tank/data', 'backup/tank/data', 'backup/', array('tank/data/kid'), $seen_newest)), array('tank/data', 'tank/data/kid'), $cfg), 'schedules that can\'t be read when it moves leave it where it is, saying why');
+same('tank/data taken over; moved p/d to q/d, p/e to q/e, but p/a did not move: busy. It is unmounted and Read Only where it was; p/b did not move: gone. Unmounted already: p/b/x, p/b/y; '
+	.'p/c did not move: lost. The first scheduled copy of tank/data, and of tank/data/kid, and of tank/data/kid/sub, and of tank/data/two, sends in full',
 	zfsmTakeOverUnmoved('tank/data', array('p/d to q/d', 'p/e to q/e'), array('p/a' => array(array('tank/data'), ' did not move: busy', true, array('p/a')), 'p/b' => array(array('tank/data/kid', 'tank/data/kid/sub'), ' did not move: gone', false, array('p/b/x', 'p/b/y')),
-		'p/c' => array(array('tank/data/two'), ' did not move: lost', false, array()))), 'those that did not move, each with why and what it left unmounted, then each source, with those of the copies taken along, then each moved');
+		'p/c' => array(array('tank/data/two'), ' did not move: lost', false, array()))), 'each moved, then those that did not, each with why and what it left unmounted, then each source, with those of the copies taken along');
 $row = function($type, $mounted, $decrypted) { return array('type' => $type, 'written' => 0, 'root' => '-', 'decrypted' => $decrypted, 'mounted' => $mounted); };
 same(array(array('unmount', 'p/c/b'), array('unmount', 'p/c'), array('set', 'canmount=noauto', 'readonly=on', 'p/c', 'p/c/a', 'p/c/b'), array('set', 'volmode=none', 'readonly=on', 'p/c/v'), array('set', 'zfs.master:raw=off', 'p/c/a')),
 	zfsmTakeOverSettings(array('p/c' => $row('filesystem', true, false), 'p/c/a' => $row('filesystem', false, true), 'p/c/b' => $row('filesystem', true, false), 'p/c/v' => $row('volume', false, false))),
@@ -681,7 +697,7 @@ $moving(array('backup/tank'));
 runProcess('zfs', array('rename', $c, 'backup/tank/data'));
 $pool('props', array_merge($read('pool/props'), array("backup/tank/data\twritten\t512")));
 same(array(array(), array('backup/tank/data' => array(array(), ', where the scheduled copies go already, is unmounted and Read Only, but it changed after the review', false, array()))),
-	zfsmTakeOverMoves(array('backup/tank/data' => array('tank/data', 'backup/tank/data', 'backup/', array('tank/data/kid'), array('backup/tank/data' => '103', 'backup/tank/data/kid' => '203'))), $cfg),
+	zfsmTakeOverMoves(array('backup/tank/data' => array('tank/data', 'backup/tank/data', 'backup/', array('tank/data/kid'), array('backup/tank/data' => '103', 'backup/tank/data/kid' => '203'))), array('tank/data', 'tank/data/kid'), $cfg),
 	'one there already that changed after the review, checked again once Read Only, says so, and no source sends in full');
 $jobs(array($copies_job));
 $moving(array('backup/tank'));

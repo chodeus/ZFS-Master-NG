@@ -117,14 +117,14 @@ function zfsmTakeOverHold($roots) {
 // those it marks moved (zfsmTakeOverMoves), a failure going on; then each it marks gets the time in ZFSM_TAKE_OVER_MARK.
 function zfsmTakeOverMarked($zdataset, $preview, $cfg) {
 	list($read_only, $error) = zfsmTakeOverReadOnly($zdataset, $preview['copies']);
-	list($moved, $failed) = $error === '' ? zfsmTakeOverMoves($preview['moving'], $cfg) : array(array(), array());
+	list($moved, $failed) = $error === '' ? zfsmTakeOverMoves($preview['moving'], $preview['datasets'], $cfg) : array(array(), array());
 	if ($error === '') {
 		// zfs sets each it can, so some may be marked when it fails.
 		$set = runProcess('zfs', array_merge(array('set', ZFSM_TAKE_OVER_MARK.'='.time()), $preview['datasets']));
 		if (($set['code'] ?? 1) !== 0) $error = $zdataset.' could not all be taken over: '.zfsmCommandError($set, 'zfs set failed');
 	}
 	if ($error !== '') {
-		$error .= ($read_only ? '. Set Read Only already: '.zfsmKeepFirst($read_only, ', ') : '').($moved ? '. Moved already: '.implode(', ', $moved) : '')
+		$error .= ($read_only ? '. Set Read Only already: '.zfsmKeepFirst($read_only, ', ') : '').($moved ? '; moved already: '.implode(', ', $moved) : '')
 			.($failed ? '. '.zfsmTakeOverDidNot($failed) : '');
 		zfsmLog($error);
 		return array('said' => '', 'error' => $error);

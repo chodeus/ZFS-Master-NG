@@ -165,18 +165,18 @@ $log_lines = array(
 		."whether it can move could not be read: cannot open 'tank/CanaryMv Two/kid': Input/output error. The first scheduled copy of tank/CanaryMv Src, and of tank/CanaryMv Kid, sends in full",
 	"tank/CanaryMv One taken over, but tank/CanaryMv Cp did not move: cannot unmount '/mnt/tank/CanaryMv Cp': pool or dataset is busy. Unmounted already: tank/CanaryMv Cp/a.b, tank/CanaryMv Cp/c d. "
 		.'The first scheduled copy of tank/CanaryMv One sends in full',
-	"tank/CanaryMv Mf could not all be taken over: cannot set property for 'tank/CanaryMv Mf': permission denied. Moved already: tank/CanaryMv Mc to tank/CanaryMv Under/CanaryMv Mf",
-	"tank/CanaryMv Mg could not all be taken over: cannot set property for 'tank/CanaryMv Mg': permission denied. Moved already: tank/CanaryMv Md to tank/CanaryMv Under/CanaryMv Mg. "
+	"tank/CanaryMv Mf could not all be taken over: cannot set property for 'tank/CanaryMv Mf': permission denied; moved already: tank/CanaryMv Mc to tank/CanaryMv Under/CanaryMv Mf",
+	"tank/CanaryMv Mg could not all be taken over: cannot set property for 'tank/CanaryMv Mg': permission denied. Set Read Only already: tank/CanaryMv Ro x; moved already: tank/CanaryMv Md to tank/CanaryMv Under/CanaryMv Mg. "
 		."tank/CanaryMv Me did not move: cannot rename 'tank/CanaryMv Me': dataset is busy. It is unmounted and Read Only where it was",
 	"tank/CanaryMv Sa taken over, but tank/CanaryMv Sb did not move: tank/CanaryMv Sb/c d below it changed after the review. It is unmounted and Read Only where it was; "
 		."tank/CanaryMv Sc did not move: the newest snapshot the review saw of tank/CanaryMv Sc/e f below it could not be found again. It is unmounted and Read Only where it was. "
 		.'The first scheduled copy of tank/CanaryMv Sa sends in full',
 	"tank/CanaryMv Th taken over, but tank/CanaryMv At, where the scheduled copies go already, was not set as copies made here are: cannot set property for 'tank/CanaryMv At': permission denied",
-	"tank/CanaryMv Ua taken over, but tank/CanaryMv Ub did not move: cannot rename 'tank/CanaryMv Ub': dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of tank/CanaryMv Ua sends in full. "
-		.'Moved: tank/CanaryMv Uc to tank/CanaryMv Under/CanaryMv Ua, tank/CanaryMv Ud to tank/CanaryMv Under/CanaryMv Ue',
+	'tank/CanaryMv Ua taken over; moved tank/CanaryMv Uc Moved: 12 to tank/CanaryMv Under/CanaryMv Ua, tank/CanaryMv Ud to tank/CanaryMv Under/CanaryMv Ue, '
+		."but tank/CanaryMv Ub did not move: cannot rename 'tank/CanaryMv Ub': dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of tank/CanaryMv Ua sends in full",
 	'tank/CanaryMv Ti taken over, but tank/CanaryMv Au, where the scheduled copies go already, is unmounted and Read Only, but tank/CanaryMv Au/g h below it changed after the review',
-	"tank/CanaryMv Tj taken over, but tank/CanaryMv Av, where the scheduled copies go already, was not set as copies made here are: cannot unmount '/mnt/tank/CanaryMv Av': pool or dataset is busy. "
-		.'Unmounted already: tank/CanaryMv Av/i j. Moved: tank/CanaryMv Aw to tank/CanaryMv Under/CanaryMv Tj',
+	'tank/CanaryMv Tj taken over; moved tank/CanaryMv Aw to tank/CanaryMv Under/CanaryMv Tj, but tank/CanaryMv Av, where the scheduled copies go already, was not set as copies made here are: '
+		."cannot unmount '/mnt/tank/CanaryMv Av': pool or dataset is busy. Unmounted already: tank/CanaryMv Av/i j",
 	'Schedule 0a1b2c3e: Scheduled snapshots of 1 of 1 dataset(s) (tank/CanaryOwnSelf and below) taken. Not taken: '.zfsmScheduleSkipped('tank/CanaryOwnSelf', array('off', '/mnt/tank/CanaryOwnSelf', true)),
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwnOff not taken: its pool is not imported',
 	// An older log says why in its old words; a repeat set in Replicate that leaves its dataset out.
@@ -436,18 +436,19 @@ has($mv('One').' taken over, but '.$mv('Cp').' did not move: cannot unmount ?/mn
 has($mv('Sa').' taken over, but '.$mv('Sb').' did not move: '.$mv('Sb').'/'.$token('c d').' below it changed after the review. It is unmounted and Read Only where it was; '.$mv('Sc').' did not move: '
 	.'the newest snapshot the review saw of '.$mv('Sc').'/'.$token('e f').' below it could not be found again. It is unmounted and Read Only where it was. The first scheduled copy of '.$mv('Sa')." sends in full\n",
 	$log, 'and copies not as the review saw them, naming which');
-has($mv('Mf').' could not all be taken over: cannot set property for ?'.$mv('Mf').'?: permission denied. Moved already: '.$mv('Mc').' to tank/'.$token('CanaryMv Under').'/'.$token('CanaryMv Mf')."\n",
+has($mv('Mf').' could not all be taken over: cannot set property for ?'.$mv('Mf').'?: permission denied; moved already: '.$mv('Mc').' to tank/'.$token('CanaryMv Under').'/'.$token('CanaryMv Mf')."\n",
 	$log, 'and the copies it moved before the mark failed');
-has($mv('Mg').' could not all be taken over: cannot set property for ?'.$mv('Mg').'?: permission denied. Moved already: '.$mv('Md').' to tank/'.$token('CanaryMv Under').'/'.$token('CanaryMv Mg').'. '
+has($mv('Mg').' could not all be taken over: cannot set property for ?'.$mv('Mg').'?: permission denied. Set Read Only already: '.$mv('Ro x').'; moved already: '.$mv('Md').' to tank/'.$token('CanaryMv Under').'/'.$token('CanaryMv Mg').'. '
 	.$mv('Me').' did not move: cannot rename ?'.$mv('Me')."?: dataset is busy. It is unmounted and Read Only where it was\n", $log, 'and those that did not move, each with why');
 has($mv('Th').' taken over, but '.$mv('At').', where the scheduled copies go already, was not set as copies made here are: cannot set property for ?'.$mv('At')."?: permission denied\n",
 	$log, 'and one there already that could not be set as a copy made here');
-has($mv('Ua').' taken over, but '.$mv('Ub').' did not move: cannot rename ?'.$mv('Ub').'?: dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of '.$mv('Ua').' sends in full. Moved: '
-	.$mv('Uc').' to tank/'.$token('CanaryMv Under').'/'.$token('CanaryMv Ua').', '.$mv('Ud').' to tank/'.$token('CanaryMv Under').'/'.$token('CanaryMv Ue')."\n", $log, 'and each that moved, after those that did not');
+has($mv('Ua').' taken over; moved '.$mv('Uc Moved: 12').' to tank/'.$token('CanaryMv Under').'/'.$token('CanaryMv Ua').', '.$mv('Ud').' to tank/'.$token('CanaryMv Under').'/'.$token('CanaryMv Ue').', but '
+	.$mv('Ub').' did not move: cannot rename ?'.$mv('Ub').'?: dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of '.$mv('Ua')." sends in full\n", $log,
+	'and each that moved, a name holding words the log uses whole, then those that did not');
 has($mv('Ti').' taken over, but '.$mv('Au').', where the scheduled copies go already, is unmounted and Read Only, but '.$mv('Au').'/'.$token('g h')." below it changed after the review\n",
 	$log, 'and one there already that changed after the review');
-has($mv('Tj').' taken over, but '.$mv('Av').', where the scheduled copies go already, was not set as copies made here are: cannot unmount ?/mnt/tank/'.$token('CanaryMv Av').'?: pool or dataset is busy. Unmounted already: '
-	.$mv('Av').'/'.$token('i j').'. Moved: '.$mv('Aw').' to tank/'.$token('CanaryMv Under').'/'.$token('CanaryMv Tj')."\n", $log, 'and each moved after one there already left unmounted');
+has($mv('Tj').' taken over; moved '.$mv('Aw').' to tank/'.$token('CanaryMv Under').'/'.$token('CanaryMv Tj').', but '.$mv('Av').', where the scheduled copies go already, was not set as copies made here are: '
+	.'cannot unmount ?/mnt/tank/'.$token('CanaryMv Av').'?: pool or dataset is busy. Unmounted already: '.$mv('Av').'/'.$token('i j')."\n", $log, 'and each moved with one there already left unmounted');
 has($own.'of tank/'.$token('CanaryOwnOff')." not taken: its pool is not imported\n", $log, 'of one whose pool is not imported');
 has($own.'of tank/'.$token('CanaryOldRo').' not taken: tank/'.$token('CanaryOldRo').' is read-only, as a copy received here is: a snapshot in it stops the next replication into it; remove its schedule in Settings'."\n",
 	$log, 'and one in the old words');

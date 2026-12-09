@@ -257,11 +257,11 @@ function zfsmScheduleCopiesKept($zdataset, $job, $jobs) {
 }
 
 // zfs rename of copy $old to $new under $dest, after a holder is made where a level above $new is missing, as zfs rename needs its
-// parent, unless that holder would stop a copy $jobs make there (zfsmScheduleCopiesBlocked). '' or why not.
-function zfsmScheduleCopiesRename($dest, $old, $new, $jobs, $cfg) {
+// parent, unless that holder would stop a copy $jobs make there, $taken as Take Over marks them (zfsmScheduleCopiesBlocked). '' or why not.
+function zfsmScheduleCopiesRename($dest, $old, $new, $jobs, $cfg, $taken = array()) {
 	$here = zfsmScheduleCopiesHere($dest, $new);
 	if ($here === null) return 'the datasets above its new name could not be read';
-	$blocked = zfsmScheduleCopiesBlocked($dest, $new, $here, $jobs, $cfg);
+	$blocked = zfsmScheduleCopiesBlocked($dest, $new, $here, $jobs, $cfg, $taken);
 	if ($blocked !== '') return $blocked;
 	$why = zfsmScheduleCopiesPlace($dest, $new, array(), $here);
 	if ($why !== '') return $why;
@@ -269,13 +269,13 @@ function zfsmScheduleCopiesRename($dest, $old, $new, $jobs, $cfg) {
 	return ($renamed['code'] ?? 1) === 0 ? '' : zfsmCommandError($renamed, 'zfs rename failed');
 }
 
-// The levels above $new, a copy under $dest, that are there or in $made, each => true; null when one can't be read.
+// The levels above $new, a copy under $dest, that are there => true, or in $made => the copy landing there; null when one can't be read.
 function zfsmScheduleCopiesHere($dest, $new, $made = array()) {
 	$here = array();
 	foreach (zfsmScheduleCopiesLevels($dest, $new) as $level) {
 		$missing = isset($made[$level]) ? false : zfsmDatasetMissing($level);
 		if ($missing === null) return null;
-		if (!$missing) $here[$level] = true;
+		if (!$missing) $here[$level] = $made[$level] ?? true;
 	}
 	return $here;
 }
@@ -286,7 +286,8 @@ function zfsmScheduleCopiesBlocked($dest, $zdest, $here, $jobs, $cfg, $taken = a
 	$above = substr($dest, 0, -1);
 	foreach (zfsmScheduleCopiesLevels($dest, $zdest) as $level) {
 		if (isset($here[$level])) {
-			$above = $level;
+			// A copy landing there keeps its encryption (zfs rename does): read it where it is now.
+			$above = is_string($here[$level]) ? $here[$level] : $level;
 			continue;
 		}
 		$due = zfsmScheduleCopiesTo($dest, $level, $jobs, $cfg, '', $taken);

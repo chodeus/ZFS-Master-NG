@@ -78,7 +78,7 @@ function zfsmTakeOverMoveWhy($copy, $source, $target, $copies, $seen, $jobs, $cf
 // taken over (zfsmScheduleCopiesBlocked), counting where the moves land as there => why. Its rename checks again.
 function zfsmTakeOverBlocked($moves, $datasets, $jobs, $cfg) {
 	$landing = array();
-	foreach ($moves as $copy => $move) foreach (array_keys($move[4]) as $one) $landing[$move[1].substr($one, strlen($copy))] = true;
+	foreach ($moves as $copy => $move) foreach (array_keys($move[4]) as $one) $landing[$move[1].substr($one, strlen($copy))] = $one;
 	$blocked = array();
 	foreach ($moves as $copy => list(, $target, $dest)) {
 		if ($copy === $target) continue;
@@ -242,8 +242,8 @@ function zfsmTakeOverDisplaced($moves, $stays, $below, $top) {
 }
 
 // Makes $copy and each below it as a copy made here is (zfsmReplicateReceiveArgs): unmounted, deepest first, canmount=noauto or volmode=none, Read
-// Only, marked where received decrypted; then, still at $newest, renames it to $target under $dest if not there. array('' or why not, whether all that ran, those unmounted).
-function zfsmTakeOverMove($copy, $target, $dest, $newest, $jobs, $cfg) {
+// Only, marked where received decrypted; then, still at $newest, renames it to $target under $dest if not there, $taken as marked. array('' or why not, whether all that ran, those unmounted).
+function zfsmTakeOverMove($copy, $target, $dest, $newest, $jobs, $taken, $cfg) {
 	$state = zfsmTakeOverCopyState($copy);
 	if (is_string($state)) return array($state, false, array());
 	$unmounted = array();
@@ -256,7 +256,7 @@ function zfsmTakeOverMove($copy, $target, $dest, $newest, $jobs, $cfg) {
 	// One there already too: a write may have come before Read Only.
 	$why = zfsmTakeOverStill($copy, $newest);
 	if ($why !== '' || $copy === $target) return array($why, true, $unmounted);
-	$why = zfsmScheduleCopiesRename($dest, $copy, $target, $jobs, $cfg);
+	$why = zfsmScheduleCopiesRename($dest, $copy, $target, $jobs, $cfg, $taken);
 	return array($why !== '' && !zfsmRenameLanded($copy, $target) ? $why : '', true, $unmounted);
 }
 
@@ -292,14 +292,14 @@ function zfsmTakeOverSettings($state) {
 	return $settings;
 }
 
-// Moves each of $moving (zfsmTakeOverPreview's), a parent's target first, as one may go into another: array(those moved, "<copy> to <where>",
+// Moves each of $moving (zfsmTakeOverPreview's; $taken, those it marks), a parent's target first, as one may go into another: array(those moved, "<copy> to <where>",
 // each not => array(sources whose first scheduled copy sends in full, what went wrong, whether to say it is unmounted and Read Only, those unmounted to say)).
-function zfsmTakeOverMoves($moving, $cfg) {
+function zfsmTakeOverMoves($moving, $taken, $cfg) {
 	$read = $moving ? zfsmScheduleRead() : null;
 	uasort($moving, function($a, $b) { return strcmp($a[1], $b[1]); });
 	$moved = $failed = array();
 	foreach ($moving as $copy => list($source, $target, $dest, $along, $newest)) {
-		list($why, $settled, $unmounted) = $read === null ? array(zfsmScheduleUnreadable(), false, array()) : zfsmTakeOverMove($copy, $target, $dest, $newest, $read['valid'], $cfg);
+		list($why, $settled, $unmounted) = $read === null ? array(zfsmScheduleUnreadable(), false, array()) : zfsmTakeOverMove($copy, $target, $dest, $newest, $read['valid'], $taken, $cfg);
 		$there = $copy === $target;
 		if ($why !== '') $failed[$copy] = $there ? zfsmTakeOverThereNot($why, $settled, $unmounted) : array(array_merge(array($source), $along), ' did not move: '.$why, $settled, $unmounted);
 		if ($why !== '' || $there) continue;
@@ -331,5 +331,6 @@ function zfsmTakeOverUnmoved($zdataset, $moved, $failed) {
 	if (!$failed) return '';
 	$sources = array_merge(...array_column($failed, 0));
 	$full = $sources ? '. The first scheduled copy of '.implode(', and of ', $sources).(count($sources) > 1 ? ',' : '').' sends in full' : '';
-	return $zdataset.' taken over, but '.zfsmTakeOverDidNot($failed).$full.($moved ? '. Moved: '.implode(', ', $moved) : '');
+	// '; ': no dataset's name holds it, so diagnostics end the name before it there.
+	return $zdataset.' taken over'.($moved ? '; moved '.implode(', ', $moved) : '').', but '.zfsmTakeOverDidNot($failed).$full;
 }
