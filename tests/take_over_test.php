@@ -402,6 +402,10 @@ same(array(array('moves' => $c.' to backup/tank/data', 'stays' => 'backup/a: '.$
 	array('moves' => $c.' to backup/tank/data', 'stays' => '', 'along' => $c.'/kid: the scheduled copies of tank/data/kid go to backup/elsewhere/tank/data/kid'),
 	array('moves' => $c.' to backup/tank/data', 'stays' => 'backup/a: '.$c.'/kid, below '.$c.', moves there with it; backup/a/x: below backup/a, which stays', 'along' => '')), $alongs,
 	'a copy below one that moves goes with it, in place of another copy of its source due there, whose own copies below then stay with it; it is said where its source\'s scheduled copies won\'t add to it');
+$chain = $along(array('backup/a', 'backup/a/g', 'backup/b', 'tank/data/kid/g'), array("backup/a\tcreation\t1700000100", "backup/a/g\tcreation\t1700000100", "backup/b\tcreation\t1700000100"),
+	array('backup/a'.$sync('03')."\t203\t9", 'tank/data/kid/g'.$sync('03')."\t303\t32", 'backup/a/g'.$sync('03')."\t303\t9", 'backup/b'.$sync('03')."\t303\t9"));
+same(array('moves' => 'backup/b to backup/tank/data/kid/g, '.$c.' to backup/tank/data', 'stays' => 'backup/a: '.$c.'/kid, below '.$c.', moves there with it; backup/a/g: below backup/a, which stays', 'along' => ''),
+	$chain, 'one below a copy that gives way itself takes no other copy\'s place, so that copy moves');
 $jobs(array($copies_job, array('id' => '0d0d0d0d', 'dataset' => 'tank/data/kid', 'server' => 'nas') + $copies_job));
 $far = $along();
 $jobs(array($copies_job));

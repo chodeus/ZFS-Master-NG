@@ -186,15 +186,7 @@ function zfsmTakeOverBelow($moves, $stays, $below, $tops, $seen) {
 	ksort($below, SORT_STRING);
 	// The outermost: zfsmTakeOverCopiesRead sorts the copies by name.
 	$top = function($copy) use ($tops) { return zfsmTakeOverCopyAbove($copy, $tops); };
-	// First where each lands, as a copy it takes the place of stays, and so do those below that one.
-	foreach (array_keys($below) as $copy) {
-		if (!isset($moves[$top($copy)])) continue;
-		$landing = $moves[$top($copy)][1].substr($copy, strlen($top($copy)));
-		foreach ($moves as $other => $move) {
-			if ($other !== $top($copy) && $move[1] === $landing) $stays[$other] = $copy.', below '.$top($copy).', moves there with it';
-		}
-		$moves = array_diff_key($moves, $stays);
-	}
+	list($moves, $stays) = zfsmTakeOverDisplaced($moves, $stays, array_keys($below), $top);
 	$along = array();
 	foreach ($below as $copy => $place) {
 		$at = $top($copy);
@@ -209,6 +201,22 @@ function zfsmTakeOverBelow($moves, $stays, $below, $tops, $seen) {
 	}
 	ksort($stays, SORT_STRING);
 	return array($moves, $stays, $along);
+}
+
+// Of $moves, each due where one of $below lands as it goes along with the copy above it ($top's) stays, saying so. array($moves, $stays).
+// Shallowest landing first: one lands below its top's target, so whether that top gives way is settled before it takes any place.
+function zfsmTakeOverDisplaced($moves, $stays, $below, $top) {
+	$landings = array();
+	foreach ($below as $copy) if (isset($moves[$top($copy)])) $landings[$copy] = $moves[$top($copy)][1].substr($copy, strlen($top($copy)));
+	uasort($landings, function($a, $b) { return substr_count($a, '/') - substr_count($b, '/'); });
+	foreach ($landings as $copy => $landing) {
+		if (!isset($moves[$top($copy)])) continue;
+		foreach ($moves as $other => $move) {
+			if ($other !== $top($copy) && $move[1] === $landing) $stays[$other] = $copy.', below '.$top($copy).', moves there with it';
+		}
+		$moves = array_diff_key($moves, $stays);
+	}
+	return array($moves, $stays);
 }
 
 // Makes $copy and each below it as a copy made here is (zfsmReplicateReceiveArgs): unmounted, deepest first, canmount=noauto or volmode=none, Read
