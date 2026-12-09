@@ -461,6 +461,9 @@ putenv('ZFSM_TEST_STATE_FAIL_LATER');
 @unlink($work.'/pool/state.later');
 same(array('moves' => $c.' to backup/tank/data', 'stays' => "backup/b: whether it can move could not be read: cannot open 'backup/b': Input/output error", 'along' => $c.'/kid'), $unread,
 	'one whose state can\'t be read again, where the moves land, stays, saying so');
+same(array(array('backup/tank/data' => $c, 'backup/tank/data/gone' => $c.'/gone'), array('backup/tank/data' => 'backup'), array()),
+	zfsmTakeOverLandings(array($c => array('tank/data', 'backup/tank/data', 'backup/', array(), array($c => '103', $c.'/gone' => '203')))),
+	'one the plan names below a moving copy, gone when the keys are read, lands with no key, so the datasets there are read in its place');
 $jobs(array($copies_job, array('id' => '0d0d0d0d', 'dataset' => 'tank/data/kid', 'server' => 'nas') + $copies_job));
 $far = $along();
 $jobs(array($copies_job));
