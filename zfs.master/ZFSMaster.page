@@ -885,7 +885,7 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 			showCancelButton: true
 		}).then((result) => {
 			if (!result.isConfirmed) return scheduleDataset(zdataset);
-			zfsmFetchReview('<?=$urlzmadmin?>', {cmd: 'takeover', zdataset: zdataset}, function(answer) {
+			zfsmFetchReview('<?=$urlzmadmin?>', {cmd: 'takeover', zdataset: zdataset, plan: preview.plan}, function(answer) {
 				if (answer.said && !answer.error) return scheduleDataset(zdataset);
 				// Taken over, but a copy did not move: said as a warning.
 				Swal2.fire({title: title, icon: answer.said ? 'warning' : 'error', html: zfsmTakeOverHtml(zdataset, {error: answer.error, said: answer.said})}).then(() => scheduleDataset(zdataset));

@@ -73,9 +73,9 @@ function zfsmScheduleCopiesHold($zdataset) {
 		list($name, $guid, $mountpoint) = explode("\t", $line, 3) + array('', '', '');
 		$names[] = $name;
 		$file = zfsmJobGuidLock($guid, 'replicate');
-		// Docker's legacy-mounted image layers, often thousands, which Copy Under skips: a lock each held could run out of open files, so
-		// one no repeat copies is only checked, where a run made its lock.
-		$check = $mountpoint === 'legacy' && !isset($repeats[$name]);
+		// Docker's legacy-mounted image layers below it, often thousands, which Copy Under skips: a lock each held could run out of open
+		// files, so one no repeat copies is only checked, where a run made its lock.
+		$check = $mountpoint === 'legacy' && !isset($repeats[$name]) && $name !== $zdataset;
 		if ($check && ($file === null || !file_exists($file))) continue;
 		$lock = $file === null ? null : zfsmJobLock($file, false);
 		if (!is_resource($lock)) {

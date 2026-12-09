@@ -279,7 +279,7 @@ try {
 			break;
 
 		case 'takeover':
-			echo zfsmJson(zfsmTakeOver(zfsmPostString('zdataset'), $zfsm_cfg), JSON_UNESCAPED_SLASHES);
+			echo zfsmJson(zfsmTakeOver(zfsmPostString('zdataset'), zfsmPostString('plan'), $zfsm_cfg), JSON_UNESCAPED_SLASHES);
 			break;
 
 		case 'schedulesnapshots':

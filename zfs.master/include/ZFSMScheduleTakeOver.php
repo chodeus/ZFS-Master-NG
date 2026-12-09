@@ -18,7 +18,7 @@ function zfsmTakeOverRow($row) {
 }
 
 // Take Over's review of $zdataset: 'below' and 'datasets', those it marks; 'read_only' and 'copies', copies below set Read Only (zfsmTakeOverCopies);
-// 'moves', 'stays' and 'along', copies of those it marks (zfsmTakeOverMoving; 'moving' for zfsmTakeOver); else 'error', why not.
+// 'moves', 'stays' and 'along', copies of those it marks (zfsmTakeOverMoving; 'moving' for zfsmTakeOver); 'plan', a digest of all it changes; else 'error'.
 function zfsmTakeOverPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT) {
 	if (!zfsmValidDatasetName($zdataset)) return array('can_proceed' => false, 'error' => 'Invalid dataset name');
 	$listed = zfsmScheduleCoverRead($cfg, $wait, array('-r', $zdataset));
@@ -47,7 +47,7 @@ function zfsmTakeOverPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT) 
 	return array('can_proceed' => true, 'below' => zfsmKeepFirst($below, ', '), 'datasets' => $datasets,
 		'read_only' => zfsmKeepFirst(array_values($read_only), ', '), 'copies' => array_keys($read_only),
 		'moves' => zfsmKeepFirst(array_map(function($copy, $move) { return $copy === $move[1] ? $copy.' (there already)' : $copy.' to '.$move[1]; }, array_keys($moves), $moves), ', '),
-		'stays' => $said($stays), 'along' => $said($along), 'moving' => $moves);
+		'stays' => $said($stays), 'along' => $said($along), 'moving' => $moves, 'plan' => hash('sha256', serialize(array($datasets, array_keys($read_only), $moves))));
 }
 
 // The copies Syncoid made below $zdataset (listed as $rows), not Read Only yet => source, with every copy read and zfsmTakeOverSeen's; or why not:
@@ -73,11 +73,14 @@ function zfsmTakeOverCopyAbove($zdataset, $copies) {
 	return null;
 }
 
-// Takes $zdataset over, its review (zfsmTakeOverPreview) checked again, its and its moving copies' replication locks held while they move (zfsmTakeOverMarked).
-// 'said' when it did, with 'error' when a copy did not move; else 'error' alone.
-function zfsmTakeOver($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT) {
+// Takes $zdataset over, its review (zfsmTakeOverPreview) read again and still $plan, its and its moving copies' replication locks held while they
+// move (zfsmTakeOverMarked). 'said' when it did, with 'error' when a copy did not move; else 'error' alone.
+function zfsmTakeOver($zdataset, $plan, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT) {
 	$preview = zfsmTakeOverPreview($zdataset, $cfg, $wait);
 	if ($preview['can_proceed'] !== true) return array('said' => '', 'error' => $preview['error']);
+	// '': a page loaded before the plugin's update sends none.
+	if ($plan === '') return array('said' => '', 'error' => $zdataset.' was not taken over: the page sent no review to hold it to. Reload the page, then take over again');
+	if ($preview['plan'] !== $plan) return array('said' => '', 'error' => $zdataset.' was not taken over: what it would change is no longer what the review showed. Take over again to see it');
 	$held = $preview['moving'] ? zfsmTakeOverHold(array_merge(array($zdataset), array_keys($preview['moving']))) : array();
 	if (is_string($held)) return array('said' => '', 'error' => $zdataset.' could not be taken over: '.$held);
 	try {

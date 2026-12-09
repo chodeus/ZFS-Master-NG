@@ -148,15 +148,15 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			done
 			exit 0
 		fi
-		# Take Over's read of a copy and below it (include/ZFSMScheduleTakeOverMoves.php): written (props, else 0), encryption, its key's
-		# dataset (- when off), mounted as props say (else no; a volume -). ZFSM_TEST_STATE_FAIL names one it can't list, and exits 0, as zfs does.
-		if contains_arg name,type,written,encryption,encryptionroot,mounted "$@"; then
+		# Take Over's read of a copy and below it (include/ZFSMScheduleTakeOverMoves.php): written (props, else 0), encryption, its key's dataset (- when off),
+		# mounted (else no) and mountpoint, set or inherited (else /mnt/<name>); a volume -, -. ZFSM_TEST_STATE_FAIL names one it can't list, and exits 0, as zfs does.
+		if contains_arg name,type,written,encryption,encryptionroot,mounted,mountpoint "$@"; then
 			exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
 			awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1' "$R/datasets" | while IFS="$(printf '\t')" read -r n t; do
 				[ "$n" = "${ZFSM_TEST_STATE_FAIL:-}" ] && { printf "cannot open '%s': Input/output error\n" "$n" >&2; continue; }
 				e=$(cprop "$n" encryption); k=-; [ "$e" = off ] || k=$(prop "$n" encryptionroot "$n")
-				m=-; [ "$t" = volume ] || m=$(prop "$n" mounted no)
-				printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$n" "$t" "$(prop "$n" written 0)" "$e" "$k" "$m"
+				m=-; mp=-; [ "$t" = volume ] || { m=$(prop "$n" mounted no); mp=$(inherited "$n" mountpoint "/mnt/$n"); }
+				printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$n" "$t" "$(prop "$n" written 0)" "$e" "$k" "$m" "$mp"
 			done
 			exit 0
 		fi

@@ -702,7 +702,8 @@ async function confirm() {
     window.Swal2.close();
     schedulePreview = warned(true);
     await schedules();
-    takeOverPreview = {can_proceed: true, below: 'tank/data/kid', datasets: ['tank/data', 'tank/data/kid'], read_only: 'tank/data/copy (a copy of tank/src)', copies: ['tank/data/copy']};
+    const plan = '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08';
+    takeOverPreview = {can_proceed: true, below: 'tank/data/kid', datasets: ['tank/data', 'tank/data/kid'], read_only: 'tank/data/copy (a copy of tank/src)', copies: ['tank/data/copy'], plan: plan};
     takeOverButton().click();
     await settle();
     assert.deepEqual([posts.at(-1), window.Swal2.getTitle().textContent, text(), window.Swal2.getConfirmButton().textContent, window.Swal2.getConfirmButton().style.display !== 'none'],
@@ -718,7 +719,7 @@ async function confirm() {
       stays: 'usb/tank_data: tank/data\'s copies go into pool backup, and a copy can\'t move to another pool',
       along: 'backup/tank_data/kid: the scheduled copies of tank/data/kid go to backup/elsewhere/tank/data/kid'});
     assert.deepEqual(Array.from(plain.querySelectorAll('p'), p => p.textContent).slice(2), [
-      'Copies Syncoid made here move to where this dataset\'s scheduled copies go, unmounted and Read Only as copies made here are, so the first scheduled copy sends only the changes: backup/tank_data to backup/tank/data.',
+      'Copies Syncoid made here move to where this dataset\'s scheduled copies go, unmounted and Read Only as copies made here are, so the scheduled copies can add to them: backup/tank_data to backup/tank/data.',
       'These stay where they are: usb/tank_data: tank/data\'s copies go into pool backup, and a copy can\'t move to another pool.',
       'These move with the copy above them: backup/tank_data/kid: the scheduled copies of tank/data/kid go to backup/elsewhere/tank/data/kid.',
       'Copies on other servers stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and in full where there is none.'], 'copies Syncoid made here that move, those that stay, and those that go along but send in full, with why');
@@ -726,7 +727,8 @@ async function confirm() {
     schedulePreview = Object.assign(warned(false), {warning: null});
     posts.length = 0;
     await confirm();
-    assert.deepEqual([posts.map(post => post.cmd), takeOverButton(), visible('zfsm-schedules-default')], [['takeover', 'previewschedules'], null, true], 'Take Over sends it, then Schedules opens again, its warning gone');
+    assert.deepEqual([posts.map(post => post.cmd), posts[0], takeOverButton(), visible('zfsm-schedules-default')], [['takeover', 'previewschedules'], {cmd: 'takeover', zdataset: 'tank/data', plan: plan}, null, true],
+      'Take Over sends it with the plan its review showed, then Schedules opens again, its warning gone');
     window.Swal2.close();
     schedulePreview = warned(true);
     await schedules();

@@ -74,7 +74,8 @@ $routes = array(
 	'previewschedules' => array('cmd' => 'previewschedules', 'zdataset' => 'tank/data'),
 	'previewschedulesbad' => array('cmd' => 'previewschedules', 'zdataset' => 'tank/bad name!'),
 	'previewtakeover' => array('cmd' => 'previewtakeover', 'zdataset' => 'tank/data'),
-	'takeover' => array('cmd' => 'takeover', 'zdataset' => 'tank/data'),
+	// The plan previewtakeover's review of this pool shows (zfsmTakeOverPreview).
+	'takeover' => array('cmd' => 'takeover', 'zdataset' => 'tank/data', 'plan' => 'b2f2992ec79ccc85c815efba279aea6f77040ac01e7d84c04f78baefed52ea8b'),
 	'replicaremove' => array('cmd' => 'replicaremove', 'name' => 'old', 'server' => 'old'),
 );
 $replication = array('previewreplicate', 'previewreplicateopen', 'replicatedataset', 'previewcryptopen', 'previewdecrypt', 'replicatedecrypt', 'scheduledecrypt', 'previewsendwrong', 'replicatesendwrong', 'schedulesendwrong', 'scheduleremake', 'previewreplace', 'previewremakewrong', 'previewreplacewrong', 'replicatereplacewrong', 'schedulereplace', 'scheduletickswrong', 'schedulepicked', 'schedulenowhere', 'schedulekeep', 'schedulecopykeeps', 'schedulekeepchange', 'schedulekeepchangewrong', 'schedulesnapshots', 'schedulesnapshotstiers', 'schedulesnapshotsleaveout', 'schedulesnapshotsleaveoutshape', 'schedulesnapshotsnote', 'schedulesnapshotsnotewrong', 'schedulecopiesleaveoutwrong', 'schedulesnapshotswrong', 'schedulesnapshotsown', 'schedulecopies', 'schedulecopiesnowhere', 'schedulecopiesserver', 'scheduledataset', 'scheduledatasetwrong', 'scheduledatasetserver', 'scheduledatasetnote', 'previewschedules', 'previewschedulesbad', 'previewtakeover', 'takeover', 'replicaremove', 'schedulerun', 'schedulerunsaved');
@@ -256,7 +257,8 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 		'previewschedules' => $answer === array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'keep' => '', 'note' => '', 'inherited' => 'Snapshot Every Dataset, which is off: no scheduled snapshots', 'warning' => null, 'skipped' => '', 'take_over' => false,
 			'copies' => array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'keep' => '', 'copy_keeps' => '', 'under' => '', 'server' => '', 'servers' => array(), 'inherited' => 'Replicate Every Dataset, which is off: no scheduled copies', 'skipped' => '')),
 		'previewschedulesbad' => ($answer['failed'] ?? null) === array('request' => 'Invalid dataset name'),
-		'previewtakeover' => $answer === array('can_proceed' => true, 'below' => '', 'datasets' => array('tank/data'), 'read_only' => '', 'copies' => array(), 'moves' => '', 'stays' => '', 'along' => '', 'moving' => array()),
+		'previewtakeover' => $answer === array('can_proceed' => true, 'below' => '', 'datasets' => array('tank/data'), 'read_only' => '', 'copies' => array(), 'moves' => '', 'stays' => '', 'along' => '', 'moving' => array(),
+			'plan' => $routes['takeover']['plan']),
 		'takeover' => $answer === array('said' => 'tank/data taken over from Sanoid and Syncoid', 'error' => '')
 			&& preg_match("/^tank\\/data\tzfs\\.master:takeover\t[0-9]+$/m", file_get_contents(getenv('ZFSM_TEST_REPL_DIR').'/props')) === 1,
 		// A server removed while Server has it chosen stays there, chosen: Save says why not.
