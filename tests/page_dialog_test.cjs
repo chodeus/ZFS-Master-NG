@@ -759,10 +759,10 @@ async function confirm() {
     await schedules();
     takeOverButton().click();
     await settle();
-    takeOverAnswer = {said: 'tank/data taken over from Sanoid and Syncoid', error: "tank/data taken over, but 'backup/tank_data' did not move: cannot rename 'backup/tank_data': dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of tank/data sends in full"};
+    takeOverAnswer = {said: 'tank/data taken over from Sanoid and Syncoid', error: "tank/data taken over, but 'backup/tank_data' did not move: cannot rename 'backup/tank_data': dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of 'tank/data' sends in full"};
     await confirm();
     assert.deepEqual([window.Swal2.getIcon().classList.contains('swal2-warning'), text(), window.Swal2.getHtmlContainer().querySelector('p').style.color],
-      [true, "tank/data taken over, but 'backup/tank_data' did not move: cannot rename 'backup/tank_data': dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of tank/data sends in full.", ''],
+      [true, "tank/data taken over, but 'backup/tank_data' did not move: cannot rename 'backup/tank_data': dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of 'tank/data' sends in full.", ''],
       'taken over, but a copy did not move: a warning that says which and why, not in red');
     window.Swal2.close();
     await settle();

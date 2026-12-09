@@ -124,7 +124,7 @@ function zfsmTakeOverMarked($zdataset, $preview, $cfg) {
 		if (($set['code'] ?? 1) !== 0) $error = $zdataset.' could not all be taken over: '.zfsmCommandError($set, 'zfs set failed');
 	}
 	if ($error !== '') {
-		$error .= ($read_only ? '. Set Read Only already: '.zfsmKeepFirst($read_only, ', ') : '').($moved ? '; moved already: '.implode(', ', $moved) : '')
+		$error .= ($read_only ? '. Set Read Only already: '.zfsmKeepFirst(zfsmTakeOverQuoted($read_only), ', ') : '').($moved ? '; moved already: '.implode(', ', $moved) : '')
 			.($failed ? '. '.zfsmTakeOverDidNot($failed) : '');
 		zfsmLog($error);
 		return array('said' => '', 'error' => $error);

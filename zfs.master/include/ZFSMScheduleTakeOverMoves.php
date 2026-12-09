@@ -376,7 +376,12 @@ function zfsmTakeOverThereNot($done) {
 // What zfsmTakeOverMove changed ($done) on a copy that stays: all of it unmounted and Read Only, else those it unmounted and those it set.
 function zfsmTakeOverLeft($done) {
 	if ($done['settled']) return '. It is unmounted and Read Only where it was';
-	return ($done['unmounted'] ? '. Unmounted already: '.zfsmKeepFirst($done['unmounted'], ', ') : '').($done['set'] ? '. Set Read Only already: '.zfsmKeepFirst($done['set'], ', ') : '');
+	return ($done['unmounted'] ? '. Unmounted already: '.zfsmKeepFirst(zfsmTakeOverQuoted($done['unmounted']), ', ') : '').($done['set'] ? '. Set Read Only already: '.zfsmKeepFirst(zfsmTakeOverQuoted($done['set']), ', ') : '');
+}
+
+// $names, each quoted as zfs quotes one: diagnostics keep a quoted name whole, whatever words it holds (zfsmDiagAnonPath).
+function zfsmTakeOverQuoted($names) {
+	return array_map(function($name) { return "'".$name."'"; }, $names);
 }
 
 // Each of $failed (zfsmTakeOverMoves'), its name quoted as zfs quotes one (diagnostics end a name there): what went wrong, and what it changed where it is.
@@ -391,7 +396,7 @@ function zfsmTakeOverDidNot($failed) {
 function zfsmTakeOverUnmoved($zdataset, $moved, $failed) {
 	if (!$failed) return '';
 	$sources = array_merge(...array_column($failed, 0));
-	$full = $sources ? '. The first scheduled copy of '.implode(', and of ', $sources).(count($sources) > 1 ? ',' : '').' sends in full' : '';
+	$full = $sources ? '. The first scheduled copy of '.implode(', and of ', zfsmTakeOverQuoted($sources)).(count($sources) > 1 ? ',' : '').' sends in full' : '';
 	// '; ': no dataset's name holds it, so diagnostics end the name before it there.
 	return $zdataset.' taken over'.($moved ? '; moved '.implode(', ', $moved) : '').', but '.zfsmTakeOverDidNot($failed).$full;
 }
