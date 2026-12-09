@@ -166,6 +166,8 @@ $log_lines = array(
 	"tank/CanaryMv One taken over, but tank/CanaryMv Cp did not move: cannot unmount '/mnt/tank/CanaryMv Cp': pool or dataset is busy. Unmounted already: tank/CanaryMv Cp/a.b, tank/CanaryMv Cp/c d. "
 		.'The first scheduled copy of tank/CanaryMv One sends in full',
 	"tank/CanaryMv Mf could not all be taken over: cannot set property for 'tank/CanaryMv Mf': permission denied. Moved already: tank/CanaryMv Mc to tank/CanaryMv Under/CanaryMv Mf",
+	"tank/CanaryMv Mg could not all be taken over: cannot set property for 'tank/CanaryMv Mg': permission denied. Moved already: tank/CanaryMv Md to tank/CanaryMv Under/CanaryMv Mg. "
+		."tank/CanaryMv Me did not move: cannot rename 'tank/CanaryMv Me': dataset is busy. It is unmounted and Read Only where it was",
 	'Schedule 0a1b2c3e: Scheduled snapshots of 1 of 1 dataset(s) (tank/CanaryOwnSelf and below) taken. Not taken: '.zfsmScheduleSkipped('tank/CanaryOwnSelf', array('off', '/mnt/tank/CanaryOwnSelf', true)),
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwnOff not taken: its pool is not imported',
 	// An older log says why in its old words; a repeat set in Replicate that leaves its dataset out.
@@ -423,6 +425,8 @@ has($mv('One').' taken over, but '.$mv('Cp').' did not move: cannot unmount ?/mn
 	.$mv('Cp').'/'.$token('c d').'. The first scheduled copy of '.$mv('One')." sends in full\n", $log, 'one alone, those below it it unmounted, its source last');
 has($mv('Mf').' could not all be taken over: cannot set property for ?'.$mv('Mf').'?: permission denied. Moved already: '.$mv('Mc').' to tank/'.$token('CanaryMv Under').'/'.$token('CanaryMv Mf')."\n",
 	$log, 'and the copies it moved before the mark failed');
+has($mv('Mg').' could not all be taken over: cannot set property for ?'.$mv('Mg').'?: permission denied. Moved already: '.$mv('Md').' to tank/'.$token('CanaryMv Under').'/'.$token('CanaryMv Mg').'. '
+	.$mv('Me').' did not move: cannot rename ?'.$mv('Me')."?: dataset is busy. It is unmounted and Read Only where it was\n", $log, 'and those that did not move, each with why');
 has($own.'of tank/'.$token('CanaryOwnOff')." not taken: its pool is not imported\n", $log, 'of one whose pool is not imported');
 has($own.'of tank/'.$token('CanaryOldRo').' not taken: tank/'.$token('CanaryOldRo').' is read-only, as a copy received here is: a snapshot in it stops the next replication into it; remove its schedule in Settings'."\n",
 	$log, 'and one in the old words');

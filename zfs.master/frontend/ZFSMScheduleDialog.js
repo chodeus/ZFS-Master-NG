@@ -35,18 +35,19 @@ function zfsmScheduleDialogHtml(preview) {
 }
 
 // Take Over's review of zdataset, from zfsmTakeOverPreview in include/ZFSMScheduleTakeOver.php: what runs then no longer skip, the copies it sets Read Only
-// and the copies Syncoid made that move or stay; or why it can't.
+// and the copies Syncoid made that move, stay or go along; or why it can't, in red unless it was taken over (said).
 function zfsmTakeOverHtml(zdataset, preview) {
 	const say = text => '<p style="margin:.5em 0">'+zfsmEscape(text)+'</p>';
 	if (preview.can_proceed !== true) {
 		const why = preview.error || 'The answer could not be read.';
-		return '<p style="color:#e22828;margin:.5em 0">'+zfsmEscape(/[.!?]$/.test(why) ? why : why+'.')+'</p>';
+		return '<p style="'+(preview.said ? '' : 'color:#e22828;')+'margin:.5em 0">'+zfsmEscape(/[.!?]$/.test(why) ? why : why+'.')+'</p>';
 	}
 	return '<div style="text-align:left">'+say('Scheduled snapshots and copies no longer skip '+zdataset+(preview.below ? ', or these below it with Sanoid or Syncoid snapshots: '+preview.below : '')+'.')
 		+(preview.read_only ? say('These below it are copies Syncoid made of other datasets here, so they are set Read Only and the schedules leave them out: '+preview.read_only+'.') : '')
 		+say('Their Sanoid and Syncoid snapshots stay. Stop whatever takes them first: one taken after this has the schedules skip it again.')
 		+(preview.moves ? say('Copies Syncoid made here move to where this dataset\'s scheduled copies go, unmounted and Read Only as copies made here are, so the first scheduled copy sends only the changes: '+preview.moves+'.') : '')
 		+(preview.stays ? say('These stay where they are, so the first scheduled copy of each sends in full: '+preview.stays+'.') : '')
+		+(preview.along ? say('These move with the copy above them, but the first scheduled copy of each sends in full: '+preview.along+'.') : '')
 		+say('Copies on other servers stay where they are: a scheduled copy sends only the changes onto one that still matches, and in full where there is none.')+'</div>';
 }
 

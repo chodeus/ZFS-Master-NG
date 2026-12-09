@@ -18,9 +18,8 @@ function zfsmTakeOverRow($row) {
 	return array($row[0], $row[1], false);
 }
 
-// Take Over's review of $zdataset: 'below', those below it that runs then no longer skip (zfsmKeepFirst), 'datasets', each it marks,
-// 'read_only' and 'copies', the copies Syncoid made among them (zfsmTakeOverCopies), set Read Only instead, and 'moves' and 'stays', the copies
-// Syncoid made of those it marks that move or stay (zfsmTakeOverMoving; 'moving' for zfsmTakeOver); else 'error', why not.
+// Take Over's review of $zdataset: 'below' and 'datasets', those it marks; 'read_only' and 'copies', copies below set Read Only (zfsmTakeOverCopies);
+// 'moves', 'stays' and 'along', copies of those it marks (zfsmTakeOverMoving; 'moving' for zfsmTakeOver); else 'error', why not.
 function zfsmTakeOverPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT) {
 	if (!zfsmValidDatasetName($zdataset)) return array('can_proceed' => false, 'error' => 'Invalid dataset name');
 	$listed = zfsmScheduleCoverRead($cfg, $wait, array('-r', $zdataset));
@@ -43,16 +42,17 @@ function zfsmTakeOverPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT) 
 	$datasets = array_merge(array($zdataset), $below);
 	$moving = zfsmTakeOverMoving($all, $seen, $rows, $datasets, $cfg);
 	if (is_string($moving)) return array('can_proceed' => false, 'error' => $moving);
-	list($moves, $stays) = $moving;
+	list($moves, $stays, $along) = $moving;
+	// Stays and those taken along in full, not zfsmKeepFirst: each carries its own fix.
+	$said = function($items) { return implode('; ', array_map(function($copy, $why) { return $copy.': '.$why; }, array_keys($items), $items)); };
 	return array('can_proceed' => true, 'below' => zfsmKeepFirst($below, ', '), 'datasets' => $datasets,
 		'read_only' => zfsmKeepFirst(array_values($read_only), ', '), 'copies' => array_keys($read_only),
 		'moves' => zfsmKeepFirst(array_map(function($copy, $move) { return $copy === $move[1] ? $copy.' (there already)' : $copy.' to '.$move[1]; }, array_keys($moves), $moves), ', '),
-		'stays' => zfsmKeepFirst(array_map(function($copy, $why) { return $copy.': '.$why; }, array_keys($stays), $stays)), 'moving' => $moves);
+		'stays' => $said($stays), 'along' => $said($along), 'moving' => $moves);
 }
 
-// The copies Syncoid made below $zdataset, listed as $rows (zfsmScheduleListed), not Read Only yet: each => its source (zfsmTakeOverCopiesRead), as
-// each inherits the mark, beside every copy read and zfsmTakeOverSeen's; or why it can't go on: the read fails, $zdataset is one, which of two
-// is the copy is unclear, or Read Only would reach no copy.
+// The copies Syncoid made below $zdataset (listed as $rows), not Read Only yet => source, with every copy read and zfsmTakeOverSeen's; or why not:
+// the read fails, $zdataset is one, which of two is the copy is unclear, or Read Only would reach no copy (zfsmTakeOverCopiesRead).
 function zfsmTakeOverCopies($zdataset, $rows, $own, $wait) {
 	list($copies, $unclear, $why, $seen) = zfsmTakeOverCopiesRead(array_keys($rows), $own, $wait);
 	if ($copies === null) return 'Whether Syncoid made copies on this server could not be read: '.$why;
@@ -68,7 +68,7 @@ function zfsmTakeOverCopies($zdataset, $rows, $own, $wait) {
 	return array($read_only, $copies, $seen);
 }
 
-// The copy in $copies (copy => source) that $zdataset is below; null when none.
+// The first copy in $copies (copy => source) that $zdataset is below, the outermost when they are in name order; null when none.
 function zfsmTakeOverCopyAbove($zdataset, $copies) {
 	foreach ($copies as $copy => $source) if (strpos($zdataset, $copy.'/') === 0) return $copy;
 	return null;
@@ -99,7 +99,8 @@ function zfsmTakeOverMarked($zdataset, $preview, $cfg) {
 		if (($set['code'] ?? 1) !== 0) $error = $zdataset.' could not all be taken over: '.zfsmCommandError($set, 'zfs set failed');
 	}
 	if ($error !== '') {
-		$error .= ($read_only ? '. Set Read Only already: '.zfsmKeepFirst($read_only, ', ') : '').($moved ? '. Moved already: '.zfsmKeepFirst($moved, ', ') : '');
+		$error .= ($read_only ? '. Set Read Only already: '.zfsmKeepFirst($read_only, ', ') : '').($moved ? '. Moved already: '.zfsmKeepFirst($moved, ', ') : '')
+			.($failed ? '. '.zfsmTakeOverDidNot($failed) : '');
 		zfsmLog($error);
 		return array('said' => '', 'error' => $error);
 	}

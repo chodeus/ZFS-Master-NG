@@ -245,6 +245,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		type) awk -F'\t' -v n="$last_arg" '$1 == n { print $2 }' "$R/datasets" ;;
 		guid) guid_of "$last_arg" ;;
 		keystatus) cprop "$last_arg" keystatus ;;
+		# As zfs gives it: - when unencrypted, else its key's dataset (encryptionroot, else its own name).
+		encryptionroot) if [ "$(cprop "$last_arg" encryption)" = off ]; then echo -; else prop "$last_arg" encryptionroot "$last_arg"; fi ;;
 		encryption)
 			[ "${ZFSM_TEST_CRYPT_FAIL:-}" = "$last_arg" ] && { printf "cannot get property for '%s': permission denied\n" "$last_arg" >&2; exit 1; }
 			prop "$last_arg" encryption off ;;

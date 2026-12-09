@@ -713,13 +713,15 @@ async function confirm() {
     const plain = window.document.createElement('div');
     plain.innerHTML = window.zfsmTakeOverHtml('tank/data', {can_proceed: true, below: '', datasets: ['tank/data'], read_only: '', copies: []});
     assert.equal(plain.textContent.includes('These below it'), false, 'with no copies below it, no line for them');
-    assert.deepEqual([plain.textContent.includes('move to'), plain.textContent.includes('These stay')], [false, false], 'nor for copies that move or stay');
+    assert.deepEqual([plain.textContent.includes('move to'), plain.textContent.includes('These stay'), plain.textContent.includes('These move with')], [false, false, false], 'nor for copies that move, stay or go along');
     plain.innerHTML = window.zfsmTakeOverHtml('tank/data', {can_proceed: true, below: '', datasets: ['tank/data'], read_only: '', copies: [], moves: 'backup/tank_data to backup/tank/data',
-      stays: 'usb/tank_data: tank/data\'s copies go into pool backup, and a copy can\'t move to another pool'});
+      stays: 'usb/tank_data: tank/data\'s copies go into pool backup, and a copy can\'t move to another pool',
+      along: 'backup/tank_data/kid: the scheduled copies of tank/data/kid go to backup/elsewhere/tank/data/kid'});
     assert.deepEqual(Array.from(plain.querySelectorAll('p'), p => p.textContent).slice(2), [
       'Copies Syncoid made here move to where this dataset\'s scheduled copies go, unmounted and Read Only as copies made here are, so the first scheduled copy sends only the changes: backup/tank_data to backup/tank/data.',
       'These stay where they are, so the first scheduled copy of each sends in full: usb/tank_data: tank/data\'s copies go into pool backup, and a copy can\'t move to another pool.',
-      'Copies on other servers stay where they are: a scheduled copy sends only the changes onto one that still matches, and in full where there is none.'], 'copies Syncoid made here that move, and those that stay with why');
+      'These move with the copy above them, but the first scheduled copy of each sends in full: backup/tank_data/kid: the scheduled copies of tank/data/kid go to backup/elsewhere/tank/data/kid.',
+      'Copies on other servers stay where they are: a scheduled copy sends only the changes onto one that still matches, and in full where there is none.'], 'copies Syncoid made here that move, those that stay, and those that go along but send in full, with why');
     takeOverAnswer = {said: 'tank/data taken over from Sanoid and Syncoid, with 1 dataset(s) below it', error: ''};
     schedulePreview = Object.assign(warned(false), {warning: null});
     posts.length = 0;
@@ -746,8 +748,8 @@ async function confirm() {
     takeOverAnswer = {said: '', error: "tank/data could not all be taken over: cannot set property for 'tank/data': permission denied"};
     posts.length = 0;
     await confirm();
-    assert.deepEqual([posts.map(post => post.cmd), window.Swal2.getIcon().classList.contains('swal2-error'), text()],
-      [['takeover'], true, "tank/data could not all be taken over: cannot set property for 'tank/data': permission denied."], 'one zfs refuses says why');
+    assert.deepEqual([posts.map(post => post.cmd), window.Swal2.getIcon().classList.contains('swal2-error'), text(), window.Swal2.getHtmlContainer().querySelector('p').style.color],
+      [['takeover'], true, "tank/data could not all be taken over: cannot set property for 'tank/data': permission denied.", 'rgb(226, 40, 40)'], 'one zfs refuses says why, in red');
     window.Swal2.close();
     await settle();
     assert.equal(visible('zfsm-schedules-default'), true, 'and Schedules opens again once it is closed');
@@ -757,9 +759,9 @@ async function confirm() {
     await settle();
     takeOverAnswer = {said: 'tank/data taken over from Sanoid and Syncoid', error: "tank/data taken over, but backup/tank_data did not move: cannot rename 'backup/tank_data': dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of tank/data sends in full"};
     await confirm();
-    assert.deepEqual([window.Swal2.getIcon().classList.contains('swal2-warning'), text()],
-      [true, "tank/data taken over, but backup/tank_data did not move: cannot rename 'backup/tank_data': dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of tank/data sends in full."],
-      'taken over, but a copy did not move: a warning that says which and why');
+    assert.deepEqual([window.Swal2.getIcon().classList.contains('swal2-warning'), text(), window.Swal2.getHtmlContainer().querySelector('p').style.color],
+      [true, "tank/data taken over, but backup/tank_data did not move: cannot rename 'backup/tank_data': dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of tank/data sends in full.", ''],
+      'taken over, but a copy did not move: a warning that says which and why, not in red');
     window.Swal2.close();
     await settle();
     assert.equal(visible('zfsm-schedules-default'), true, 'and Schedules opens again once it is closed');
