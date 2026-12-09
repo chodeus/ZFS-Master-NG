@@ -6,9 +6,8 @@
 define('ZFSM_TAKE_OVER_GUIDS', array('list', '-H', '-p', '-o', 'name,guid,createtxg,creation,readonly', '-t', 'filesystem,volume,snapshot', '-d', '1'));
 define('ZFSM_TAKE_OVER_GUIDS_WAIT', 60);
 
-// Of those in $judged with a Sanoid or Syncoid snapshot (zfsmScheduleTheirs, with $own) another shares, and those others: array(each copy =>
-// its source, each that is a copy or the source of another, unclear which => that one, '', each read as zfsmTakeOverSeen gives it), or
-// array(null, null, why not read, array()).
+// Of those in $judged with a Sanoid or Syncoid snapshot (zfsmScheduleTheirs, with $own) another shares, and those others: array(each copy => its
+// source, each of two unclear which is the copy => the other, '', zfsmTakeOverSeen's), or array(null, null, why not read, array()).
 function zfsmTakeOverCopiesRead($judged, $own, $wait, $read = 'zfsmReadWithin') {
 	$names = $read($wait, 'zfs', ZFSM_SCHEDULE_SNAPSHOTS);
 	$why = zfsmTakeOverUnread($names, 'zfsmValidSnapshotName');

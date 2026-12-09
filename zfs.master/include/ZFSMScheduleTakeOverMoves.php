@@ -13,9 +13,8 @@ function zfsmTakeOverMoving($copies, $seen, $rows, $datasets, $cfg) {
 	return zfsmTakeOverMovesPlan($copies, $seen, $rows, $datasets, $read['valid'], $cfg);
 }
 
-// The copies in $copies (copy => source; $seen: zfsmTakeOverSeen's) of $datasets, listed as $rows, by where $jobs put their copies (zfsmTakeOverBelow's):
-// array(each that moves => array(its source, where, Copy Under, the sources of those it takes along), each that stays => why, each taken along that
-// sends in full => why).
+// $copies (copy => source; $seen: zfsmTakeOverSeen's) of $datasets, listed as $rows, by where $jobs put copies: array(each that moves => array(its
+// source, where, Copy Under, sources it takes along), each that stays => why, each taken along that scheduled copies won't add to => why).
 function zfsmTakeOverMovesPlan($copies, $seen, $rows, $datasets, $jobs, $cfg) {
 	$tops = array_filter($copies, function($source) use ($datasets) { return in_array($source, $datasets, true); });
 	$name = zfsmNewSnapshotName($cfg, time());
@@ -239,9 +238,8 @@ function zfsmTakeOverSettings($state) {
 	return $settings;
 }
 
-// Moves each of $moving (zfsmTakeOverPreview's) by where it goes, a parent first, as one may go into another: array(those moved, as "<copy> to
-// <where>", each that did not => array(the sources whose first scheduled copy then sends in full, what went wrong, whether it is unmounted and Read
-// Only, those it unmounted)).
+// Moves each of $moving (zfsmTakeOverPreview's), a parent's target first, as one may go into another: array(those moved, "<copy> to <where>",
+// each not => array(sources whose first scheduled copy sends in full, what went wrong, whether unmounted and Read Only, those unmounted)).
 function zfsmTakeOverMoves($moving, $cfg) {
 	$read = $moving ? zfsmScheduleRead() : null;
 	uasort($moving, function($a, $b) { return strcmp($a[1], $b[1]); });

@@ -1,7 +1,6 @@
 <?php
 // Take Over, under the Schedules dialog's warning: runs no longer skip a dataset that Sanoid's or Syncoid's snapshots left out, nor those below it,
-// once no User Script runs either on its pool, but for copies Syncoid made (set Read Only); those copies move where scheduled copies go
-// (include/ZFSMScheduleTakeOverMoves.php). One of theirs taken after leaves it out again.
+// once no User Script runs either on its pool, but copies Syncoid made (set Read Only, or moved: ZFSMScheduleTakeOverMoves.php); theirs taken after skip it again.
 
 define('ZFSM_USER_SCRIPTS', '/boot/config/plugins/user.scripts');
 // User Scripts' own names for its schedules.
