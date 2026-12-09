@@ -259,12 +259,8 @@ function zfsmScheduleCopiesKept($zdataset, $job, $jobs) {
 // zfs rename of copy $old to $new under $dest, after a holder is made where a level above $new is missing, as zfs rename needs its
 // parent, unless that holder would stop a copy $jobs make there (zfsmScheduleCopiesBlocked). '' or why not.
 function zfsmScheduleCopiesRename($dest, $old, $new, $jobs, $cfg) {
-	$here = array();
-	foreach (zfsmScheduleCopiesLevels($dest, $new) as $level) {
-		$missing = zfsmDatasetMissing($level);
-		if ($missing === null) return 'the datasets above its new name could not be read';
-		if (!$missing) $here[$level] = true;
-	}
+	$here = zfsmScheduleCopiesHere($dest, $new);
+	if ($here === null) return 'the datasets above its new name could not be read';
 	$blocked = zfsmScheduleCopiesBlocked($dest, $new, $here, $jobs, $cfg);
 	if ($blocked !== '') return $blocked;
 	$why = zfsmScheduleCopiesPlace($dest, $new, array(), $here);
@@ -273,16 +269,27 @@ function zfsmScheduleCopiesRename($dest, $old, $new, $jobs, $cfg) {
 	return ($renamed['code'] ?? 1) === 0 ? '' : zfsmCommandError($renamed, 'zfs rename failed');
 }
 
-// Of the missing levels above $zdest, a copy under $dest ($here: those there), why a holder at the first would stop a copy $jobs make
-// there: zfs receives no raw copy over it, nor any over an encrypted one (zfsmReplicaPlanHolder). '' when none.
-function zfsmScheduleCopiesBlocked($dest, $zdest, $here, $jobs, $cfg) {
+// The levels above $new, a copy under $dest, that are there or in $made, each => true; null when one can't be read.
+function zfsmScheduleCopiesHere($dest, $new, $made = array()) {
+	$here = array();
+	foreach (zfsmScheduleCopiesLevels($dest, $new) as $level) {
+		$missing = isset($made[$level]) ? false : zfsmDatasetMissing($level);
+		if ($missing === null) return null;
+		if (!$missing) $here[$level] = true;
+	}
+	return $here;
+}
+
+// Of the missing levels above $zdest, a copy under $dest ($here: those there), why a holder at the first would stop a copy $jobs make there,
+// $taken as Take Over marks them: zfs receives no raw copy over it, nor any over an encrypted one (zfsmReplicaPlanHolder). '' when none.
+function zfsmScheduleCopiesBlocked($dest, $zdest, $here, $jobs, $cfg, $taken = array()) {
 	$above = substr($dest, 0, -1);
 	foreach (zfsmScheduleCopiesLevels($dest, $zdest) as $level) {
 		if (isset($here[$level])) {
 			$above = $level;
 			continue;
 		}
-		$due = zfsmScheduleCopiesTo($dest, $level, $jobs, $cfg);
+		$due = zfsmScheduleCopiesTo($dest, $level, $jobs, $cfg, '', $taken);
 		$unread = 'whether a dataset made at '.$level.' to hold this one would stop a copy due there could not be read';
 		if ($due === null) return $unread;
 		foreach ($due as $zdataset) {

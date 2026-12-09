@@ -41,9 +41,9 @@ function zfsmScheduleCopiesDueNow($dest, $level, $cfg, $server = '') {
 	return $read === null || zfsmScheduleCopiesTo($dest, $level, $read['valid'], $cfg, $server) !== array();
 }
 
-// The datasets $jobs copy to $level under $dest here or on $server, as zfsmScheduleCopiesComing reads a run's: its own where a run
-// takes it there, and each a repeat set in Replicate sends there; null when whether a run takes it could not be read.
-function zfsmScheduleCopiesTo($dest, $level, $jobs, $cfg, $server = '') {
+// The datasets $jobs copy to $level under $dest here or on $server, as zfsmScheduleCopiesComing reads a run's: its own where a run takes it
+// there ($taken as Take Over marks them), and each a repeat set in Replicate sends there; null when whether a run takes it could not be read.
+function zfsmScheduleCopiesTo($dest, $level, $jobs, $cfg, $server = '', $taken = array()) {
 	$repeats = zfsmScheduleCopiesRepeatsTo($jobs, $server)[$level] ?? array();
 	// Copy Under and above, made on a server: no copy under it lands there.
 	if (strncmp($level, $dest, strlen($dest)) !== 0) return $repeats;
@@ -53,5 +53,7 @@ function zfsmScheduleCopiesTo($dest, $level, $jobs, $cfg, $server = '') {
 	$listed = zfsmScheduleCoverRead($cfg, ZFSM_SCHEDULE_COVER_WAIT, array('-d', '1', $zdataset));
 	$row = zfsmScheduleListed($listed)[0][$zdataset] ?? null;
 	if ($row === null || $row[2] === null) return null;
+	// zfsmTakeOverRow: Sanoid's and Syncoid's snapshots no longer leave one taken over out.
+	if (in_array($zdataset, $taken, true)) $row[2] = false;
 	return zfsmScheduleLeftOut($job, $jobs, $zdataset, $row, $listed['name']) === '' ? array_merge(array($zdataset), $repeats) : $repeats;
 }
