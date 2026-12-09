@@ -64,7 +64,7 @@ function zfsmScheduleCopiesMovedRow($row, $name, $from, $parent, $sources) {
 // name, and the names of all of them; why not when one is held or can't be had.
 function zfsmScheduleCopiesHold($zdataset) {
 	$listed = runProcess('zfs', array('list', '-H', '-o', 'name,guid,mountpoint', '-t', 'filesystem,volume', '-r', $zdataset));
-	if (($listed['code'] ?? 1) !== 0) return 'the datasets at and below it could not be read: '.zfsmCommandError($listed, 'zfs list failed');
+	if (($listed['code'] ?? 1) !== 0) return 'the datasets at and below '.$zdataset.' could not be read: '.zfsmCommandError($listed, 'zfs list failed');
 	$read = zfsmScheduleRead();
 	$repeats = array();
 	foreach ($read === null ? array() : $read['valid'] as $job) if (!zfsmScheduleCovers($job)) $repeats[$job['dataset']] = true;

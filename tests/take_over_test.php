@@ -426,6 +426,9 @@ same(array(array('said' => '', 'error' => 'tank/data could not be taken over: a 
 $held = zfsmScheduleCopiesHold($c);
 $refused = zfsmTakeOver('tank/data', $cfg);
 array_map('zfsmJobUnlock', $held[0]);
+putenv('ZFSM_TEST_TREE_FAIL=1');
+same("the datasets at and below ".$c." could not be read: cannot open '".$c."': Input/output error", zfsmTakeOverHold(array($c)), 'a copy whose datasets can\'t be read for its locks is named');
+putenv('ZFSM_TEST_TREE_FAIL');
 $nested = zfsmTakeOverHold(array('tank/data', 'tank/data/kid'));
 $locked = is_array($nested) ? array_keys($nested) : $nested;
 if (is_array($nested)) array_map('zfsmJobUnlock', $nested);
