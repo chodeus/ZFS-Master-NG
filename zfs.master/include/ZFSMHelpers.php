@@ -14,6 +14,11 @@ function zfsmDigits($value, $digits, $default) {
 	return is_string($value) && preg_match('/^[0-9]{1,'.$digits.'}$/D', $value) === 1 ? (int)$value : $default;
 }
 
+// Whether Destructive Mode is on in $config (loadConfig's), which the actions the README lists need.
+function zfsmDestructiveMode($config) {
+	return (int)($config['destructive_mode'] ?? 0) === 1;
+}
+
 // A general setting as saved, or $default when it isn't there or equals (==) one of the $blank values.
 function zfsmSettingText($general, $key, $default, $blank = array('')) {
 	if (!isset($general[$key])) return $default;
