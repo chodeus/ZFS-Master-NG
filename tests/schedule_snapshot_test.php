@@ -533,6 +533,15 @@ putenv('ZFSM_TEST_NAMES_FAIL=1');
 same(array(array('tank' => array('tank/sanoid', 'tank/sanoid/kid', 'tank/synced', 'tank/plain')), 'cannot iterate filesystems: Input/output error'), $covered('auto'),
 	'names it can\'t read: each dataset listed is taken, and why is given');
 putenv('ZFSM_TEST_NAMES_FAIL');
+putenv('ZFSM_TEST_NAMES_PARTIAL=tank/sanoid@autosnap');
+same(array(array(array('tank' => array('tank/sanoid', 'tank/sanoid/kid', 'tank/plain')), 'cannot iterate filesystems: Input/output error'),
+	'the snapshots of tank/sanoid could not be read, so it may be left to Sanoid or Syncoid'), array($covered('auto'), zfsmScheduleRepeatRead('tank/sanoid', array('snap_prefix' => 'auto') + $cfg, 30)['unread']),
+	'names listed in part at exit 0: one with none of theirs listed is unread, so taken; one with theirs listed is not; and why is given');
+putenv('ZFSM_TEST_NAMES_PARTIAL');
+putenv('ZFSM_TEST_COVER_PARTIAL=tank/plain');
+same(array('tank/plain could not be read: cannot iterate filesystems: Input/output error', 'cannot iterate filesystems: Input/output error'),
+	array(zfsmScheduleSnapshotNot('tank/plain', zfsmScheduleCoverRead($cfg, 30)), $covered('auto')[1]), 'one the dataset read left out at exit 0 is unread, not gone, and a run says why');
+putenv('ZFSM_TEST_COVER_PARTIAL');
 same('Saved: a snapshot of each of 2 dataset(s) every Wednesday at 08:00; it keeps all it takes', zfsmScheduleSnapshotSave('', 'days', '08:00', '3', 0, $cfg)['said'], 'and counts the rest');
 $sanoid = 'tank/sanoid has Sanoid or Syncoid snapshots. Scheduled snapshots and copies skip it';
 same(array('Nothing was saved: '.$sanoid, 'Nothing was saved: tank/synced has Sanoid or Syncoid snapshots. Scheduled snapshots and copies skip it', ''),

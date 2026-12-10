@@ -57,6 +57,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 	list)
 		# Schedules' dataset read (include/ZFSMScheduleCover.php): readonly, Take Over's mark, mountpoint (else off, -, /mnt/<name>, a volume -); -d 1:
 		# it and its children. ZFSM_TEST_COVER_FAIL: 1 fails it, hang waits 30 s, a dataset's name fails that one and exits 1.
+		# ZFSM_TEST_COVER_PARTIAL=<dataset> leaves it out and exits 0, as zfs does past one it can't list.
 		if contains_arg 'name,readonly,zfs.master:takeover,mountpoint' "$@"; then
 			[ "${ZFSM_TEST_COVER_FAIL:-0}" = 1 ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; exit 1; }
 			[ "${ZFSM_TEST_COVER_FAIL:-0}" = hang ] && { sleep 30; exit 1; }
@@ -67,6 +68,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			while IFS="$(printf '\t')" read -r n ty; do
 				if [ -n "$under" ]; then case "$n" in "$under") ;; "$under"/*/*) [ "$deep" = 1 ] || continue ;; "$under"/*) ;; *) continue ;; esac; fi
 				[ "$n" = "${ZFSM_TEST_COVER_FAIL:-}" ] && { printf "cannot open '%s': Input/output error\n" "$n" >&2; code=1; continue; }
+				[ "$n" = "${ZFSM_TEST_COVER_PARTIAL:-}" ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; continue; }
 				if [ "$ty" = volume ]; then mp=-; else mp=$(inherited "$n" mountpoint "/mnt/$n"); fi
 				printf '%s\t%s\t%s\t%s\n' "$n" "$(inherited "$n" readonly off)" "$(inherited "$n" zfs.master:takeover -)" "$mp"
 			done < "$R/datasets"
@@ -89,6 +91,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		fi
 		# And its read of snapshot names alone, sorted, bookmark names too when -t names them; with -d 1 <name> only that one's, with -r <name>
 		# its and below. ZFSM_TEST_NAMES_FAIL=1 fails it, and ZFSM_TEST_COVER_FAIL's dataset fails here too, as zfs does.
+		# ZFSM_TEST_NAMES_PARTIAL=<start> leaves out the names that start so and exits 0, as zfs does past snapshots it can't list.
 		if [ "$4" = name ] && [ "$5" = -s ] && { [ "$8" = snapshot ] || [ "$8" = snapshot,bookmark ]; }; then
 			[ "${ZFSM_TEST_NAMES_FAIL:-0}" = 1 ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; exit 1; }
 			under=''; deep=0; contains_arg '-d' "$@" && under=$last_arg
@@ -97,8 +100,10 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			if [ -n "$under" ] && [ "$under" != "$f" ]; then case "$deep:$f" in 1:"$under"/*) ;; *) f='' ;; esac; fi
 			b=0; [ "$8" = snapshot ] || b=1
 			awk -F'\t' -v d="$under" -v r="$deep" -v f="$f" -v b="$b" 'function of(n, p) { return index(n, p "@") == 1 || (b && index(n, p "#") == 1) } function mark(n) { return index(n, "@") || (b && index(n, "#")) }
-				((d == "" && mark($1)) || (d != "" && (of($1, d) || (r && index($1, d "/") == 1 && mark($1))))) && !(f != "" && of($1, f)) { print $1 }' "$R/marks" | LC_ALL=C sort
+				((d == "" && mark($1)) || (d != "" && (of($1, d) || (r && index($1, d "/") == 1 && mark($1))))) && !(f != "" && of($1, f)) { print $1 }' "$R/marks" | LC_ALL=C sort |
+				awk -v p="${ZFSM_TEST_NAMES_PARTIAL:-}" 'p == "" || index($0, p) != 1'
 			[ -z "$f" ] || { printf "cannot open '%s': Input/output error\n" "$f" >&2; exit 1; }
+			[ -z "${ZFSM_TEST_NAMES_PARTIAL:-}" ] || printf 'cannot iterate filesystems: Input/output error\n' >&2
 			exit 0
 		fi
 		# Take Over's read of the datasets a Syncoid snapshot's name pairs (include/ZFSMScheduleTakeOverCopies.php): each, its snapshots and those
