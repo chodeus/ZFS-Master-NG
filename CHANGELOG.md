@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.11.1 (beta)
 
 - Take Over in Schedules: a dataset left out for its Sanoid or Syncoid snapshots can join your schedules
 - Take Over finds the copies Syncoid made on this server and moves them to where scheduled copies go, so they carry on from where Syncoid left off

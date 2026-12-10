@@ -6,13 +6,22 @@
 <!ENTITY launch "Settings/ZFSMasterSettings">
 <!ENTITY plugdir "/usr/local/emhttp/plugins/&name;">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/beta/&name;.plg">
-<!ENTITY version "2026.12.04.1">
-<!ENTITY md5 "afa189134b87fb43e0563a12810ea93b">
+<!ENTITY version "2026.12.11.1">
+<!ENTITY md5 "335f0e4c029d661446b3434081ad89fc">
 <!ENTITY pkgname "&name;-&version;-x86_64-1">
 ]>
 
 <PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" support="https://forums.unraid.net/topic/122261-plugin-zfs-master/" icon="database" min="6.9.2">
 <CHANGES>
+
+###2026.12.11.1
+- Take Over in Schedules: a dataset left out for its Sanoid or Syncoid snapshots can join your schedules
+- Take Over finds the copies Syncoid made on this server and moves them to where scheduled copies go, so they carry on from where Syncoid left off
+- Take Over: the Sanoid and Syncoid snapshots already there join Keep, so they go as they age; Syncoid's newest for each copy gets a bookmark, so a copy on another server can still take only the changes
+- A snapshot's note goes with it to the copy Replicate makes
+- Lock and Unlock act on the dataset that holds the key, and name it; Lock no longer reports success while the key stays loaded
+- Destroy no longer says clones made elsewhere are kept
+- On a pool with read errors, schedules say not every dataset could be read, instead of copying with no warning
 
 ###2026.12.04.1
 - A snapshot schedule can have a note: each snapshot it takes carries it
