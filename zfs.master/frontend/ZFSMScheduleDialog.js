@@ -34,8 +34,8 @@ function zfsmScheduleDialogHtml(preview) {
 		+say('Datasets below this one follow its choice, unless they have their own. Read-only datasets, those mounted legacy and those with Sanoid or Syncoid snapshots are left out, the last until you take them over. '+zfsmGuideLink('datasets-left-out'))+'</div>';
 }
 
-// Take Over's review of zdataset, from zfsmTakeOverPreview in include/ZFSMScheduleTakeOver.php: what runs then no longer skip, the copies it sets Read Only
-// and the copies Syncoid made that move, stay or go along; or why it can't, in red unless it was taken over (said).
+// Take Over's review of zdataset, from zfsmTakeOverPreview in include/ZFSMScheduleTakeOver.php: what runs then no longer skip, the copies it sets Read Only,
+// whose Keep their snapshots join, and the copies Syncoid made that move, stay or go along; or why it can't, in red unless it was taken over (said).
 function zfsmTakeOverHtml(zdataset, preview) {
 	const say = text => '<p style="margin:.5em 0">'+zfsmEscape(text)+'</p>';
 	if (preview.can_proceed !== true) {
@@ -44,7 +44,7 @@ function zfsmTakeOverHtml(zdataset, preview) {
 	}
 	return '<div style="text-align:left">'+say('Scheduled snapshots and copies no longer skip '+zdataset+(preview.below ? ', or these below it with Sanoid or Syncoid snapshots: '+preview.below : '')+'.')
 		+(preview.read_only ? say('These below it are copies Syncoid made of other datasets here, so they are set Read Only and the schedules leave them out: '+preview.read_only+'.') : '')
-		+say('Their Sanoid and Syncoid snapshots stay. Stop whatever takes them first: one taken after this has the schedules skip it again.')
+		+say(preview.keep+' Stop whatever takes them first: one taken after this has the schedules skip it again.')
 		+(preview.moves ? say('Copies Syncoid made here move to where this dataset\'s scheduled copies go, unmounted and Read Only as copies made here are, so the scheduled copies can add to them: '+preview.moves+'.') : '')
 		+(preview.stays ? say('These stay where they are: '+preview.stays+'.') : '')
 		+(preview.along ? say('These move with the copy above them: '+preview.along+'.') : '')

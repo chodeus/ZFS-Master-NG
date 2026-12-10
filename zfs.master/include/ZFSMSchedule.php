@@ -14,6 +14,7 @@ require_once __DIR__.'/ZFSMScheduleDialog.php';
 require_once __DIR__.'/ZFSMScheduleTakeOver.php';
 require_once __DIR__.'/ZFSMScheduleTakeOverCopies.php';
 require_once __DIR__.'/ZFSMScheduleTakeOverMoves.php';
+require_once __DIR__.'/ZFSMScheduleTakeOverKeep.php';
 require_once __DIR__.'/ZFSMScheduleKeep.php';
 require_once __DIR__.'/ZFSMScheduleHtml.php';
 require_once __DIR__.'/ZFSMScheduleTimes.php';
