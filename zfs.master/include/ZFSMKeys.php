@@ -1,6 +1,6 @@
 <?php
-// Lock and Unlock: zfs keeps a key on its encryption root, so each acts on every dataset using that key, clones made elsewhere included,
-// unmounting them before the key is unloaded and mounting them again once it loads.
+// Lock and Unlock: zfs keeps a key on its encryption root, so each acts on every dataset using that key, clones made elsewhere included:
+// Lock unmounts them before the key is unloaded; Unlock, once it loads, mounts again those zfs mount -a would (zfsmMountsAtUnlock).
 
 // Each filesystem in $zdataset's pool as zfs list -r gives them (parent first), by name: name, root (encryptionroot), canmount, mounted,
 // key (keystatus), mountpoint (last, as a path can hold a tab); or why they could not be read.
