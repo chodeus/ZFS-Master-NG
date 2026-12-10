@@ -232,9 +232,30 @@ function zfsmReplicaTargetReceiveText($target, $plan) {
 	return ($zstd !== null ? 'zstd '.implode(' ', array_slice($zstd, 1)).' | ' : '').'ssh '.$target['remote']['host'].' '.zfsmReplicaTargetReceiveRequest($target, $plan);
 }
 
-// A request to the checker: its verb, and the dataset as hex.
-function zfsmReplicaRequest($verb, $zdataset = '') {
-	return 'zfsm-replica 1 '.$verb.($zdataset !== '' ? ' '.bin2hex($zdataset) : '');
+// A request to the checker: its verb, the dataset as hex, and a note's text as hex (zfsmReplicaTargetNote).
+function zfsmReplicaRequest($verb, $zdataset = '', $value = '') {
+	return 'zfsm-replica 1 '.$verb.($zdataset !== '' ? ' '.bin2hex($zdataset) : '').($value !== '' ? ' '.bin2hex($value) : '');
+}
+
+// zfs's arguments to give the copy's $snapshot the note $note, here or by a trusted server's checker (zfsmReplicaServeCheck).
+function zfsmReplicaNoteArgs($snapshot, $note) {
+	return array('set', ZFSM_SNAPSHOT_NOTE.'='.$note, $snapshot);
+}
+
+// Gives the copy's $snapshot on $target the note $note, as zfsmSnapshotNotes read it: '' when done, else why not.
+function zfsmReplicaTargetNote($target, $snapshot, $note) {
+	$failed = 'The note of the snapshot could not be put on the copy: ';
+	$why = zfsmSnapshotNoteWhy($note);
+	if ($why !== '') return $failed.$why;
+	if ($target['server'] === '') {
+		$set = runProcess('zfs', zfsmReplicaNoteArgs($snapshot, $note));
+		return ($set['code'] ?? 1) === 0 ? '' : $failed.rtrim(zfsmCommandError($set, 'zfs set failed'), '.');
+	}
+	$can = zfsmReplicaTargetCan($target);
+	if (is_string($can)) return $failed.rtrim($can, '.');
+	if (!in_array('note', $can, true)) return $target['server'].' runs an older ZFS Master NG, which keeps no snapshot notes, so the copy has none: update it there';
+	$set = zfsmReplicaAsk($target, zfsmReplicaRequest('note', $snapshot, $note));
+	return $set['code'] === 0 ? '' : $failed.rtrim($set['error'], '.');
 }
 
 // After one of ssh's own failures (exit 255) a server is left alone this long: Unraid's sshd shuts out a sender after a few quick failed logins.

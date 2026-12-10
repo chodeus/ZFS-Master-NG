@@ -457,6 +457,39 @@ same('resume', zfsmReplicatePlan('tank/vol', 'v', 'backup/vol2')['mode'], 'the n
 same(0, zfsmRunReplicate('tank/vol', 'v', 'backup/vol2'), 'and runs');
 same(array('receive -s -u -o readonly=on -o volmode=none backup/vol2'), $calls('receive'), 'a resumed run takes volmode=none too');
 
+// A snapshot's note goes with it to the copy, line breaks kept, as it is then; a copy of one with none gets none.
+$fresh();
+runProcess('zfs', array('set', "zfs.master:note=Before the update\nsecond line", 'tank/data@a'));
+same(0, zfsmRunReplicate('tank/data', 'a', 'backup/data'), 'a snapshot with a note');
+same(array('backup/data@a' => "Before the update\nsecond line"), zfsmSnapshotNotes('backup/data', false), 'its copy has the note, line breaks kept');
+same(array('normal: Replication of tank/data@a to backup/data finished (in full).'), $read('notify-detail.log'), 'and the run says nothing more');
+$reset();
+same(0, zfsmRunReplicate('tank/data', 'b', 'backup/data'), 'the next, of a snapshot with none');
+same(array(array('backup/data@a' => "Before the update\nsecond line"), array()), array(zfsmSnapshotNotes('backup/data', false), array_values(preg_grep('/^set /', $read('calls.log')))), 'sets none');
+// A note changed later stays as it was on the copy: a run carries only the note of the snapshot it sends.
+runProcess('zfs', array('set', 'zfs.master:note=Changed', 'tank/data@a'));
+runProcess('zfs', array('snapshot', 'tank/data@c'));
+runProcess('zfs', array('set', 'zfs.master:note=After', 'tank/data@c'));
+$reset();
+same(0, zfsmRunReplicate('tank/data', 'c', 'backup/data'), 'an incremental run');
+same(array('backup/data@a' => "Before the update\nsecond line", 'backup/data@c' => 'After'), zfsmSnapshotNotes('backup/data', false), 'gives c its note, and a keeps the one it had');
+// The copy lands whatever happens to the note, and the run says why the copy has none.
+$noted = function($snapshot, $note, $env) use ($reset, $read) {
+	runProcess('zfs', array('snapshot', 'tank/data@'.$snapshot));
+	if ($note !== '') runProcess('zfs', array('set', 'zfs.master:note='.$note, 'tank/data@'.$snapshot));
+	$reset();
+	putenv($env);
+	$code = zfsmRunReplicate('tank/data', $snapshot, 'backup/data');
+	putenv(strtok($env, '='));
+	return array($code, $read('notify-detail.log'), zfsmSnapshotNotes('backup/data', false)['backup/data@'.$snapshot] ?? null);
+};
+same(array(0, array('warning: Replication of tank/data@d to backup/data finished (changes since c). The note of the snapshot could not be put on the copy: cannot set property for ?backup/data@d?: permission denied.'), null),
+	$noted('d', 'Kept here', 'ZFSM_TEST_SET_FAIL_PROP=zfs.master:note'), 'a note zfs set refuses');
+same(array(0, array('warning: Replication of tank/data@e to backup/data finished (changes since d). The notes of tank/data could not be read, so the copy has no note.'), null),
+	$noted('e', 'Kept here', 'ZFSM_TEST_NOTES_FAIL=1'), 'notes that could not be read');
+same(array(0, array('warning: Replication of tank/data@f to backup/data finished (changes since e). The note of the snapshot could not be put on the copy: keep the note to 255 characters or fewer.'), null),
+	$noted('f', str_repeat('n', 256), 'ZFSM_TEST_UNUSED=1'), 'a note set at a shell past what a note may hold');
+
 // One run per dataset: while another holds the lock, a second neither plans nor runs.
 $fresh();
 $lock_file = zfsmJobLockFile('tank/data', 'replicate');
@@ -770,8 +803,8 @@ foreach (array('zfs', 'zpool') as $fake) copy($work.'/bin/'.$fake, $work.'/nasbi
 putenv('ZFSM_TEST_SERVE_BIN_DIR='.$work.'/nasbin');
 $asked = function() use ($ssh) {
 	return array_values(array_map(function($line) {
-		preg_match('/zfsm-replica 1 ([a-z-]+)(?: ([0-9a-f]+))?$/', $line, $match);
-		return $match[1].(isset($match[2]) ? ' '.hex2bin($match[2]) : '');
+		preg_match('/zfsm-replica 1 ([a-z-]+)(?: ([0-9a-f]+))?(?: ([0-9a-f]+))?$/', $line, $match);
+		return $match[1].(isset($match[2]) ? ' '.hex2bin($match[2]) : '').(isset($match[3]) ? ' '.hex2bin($match[3]) : '');
 	}, preg_grep('/zfsm-replica 1 /', $ssh())));
 };
 $started = function() { preg_match_all('/ started: (.*)$/m', (string)@file_get_contents(zfsmLogFile()), $lines); return end($lines[1]); };
@@ -897,6 +930,44 @@ $reset();
 same(0, zfsmRunReplicate('tank/data', 'z3', 'zdata', null, false, 'nas'), 'with no zstd here');
 same(array('hello', 'exists '.$z, 'token '.$z, 'snapshots '.$z, 'receive '.$z), $asked(), 'nas is not asked about it, and the stream goes as it is');
 same(array($z.'@g', $z.'@z1', $z.'@z2', $z.'@z3'), $names($z, 'snapshot'), 'and lands');
+// A note goes to nas too, once nas says it keeps notes; an older nas is never sent one, and the run says the copy has none.
+$reset();
+runProcess('zfs', array('snapshot', 'tank/data@z4'));
+runProcess('zfs', array('set', "zfs.master:note=Off site\nweekly", 'tank/data@z4'));
+same(0, zfsmRunReplicate('tank/data', 'z4', 'zdata', null, false, 'nas'), 'a snapshot with a note to nas');
+same(array('hello', 'exists '.$z, 'token '.$z, 'snapshots '.$z, 'receive '.$z, 'exists backup/replicas/tower', 'note '.$z."@z4 Off site\nweekly"), $asked(), 'asks what nas does, then gives the copy the note');
+same(array(array($z.'@z4' => "Off site\nweekly"), array('normal: Replication of tank/data@z4 to '.$z.' on server nas finished (changes since z3).')),
+	array(zfsmSnapshotNotes($z, false), $read('notify-detail.log')), 'which the copy there now has');
+file_put_contents($work.'/old_note_serve.php', '<?php
+$command = (string)getenv("SSH_ORIGINAL_COMMAND");
+if (strpos($command, "zfsm-replica 1 note ") === 0) { fwrite(STDERR, "Not a replication request\n"); exit(1); }
+exec(escapeshellarg(PHP_BINARY)." -n ".escapeshellarg('.var_export(__DIR__.'/fixtures/fake_ssh_serve.php', true).'), $out, $code);
+foreach ($out as $line) if ($line !== "note") echo $line, "\n";
+exit($code);
+');
+putenv('ZFSM_TEST_SERVE='.$work.'/old_note_serve.php');
+$reset();
+runProcess('zfs', array('snapshot', 'tank/data@z5'));
+runProcess('zfs', array('set', 'zfs.master:note=Off site', 'tank/data@z5'));
+same(0, zfsmRunReplicate('tank/data', 'z5', 'zdata', null, false, 'nas'), 'to an older nas');
+same(array(array('hello', 'exists '.$z, 'token '.$z, 'snapshots '.$z, 'receive '.$z, 'exists backup/replicas/tower'), array($z.'@z4' => "Off site\nweekly")), array($asked(), zfsmSnapshotNotes($z, false)), 'which is never sent the note');
+same(array('warning: Replication of tank/data@z5 to '.$z.' on server nas finished (changes since z4). nas runs an older ZFS Master NG, which keeps no snapshot notes, so the copy has none: update it there.'), $read('notify-detail.log'), 'and the run says so');
+putenv('ZFSM_TEST_SERVE='.__DIR__.'/fixtures/fake_ssh_serve.php');
+$reset();
+runProcess('zfs', array('snapshot', 'tank/data@z6'));
+runProcess('zfs', array('set', 'zfs.master:note=Off site', 'tank/data@z6'));
+putenv('ZFSM_TEST_SET_FAIL_PROP=zfs.master:note');
+same(0, zfsmRunReplicate('tank/data', 'z6', 'zdata', null, false, 'nas'), 'nas whose zfs set fails');
+putenv('ZFSM_TEST_SET_FAIL_PROP');
+same(array('warning: Replication of tank/data@z6 to '.$z.' on server nas finished (changes since z5). The note of the snapshot could not be put on the copy: cannot set property for ?'.$z.'@z6?: permission denied.'), $read('notify-detail.log'), 'says the reason nas gave');
+$ssh();
+$target = zfsmReplicaTargetOpen('nas');
+file_put_contents($work.'/unread_serve.php', '<?php fwrite(STDERR, "cannot open backup/replicas/tower: Input/output error\n"); exit(1);');
+putenv('ZFSM_TEST_SERVE='.$work.'/unread_serve.php');
+$unread = zfsmReplicaTargetNote($target, $z.'@z6', 'Off site');
+putenv('ZFSM_TEST_SERVE='.__DIR__.'/fixtures/fake_ssh_serve.php');
+zfsmReplicaDisconnect($target);
+same(array('The note of the snapshot could not be put on the copy: cannot open backup/replicas/tower: Input/output error', array('hello', 'exists backup/replicas/tower')), array($unread, $asked()), 'and why what nas does could not be read');
 putenv('ZFSM_TEST_SERVE_BIN_DIR');
 
 // A start in the background passes the server to the job, with a snapshot it takes or one picked. The job finds the key, the
