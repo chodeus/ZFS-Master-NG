@@ -87,15 +87,17 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			done
 			exit $code
 		fi
-		# And its read of snapshot names alone, sorted; with -d 1 <name> only that one's, with -r <name> its and below. ZFSM_TEST_NAMES_FAIL=1
-		# fails it, and ZFSM_TEST_COVER_FAIL's dataset fails here too, as zfs does.
-		if [ "$4" = name ] && [ "$5" = -s ] && [ "$8" = snapshot ]; then
+		# And its read of snapshot names alone, sorted, bookmark names too when -t names them; with -d 1 <name> only that one's, with -r <name>
+		# its and below. ZFSM_TEST_NAMES_FAIL=1 fails it, and ZFSM_TEST_COVER_FAIL's dataset fails here too, as zfs does.
+		if [ "$4" = name ] && [ "$5" = -s ] && { [ "$8" = snapshot ] || [ "$8" = snapshot,bookmark ]; }; then
 			[ "${ZFSM_TEST_NAMES_FAIL:-0}" = 1 ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; exit 1; }
 			under=''; deep=0; contains_arg '-d' "$@" && under=$last_arg
 			contains_arg '-r' "$@" && { under=$last_arg; deep=1; }
 			f=${ZFSM_TEST_COVER_FAIL:-}; case $f in 1|hang) f='' ;; esac
 			if [ -n "$under" ] && [ "$under" != "$f" ]; then case "$deep:$f" in 1:"$under"/*) ;; *) f='' ;; esac; fi
-			awk -F'\t' -v d="$under" -v r="$deep" -v f="$f" '((d == "" && index($1, "@")) || (d != "" && (index($1, d "@") == 1 || (r && index($1, d "/") == 1 && index($1, "@"))))) && index($1, f "@") != 1 { print $1 }' "$R/marks" | LC_ALL=C sort
+			b=0; [ "$8" = snapshot ] || b=1
+			awk -F'\t' -v d="$under" -v r="$deep" -v f="$f" -v b="$b" 'function of(n, p) { return index(n, p "@") == 1 || (b && index(n, p "#") == 1) } function mark(n) { return index(n, "@") || (b && index(n, "#")) }
+				((d == "" && mark($1)) || (d != "" && (of($1, d) || (r && index($1, d "/") == 1 && mark($1))))) && !(f != "" && of($1, f)) { print $1 }' "$R/marks" | LC_ALL=C sort
 			[ -z "$f" ] || { printf "cannot open '%s': Input/output error\n" "$f" >&2; exit 1; }
 			exit 0
 		fi
