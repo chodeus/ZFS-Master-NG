@@ -29,13 +29,13 @@ function zfsmTakeOverLeftovers($listed, $datasets) {
 }
 
 // The schedule of $jobs whose Keep counts the leftovers of $zdataset, listed as $row, once taken over: the copies job it follows when that
-// takes it, else its own repeat into that job's place (zfsmScheduleCopiesOwnRepeat); null for the snapshot schedules. $name: a run's snapshot.
+// takes it, else a repeat of it, its own into that job's place first (zfsmScheduleCopiesOwnRepeat); null for the snapshot schedules.
 function zfsmTakeOverKeepOwner($zdataset, $row, $jobs, $name) {
 	$job = zfsmScheduleFollowed($zdataset, $jobs, 'zfsmScheduleCopiesUnder');
-	if ($job === null) return null;
-	if (zfsmScheduleRepeats($job['every']) && zfsmScheduleTakes($job, $jobs, $zdataset, zfsmTakeOverRow($row), $name)) return $job;
-	foreach ($jobs as $other) if (zfsmScheduleCopiesOwnRepeat($job, $other, $zdataset)) return $other;
-	return null;
+	if ($job !== null && zfsmScheduleRepeats($job['every']) && zfsmScheduleTakes($job, $jobs, $zdataset, zfsmTakeOverRow($row), $name)) return $job;
+	$repeats = array_values(array_filter($jobs, function($other) use ($zdataset) { return !zfsmScheduleCovers($other) && $other['dataset'] === $zdataset; }));
+	foreach ($repeats as $other) if ($job !== null && zfsmScheduleCopiesOwnRepeat($job, $other, $zdataset)) return $other;
+	return $repeats[0] ?? null;
 }
 
 // The snapshot schedule whose runs take $zdataset, listed as $row, once taken over; null when none does yet. $name: a run's snapshot.
