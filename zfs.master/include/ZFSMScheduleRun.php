@@ -207,8 +207,8 @@ function zfsmScheduleNameClash($theirs, $cfg, $now, $what = 'this run') {
 // weeks on, taken as naming from its minute to 7 seconds on, or one still going, named from its lock's time; null when none.
 function zfsmScheduleNameTaker($theirs, $cfg, $now) {
 	$mine = zfsmNewSnapshotName($cfg, $now);
-	// A copy's run reads zfs (up to two waits of ZFSM_SCHEDULE_COVER_WAIT) before its lock tells its name; till then only its start does.
-	$back = 2 * ZFSM_SCHEDULE_COVER_WAIT + 30;
+	// A copy's run reads zfs (up to three waits of ZFSM_SCHEDULE_COVER_WAIT) before its lock tells its name; till then only its start does.
+	$back = 3 * ZFSM_SCHEDULE_COVER_WAIT + 30;
 	foreach ($theirs as $other) {
 		foreach (zfsmScheduleRuns($other, $now - $back, $now + ZFSM_SCHEDULE_CLASH_AHEAD) as $at) {
 			foreach (range($at, $at + 7) as $named) if (zfsmNewSnapshotName($cfg, $named) === $mine) return array($at, $other);

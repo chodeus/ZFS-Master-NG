@@ -10,7 +10,7 @@ function zfsmScheduleDialogFields($job) {
 }
 
 // The dialog's start: $zdataset's own snapshot schedule and its note, what Default follows, its warning (zfsmScheduleSkippedWarning) or why no run takes
-// it ('' when one can), and its copies (zfsmScheduleDialogCopies); from a read of the schedules, it, its children and their snapshot names.
+// it ('' when one can), whether Take Over lifts the warning, and its copies (zfsmScheduleDialogCopies); from a read of the schedules, it, its children and their snapshot names.
 function zfsmScheduleDialogPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT) {
 	if (!zfsmValidDatasetName($zdataset)) return zfsmFailure('request', 'Invalid dataset name');
 	$read = zfsmScheduleRead();
@@ -21,6 +21,7 @@ function zfsmScheduleDialogPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_
 	$row = zfsmScheduleListed($listed)[0][$zdataset] ?? null;
 	return zfsmScheduleDialogFields($job) + array('note' => $job['note'] ?? '', 'inherited' => zfsmScheduleFollowedText(zfsmScheduleFollowed($zdataset, array_diff_key($read['valid'], $own)), $zdataset),
 		'warning' => $row === null ? null : zfsmScheduleSkippedWarning($zdataset, $row), 'skipped' => $row === null ? zfsmScheduleSnapshotNot($zdataset, $listed) : '',
+		'take_over' => $row !== null && zfsmTakeOverLifts($zdataset, $row),
 		'copies' => zfsmScheduleDialogCopies($zdataset, $read['valid'], $listed));
 }
 

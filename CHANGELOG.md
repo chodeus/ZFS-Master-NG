@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026.12.11.1 (beta)
+
+- Take Over in Schedules: a dataset left out for its Sanoid or Syncoid snapshots can join your schedules
+- Take Over finds the copies Syncoid made on this server and moves them to where scheduled copies go, so they carry on from where Syncoid left off
+- Take Over: the Sanoid and Syncoid snapshots already there join Keep, so they go as they age; Syncoid's newest for each copy gets a bookmark, so a copy on another server can still take only the changes
+- A snapshot's note goes with it to the copy Replicate makes
+- Lock and Unlock act on the dataset that holds the key, and name it; Lock no longer reports success while the key stays loaded
+- Destroy no longer says clones made elsewhere are kept
+- On a pool with read errors, schedules say not every dataset could be read, instead of copying with no warning
+
 ## 2026.12.04
 
 - Snapshot notes: add a note when you take a snapshot, or later in Snapshots Admin

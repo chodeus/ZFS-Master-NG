@@ -11,6 +11,10 @@ require_once __DIR__.'/ZFSMScheduleCopies.php';
 require_once __DIR__.'/ZFSMScheduleCopiesLevels.php';
 require_once __DIR__.'/ZFSMScheduleCopiesRename.php';
 require_once __DIR__.'/ZFSMScheduleDialog.php';
+require_once __DIR__.'/ZFSMScheduleTakeOver.php';
+require_once __DIR__.'/ZFSMScheduleTakeOverCopies.php';
+require_once __DIR__.'/ZFSMScheduleTakeOverMoves.php';
+require_once __DIR__.'/ZFSMScheduleTakeOverKeep.php';
 require_once __DIR__.'/ZFSMScheduleKeep.php';
 require_once __DIR__.'/ZFSMScheduleHtml.php';
 require_once __DIR__.'/ZFSMScheduleTimes.php';
@@ -129,10 +133,8 @@ function zfsmScheduleRead($text = null) {
 // Answers 'saved' (schedules.json was written) and 'why': '', why it was not, or what failed after.
 function zfsmScheduleChange($change) {
 	$unsaved = function($why) { return array('saved' => false, 'why' => $why); };
-	$dir = zfsmJobDir('schedule');
-	$lock = zfsmJobLock($dir.'/settings.lock', false);
-	if ($lock === null) return $unsaved('Could not open the schedule lock in '.$dir);
-	if ($lock === false) return $unsaved('Another change to the schedules is being saved; try again');
+	$lock = zfsmScheduleSettingsLock();
+	if (is_string($lock)) return $unsaved($lock);
 	try {
 		$read = zfsmScheduleRead();
 		if ($read === null) return $unsaved(zfsmScheduleUnreadable());
@@ -144,6 +146,14 @@ function zfsmScheduleChange($change) {
 	} finally {
 		zfsmJobUnlock($lock);
 	}
+}
+
+// The schedules' settings lock, not waited for; else why not.
+function zfsmScheduleSettingsLock() {
+	$dir = zfsmJobDir('schedule');
+	$lock = zfsmJobLock($dir.'/settings.lock', false);
+	if ($lock === null) return 'Could not open the schedule lock in '.$dir;
+	return $lock === false ? 'Another change to the schedules is being saved; try again' : $lock;
 }
 
 // schedules.json as written: the schedules, a shadow of each Copy Keeps they hold (zfsmScheduleCopyKeepsShadows), then $other as read.

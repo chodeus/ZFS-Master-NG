@@ -144,6 +144,14 @@ function zfsmReplicaMark($zdataset, $plan) {
 	return '';
 }
 
+// After a run landed: the note of the snapshot it sent, from $notes (zfsmSnapshotNotes of $zdataset), goes on the copy's (zfsmReplicaTargetNote).
+// '' when it has none or it went, else why not.
+function zfsmReplicaNoteCarry($target, $plan, $zdataset, $notes) {
+	if ($notes === null) return 'The notes of '.$zdataset.' could not be read, so the copy has no note';
+	$note = $notes[$plan['snapshot']] ?? '';
+	return $note === '' ? '' : zfsmReplicaTargetNote($target, $plan['dest'].strstr($plan['snapshot'], '@'), $note);
+}
+
 // For a schedule that makes its copy again ('remake', not 'under', whose run made its own): each dataset missing between the pool and
 // $zdest made a holder (zfsmReplicaHolderMake); array('' or why not, those it made). A name the plan refuses, as a server's one name is, makes none.
 function zfsmReplicateLevels($schedule, $target, $zdataset, $zdest) {
@@ -320,6 +328,8 @@ function zfsmReplicateSent($plan, $zdataset, $snapshot, $take, $target, $tag, $s
 	zfsmLog('Replication of '.$what.$how.' started: zfs '.implode(' ', zfsmReplicateSendArgs($plan)).' | '.zfsmReplicaTargetReceiveText($target, $plan), LOG_NOTICE);
 	zfsmCopyProgress('replicate_start', array('dataset' => $zdataset, 'total' => $plan['size']));
 	$held = zfsmKeepHold($plan, $tag);
+	// Read as the send starts: the copy gets the note as it was then, whatever a rename or change during the send does.
+	$notes = zfsmSnapshotNotes($zdataset, false);
 	try {
 		$result = zfsmReplicateStream($plan, $zdataset, $target);
 	} finally {
@@ -344,7 +354,7 @@ function zfsmReplicateSent($plan, $zdataset, $snapshot, $take, $target, $tag, $s
 	}
 	$marked = zfsmReplicaMark($zdataset, $plan);
 	$unmarked = $marked === '' ? '' : 'The bookmark for the next run could not be made: '.rtrim($marked, '.').'. The next run needs the snapshot of this run to send only the changes';
-	$note = implode('. ', array_filter(array($unmarked, $plan['holder'] ? zfsmReplicaHolderClear($plan['dest']) : '', zfsmKeepRelease($zdataset, $tag)), 'strlen'));
+	$note = implode('. ', array_filter(array($unmarked, $plan['holder'] ? zfsmReplicaHolderClear($plan['dest']) : '', zfsmReplicaNoteCarry($target, $plan, $zdataset, $notes), zfsmKeepRelease($zdataset, $tag)), 'strlen'));
 	zfsmLog('Replication of '.$what.' finished'.$how.'.'.($note !== '' ? ' '.$note.'.' : ''), LOG_NOTICE);
 	return array(0, 'Replication of '.$what.' finished'.$how.'.'.($note !== '' ? ' '.zfsmSafeText($note.'.') : ''), $note === '' ? 'normal' : 'warning');
 }
