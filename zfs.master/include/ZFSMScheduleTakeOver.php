@@ -116,7 +116,7 @@ function zfsmTakeOverHold($roots) {
 	return $locks;
 }
 
-// zfsmTakeOver's steps, in order: tags (a failure stops all), copies below Read Only (before the mark they inherit would have runs take them),
+// zfsmTakeOver's steps, in order: bookmarks and tags (a failure stops all), copies below Read Only (before the mark they inherit would have runs take them),
 // moves (a failure goes on), then the mark.
 function zfsmTakeOverMarked($zdataset, $preview, $leftovers, $cfg) {
 	$untagged = zfsmTakeOverKeepSet($leftovers);

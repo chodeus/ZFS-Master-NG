@@ -14,7 +14,8 @@ function zfsmTakeOverKeep($listed, $rows, $datasets) {
 		$runs[$zdataset] = $owner ?? zfsmTakeOverKeepSnapshots($zdataset, $rows[$zdataset], $read['valid'], $listed['name']);
 		$by[$zdataset] = array($owner === null ? ZFSM_KEEP_SNAPSHOTS : zfsmKeepTag($owner['server'], $owner['dest']), $theirs[$zdataset]);
 	}
-	return array($by, zfsmTakeOverKeepSaid(count(array_merge(...array_column($by, 1))), $owners, $runs));
+	$synced = array_merge(...array_map('zfsmTakeOverSyncoidNewest', array_values($theirs)));
+	return array($by, zfsmTakeOverKeepSaid(count(array_merge(...array_column($by, 1))), $owners, $runs, $synced !== array()));
 }
 
 // The Sanoid and Syncoid snapshots of each of $datasets in $listed's names (zfsmScheduleTheirs), by dataset.
@@ -26,6 +27,17 @@ function zfsmTakeOverLeftovers($listed, $datasets) {
 		if (isset($of[$zdataset]) && zfsmValidSnapshotName($line) && zfsmScheduleTheirs($line, $zdataset, $own)) $of[$zdataset][] = $line;
 	}
 	return $of;
+}
+
+// Of $snapshots (one dataset's, in name order), Syncoid's newest for each copy it makes: the last of those whose names differ only in the
+// time that ends them (syncoid_<identifier><host>_<time>); one with no time stands alone.
+function zfsmTakeOverSyncoidNewest($snapshots) {
+	$newest = array();
+	foreach ($snapshots as $snapshot) {
+		$name = substr(strrchr($snapshot, '@'), 1);
+		if (strncmp($name, 'syncoid_', 8) === 0) $newest[preg_replace('/_[0-9]{4}-[0-9]{2}-[0-9]{2}[_:][0-9]{2}:[0-9]{2}:[0-9]{2}[^_]*$/', '', $name)] = $snapshot;
+	}
+	return array_values($newest);
 }
 
 // The schedule of $jobs whose Keep counts the leftovers of $zdataset, listed as $row, once taken over: the copies job it follows when that
@@ -45,8 +57,8 @@ function zfsmTakeOverKeepSnapshots($zdataset, $row, $jobs, $name) {
 }
 
 // The review's words for $count snapshots whose Keep is each dataset's in $owners (zfsmTakeOverKeepOwner's), those of the snapshot schedules
-// last; with those no run takes yet, and those whose run keeps all ($runs: the schedule whose runs take each, or null).
-function zfsmTakeOverKeepSaid($count, $owners, $runs) {
+// last; with those no run takes yet, those whose run keeps all ($runs: the schedule whose runs take each, or null), and $marked's bookmarks.
+function zfsmTakeOverKeepSaid($count, $owners, $runs, $marked) {
 	$groups = array();
 	foreach ($owners as $zdataset => $owner) $groups[$owner === null ? '' : zfsmScheduleWhat($owner)][] = $zdataset;
 	$snapshots = $groups[''] ?? array();
@@ -59,15 +71,34 @@ function zfsmTakeOverKeepSaid($count, $owners, $runs) {
 	$stay = $one ? 'it stays' : 'they stay';
 	return 'Their '.$count.' Sanoid '.($one ? 'or Syncoid snapshot joins' : 'and Syncoid snapshots join').' the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes '
 		.($one ? 'it as it ages' : 'them as they age').' past its rules: '.implode('; ', $said).'.'.($untaken ? ' None takes '.zfsmKeepFirst($untaken, ', ').' yet, so '.$stay.' until one does.' : '')
-		.($all ? ' Snapshots to keep is empty in the schedule of '.(count($all) > 1 ? 'each of ' : '').zfsmKeepFirst($all, ', ').', so '.$stay.' until it is set.' : '');
+		.($all ? ' Snapshots to keep is empty in the schedule of '.(count($all) > 1 ? 'each of ' : '').zfsmKeepFirst($all, ', ').', so '.$stay.' until it is set.' : '')
+		.($marked ? ' Syncoid\'s newest syncoid_ snapshot for each copy gets a bookmark first, so a copy on another server that holds it can still take only the changes once it goes.' : '');
 }
 
-// Tags each dataset's leftovers in $by (zfsmTakeOverKeep's) for its Keep, one zfs set each; '' or why not at the first that fails, the rest not
-// tried, though zfs sets that one's other snapshots. Take Over again sets them all.
+// Bookmarks Syncoid's newest of each copy in $by (zfsmTakeOverKeep's), then tags each dataset's leftovers for its Keep, one zfs set each; '' or
+// why not at the first that fails, the rest not tried (zfs sets that one's other snapshots). Take Over again does them all.
 function zfsmTakeOverKeepSet($by) {
+	foreach ($by as $zdataset => list(, $snapshots)) {
+		$marked = zfsmTakeOverKeepMarks($zdataset, zfsmTakeOverSyncoidNewest($snapshots));
+		if ($marked !== '') return $marked;
+	}
 	foreach ($by as $zdataset => list($tag, $snapshots)) {
 		$set = runProcess('zfs', array_merge(array('set', ZFSM_KEEP_TAG.'='.$tag), $snapshots));
 		if (($set['code'] ?? 1) !== 0) return 'the Sanoid and Syncoid snapshots of '.$zdataset.' could not join Keep: '.zfsmCommandError($set, 'zfs set failed');
+	}
+	return '';
+}
+
+// Bookmarks each of $snapshots of $zdataset under its own name, as Syncoid's --create-bookmark names its own; '' or why not at the first that
+// fails. One there already with the snapshot's guid (a Take Over that stopped later) counts.
+function zfsmTakeOverKeepMarks($zdataset, $snapshots) {
+	$guids = null;
+	foreach ($snapshots as $snapshot) {
+		$bookmark = $zdataset.'#'.substr(strrchr($snapshot, '@'), 1);
+		$made = runProcess('zfs', array('bookmark', $snapshot, $bookmark));
+		if (($made['code'] ?? 1) === 0) continue;
+		$guids = $guids ?? array_column(zfsmReplicaMarks($zdataset) ?? array(), 'guid', 'name');
+		if (!isset($guids[$snapshot], $guids[$bookmark]) || $guids[$snapshot] !== $guids[$bookmark]) return 'a bookmark of '.$snapshot.' could not be made: '.zfsmCommandError($made, 'zfs bookmark failed');
 	}
 	return '';
 }
