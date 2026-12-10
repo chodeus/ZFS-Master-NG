@@ -703,14 +703,15 @@ async function confirm() {
     schedulePreview = warned(true);
     await schedules();
     const plan = '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08';
-    takeOverPreview = {can_proceed: true, below: 'tank/data/kid', datasets: ['tank/data', 'tank/data/kid'], read_only: 'tank/data/copy (a copy of tank/src)', copies: ['tank/data/copy'], plan: plan};
+    takeOverPreview = {can_proceed: true, below: 'tank/data/kid', datasets: ['tank/data', 'tank/data/kid'], read_only: 'tank/data/copy (a copy of tank/src)', copies: ['tank/data/copy'],
+      keep: 'Their 3 Sanoid and Syncoid snapshots join the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes them as they age past its rules: the copies of tank/data and below (tank/data, tank/data/kid).', plan: plan};
     takeOverButton().click();
     await settle();
     assert.deepEqual([posts.at(-1), window.Swal2.getTitle().textContent, text(), window.Swal2.getConfirmButton().textContent, window.Swal2.getConfirmButton().style.display !== 'none'],
       [{cmd: 'previewtakeover', zdataset: 'tank/data'}, 'Take over tank/data?', 'Scheduled snapshots and copies no longer skip tank/data, or these below it with Sanoid or Syncoid snapshots: tank/data/kid.'
         + 'These below it are copies Syncoid made of other datasets here, so they are set Read Only and the schedules leave them out: tank/data/copy (a copy of tank/src).'
-        + 'Their Sanoid and Syncoid snapshots stay. Stop whatever takes them first: one taken after this has the schedules skip it again.'
-        + 'Copies on other servers stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and in full where there is none.', 'Take Over', true], 'Take Over asks first, naming those below it that runs then no longer skip, and the copies it sets Read Only');
+        + 'Their 3 Sanoid and Syncoid snapshots join the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes them as they age past its rules: the copies of tank/data and below (tank/data, tank/data/kid). Stop whatever takes them first: one taken after this has the schedules skip it again.'
+        + 'Copies on other servers stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and in full where there is none.', 'Take Over', true], 'Take Over asks first, naming those below it that runs then no longer skip, the copies it sets Read Only, and whose Keep their snapshots join');
     const plain = window.document.createElement('div');
     plain.innerHTML = window.zfsmTakeOverHtml('tank/data', {can_proceed: true, below: '', datasets: ['tank/data'], read_only: '', copies: []});
     assert.equal(plain.textContent.includes('These below it'), false, 'with no copies below it, no line for them');

@@ -158,6 +158,8 @@ $log_lines = array(
 	'tank/CanaryTk Solo taken over from Sanoid and Syncoid',
 	"tank/CanaryTk Fail could not all be taken over: cannot set property for 'tank/CanaryTk Fail/kid': permission denied",
 	'tank/CanaryTk Ro taken over from Sanoid and Syncoid; 1 copy below it set Read Only',
+	'tank/CanaryTk Kp taken over from Sanoid and Syncoid, with 2 dataset(s) below it; 3 copies below it set Read Only; 14 of their snapshots join Keep',
+	"tank/CanaryTk Nt was not taken over: the Sanoid and Syncoid snapshots of tank/CanaryTk Nt/a b could not join Keep: cannot set property for 'tank/CanaryTk Nt/a b@autosnap_2026-12-01_00:00:01_daily': permission denied",
 	"tank/CanaryTk Rf could not be taken over: tank/CanaryTk Rf/copy could not be set Read Only: cannot set property for 'tank/CanaryTk Rf/copy': permission denied",
 	"tank/CanaryTk Rp could not all be taken over: cannot set property for 'tank/CanaryTk Rp': permission denied. Set Read Only already: tank/CanaryTk Rp/a b, tank/CanaryTk Rp/c, tank/CanaryTk Rp/d, and 1 more",
 	"Moved 'tank/CanaryMv Old below it is mounted' to 'tank/CanaryMv Under/CanaryMv Src', a copy of 'tank/CanaryMv Src' that Syncoid made",
@@ -428,6 +430,10 @@ has('tank/'.$token('CanaryTk Done')." taken over from Sanoid and Syncoid, with 2
 has('tank/'.$token('CanaryTk Solo')." taken over from Sanoid and Syncoid\n", $log, 'and one alone');
 has('tank/'.$token('CanaryTk Fail').' could not all be taken over: cannot set property for ?tank/'.$token('CanaryTk Fail').'/'.$token('kid')."?: permission denied\n", $log, 'and one that could not be');
 has('tank/'.$token('CanaryTk Ro')." taken over from Sanoid and Syncoid; 1 copy below it set Read Only\n", $log, 'one with a copy below it set Read Only');
+has('tank/'.$token('CanaryTk Kp')." taken over from Sanoid and Syncoid, with 2 dataset(s) below it; 3 copies below it set Read Only; 14 of their snapshots join Keep\n", $log, 'one whose Sanoid and Syncoid snapshots joined Keep');
+$nt = 'tank/'.$token('CanaryTk Nt').'/'.$token('a b');
+has('tank/'.$token('CanaryTk Nt').' was not taken over: the Sanoid and Syncoid snapshots of '.$nt.' could not join Keep: cannot set property for ?'.$nt.'@'.zfsmDiagToken('autosnap_2026-12-01_00:00:01_daily')."?: permission denied\n",
+	$log, 'and one whose snapshots could not join Keep, naming which dataset\'s');
 has('tank/'.$token('CanaryTk Rf').' could not be taken over: tank/'.$token('CanaryTk Rf').'/'.$token('copy').' could not be set Read Only: cannot set property for ?tank/'.$token('CanaryTk Rf').'/'.$token('copy')."?: permission denied\n",
 	$log, 'and one whose copy could not be set Read Only');
 $rp = 'tank/'.$token('CanaryTk Rp');
