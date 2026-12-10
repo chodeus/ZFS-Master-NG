@@ -12,22 +12,15 @@ define('ZFSM_TAKE_OVER_GUIDS_WAIT', 60);
 // array(each copy => its source, each of two unclear which is the copy => the other, '', zfsmTakeOverSeen's), or array(null, null, why not read, array()).
 function zfsmTakeOverCopiesRead($judged, $own, $wait, $read = 'zfsmReadWithin') {
 	$names = $read($wait, 'zfs', ZFSM_TAKE_OVER_NAMES);
-	$why = zfsmTakeOverUnread($names, 'zfsmTakeOverNameLine');
+	$why = zfsmListUnread($names, 'zfsmTakeOverNameLine');
 	if ($why !== '') return array(null, null, $why, array());
 	$paired = zfsmTakeOverPaired(zfsmLines($names['output']), $judged, $own);
 	if (!$paired) return array(array(), array(), '', array());
 	$listed = $read(ZFSM_TAKE_OVER_GUIDS_WAIT, 'zfs', array_merge(ZFSM_TAKE_OVER_GUIDS, $paired));
-	$why = zfsmTakeOverUnread($listed, 'zfsmTakeOverGuidLine');
+	$why = zfsmListUnread($listed, 'zfsmTakeOverGuidLine');
 	if ($why !== '') return array(null, null, $why, array());
 	$seen = zfsmTakeOverSeen(zfsmLines($listed['output']));
 	return array_merge(zfsmTakeOverCopyOf($seen), array('', $seen));
-}
-
-// Why read $result failed: its first line $valid refuses, as zfs goes on past what it can't list and may exit 0 (cmd/zfs/zfs_iter.c),
-// else its exit code; '' when it read all.
-function zfsmTakeOverUnread($result, $valid) {
-	foreach (zfsmLines($result['output'] ?? '') as $line) if (!$valid($line)) return $line;
-	return ($result['code'] ?? 1) === 0 ? '' : zfsmCommandError(array('code' => $result['code'] ?? 1), 'zfs list failed');
 }
 
 // Whether $line is one of ZFSM_TAKE_OVER_NAMES's: a snapshot or bookmark.

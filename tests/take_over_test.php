@@ -181,7 +181,7 @@ $theirs = function($fail, $how = 'ZFSM_TEST_SINCE_FAIL') use ($cfg) {
 same(array(array('unread', 'unread', 'unread'), array(false, 'unread', false), array('unread', 'unread', 'unread')),
 	array($theirs('1'), $theirs('tank/data/kid'), $theirs('tank/data/kid', 'ZFSM_TEST_SINCE_PARTIAL')),
 	'an error that names no dataset leaves each taken over unread; one that names a dataset, that one alone; one at exit 0 counts too');
-$failed = function($output, $code = 1) { return zfsmScheduleSinceUnread(array('since' => $code, 'since_output' => $output), array('tank/a', 'tank/b')); };
+$failed = function($output, $code = 1) { return zfsmScheduleUnreadOf(array('code' => $code, 'output' => $output), 'zfsmScheduleSinceLine', array('tank/a', 'tank/b')); };
 same(array(array('tank/a', 'tank/b'), array('tank/b'), array(), array()),
 	array($failed("tank/a@autosnap_1\t1700000000\ncannot iterate filesystems: Input/output error", 0), $failed("cannot open 'tank/b': Input/output error", 0),
 		$failed("tank/a@autosnap_1\t1700000000", 0), $failed('', 0)),
@@ -190,15 +190,21 @@ same(array(array('tank/b'), array('tank/a', 'tank/b'), array('tank/a', 'tank/b')
 	array($failed("tank/a@autosnap_1\t1700000000\ncannot open 'tank/b@autosnap_2': dataset does not exist"), $failed("cannot open 'tank/b': Input/output error\ncannot iterate filesystems: Input/output error"),
 		$failed('zfs timed out'), $failed('')),
 	'one naming a snapshot leaves its dataset unread; one naming none beside one that does, a timeout, or a failure that says nothing, each');
+same(array(array('tank/b'), array()), array(zfsmScheduleUnreadOf(array('code' => 1, 'output' => "tank/a@x\ncannot open 'tank/b': Input/output error"), 'zfsmValidSnapshotName', array('tank/a', 'tank/b', 'tank/c')),
+	zfsmScheduleUnreadOf(array('code' => 0, 'output' => "tank/a@x\ntank/c@y"), 'zfsmValidSnapshotName', array('tank/a', 'tank/b', 'tank/c'))), 'the names read is judged by its own lines: a name is no error');
 // A run of a dataset's own schedule minds an error about one below it (zfsmScheduleErrorDataset), not one elsewhere.
 $own = zfsmScheduleSnapshotRecord('tank/data', 'hourly', '', '', 0);
 $why = function($fail) use ($cfg, $own) { putenv('ZFSM_TEST_COVER_FAIL='.$fail); $covered = zfsmScheduleCovered(zfsmScheduleCoverRead($cfg, 30), $own, array($own)); putenv('ZFSM_TEST_COVER_FAIL'); return $covered[1]; };
 same(array("cannot open 'tank/data/kid': Input/output error", ''), array($why('tank/data/kid'), $why('tank/legacy')), 'its own run names a read that failed below its dataset, and not one elsewhere');
-putenv('ZFSM_TEST_SINCE_PARTIAL=tank/data');
-$partial = array(zfsmScheduleCovered(zfsmScheduleCoverRead($cfg, 30), $own, array($own))[1], zfsmTakeOverPreview('tank/data', $cfg)['error']);
-putenv('ZFSM_TEST_SINCE_PARTIAL');
-same(array('cannot iterate filesystems: Input/output error', 'tank/data and the datasets below it could not all be read: cannot iterate filesystems: Input/output error'), $partial,
-	'a read of when theirs were taken that leaves some out at exit 0 failed: its run says why, and Take Over refuses saying so');
+$partial = function($how, $fail) use ($cfg, $own) {
+	putenv($how.'='.$fail);
+	$said = array(zfsmScheduleCovered(zfsmScheduleCoverRead($cfg, 30), $own, array($own))[1], zfsmTakeOverPreview('tank/data', $cfg)['error']);
+	putenv($how);
+	return $said;
+};
+$part_said = array('cannot iterate filesystems: Input/output error', 'tank/data and the datasets below it could not all be read: cannot iterate filesystems: Input/output error');
+same(array($part_said, $part_said), array($partial('ZFSM_TEST_SINCE_PARTIAL', 'tank/data'), $partial('ZFSM_TEST_NAMES_PARTIAL', 'tank/data@')),
+	'a read of when theirs were taken, or of the names, that leaves some out at exit 0 failed: its run says why, and Take Over refuses saying so');
 file_put_contents($work.'/pool/props', "tank/data\tzfs.master:takeover\tsoon\n", FILE_APPEND);
 same(array('sanoid-or-syncoid-snapshots', true), $dialog('tank/data'), 'a mark that is no time takes nothing over');
 

@@ -199,7 +199,7 @@ function zfsmTakeOverKeyAbove($target, $root, $landed = array()) {
 		if ($missing === null) return "whether it can move could not be read: '".$above."' could not be read";
 		if ($missing) continue;
 		$read = runProcess('zfs', array('get', '-H', '-p', '-o', 'value', 'encryptionroot', $above));
-		$why = zfsmTakeOverUnread($read, function($line) { return $line === '-' || zfsmValidDatasetName($line); });
+		$why = zfsmListUnread($read, function($line) { return $line === '-' || zfsmValidDatasetName($line); });
 		// Only the line's end: a name can end in a space.
 		$key = rtrim($read['output'] ?? '', "\n");
 		if ($why !== '' || $key === '') return "whether it can move could not be read: the key of '".$above."' could not be read".($why !== '' ? ': '.$why : '');
@@ -217,7 +217,7 @@ function zfsmTakeOverKeySame($root, $above, $key) {
 // (a key above $copy), whether it is mounted, and whether at a legacy mountpoint; else why not read.
 function zfsmTakeOverCopyState($copy) {
 	$listed = runProcess('zfs', array_merge(ZFSM_TAKE_OVER_STATE, array($copy)));
-	$why = zfsmTakeOverUnread($listed, 'zfsmTakeOverStateLine');
+	$why = zfsmListUnread($listed, 'zfsmTakeOverStateLine');
 	if ($why !== '') return 'whether it can move could not be read: '.$why;
 	$state = array();
 	foreach (zfsmLines($listed['output']) as $line) {
@@ -354,7 +354,7 @@ function zfsmTakeOverStill($copy, $newest, $bases = array()) {
 	$state = zfsmTakeOverCopyState($copy);
 	if (is_string($state)) return $state;
 	$listed = runProcess('zfs', array_merge(ZFSM_TAKE_OVER_GUIDS, array_keys($state), array_values($bases)));
-	$why = zfsmTakeOverUnread($listed, 'zfsmTakeOverGuidLine');
+	$why = zfsmListUnread($listed, 'zfsmTakeOverGuidLine');
 	if ($why !== '') return 'whether it can move could not be read: '.$why;
 	$seen = zfsmTakeOverSeen(zfsmLines($listed['output']));
 	$all = $state + $newest;
