@@ -11,6 +11,7 @@ require_once __ROOT__."/include/ZFSMSnapshotNotes.php";
 require_once __ROOT__."/include/ZFSMAlerts.php";
 require_once __ROOT__."/include/ZFSMJobs.php";
 require_once __ROOT__."/include/ZFSMRewrite.php";
+require_once __ROOT__."/include/ZFSMKeys.php";
 require_once __ROOT__."/include/ZFSMReplicaPlan.php";
 require_once __ROOT__."/include/ZFSMReplicate.php";
 require_once __ROOT__."/include/ZFSMKeep.php";
@@ -667,20 +668,6 @@ function setDatasetProperty($zdataset, $property, $value) {
 	if (!zfsmDatasetExists($zdataset) || !in_array($property, zfsmAllowedDatasetProperties(), true) || !zfsmSafePropertyValue($property, (string)$value)) return zfsmFailure($property, 'Invalid dataset, property, or value');
 	$result = $value === 'inherit' ? runProcess('zfs', array('inherit', $property, $zdataset)) : runProcess('zfs', array('set', $property.'='.$value, $zdataset));
 	return commandAnswer($property, $result);
-}
-
-function lockDataset($zdataset) {
-	if (!zfsmDatasetExists($zdataset, 'filesystem')) return zfsmFailure($zdataset, 'Dataset does not exist');
-	$unmount = runProcess('zfs', array('unmount', '-f', $zdataset));
-	if (($unmount['code'] ?? 1) !== 0) return commandAnswer($zdataset, $unmount);
-	return commandAnswer($zdataset, runProcess('zfs', array('unload-key', '-r', $zdataset)));
-}
-
-function unlockDataset($zdataset, $passphrase) {
-	if (!zfsmDatasetExists($zdataset, 'filesystem') || !is_string($passphrase) || $passphrase === '') return zfsmFailure($zdataset, 'Invalid dataset or empty passphrase');
-	$load = runProcess('zfs', array('load-key', $zdataset), $passphrase."\n");
-	if (($load['code'] ?? 1) !== 0) return commandAnswer($zdataset, $load);
-	return commandAnswer($zdataset, runProcess('zfs', array('mount', $zdataset)));
 }
 
 function promoteDataset($zdataset, $zforce = 0) {

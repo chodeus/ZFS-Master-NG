@@ -1125,7 +1125,7 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		  icon: 'warning',
 		  html: 'This operation will destroy the Dataset, <b>which cannot be undone</b>, are you sure?',
 		  input: 'checkbox',
-		  inputPlaceholder: 'Force unmount and recursively destroy child datasets/snapshots (external clones are preserved)',
+		  inputPlaceholder: 'Force unmount and destroy the datasets and snapshots below it too (a clone made from one of them elsewhere stops it, as the review shows)',
 		  showConfirmButton: true,
 		  confirmButtonText: 'Destroy',
 		  showCancelButton: true
