@@ -15,7 +15,7 @@ See and manage your ZFS pools, datasets and snapshots from Unraid's **Main** tab
 - **Datasets** — create, rename, promote, destroy, and edit properties
 - **Snapshots** — take, roll back, rename, clone, hold, release and delete; an icon warns when the newest gets old
 - **Snapshots Admin** — filter, sort, browse a snapshot's files, or see what changed since it
-- **Snapshot notes** — write why you took a snapshot, or give the snapshots a schedule takes a note; see, filter and change notes in Snapshots Admin; a note goes with its snapshot to the copies Replicate makes
+- **Snapshot notes** — write why you took a snapshot, or give the snapshots a schedule takes a note; see, filter and change notes in Snapshots Admin; a note goes with its snapshot to the copies Replicate makes, on another server once it runs this version or later
 - **Snapshot schedules** — snapshot every dataset hourly, on chosen days, on a cron line or when the array starts, and keep the newest, plus the newest of each of the last days, weeks, months or years you choose; a dataset can have its own (not a read-only, legacy-mounted or Sanoid/Syncoid one), or none
 - **Replication** — copy datasets to another pool or ZFS Master NG server, once or on a schedule, or every dataset into one dataset, here or on another ZFS Master NG server, on a schedule (Replicate Every Dataset)
 - **Move from a replication script** — Take Over moves the copies Syncoid made in the same pool to where scheduled copies go, so each that still matches its dataset carries on without sending everything again; its review says which stay, and why

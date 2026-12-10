@@ -489,6 +489,19 @@ same(array(0, array('warning: Replication of tank/data@e to backup/data finished
 	$noted('e', 'Kept here', 'ZFSM_TEST_NOTES_FAIL=1'), 'notes that could not be read');
 same(array(0, array('warning: Replication of tank/data@f to backup/data finished (changes since e). The note of the snapshot could not be put on the copy: keep the note to 255 characters or fewer.'), null),
 	$noted('f', str_repeat('n', 256), 'ZFSM_TEST_UNUSED=1'), 'a note set at a shell past what a note may hold');
+// The note goes as it was when the send started: one changed during the send stays on the source only.
+$fake_zfs = zfsmCommandPath('zfs');
+mkdir($work.'/editbin');
+file_put_contents($work.'/editbin/zfs', "#!/bin/sh\nif [ \"\$1\" = send ] && [ \"\$4\" != -n ]; then ".escapeshellarg($fake_zfs)." set 'zfs.master:note=Changed during the send' tank/data@g; fi\nexec ".escapeshellarg($fake_zfs)." \"\$@\"\n");
+chmod($work.'/editbin/zfs', 0755);
+copy(dirname($fake_zfs).'/zpool', $work.'/editbin/zpool') && chmod($work.'/editbin/zpool', 0755);
+runProcess('zfs', array('snapshot', 'tank/data@g'));
+runProcess('zfs', array('set', 'zfs.master:note=Before the send', 'tank/data@g'));
+$reset();
+putenv('ZFSM_TEST_BIN_DIR='.$work.'/editbin');
+$edited = zfsmRunReplicate('tank/data', 'g', 'backup/data');
+putenv('ZFSM_TEST_BIN_DIR='.dirname($fake_zfs));
+same(array(0, 'Before the send', 'Changed during the send'), array($edited, zfsmSnapshotNotes('backup/data', false)['backup/data@g'] ?? null, zfsmSnapshotNotes('tank/data', false)['tank/data@g'] ?? null), 'a note changed during the send');
 
 // One run per dataset: while another holds the lock, a second neither plans nor runs.
 $fresh();
@@ -930,7 +943,7 @@ $reset();
 same(0, zfsmRunReplicate('tank/data', 'z3', 'zdata', null, false, 'nas'), 'with no zstd here');
 same(array('hello', 'exists '.$z, 'token '.$z, 'snapshots '.$z, 'receive '.$z), $asked(), 'nas is not asked about it, and the stream goes as it is');
 same(array($z.'@g', $z.'@z1', $z.'@z2', $z.'@z3'), $names($z, 'snapshot'), 'and lands');
-// A note goes to nas too, once nas says it keeps notes; an older nas is never sent one, and the run says the copy has none.
+// A note goes to nas too, once nas says it takes them; an older nas is never sent one, and the run says the copy has none.
 $reset();
 runProcess('zfs', array('snapshot', 'tank/data@z4'));
 runProcess('zfs', array('set', "zfs.master:note=Off site\nweekly", 'tank/data@z4'));
@@ -951,7 +964,7 @@ runProcess('zfs', array('snapshot', 'tank/data@z5'));
 runProcess('zfs', array('set', 'zfs.master:note=Off site', 'tank/data@z5'));
 same(0, zfsmRunReplicate('tank/data', 'z5', 'zdata', null, false, 'nas'), 'to an older nas');
 same(array(array('hello', 'exists '.$z, 'token '.$z, 'snapshots '.$z, 'receive '.$z, 'exists backup/replicas/tower'), array($z.'@z4' => "Off site\nweekly")), array($asked(), zfsmSnapshotNotes($z, false)), 'which is never sent the note');
-same(array('warning: Replication of tank/data@z5 to '.$z.' on server nas finished (changes since z4). nas runs an older ZFS Master NG, which keeps no snapshot notes, so the copy has none: update it there.'), $read('notify-detail.log'), 'and the run says so');
+same(array('warning: Replication of tank/data@z5 to '.$z.' on server nas finished (changes since z4). nas runs an older ZFS Master NG, which takes no snapshot notes from Replicate, so the copy has none: update it there.'), $read('notify-detail.log'), 'and the run says so');
 putenv('ZFSM_TEST_SERVE='.__DIR__.'/fixtures/fake_ssh_serve.php');
 $reset();
 runProcess('zfs', array('snapshot', 'tank/data@z6'));

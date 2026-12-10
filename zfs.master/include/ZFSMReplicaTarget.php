@@ -253,7 +253,7 @@ function zfsmReplicaTargetNote($target, $snapshot, $note) {
 	}
 	$can = zfsmReplicaTargetCan($target);
 	if (is_string($can)) return $failed.rtrim($can, '.');
-	if (!in_array('note', $can, true)) return $target['server'].' runs an older ZFS Master NG, which keeps no snapshot notes, so the copy has none: update it there';
+	if (!in_array('note', $can, true)) return $target['server'].' runs an older ZFS Master NG, which takes no snapshot notes from Replicate, so the copy has none: update it there';
 	$set = zfsmReplicaAsk($target, zfsmReplicaRequest('note', $snapshot, $note));
 	return $set['code'] === 0 ? '' : $failed.rtrim($set['error'], '.');
 }

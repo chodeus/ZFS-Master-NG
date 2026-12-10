@@ -139,7 +139,7 @@ chmod($work.'/racebin2/zfs', 0755);
 putenv('ZFSM_TEST_BIN_DIR='.$work.'/racebin2');
 same(array(0, "zfsm-replica 1\narea backup/replicas/raced2\n", ''), $serve('zfsm-replica 1 hello', '/dev/null', 'backup/replicas/raced2'), 'and one whose read misses an area made just after it');
 putenv('ZFSM_TEST_BIN_DIR='.dirname($fake_zfs));
-same(array(0, "backup/replicas/tower\tfilesystem\nholder\ncrypt\nnote\n", ''), $serve($req('exists', 'backup/replicas/tower')), 'exists of the area answers with its name and type, and that this server makes holders, reads encryption and keeps notes');
+same(array(0, "backup/replicas/tower\tfilesystem\nholder\ncrypt\nnote\n", ''), $serve($req('exists', 'backup/replicas/tower')), 'exists of the area answers with its name and type, and that this server makes holders, reads encryption and takes notes from Replicate');
 same(array(0, "encryption\toff\t-\nkeystatus\t-\t-\nzfs.master:raw\t-\t-\n", ''), $serve($req('crypt', 'backup/replicas/tower')), 'crypt answers with zfs\'s own lines');
 same(1, $serve($req('exists', 'backup/replicas/tower/data'))[0], 'and fails for a copy not there yet');
 same(array(0, '', ''), $serve($req('receive', 'backup/replicas/tower/data'), $work.'/stream'), 'a stream is received');

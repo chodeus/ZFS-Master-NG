@@ -211,7 +211,7 @@ function zfsmReplicaUnzip($io) {
 }
 
 // exists, snapshots, token, holder, crypt or note. A sender asks exists of the area itself, as no version before zstd does (zfsmReplicaTargetCan):
-// the answer adds whether this one reads zstd, and that it makes holders, reads encryption and keeps notes.
+// the answer adds whether this one reads zstd, and that it makes holders, reads encryption and takes notes from Replicate.
 function zfsmReplicaServeAsk($checked, $area, $io) {
 	$code = zfsmReplicaRun($checked['args'], $io);
 	if ($code !== 0 || $checked['verb'] !== 'exists' || $checked['name'] !== $area) return $code;
