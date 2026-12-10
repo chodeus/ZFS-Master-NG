@@ -772,6 +772,10 @@ $place_hung = array($hung('ZFSM_TEST_LIST_HANG=tank/data', function() use ($c, $
 	preg_grep('/^(create|rename) /', $read('calls.log')));
 $hold_hung = $hung('ZFSM_TEST_LIST_HANG=tank/data', function() use ($c) { return zfsmTakeOverHold(array('tank/data', $c)); });
 $moving();
+@unlink($work.'/calls.log');
+$level_hung = array($hung('ZFSM_TEST_TYPED_HANG=backup/tank/data', function() use ($c, $cfg) { return zfsmScheduleCopiesRename('backup/', $c, 'backup/tank/data/kid', array(), $cfg); }),
+	array_values(preg_grep('/^(create|rename) /', $read('calls.log'))));
+$moving();
 putenv('ZFSM_TEST_RENAME_FAIL='.$c);
 $landed_hung = $hung('ZFSM_TEST_LIST_HANG='.$c, $moves);
 putenv('ZFSM_TEST_RENAME_FAIL');
@@ -780,11 +784,12 @@ same(array("Where this dataset's copies can move could not be read: zfs timed ou
 	array(array(array(), array($c => array(array('tank/data', 'tank/data/kid'), $timed_out, ''))), array()),
 	array(array(array(), array($c => array(array('tank/data', 'tank/data/kid'), $timed_out, '. It is unmounted and Read Only where it was'))), array()),
 	'the datasets above its new name could not be read: zfs timed out',
-	array('whether tank/data is still there, and each dataset above its copy, could not be read: zfs timed out, so no dataset was made to hold its copy', array()),
+	array('whether tank/data is still there could not be read: zfs timed out, so no dataset was made to hold its copy', array()),
 	'the datasets at and below tank/data could not be read: zfs timed out',
+	array('whether backup/tank/data is there could not be read: zfs timed out', array('create -o canmount=off -o readonly=on -o zfs.master:holder=on backup/tank')),
 	array(array(), array($c => array(array('tank/data', 'tank/data/kid'), " did not move: cannot rename '".$c."': dataset is busy", '. It is unmounted and Read Only where it was')))),
-	array($plan_hung['error'] ?? '', $first_hung, $later_hung, $rename_hung, $place_hung, $hold_hung, $landed_hung),
-	'a read that hangs ends at its limit, so the schedules lock is let go: in the review, before any setting, once Read Only, above where it goes, before a dataset is made to hold it (none is), taking the replication locks, and after a failed rename');
+	array($plan_hung['error'] ?? '', $first_hung, $later_hung, $rename_hung, $place_hung, $hold_hung, $level_hung, $landed_hung),
+	'a read that hangs ends at its limit, so the schedules lock is let go: in the review, before any setting, once Read Only, above where it goes, before a dataset is made to hold it (none is), taking the replication locks, at a level below one made to hold it (not said as none made), and after a failed rename');
 // The limit itself, with no sooner one around it (the 3 s above hides a missing one).
 $moving();
 putenv('ZFSM_TEST_LIMIT_LOG='.$work.'/limit.log');

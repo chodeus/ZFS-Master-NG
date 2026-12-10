@@ -211,9 +211,11 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			done
 			exit 0
 		fi
-		# A name's read; ZFSM_TEST_LIST_FAIL names one whose read fails, ZFSM_TEST_LIST_HANG one whose read waits 30 s.
+		# A name's read; ZFSM_TEST_LIST_FAIL names one whose read fails, ZFSM_TEST_LIST_HANG one whose read waits 30 s,
+		# ZFSM_TEST_TYPED_HANG one whose read by type (-t, as a level above a copy is read) waits 30 s.
 		if [ "$2" = -H ] && [ "$3" = -o ] && [ "$4" = name ]; then
 			[ "${ZFSM_TEST_LIST_HANG:-}" = "$last_arg" ] && exec sleep 30
+			[ "${ZFSM_TEST_TYPED_HANG:-}" = "$last_arg" ] && [ "$5" = -t ] && exec sleep 30
 			[ "${ZFSM_TEST_LIST_FAIL:-}" = "$last_arg" ] && { printf "cannot open '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
 			{ exists "$last_arg" || [ -n "$(mark "$last_arg" 2)" ]; } && { echo "$last_arg"; exit 0; }
 			printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1

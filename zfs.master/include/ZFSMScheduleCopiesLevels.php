@@ -36,16 +36,20 @@ function zfsmScheduleCopiesPlace($dest, $zdest, $coming, &$here, $cfg = null, $t
 // Whether $there on $target is a filesystem, once $zdataset is still here ($missing keeps that read); else why not. Reads only, under one limit:
 // Take Over or a run holds locks meanwhile, which a hung pool would hold for good (ZFSMScheduleCover.php). A holder is made after, under none.
 function zfsmScheduleCopiesThere($zdataset, $target, $there, &$missing, $gone) {
-	$read = function() use ($zdataset, $target, $there, &$missing, $gone) {
+	$where = null;
+	$read = function() use ($zdataset, $target, $there, &$missing, $gone, &$where) {
 		$missing = $missing ?? zfsmDatasetMissing($zdataset);
 		if ($missing !== false) return ($missing ? $zdataset.' is gone' : 'whether '.$zdataset.' is still there could not be read').$gone;
+		$where = zfsmReplicaTargetWhere($target, $there);
 		list($held, $unread) = zfsmReplicaTargetFilesystem($target, $there);
-		return $held ?? 'whether '.zfsmReplicaTargetWhere($target, $there).' is there could not be read: '.$unread;
+		return $held ?? 'whether '.$where.' is there could not be read: '.$unread;
 	};
 	try {
 		return zfsmWithDeadline(ZFSM_SCHEDULE_COVER_WAIT, $read);
 	} catch (ZFSMTimeout $error) {
-		return 'whether '.$zdataset.' is still there, and each dataset above its copy, could not be read: '.$error->getMessage().$gone;
+		// $gone only on the source's read: by a level's, a holder above that level may be made.
+		return $where !== null ? 'whether '.$where.' is there could not be read: '.$error->getMessage()
+			: 'whether '.$zdataset.' is still there could not be read: '.$error->getMessage().$gone;
 	}
 }
 
