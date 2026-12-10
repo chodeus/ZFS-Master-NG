@@ -931,7 +931,8 @@ $snapshot_job = array('id' => '0e0e0e0e') + zfsmScheduleSnapshotRecord('tank/dat
 $theirs_of = array('tank/data@autosnap_2026-12-01_00:00:01_daily', 'tank/data@'.$snap_02, 'tank/data@'.$snap, 'tank/data/kid@'.$snap);
 $tags = function() use ($tag, $theirs_of) { return array_map($tag, $theirs_of); };
 $owners = array();
-foreach (array(array($copies_job), array(array('server' => 'nas') + $copies_job), array(array('dataset' => '', 'leave_out' => array('data')) + $copies_job, array('dest' => 'backup/tank/data') + $repeat), array($snapshot_job)) as $set) {
+foreach (array(array($copies_job), array(array('server' => 'nas', 'keep' => 5) + $copies_job), array(array('dataset' => '', 'leave_out' => array('data')) + $copies_job, array('dest' => 'backup/tank/data') + $repeat),
+	array($snapshot_job), array(array('keep' => 0) + $snapshot_job)) as $set) {
 	$moving();
 	$jobs($set);
 	$review_keep = zfsmTakeOverPreview('tank/data', $cfg)['keep'] ?? '';
@@ -948,12 +949,15 @@ foreach (array(array(array('every' => 'none', 'dest' => '/') + $copies_job, arra
 $jobs(array($copies_job));
 same(array_fill(0, 2, array($keep_said('snapshot schedules (tank/data, tank/data/kid)', ' None takes tank/data, tank/data/kid yet, so they stay until one does.'), $said_4, array_fill(0, 4, 'snapshots'))), $untaken,
 	'copies set to None give none their Keep, so theirs join the snapshot schedules\'; snapshots set to None, or Snapshot Every Dataset leaving it out, take none yet');
-same(array(array($keep_said('the copies of tank/data and below (tank/data, tank/data/kid)'), $said_4, array_fill(0, 4, '566faf8de07e3eb6')),
+$empty = function($of) { return ' Snapshots to keep is empty in the schedule of '.$of.', so they stay until it is set.'; };
+same(array(array($keep_said('the copies of tank/data and below (tank/data, tank/data/kid)', $empty('each of tank/data, tank/data/kid')), $said_4, array_fill(0, 4, '566faf8de07e3eb6')),
 	array($keep_said('the copies of tank/data and below (tank/data, tank/data/kid)'), $said_4, array_fill(0, 4, 'bc5cd77b27d4e5aa')),
-	array($keep_said('the copy to backup/tank/data (tank/data); snapshot schedules (tank/data/kid)', ' None takes tank/data/kid yet, so they stay until one does.'), $said_4,
+	array($keep_said('the copy to backup/tank/data (tank/data); snapshot schedules (tank/data/kid)', ' None takes tank/data/kid yet, so they stay until one does.'.$empty('tank/data')), $said_4,
 		array('d5577e4749db261c', 'd5577e4749db261c', 'd5577e4749db261c', 'snapshots')),
-	array($keep_said('snapshot schedules (tank/data, tank/data/kid)'), $said_4, array_fill(0, 4, 'snapshots'))), $owners,
-	'each dataset\'s snapshots get the tag of the copies job that takes it, here or on a server; else of its own repeat into that job\'s place; else of the snapshot schedules, the review naming each, and those none takes yet');
+	array($keep_said('snapshot schedules (tank/data, tank/data/kid)'), $said_4, array_fill(0, 4, 'snapshots')),
+	array($keep_said('snapshot schedules (tank/data, tank/data/kid)', $empty('each of tank/data, tank/data/kid')), $said_4, array_fill(0, 4, 'snapshots'))), $owners,
+	'each dataset\'s snapshots get the tag of the copies job that takes it, here or on a server; else of its own repeat into that job\'s place; else of the snapshot schedules, '
+	.'the review naming each, those none takes yet, and those whose schedule keeps all');
 $moving(array(), array(), array("tank/data@autosnap_mine-20261201000000\t110\t15", "tank/data@by-hand\t111\t16"));
 $jobs(array());
 $mine = array('snap_prefix' => 'autosnap_mine-') + $cfg;

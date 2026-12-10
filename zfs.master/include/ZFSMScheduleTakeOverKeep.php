@@ -8,12 +8,13 @@ function zfsmTakeOverKeep($listed, $rows, $datasets) {
 	$read = zfsmScheduleRead();
 	if ($read === null) return 'Where this dataset\'s scheduled copies go could not be read: '.zfsmScheduleUnreadable();
 	$theirs = zfsmTakeOverLeftovers($listed, $datasets);
-	$by = $owners = array();
+	$by = $owners = $runs = array();
 	foreach ($datasets as $zdataset) {
-		$owners[$zdataset] = zfsmTakeOverKeepOwner($zdataset, $rows[$zdataset], $read['valid'], $listed['name']);
-		$by[$zdataset] = array($owners[$zdataset] === null ? ZFSM_KEEP_SNAPSHOTS : zfsmKeepTag($owners[$zdataset]['server'], $owners[$zdataset]['dest']), $theirs[$zdataset]);
+		$owner = $owners[$zdataset] = zfsmTakeOverKeepOwner($zdataset, $rows[$zdataset], $read['valid'], $listed['name']);
+		$runs[$zdataset] = $owner ?? zfsmTakeOverKeepSnapshots($zdataset, $rows[$zdataset], $read['valid'], $listed['name']);
+		$by[$zdataset] = array($owner === null ? ZFSM_KEEP_SNAPSHOTS : zfsmKeepTag($owner['server'], $owner['dest']), $theirs[$zdataset]);
 	}
-	return array($by, zfsmTakeOverKeepSaid(count(array_merge(...array_column($by, 1))), $owners, $rows, $read['valid'], $listed['name']));
+	return array($by, zfsmTakeOverKeepSaid(count(array_merge(...array_column($by, 1))), $owners, $runs));
 }
 
 // The Sanoid and Syncoid snapshots of each of $datasets in $listed's names (zfsmScheduleTheirs), by dataset.
@@ -37,22 +38,28 @@ function zfsmTakeOverKeepOwner($zdataset, $row, $jobs, $name) {
 	return null;
 }
 
+// The snapshot schedule whose runs take $zdataset, listed as $row, once taken over; null when none does yet. $name: a run's snapshot.
+function zfsmTakeOverKeepSnapshots($zdataset, $row, $jobs, $name) {
+	$job = zfsmScheduleFollowed($zdataset, $jobs);
+	return $job !== null && zfsmScheduleRepeats($job['every']) && zfsmScheduleTakes($job, $jobs, $zdataset, zfsmTakeOverRow($row), $name) ? $job : null;
+}
+
 // The review's words for $count snapshots whose Keep is each dataset's in $owners (zfsmTakeOverKeepOwner's), those of the snapshot schedules
-// last, with those of them no snapshot schedule takes, listed as $rows.
-function zfsmTakeOverKeepSaid($count, $owners, $rows, $jobs, $name) {
+// last; with those no run takes yet, and those whose run keeps all ($runs: the schedule whose runs take each, or null).
+function zfsmTakeOverKeepSaid($count, $owners, $runs) {
 	$groups = array();
 	foreach ($owners as $zdataset => $owner) $groups[$owner === null ? '' : zfsmScheduleWhat($owner)][] = $zdataset;
 	$snapshots = $groups[''] ?? array();
 	unset($groups['']);
 	$said = array_map(function($what, $of) { return $what.' ('.zfsmKeepFirst($of, ', ').')'; }, array_keys($groups), $groups);
 	if ($snapshots) $said[] = 'snapshot schedules ('.zfsmKeepFirst($snapshots, ', ').')';
-	$untaken = array_values(array_filter($snapshots, function($zdataset) use ($rows, $jobs, $name) {
-		$job = zfsmScheduleFollowed($zdataset, $jobs);
-		return $job === null || !zfsmScheduleRepeats($job['every']) || !zfsmScheduleTakes($job, $jobs, $zdataset, zfsmTakeOverRow($rows[$zdataset]), $name);
-	}));
+	$untaken = array_keys(array_filter($runs, 'is_null'));
+	$all = array_keys(array_filter($runs, function($job) { return $job !== null && !zfsmKeepRules($job['keep'] ?? 0); }));
 	$one = $count === 1;
+	$stay = $one ? 'it stays' : 'they stay';
 	return 'Their '.$count.' Sanoid '.($one ? 'or Syncoid snapshot joins' : 'and Syncoid snapshots join').' the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes '
-		.($one ? 'it as it ages' : 'them as they age').' past its rules: '.implode('; ', $said).'.'.($untaken ? ' None takes '.zfsmKeepFirst($untaken, ', ').' yet, so '.($one ? 'it stays' : 'they stay').' until one does.' : '');
+		.($one ? 'it as it ages' : 'them as they age').' past its rules: '.implode('; ', $said).'.'.($untaken ? ' None takes '.zfsmKeepFirst($untaken, ', ').' yet, so '.$stay.' until one does.' : '')
+		.($all ? ' Snapshots to keep is empty in the schedule of '.(count($all) > 1 ? 'each of ' : '').zfsmKeepFirst($all, ', ').', so '.$stay.' until it is set.' : '');
 }
 
 // Tags each dataset's leftovers in $by (zfsmTakeOverKeep's) for its Keep, one zfs set each; '' or why not at the first that fails, the rest not

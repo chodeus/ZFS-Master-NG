@@ -17,9 +17,8 @@ function zfsmTakeOverRow($row) {
 	return array($row[0], $row[1], false);
 }
 
-// Take Over's review of $zdataset: 'below' and 'datasets', those it marks; 'read_only' and 'copies', copies below set Read Only (zfsmTakeOverCopies);
-// 'keep', whose Keep their snapshots join ($leftovers: zfsmTakeOverKeep's, for zfsmTakeOver); 'moves', 'stays' and 'along', copies of those it marks
-// (zfsmTakeOverMoving; 'moving' for zfsmTakeOver); 'plan', a digest of all it changes; else 'error'.
+// Take Over's review of $zdataset (zfsmTakeOverCopies, zfsmTakeOverKeep, zfsmTakeOverMoving), with 'plan', a digest of all it changes; else
+// 'error'. $leftovers: zfsmTakeOverKeep's tags, kept off the page for zfsmTakeOver.
 function zfsmTakeOverPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT, &$leftovers = array()) {
 	if (!zfsmValidDatasetName($zdataset)) return array('can_proceed' => false, 'error' => 'Invalid dataset name');
 	$listed = zfsmScheduleCoverRead($cfg, $wait, array('-r', $zdataset));
@@ -117,9 +116,8 @@ function zfsmTakeOverHold($roots) {
 	return $locks;
 }
 
-// zfsmTakeOver's steps: $leftovers tagged for Keep (zfsmTakeOverKeepSet), so one that fails leaves the rest undone; the copies below set Read Only,
-// as the mark they inherit would have runs take them; the copies Syncoid made of those it marks moved (zfsmTakeOverMoves), a failure going on;
-// then each it marks gets the time in ZFSM_TAKE_OVER_MARK.
+// zfsmTakeOver's steps, in order: tags (a failure stops all), copies below Read Only (before the mark they inherit would have runs take them),
+// moves (a failure goes on), then the mark.
 function zfsmTakeOverMarked($zdataset, $preview, $leftovers, $cfg) {
 	$untagged = zfsmTakeOverKeepSet($leftovers);
 	if ($untagged !== '') {
