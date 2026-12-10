@@ -1,48 +1,138 @@
 <?php
 // What a schedule covers: the datasets and snapshot names zfs lists (zfsmScheduleCoverRead), and why a run leaves a dataset out, a
-// default's Leave Out too.
+// default's Leave Out too. Whether a zfs list read all: zfsmListUnread.
 
-define('ZFSM_SCHEDULE_COVERED', array('list', '-H', '-o', 'name,readonly,mountpoint', '-t', 'filesystem,volume'));
+// When Take Over took a dataset over (include/ZFSMScheduleTakeOver.php): a time; mountpoint stays last, as it may hold a tab.
+define('ZFSM_TAKE_OVER_MARK', 'zfs.master:takeover');
+define('ZFSM_SCHEDULE_COVERED', array('list', '-H', '-o', 'name,readonly,'.ZFSM_TAKE_OVER_MARK.',mountpoint', '-t', 'filesystem,volume'));
 // Names alone, sorted by name: zfs then lists snapshots without reading their properties, fast with thousands of them.
 define('ZFSM_SCHEDULE_SNAPSHOTS', array('list', '-H', '-o', 'name', '-s', 'name', '-t', 'snapshot'));
+// When the snapshots of datasets taken over were taken, read only for those with Sanoid's or Syncoid's (zfsmScheduleListed).
+define('ZFSM_SCHEDULE_SINCE', array('list', '-H', '-p', '-o', 'name,creation', '-t', 'snapshot', '-d', '1'));
 // Each read of zfsmScheduleCoverRead for Save, the dialog and a run stops here: a hung pool would hold the request, or the run and its
 // lock, for good.
 define('ZFSM_SCHEDULE_COUNT_WAIT', 10);
 define('ZFSM_SCHEDULE_COVER_WAIT', 30);
 
-// What a schedule covers, as one answer for zfsmScheduleListed: the datasets, their snapshots' names (both read with $more), the names
-// read's exit code, and $cfg's Snapshots Prefix and a new snapshot's name. $read runs as zfsmReadWithin does.
+// For zfsmScheduleListed: datasets and snapshot names read with $more, when theirs were taken of those taken over, each read's code
+// (zfsmListCode) and the datasets it failed for, $cfg's Snapshots Prefix and a new snapshot's name. $read runs as zfsmReadWithin does.
 function zfsmScheduleCoverRead($cfg, $wait, $more = array(), $read = 'zfsmReadWithin') {
-	$listed = $read($wait, 'zfs', array_merge(ZFSM_SCHEDULE_COVERED, $more)) + array('prefix' => (string)($cfg['snap_prefix'] ?? ''), 'name' => zfsmNewSnapshotName($cfg, time()));
+	$covered = $read($wait, 'zfs', array_merge(ZFSM_SCHEDULE_COVERED, $more));
+	$listed = array('code' => zfsmListCode($covered, 'zfsmScheduleCoveredLine')) + $covered + array('prefix' => (string)($cfg['snap_prefix'] ?? ''), 'name' => zfsmNewSnapshotName($cfg, time()));
 	// None listed (a hung pool waits its whole limit): no dataset for the names to mark, so no second wait.
-	if (!zfsmScheduleListed($listed)[0]) return $listed;
-	// Names it can't read mark none: a snapshot schedule still takes those datasets, copies leave them out (zfsmScheduleCopiesNot).
+	$rows = zfsmScheduleListed($listed)[0];
+	if (!$rows) return $listed;
+	// Those whose names it can't read mark none: a snapshot schedule still takes them, copies leave them out (zfsmScheduleCopiesNot).
 	$names = $read($wait, 'zfs', array_merge(ZFSM_SCHEDULE_SNAPSHOTS, $more));
-	return array('code' => $listed['code'] !== 0 ? $listed['code'] : $names['code'], 'output' => $listed['output']."\n".$names['output'], 'names' => $names['code']) + $listed;
+	$code = zfsmListCode($names, 'zfsmValidSnapshotName');
+	$listed = array('code' => $listed['code'] !== 0 ? $listed['code'] : $code, 'output' => $listed['output']."\n".$names['output'], 'names' => $code,
+		'names_unread' => zfsmScheduleUnreadOf($names, 'zfsmValidSnapshotName', array_keys($rows))) + $listed;
+	$marked = zfsmScheduleListed($listed)[2];
+	if (!$marked) return $listed;
+	$since = $read($wait, 'zfs', array_merge(ZFSM_SCHEDULE_SINCE, $marked));
+	$code = zfsmListCode($since, 'zfsmScheduleSinceLine');
+	return array('code' => $listed['code'] !== 0 ? $listed['code'] : $code, 'output' => $listed['output']."\n".$since['output'], 'since' => $code,
+		'since_unread' => zfsmScheduleUnreadOf($since, 'zfsmScheduleSinceLine', $marked)) + $listed;
 }
 
-// $listed (zfsmScheduleCoverRead) as array(readonly, mountpoint, has Sanoid's or Syncoid's snapshots: null when its names weren't read)
-// by dataset, and the lines that don't parse. With a Snapshots Prefix that starts as theirs do, a name that starts with it is ours.
+// $listed (zfsmScheduleCoverRead) by dataset as array(readonly, mountpoint, has theirs: null unread, 'again' one after Take Over, 'unread' when
+// that is unread); lines that don't parse; those taken over with theirs, before that read. Under a Snapshots Prefix that starts as theirs, ours.
 function zfsmScheduleListed($listed) {
-	$rows = $errors = $automatic = array();
-	$own = zfsmIsAutomaticSnapshot('@'.($listed['prefix'] ?? '')) ? '@'.$listed['prefix'] : '';
+	$rows = $errors = $automatic = $marks = $newest = array();
+	$own = zfsmScheduleOwnPrefix($listed);
 	foreach (zfsmLines($listed['output'] ?? '') as $line) {
-		$parts = explode("\t", $line, 3);
-		$of = (string)strstr($line, '@', true);
-		if (count($parts) === 3 && zfsmValidDatasetName($parts[0])) $rows[$parts[0]] = array($parts[1], $parts[2]);
-		elseif (count($parts) === 1 && zfsmValidDatasetName($of)) $automatic[$of] = ($automatic[$of] ?? false) || zfsmScheduleTheirs($line, $of, $own);
+		$parts = explode("\t", $line, 4);
+		$of = (string)strstr($parts[0], '@', true);
+		if (zfsmScheduleCoveredLine($line)) {
+			$rows[$parts[0]] = array($parts[1], $parts[3]);
+			$marks[$parts[0]] = $parts[2];
+		} elseif (zfsmValidSnapshotName($line)) $automatic[$of] = ($automatic[$of] ?? false) || zfsmScheduleTheirs($line, $of, $own);
+		elseif (zfsmScheduleSinceLine($line)) $newest[$of] = max($newest[$of] ?? 0, zfsmScheduleTheirs($parts[0], $of, $own) ? (int)$parts[1] : 0);
 		else $errors[] = $line;
 	}
-	$unknown = zfsmScheduleNamesUnread($listed) ? null : false;
-	foreach ($rows as $zdataset => $row) $rows[$zdataset][] = $automatic[$zdataset] ?? $unknown;
+	list($rows, $marked) = zfsmScheduleListedTheirs($rows, $marks, $automatic, $newest, $listed);
 	// Both reads fail a dataset they can't open: say so once.
-	return array($rows, array_values(array_unique($errors)));
+	return array($rows, array_values(array_unique($errors)), $marked);
 }
 
-// Whether $listed (zfsmScheduleCoverRead) read datasets but not their snapshots' names: only a read that exited 0 did, and one that
-// timed out has a null code.
+// $rows each with whether it has theirs ($automatic; null: names unread), of one taken over whether theirs ($newest) are newer than its
+// mark; and those taken over that have theirs, when $listed has no read of when those were taken.
+function zfsmScheduleListedTheirs($rows, $marks, $automatic, $newest, $listed) {
+	$unread = array_flip($listed['names_unread'] ?? array());
+	$marked = array();
+	foreach ($rows as $zdataset => $row) {
+		// A part listing leaves snapshots out but never adds one: one of theirs listed holds.
+		$theirs = $automatic[$zdataset] ?? false;
+		$rows[$zdataset][] = $theirs || !isset($unread[$zdataset]) ? $theirs : null;
+		if ($rows[$zdataset][2] === true && ctype_digit($marks[$zdataset])) $marked[] = $zdataset;
+	}
+	// Before the read of when theirs were taken, each counts as unread.
+	$unread = array_flip($listed['since_unread'] ?? $marked);
+	foreach ($marked as $zdataset) {
+		$rows[$zdataset][2] = isset($unread[$zdataset]) ? 'unread' : (($newest[$zdataset] ?? 0) > (int)$marks[$zdataset] ? 'again' : false);
+	}
+	return array($rows, array_key_exists('since', $listed) ? array() : $marked);
+}
+
+// Whether $line is one of ZFSM_SCHEDULE_COVERED's: a dataset and its three properties.
+function zfsmScheduleCoveredLine($line) {
+	$parts = explode("\t", $line, 4);
+	return count($parts) === 4 && zfsmValidDatasetName($parts[0]);
+}
+
+// Whether $line is one of ZFSM_SCHEDULE_SINCE's: a snapshot and when it was taken.
+function zfsmScheduleSinceLine($line) {
+	$parts = explode("\t", $line);
+	return count($parts) === 2 && zfsmValidSnapshotName($parts[0]) && ctype_digit($parts[1]);
+}
+
+// The lines of zfs list's $result that $valid refuses: its errors, as zfs goes on past what it can't list and may exit 0
+// (cmd/zfs/zfs_iter.c zfs_callback).
+function zfsmListErrors($result, $valid) {
+	return array_values(array_filter(zfsmLines($result['output'] ?? ''), function($line) use ($valid) { return !$valid($line); }));
+}
+
+// Why zfs list's $result failed: its first error (zfsmListErrors), else its exit code; '' when it read all.
+function zfsmListUnread($result, $valid) {
+	$errors = zfsmListErrors($result, $valid);
+	if ($errors) return $errors[0];
+	return ($result['code'] ?? 1) === 0 ? '' : zfsmCommandError(array('code' => $result['code'] ?? 1), 'zfs list failed');
+}
+
+// zfs list's $result's exit code, 1 when it exited 0 past an error (zfsmListErrors); null when it timed out.
+function zfsmListCode($result, $valid) {
+	if (($result['code'] ?? null) !== 0) return $result['code'] ?? null;
+	return zfsmListErrors($result, $valid) ? 1 : 0;
+}
+
+// Of $datasets, those zfs list's $result failed for, by its errors at any exit code (zfsmListErrors): each they name; all when one
+// names none (a timeout too), or when it failed with none.
+function zfsmScheduleUnreadOf($result, $valid, $datasets) {
+	$named = array();
+	foreach (zfsmListErrors($result, $valid) as $line) {
+		$dataset = zfsmScheduleErrorDataset($line);
+		if ($dataset === null) return $datasets;
+		$named[] = $dataset;
+	}
+	if ($named) return array_values(array_intersect($datasets, $named));
+	return ($result['code'] ?? 1) === 0 ? array() : $datasets;
+}
+
+// The dataset an error line of zfs names, a snapshot's own when it names one; null when it names none.
+function zfsmScheduleErrorDataset($line) {
+	return preg_match("/'([^'@]+)/", $line, $name) === 1 ? $name[1] : null;
+}
+
+// Whether $listed (zfsmScheduleCoverRead) read datasets but not all their snapshots' names: a read that exited 0 past an error did
+// not (zfsmListCode), and one that timed out has a null code.
 function zfsmScheduleNamesUnread($listed) {
 	return array_key_exists('names', $listed) && $listed['names'] !== 0;
+}
+
+// '@' and $listed's (zfsmScheduleCoverRead) Snapshots Prefix when it starts as theirs do, for zfsmScheduleTheirs; else ''.
+function zfsmScheduleOwnPrefix($listed) {
+	$prefix = (string)($listed['prefix'] ?? '');
+	return zfsmIsAutomaticSnapshot('@'.$prefix) ? '@'.$prefix : '';
 }
 
 // Whether snapshot $line of $of is Sanoid's or Syncoid's: not ours, under a Snapshots Prefix that starts as theirs do ($own).
@@ -54,9 +144,12 @@ function zfsmScheduleTheirs($line, $of, $own) {
 // what it is, and what must hold before a run takes it.
 function zfsmScheduleSkipReasons($row) {
 	// Syncoid sends every snapshot since its last by default (-I): ours would pile up in its copies, where Sanoid removes only its own.
+	// Theirs last: Take Over, under their warning, lifts only them (zfsmTakeOverLifts).
 	$all = array('read-only' => array('holds' => $row[0] === 'on', 'fact' => 'is Read Only', 'until' => 'is no longer Read Only'),
-		'sanoid-or-syncoid-snapshots' => array('holds' => (bool)$row[2], 'fact' => 'has Sanoid or Syncoid snapshots', 'until' => 'no longer has Sanoid or Syncoid snapshots'),
-		'mounted-legacy' => array('holds' => $row[1] === 'legacy', 'fact' => 'is mounted legacy', 'until' => 'is no longer mounted legacy'));
+		'mounted-legacy' => array('holds' => $row[1] === 'legacy', 'fact' => 'is mounted legacy', 'until' => 'is no longer mounted legacy'),
+		'sanoid-or-syncoid-snapshots' => array('holds' => $row[2] === true, 'fact' => 'has Sanoid or Syncoid snapshots', 'until' => 'no longer has Sanoid or Syncoid snapshots (or is taken over)'),
+		'sanoid-or-syncoid-snapshots-after-take-over' => array('holds' => $row[2] === 'again', 'fact' => 'has a Sanoid or Syncoid snapshot taken after Take Over', 'until' => 'is taken over again'),
+		'snapshots-unread-after-take-over' => array('holds' => $row[2] === 'unread', 'fact' => 'was taken over, but its snapshots could not be read', 'until' => 'can be read again'));
 	return array_filter($all, function($reason) { return $reason['holds']; });
 }
 
@@ -90,7 +183,7 @@ function zfsmScheduleSkippedText($warning) {
 
 // Why a run leaves out $zdataset when its snapshot names could not be read (zfsmScheduleListed's null).
 function zfsmScheduleNamesUnreadText($zdataset) {
-	return 'the snapshot names of '.$zdataset.' could not be read, so it may be left to Sanoid or Syncoid';
+	return 'the snapshots of '.$zdataset.' could not be read, so it may be left to Sanoid or Syncoid';
 }
 
 // Why no run takes $zdataset, listed as $row, as one line; '' when one can.
@@ -274,7 +367,8 @@ function zfsmScheduleCovered($listed, $job, $jobs) {
 	// zfs lists what it can read, and fails for the rest: a dataset's own minds errors naming none, its datasets or one above.
 	if (($listed['code'] ?? 1) === 0) return array($pools, '');
 	$mine = array_filter($errors, function($line) use ($job) {
-		return $job['dataset'] === '' || !preg_match("/'([^']+)'/", $line, $name) || zfsmUnderAny($name[1], array($job['dataset'])) || zfsmUnderAny($job['dataset'], array($name[1]));
+		$name = zfsmScheduleErrorDataset($line);
+		return $job['dataset'] === '' || $name === null || zfsmUnderAny($name, array($job['dataset'])) || zfsmUnderAny($job['dataset'], array($name));
 	});
 	if ($errors && !$mine) return array($pools, '');
 	return array($pools, zfsmScheduleUnreadWhy($mine, $listed));

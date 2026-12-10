@@ -401,16 +401,17 @@ same(array(array(array('Snapshots', 'Every dataset', '', 'every Monday at 05:00'
 $preview = function($zdataset) use ($cfg) { return array_diff_key(zfsmScheduleDialogPreview($zdataset, $cfg), array('copies' => true)); };
 $previews = array_map($preview, array('tank/data', 'tank/docker', 'tank/docker/0a1b', 'tank', 'backup'));
 same(array(
-	array('every' => 'days', 'time' => '05:00', 'days' => array(1), 'keep' => '1', 'note' => '', 'inherited' => 'the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes', 'warning' => null, 'skipped' => ''),
-	array('every' => 'none', 'time' => '00:00', 'days' => range(0, 6), 'keep' => '', 'note' => '', 'inherited' => 'the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes', 'warning' => null, 'skipped' => ''),
-	array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'keep' => '', 'note' => '', 'inherited' => 'the snapshot schedule of tank/docker, None: no scheduled snapshots', 'warning' => array('fact' => 'tank/docker/0a1b is mounted legacy', 'impact' => 'Scheduled snapshots and copies skip it', 'guide' => 'mounted-legacy'), 'skipped' => ''),
-	array('every' => 'days', 'time' => '06:00', 'days' => array(2), 'keep' => '', 'note' => '', 'inherited' => 'Snapshot Every Dataset, which leaves out a pool\'s own dataset: no scheduled snapshots', 'warning' => null, 'skipped' => ''),
-	array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'keep' => '', 'note' => '', 'inherited' => 'Snapshot Every Dataset, which leaves out a pool\'s own dataset: no scheduled snapshots', 'warning' => null, 'skipped' => ''),
+	array('every' => 'days', 'time' => '05:00', 'days' => array(1), 'keep' => '1', 'note' => '', 'inherited' => 'the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes', 'warning' => null, 'skipped' => '', 'take_over' => false),
+	array('every' => 'none', 'time' => '00:00', 'days' => range(0, 6), 'keep' => '', 'note' => '', 'inherited' => 'the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes', 'warning' => null, 'skipped' => '', 'take_over' => false),
+	array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'keep' => '', 'note' => '', 'inherited' => 'the snapshot schedule of tank/docker, None: no scheduled snapshots', 'warning' => array('fact' => 'tank/docker/0a1b is mounted legacy', 'impact' => 'Scheduled snapshots and copies skip it', 'guide' => 'mounted-legacy'), 'skipped' => '', 'take_over' => false),
+	array('every' => 'days', 'time' => '06:00', 'days' => array(2), 'keep' => '', 'note' => '', 'inherited' => 'Snapshot Every Dataset, which leaves out a pool\'s own dataset: no scheduled snapshots', 'warning' => null, 'skipped' => '', 'take_over' => false),
+	array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'keep' => '', 'note' => '', 'inherited' => 'Snapshot Every Dataset, which leaves out a pool\'s own dataset: no scheduled snapshots', 'warning' => null, 'skipped' => '', 'take_over' => false),
 ), $previews, 'the dialog\'s start');
 same(array('Invalid dataset name'), array_values($preview('tank/bad name!')['failed']), 'a name that is none');
 // Each warning's section of the wiki's Warnings page, as GitHub names its heading: change the page and this together.
-same(array('read-only', 'sanoid-or-syncoid-snapshots', 'mounted-legacy', null), array_map(function($row) { return zfsmScheduleSkippedWarning('tank/x', $row)['guide'] ?? null; },
-	array(array('on', 'legacy', true), array('off', 'legacy', true), array('off', 'legacy', false), array('off', '/mnt/tank/x', null))), 'Read Only first, then Sanoid\'s, then legacy; none for one a run takes');
+same(array('read-only', 'mounted-legacy', 'sanoid-or-syncoid-snapshots', 'sanoid-or-syncoid-snapshots-after-take-over', 'snapshots-unread-after-take-over', null), array_map(function($row) { return zfsmScheduleSkippedWarning('tank/x', $row)['guide'] ?? null; },
+	array(array('on', 'legacy', true), array('off', 'legacy', true), array('off', '/mnt/tank/x', true), array('off', '/mnt/tank/x', 'again'), array('off', '/mnt/tank/x', 'unread'), array('off', '/mnt/tank/x', null))),
+	'Read Only first, then legacy, then Sanoid\'s, before or after Take Over, or unread after it; none for one a run takes');
 
 // A copy of a dataset can't start with a snapshot schedule of it or of one above it; None, other datasets' and Snapshot Every Dataset's
 // on a pool's own dataset, which it leaves out, don't count.
@@ -532,6 +533,15 @@ putenv('ZFSM_TEST_NAMES_FAIL=1');
 same(array(array('tank' => array('tank/sanoid', 'tank/sanoid/kid', 'tank/synced', 'tank/plain')), 'cannot iterate filesystems: Input/output error'), $covered('auto'),
 	'names it can\'t read: each dataset listed is taken, and why is given');
 putenv('ZFSM_TEST_NAMES_FAIL');
+putenv('ZFSM_TEST_NAMES_PARTIAL=tank/sanoid@autosnap');
+same(array(array(array('tank' => array('tank/sanoid', 'tank/sanoid/kid', 'tank/plain')), 'cannot iterate filesystems: Input/output error'),
+	'the snapshots of tank/sanoid could not be read, so it may be left to Sanoid or Syncoid'), array($covered('auto'), zfsmScheduleRepeatRead('tank/sanoid', array('snap_prefix' => 'auto') + $cfg, 30)['unread']),
+	'names listed in part at exit 0: one with none of theirs listed is unread, so taken; one with theirs listed is not; and why is given');
+putenv('ZFSM_TEST_NAMES_PARTIAL');
+putenv('ZFSM_TEST_COVER_PARTIAL=tank/plain');
+same(array('tank/plain could not be read: cannot iterate filesystems: Input/output error', 'cannot iterate filesystems: Input/output error'),
+	array(zfsmScheduleSnapshotNot('tank/plain', zfsmScheduleCoverRead($cfg, 30)), $covered('auto')[1]), 'one the dataset read left out at exit 0 is unread, not gone, and a run says why');
+putenv('ZFSM_TEST_COVER_PARTIAL');
 same('Saved: a snapshot of each of 2 dataset(s) every Wednesday at 08:00; it keeps all it takes', zfsmScheduleSnapshotSave('', 'days', '08:00', '3', 0, $cfg)['said'], 'and counts the rest');
 $sanoid = 'tank/sanoid has Sanoid or Syncoid snapshots. Scheduled snapshots and copies skip it';
 same(array('Nothing was saved: '.$sanoid, 'Nothing was saved: tank/synced has Sanoid or Syncoid snapshots. Scheduled snapshots and copies skip it', ''),
@@ -543,7 +553,7 @@ $previews = array_map($preview, array('tank/sanoid', 'tank/sanoid/kid', 'tank/go
 same(array(array(array('fact' => 'tank/sanoid has Sanoid or Syncoid snapshots', 'impact' => 'Scheduled snapshots and copies skip it', 'guide' => 'sanoid-or-syncoid-snapshots'), null, null),
 	array('', '', 'tank/gone could not be read: cannot open \'tank/gone\': dataset does not exist')), array(array_column($previews, 'warning'), array_column($previews, 'skipped')),
 	'the dialog warns of one no run takes, and says why of one gone');
-$reads = function($dataset) { return array('list -H -o name,readonly,mountpoint -t filesystem,volume -d 1 '.$dataset, 'list -H -o name -s name -t snapshot -d 1 '.$dataset); };
+$reads = function($dataset) { return array('list -H -o name,readonly,zfs.master:takeover,mountpoint -t filesystem,volume -d 1 '.$dataset, 'list -H -o name -s name -t snapshot -d 1 '.$dataset); };
 same(array_merge($reads('tank/sanoid'), $reads('tank/sanoid/kid'), array($reads('tank/gone')[0])), $read('calls.log'), 'from reads of it and those just below, its names alone, and no read of names for one gone');
 putenv('ZFSM_TEST_COVER_FAIL=tank/sanoid');
 same('tank/sanoid could not be read: cannot open \'tank/sanoid\': Input/output error', $preview('tank/sanoid')['skipped'], 'one it can\'t read, with one below it can, says only why');

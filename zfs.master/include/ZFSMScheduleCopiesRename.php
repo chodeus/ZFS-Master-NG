@@ -63,8 +63,9 @@ function zfsmScheduleCopiesMovedRow($row, $name, $from, $parent, $sources) {
 // The replication locks (zfsmJobLock, no command started holds them) of $zdataset and each dataset below it a run can copy, by
 // name, and the names of all of them; why not when one is held or can't be had.
 function zfsmScheduleCopiesHold($zdataset) {
-	$listed = runProcess('zfs', array('list', '-H', '-o', 'name,guid,mountpoint', '-t', 'filesystem,volume', '-r', $zdataset));
-	if (($listed['code'] ?? 1) !== 0) return 'the datasets at and below it could not be read: '.zfsmCommandError($listed, 'zfs list failed');
+	// Under a limit: Take Over holds the schedules lock meanwhile, which a hung pool would hold for good (ZFSMScheduleCover.php).
+	$listed = zfsmReadWithin(ZFSM_SCHEDULE_COVER_WAIT, 'zfs', array('list', '-H', '-o', 'name,guid,mountpoint', '-t', 'filesystem,volume', '-r', $zdataset));
+	if (($listed['code'] ?? 1) !== 0) return 'the datasets at and below '.$zdataset.' could not be read: '.zfsmCommandError($listed, 'zfs list failed');
 	$read = zfsmScheduleRead();
 	$repeats = array();
 	foreach ($read === null ? array() : $read['valid'] as $job) if (!zfsmScheduleCovers($job)) $repeats[$job['dataset']] = true;
@@ -73,9 +74,9 @@ function zfsmScheduleCopiesHold($zdataset) {
 		list($name, $guid, $mountpoint) = explode("\t", $line, 3) + array('', '', '');
 		$names[] = $name;
 		$file = zfsmJobGuidLock($guid, 'replicate');
-		// Docker's legacy-mounted image layers, often thousands, which Copy Under skips: a lock each held could run out of open files, so
-		// one no repeat copies is only checked, where a run made its lock.
-		$check = $mountpoint === 'legacy' && !isset($repeats[$name]);
+		// Docker's legacy-mounted image layers below it, often thousands, which Copy Under skips: a lock each held could run out of open
+		// files, so one no repeat copies is only checked, where a run made its lock.
+		$check = $mountpoint === 'legacy' && !isset($repeats[$name]) && $name !== $zdataset;
 		if ($check && ($file === null || !file_exists($file))) continue;
 		$lock = $file === null ? null : zfsmJobLock($file, false);
 		if (!is_resource($lock)) {
@@ -257,15 +258,19 @@ function zfsmScheduleCopiesKept($zdataset, $job, $jobs) {
 }
 
 // zfs rename of copy $old to $new under $dest, after a holder is made where a level above $new is missing, as zfs rename needs its
-// parent, unless that holder would stop a copy $jobs make there (zfsmScheduleCopiesBlocked). '' or why not.
-function zfsmScheduleCopiesRename($dest, $old, $new, $jobs, $cfg) {
-	$here = array();
-	foreach (zfsmScheduleCopiesLevels($dest, $new) as $level) {
-		$missing = zfsmDatasetMissing($level);
-		if ($missing === null) return 'the datasets above its new name could not be read';
-		if (!$missing) $here[$level] = true;
+// parent, unless that holder would stop a copy $jobs make there, $taken as Take Over marks them (zfsmScheduleCopiesBlocked). '' or why not.
+function zfsmScheduleCopiesRename($dest, $old, $new, $jobs, $cfg, $taken = array()) {
+	// Reads only, under one limit: callers hold locks meanwhile (Take Over the schedules', a rename its copies'), which a hung pool would hold for good.
+	try {
+		$checked = zfsmWithDeadline(ZFSM_SCHEDULE_COVER_WAIT, function() use ($dest, $new, $jobs, $cfg, $taken) {
+			$here = zfsmScheduleCopiesHere($dest, $new);
+			return $here === null ? null : array($here, zfsmScheduleCopiesBlocked($dest, $new, $here, $jobs, $cfg, $taken));
+		});
+	} catch (ZFSMTimeout $error) {
+		return 'the datasets above its new name could not be read: '.$error->getMessage();
 	}
-	$blocked = zfsmScheduleCopiesBlocked($dest, $new, $here, $jobs, $cfg);
+	if ($checked === null) return 'the datasets above its new name could not be read';
+	list($here, $blocked) = $checked;
 	if ($blocked !== '') return $blocked;
 	$why = zfsmScheduleCopiesPlace($dest, $new, array(), $here);
 	if ($why !== '') return $why;
@@ -273,16 +278,28 @@ function zfsmScheduleCopiesRename($dest, $old, $new, $jobs, $cfg) {
 	return ($renamed['code'] ?? 1) === 0 ? '' : zfsmCommandError($renamed, 'zfs rename failed');
 }
 
-// Of the missing levels above $zdest, a copy under $dest ($here: those there), why a holder at the first would stop a copy $jobs make
-// there: zfs receives no raw copy over it, nor any over an encrypted one (zfsmReplicaPlanHolder). '' when none.
-function zfsmScheduleCopiesBlocked($dest, $zdest, $here, $jobs, $cfg) {
+// The levels above $new, a copy under $dest, that are there => true, or in $made => the copy landing there; null when one can't be read.
+function zfsmScheduleCopiesHere($dest, $new, $made = array()) {
+	$here = array();
+	foreach (zfsmScheduleCopiesLevels($dest, $new) as $level) {
+		$missing = isset($made[$level]) ? false : zfsmDatasetMissing($level);
+		if ($missing === null) return null;
+		if (!$missing) $here[$level] = $made[$level] ?? true;
+	}
+	return $here;
+}
+
+// Of the missing levels above $zdest, a copy under $dest ($here: those there), why a holder at the first would stop a copy $jobs make there,
+// $taken as Take Over marks them: zfs receives no raw copy over it, nor any over an encrypted one (zfsmReplicaPlanHolder). '' when none.
+function zfsmScheduleCopiesBlocked($dest, $zdest, $here, $jobs, $cfg, $taken = array()) {
 	$above = substr($dest, 0, -1);
 	foreach (zfsmScheduleCopiesLevels($dest, $zdest) as $level) {
 		if (isset($here[$level])) {
-			$above = $level;
+			// A copy landing there keeps its encryption (zfs rename does): read it where it is now.
+			$above = is_string($here[$level]) ? $here[$level] : $level;
 			continue;
 		}
-		$due = zfsmScheduleCopiesTo($dest, $level, $jobs, $cfg);
+		$due = zfsmScheduleCopiesTo($dest, $level, $jobs, $cfg, '', $taken);
 		$unread = 'whether a dataset made at '.$level.' to hold this one would stop a copy due there could not be read';
 		if ($due === null) return $unread;
 		foreach ($due as $zdataset) {

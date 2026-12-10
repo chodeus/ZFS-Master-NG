@@ -119,7 +119,7 @@ function zfsmDiagDatasetSettingProblems($cfg) {
 // The manifest's version and update URL as Unraid reads them, and the md5 it wants of its package ('' for one it does not give);
 // null when the file is there and can't be read.
 function zfsmDiagManifest($file) {
-	$text = zfsmDiagWhole('file_get_contents', $file);
+	$text = zfsmReadWhole('file_get_contents', $file);
 	if ($text === false && file_exists($file)) return null;
 	$plugin = is_file($file) ? @simplexml_load_file($file, 'SimpleXMLElement', LIBXML_NOCDATA) : false;
 	preg_match('/<!ENTITY\s+md5\s+"([0-9a-f]{32})">/', (string)$text, $md5);
@@ -159,7 +159,7 @@ function zfsmDiagRelease($manifest, $flash) {
 	$package = 'zfs.master-'.$manifest['version'].'-x86_64-1';
 	$records = array_map('basename', glob(zfsmStatePath('/var/log/packages/zfs.master-*')) ?: array());
 	// False for a package that can't be read: that is a read that failed, not a package that differs.
-	$md5 = is_file($flash.'/'.$package.'.txz') ? zfsmDiagWhole('md5_file', $flash.'/'.$package.'.txz') : 'not there';
+	$md5 = is_file($flash.'/'.$package.'.txz') ? zfsmReadWhole('md5_file', $flash.'/'.$package.'.txz') : 'not there';
 	zfsmDiagFact('plugin', $manifest['version']);
 	$wrong = array(
 		'updates do not come from this plugin\'s main or beta channel: '.$manifest['url'] => preg_match('#^https://raw\.githubusercontent\.com/chodeus/ZFS-Master-NG/(main|beta)/zfs\.master\.plg$#D', $manifest['url']) !== 1,
@@ -184,7 +184,7 @@ function zfsmDiagFileCheck($dir) {
 	foreach ($expected as $file => $md5) {
 		// A file that can't be read is not one that differs.
 		if (!is_file($dir.'/'.$file)) $wrong['missing'][] = $file;
-		elseif (($sum = zfsmDiagWhole('md5_file', $dir.'/'.$file)) === false) $wrong['unreadable'][] = zfsmDiagUnread($file);
+		elseif (($sum = zfsmReadWhole('md5_file', $dir.'/'.$file)) === false) $wrong['unreadable'][] = zfsmDiagUnread($file);
 		elseif ($sum !== $md5) $wrong['changed'][] = $file;
 	}
 	$installed = zfsmDiagFilesUnder($dir);
@@ -215,7 +215,7 @@ function zfsmDiagFilesUnder($dir) {
 // $dir/manifest.md5, which pkg_build.sh writes, as file => md5: null when it is not there, false when it could not be read.
 function zfsmDiagReleaseSums($dir) {
 	if (!file_exists($dir.'/manifest.md5')) return null;
-	$listed = zfsmDiagWhole('file_get_contents', $dir.'/manifest.md5');
+	$listed = zfsmReadWhole('file_get_contents', $dir.'/manifest.md5');
 	if ($listed === false) return false;
 	$sums = array();
 	foreach (preg_split('/\R/', $listed, -1, PREG_SPLIT_NO_EMPTY) as $line) {
@@ -250,7 +250,7 @@ function zfsmDiagReplicaSchedules($ctx) {
 	$file = zfsmScheduleFile();
 	$cron = zfsmScheduleCronFile();
 	// One read: a flash drive's read that fails once is a failed read, whatever a second one gets.
-	$text = file_exists($file) ? zfsmDiagWhole('file_get_contents', $file) : null;
+	$text = file_exists($file) ? zfsmReadWhole('file_get_contents', $file) : null;
 	$unread = $text === false;
 	$read = $unread ? null : zfsmScheduleRead($text);
 	list($live, $live_unread) = zfsmDiagMatchingLines(array(zfsmStatePath('/etc/cron.d/root')), 'scripts/schedule.php run ', 200);
@@ -341,7 +341,7 @@ function zfsmDiagJobs($ctx) {
 // The host key by its fingerprint, or why there is none: a file that can't be read is a read that failed, one that holds no key is not.
 function zfsmDiagHostKey($file) {
 	if (!file_exists($file)) return 'not there';
-	if (zfsmDiagWhole('file_get_contents', $file) === false) return zfsmDiagUnread('unreadable');
+	if (zfsmReadWhole('file_get_contents', $file) === false) return zfsmDiagUnread('unreadable');
 	return zfsmHostKeyFingerprint($file) ?? 'not an ed25519 key';
 }
 
@@ -372,7 +372,7 @@ function zfsmDiagReplicaReceive($ctx) {
 		foreach (zfsmDiagAreasRefused($read['output'], $accept, array_column($sender_keys, 'sender')) as $area) zfsmDiagFinding('a sender\'s area under Accept Replicas Into does not keep '.implodeWithKeys(', ', $wanted, '=').', so requests into it are refused: '.$area);
 		$text .= zfsmDiagShow('the accepting dataset and the datasets under it (a sender\'s area, named for the sender, needs '.implodeWithKeys(', ', $wanted, '=').')', $read);
 	}
-	$senders = !file_exists($keys) ? '(the file is not there)' : (zfsmDiagWhole('file_get_contents', $keys) === false ? zfsmDiagUnread('(the file could not be read)') : '');
+	$senders = !file_exists($keys) ? '(the file is not there)' : (zfsmReadWhole('file_get_contents', $keys) === false ? zfsmDiagUnread('(the file could not be read)') : '');
 	foreach ($sender_keys as $key) {
 		array_map('zfsmDiagKnowWord', array($key['sender'], $key['comment']));
 		$checks = array('restrict' => $key['restrict'], 'from' => $key['from'], 'name' => zfsmReplicaSenderName($key['sender']));
@@ -393,7 +393,7 @@ function zfsmDiagReplicaSend($ctx) {
 	if ($name !== null) zfsmDiagKnowServer($name);
 	$read = zfsmReplicaRemotesRead();
 	// A list that can't be read is a read that failed; one that was read and is no list is a finding.
-	$unread = $read === null && zfsmDiagWhole('file_get_contents', $dir.'/remotes.json') === false;
+	$unread = $read === null && zfsmReadWhole('file_get_contents', $dir.'/remotes.json') === false;
 	$servers = '';
 	foreach ($read['valid'] ?? array() as $remote) {
 		zfsmDiagKnowWord($remote['name']);
@@ -407,7 +407,7 @@ function zfsmDiagReplicaSend($ctx) {
 		$unused.' record(s) in remotes.json are not servers the plugin can use' => $unused > 0,
 	);
 	array_map('zfsmDiagFinding', array_keys(array_filter($wrong)));
-	return 'this server\'s name as a sender: '.($name ?? (zfsmDiagWhole('file_get_contents', zfsmReplicaIdentFile()) === false ? zfsmDiagUnread('(none: ident.cfg could not be read)') : '(none: the name in ident.cfg is not '.ZFSM_REPLICA_NAME_RULE.')'))."\n"
+	return 'this server\'s name as a sender: '.($name ?? (zfsmReadWhole('file_get_contents', zfsmReplicaIdentFile()) === false ? zfsmDiagUnread('(none: ident.cfg could not be read)') : '(none: the name in ident.cfg is not '.ZFSM_REPLICA_NAME_RULE.')'))."\n"
 		.'private key: '.($private ? 'there' : 'not there')."\n"
 		.'public key: '.zfsmDiagPublicHalf($dir, $private, $public)."\n"
 		.'key copies in RAM: '.count(glob(zfsmJobDir('replica-send').'/ssh-*') ?: array())."\n"
@@ -421,7 +421,7 @@ function zfsmDiagPublicHalf($dir, $private, $public) {
 	if ($public !== null) return zfsmKeyFingerprint($public);
 	if (!file_exists($dir.'/id_ed25519.pub')) return 'not there';
 	if (!$private) return 'there, without its private half';
-	return zfsmDiagWhole('file_get_contents', $dir.'/id_ed25519.pub') === false ? zfsmDiagUnread('unreadable') : 'there, but not a usable key';
+	return zfsmReadWhole('file_get_contents', $dir.'/id_ed25519.pub') === false ? zfsmDiagUnread('unreadable') : 'there, but not a usable key';
 }
 
 // How many datasets each snapshot schedule and copies under a dataset that runs covers now, by id, from reads under a limit of their
@@ -490,9 +490,9 @@ function zfsmDiagIniValue($ini, $key) {
 
 // What the plugin reads of Unraid: its version, the array's state, the display settings it uses, the ZFS pools Unraid expects, the other plugins.
 function zfsmDiagUnraid($ctx) {
-	$version = zfsmDiagIniValue(zfsmDiagWhole('parse_ini_file', zfsmStatePath('/etc/unraid-version')), 'version');
-	$var = zfsmDiagWhole('parse_ini_file', zfsmStatePath('/var/local/emhttp/var.ini'));
-	$disks = zfsmDiagWhole('parse_ini_file', zfsmStatePath('/var/local/emhttp/disks.ini'), true);
+	$version = zfsmDiagIniValue(zfsmReadWhole('parse_ini_file', zfsmStatePath('/etc/unraid-version')), 'version');
+	$var = zfsmReadWhole('parse_ini_file', zfsmStatePath('/var/local/emhttp/var.ini'));
+	$disks = zfsmReadWhole('parse_ini_file', zfsmStatePath('/var/local/emhttp/disks.ini'), true);
 	$display = function_exists('parse_plugin_cfg') ? (parse_plugin_cfg('dynamix', true)['display'] ?? array()) : array();
 	if (is_array($var)) zfsmDiagKnowServer($var['NAME'] ?? '');
 	zfsmDiagFact('Unraid', $version);
@@ -504,7 +504,7 @@ function zfsmDiagUnraid($ctx) {
 	}
 	$plugins = array();
 	foreach (glob(zfsmStatePath('/var/log/plugins/*.plg')) ?: array() as $manifest) {
-		$plugins[] = basename($manifest, '.plg').' '.(zfsmDiagWhole('file_get_contents', $manifest) === false ? zfsmDiagUnread('(unreadable)') : zfsmPluginVersion($manifest));
+		$plugins[] = basename($manifest, '.plg').' '.(zfsmReadWhole('file_get_contents', $manifest) === false ? zfsmDiagUnread('(unreadable)') : zfsmPluginVersion($manifest));
 	}
 	return 'Unraid: '.$version."\n".'PHP: '.PHP_VERSION."\n"
 		.'array: mdState='.zfsmDiagIniValue($var, 'mdState').', fsState='.zfsmDiagIniValue($var, 'fsState')."\n"

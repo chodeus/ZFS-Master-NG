@@ -42,6 +42,8 @@ let rewritePreview = {};
 let replicateAnswer = () => ({});
 let schedulePreview = {};
 let scheduleAnswer = null;
+let takeOverPreview = {};
+let takeOverAnswer = {};
 // Answers held back to arrive late, as a slow plan would.
 const lateAnswers = [];
 let holdReplicate = false;
@@ -53,6 +55,8 @@ window.$.post = (url, data, done) => {
   if (data.cmd === 'previewconvert') done(JSON.stringify(convertPreview));
   if (data.cmd === 'previewschedules') done(JSON.stringify(schedulePreview));
   if (data.cmd === 'scheduledataset' && scheduleAnswer !== null) done(scheduleAnswer);
+  if (data.cmd === 'previewtakeover') done(JSON.stringify(takeOverPreview));
+  if (data.cmd === 'takeover') done(JSON.stringify(takeOverAnswer));
   const reply = window.$.Deferred();
   replies.push(reply);
   return reply.promise();
@@ -686,6 +690,85 @@ async function confirm() {
     schedulePreview = {failed: {request: 'Invalid dataset name'}};
     await schedules();
     assert.deepEqual([window.Swal2.getIcon().classList.contains('swal2-error'), text(), posts.at(-1).cmd], [true, 'Invalid dataset name', 'previewschedules'], 'a dataset it can\'t read says why, with nothing to save');
+    window.Swal2.close();
+    // Take Over: shown under a warning it lifts; its review says what runs then no longer skip, a refusal offers no Take Over, and one that worked reopens Schedules.
+    const warned = take => Object.assign({}, schedulePreview, {failed: undefined, every: 'default', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', note: '', inherited: 'Snapshot Every Dataset, which is off: no scheduled snapshots',
+      warning: {fact: 'tank/data has Sanoid or Syncoid snapshots', impact: 'Scheduled snapshots and copies skip it', guide: 'sanoid-or-syncoid-snapshots'}, skipped: '', take_over: take,
+      copies: {every: 'default', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', copy_keeps: '', under: '', server: '', servers: [], inherited: 'Replicate Every Dataset, which is off: no scheduled copies', skipped: ''}});
+    const takeOverButton = () => window.document.getElementById('zfsm-schedules-take-over');
+    schedulePreview = warned(false);
+    await schedules();
+    assert.equal(takeOverButton(), null, 'no Take Over where it would not lift the warning');
+    window.Swal2.close();
+    schedulePreview = warned(true);
+    await schedules();
+    const plan = '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08';
+    takeOverPreview = {can_proceed: true, below: 'tank/data/kid', datasets: ['tank/data', 'tank/data/kid'], read_only: 'tank/data/copy (a copy of tank/src)', copies: ['tank/data/copy'],
+      keep: 'Their 3 Sanoid and Syncoid snapshots join the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes them as they age past its rules: the copies of tank/data and below (tank/data, tank/data/kid).', plan: plan};
+    takeOverButton().click();
+    await settle();
+    assert.deepEqual([posts.at(-1), window.Swal2.getTitle().textContent, text(), window.Swal2.getConfirmButton().textContent, window.Swal2.getConfirmButton().style.display !== 'none'],
+      [{cmd: 'previewtakeover', zdataset: 'tank/data'}, 'Take over tank/data?', 'Scheduled snapshots and copies no longer skip tank/data, or these below it with Sanoid or Syncoid snapshots: tank/data/kid.'
+        + 'These below it are copies Syncoid made of other datasets here, so they are set Read Only and the schedules leave them out: tank/data/copy (a copy of tank/src).'
+        + 'Their 3 Sanoid and Syncoid snapshots join the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes them as they age past its rules: the copies of tank/data and below (tank/data, tank/data/kid). Stop whatever takes them first: one taken after this has the schedules skip it again.'
+        + 'Copies on other servers stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and in full where there is none.', 'Take Over', true], 'Take Over asks first, naming those below it that runs then no longer skip, the copies it sets Read Only, and whose Keep their snapshots join');
+    const plain = window.document.createElement('div');
+    plain.innerHTML = window.zfsmTakeOverHtml('tank/data', {can_proceed: true, below: '', datasets: ['tank/data'], read_only: '', copies: [], keep: 'Their 1 Sanoid or Syncoid snapshot joins the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes it as it ages past its rules: snapshot schedules (tank/data).'});
+    assert.equal(plain.textContent.includes('These below it'), false, 'with no copies below it, no line for them');
+    assert.deepEqual([plain.textContent.includes('move to'), plain.textContent.includes('These stay'), plain.textContent.includes('These move with')], [false, false, false], 'nor for copies that move, stay or go along');
+    plain.innerHTML = window.zfsmTakeOverHtml('tank/data', {can_proceed: true, below: '', datasets: ['tank/data'], read_only: '', copies: [], keep: 'Their 1 Sanoid or Syncoid snapshot joins the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes it as it ages past its rules: snapshot schedules (tank/data).',
+      moves: 'backup/tank_data to backup/tank/data',
+      stays: 'usb/tank_data: tank/data\'s copies go into pool backup, and a copy can\'t move to another pool',
+      along: 'backup/tank_data/kid: the scheduled copies of tank/data/kid go to backup/elsewhere/tank/data/kid'});
+    assert.deepEqual(Array.from(plain.querySelectorAll('p'), p => p.textContent).slice(2), [
+      'Copies Syncoid made here move to where this dataset\'s scheduled copies go, unmounted and Read Only as copies made here are, so the scheduled copies can add to them: backup/tank_data to backup/tank/data.',
+      'These stay where they are: usb/tank_data: tank/data\'s copies go into pool backup, and a copy can\'t move to another pool.',
+      'These move with the copy above them: backup/tank_data/kid: the scheduled copies of tank/data/kid go to backup/elsewhere/tank/data/kid.',
+      'Copies on other servers stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and in full where there is none.'], 'copies Syncoid made here that move, those that stay, and those that go along but send in full, with why');
+    takeOverAnswer = {said: 'tank/data taken over from Sanoid and Syncoid, with 1 dataset(s) below it', error: ''};
+    schedulePreview = Object.assign(warned(false), {warning: null});
+    posts.length = 0;
+    await confirm();
+    assert.deepEqual([posts.map(post => post.cmd), posts[0], takeOverButton(), visible('zfsm-schedules-default')], [['takeover', 'previewschedules'], {cmd: 'takeover', zdataset: 'tank/data', plan: plan}, null, true],
+      'Take Over sends it with the plan its review showed, then Schedules opens again, its warning gone');
+    window.Swal2.close();
+    schedulePreview = warned(true);
+    await schedules();
+    takeOverPreview = {can_proceed: false, error: 'User Scripts runs ZFS Replication (Scheduled Daily), which runs Sanoid or Syncoid on tank: set it to Schedule Disabled first'};
+    takeOverButton().click();
+    await settle();
+    assert.deepEqual([window.Swal2.getIcon().classList.contains('swal2-error'), text(), window.Swal2.getConfirmButton().style.display],
+      [true, 'User Scripts runs ZFS Replication (Scheduled Daily), which runs Sanoid or Syncoid on tank: set it to Schedule Disabled first.', 'none'], 'a refusal says why, with no Take Over to press');
+    posts.length = 0;
+    window.Swal2.close();
+    await settle();
+    assert.deepEqual([posts.map(post => post.cmd), visible('zfsm-schedules-default')], [['previewschedules'], true], 'closing it opens Schedules again');
+    window.Swal2.close();
+    await schedules();
+    takeOverPreview = {can_proceed: true, below: '', datasets: ['tank/data']};
+    takeOverButton().click();
+    await settle();
+    assert.equal(text().startsWith('Scheduled snapshots and copies no longer skip tank/data.'), true, 'none below it: no list');
+    takeOverAnswer = {said: '', error: "tank/data could not all be taken over: cannot set property for 'tank/data': permission denied"};
+    posts.length = 0;
+    await confirm();
+    assert.deepEqual([posts.map(post => post.cmd), window.Swal2.getIcon().classList.contains('swal2-error'), text(), window.Swal2.getHtmlContainer().querySelector('p').style.color],
+      [['takeover'], true, "tank/data could not all be taken over: cannot set property for 'tank/data': permission denied.", 'rgb(226, 40, 40)'], 'one zfs refuses says why, in red');
+    window.Swal2.close();
+    await settle();
+    assert.equal(visible('zfsm-schedules-default'), true, 'and Schedules opens again once it is closed');
+    window.Swal2.close();
+    await schedules();
+    takeOverButton().click();
+    await settle();
+    takeOverAnswer = {said: 'tank/data taken over from Sanoid and Syncoid', error: "tank/data taken over, but 'backup/tank_data' did not move: cannot rename 'backup/tank_data': dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of 'tank/data' sends in full"};
+    await confirm();
+    assert.deepEqual([window.Swal2.getIcon().classList.contains('swal2-warning'), text(), window.Swal2.getHtmlContainer().querySelector('p').style.color],
+      [true, "tank/data taken over, but 'backup/tank_data' did not move: cannot rename 'backup/tank_data': dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of 'tank/data' sends in full.", ''],
+      'taken over, but a copy did not move: a warning that says which and why, not in red');
+    window.Swal2.close();
+    await settle();
+    assert.equal(visible('zfsm-schedules-default'), true, 'and Schedules opens again once it is closed');
     window.Swal2.close();
   }
   // With a trusted server: picking it fills in the dataset's name for its area, plans it there and starts it there; a name typed in stays.

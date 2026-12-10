@@ -80,7 +80,7 @@ function zfsmWithReadLimit($read) {
 }
 
 function zfsmRequireDestructiveMode($config, $subject) {
-	return (int)($config['destructive_mode'] ?? 0) === 1 ? null : zfsmFailure($subject, 'Destructive Mode is disabled in ZFS Master NG settings');
+	return zfsmDestructiveMode($config) ? null : zfsmFailure($subject, 'Destructive Mode is disabled in ZFS Master NG settings');
 }
 
 try {
@@ -272,6 +272,14 @@ try {
 
 		case 'previewschedules':
 			echo zfsmJson(zfsmScheduleDialogPreview(zfsmPostString('zdataset'), $zfsm_cfg), JSON_UNESCAPED_SLASHES);
+			break;
+
+		case 'previewtakeover':
+			echo zfsmJson(zfsmTakeOverPreview(zfsmPostString('zdataset'), $zfsm_cfg), JSON_UNESCAPED_SLASHES);
+			break;
+
+		case 'takeover':
+			echo zfsmJson(zfsmTakeOver(zfsmPostString('zdataset'), zfsmPostString('plan'), $zfsm_cfg), JSON_UNESCAPED_SLASHES);
 			break;
 
 		case 'schedulesnapshots':

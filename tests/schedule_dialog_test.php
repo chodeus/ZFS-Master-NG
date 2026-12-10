@@ -610,7 +610,7 @@ file_put_contents($work.'/plain', '');
 putenv('ZFSM_TEST_JOB_DIR='.$work.'/plain');
 $unopened = renameDataset('tank/lk', 'tank/lk2', 0, $cfg)['failed'];
 putenv('ZFSM_TEST_JOB_DIR='.$work.'/state');
-same(array(array('tank/lk2' => 'Nothing was renamed: the datasets at and below it could not be read: cannot open \'tank/lk\': Input/output error'),
+same(array(array('tank/lk2' => 'Nothing was renamed: the datasets at and below tank/lk could not be read: cannot open \'tank/lk\': Input/output error'),
 	array('tank/lk2' => 'Nothing was renamed: the replication lock of tank/lk could not be opened'), true), array($unread, $unopened, in_array('tank/lk/kid', $datasets(), true)),
 	'nor when they could not be read or locked');
 // One whose own Replication is None: nothing copies it there, so its copy stays.
@@ -625,7 +625,7 @@ $pool('props', array_merge($read('pool/props'), array("backup/tank/p\tzfs.master
 same(array(true, true), array($save('tank/p', $part('default'), $part('none'))['saved'], $save('tank/p/kid', $part('default'), $part('hourly', '', '', 0, 'backup'))['saved']), 'None above, its own below');
 $logged = count($read('calls.log'));
 same(array('succeeded' => array('tank/p2' => 0), 'failed' => array()), renameDataset('tank/p', 'tank/p2', 0, $cfg), 'a rename of the one above');
-same(array(), preg_grep('/^list -H -o name,readonly,mountpoint -t filesystem,volume -r /', array_slice($read('calls.log'), $logged)), 'whose names fit: the datasets below it are not listed');
+same(array(), preg_grep('/^list -H -o name,readonly,zfs.master:takeover,mountpoint -t filesystem,volume -r /', array_slice($read('calls.log'), $logged)), 'whose names fit: the datasets below it are not listed');
 same(array('backup/tank/p2', 'backup/tank/p2/kid'), array_values(preg_grep('~^backup/tank/p~', $datasets())), 'its copy and the one below follow it');
 // Its schedules not moved, as another change holds them: its copies follow as they would have, ready for its schedules set again.
 $lock = zfsmJobLock(zfsmJobDir('schedule').'/settings.lock', false);
