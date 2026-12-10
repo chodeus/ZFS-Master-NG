@@ -211,6 +211,30 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			done
 			exit 0
 		fi
+		# The busy explainer's read of a dataset's mountpoints (include/ZFSMImpact.php zfsmDatasetPaths), when no ZFSM_TEST_USERS_* knob answers it.
+		if [ "$7" = name,mountpoint ] && [ "$3" = -r ] && [ -z "${ZFSM_TEST_USERS_MOUNT:-}" ] && [ "${ZFSM_TEST_USERS_LIST_FAIL:-0}" != 1 ]; then
+			awk -F'\t' -v d="$last_arg" '($1 == d || index($1, d "/") == 1) && $2 == "filesystem" { print $1 }' "$R/datasets" | while IFS= read -r n; do
+				printf '%s\t%s\n' "$n" "$(inherited "$n" mountpoint "/mnt/$n")"
+			done
+			exit 0
+		fi
+		# Lock's and Unlock's read of a pool's filesystems: encryptionroot (- when unencrypted, else set or its own name), canmount (else on),
+		# mounted (else no), keystatus, mountpoint. ZFSM_TEST_BELOW_FAIL: quiet fails it saying nothing, a dataset's name fails that one and
+		# exits 0, as zfs goes on past it; ZFSM_TEST_BELOW_FAIL_LATER: the same from the second of these reads on.
+		if [ "$4" = name,encryptionroot,canmount,mounted,keystatus,mountpoint ] && [ "$7" = -r ]; then
+			fail=${ZFSM_TEST_BELOW_FAIL:-}
+			if [ -n "${ZFSM_TEST_BELOW_FAIL_LATER:-}" ]; then
+				[ -e "$R/below.later" ] && fail=$ZFSM_TEST_BELOW_FAIL_LATER
+				: > "$R/below.later"
+			fi
+			[ "$fail" = quiet ] && exit 1
+			awk -F'\t' -v d="$last_arg" '($1 == d || index($1, d "/") == 1) && $2 == "filesystem" { print $1 }' "$R/datasets" | while IFS= read -r n; do
+				[ "$n" = "$fail" ] && { printf "cannot open '%s': Input/output error\n" "$n" >&2; continue; }
+				k=-; [ "$(cprop "$n" encryption)" = off ] || k=$(prop "$n" encryptionroot "$n")
+				printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$n" "$k" "$(prop "$n" canmount on)" "$(prop "$n" mounted no)" "$(cprop "$n" keystatus)" "$(inherited "$n" mountpoint "/mnt/$n")"
+			done
+			exit 0
+		fi
 		# A name's read; ZFSM_TEST_LIST_FAIL names one whose read fails, ZFSM_TEST_LIST_HANG one whose read waits 30 s,
 		# ZFSM_TEST_TYPED_HANG one whose read by type (-t, as a level above a copy is read) waits 30 s.
 		if [ "$2" = -H ] && [ "$3" = -o ] && [ "$4" = name ]; then
@@ -393,10 +417,46 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		done
 		exit $code ;;
 	unmount)
-		# Take Over's unmount of a copy: mounted=no. ZFSM_TEST_UNMOUNT_FAIL names one that is busy.
+		# mounted=no for it and those below it but legacy ones, as zfs unmounts them; refused when it is legacy or not mounted.
+		# ZFSM_TEST_UNMOUNT_FAIL names one that is busy.
 		exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
+		[ "$(inherited "$last_arg" mountpoint /)" = legacy ] && { printf "cannot unmount '%s': legacy mountpoint\nuse umount(8) to unmount this filesystem\n" "$last_arg" >&2; exit 1; }
+		[ "$(prop "$last_arg" mounted no)" = yes ] || { printf "cannot unmount '%s': not currently mounted\n" "$last_arg" >&2; exit 1; }
 		[ "${ZFSM_TEST_UNMOUNT_FAIL:-}" = "$last_arg" ] && { printf "cannot unmount '/mnt/%s': pool or dataset is busy\n" "$last_arg" >&2; exit 1; }
-		set_prop "$last_arg" mounted no
+		awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1 { print $1 }' "$R/datasets" | while IFS= read -r n; do
+			[ "$(prop "$n" mounted no)" = yes ] && [ "$(inherited "$n" mountpoint /)" != legacy ] && set_prop "$n" mounted no
+		done
+		exit 0 ;;
+	mount)
+		# Only the one named, as zfs mounts it. ZFSM_TEST_MOUNT_FAIL names one whose mount fails.
+		exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
+		[ "$(cprop "$last_arg" keystatus)" = unavailable ] && { printf "cannot mount '%s': encryption key not loaded\n" "$last_arg" >&2; exit 1; }
+		[ "$(prop "$last_arg" mounted no)" = yes ] && { printf "cannot mount '%s': filesystem already mounted\n" "$last_arg" >&2; exit 1; }
+		[ "$(prop "$last_arg" canmount on)" = off ] && { printf "cannot mount '%s': 'canmount' property is set to 'off'\n" "$last_arg" >&2; exit 1; }
+		case $(inherited "$last_arg" mountpoint "/mnt/$last_arg") in none) printf "cannot mount '%s': no mountpoint set\n" "$last_arg" >&2; exit 1 ;;
+			legacy) printf "cannot mount '%s': legacy mountpoint\nuse mount(8) to mount this filesystem\n" "$last_arg" >&2; exit 1 ;; esac
+		[ "${ZFSM_TEST_MOUNT_FAIL:-}" = "$last_arg" ] && { printf "cannot mount '/mnt/%s': directory is not empty\n" "$last_arg" >&2; exit 1; }
+		set_prop "$last_arg" mounted yes
+		exit 0 ;;
+	load-key)
+		# Only an encryption root's key, as zfs loads it (keystatus on the root); ZFSM_TEST_KEY_FAIL=1 takes the passphrase as wrong.
+		exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
+		r=$(prop "$last_arg" encryptionroot "$last_arg")
+		[ "$r" = "$last_arg" ] || { printf "Key load error: Keys must be loaded for encryption root of '%s' (%s).\n" "$last_arg" "$r" >&2; exit 1; }
+		read -r _ || :
+		[ "${ZFSM_TEST_KEY_FAIL:-0}" = 1 ] && { printf "Key load error: Incorrect key provided for '%s'.\n" "$last_arg" >&2; exit 1; }
+		set_prop "$last_arg" keystatus available
+		exit 0 ;;
+	unload-key)
+		# -r, as Lock runs it: each encryption root at it and below; zfs passes over the rest, saying nothing, and exits 0, and refuses a key
+		# while a dataset using it, anywhere in the pool, is mounted.
+		awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1 { print $1 }' "$R/datasets" > "$R/unload.list"
+		while IFS= read -r n; do
+			{ [ "$(cprop "$n" encryption)" != off ] && [ "$(prop "$n" encryptionroot "$n")" = "$n" ]; } || continue
+			b=$(cut -f1 "$R/datasets" | while IFS= read -r u; do [ "$(prop "$u" encryptionroot "$u")" = "$n" ] && [ "$(prop "$u" mounted no)" = yes ] && echo "$u"; done)
+			[ -n "$b" ] && { printf "Key unload error: '%s' is busy.\n" "$n" >&2; exit 1; }
+			set_prop "$n" keystatus unavailable
+		done < "$R/unload.list"
 		exit 0 ;;
 	inherit)
 		{ exists "$last_arg" || [ -n "$(mark "$last_arg" 1)" ]; } || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
