@@ -160,6 +160,7 @@ $log_lines = array(
 	'tank/CanaryTk Ro taken over from Sanoid and Syncoid; 1 copy below it set Read Only',
 	'tank/CanaryTk Kp taken over from Sanoid and Syncoid, with 2 dataset(s) below it; 3 copies below it set Read Only; 14 of their snapshots join Keep',
 	"tank/CanaryTk Nt was not taken over: the Sanoid and Syncoid snapshots of tank/CanaryTk Nt/a b could not join Keep: cannot set property for 'tank/CanaryTk Nt/a b@autosnap_2026-12-01_00:00:01_daily': permission denied",
+	"tank/CanaryDs One was not taken over: a bookmark of tank/CanaryDs One@syncoid_CanaryHost_2026-12-01:00:00:01-GMT00:00 could not be made: cannot create bookmark 'tank/CanaryDs One#syncoid_CanaryHost_2026-12-01:00:00:01-GMT00:00': permission denied",
 	"tank/CanaryTk Rf could not be taken over: tank/CanaryTk Rf/copy could not be set Read Only: cannot set property for 'tank/CanaryTk Rf/copy': permission denied",
 	"tank/CanaryTk Rp could not all be taken over: cannot set property for 'tank/CanaryTk Rp': permission denied. Set Read Only already: tank/CanaryTk Rp/a b, tank/CanaryTk Rp/c, tank/CanaryTk Rp/d, and 1 more",
 	"Moved 'tank/CanaryMv Old below it is mounted' to 'tank/CanaryMv Under/CanaryMv Src', a copy of 'tank/CanaryMv Src' that Syncoid made",
@@ -434,6 +435,9 @@ has('tank/'.$token('CanaryTk Kp')." taken over from Sanoid and Syncoid, with 2 d
 $nt = 'tank/'.$token('CanaryTk Nt').'/'.$token('a b');
 has('tank/'.$token('CanaryTk Nt').' was not taken over: the Sanoid and Syncoid snapshots of '.$nt.' could not join Keep: cannot set property for ?'.$nt.'@'.zfsmDiagToken('autosnap_2026-12-01_00:00:01_daily')."?: permission denied\n",
 	$log, 'and one whose snapshots could not join Keep, naming which dataset\'s');
+$bm_sync = zfsmDiagToken('syncoid_CanaryHost_2026-12-01:00:00:01-GMT00:00');
+has('tank/'.$ds.' was not taken over: a bookmark of tank/'.$ds.'@'.$bm_sync.' could not be made: cannot create bookmark ?tank/'.$ds.'#'.$bm_sync."?: permission denied\n",
+	$log, 'and one whose Syncoid snapshot could not be bookmarked, the host in its name hidden too');
 has('tank/'.$token('CanaryTk Rf').' could not be taken over: tank/'.$token('CanaryTk Rf').'/'.$token('copy').' could not be set Read Only: cannot set property for ?tank/'.$token('CanaryTk Rf').'/'.$token('copy')."?: permission denied\n",
 	$log, 'and one whose copy could not be set Read Only');
 $rp = 'tank/'.$token('CanaryTk Rp');
