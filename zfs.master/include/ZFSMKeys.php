@@ -1,6 +1,6 @@
 <?php
-// Lock and Unlock: zfs keeps a key on its encryption root, so each acts on every dataset using that key, clones made elsewhere included:
-// Lock unmounts them before the key is unloaded; Unlock, once it loads, mounts again those zfs mount -a would (zfsmMountsAtUnlock).
+// Lock and Unlock: zfs keeps a key on its encryption root, so each acts on every dataset using that key, clones made elsewhere included, and
+// those below them: Lock unmounts them before the key is unloaded; Unlock, once it loads, mounts again those zfs mount -a would (zfsmMountsAtUnlock).
 
 // Each filesystem in $zdataset's pool as zfs list -r gives them (parent first), by name: name, root (encryptionroot), canmount, mounted,
 // key (keystatus), mountpoint (last, as a path can hold a tab); or why they could not be read.
@@ -24,12 +24,14 @@ function zfsmKeyRootRefusal($zdataset, $verb, $rows) {
 	return "'".$zdataset."' uses the key of '".$root."': ".$verb." '".$root."', which ".$verb."s '".$zdataset."' and every dataset that uses that key";
 }
 
-// Of $rows (zfsmKeyRows), those Lock and Unlock of $zdataset act on: it and below, and each using its key or the key of one below it, as a
-// clone made elsewhere keeps its origin's key.
+// Of $rows (zfsmKeyRows, parent first), those Lock and Unlock of $zdataset act on: each using its key or the key of one below it, as a
+// clone made elsewhere keeps its origin's key, and every one below those, as zfs unmount takes them.
 function zfsmKeyUsers($rows, $zdataset) {
 	$keys = array($zdataset);
 	foreach ($rows as $name => $row) if ($row['root'] === $name && zfsmStartsWith($name, $zdataset.'/')) $keys[] = $name;
-	return array_filter($rows, function($row) use ($zdataset, $keys) { return zfsmUnderAny($row['name'], array($zdataset)) || in_array($row['root'], $keys, true); });
+	$users = array();
+	foreach ($rows as $name => $row) if (in_array($row['root'], $keys, true) || isset($users[dirname($name)])) $users[$name] = $row;
+	return $users;
 }
 
 function lockDataset($zdataset) {

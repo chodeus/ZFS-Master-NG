@@ -160,4 +160,16 @@ foreach (array(array('ZFSM_TEST_MOUNT_FAIL=tank/vault/docs', array('succeeded' =
 		"Unlock with $knob mounts nothing inside one that failed");
 }
 
+// One with its own key below a clone made elsewhere, as Create Dataset makes it: zfs unmount of the clone takes it, so Unlock mounts it again.
+$fresh();
+file_put_contents($work.'/pool/datasets', "tank/restore/private\tfilesystem\n", FILE_APPEND);
+file_put_contents($work.'/pool/props', "tank/restore/private\tencryption\taes-256-gcm\ntank/restore/private\tmounted\tyes\n", FILE_APPEND);
+$private = array('tank/restore/private');
+same(array('succeeded' => array('tank/vault' => 0), 'failed' => array()), lockDataset('tank/vault'), 'Lock of a key\'s dataset with one below a clone made elsewhere works');
+same(array(array('tank/restore/private' => 'no'), array('tank/restore/private' => 'available')), array($state('mounted', $private), $state('keystatus', $private)),
+	'Lock unmounts one with its own key below a clone made elsewhere, and leaves that key loaded');
+same(array('succeeded' => array('tank/vault' => 0, 'tank/restore' => 0, 'tank/restore/private' => 0, 'tank/vault/docs' => 0, 'tank/vault/a' => 0, 'tank/vault/docs/deep' => 0,
+	'tank/box/vclone' => 0), 'failed' => array()), unlockDataset('tank/vault', 'secret-pass'), 'Unlock names one with its own key below a clone made elsewhere');
+same(array('tank/restore/private' => 'yes'), $state('mounted', $private), 'Unlock mounts again one with its own key below a clone made elsewhere');
+
 echo "dataset key tests passed\n";
