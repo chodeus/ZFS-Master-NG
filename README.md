@@ -63,6 +63,8 @@ https://raw.githubusercontent.com/chodeus/ZFS-Master-NG/main/zfs.master.plg
 
 For the beta, which gets fixes and features first, paste `https://raw.githubusercontent.com/chodeus/ZFS-Master-NG/beta/zfs.master.plg` instead.
 
+**From ZFS Master** (the original or the 7.3 fork): leave it installed and paste the link above. NG replaces it and keeps your settings. Do not uninstall the old plugin first: its uninstall deletes the settings folder, `/boot/config/plugins/zfs.master`. Your pools, datasets and snapshots are not affected either way.
+
 Renaming, editing and destroying datasets, and converting and deleting folders, need **Destructive Mode** in the plugin settings, as do rollbacks and deletes that take other snapshots with them. Snapshots to keep, Copy Keeps and Keep Replicas remove old snapshots by their own rules without it.
 
 ## Diagnostics
