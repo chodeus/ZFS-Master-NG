@@ -334,11 +334,11 @@ file_put_contents($hosts_file, json_encode($records));
 same(array('box'), array_keys(zfsmReplicaRemotes('hosts')), 'a record with no user is no host');
 file_put_contents($hosts_file, '[');
 $hosts_unreadable = $work.'/flash/ssh/hosts.json could not be read as a list of ZFS hosts; fix or remove it first';
-same(array($hosts_unreadable, $hosts_unreadable, '['), array(zfsmReplicaRemoteAdd('spare', '10.0.20.12', 22, $host_key, $host_print), zfsmReplicaHost('box'), file_get_contents($hosts_file)),
+same(array($hosts_unreadable, $hosts_unreadable, '['), array(zfsmReplicaRemoteAdd('spare', '10.0.20.12', 22, $host_key, $host_print), zfsmReplicaRemote('box', 'hosts'), file_get_contents($hosts_file)),
 	'while the hosts can\'t be read no server is added, as its name may be one, and the file stays as it was');
 file_put_contents($hosts_file, $hosts_kept);
 $box = zfsmReplicaRemotes('hosts')['box'];
-same(array($box, 'No ZFS host here is named nas'), array(zfsmReplicaHost('box'), zfsmReplicaHost('nas')), 'one host by its name, or that none has it');
+same(array($box, 'No ZFS host here is named nas'), array(zfsmReplicaRemote('box', 'hosts'), zfsmReplicaRemote('nas', 'hosts')), 'one host by its name, or that none has it');
 
 // The line a host's user adds: restrict and from=, and no command=, as nothing there could run one.
 same('restrict,from="10.0.20.5" '.$public, zfsmReplicaKeyLine($box, zfsmReplicaSender()), 'a host\'s line limits where it comes from');

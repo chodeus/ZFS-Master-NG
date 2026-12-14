@@ -2,28 +2,6 @@
 // Sending copies to a ZFS host without this plugin (TrueNAS, Proxmox, Linux, Unraid without it): its record in hosts.json adds the
 // user ssh logs in as, and each request is one sh line run by that user's shell, with zfs as root, through sudo, or on zfs allow.
 
-// Records in hosts.json carry the user they log in as; a server's in remotes.json never do (zfsmReplicaRemotesRead).
-function zfsmReplicaIsHost($remote) {
-	return isset($remote['user']);
-}
-
-// A user name as POSIX allows it in a portable name; never a leading '-', which ssh would read as an option.
-function zfsmReplicaHostUserValid($user) {
-	return is_string($user) && preg_match('/^[A-Za-z_][A-Za-z0-9_.-]{0,31}$/D', $user) === 1;
-}
-
-// One ZFS host, or a string saying why there is none: a file that can't be read is not "no such host".
-function zfsmReplicaHost($name) {
-	if (!zfsmReplicaSenderName($name)) return 'A ZFS host\'s name is '.ZFSM_REPLICA_NAME_RULE;
-	$hosts = zfsmReplicaRemotes('hosts');
-	if ($hosts === null) return zfsmReplicaRemotesUnreadable('hosts');
-	return $hosts[$name] ?? 'No ZFS host here is named '.$name;
-}
-
-function zfsmReplicaHostAdd($name, $host, $port, $user, $key, $fingerprint) {
-	return zfsmReplicaListAdd(array('name' => $name, 'host' => zfsmReplicaAddress($host), 'port' => $port, 'user' => $user, 'key' => $key), $fingerprint, 'hosts');
-}
-
 // Ahead of every line: a user's ssh PATH often lacks the sbin folders zfs is in (sudo has its own secure_path).
 define('ZFSM_REPLICA_HOST_PATH', 'PATH="$PATH:/usr/sbin:/sbin:/usr/local/sbin"; export PATH; ');
 
@@ -84,16 +62,4 @@ function zfsmReplicaHostTest($host) {
 	if ($link['run'] === 'root') return array('said' => $ready);
 	return array('said' => $ready.', without sudo (it asks for a password, or is not there): give '.$host['user'].' zfs allow create,mount,receive,'
 		.'readonly,canmount,volmode,userprop,destroy,rename on each dataset copies go into there');
-}
-
-// Settings' Test on a server or a ZFS host: array('said' => what is ready), or array('error' => why not).
-function zfsmReplicaTestSaid($remote) {
-	if (zfsmReplicaIsHost($remote)) return zfsmReplicaHostTest($remote);
-	$hello = zfsmReplicaHello($remote);
-	return isset($hello['area']) ? array('said' => 'Ready: copies go into '.$hello['area']) : $hello;
-}
-
-// Both lists as Settings shows them, for an answer that may change either.
-function zfsmReplicaListsHtml() {
-	return array('servers_html' => zfsmReplicaRemotesHtml(zfsmReplicaRemotes()), 'hosts_html' => zfsmReplicaRemotesHtml(zfsmReplicaRemotes('hosts'), 'hosts'));
 }

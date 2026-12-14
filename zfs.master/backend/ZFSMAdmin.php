@@ -200,7 +200,7 @@ try {
 
 		case 'replicatest':
 			$list = zfsmPostString('list');
-			$remote = isset(ZFSM_REPLICA_LISTS[$list]) ? ($list === 'hosts' ? zfsmReplicaHost(zfsmPostString('name')) : zfsmReplicaRemote(zfsmPostString('name'))) : ZFSM_REPLICA_NO_LIST;
+			$remote = isset(ZFSM_REPLICA_LISTS[$list]) ? zfsmReplicaRemote(zfsmPostString('name'), $list) : ZFSM_REPLICA_NO_LIST;
 			echo zfsmJson(is_string($remote) ? array('error' => $remote) : zfsmWithReadLimit(function() use ($remote) { return zfsmReplicaTestSaid($remote); }));
 			break;
 

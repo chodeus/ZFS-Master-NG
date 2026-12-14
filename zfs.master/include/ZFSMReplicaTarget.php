@@ -1,6 +1,7 @@
 <?php
 // Where a copy lives: this server's zfs, or a trusted server's checker (include/ZFSMReplicaServe.php) on one ssh connection.
 // A plan or run opens one target and asks it everything about the copy; zfs send and the source's own reads stay on this server.
+require_once __DIR__.'/ZFSMReplicaHost.php';
 
 // '' is this server; a trusted server's name gives its connection (zfsmReplicaConnect) and its name, or array('error' => why).
 // zfsmReplicaDisconnect ends it.
