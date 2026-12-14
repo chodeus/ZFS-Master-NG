@@ -149,13 +149,15 @@ $until(function() { return microtime(true) - time() < 0.2; });
 $now = time();
 same(array(0, ZFSM_SCHEDULE_BY['called']['said']), zfsmScheduleCall('0c0c0c0c', $cfg, $now), 'the copy started');
 same(true, microtime(true) >= $now + 1, 'that call returned in the next second');
-same(array(0, ZFSM_SCHEDULE_BY['called']['said']), zfsmScheduleCall('0e0e0e0e', $cfg, time()), 'the snapshots started');
+$then = time();
+same(array(0, ZFSM_SCHEDULE_BY['called']['said']), zfsmScheduleCall('0e0e0e0e', $cfg, $then), 'the snapshots started');
 same(true, $ended('0c0c0c0c') && $ended('0e0e0e0e'), 'both runs end');
 usleep(300000);
 $taken = array_values(array_map(function($line) { return substr($line, strrpos($line, '@') + 1); }, preg_grep('/^snapshot .*tank\/data@/', $read('calls.log'))));
 sort($taken);
-same(array(array(date('Y-m-d-His', $now), date('Y-m-d-His', $now + 1)), array(), 0, 0), array($taken, $read('notify.log'), zfsmScheduleFailures('0c0c0c0c'), zfsmScheduleFailures('0e0e0e0e')),
-	'two snapshots, named from each call\'s second, nothing told, no problem: '.implode(' | ', $read('calls.log')));
+same(array(array(date('Y-m-d-His', $now), date('Y-m-d-His', $then)), 2, array(), 0, 0),
+	array($taken, count(array_unique($taken)), $read('notify.log'), zfsmScheduleFailures('0c0c0c0c'), zfsmScheduleFailures('0e0e0e0e')),
+	'two snapshots, two names, each from its call\'s second, nothing told, no problem: '.implode(' | ', $read('calls.log')));
 
 // A run of the snapshots still going, named in this second: the call waits ZFSM_SCHEDULE_AGAIN seconds, tries once more and starts, and
 // nothing is told.
