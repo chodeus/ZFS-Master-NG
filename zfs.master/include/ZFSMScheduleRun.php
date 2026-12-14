@@ -1,5 +1,5 @@
 <?php
-// Cron's and Run Now's run of one schedule (zfsmScheduleRun, from scripts/schedule.php) and its count of runs in a row with a problem;
+// Cron's, Run Now's and a script's run of one schedule (zfsmScheduleRun, from scripts/schedule.php) and its count of runs in a row with a problem;
 // zfsmScheduleNameClash refuses a snapshot name, of Run Now or one taken by hand, that a scheduled run could take.
 
 // A run's failures in a row, in RAM: a restart counts again from none.
@@ -7,7 +7,7 @@ function zfsmScheduleStateFile($id) {
 	return zfsmJobDir('schedule').'/'.$id.'.json';
 }
 
-// Held while a run of the schedule goes, by cron or Run Now (zfsmScheduleLockedRun).
+// Held while a run of the schedule goes, by cron, Run Now or a script (zfsmScheduleLockedRun).
 function zfsmScheduleLockFile($id) {
 	return zfsmJobDir('schedule').'/'.$id.'.lock';
 }
@@ -166,28 +166,41 @@ function zfsmScheduleArrayWhyNot($job) {
 	return zfsmArrayWhyNot(zfsmArrayVar(), $job['every'] === 'start');
 }
 
-// Settings' Run Now: starts schedule $id's run (scripts/schedule.php now) in a session of its own. array('said' => what to show,
-// 'why' => '') once it started, else array('said' => '', 'why' => why not).
+// What Settings' Run Now (now) and a script (called, zfsmScheduleCall) say of a schedule gone or None, and once its run started; each key is
+// the scripts/schedule.php verb of the run it starts.
+define('ZFSM_SCHEDULE_BY', array(
+	'now' => array('gone' => 'no such schedule; it may have been removed already. Reload the page', 'none' => 'this schedule is None now. Reload the page',
+		'said' => 'Started: a notification says when it is done.'),
+	'called' => array('gone' => 'no such schedule; it may have been removed. Settings, Schedules shows each Script Line', 'none' => 'this schedule is None now',
+		'said' => 'Started: /var/log/zfs.master.log has its result, and Schedule Notifications in Settings says which are notified'),
+));
+
+// Settings' Run Now (zfsmScheduleStartNow). array('said' => what to show, 'why' => '') once it started, else array('said' => '', 'why' => why not).
 function zfsmScheduleRunNow($id, $cfg, $now) {
-	$not = function($why) { return array('said' => '', 'why' => 'Not started: '.$why); };
-	$gone = 'no such schedule; it may have been removed already. Reload the page';
-	if (!zfsmScheduleId($id)) return $not($gone);
+	$why = zfsmScheduleStartNow($id, $cfg, $now, 'now');
+	return $why === '' ? array('said' => ZFSM_SCHEDULE_BY['now']['said'], 'why' => '') : array('said' => '', 'why' => 'Not started: '.$why);
+}
+
+// Starts schedule $id's run (scripts/schedule.php $by, a key of ZFSM_SCHEDULE_BY) in a session of its own, named from $now; '' once it
+// started, else why not.
+function zfsmScheduleStartNow($id, $cfg, $now, $by) {
+	$gone = ZFSM_SCHEDULE_BY[$by]['gone'];
+	if (!zfsmScheduleId($id)) return $gone;
 	$read = zfsmScheduleRead();
-	if ($read === null) return $not(zfsmScheduleUnreadable());
+	if ($read === null) return zfsmScheduleUnreadable();
 	$job = $read['valid'][$id] ?? null;
-	if ($job === null) return $not($gone);
-	if (!zfsmScheduleRepeats($job['every'])) return $not('this schedule is None now. Reload the page');
+	if ($job === null) return $gone;
+	if (!zfsmScheduleRepeats($job['every'])) return ZFSM_SCHEDULE_BY[$by]['none'];
 	$array = zfsmScheduleArrayWhyNot($job);
-	if ($array !== '') return $not('the array '.$array);
-	if (!zfsmNewSnapshotNameHasSeconds($cfg, $now)) return $not('Snapshots Pattern has no seconds, so this run could take the snapshot name a scheduled run needs: add the seconds (s) to Snapshots Pattern');
+	if ($array !== '') return 'the array '.$array;
+	if (!zfsmNewSnapshotNameHasSeconds($cfg, $now)) return 'Snapshots Pattern has no seconds, so this run could take the snapshot name a scheduled run needs: add the seconds (s) to Snapshots Pattern';
 	$theirs = array_filter($read['valid'], function($other) use ($job, $read) { return $other['id'] === $job['id'] || zfsmScheduleShare($job, $other, $read['valid']); });
 	$clash = zfsmScheduleNameClash($theirs, $cfg, $now);
-	if ($clash !== '') return $not($clash);
+	if ($clash !== '') return $clash;
 	// Last: a cron run of it that meets the probe waits up to a second for it (zfsmScheduleLockedRun), and one starting now is refused above.
-	if (zfsmJobRunning(zfsmScheduleLockFile($id))) return $not('a run of this schedule is still going');
-	list($state, $printed) = zfsmStartJob('schedule.php', array('now', $id, (string)$now), null);
-	if ($state !== 'started') return $not('schedule.php could not be started'.($printed !== '' ? ' ('.$printed.')' : ''));
-	return array('said' => 'Started: a notification says when it is done.', 'why' => '');
+	if (zfsmJobRunning(zfsmScheduleLockFile($id))) return 'a run of this schedule is still going';
+	list($state, $printed) = zfsmStartJob('schedule.php', array($by, $id, (string)$now), null);
+	return $state === 'started' ? '' : 'schedule.php could not be started'.($printed !== '' ? ' ('.$printed.')' : '');
 }
 
 // Why a snapshot named from $now ($what: this run, or this snapshot) could get the snapshot name of a run of one of $theirs

@@ -406,14 +406,16 @@ $fresh();
 $scripts = array(
 	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/schedule.php', 'run', '0a1b2c3d'),
 	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/schedule.php', 'now', '0a1b2c3d', '1800000000'),
+	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/schedule.php', 'called', '0a1b2c3d', '1800000000'),
 	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/replicate.php', 'tank/data', 'b', 'backup/data'),
 	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/replica-serve.php', 'nas'),
 	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/schedule.php', 'stop'),
 	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/schedule.php', 'heal'),
+	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/schedule.php', 'call', '0a1b2c3d'),
 	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/rewrite.php', 'tank/data'),
 	array('php-fpm: pool www'),
 );
-same(array(1, 1, 1, 1, 0, 0, 0, 0), array_map(function($words) { return preg_match(ZFSM_JOBS_STOPPED, implode("\0", $words)."\0"); }, $scripts), 'the runs an array stop ends, by their command line');
+same(array(1, 1, 1, 1, 1, 0, 0, 0, 0, 0), array_map(function($words) { return preg_match(ZFSM_JOBS_STOPPED, implode("\0", $words)."\0"); }, $scripts), 'the runs an array stop ends, by their command line');
 same(array(0, 0), array(zfsmJobsStop(1), $logged('/ Array stop: /')), 'none running: nothing to do');
 // Only a zfs stuck on a disk outlives SIGKILL, so its line is checked here alone.
 same('Array stop: 2 process(es) of ZFS Master NG runs had not ended after 20 seconds, so they were killed; 1 was still ending 5 seconds later and may keep a pool from being released', zfsmJobsKilledSaid(2, 1, 20), 'one the kill has not ended yet is told');

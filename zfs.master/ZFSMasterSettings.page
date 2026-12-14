@@ -271,6 +271,7 @@ _(Snapshot Every Dataset)_:
 	<?=mk_option($zfsm_snapsched['every'], 'days', _('On days of the week'))?>
 	<?=mk_option($zfsm_snapsched['every'], 'cron', _('Custom (cron)'))?>
 	<?=mk_option($zfsm_snapsched['every'], 'start', _('When the array starts'))?>
+	<?=mk_option($zfsm_snapsched['every'], 'called', _('When a script starts it'))?>
   </select>
 
 :zc_settings_snapsched_plug:
@@ -321,6 +322,7 @@ _(Replicate Every Dataset)_:
 	<?=mk_option($zfsm_copysched['every'], 'days', _('On days of the week'))?>
 	<?=mk_option($zfsm_copysched['every'], 'cron', _('Custom (cron)'))?>
 	<?=mk_option($zfsm_copysched['every'], 'start', _('When the array starts'))?>
+	<?=mk_option($zfsm_copysched['every'], 'called', _('When a script starts it'))?>
   </select>
 
 :zc_settings_copysched_plug:
@@ -587,6 +589,17 @@ function zfsmScheduleRunDialog(button) {
 		button.focus();
 		if (result.isConfirmed) zfsmSchedulesSend({cmd: 'schedulerun', id: data.id}, zfsmSchedulesStatus);
 	});
+}
+// Script Line, from its button's data (zfsmScheduleLineButton): the line a script runs to start the schedule, selected to copy.
+function zfsmScheduleLineDialog(button) {
+	var data = button.dataset, esc = zfsmEscape;
+	zfsmFormDialog({
+		title: '<strong>Script Line<br>' + esc(data.dataset) + '</strong>',
+		html: '<p style="margin:.2em 0 .8em">' + esc(data.what) + '. Put this line in a script, such as Appdata Backup\'s post-run script, to start this schedule:</p>'
+			+ '<input type="text" id="zfsm-schedule-line" readonly style="width:100%" aria-label="Script Line" value="' + esc(data.line) + '">',
+		didOpen: function(popup) { var line = popup.querySelector('#zfsm-schedule-line'); line.focus(); line.select(); },
+		confirmButtonText: 'Done'
+	}).then(function() { button.focus(); });
 }
 function zfsmSchedulesStatus(answer) {
 	$('#zfsm-schedules-status').text(answer.error || answer.said || '').css('color', answer.error ? '#e22828' : '');

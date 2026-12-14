@@ -135,6 +135,9 @@ $log_lines = array(
 	// Run Now: who started a run, and the end of one that only logged, as older versions log it.
 	'Schedule 0a1b2c3d: started by Run Now in Settings',
 	'Schedule 0a1b2c3d: Run Now is done',
+	// A script's call (zfsmScheduleCall): the run it started, and one refused for a name a run of copies under a dataset takes.
+	'Schedule 0a1b2c3d: started by a script',
+	'Schedule 0a1b2c3d not started by a script: Snapshots Pattern could give the run at Wed 2 Dec 23:00 of the copies of tank/CanaryCall Under and below the same snapshot name as this run. Try again in 10 seconds',
 	// A snapshot note zfs refused: the snapshot is named, the note never is.
 	$action('ZFS Snapshot Note', 'tank/CanaryDs One@CanaryNoted', "cannot set property for 'tank/CanaryDs One@CanaryNoted': permission denied"),
 	'Replication of tank/CanarySrc to canarytyped/CanaryDest not started: The copy goes inside canarytyped/CanaryDest, which doesn\'t exist',
@@ -361,6 +364,9 @@ has("ZFS Snapshot Note: $noted failed: cannot set property for ?$noted?: permiss
 has("Rewrite of tank/$ds started: zfs rewrite -r tank/$ds\n", $log, 'a known name with a space ends where it ends');
 has(": started by Run Now in Settings\n", $log, 'the words of Run Now\'s start stay as logged');
 has(": Run Now is done\n", $log, 'and those of its end');
+has(": started by a script\n", $log, 'and of a script\'s');
+has(' not started by a script: Snapshots Pattern could give the run at Wed 2 Dec 23:00 of the copies of tank/'.$token('CanaryCall Under')
+	.' and below the same snapshot name as this run. Try again in 10 seconds'."\n", $log, 'a call refused keeps its words after the dataset it names');
 has("ZFS Dataset Destroy: tank/".$token('Canary failed Vol')." succeeded\n", $log, 'a known name is whole though one of the plugin\'s own words is in it');
 has("ZFS Dataset Destroy: tank/".$token('Canary Old Stuff')." succeeded\n", $log, 'a name with a space that is gone ends at the plugin\'s own word');
 has("ZFS Dataset Destroy: tank/".$token('Canary Gone finished movies')." succeeded\n", $log, 'and one of the plugin\'s words in it ends it only with what follows that word in a log line');

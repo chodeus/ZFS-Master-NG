@@ -54,13 +54,20 @@ function zfsmScheduleRunButton($job, $dataset, $when) {
 		.' onclick="zfsmScheduleRunDialog(this)">';
 }
 
+// Script Line in the row of a schedule a script starts: what its dialog shows (zfsmScheduleRunButton's) and the line, in scripts/schedule.php call.
+function zfsmScheduleLineButton($job, $dataset, $when) {
+	return '<input type="button" value="Script Line"'.zfsmHtmlData(array('dataset' => $dataset, 'what' => ucfirst(zfsmScheduleWhat($job)).', '.$when, 'line' => ZFSM_SCHEDULE_SCRIPT.' call '.$job['id']))
+		.' onclick="zfsmScheduleLineDialog(this)">';
+}
+
 // Settings' rows of $job, one of $jobs, in a tbody of its own: its cells, with what else it does as notes under Dataset and Copy To,
 // and its buttons; then a line across for each warning.
 function zfsmScheduleRowHtml($job, $jobs, $cfg) {
 	$id = $job['id'];
 	list($what, $dataset, $to, $when, $keep) = zfsmScheduleCells($job);
 	// The default changes and turns off in its own row above; a dataset's goes here too, as one whose dataset is gone can't be opened.
-	$buttons = implode(' ', array_filter(array(zfsmScheduleRepeats($job['every']) ? zfsmScheduleRunButton($job, $dataset, $when) : '', zfsmScheduleKeepButton($job, $to, $when),
+	$buttons = implode(' ', array_filter(array(zfsmScheduleRepeats($job['every']) ? zfsmScheduleRunButton($job, $dataset, $when) : '',
+		$job['every'] === 'called' ? zfsmScheduleLineButton($job, $dataset, $when) : '', zfsmScheduleKeepButton($job, $to, $when),
 		$job['dataset'] !== '' ? '<input type="button" value="Remove" onclick="zfsmScheduleRemove(\''.$id.'\')">' : ''), 'strlen'));
 	$lines = function($lines, $class = '') {
 		return implode('', array_map(function($line) use ($class) { return '<div'.$class.'>'.zfsmHtml($line).'</div>'; }, array_filter($lines, 'strlen')));
