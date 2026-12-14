@@ -499,7 +499,7 @@ same(array($c.': backup/tank/data already exists'.$kid, $c.': whether it can mov
 	$c.': a schedule sends copies into it (the copy to '.$c.')'.$kid, '', $c.': a schedule is set for it or one below it (the copy to usb/offsite)'.$kid,
 	$c.': a schedule is set for it or one below it (the copy to usb/offsite)'.$kid), $stayed,
 	'a copy stays when a dataset is where it would go or that can\'t be read, its newest snapshot is not its source\'s, one below it is no copy, zfs would not move it from its key, it can\'t be read, or a schedule sends into it or is set for it or one below it; one with its own key moves, and so does one whose source has a repeat of its own to where it goes');
-// One written to since its newest snapshot, or with one below it that was, as Syncoid leaves a copy with copies below it, moves: the review names each it
+// One written to since its newest snapshot, or with one below it that was, as Syncoid's first copy of one below it can leave it, moves: the review names each it
 // rolls back, how much changed, and the move carries each with its newest snapshot.
 $rolls = function($props) use ($moving, $cfg, $c) {
 	$moving(array(), $props);
@@ -723,7 +723,7 @@ $sends = array_values(preg_grep('/^send (?!.*-n )/', $read('calls.log')));
 $base = function($zdataset, $how) use ($snap) { return '/^send (?:(?!-[wL] ).)*'.$how.' -i '.preg_quote($zdataset.'@'.$snap, '/').' '.preg_quote($zdataset, '/').'@auto-[0-9]{14}$/D'; };
 same(array(false, 2, 1, 1), array($ran[1], count($sends), preg_match($base('tank/data', '-L'), $sends[0] ?? ''), preg_match($base('tank/data/kid', '-w'), $sends[1] ?? '')),
 	'the first scheduled copy after sends each only the changes since the copy\'s newest snapshot, decrypted or raw as Syncoid sent it');
-// As Syncoid leaves a copy with copies below it, written to since its newest snapshot: rolled back once unmounted and Read Only, before the move, and logged;
+// As Syncoid's first copy of one below it can leave a copy, written to since its newest snapshot: rolled back once unmounted and Read Only, before the move, and logged;
 // the first scheduled copy after sends only the changes, which zfs refuses into one written to.
 $jobs(array($copies_job));
 $moving(array(), array($c."\twritten\t4096"));

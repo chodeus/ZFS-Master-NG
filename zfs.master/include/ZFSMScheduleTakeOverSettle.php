@@ -43,7 +43,7 @@ function zfsmTakeOverRollBack($copy, $source, $changed, $cfg) {
 }
 
 // Of $state (zfsmTakeOverCopyState's), each written to since its newest snapshot (zfsmTakeOverSeen's, in $seen) => array(how much, that snapshot's name):
-// Take Over rolls it back to that snapshot, as Syncoid's next receive into it would (its -F). Syncoid often leaves a copy with copies below it so.
+// Take Over rolls it back to that snapshot, as Syncoid's next receive into it would (its -F). Syncoid's first copy of one below it can leave it so.
 function zfsmTakeOverChanged($state, $seen) {
 	$changed = array();
 	foreach ($state as $name => $row) if ($row['written'] !== 0) $changed[$name] = array($row['written'], $seen[$name]['snapshot']);
