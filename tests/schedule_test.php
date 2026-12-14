@@ -887,8 +887,7 @@ same(array(1, 0), array(substr_count(zfsmSchedulesHtml($no_seconds), $st_listed)
 	'saved beside it anyway, Settings shows the clash on the row of the one when the array starts, and none with seconds');
 zfsmScheduleChange(function($jobs) { unset($jobs['c0ffee00']); return $jobs; });
 
-// When a script starts it, on a dataset of its own: refused with no seconds in Snapshots Pattern, as no call starts it then; else its first
-// run now, no cron line, and Script Line in its row. One when the array starts beside it claims no clash; a second copy of it is no clash.
+// Script-started schedules (When a script starts it): Save, Script Line, and clashes.
 file_put_contents($work.'/pool/datasets', "tank/sc\tfilesystem\n", FILE_APPEND);
 file_put_contents($work.'/pool/marks', "tank/sc@a\t52\t10\n", FILE_APPEND);
 $reset();

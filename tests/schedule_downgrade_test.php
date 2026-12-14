@@ -89,7 +89,7 @@ same($old[0] + array('copy_keeps' => 0), zfsmScheduleRead()['valid']['aaaa0001']
 // schedule unusable (a copy on a server has no Copy Keeps) is not taken; a record shaped otherwise is one the plugin can't use.
 $repeat = array_diff_key($old[0], array('copy_keeps' => 0));
 $server = array_replace($repeat, array('id' => 'bbbb0001', 'dest' => 'data', 'server' => 'nas'));
-// A later version's Repeat (as When a script starts it is to an older one) is such a record too.
+// Unknown Repeat: a later version's schedule, kept as it was.
 $later = array_replace($repeat, array('id' => 'dddd0001', 'every' => 'later'));
 $odd = array(array('copy_keeps_of' => 'aaaa000x', 'value' => 0), array('copy_keeps_of' => 'aaaa0001'), array('copy_keeps_of' => 'aaaa0001', 'value' => 0, 'more' => 1), array('aaaa0001', 0), array('id' => array(1)), 'x', $later);
 $put(json_encode(array_merge(array($repeat + array('copy_keeps' => '30d'), $server, array('copy_keeps_of' => 'aaaa0001', 'value' => 0), array('copy_keeps_of' => 'cccc0001', 'value' => 3),
