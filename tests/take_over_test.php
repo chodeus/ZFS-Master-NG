@@ -386,6 +386,14 @@ $jobs(array());
 $kid = '; '.$c.'/kid: below '.$c.', which stays';
 same(array('moves' => '', 'stays' => 'backup/old_data: '.$none.'; '.$c.': '.$none.$kid.'; usb/tank_data: '.$none, 'moving' => array()), $review(),
 	'with no scheduled copies here, each copy of one it takes stays, saying what to set first; the copy below one stays with it');
+// As the review asks: Replication set in the dialog on tank/data, which only theirs leave out, is saved, and gives its copies a place.
+mkdir($root.'/usr/local/sbin', 0700, true);
+file_put_contents($root.'/usr/local/sbin/update_cron', "#/bin/bash\n");
+$dialog_part = function($every, $under = '') { return array('every' => $every, 'time' => '', 'days' => '', 'keep' => 0, 'note' => '', 'copy_keeps' => null, 'under' => $under, 'server' => ''); };
+$replication = zfsmScheduleDialogSave('tank/data', $dialog_part('default'), $dialog_part('hourly', 'backup'), $cfg);
+same(array(true, '', 1, $c.' to backup/tank/data'), array($replication['saved'], $replication['why'], preg_match('/\. Saved: a copy of each of 0 dataset\(s\) \(tank\/data and below\) under backup every hour at :[0-9]{2}; .*\. '
+	.'Runs skip tank\/data until you take it over\. Open its Schedules again and press Take Over$/D', $replication['said']), $review()['moves']),
+	'Replication saved on one only theirs leave out says runs skip it until Take Over ('.$replication['said'].'), and the review then moves its copy there');
 $jobs(array($copies_job));
 same(array('moves' => $c.' to backup/tank/data', 'stays' => 'backup/old_data: '.$c.', a newer copy of tank/data, moves instead; usb/tank_data: tank/data\'s copies go into pool backup, and a copy can\'t move to another pool',
 	'moving' => array($c => array('tank/data', 'backup/tank/data', 'backup/', array('tank/data/kid'), array($c => '103', $c.'/kid' => '203')))), $review(),

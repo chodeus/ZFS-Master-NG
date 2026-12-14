@@ -12,6 +12,12 @@ function zfsmTakeOverLifts($zdataset, $row) {
 	return ($row[2] === true || $row[2] === 'again') && zfsmScheduleSkipped($zdataset, zfsmTakeOverRow($row)) === '';
 }
 
+// zfsmTakeOverLifts of $zdataset as $listed (zfsmScheduleCoverRead) lists it; false when it is not listed.
+function zfsmTakeOverLiftsListed($zdataset, $listed) {
+	$row = zfsmScheduleListed($listed)[0][$zdataset] ?? null;
+	return $row !== null && zfsmTakeOverLifts($zdataset, $row);
+}
+
 // $row (zfsmScheduleListed's) as it lists once taken over: theirs no longer count.
 function zfsmTakeOverRow($row) {
 	return array($row[0], $row[1], false);

@@ -167,12 +167,12 @@ function zfsmScheduleCopiesSaved($job, $listed, $after, $now) {
 		.($unread !== '' ? '; not every dataset could be read: '.$unread : '').($leave !== '' ? '. '.$leave : '');
 }
 
-// Why $job, a dataset's own copies under a dataset, can't copy its dataset, from $listed (zfsmScheduleCoverRead) and $jobs: its server
-// (zfsmScheduleCopiesServerNot), Copy Under or the dataset not there or not read, or one it leaves out (zfsmScheduleSkipped, zfsmScheduleCopiesNot); '' when it can.
+// Why Save refuses $job, a dataset's own copies under a dataset, from $listed (zfsmScheduleCoverRead) and $jobs: its server
+// (zfsmScheduleCopiesServerNot), Copy Under or the dataset not there or not read, or one it leaves out (zfsmScheduleDialogNot, zfsmScheduleCopiesNot); '' when none.
 function zfsmScheduleCopiesOwnNot($job, $jobs, $listed) {
 	$not = zfsmScheduleCopiesServerNot($job);
 	if ($not === '') $not = zfsmScheduleCopiesUnderNot($job, $listed);
-	if ($not === '') $not = zfsmScheduleSnapshotNot($job['dataset'], $listed);
+	if ($not === '') $not = zfsmScheduleDialogNot($job['dataset'], $listed);
 	return $not !== '' ? $not : zfsmScheduleCopiesNot($job, $jobs, $job['dataset'], zfsmScheduleListed($listed)[0][$job['dataset']], $listed['name']);
 }
 
