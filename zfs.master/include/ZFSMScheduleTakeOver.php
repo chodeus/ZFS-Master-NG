@@ -56,7 +56,7 @@ function zfsmTakeOverPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT, 
 	return array('can_proceed' => true, 'below' => zfsmKeepFirst($below, ', '), 'datasets' => $datasets,
 		'read_only' => zfsmKeepFirst(array_values($read_only), ', '), 'copies' => array_keys($read_only), 'keep' => $keep,
 		'moves' => implode(', ', array_map(function($copy, $move) { return $copy === $move[1] ? $copy.' (there already)' : $copy.' to '.$move[1]; }, array_keys($moves), $moves)),
-		'stays' => $said($stays), 'along' => $said($along), 'moving' => $moves, 'plan' => hash('sha256', serialize(array($datasets, array_keys($read_only), $moves, array_column($leftovers, 0)))));
+		'rollbacks' => zfsmTakeOverChangedSaid($moves, $cfg), 'stays' => $said($stays), 'along' => $said($along), 'moving' => $moves, 'plan' => hash('sha256', serialize(array($datasets, array_keys($read_only), $moves, array_column($leftovers, 0)))));
 }
 
 // The copies Syncoid made below $zdataset (listed as $rows), not Read Only yet => source, with every copy read and zfsmTakeOverSeen's; or why not:

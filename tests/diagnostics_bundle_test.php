@@ -183,6 +183,9 @@ $log_lines = array(
 	"tank/CanaryMv Sd taken over, but 'tank/CanaryMv Se' did not move: cannot set property for 'tank/CanaryMv Se/k l': permission denied. Unmounted already: 'tank/CanaryMv Se/k l', 'tank/CanaryMv Se'. "
 		.'Set Read Only already: \'tank/CanaryMv Se\'. The first scheduled copy of \'tank/CanaryMv Sd\' sends in full',
 	"tank/CanaryMv Sf taken over; moved 'tank/CanaryMv Sg' to 'tank/CanaryMv Under/CanaryMv Sf', but 'tank/CanaryMv Sg' moved with an error: cannot mount '/mnt/tank/CanaryMv Under/CanaryMv Sf': mountpoint is not a directory",
+	"Rolled back 'tank/CanaryMv Rb' to 'tank/CanaryMv Rb@CanaryRbSnap', a copy of 'tank/CanaryMv Rs' that Syncoid made, dropping 85.3 KiB written after it",
+	"tank/CanaryMv Rc taken over, but 'tank/CanaryMv Rd' did not move: 'tank/CanaryMv Rd/m n' below it could not be rolled back to its newest snapshot, 'tank/CanaryMv Rd/m n@CanaryRdSnap': "
+		."cannot rollback 'tank/CanaryMv Rd/m n': dataset is busy. It is unmounted and Read Only where it was. Rolled back already: 'tank/CanaryMv Rd'. The first scheduled copy of 'tank/CanaryMv Rc' sends in full",
 	"tank/CanaryFs The first scheduled copy of 123456789 taken over, but 'tank/CanaryFs Cp' did not move: cannot rename 'tank/CanaryFs Cp': dataset is busy. It is unmounted and Read Only where it was. "
 		.'The first scheduled copy of \'tank/CanaryFs The first scheduled copy of 123456789\' sends in full',
 	"tank/CanaryFt. The first scheduled copy of 123456789 taken over, but 'tank/CanaryFt Cp' did not move: cannot rename 'tank/CanaryFt Cp': dataset is busy. It is unmounted and Read Only where it was. "
@@ -472,6 +475,11 @@ has($mv('Sd').' taken over, but ?'.$mv('Se').'? did not move: cannot set propert
 	.'?. Set Read Only already: ?'.$mv('Se').'?. The first scheduled copy of ?'.$mv('Sd')."? sends in full\n", $log, 'and one partly set, each name it set ended where the next sentence starts');
 has($mv('Sf').' taken over; moved ?'.$mv('Sg').'? to ?tank/'.$token('CanaryMv Under').'/'.$token('CanaryMv Sf').'?, but ?'.$mv('Sg').'? moved with an error: cannot mount ?/mnt/tank/'.$token('CanaryMv Under').'/'
 	.$token('CanaryMv Sf')."?: mountpoint is not a directory\n", $log, 'and one moved with an error');
+has('Rolled back ?'.$mv('Rb').'? to ?'.$mv('Rb').'@'.$token('CanaryRbSnap').'?, a copy of ?'.$mv('Rs')."? that Syncoid made, dropping 85.3 KiB written after it\n", $log,
+	'a copy Take Over rolled back, to which snapshot, and of which, each name quoted and whole');
+has($mv('Rc').' taken over, but ?'.$mv('Rd').'? did not move: ?'.$mv('Rd').'/'.$token('m n').'? below it could not be rolled back to its newest snapshot, ?'.$mv('Rd').'/'.$token('m n').'@'.$token('CanaryRdSnap')
+	.'?: cannot rollback ?'.$mv('Rd').'/'.$token('m n').'?: dataset is busy. It is unmounted and Read Only where it was. Rolled back already: ?'.$mv('Rd').'?. The first scheduled copy of ?'.$mv('Rc')."? sends in full\n",
+	$log, 'and one that could not be rolled back, its snapshot hidden as a name, with those rolled back already');
 $fs = 'tank/'.$token('CanaryFs The first scheduled copy of 123456789');
 has($fs.' taken over, but ?tank/'.$token('CanaryFs Cp').'? did not move: cannot rename ?tank/'.$token('CanaryFs Cp').'?: dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of ?'.$fs
 	."? sends in full\n", $log, 'an old source name holding the full-send sentence is whole each time');
