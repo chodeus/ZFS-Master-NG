@@ -2,48 +2,44 @@
 // Take Over's settings of a copy before it moves (include/ZFSMScheduleTakeOverMoves.php): unmounted and Read Only as copies made here are,
 // and rolled back to its newest snapshot where it changed since.
 
-// Runs zfsmTakeOverSettings on $copy, a copy of $source ($state, $changed: zfsmTakeOverMove's), until one fails: zfsmTakeOverMove's 'why', 'settled',
-// 'unmounted', 'set' and 'rolled'.
-function zfsmTakeOverSettle($copy, $source, $state, $changed, $cfg) {
-	$done = array('why' => '', 'unmounted' => array(), 'set' => array(), 'rolled' => array());
-	foreach (zfsmTakeOverSettings($state, $changed) as $args) {
+// Runs zfsmTakeOverSettings for $state (zfsmTakeOverMove's) until one fails: zfsmTakeOverMove's 'why', 'settled', 'unmounted' and 'set'.
+function zfsmTakeOverSettle($state) {
+	$done = array('why' => '', 'unmounted' => array(), 'set' => array());
+	foreach (zfsmTakeOverSettings($state) as $args) {
 		$ran = runProcess('zfs', $args);
-		// Only rollbacks and the decrypted mark come after Read Only.
-		if (($ran['code'] ?? 1) !== 0) return array('why' => zfsmTakeOverSettingWhy($copy, $args, $ran), 'settled' => $args[0] === 'rollback' || $args[1] === ZFSM_REPLICA_RAW.'=off') + $done;
+		// Only the decrypted mark comes after Read Only.
+		if (($ran['code'] ?? 1) !== 0) return array('why' => zfsmCommandError($ran, 'zfs '.$args[0].' failed'), 'settled' => $args[1] === ZFSM_REPLICA_RAW.'=off') + $done;
 		if ($args[0] === 'unmount') $done['unmounted'][] = $args[1];
-		elseif ($args[0] === 'rollback') $done['rolled'][] = zfsmTakeOverRolled($copy, $source, $args[1], $changed, $cfg);
 		else $done['set'][] = end($args);
 	}
 	return array('settled' => true) + $done;
 }
 
-// The zfs commands that make $state (zfsmTakeOverCopyState's) as copies made here are (zfsmReplicateReceiveArgs), in order, each of $changed (zfsmTakeOverChanged's)
-// rolled back once unmounted and Read Only: one dataset to a set, as zfs sets each of several it can.
-function zfsmTakeOverSettings($state, $changed = array()) {
+// The zfs commands that make $state (zfsmTakeOverCopyState's) as copies made here are (zfsmReplicateReceiveArgs), in order: one dataset to a set, as zfs sets each of several it can.
+function zfsmTakeOverSettings($state) {
 	$settings = array();
 	foreach (array_reverse($state, true) as $name => $row) if ($row['mounted']) $settings[] = array('unmount', $name);
 	foreach ($state as $name => $row) $settings[] = array('set', $row['type'] === 'volume' ? 'volmode=none' : 'canmount=noauto', 'readonly=on', $name);
-	// No -r: zfs then refuses one with a newer snapshot or bookmark, so nothing else goes.
-	foreach ($changed as $name => list(, $snapshot)) $settings[] = array('rollback', $name.'@'.$snapshot);
 	$decrypted = array_keys(array_filter($state, function($row) { return $row['decrypted']; }));
 	if ($decrypted) $settings[] = array_merge(array('set', ZFSM_REPLICA_RAW.'=off'), $decrypted);
 	return $settings;
 }
 
-// Why the zfs command $args, run on $copy or one below it as zfsmTakeOverSettings says, failed ($ran).
-function zfsmTakeOverSettingWhy($copy, $args, $ran) {
-	$why = zfsmCommandError($ran, 'zfs '.$args[0].' failed');
-	if ($args[0] !== 'rollback') return $why;
-	list($name, $snapshot) = explode('@', $args[1], 2);
-	return zfsmTakeOverWho($name, $copy).' could not be rolled back to its newest snapshot, '.$snapshot.': '.$why;
-}
-
-// Logs the rollback of $snapshot, by zfsmTakeOverSettings, of a copy of $source, $copy or one below it with $changed (zfsmTakeOverChanged's); its dataset.
-function zfsmTakeOverRolled($copy, $source, $snapshot, $changed, $cfg) {
-	$name = explode('@', $snapshot, 2)[0];
-	zfsmLog("Rolled back '".$name."' to '".$snapshot."', a copy of '".$source.substr($name, strlen($copy))."' that Syncoid made, dropping "
-		.zfsmSize($changed[$name][0], $cfg['size_units'] ?? 'binary').' written after it', LOG_NOTICE);
-	return $name;
+// Rolls each of $changed (zfsmTakeOverChanged's) in $copy's tree, a copy of $source, back to its newest snapshot, logging each, until one fails:
+// zfsmTakeOverMove's 'why' and 'rolled'. zfs may leave a block written (its ZIL reset), which receives ignore: its exit code says it worked.
+function zfsmTakeOverRollBack($copy, $source, $changed, $cfg) {
+	$rolled = array();
+	foreach ($changed as $name => list($written, $snapshot)) {
+		// No -r: zfs then refuses one with a newer snapshot or bookmark, so nothing else goes.
+		$ran = runProcess('zfs', array('rollback', $name.'@'.$snapshot));
+		if (($ran['code'] ?? 1) !== 0) {
+			return array('why' => zfsmTakeOverWho($name, $copy).' could not be rolled back to its newest snapshot, '.$snapshot.': '.zfsmCommandError($ran, 'zfs rollback failed'), 'rolled' => $rolled);
+		}
+		zfsmLog("Rolled back '".$name."' to '".$name.'@'.$snapshot."', a copy of '".$source.substr($name, strlen($copy))."' that Syncoid made, dropping "
+			.zfsmSize($written, $cfg['size_units'] ?? 'binary').' written after it', LOG_NOTICE);
+		$rolled[] = $name;
+	}
+	return array('why' => '', 'rolled' => $rolled);
 }
 
 // Of $state (zfsmTakeOverCopyState's), each written to since its newest snapshot (zfsmTakeOverSeen's, in $seen) => array(how much, that snapshot's name):
@@ -52,6 +48,11 @@ function zfsmTakeOverChanged($state, $seen) {
 	$changed = array();
 	foreach ($state as $name => $row) if ($row['written'] !== 0) $changed[$name] = array($row['written'], $seen[$name]['snapshot']);
 	return $changed;
+}
+
+// What the review saw written to each of $changed (zfsmTakeOverChanged's), as zfsmTakeOverStill takes it.
+function zfsmTakeOverWrote($changed) {
+	return array_map(function($one) { return $one[0]; }, $changed);
 }
 
 // What the review says of each that $moves (zfsmTakeOverMovesPlan's) roll back: its name, and how much changed since its newest snapshot.

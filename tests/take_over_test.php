@@ -710,9 +710,20 @@ $moving(array(), array($c."\twritten\t4096", $c."/kid\twritten\t1536"));
 putenv('ZFSM_TEST_ROLLBACK_WRITTEN=512');
 $rolled = $take('tank/data');
 putenv('ZFSM_TEST_ROLLBACK_WRITTEN');
-same(array('', array('rollback '.$c.'@'.$snap, 'rollback '.$c.'/kid@'.$snap), array('backup/tank/data', 'backup/tank/data/kid')),
-	array($rolled['error'], array_values(preg_grep('/^rollback /', $read('calls.log'))), $under('backup/tank/data')),
-	'each changed one in the tree is rolled back, the copy first, and it moves though zfs left a block written by the rollback');
+$saved = zfsmScheduleRead()['valid'];
+$ran = zfsmScheduleCopiesMade($saved['0a0a0a0a'], $saved, $cfg, time(), 30);
+same(array('', array('rollback '.$c.'@'.$snap, 'rollback '.$c.'/kid@'.$snap), array('backup/tank/data', 'backup/tank/data/kid'), false),
+	array($rolled['error'], array_values(preg_grep('/^rollback /', $read('calls.log'))), $under('backup/tank/data'), $ran[1]),
+	'each changed one in the tree is rolled back, the copy first, and it moves though zfs left a block written by the rollback, which the next scheduled copy adds to');
+// A write that unmount flushed after the review: Read Only, nothing more can come, so the amount is checked then, before any rollback.
+$moving(array(), array($c."\twritten\t4096"));
+@unlink($work.'/calls.log');
+putenv('ZFSM_TEST_UNMOUNT_FLUSH='.$c);
+$flushed = $take('tank/data');
+putenv('ZFSM_TEST_UNMOUNT_FLUSH');
+same(array("tank/data taken over, but '".$c."' did not move: it changed after the review. It is unmounted and Read Only where it was. The first scheduled copy of 'tank/data', and of 'tank/data/kid', sends in full",
+	array(), '8192', array('no', 'on')), array($flushed['error'], array_values(preg_grep('/^rollback /', $read('calls.log'))), $prop($c, 'written'), array($prop($c, 'mounted'), $prop($c, 'readonly'))),
+	'a write unmount flushed after the review is not rolled back: the copy stays, unmounted and Read Only, saying it changed');
 // One below it that zfs won't roll back: the copy stays, unmounted and Read Only, naming the one rolled back before it.
 $moving(array(), array($c."\twritten\t4096", $c."/kid\twritten\t1536"));
 putenv('ZFSM_TEST_ROLLBACK_FAIL='.$c.'/kid');
