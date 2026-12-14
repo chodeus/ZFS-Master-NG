@@ -394,6 +394,38 @@ $replication = zfsmScheduleDialogSave('tank/data', $dialog_part('default'), $dia
 same(array(true, '', 1, $c.' to backup/tank/data'), array($replication['saved'], $replication['why'], preg_match('/\. Saved: a copy of each of 0 dataset\(s\) \(tank\/data and below\) under backup every hour at :[0-9]{2}; .*\. '
 	.'Runs skip tank\/data until you take it over\. Open its Schedules again and press Take Over$/D', $replication['said']), $review()['moves']),
 	'Replication saved on one only theirs leave out says runs skip it until Take Over ('.$replication['said'].'), and the review then moves its copy there');
+// A run before Take Over: one below it that theirs don't leave out waits for its copy, so no dataset takes the place the copy moves to (the level above it may be made).
+$pool('datasets', array_merge($read('pool/datasets'), array("tank/data/new\tfilesystem")));
+$backup_tank = function() use ($read) { $names = array_values(preg_grep('~^backup/tank(/|\t)~', $read('pool/datasets'))); sort($names, SORT_STRING); return $names; };
+$saved = zfsmScheduleRead()['valid'];
+$own = current(array_filter($saved, function($job) { return ($job['dataset'] ?? '') === 'tank/data' && ($job['dest'] ?? '') === 'backup/'; }));
+$early = zfsmScheduleCopiesMade($own, $saved, $cfg, time(), 30);
+same(array(1, array("backup/tank\tfilesystem"), $c.' to backup/tank/data'), array(preg_match('/\. Not copied yet, because the copy of the dataset above each is missing \(tank\/data\/new\)/', $early[0]), $backup_tank(), $review()['moves']),
+	'a run before Take Over leaves one below it waiting ('.$early[0].'), so the review still moves the copy there');
+// Then Take Over moves the copy under the level the run made, and the next run sends the copy only the changes and the one that waited in full.
+$taken = $take('tank/data');
+@unlink($work.'/calls.log');
+$after = zfsmScheduleCopiesMade($own, zfsmScheduleRead()['valid'], $cfg, time(), 30);
+$sends = array_values(preg_grep('/^send (?!.*-n )/', $read('calls.log')));
+$holder = preg_grep("~^backup/tank\tzfs\.master:holder\ton$~", $read('pool/props'));
+same(array('', 1, array("backup/tank\tfilesystem", "backup/tank/data\tfilesystem", "backup/tank/data/kid\tfilesystem", "backup/tank/data/new\tfilesystem"), false, 1, 1),
+	array($taken['error'], count($holder), $backup_tank(), $after[1], count(preg_grep('/ -i '.preg_quote('tank/data@'.$snap, '/').' tank\/data@/', $sends)), count(preg_grep('~^send (?:(?! -i ).)* tank/data/new@~', $sends))),
+	'Take Over then moves the copy under the level the run made to hold it, and the next run sends it the changes and the one that waited in full ('.$after[0].')');
+// One a schedule above covers is copied around it, as before: a dataset holds the copy below it.
+$moving(array('tank/data/new'), array(), array(), true);
+$jobs(array(array('id' => '0c0c0c0c', 'dataset' => 'tank') + $copies_job));
+$saved = zfsmScheduleRead()['valid'];
+$around = zfsmScheduleCopiesMade($saved['0c0c0c0c'], $saved, $cfg, time(), 30);
+same(array(0, array("backup/tank\tfilesystem", "backup/tank/data\tfilesystem", "backup/tank/data/new\tfilesystem")), array(preg_match('/Not copied yet/', $around[0]), $backup_tank()),
+	'one covered by a schedule above is copied around, a dataset made to hold the copy below it ('.$around[0].')');
+// One whose own schedule waits on more than Take Over, as one set Read Only since, with one below it set back, is copied around: Take Over would not lift it.
+$moving(array('tank/data/new'), array("tank/data\treadonly\ton", "tank/data/new\treadonly\toff"), array(), true);
+$jobs(array($copies_job));
+$saved = zfsmScheduleRead()['valid'];
+$read_only = zfsmScheduleCopiesMade($saved['0a0a0a0a'], $saved, $cfg, time(), 30);
+same(array(0, array("backup/tank\tfilesystem", "backup/tank/data\tfilesystem", "backup/tank/data/new\tfilesystem")), array(preg_match('/Not copied yet/', $read_only[0]), $backup_tank()),
+	'one with its own schedule that Read Only leaves out too is copied around, not waited for ('.$read_only[0].')');
+$moving(array(), array(), array(), true);
 $jobs(array($copies_job));
 same(array('moves' => $c.' to backup/tank/data', 'stays' => 'backup/old_data: '.$c.', a newer copy of tank/data, moves instead; usb/tank_data: tank/data\'s copies go into pool backup, and a copy can\'t move to another pool',
 	'moving' => array($c => array('tank/data', 'backup/tank/data', 'backup/', array('tank/data/kid'), array($c => '103', $c.'/kid' => '203'), array()))), $review(),

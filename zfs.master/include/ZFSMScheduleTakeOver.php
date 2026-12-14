@@ -18,6 +18,12 @@ function zfsmTakeOverLiftsListed($zdataset, $listed) {
 	return $row !== null && zfsmTakeOverLifts($zdataset, $row);
 }
 
+// Whether $zdataset, listed as $row, waits for Take Over under its own schedule $job (zfsmScheduleFollowed's): Take Over may move a copy Syncoid
+// made here to that place, so a run here leaves it free (zfsmScheduleCopiesComing). Not one only a schedule above it covers.
+function zfsmTakeOverAwaited($zdataset, $row, $job) {
+	return ($job['dataset'] ?? null) === $zdataset && zfsmTakeOverLifts($zdataset, $row);
+}
+
 // $row (zfsmScheduleListed's) as it lists once taken over: theirs no longer count.
 function zfsmTakeOverRow($row) {
 	return array($row[0], $row[1], false);
