@@ -182,8 +182,8 @@ function zfsmScheduleRunNow($id, $cfg, $now) {
 }
 
 // Starts schedule $id's run (scripts/schedule.php $by, a key of ZFSM_SCHEDULE_BY) in a session of its own, named from $now; '' once it
-// started, else why not.
-function zfsmScheduleStartNow($id, $cfg, $now, $by) {
+// started, else why not. $clashed: why not is a name clash (zfsmScheduleNameClash), gone ZFSM_SCHEDULE_AGAIN seconds on.
+function zfsmScheduleStartNow($id, $cfg, $now, $by, &$clashed = false) {
 	$gone = ZFSM_SCHEDULE_BY[$by]['gone'];
 	if (!zfsmScheduleId($id)) return $gone;
 	$read = zfsmScheduleRead();
@@ -196,12 +196,16 @@ function zfsmScheduleStartNow($id, $cfg, $now, $by) {
 	if (!zfsmNewSnapshotNameHasSeconds($cfg, $now)) return 'Snapshots Pattern has no seconds, so this run could take the snapshot name a scheduled run needs: add the seconds (s) to Snapshots Pattern';
 	$theirs = array_filter($read['valid'], function($other) use ($job, $read) { return $other['id'] === $job['id'] || zfsmScheduleShare($job, $other, $read['valid']); });
 	$clash = zfsmScheduleNameClash($theirs, $cfg, $now);
-	if ($clash !== '') return $clash;
+	$clashed = $clash !== '';
+	if ($clashed) return $clash;
 	// Last: a cron run of it that meets the probe waits up to a second for it (zfsmScheduleLockedRun), and one starting now is refused above.
 	if (zfsmJobRunning(zfsmScheduleLockFile($id))) return 'a run of this schedule is still going';
 	list($state, $printed) = zfsmStartJob('schedule.php', array($by, $id, (string)$now), null);
 	return $state === 'started' ? '' : 'schedule.php could not be started'.($printed !== '' ? ' ('.$printed.')' : '');
 }
+
+// The seconds a name clash's Try again asks for: past the 8 a cron run names its snapshot in (zfsmScheduleNameTaker).
+define('ZFSM_SCHEDULE_AGAIN', 10);
 
 // Why a snapshot named from $now ($what: this run, or this snapshot) could get the snapshot name of a run of one of $theirs
 // (zfsmScheduleNameTaker); '' when none.
@@ -209,7 +213,7 @@ function zfsmScheduleNameClash($theirs, $cfg, $now, $what = 'this run') {
 	$taker = zfsmScheduleNameTaker($theirs, $cfg, $now);
 	if ($taker === null) return '';
 	$said = 'Snapshots Pattern could give the run at '.date('D j M H:i', $taker[0]).' of '.zfsmScheduleWhat($taker[1]).' the same snapshot name as '.$what.'. ';
-	if (zfsmNewSnapshotNameHasSeconds($cfg, $now)) return $said.'Try again in 10 seconds';
+	if (zfsmNewSnapshotNameHasSeconds($cfg, $now)) return $said.'Try again in '.ZFSM_SCHEDULE_AGAIN.' seconds';
 	$add = 'add the seconds (s) to Snapshots Pattern';
 	// A minute helps only when it changes the name: a run before holds its name for as long as the pattern gives it.
 	$later = zfsmNewSnapshotName($cfg, $now + 60) !== zfsmNewSnapshotName($cfg, $now) && zfsmScheduleNameTaker($theirs, $cfg, $now + 60) === null;

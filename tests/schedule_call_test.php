@@ -157,4 +157,19 @@ sort($taken);
 same(array(array(date('Y-m-d-His', $now), date('Y-m-d-His', $now + 1)), array(), 0, 0), array($taken, $read('notify.log'), zfsmScheduleFailures('0c0c0c0c'), zfsmScheduleFailures('0e0e0e0e')),
 	'two snapshots, named from each call\'s second, nothing told, no problem: '.implode(' | ', $read('calls.log')));
 
+// A run of the snapshots still going, named in this second: the call waits ZFSM_SCHEDULE_AGAIN seconds, tries once more and starts, and
+// nothing is told.
+$reset();
+$held = zfsmJobLock(zfsmScheduleLockFile('0e0e0e0e'));
+$now = time();
+touch(zfsmScheduleLockFile('0e0e0e0e'), $now);
+same(array(0, ZFSM_SCHEDULE_BY['called']['said']), zfsmScheduleCall('0c0c0c0c', $cfg, $now), 'a call that meets a name in use started');
+same(true, time() >= $now + ZFSM_SCHEDULE_AGAIN, 'after the wait');
+zfsmJobUnlock($held);
+same(true, $ended('0c0c0c0c'), 'its run ends');
+usleep(300000);
+$taken = array_values(array_map(function($line) { return substr($line, strrpos($line, '@') + 1); }, preg_grep('/^snapshot .*tank\/data@/', $read('calls.log'))));
+same(array(1, true, array(), 0), array(count($taken), ($taken[0] ?? '') >= date('Y-m-d-His', $now + ZFSM_SCHEDULE_AGAIN), $read('notify.log'), zfsmScheduleFailures('0c0c0c0c')),
+	'one snapshot, named after the wait, nothing told, no problem: '.implode(' | ', $taken));
+
 echo "schedule call tests passed\n";

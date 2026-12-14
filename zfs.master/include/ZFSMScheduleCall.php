@@ -8,7 +8,13 @@ function zfsmScheduleCalledClash($job, $cfg, $now) {
 
 // scripts/schedule.php call: another script's start of schedule $id at $now (zfsmScheduleStartNow); array(exit code, what to print).
 function zfsmScheduleCall($id, $cfg, $now) {
-	$why = zfsmScheduleStartNow($id, $cfg, $now, 'called');
+	$why = zfsmScheduleStartNow($id, $cfg, $now, 'called', $clashed);
+	// A script can't try again as a name clash asks: this waits and tries once more.
+	if ($clashed) {
+		sleep(ZFSM_SCHEDULE_AGAIN);
+		$now = time();
+		$why = zfsmScheduleStartNow($id, $cfg, $now, 'called');
+	}
 	if ($why !== '') {
 		zfsmScheduleCallRefused($id, $why);
 		return array(1, 'Not started: '.$why);
@@ -20,7 +26,7 @@ function zfsmScheduleCall($id, $cfg, $now) {
 }
 
 // A call of schedule $id that did not start, $why: logged, and told as a problem of its runs (zfsmScheduleNotifier); with no such
-// schedule, told unless Schedule Notifications is Off.
+// schedule, or schedules.json unread, told each time unless Schedule Notifications is Off.
 function zfsmScheduleCallRefused($id, $why) {
 	$known = zfsmScheduleId($id);
 	$label = $known ? 'schedule '.$id : 'a schedule';
