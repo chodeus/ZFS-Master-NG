@@ -286,8 +286,8 @@ function zfsmReplicaAsk($link, $request, $keep_bytes = ZFSM_KEEP_OUTPUT) {
 	if (($answer['code'] ?? 1) === 0) return $answer;
 	$answer['error'] = zfsmCommandError($answer, 'No answer from '.$name);
 	if ($answer['code'] === 255) {
-		// After the checker's own first line, ssh's 255 is the connection dropping, as ssh riding it says nothing (zfsmReplicaTargetLost).
-		$answered = strpos((string)$answer['output'], "zfsm-replica 1\n") === 0;
+		// After the checker's or a host's own first line, ssh's 255 is the connection dropping, as ssh riding it says nothing (zfsmReplicaTargetLost).
+		$answered = strpos((string)$answer['output'], "zfsm-replica 1\n") === 0 || strpos((string)$answer['output'], ZFSM_REPLICA_HOST_PROBE."\n") === 0;
 		$answer['error'] = $answered ? 'The connection to '.$name.' dropped' : zfsmReplicaSshAdvice($link['remote'], $answer) ?? $answer['error'];
 		@file_put_contents(zfsmReplicaDownFile($name), $answer['error']);
 	}
@@ -300,21 +300,12 @@ define('ZFSM_REPLICA_NO_KEY', 'This server has no key yet, or its RAM copy could
 // hello on the other server, with the connection kept for more requests: array('remote', 'files', 'area' its copies go into),
 // or array('error' => why: the wait after a failure, this server's name, ssh's own failure or the checker's refusal). zfsmReplicaDisconnect ends it.
 function zfsmReplicaConnect($remote) {
-	$down = zfsmReplicaDown($remote['name']);
-	if ($down !== null) return array('error' => $down);
 	// With no valid name this server has no line to give, so nothing on the other server is asked.
 	$this_name = zfsmReplicaThisName();
 	if ($this_name === null) return array('error' => 'This server\'s name must be '.ZFSM_REPLICA_NAME_RULE.'; rename it under Settings, Identification, then give '.$remote['name'].' its new line');
-	$files = zfsmReplicaSshFiles($remote);
-	if ($files === null) return array('error' => ZFSM_REPLICA_NO_KEY);
-	$link = array('remote' => $remote, 'files' => $files + array('control' => $files['dir'].'/cm'));
-	try {
-		$hello = zfsmReplicaAsk($link, zfsmReplicaRequest('hello'));
-	} catch (ZFSMTimeout $timeout) {
-		// Past the dialog's read limit: the key's RAM copy goes before the limit is reported.
-		zfsmReplicaDisconnect($link);
-		throw $timeout;
-	}
+	$asked = zfsmReplicaLinkAsk($remote, zfsmReplicaRequest('hello'));
+	if (isset($asked['error'])) return $asked;
+	list($link, $hello) = $asked;
 	// Only a hello that ended well counts. The answer ends at the area's name, which may hold spaces.
 	$area = ($hello['code'] ?? 1) === 0 && preg_match('/\Azfsm-replica 1\narea (.+)\z/', (string)$hello['output'], $match) === 1 && zfsmValidDatasetName($match[1]) ? $match[1] : null;
 	// The area is named for the sender the key line there names: another name is a line made for another name, as before a rename.
@@ -327,6 +318,23 @@ function zfsmReplicaConnect($remote) {
 	if ($named === null) return array('error' => $hello['error'] ?? zfsmCommandError($hello, 'No answer from '.$remote['name']));
 	return array('error' => 'The key line on '.$remote['name'].' is for '.$named.', but this server is '.$this_name.': '.$remote['name'].' needs this server\'s own line in its place. '
 		.'Copies already in '.$named.'\'s area stay there, and this server\'s area starts with full copies');
+}
+
+// A connection to $remote, kept for more requests, and its answer to $request: array(the connection, the answer), or array('error' => why:
+// the wait after a failure, or no key). zfsmReplicaDisconnect ends it.
+function zfsmReplicaLinkAsk($remote, $request) {
+	$down = zfsmReplicaDown($remote['name']);
+	if ($down !== null) return array('error' => $down);
+	$files = zfsmReplicaSshFiles($remote);
+	if ($files === null) return array('error' => ZFSM_REPLICA_NO_KEY);
+	$link = array('remote' => $remote, 'files' => $files + array('control' => $files['dir'].'/cm'));
+	try {
+		return array($link, zfsmReplicaAsk($link, $request));
+	} catch (ZFSMTimeout $timeout) {
+		// Past the dialog's read limit: the key's RAM copy goes before the limit is reported.
+		zfsmReplicaDisconnect($link);
+		throw $timeout;
+	}
 }
 
 // Ends a connection and removes its key files; a target of this server, or one that failed, has none.

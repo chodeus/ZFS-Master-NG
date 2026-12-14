@@ -78,6 +78,28 @@ foreach (array('lost' => null, 'emptied' => '') as $how => $content) {
 	same($private, file_get_contents($work.'/flash/ssh/id_ed25519'), 'and leaves the private half as it was');
 }
 
+// A damaged or emptied private half is set aside, never deleted, and a new key made: every line naming the old one is useless already.
+$aside = function() use ($work) { return glob($work.'/flash/ssh/id_ed25519.damaged-*'); };
+foreach (array('damaged' => "-----BEGIN OPENSSH PRIVATE KEY-----\nbroken\n-----END OPENSSH PRIVATE KEY-----\n", 'emptied' => '') as $how => $content) {
+	file_put_contents($work.'/flash/ssh/id_ed25519', $content);
+	$html = zfsmReplicaKeyHtml();
+	same(array(true, true), array(strpos($html, 'Its private half is damaged, so no copy can be sent.') !== false, strpos($html, '<input type="button" value="Make A New Key" onclick="zfsmSendKey()">') !== false),
+		'Settings says a '.$how.' private half sends nothing, and offers a new key');
+	$remade = zfsmReplicaKeyMake();
+	$new = trim(file_get_contents($work.'/flash/ssh/id_ed25519.pub'));
+	same(array(array('key' => $new), true, array($content)), array($remade, $new !== $public, array_map('file_get_contents', $aside())), 'a new key is made, and the '.$how.' one kept aside');
+	same(array('public' => implode(' ', array_slice(explode(' ', $new), 0, 2))), zfsmReplicaKeyReadBack(), 'the new private half reads back to its public half');
+	same(false, strpos(zfsmReplicaKeyHtml(), 'damaged') !== false, 'and Settings shows it as any key');
+	array_map('unlink', $aside());
+	$public = $new;
+}
+$private = file_get_contents($work.'/flash/ssh/id_ed25519');
+// A key that could not be read is not a damaged one: it stays, and both say why.
+$script('ssh-keygen', "echo 'ssh-keygen: out of memory' >&2\nexit 1\n");
+same(true, strpos(zfsmReplicaKeyHtml(), '<span style="display:block;color:#e22828">ssh-keygen: out of memory</span>') !== false, 'Settings says why the key could not be read');
+same(array(array('error' => 'ssh-keygen: out of memory'), $private, array()), array(zfsmReplicaKeyMake(), file_get_contents($work.'/flash/ssh/id_ed25519'), $aside()), 'and Make leaves the key where it is');
+unlink($work.'/bin/ssh-keygen');
+
 // A failed ssh-keygen leaves no key and says why.
 $GLOBALS['zfsm_ssh_dir'] = $work.'/flash2/ssh';
 $script('ssh-keygen', "echo 'ssh-keygen: out of entropy' >&2\nexit 1\n");
@@ -109,7 +131,7 @@ same(array('error' => 'No ed25519 host key came back from 10.0.20.11 port 22'), 
 $log();
 putenv('ZFSM_TEST_SCAN=10.0.20.11 '.$host_key);
 putenv('ZFSM_TEST_SCAN_EXIT=1');
-same(array('error' => 'No host key came back from 10.0.20.11 port 22 (ssh-keyscan exit 1): check the address and port, and that SSH is on there (Settings, Management Access, Use SSH)'),
+same(array('error' => 'No host key came back from 10.0.20.11 port 22 (ssh-keyscan exit 1): check the address and port, and that SSH is on there (on Unraid: Settings, Management Access, Use SSH)'),
 	zfsmReplicaScan('10.0.20.11', 22), 'a scan that failed offers no key, even one it printed, and says what to check');
 putenv('ZFSM_TEST_SCAN_EXIT');
 $log();
@@ -293,5 +315,94 @@ same(array('spare'), array_keys(zfsmReplicaRemotes()), 'and is gone: its second 
 same(array('spare', 'broken', 'smuggled'), $names(), 'the entries in other shapes are written back as they were');
 same('', zfsmReplicaRemoteRemove('spare'), 'the last server is removed');
 same('None yet', zfsmReplicaRemotesHtml(zfsmReplicaRemotes()), 'Settings says when there are none');
+
+// ZFS hosts: their own list, hosts.json, whose records add the user ssh logs in as. A name is a server's or a host's, never both.
+same('', zfsmReplicaRemoteAdd('nas', '10.0.20.11', 2222, $host_key, $host_print), 'a server is added again');
+same(array(true, true, true), array_map('zfsmReplicaHostUserValid', array('root', 'truenas_admin', 'backup-1.x')), 'a user name as POSIX allows one');
+same(array(false, false, false, false, false, false), array_map('zfsmReplicaHostUserValid', array('', '-oProxyCommand=x', 'my user', 'a$b', str_repeat('u', 33), array('root'))), 'and nothing else');
+same('Give the host\'s IP address, SSH port, the user to log in as, and the host key read from it', zfsmReplicaHostAdd('box', '10.0.20.21', 22, '-oProxyCommand=x', $host_key, $host_print), 'a user ssh would read as an option is refused');
+same('nas is already a server here; remove it first to change it', zfsmReplicaHostAdd('nas', '10.0.20.21', 22, 'backup', $host_key, $host_print), 'a host can\'t take a server\'s name');
+same('', zfsmReplicaHostAdd('box', '10.0.20.21', 22, 'backup', $host_key, $host_print), 'a ZFS host is added');
+same('box is already a ZFS host here; remove it first to change it', zfsmReplicaRemoteAdd('box', '10.0.20.12', 22, $host_key, $host_print), 'nor a server a host\'s');
+same(array('box' => array('name' => 'box', 'host' => '10.0.20.21', 'port' => 22, 'user' => 'backup', 'key' => $host_key)), zfsmReplicaRemotes('hosts'), 'it is kept with its user and pinned key');
+same(array('nas'), array_keys(zfsmReplicaRemotes()), 'apart from the servers');
+$hosts_file = $work.'/flash/ssh/hosts.json';
+$hosts_kept = file_get_contents($hosts_file);
+$records = json_decode($hosts_kept, true);
+$records[] = array('name' => 'nouser', 'host' => '10.0.20.22', 'port' => 22, 'key' => $host_key);
+file_put_contents($hosts_file, json_encode($records));
+same(array('box'), array_keys(zfsmReplicaRemotes('hosts')), 'a record with no user is no host');
+file_put_contents($hosts_file, '[');
+$hosts_unreadable = $work.'/flash/ssh/hosts.json could not be read as a list of ZFS hosts; fix or remove it first';
+same(array($hosts_unreadable, $hosts_unreadable, '['), array(zfsmReplicaRemoteAdd('spare', '10.0.20.12', 22, $host_key, $host_print), zfsmReplicaHost('box'), file_get_contents($hosts_file)),
+	'while the hosts can\'t be read no server is added, as its name may be one, and the file stays as it was');
+file_put_contents($hosts_file, $hosts_kept);
+$box = zfsmReplicaRemotes('hosts')['box'];
+same(array($box, 'No ZFS host here is named nas'), array(zfsmReplicaHost('box'), zfsmReplicaHost('nas')), 'one host by its name, or that none has it');
+
+// The line a host's user adds: restrict and from=, and no command=, as nothing there could run one.
+same('restrict,from="10.0.20.5" '.$public, zfsmReplicaKeyLine($box, zfsmReplicaSender()), 'a host\'s line limits where it comes from');
+$hosts_html = zfsmReplicaRemotesHtml(zfsmReplicaRemotes('hosts'), 'hosts');
+foreach (array('box (backup@10.0.20.21 port 22), host key '.$host_print, 'onclick="zfsmSendTest(&quot;box&quot;, \'zfsm-send-626f78\', \'hosts\')"', 'onclick="zfsmSendRemove(&quot;box&quot;, \'hosts\')"',
+	'aria-label="The line to add to the SSH authorized keys of backup on box" value="'.zfsmHtml('restrict,from="10.0.20.5" '.$public).'"') as $part) {
+	same(true, strpos($hosts_html, $part) !== false, 'Settings lists the host: '.$part);
+}
+$log();
+// ssh logs in as the host's user (the real ssh -G).
+$files = zfsmReplicaSshFiles($box);
+exec('ssh -G '.implode(' ', array_map('escapeshellarg', array_slice(zfsmReplicaSshArgs($box, $files, 'true'), 0, -2))).' 10.0.20.21 2>&1', $box_resolved);
+zfsmReplicaSshCleanup($files);
+same(array('user backup'), array_values(preg_grep('/^user /', $box_resolved)), 'ssh logs in as the host\'s user');
+
+// Test: the probe runs in a real sh on the host's own id, sudo and zfs, and says how zfs runs there.
+mkdir($work.'/hostbin');
+$host_tool = function($name, $body) use ($work) {
+	file_put_contents($work.'/hostbin/'.$name, "#!/bin/sh\n".$body);
+	chmod($work.'/hostbin/'.$name, 0755);
+};
+$host_tool('id', "echo \"\${ZFSM_TEST_HOST_UID:-1000}\"\n");
+$host_tool('sudo', "[ \"\$1\" = -n ] || exit 2\nshift\n[ -n \"\${ZFSM_TEST_HOST_SUDO:-}\" ] || { echo 'sudo: a password is required' >&2; exit 1; }\nexec \"\$@\"\n");
+$host_tool('zfs', "[ \"\$*\" = version ] || exit 2\n[ -n \"\${ZFSM_TEST_HOST_ZFS:-}\" ] || { echo 'sh: 1: zfs: not found' >&2; exit 127; }\nprintf '%s\\n' \"\$ZFSM_TEST_HOST_ZFS\"\n");
+putenv('ZFSM_TEST_HOST_BIN='.$work.'/hostbin');
+putenv("ZFSM_TEST_HOST_ZFS=zfs-2.2.6-1\nzfs-kmod-2.2.6-1");
+$allow = ', without sudo (it asks for a password, or is not there): give backup zfs allow create,mount,receive,readonly,canmount,volmode,userprop,destroy,rename on each dataset copies go into there';
+$probes = array(
+	'root' => array(array('ZFSM_TEST_HOST_UID=0'), array('said' => 'Ready: OpenZFS 2.2.6, as backup')),
+	'sudo' => array(array('ZFSM_TEST_HOST_SUDO=1'), array('said' => 'Ready: OpenZFS 2.2.6, as backup through sudo')),
+	'zfs allow' => array(array(), array('said' => 'Ready: OpenZFS 2.2.6, as backup'.$allow)),
+	'a kernel module older than zfs' => array(array("ZFSM_TEST_HOST_ZFS=zfs-2.3.1-1\nzfs-kmod-2.1.14-1"), array('said' => 'Ready: OpenZFS 2.1.14, as backup'.$allow)),
+	'OpenZFS before 2.0' => array(array("ZFSM_TEST_HOST_ZFS=zfs-0.8.6-1\nzfs-kmod-0.8.6-1"), array('error' => 'box has OpenZFS 0.8.6; copies need 2.0 or later')),
+	'no version said' => array(array('ZFSM_TEST_HOST_ZFS=OpenZFS'), array('error' => 'zfs version as backup on box did not say which OpenZFS it is: OpenZFS')),
+	'no zfs' => array(array('ZFSM_TEST_HOST_ZFS'), array('error' => 'zfs version failed as backup on box, so its OpenZFS could not be read (2.0 or later is needed): sh: 1: zfs: not found')),
+	'no zfs as root' => array(array('ZFSM_TEST_HOST_ZFS', 'ZFSM_TEST_HOST_UID=0'), array('error' => 'zfs version failed as backup on box, so its OpenZFS could not be read (2.0 or later is needed): sh: 1: zfs: not found')),
+	'a login shell that is no sh' => array(array('ZFSM_TEST_HOST_SAYS=Illegal variable name.'), array('error' => 'The login shell of backup on box did not run the check as sh would: it must be sh, bash or zsh. It said: Illegal variable name.')),
+);
+foreach ($probes as $case => list($env, $answer)) {
+	array_map('putenv', $env);
+	same($answer, zfsmReplicaTestSaid($box), 'Test on a host: '.$case);
+	foreach ($env as $set) putenv(strtok($set, '='));
+	putenv("ZFSM_TEST_HOST_ZFS=zfs-2.2.6-1\nzfs-kmod-2.2.6-1");
+	same(array(), glob(zfsmJobDir('replica-send').'/ssh-*'), 'its connection and key copy go after: '.$case);
+}
+$seen = $log();
+same(1, preg_match('/ -l backup -- 10\.0\.20\.21 echo zfsm-host 1; PATH=/', $seen[0]), 'the probe goes to the host as its user: '.$seen[0]);
+putenv('ZFSM_TEST_SSH_FAIL=backup@10.0.20.21: Permission denied (publickey).');
+same(array('error' => 'box does not accept this server\'s key: add the line shown under box here to the SSH authorized keys of backup there. If the line is there already, box sees this server at another address than the line\'s from=. ssh said: backup@10.0.20.21: Permission denied (publickey).'),
+	zfsmReplicaTestSaid($box), 'a host that refuses the key says where its line goes');
+touch(zfsmReplicaDownFile('box'), time() - ZFSM_REPLICA_RETRY);
+putenv('ZFSM_TEST_SSH_FAIL=ssh: connect to host 10.0.20.21 port 22: Connection refused');
+same(array('error' => 'Nothing answers SSH at 10.0.20.21 port 22: turn SSH on there, or check the port. ssh said: ssh: connect to host 10.0.20.21 port 22: Connection refused'),
+	zfsmReplicaTestSaid($box), 'and one with no SSH names no Unraid setting');
+putenv('ZFSM_TEST_SSH_FAIL');
+putenv('ZFSM_TEST_HOST_BIN');
+@unlink(zfsmReplicaDownFile('box'));
+// A server's Test says where its copies go.
+putenv('ZFSM_TEST_ACCEPT=backup/replicas');
+same(array('said' => 'Ready: copies go into backup/replicas/tower'), zfsmReplicaTestSaid($nas), 'a server\'s Test says its area');
+putenv('ZFSM_TEST_ACCEPT=');
+$log();
+
+same(array('No ZFS host here is named nas', ''), array(zfsmReplicaRemoteRemove('nas', 'hosts'), zfsmReplicaRemoteRemove('box', 'hosts')), 'a host is removed from its own list only');
+same(array('None yet', array('nas')), array(zfsmReplicaRemotesHtml(zfsmReplicaRemotes('hosts'), 'hosts'), array_keys(zfsmReplicaRemotes())), 'and the servers stay');
 
 echo "replica remote tests passed\n";

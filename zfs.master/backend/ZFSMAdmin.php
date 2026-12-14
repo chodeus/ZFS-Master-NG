@@ -177,7 +177,7 @@ try {
 
 		case 'replicakey':
 			$made = zfsmReplicaKeyMake();
-			echo zfsmJson(isset($made['error']) ? $made : array('key_html' => zfsmReplicaKeyHtml(), 'servers_html' => zfsmReplicaRemotesHtml(zfsmReplicaRemotes())));
+			echo zfsmJson(isset($made['error']) ? $made : array('key_html' => zfsmReplicaKeyHtml()) + zfsmReplicaListsHtml());
 			break;
 
 		case 'replicascan':
@@ -188,16 +188,20 @@ try {
 
 		case 'replicaadd':
 		case 'replicaremove':
-			$why = $command === 'replicaadd'
-				? zfsmReplicaRemoteAdd(zfsmPostString('name'), zfsmPostString('host'), zfsmPostDigits('port', 5, 0), zfsmPostString('key'), zfsmPostString('fingerprint'))
-				: zfsmReplicaRemoteRemove(zfsmPostString('name'));
+			$list = zfsmPostString('list');
+			$name = zfsmPostString('name');
+			if (!isset(ZFSM_REPLICA_LISTS[$list])) $why = ZFSM_REPLICA_NO_LIST;
+			elseif ($command === 'replicaremove') $why = zfsmReplicaRemoteRemove($name, $list);
+			elseif ($list === 'hosts') $why = zfsmReplicaHostAdd($name, zfsmPostString('host'), zfsmPostDigits('port', 5, 0), zfsmPostString('user'), zfsmPostString('key'), zfsmPostString('fingerprint'));
+			else $why = zfsmReplicaRemoteAdd($name, zfsmPostString('host'), zfsmPostDigits('port', 5, 0), zfsmPostString('key'), zfsmPostString('fingerprint'));
 			// Server's options keep what the page has chosen.
-			echo zfsmJson($why !== '' ? array('error' => $why) : array('servers_html' => zfsmReplicaRemotesHtml(zfsmReplicaRemotes()), 'server_options' => zfsmReplicaServerOptions(zfsmPostString('server'))));
+			echo zfsmJson($why !== '' ? array('error' => $why) : zfsmReplicaListsHtml() + array('server_options' => zfsmReplicaServerOptions(zfsmPostString('server'))));
 			break;
 
 		case 'replicatest':
-			$remote = zfsmReplicaRemote(zfsmPostString('name'));
-			echo zfsmJson(is_string($remote) ? array('error' => $remote) : zfsmWithReadLimit(function() use ($remote) { return zfsmReplicaHello($remote); }));
+			$list = zfsmPostString('list');
+			$remote = isset(ZFSM_REPLICA_LISTS[$list]) ? ($list === 'hosts' ? zfsmReplicaHost(zfsmPostString('name')) : zfsmReplicaRemote(zfsmPostString('name'))) : ZFSM_REPLICA_NO_LIST;
+			echo zfsmJson(is_string($remote) ? array('error' => $remote) : zfsmWithReadLimit(function() use ($remote) { return zfsmReplicaTestSaid($remote); }));
 			break;
 
 		case 'adddirectortlisting':

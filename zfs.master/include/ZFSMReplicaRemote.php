@@ -1,6 +1,7 @@
 <?php
-// Sending copies to other servers: this server's own key, the servers it trusts (each one's host key pinned when added), and ssh
-// to the checker there (scripts/replica-serve.php, include/ZFSMReplicaServe.php), which runs one fixed zfs command per request.
+// Sending copies to other servers: this server's own key, the servers and ZFS hosts it trusts (each one's host key pinned when added),
+// and ssh to the checker on a server (scripts/replica-serve.php, include/ZFSMReplicaServe.php), which runs one fixed zfs command per
+// request, or to a ZFS host's shell (include/ZFSMReplicaHost.php).
 require_once __DIR__.'/ZFSMJobs.php';
 
 // On the flash drive, unencrypted, so the key and the pinned host keys survive a reboot. ssh refuses the flash drive's modes,
@@ -53,7 +54,13 @@ function zfsmReplicaKeyMake() {
 	if (is_string($lock)) return array('error' => $lock);
 	try {
 		$dir = zfsmReplicaSshDir();
-		if (is_file($dir.'/id_ed25519')) return zfsmReplicaPublicKey() !== null ? array('error' => 'This server already has its key') : zfsmReplicaPublicRestore($name);
+		if (is_file($dir.'/id_ed25519')) {
+			$read = zfsmReplicaKeyReadBack();
+			if (isset($read['error'])) return $read;
+			if (isset($read['public'])) return zfsmReplicaPublicKey() !== null ? array('error' => 'This server already has its key') : zfsmReplicaPublicRestore($read['public'], $name);
+			// Damaged: every line that names it is useless already. Kept aside, never deleted.
+			if (!@rename($dir.'/id_ed25519', $dir.'/id_ed25519.damaged-'.date('Ymd-His').'-'.bin2hex(random_bytes(3)))) return array('error' => 'The damaged key could not be moved aside in '.$dir);
+		}
 		if (!is_dir($dir) && !@mkdir($dir, 0700, true)) return array('error' => 'Could not make '.$dir);
 		$new = $dir.'/new-'.bin2hex(random_bytes(4));
 		$made = runProcess('ssh-keygen', array('-q', '-t', 'ed25519', '-N', '', '-C', 'zfs.master@'.$name, '-f', $new));
@@ -68,8 +75,18 @@ function zfsmReplicaKeyMake() {
 	}
 }
 
-// A lost or broken public half, read back from the private key: the key stays the one every server's line names.
-function zfsmReplicaPublicRestore($name) {
+// A lost or broken public half, $public as the private key reads back (zfsmReplicaKeyReadBack): the key stays the one every line names.
+function zfsmReplicaPublicRestore($public, $name) {
+	if (!zfsmWriteFileAtomic(zfsmReplicaSshDir().'/id_ed25519.pub', $public.' zfs.master@'.$name."\n")) return array('error' => 'The public half could not be saved');
+	return array('key' => zfsmReplicaPublicKey());
+}
+
+// The private key's public half as ssh-keygen reads it back: array('public' => it), array('damaged' => true) for an empty key or one
+// ssh-keygen refuses as no key, or array('error' => why) when it could not be read at all.
+function zfsmReplicaKeyReadBack() {
+	$file = zfsmReplicaSshDir().'/id_ed25519';
+	clearstatcache(true, $file);
+	if (@filesize($file) === 0) return array('damaged' => true);
 	$files = zfsmReplicaKeyCopy();
 	if ($files === null) return array('error' => 'The private key could not be copied to read its public half');
 	try {
@@ -79,9 +96,10 @@ function zfsmReplicaPublicRestore($name) {
 	}
 	$fields = preg_split('/\s+/', trim((string)($read['output'] ?? '')));
 	$public = count($fields) >= 2 ? $fields[0].' '.$fields[1] : '';
-	if (($read['code'] ?? 1) !== 0 || zfsmKeyFingerprint($public) === null) return array('error' => zfsmCommandError($read, 'The public half could not be read back'));
-	if (!zfsmWriteFileAtomic(zfsmReplicaSshDir().'/id_ed25519.pub', $public.' zfs.master@'.$name."\n")) return array('error' => 'The public half could not be saved');
-	return array('key' => zfsmReplicaPublicKey());
+	if (($read['code'] ?? 1) === 0 && zfsmKeyFingerprint($public) !== null) return array('public' => $public);
+	// OpenSSH's own line for a file that holds no key it can read: OpenSSL builds say libcrypto, LibreSSL builds the format.
+	if (preg_match('/^Load key "[^"]*": (?:error in libcrypto|invalid format)$/m', str_replace("\r", '', (string)($read['output'] ?? ''))) === 1) return array('damaged' => true);
+	return array('error' => zfsmCommandError($read, 'The public half could not be read back'));
 }
 
 // An IP address only: the from= in that server's key line must be an exact address (zfsmReplicaKeyFrom), so the route to it decides it.
@@ -109,9 +127,9 @@ function zfsmReplicaRemoteValid($remote) {
 		&& zfsmReplicaPortValid($remote['port'] ?? null) && zfsmReplicaHostKeyValid($remote['key'] ?? null);
 }
 
-// The trusted servers by name, null when remotes.json can't be read; an entry the file holds in any other shape is left out, never half-used.
-function zfsmReplicaRemotes() {
-	return zfsmReplicaRemotesRead()['valid'] ?? null;
+// The trusted servers ($list 'hosts': ZFS hosts) by name, null when the list can't be read; an entry in any other shape is left out, never half-used.
+function zfsmReplicaRemotes($list = 'remotes') {
+	return zfsmReplicaRemotesRead($list)['valid'] ?? null;
 }
 
 // One trusted server, or a string saying why there is none: a file that can't be read is not "no such server".
@@ -123,42 +141,54 @@ function zfsmReplicaRemote($name) {
 	return $remotes[$name] ?? 'No server here is named '.$name;
 }
 
-function zfsmReplicaRemotesUnreadable() {
-	return zfsmReplicaSshDir().'/remotes.json could not be read as a list of servers; fix or remove it first';
+// A server and a ZFS host never share a name: copies, schedules and diagnostics know each by its name alone.
+define('ZFSM_REPLICA_LISTS', array('remotes' => array('a server', 'servers'), 'hosts' => array('a ZFS host', 'ZFS hosts')));
+define('ZFSM_REPLICA_NO_LIST', 'Not a list of servers or ZFS hosts');
+
+function zfsmReplicaRemotesUnreadable($list = 'remotes') {
+	return zfsmReplicaSshDir().'/'.$list.'.json could not be read as a list of '.ZFSM_REPLICA_LISTS[$list][1].'; fix or remove it first';
 }
 
-// remotes.json as 'valid' servers by name and 'other' entries, kept as they are for a write; null when it exists but isn't a list.
-function zfsmReplicaRemotesRead() {
-	$file = zfsmReplicaSshDir().'/remotes.json';
+// Whether $entry is a whole record of $list: a server's, or a ZFS host's, which adds the user it logs in as.
+function zfsmReplicaEntryValid($entry, $list) {
+	return zfsmReplicaRemoteValid($entry) && ($list !== 'hosts' || zfsmReplicaHostUserValid($entry['user'] ?? null));
+}
+
+// <$list>.json as 'valid' records by name and 'other' entries, kept as they are for a write; null when it exists but isn't a list.
+function zfsmReplicaRemotesRead($list = 'remotes') {
+	$file = zfsmReplicaSshDir().'/'.$list.'.json';
 	if (!file_exists($file)) return array('valid' => array(), 'other' => array());
 	$text = (string)@file_get_contents($file);
 	// Read as objects first: as arrays, {} is an empty list and one server's record a list of its fields.
 	if (!is_array(json_decode($text))) return null;
-	$list = json_decode($text, true);
 	$read = array('valid' => array(), 'other' => array());
-	foreach ($list as $remote) {
-		if (zfsmReplicaRemoteValid($remote) && !isset($read['valid'][$remote['name']])) $read['valid'][$remote['name']] = array('name' => $remote['name'], 'host' => zfsmReplicaAddress($remote['host']), 'port' => $remote['port'], 'key' => $remote['key']);
-		else $read['other'][] = $remote;
+	foreach (json_decode($text, true) as $remote) {
+		if (!zfsmReplicaEntryValid($remote, $list) || isset($read['valid'][$remote['name']])) {
+			$read['other'][] = $remote;
+			continue;
+		}
+		$read['valid'][$remote['name']] = array('name' => $remote['name'], 'host' => zfsmReplicaAddress($remote['host']), 'port' => $remote['port'])
+			+ ($list === 'hosts' ? array('user' => $remote['user']) : array()) + array('key' => $remote['key']);
 	}
 	return $read;
 }
 
-// $change gets the servers and returns them changed, or a string saying why not; under the settings lock, written whole with the
+// $change gets $list's records and returns them changed, or a string saying why not; under the settings lock, written whole with the
 // entries in other shapes as they were. A file that can't be read is never written over: it holds the pinned host keys.
-function zfsmReplicaRemotesChange($change) {
+function zfsmReplicaRemotesChange($change, $list = 'remotes') {
 	$lock = zfsmReplicaSettingsLock();
 	if (is_string($lock)) return $lock;
 	try {
 		$dir = zfsmReplicaSshDir();
-		$read = zfsmReplicaRemotesRead();
-		if ($read === null) return zfsmReplicaRemotesUnreadable();
+		$read = zfsmReplicaRemotesRead($list);
+		if ($read === null) return zfsmReplicaRemotesUnreadable($list);
 		$remotes = $change($read['valid']);
 		if (is_string($remotes)) return $remotes;
 		// A second record under a name goes when that name does, so a removed server can't come back with another host key.
-		$other = array_filter($read['other'], function($entry) use ($remotes) { return !zfsmReplicaRemoteValid($entry) || isset($remotes[$entry['name']]); });
+		$other = array_filter($read['other'], function($entry) use ($remotes, $list) { return !zfsmReplicaEntryValid($entry, $list) || isset($remotes[$entry['name']]); });
 		if (!is_dir($dir) && !@mkdir($dir, 0700, true)) return 'Could not make '.$dir;
-		$saved = zfsmWriteFileAtomic($dir.'/remotes.json', zfsmJson(array_merge(array_values($remotes), $other), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
-		return $saved ? '' : 'Could not save '.$dir.'/remotes.json';
+		$saved = zfsmWriteFileAtomic($dir.'/'.$list.'.json', zfsmJson(array_merge(array_values($remotes), $other), JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");
+		return $saved ? '' : 'Could not save '.$dir.'/'.$list.'.json';
 	} finally {
 		zfsmJobUnlock($lock);
 	}
@@ -169,7 +199,7 @@ function zfsmReplicaScan($host, $port) {
 	if (!zfsmReplicaHostValid($host) || !zfsmReplicaPortValid($port)) return array('error' => 'Give the server\'s IP address and its SSH port');
 	$scan = runProcess('ssh-keyscan', array('-T', '10', '-t', 'ed25519', '-p', (string)$port, $host));
 	// ssh-keyscan prints nothing and exits 1 for a wrong address and for SSH turned off alike.
-	if (($scan['code'] ?? 1) !== 0) return array('error' => 'No host key came back from '.$host.' port '.$port.' (ssh-keyscan exit '.(int)($scan['code'] ?? 1).'): check the address and port, and that SSH is on there (Settings, Management Access, Use SSH)');
+	if (($scan['code'] ?? 1) !== 0) return array('error' => 'No host key came back from '.$host.' port '.$port.' (ssh-keyscan exit '.(int)($scan['code'] ?? 1).'): check the address and port, and that SSH is on there (on Unraid: Settings, Management Access, Use SSH)');
 	foreach (preg_split('/\R/', (string)($scan['output'] ?? '')) as $line) {
 		$fields = preg_split('/\s+/', trim($line));
 		if (count($fields) < 3 || $fields[0][0] === '#') continue;
@@ -179,26 +209,34 @@ function zfsmReplicaScan($host, $port) {
 	return array('error' => 'No ed25519 host key came back from '.$host.' port '.$port);
 }
 
-// Added only with the fingerprint the page showed, so the key saved is the one compared; a name already used must be removed first.
 function zfsmReplicaRemoteAdd($name, $host, $port, $key, $fingerprint) {
-	$remote = array('name' => $name, 'host' => zfsmReplicaAddress($host), 'port' => $port, 'key' => $key);
-	if (!zfsmReplicaSenderName($name)) return 'Name it with '.ZFSM_REPLICA_NAME_RULE;
-	if (!zfsmReplicaRemoteValid($remote)) return 'Give the server\'s IP address, SSH port and the host key read from it';
-	if (!is_string($fingerprint) || zfsmKeyFingerprint($key) !== $fingerprint) return 'The host key is not the one shown; read it again';
-	return zfsmReplicaRemotesChange(function($remotes) use ($remote) {
-		if (isset($remotes[$remote['name']])) return $remote['name'].' is already a server here; remove it first to change it';
-		$remotes[$remote['name']] = $remote;
-		return $remotes;
-	});
+	return zfsmReplicaListAdd(array('name' => $name, 'host' => zfsmReplicaAddress($host), 'port' => $port, 'key' => $key), $fingerprint, 'remotes');
 }
 
-function zfsmReplicaRemoteRemove($name) {
-	if (!zfsmReplicaSenderName($name)) return 'A server\'s name is '.ZFSM_REPLICA_NAME_RULE;
-	$why = zfsmReplicaRemotesChange(function($remotes) use ($name) {
-		if (!isset($remotes[$name])) return 'No server here is named '.$name;
+// $remote added to $list only with the fingerprint the page showed, so the key saved is the one compared; a name already used in
+// either list must be removed first.
+function zfsmReplicaListAdd($remote, $fingerprint, $list) {
+	if (!zfsmReplicaSenderName($remote['name'])) return 'Name it with '.ZFSM_REPLICA_NAME_RULE;
+	if (!zfsmReplicaEntryValid($remote, $list)) return $list === 'hosts' ? 'Give the host\'s IP address, SSH port, the user to log in as, and the host key read from it' : 'Give the server\'s IP address, SSH port and the host key read from it';
+	if (!is_string($fingerprint) || zfsmKeyFingerprint($remote['key']) !== $fingerprint) return 'The host key is not the one shown; read it again';
+	$other = $list === 'hosts' ? 'remotes' : 'hosts';
+	return zfsmReplicaRemotesChange(function($remotes) use ($remote, $list, $other) {
+		$others = zfsmReplicaRemotesRead($other);
+		if ($others === null) return zfsmReplicaRemotesUnreadable($other);
+		$in = isset($remotes[$remote['name']]) ? $list : (isset($others['valid'][$remote['name']]) ? $other : null);
+		if ($in !== null) return $remote['name'].' is already '.ZFSM_REPLICA_LISTS[$in][0].' here; remove it first to change it';
+		$remotes[$remote['name']] = $remote;
+		return $remotes;
+	}, $list);
+}
+
+function zfsmReplicaRemoteRemove($name, $list = 'remotes') {
+	if (!zfsmReplicaSenderName($name)) return ucfirst(ZFSM_REPLICA_LISTS[$list][0]).'\'s name is '.ZFSM_REPLICA_NAME_RULE;
+	$why = zfsmReplicaRemotesChange(function($remotes) use ($name, $list) {
+		if (!isset($remotes[$name])) return 'No '.substr(ZFSM_REPLICA_LISTS[$list][0], 2).' here is named '.$name;
 		unset($remotes[$name]);
 		return $remotes;
-	});
+	}, $list);
 	// One added again under the name starts without the old one's wait (zfsmReplicaDown).
 	if ($why === '') @unlink(zfsmReplicaDownFile($name));
 	return $why;
@@ -210,11 +248,13 @@ function zfsmReplicaSourceAddress($host) {
 	return preg_match('/\bsrc (\S+)/', (string)($route['output'] ?? ''), $match) === 1 && filter_var($match[1], FILTER_VALIDATE_IP) !== false ? $match[1] : null;
 }
 
-// The one line the other server's root adds to authorized_keys; Settings there shows it as held (zfsmReplicaKeys). null without a from= address.
+// The one line the other server's root adds to authorized_keys, which Settings there shows as held (zfsmReplicaKeys), or a ZFS host's
+// user does: it has no checker to run, so no command=. null without a from= address.
 function zfsmReplicaKeyLine($remote, $sender) {
 	$from = $sender === null ? null : zfsmReplicaSourceAddress($remote['host']);
 	if ($from === null) return null;
-	return 'restrict,from="'.$from.'",command="'.ZFSM_REPLICA_SERVE.' '.$sender['name'].'" '.$sender['public'];
+	$command = zfsmReplicaIsHost($remote) ? '' : ',command="'.ZFSM_REPLICA_SERVE.' '.$sender['name'].'"';
+	return 'restrict,from="'.$from.'"'.$command.' '.$sender['public'];
 }
 
 // A RAM copy at 0600 of the private key, in a folder of its own: ssh and ssh-keygen refuse a key on the flash drive's modes.
@@ -254,7 +294,8 @@ function zfsmReplicaSshArgs($remote, $files, $request) {
 	if (isset($files['control'])) array_push($options, 'ControlMaster=auto', 'ControlPath='.$files['control'], 'ControlPersist=60');
 	$args = array('-F', 'none', '-T', '-i', $files['key']);
 	foreach ($options as $option) array_push($args, '-o', $option);
-	return array_merge($args, array('-p', (string)$remote['port'], '-l', 'root', '--', $remote['host'], $request));
+	// A server's checker runs as root.
+	return array_merge($args, array('-p', (string)$remote['port'], '-l', zfsmReplicaIsHost($remote) ? $remote['user'] : 'root', '--', $remote['host'], $request));
 }
 
 // What to do about one of ssh's own failures, with ssh's last line; null for any other answer, such as the checker's refusal.
@@ -264,12 +305,13 @@ function zfsmReplicaSshAdvice($remote, $result) {
 	$output = str_replace("\r", '', trim((string)($result['output'] ?? '')));
 	$name = $remote['name'];
 	$where = $remote['host'].' port '.$remote['port'];
+	$host = zfsmReplicaIsHost($remote);
 	$advice = array(
-		'/: Permission denied \(/' => $name.' does not accept this server\'s key: copy the line shown under '.$name.' here into its root user\'s SSH authorized keys, and Apply there. '
-			.'If the line is there already, '.$name.' sees this server at another address than the line\'s from=',
+		'/: Permission denied \(/' => $name.' does not accept this server\'s key: '.($host ? 'add the line shown under '.$name.' here to the SSH authorized keys of '.$remote['user'].' there. '
+			: 'copy the line shown under '.$name.' here into its root user\'s SSH authorized keys, and Apply there. ').'If the line is there already, '.$name.' sees this server at another address than the line\'s from=',
 		'/^Host key for .+ has changed and you have requested strict checking\.$/m' => $name.'\'s host key is not the one read when it was added. '
 			.'If '.$name.' was reinstalled or its SSH keys renewed, remove it here and add it again; otherwise something else answers at '.$remote['host'].', so don\'t trust it',
-		'/: Connection refused$/m' => 'Nothing answers SSH at '.$where.': turn SSH on there (Settings, Management Access, Use SSH), or check the port',
+		'/: Connection refused$/m' => 'Nothing answers SSH at '.$where.': turn SSH on there'.($host ? '' : ' (Settings, Management Access, Use SSH)').', or check the port',
 		'/: (?:Connection timed out|Operation timed out|No route to host|Network is unreachable|Host is unreachable)$/m' => $where.' can\'t be reached: check the address, and that the server is on',
 	);
 	$lines = preg_split('/\R/', $output);
@@ -301,14 +343,21 @@ function zfsmReplicaServerOptions($selected) {
 	}, zfsmReplicaServerNames($selected, zfsmReplicaRemotes())));
 }
 
+// The key, and why no copy can be sent when its private half is damaged (zfsmReplicaKeyMake sets it aside) or can't be read.
 function zfsmReplicaKeyHtml() {
 	$public = zfsmReplicaPublicKey();
 	if ($public === null) return '<input type="button" value="Make This Server\'s Key" onclick="zfsmSendKey()">';
-	return '<input type="text" readonly style="width:100%" aria-label="This server\'s public key" value="'.zfsmHtml($public).'">';
+	$html = '<input type="text" readonly style="width:100%" aria-label="This server\'s public key" value="'.zfsmHtml($public).'">';
+	$read = zfsmReplicaKeyReadBack();
+	if (isset($read['public'])) return $html;
+	if (isset($read['error'])) return $html.'<span style="display:block;color:#e22828">'.zfsmHtml($read['error']).'</span>';
+	return $html.'<span style="display:block;color:#e22828">Its private half is damaged, so no copy can be sent. Make a new key, then give each server and ZFS host its new line.</span>'
+		.'<input type="button" value="Make A New Key" onclick="zfsmSendKey()">';
 }
 
-function zfsmReplicaRemotesHtml($remotes) {
-	if ($remotes === null) return '<span style="color:#e22828">'.zfsmHtml(zfsmReplicaRemotesUnreadable()).'</span>';
+// $list's records (zfsmReplicaRemotes), each with Test, Remove and the line to add there.
+function zfsmReplicaRemotesHtml($remotes, $list = 'remotes') {
+	if ($remotes === null) return '<span style="color:#e22828">'.zfsmHtml(zfsmReplicaRemotesUnreadable($list)).'</span>';
 	if (!$remotes) return 'None yet';
 	$sender = zfsmReplicaSender();
 	$no_line = 'The address this server sends from to it could not be read.';
@@ -317,13 +366,15 @@ function zfsmReplicaRemotesHtml($remotes) {
 	foreach ($remotes as $remote) {
 		$id = 'zfsm-send-'.bin2hex($remote['name']);
 		$name = zfsmHtml(zfsmJson($remote['name']));
-		$html .= '<span style="display:block">'.zfsmHtml($remote['name'].' ('.$remote['host'].' port '.$remote['port'].'), host key '.zfsmKeyFingerprint($remote['key']))
-			.' <input type="button" value="Test" onclick="zfsmSendTest('.$name.', \''.$id.'\')">'
-			.' <input type="button" value="Remove" onclick="zfsmSendRemove('.$name.')">'
+		$user = zfsmReplicaIsHost($remote) ? $remote['user'].'@' : '';
+		$html .= '<span style="display:block">'.zfsmHtml($remote['name'].' ('.$user.$remote['host'].' port '.$remote['port'].'), host key '.zfsmKeyFingerprint($remote['key']))
+			.' <input type="button" value="Test" onclick="zfsmSendTest('.$name.', \''.$id.'\', \''.$list.'\')">'
+			.' <input type="button" value="Remove" onclick="zfsmSendRemove('.$name.', \''.$list.'\')">'
 			.' <span id="'.$id.'"></span></span>';
 		$line = zfsmReplicaKeyLine($remote, $sender);
 		if ($line !== null) {
-			$html .= '<input type="text" readonly style="width:100%" aria-label="'.zfsmHtml('The line to add on '.$remote['name']).'" value="'.zfsmHtml($line).'">';
+			$label = $user !== '' ? 'The line to add to the SSH authorized keys of '.$remote['user'].' on ' : 'The line to add on ';
+			$html .= '<input type="text" readonly style="width:100%" aria-label="'.zfsmHtml($label.$remote['name']).'" value="'.zfsmHtml($line).'">';
 		} else {
 			$html .= '<span style="display:block">'.$no_line.'</span>';
 		}
