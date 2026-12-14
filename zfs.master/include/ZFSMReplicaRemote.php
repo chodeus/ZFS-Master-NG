@@ -47,7 +47,8 @@ function zfsmReplicaSettingsLock() {
 	return $lock === false ? 'Another change to these settings is being saved; try again' : $lock;
 }
 
-// Made once and never replaced here: a new key would leave every server's line naming the old one. The private half stays on this server.
+// Made once, and replaced only when its private half is damaged: a new key leaves every server's line naming the old one. The private
+// half stays on this server.
 function zfsmReplicaKeyMake() {
 	$name = zfsmReplicaThisName();
 	if ($name === null) return array('error' => 'This server\'s name must be '.ZFSM_REPLICA_NAME_RULE);
