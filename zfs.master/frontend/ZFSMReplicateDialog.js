@@ -25,7 +25,7 @@ function zfsmReplicateHtml(options, zdataset) {
 	html += '<p id="zfsm-replicate-replace-row" style="margin:.5em 0'+(server === '' ? '' : ';display:none')+'"><label><input id="zfsm-replicate-replace" type="checkbox"> Replace a copy that no longer matches (it is renamed, not destroyed)</label></p>';
 	html += '<div id="zfsm-replicate-plan" aria-live="polite"></div>';
 	return '<div style="text-align:left">'+html+say('It runs in the background: the row shows how far it got, and a notification says when it finishes.')
-		+'<p id="zfsm-replicate-repeat-help" style="margin:.5em 0;display:none">A repeat runs now, then at its time, and takes a new snapshot each run; Settings lists it. On another server, that server\'s Keep Replicas decides what the copy keeps. '+zfsmGuideLink('replicate-repeats')+'</p></div>';
+		+'<p id="zfsm-replicate-repeat-help" style="margin:.5em 0;display:none">A repeat runs now, then as Repeat says, and takes a new snapshot each run; Settings lists it. On another server, that server\'s Keep Replicas decides what the copy keeps. '+zfsmGuideLink('replicate-repeats')+'</p></div>';
 }
 
 // Repeat's rows, Copy Keeps only for This server, and its help and If the copy is gone for any repeat; Replace a copy for This server.
