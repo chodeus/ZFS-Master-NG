@@ -12,6 +12,18 @@ function zfsmTakeOverLifts($zdataset, $row) {
 	return ($row[2] === true || $row[2] === 'again') && zfsmScheduleSkipped($zdataset, zfsmTakeOverRow($row)) === '';
 }
 
+// zfsmTakeOverLifts of $zdataset as $listed (zfsmScheduleCoverRead) lists it; false when it is not listed.
+function zfsmTakeOverLiftsListed($zdataset, $listed) {
+	$row = zfsmScheduleListed($listed)[0][$zdataset] ?? null;
+	return $row !== null && zfsmTakeOverLifts($zdataset, $row);
+}
+
+// Whether $zdataset, listed as $row, waits for Take Over under its own schedule $job (zfsmScheduleFollowed's): Take Over may move a copy Syncoid
+// made here to that place, so a run here leaves it free (zfsmScheduleCopiesComing). Not one only a schedule above it covers.
+function zfsmTakeOverAwaited($zdataset, $row, $job) {
+	return ($job['dataset'] ?? null) === $zdataset && zfsmTakeOverLifts($zdataset, $row);
+}
+
 // $row (zfsmScheduleListed's) as it lists once taken over: theirs no longer count.
 function zfsmTakeOverRow($row) {
 	return array($row[0], $row[1], false);
@@ -50,7 +62,7 @@ function zfsmTakeOverPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT, 
 	return array('can_proceed' => true, 'below' => zfsmKeepFirst($below, ', '), 'datasets' => $datasets,
 		'read_only' => zfsmKeepFirst(array_values($read_only), ', '), 'copies' => array_keys($read_only), 'keep' => $keep,
 		'moves' => implode(', ', array_map(function($copy, $move) { return $copy === $move[1] ? $copy.' (there already)' : $copy.' to '.$move[1]; }, array_keys($moves), $moves)),
-		'stays' => $said($stays), 'along' => $said($along), 'moving' => $moves, 'plan' => hash('sha256', serialize(array($datasets, array_keys($read_only), $moves, array_column($leftovers, 0)))));
+		'rollbacks' => zfsmTakeOverChangedSaid($moves, $cfg), 'stays' => $said($stays), 'along' => $said($along), 'moving' => $moves, 'plan' => hash('sha256', serialize(array($datasets, array_keys($read_only), $moves, array_column($leftovers, 0)))));
 }
 
 // The copies Syncoid made below $zdataset (listed as $rows), not Read Only yet => source, with every copy read and zfsmTakeOverSeen's; or why not:

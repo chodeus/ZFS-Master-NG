@@ -715,16 +715,18 @@ async function confirm() {
     const plain = window.document.createElement('div');
     plain.innerHTML = window.zfsmTakeOverHtml('tank/data', {can_proceed: true, below: '', datasets: ['tank/data'], read_only: '', copies: [], keep: 'Their 1 Sanoid or Syncoid snapshot joins the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes it as it ages past its rules: snapshot schedules (tank/data).'});
     assert.equal(plain.textContent.includes('These below it'), false, 'with no copies below it, no line for them');
-    assert.deepEqual([plain.textContent.includes('move to'), plain.textContent.includes('These stay'), plain.textContent.includes('These move with')], [false, false, false], 'nor for copies that move, stay or go along');
+    assert.deepEqual([plain.textContent.includes('move to'), plain.textContent.includes('These changed'), plain.textContent.includes('These stay'), plain.textContent.includes('These move with')], [false, false, false, false],
+      'nor for copies that move, are rolled back, stay or go along');
     plain.innerHTML = window.zfsmTakeOverHtml('tank/data', {can_proceed: true, below: '', datasets: ['tank/data'], read_only: '', copies: [], keep: 'Their 1 Sanoid or Syncoid snapshot joins the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes it as it ages past its rules: snapshot schedules (tank/data).',
-      moves: 'backup/tank_data to backup/tank/data',
+      moves: 'backup/tank_data to backup/tank/data', rollbacks: 'backup/tank_data (85.3 KiB)',
       stays: 'usb/tank_data: tank/data\'s copies go into pool backup, and a copy can\'t move to another pool',
       along: 'backup/tank_data/kid: the scheduled copies of tank/data/kid go to backup/elsewhere/tank/data/kid'});
     assert.deepEqual(Array.from(plain.querySelectorAll('p'), p => p.textContent).slice(2), [
       'Copies Syncoid made here move to where this dataset\'s scheduled copies go, unmounted and Read Only as copies made here are, so the scheduled copies can add to them: backup/tank_data to backup/tank/data.',
+      'These changed after their newest snapshot: backup/tank_data (85.3 KiB). Take Over rolls each back to that snapshot first, as Syncoid\'s next run would. Those changes are lost.',
       'These stay where they are: usb/tank_data: tank/data\'s copies go into pool backup, and a copy can\'t move to another pool.',
       'These move with the copy above them: backup/tank_data/kid: the scheduled copies of tank/data/kid go to backup/elsewhere/tank/data/kid.',
-      'Copies on other servers stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and in full where there is none.'], 'copies Syncoid made here that move, those that stay, and those that go along but send in full, with why');
+      'Copies on other servers stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and in full where there is none.'], 'copies Syncoid made here that move, those rolled back first with how much changed, those that stay, and those that go along but send in full, with why');
     takeOverAnswer = {said: 'tank/data taken over from Sanoid and Syncoid, with 1 dataset(s) below it', error: ''};
     schedulePreview = Object.assign(warned(false), {warning: null});
     posts.length = 0;

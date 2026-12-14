@@ -569,8 +569,8 @@ same('', zfsmScheduleSnapshotSave('tank/plain', 'days', '09:00', '4', 0, $cfg)['
 file_put_contents($work.'/pool/marks', "tank/plain@autosnap_2026-11-17_00:00:01_daily\t25\t34\n", FILE_APPEND);
 $ids = array_column($stored(), 'id', 'dataset');
 $reset();
-same(array(1, array(), array('warning: Scheduled snapshots of tank/plain not taken: tank/plain has Sanoid or Syncoid snapshots. Scheduled snapshots and copies skip it. Remove its schedule in Settings. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.')),
-	array(zfsmScheduleRun($ids['tank/plain'], $cfg, $t + 68400), $takes(), $read('notify-detail.log')), 'a run of its own says so');
+same(array(1, array(), array('warning: Scheduled snapshots of tank/plain not taken: tank/plain has Sanoid or Syncoid snapshots. Scheduled snapshots and copies skip it. Take it over in its Schedules, or remove its schedule in Settings. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.')),
+	array(zfsmScheduleRun($ids['tank/plain'], $cfg, $t + 68400), $takes(), $read('notify-detail.log')), 'a run of its own says so, and that Take Over lifts it');
 // One with datasets below takes them, and says why not its own.
 $pool('marks', array());
 same('', zfsmScheduleSnapshotSave('tank/sanoid', 'days', '10:00', '5', 0, $cfg)['why'], 'tank/sanoid\'s own');

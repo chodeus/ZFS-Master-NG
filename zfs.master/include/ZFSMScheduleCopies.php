@@ -167,12 +167,12 @@ function zfsmScheduleCopiesSaved($job, $listed, $after, $now) {
 		.($unread !== '' ? '; not every dataset could be read: '.$unread : '').($leave !== '' ? '. '.$leave : '');
 }
 
-// Why $job, a dataset's own copies under a dataset, can't copy its dataset, from $listed (zfsmScheduleCoverRead) and $jobs: its server
-// (zfsmScheduleCopiesServerNot), Copy Under or the dataset not there or not read, or one it leaves out (zfsmScheduleSkipped, zfsmScheduleCopiesNot); '' when it can.
+// Why Save refuses $job, a dataset's own copies under a dataset, from $listed (zfsmScheduleCoverRead) and $jobs: its server
+// (zfsmScheduleCopiesServerNot), Copy Under or the dataset not there or not read, or one it leaves out (zfsmScheduleDialogNot, zfsmScheduleCopiesNot); '' when none.
 function zfsmScheduleCopiesOwnNot($job, $jobs, $listed) {
 	$not = zfsmScheduleCopiesServerNot($job);
 	if ($not === '') $not = zfsmScheduleCopiesUnderNot($job, $listed);
-	if ($not === '') $not = zfsmScheduleSnapshotNot($job['dataset'], $listed);
+	if ($not === '') $not = zfsmScheduleDialogNot($job['dataset'], $listed);
 	return $not !== '' ? $not : zfsmScheduleCopiesNot($job, $jobs, $job['dataset'], zfsmScheduleListed($listed)[0][$job['dataset']], $listed['name']);
 }
 
@@ -320,13 +320,14 @@ function zfsmScheduleCopiesStill($job, $zdataset, $row, $name) {
 	return zfsmScheduleCopiesSame($job, $now) && zfsmScheduleTakes($now, $read['valid'], $zdataset, $row, $name) ? $now : false;
 }
 
-// Where a copy is due here: each a schedule of copies under $job's dest makes, $job or another, and each a copy's own schedule
-// makes; a holder there would refuse it.
+// Where a copy is due here: each a schedule of copies under $job's dest makes, $job or another, or will once taken over (zfsmTakeOverAwaited),
+// and each a copy's own schedule makes; a holder there would refuse it.
 function zfsmScheduleCopiesComing($job, $jobs, $listed) {
 	$coming = array();
 	foreach (zfsmScheduleListed($listed)[0] as $zdataset => $row) {
 		$by = zfsmScheduleFollowed($zdataset, $jobs, 'zfsmScheduleCopiesUnder');
-		if (zfsmScheduleCopiesSame($job, $by) && zfsmScheduleLeftOut($by, $jobs, $zdataset, $row, $listed['name']) === '') $coming[zfsmScheduleCopiesDest($by, $zdataset)] = true;
+		if (!zfsmScheduleCopiesSame($job, $by)) continue;
+		if (zfsmScheduleLeftOut($by, $jobs, $zdataset, $row, $listed['name']) === '' || zfsmTakeOverAwaited($zdataset, $row, $by)) $coming[zfsmScheduleCopiesDest($by, $zdataset)] = true;
 	}
 	foreach (zfsmScheduleCopiesRepeatsTo($jobs) as $zdest => $from) $coming[$zdest] = true;
 	return $coming;

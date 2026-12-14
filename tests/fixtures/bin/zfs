@@ -388,6 +388,10 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		if [ "$base" != - ] && [ "$base" != RESUME ] && [ "$(newest "$dest")" != "$(mark "$base" 2)" ]; then
 			printf 'cannot receive incremental stream: most recent snapshot of %s does not match incremental source\n' "$dest" >&2; exit 1
 		fi
+		# Nor, without -F, into one written to since its newest snapshot, but for the intent log block a rollback leaves (dsl_dataset_modified_since_snap).
+		if [ "$base" != - ] && [ "$base" != RESUME ] && [ "$force" = 0 ] && [ "$(prop "$dest" written 0)" != "$(prop "$dest" zfsm_test_zil 0)" ]; then
+			printf 'cannot receive incremental stream: destination %s has been modified\nsince most recent snapshot\n' "$dest" >&2; exit 1
+		fi
 		exists "$dest" || printf '%s\t%s\n' "$dest" "$(awk -F'\t' -v n="${snap%@*}" '$1 == n { print $2 }' "$R/datasets")" >> "$R/datasets"
 		# A raw copy is its own encryption root, its key not loaded; a decrypted one takes its parent's key.
 		if [ "$new" = 1 ] && [ "$raw" = 1 ]; then set_prop "$dest" encryption "$(cprop "${snap%@*}" encryption)"; set_prop "$dest" keystatus unavailable
@@ -423,6 +427,16 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			j=0; for p in "$@"; do j=$((j + 1)); [ "$j" -gt "$n" ] && break; set_prop "$d" "${p%%=*}" "${p#*=}"; done
 		done
 		exit $code ;;
+	rollback)
+		# Without -r, as Take Over runs it: refused while the dataset has a newer snapshot or bookmark (by createtxg), as zfs refuses it; then written
+		# is 0, or ZFSM_TEST_ROLLBACK_WRITTEN (the block zfs rewrites when the snapshot holds intent log data). ZFSM_TEST_ROLLBACK_FAIL names one that fails.
+		d=${last_arg%%@*}; t=$(mark "$last_arg" 3)
+		[ -n "$t" ] || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
+		newer=$(awk -F'\t' -v d="$d" -v t="$t" '(index($1, d "@") == 1 || index($1, d "#") == 1) && $3 + 0 > t + 0 { print $1 }' "$R/marks")
+		[ -n "$newer" ] && { printf "cannot rollback to '%s': more recent snapshots or bookmarks exist\nuse '-r' to force deletion of the following snapshots and bookmarks:\n%s\n" "$last_arg" "$newer" >&2; exit 1; }
+		[ "${ZFSM_TEST_ROLLBACK_FAIL:-}" = "$d" ] && { printf "cannot rollback '%s': dataset is busy\n" "$d" >&2; exit 1; }
+		set_prop "$d" written "${ZFSM_TEST_ROLLBACK_WRITTEN:-0}"; set_prop "$d" zfsm_test_zil "${ZFSM_TEST_ROLLBACK_WRITTEN:-0}"
+		exit 0 ;;
 	unmount)
 		# mounted=no for it and those below it but legacy ones, as zfs unmounts them; refused when it is legacy or not mounted.
 		# ZFSM_TEST_UNMOUNT_FAIL names one that is busy.
@@ -433,6 +447,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1 { print $1 }' "$R/datasets" | while IFS= read -r n; do
 			[ "$(prop "$n" mounted no)" = yes ] && [ "$(inherited "$n" mountpoint /)" != legacy ] && set_prop "$n" mounted no
 		done
+		# ZFSM_TEST_UNMOUNT_FLUSH names one whose unmount flushes 4 KiB more written to it.
+		[ "${ZFSM_TEST_UNMOUNT_FLUSH:-}" = "$last_arg" ] && set_prop "$last_arg" written $(( $(prop "$last_arg" written 0) + 4096 ))
 		exit 0 ;;
 	mount)
 		# Only the one named, as zfs mounts it. ZFSM_TEST_MOUNT_FAIL names one whose mount fails.

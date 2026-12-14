@@ -60,7 +60,7 @@ function zfsmScheduleDialogSave($zdataset, $snapshots, $copies, $cfg, $wait = ZF
 		// stop the other's change.
 		$check = array(!$drop[0] && !zfsmScheduleAsSaved($snap, $all), !$drop[1] && !zfsmScheduleAsSaved($copy, $all));
 		$named = zfsmNewSnapshotNamesWhy($cfg, time());
-		$not = zfsmScheduleDialogWhy($repeats[0] && $check[0] ? (zfsmScheduleSnapshotNot($snap['dataset'], $listed) ?: $named) : '',
+		$not = zfsmScheduleDialogWhy($repeats[0] && $check[0] ? (zfsmScheduleDialogNot($snap['dataset'], $listed) ?: $named) : '',
 			$repeats[1] && $check[1] ? (zfsmScheduleCopiesOwnNot($copy, $all, $listed) ?: $named) : '');
 		if ($not !== '') return 'Nothing was saved: '.$not;
 		$was = $all;
@@ -76,7 +76,14 @@ function zfsmScheduleDialogSave($zdataset, $snapshots, $copies, $cfg, $wait = ZF
 	}, $after);
 	if (!$changed['saved']) return $changed + array('said' => '');
 	$now = zfsmScheduleSavedNow($changed);
-	return $changed + array('said' => zfsmScheduleSnapshotSaid($snap, $drop[0], $after, $listed, $now).'. '.zfsmScheduleCopiesOwnSaid($copy, $drop[1], $after, $listed, $now));
+	$waits = $listed !== null && zfsmTakeOverLiftsListed($zdataset, $listed) ? '. Runs skip '.$zdataset.' until you take it over. Open its Schedules again and press Take Over' : '';
+	return $changed + array('said' => zfsmScheduleSnapshotSaid($snap, $drop[0], $after, $listed, $now).'. '.zfsmScheduleCopiesOwnSaid($copy, $drop[1], $after, $listed, $now).$waits);
+}
+
+// Why Save refuses a schedule of $zdataset's own, from $listed: zfsmScheduleSnapshotNot's, but none when Take Over lifts all that leaves it out
+// (zfsmTakeOverLifts), as its copies need a schedule before Take Over can move them (zfsmTakeOverMovePlace).
+function zfsmScheduleDialogNot($zdataset, $listed) {
+	return zfsmTakeOverLiftsListed($zdataset, $listed) ? '' : zfsmScheduleSnapshotNot($zdataset, $listed);
 }
 
 // What stops Save, by part, a reason both give said once; '' when nothing does.

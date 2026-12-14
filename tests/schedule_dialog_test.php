@@ -139,10 +139,16 @@ $marks = $read('pool/marks');
 $pool('marks', array_merge($marks, array("tank/data@autosnap_2027-01-15_00:00:00_daily\t9101\t900")));
 $late[] = $save('tank/data', $part('days', $free, '1', 1), $part('none', '', '', 0, 'usb'))['saved'];
 $late[] = array_column(array_filter($stored(), function($job) { return $job['dataset'] === 'tank/data' && $job['dest'] !== ''; }), 'every');
-$late[] = $save('tank/data', $part('days', $free, '1', 2), $part('none', '', '', 0, 'usb'))['why'];
+$changed = $save('tank/data', $part('days', $free, '1', 2), $part('none', '', '', 0, 'usb'));
+$late_props = $read('pool/props');
+$pool('props', array_merge($late_props, array("tank/data\treadonly\ton")));
+$late[] = $save('tank/data', $part('days', $free, '1', 3), $part('none', '', '', 0, 'usb'))['why'];
+$pool('props', $late_props);
 $pool('marks', $marks);
-same(array(true, true, array('none'), 'Nothing was saved: Snapshots: tank/data has Sanoid or Syncoid snapshots. Scheduled snapshots and copies skip it'), $late,
-	'with Sanoid snapshots on it since, Replication None saves; changed snapshots are refused');
+$waits = '. Runs skip tank/data until you take it over. Open its Schedules again and press Take Over';
+same(array(true, true, array('none'), true, '', $waits, 'Nothing was saved: Snapshots: tank/data is Read Only. Scheduled snapshots and copies skip it'),
+	array_merge(array_slice($late, 0, 3), array($changed['saved'], $changed['why'], substr($changed['said'], -strlen($waits)), $late[3])),
+	'with Sanoid snapshots on it since, Replication None saves; changed snapshots save too, saying runs skip it until Take Over; also Read Only, they are refused');
 // Copy Keeps goes with the copies: saved, said and shown when the dialog opens again; None saves none.
 $own = function() use ($stored) { return array_values(array_filter($stored(), function($job) { return $job['dataset'] === 'tank/data' && $job['dest'] !== ''; })); };
 $kept = $save('tank/data', $part('days', $free, '1', 1), $part('hourly', '', '', 2, 'usb', '30d'));
