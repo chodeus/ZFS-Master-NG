@@ -704,7 +704,7 @@ $logged = 'Rolled back ?'.$c.'? to ?'.$c.'@'.$snap.'?, a copy of ?tank/data? tha
 same(array('', array('unmount '.$c.'/kid', 'unmount '.$c, 'set canmount=noauto readonly=on '.$c, 'set canmount=noauto readonly=on '.$c.'/kid', 'rollback '.$c.'@'.$snap, 'rename '.$c.' backup/tank/data'),
 	'0', 'on', 1, false), array($rolled['error'], $calls, $prop('backup/tank/data', 'written'), $prop('backup/tank/data', 'readonly'), preg_match('/ notice \[\d+\] '.preg_quote($logged, '/')."\n/", $log()), $ran[1]),
 	'a changed copy is rolled back to its newest snapshot after it is unmounted and Read Only, then moved, and logged; the next scheduled copy adds to it');
-// One below it too, each rolled back, though one keeps the block zfs rewrites when its snapshot held intent log data: its exit code says it worked.
+// One below it too, each rolled back, though each keeps a block written, as zfs may when its snapshot held intent log data: its exit code says it worked.
 $moving(array(), array($c."\twritten\t4096", $c."/kid\twritten\t1536"));
 @unlink($work.'/calls.log');
 putenv('ZFSM_TEST_ROLLBACK_WRITTEN=512');
@@ -718,13 +718,13 @@ $moving(array(), array($c."\twritten\t4096", $c."/kid\twritten\t1536"));
 putenv('ZFSM_TEST_ROLLBACK_FAIL='.$c.'/kid');
 $rolled = $take('tank/data');
 putenv('ZFSM_TEST_ROLLBACK_FAIL');
-same(array("tank/data taken over, but '".$c."' did not move: '".$c."/kid' below it could not be rolled back to its newest snapshot, '".$c.'/kid@'.$snap."': cannot rollback '".$c."/kid': dataset is busy. "
+same(array("tank/data taken over, but '".$c."' did not move: '".$c."/kid' below it could not be rolled back to its newest snapshot, ".$snap.": cannot rollback '".$c."/kid': dataset is busy. "
 	."It is unmounted and Read Only where it was. Rolled back already: '".$c."'. The first scheduled copy of 'tank/data', and of 'tank/data/kid', sends in full", array('no', 'on', '0', '1536'), array()),
 	array($rolled['error'], array($prop($c, 'mounted'), $prop($c.'/kid', 'readonly'), $prop($c, 'written'), $prop($c.'/kid', 'written')), $under('backup/tank/data')),
 	'one that could not be rolled back stays, unmounted and Read Only, saying why and which were rolled back');
 // A bookmark on one below it newer than its newest snapshot, as where Sanoid on the copy removed the snapshot it was made from: zfs won't roll back past it without -r.
 $moving(array(), array($c."/kid\twritten\t1536"), array($c."/kid#gone\t204\t8"));
-same("tank/data taken over, but '".$c."' did not move: '".$c."/kid' below it could not be rolled back to its newest snapshot, '".$c.'/kid@'.$snap."': cannot rollback to '".$c.'/kid@'.$snap
+same("tank/data taken over, but '".$c."' did not move: '".$c."/kid' below it could not be rolled back to its newest snapshot, ".$snap.": cannot rollback to '".$c.'/kid@'.$snap
 	."': more recent snapshots or bookmarks exist; use '-r' to force deletion of the following snapshots and bookmarks: ".$c."/kid#gone. It is unmounted and Read Only where it was. "
 	."The first scheduled copy of 'tank/data', and of 'tank/data/kid', sends in full", $take('tank/data')['error'],
 	'one with a bookmark newer than its newest snapshot is not rolled back past it, saying what zfs said');
@@ -1026,8 +1026,8 @@ $there_changed = function($env = '') use ($moving, $pool, $read, $c, $take) {
 	if ($env !== '') putenv(strstr($env, '=', true));
 	return $error;
 };
-same(array('', '0', "tank/data taken over, but 'backup/tank/data', where the scheduled copies go already, is unmounted and Read Only, but it could not be rolled back to its newest snapshot, 'backup/tank/data@".$snap
-	."': cannot rollback 'backup/tank/data': dataset is busy", array('no', 'on', '4096')),
+same(array('', '0', "tank/data taken over, but 'backup/tank/data', where the scheduled copies go already, is unmounted and Read Only, but it could not be rolled back to its newest snapshot, ".$snap
+	.": cannot rollback 'backup/tank/data': dataset is busy", array('no', 'on', '4096')),
 	array($there_changed(), $prop('backup/tank/data', 'written'), $there_changed('ZFSM_TEST_ROLLBACK_FAIL=backup/tank/data'),
 		array($prop('backup/tank/data', 'mounted'), $prop('backup/tank/data', 'readonly'), $prop('backup/tank/data', 'written'))),
 	'one there already that changed is rolled back where it is; one that could not be says so, unmounted and Read Only, and no source sends in full');
