@@ -526,6 +526,26 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
   window.zfsmScheduleRemove('0a1b2c3d');
   posts.pop().done({error: 'No such schedule'});
   assert.deepEqual(status(), ['No such schedule', 'rgb(226, 40, 40)'], 'and a refusal of Remove is red too');
+  // Script Line (zfsmScheduleLineButton): the line, selected to copy, in a dialog that sends nothing; Done gives focus back to the button.
+  const lineButton = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {} require $argv[1]; echo zfsmScheduleLineButton(json_decode($argv[2], true), "tank/<b>data", "when a script starts it");',
+    path.join(__dirname, '../zfs.master/backend/ZFSMOperations.php'), JSON.stringify({id: '0a1b2c3d', dataset: 'tank/data', dest: 'backup/data', server: '', every: 'called', minute: 0, hour: 0,
+      days: [0, 1, 2, 3, 4, 5, 6], keep: 0})], {encoding: 'utf8'});
+  $('#zfsm-schedules').html('<table><tbody><tr><td>' + lineButton + '</td></tr></tbody></table>');
+  const scriptLine = $('#zfsm-schedules input[value="Script Line"]').get(0);
+  assert.equal(scriptLine.getAttribute('onclick'), 'zfsmScheduleLineDialog(this)');
+  const sentBefore = posts.length;
+  scriptLine.focus();
+  window.zfsmScheduleLineDialog(scriptLine);
+  await settle();
+  const line = popup().querySelector('#zfsm-schedule-line');
+  const lineText = '/usr/local/emhttp/plugins/zfs.master/scripts/schedule.php call 0a1b2c3d';
+  assert.deepEqual([popup().querySelector('.swal2-title').innerHTML, popup().querySelector('.swal2-html-container p').textContent, line.value, line.readOnly,
+    window.document.activeElement === line, [line.selectionStart, line.selectionEnd], window.Swal2.getConfirmButton().textContent, window.Swal2.getCancelButton().style.display],
+    ['<strong>Script Line<br>tank/&lt;b&gt;data</strong>', 'The copy to backup/data, when a script starts it. Put this line in a script, such as Appdata Backup\'s post-run script, to start this schedule:',
+      lineText, true, true, [0, lineText.length], 'Done', 'none'], 'it shows the line, read only, focused and selected to copy');
+  window.Swal2.clickConfirm();
+  await settle();
+  assert.deepEqual([shown(), posts.length, window.document.activeElement === scriptLine], [false, sentBefore, true], 'Done sends nothing and gives focus back to Script Line');
   // Run Now has its row's id too: after a save focus still goes to the row's Change Keep.
   await open(0);
   const focused = [], note = event => focused.push(event.target.value);

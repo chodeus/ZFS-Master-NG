@@ -109,9 +109,9 @@ function zfsmScheduleTimeValid($job) {
 }
 
 // $job's run times as the five sets: an hourly one's minute every hour, a days one's time on its days, its cron line's (one Save took),
-// or none for When the array starts.
+// or none for When the array starts and When a script starts it.
 function zfsmScheduleSets($job) {
-	if ($job['every'] === 'start') return array(array(), array(), array(), array(), array());
+	if ($job['every'] === 'start' || $job['every'] === 'called') return array(array(), array(), array(), array(), array());
 	if ($job['every'] === 'cron') return zfsmScheduleCronParse($job['cron']);
 	$hourly = $job['every'] === 'hourly';
 	return array(array($job['minute']), $hourly ? range(0, 23) : array($job['hour']), range(1, 31), range(1, 12), $hourly ? range(0, 6) : $job['days']);
@@ -132,8 +132,10 @@ function zfsmScheduleSavedNow($changed) {
 	return $changed['why'] === '' ? time() : null;
 }
 
-// zfsmScheduleWhen as Save's answers say it: for a cron line, with its next run after $now (none when null, zfsmScheduleSavedNow).
+// zfsmScheduleWhen as Save's answers say it: for a cron line, with its next run after $now (none when null, zfsmScheduleSavedNow);
+// for one a script starts, where its line is.
 function zfsmScheduleWhenNext($job, $now) {
+	if ($job['every'] === 'called') return zfsmScheduleWhen($job).' (its Script Line is in Settings, Schedules)';
 	$next = $job['every'] === 'cron' && $now !== null ? zfsmScheduleNext($job, $now) : null;
 	return zfsmScheduleWhen($job).($next !== null ? ', next at '.date(date('Y', $next) === date('Y', $now) ? 'D j M H:i' : 'D j M Y H:i', $next) : '');
 }

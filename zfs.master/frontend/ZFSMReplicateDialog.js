@@ -20,12 +20,12 @@ function zfsmReplicateHtml(options, zdataset) {
 		+'<option value="">Raw: the copy stays encrypted with this dataset\'s key</option><option value="1">Decrypted: the copy is plain, or takes the key of the dataset it goes into</option></select></label>'
 		+zfsmHint('zfsm-replicate-send-hint', 'Decrypted needs this dataset\'s key loaded.', 'encrypted-datasets')+'</p>';
 	const say = text => '<p style="margin:.5em 0">'+text+'</p>';
-	html += zfsmRepeatHtml('zfsm-replicate', 'Repeat:', [['', 'Once'], ['hourly', 'Every hour'], ['days', 'On days of the week'], ['cron', 'Custom (cron)'], ['start', 'When the array starts']], {}, true);
+	html += zfsmRepeatHtml('zfsm-replicate', 'Repeat:', [['', 'Once'], ['hourly', 'Every hour'], ['days', 'On days of the week'], ['cron', 'Custom (cron)'], ['start', 'When the array starts'], ['called', 'When a script starts it']], {}, true);
 	html += '<p id="zfsm-replicate-remake-row" style="margin:.5em 0;display:none"><label><input id="zfsm-replicate-remake" type="checkbox"> If the copy is gone, make it again (sends everything)</label></p>';
 	html += '<p id="zfsm-replicate-replace-row" style="margin:.5em 0'+(server === '' ? '' : ';display:none')+'"><label><input id="zfsm-replicate-replace" type="checkbox"> Replace a copy that no longer matches (it is renamed, not destroyed)</label></p>';
 	html += '<div id="zfsm-replicate-plan" aria-live="polite"></div>';
 	return '<div style="text-align:left">'+html+say('It runs in the background: the row shows how far it got, and a notification says when it finishes.')
-		+'<p id="zfsm-replicate-repeat-help" style="margin:.5em 0;display:none">A repeat runs now, then at its time, and takes a new snapshot each run; Settings lists it. On another server, that server\'s Keep Replicas decides what the copy keeps. '+zfsmGuideLink('replicate-repeats')+'</p></div>';
+		+'<p id="zfsm-replicate-repeat-help" style="margin:.5em 0;display:none">A repeat runs now, then as Repeat says, and takes a new snapshot each run; Settings lists it. On another server, that server\'s Keep Replicas decides what the copy keeps. '+zfsmGuideLink('replicate-repeats')+'</p></div>';
 }
 
 // Repeat's rows, Copy Keeps only for This server, and its help and If the copy is gone for any repeat; Replace a copy for This server.

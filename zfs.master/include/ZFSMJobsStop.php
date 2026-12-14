@@ -9,7 +9,7 @@ function zfsmJobDir($job) {
 }
 
 // The runs an array stop ends (zfsmJobsStop), as /proc/<pid>/cmdline names their scripts; Rewrite and Convert finish as they would.
-define('ZFSM_JOBS_STOPPED', '~/plugins/zfs\.master/scripts/(schedule\.php\x00(run|now)|replicate\.php|replica-serve\.php)\x00~');
+define('ZFSM_JOBS_STOPPED', '~/plugins/zfs\.master/scripts/(schedule\.php\x00(run|now|called)|replicate\.php|replica-serve\.php)\x00~');
 
 // Unraid's stopping event (event/stopping): each run and its commands get SIGUSR1 (zfsmJobStoppable), and what is left of them after
 // $grace seconds is killed, logged. 0, or 1 when one was killed.

@@ -533,6 +533,18 @@ async function confirm() {
     assert.deepEqual(posts.at(-1), {cmd: 'replicatedataset', zdataset: 'tank/new', snapshot: '', destination: 'backup/data', server: '', every: 'start', time: '00:00', days: '1,2,3,4,5,6,0', keep: '5', copy_keeps: ''},
       'When the array starts sends its choice and Keep');
     window.Swal2.close();
+    window.addDatasetContext('tank', 'tank/new', 0, 'menu', 0, 'none', '', 'volume');
+    menu.find(option => option.text === 'Replicate').action({preventDefault() {}});
+    await settle();
+    await repeat('called');
+    assert.deepEqual([rows(), shown('zfsm-replicate-cron-row'), shown('zfsm-replicate-copy-keeps-row'), shown('zfsm-replicate-remake-row')], [[false, false, true, true, '', true], false, true, true],
+      'When a script starts it: Keep, Copy Keeps and If the copy is gone, with no days, time or Cron line');
+    keep().value = '7';
+    window.Swal2.clickConfirm();
+    await settle();
+    assert.deepEqual(posts.at(-1), {cmd: 'replicatedataset', zdataset: 'tank/new', snapshot: '', destination: 'backup/data', server: '', every: 'called', time: '00:00', days: '1,2,3,4,5,6,0', keep: '7', copy_keeps: ''},
+      'When a script starts it sends its choice and Keep');
+    window.Swal2.close();
   }
   // Schedules: starts at the dataset's own, shows the rows that fit its choice, and Save sends what is on screen and says the answer.
   {
@@ -554,7 +566,7 @@ async function confirm() {
     assert.deepEqual(posts.at(-1), {cmd: 'previewschedules', zdataset: 'tank/data'}, 'it asks what the dataset has');
     assert.equal(window.Swal2.getPopup().style.width, '44em', 'Schedules opens as a form, wider than a message');
     assert.deepEqual([Array.from(every().options, option => option.textContent), every().value, every().labels[0].textContent.startsWith('Snapshots:'), rows()],
-      [['Default', 'None', 'Every hour', 'On days of the week', 'Custom (cron)', 'When the array starts'], 'days', true, [true, true, true, true, false, false]], 'its own schedule is picked, with its rows');
+      [['Default', 'None', 'Every hour', 'On days of the week', 'Custom (cron)', 'When the array starts', 'When a script starts it'], 'days', true, [true, true, true, true, false, false]], 'its own schedule is picked, with its rows');
     assert.deepEqual([days().filter(box => box.checked).map(box => box.value), field('time').value, field('keep').value], [['1'], '05:00', '1'], 'and its days, time and Keep');
     assert.deepEqual([field('note').value, field('note').labels[0].textContent, field('note-hint').textContent, field('note-hint').querySelector('a').href],
       ['Hourly <auto>', 'Note:', 'Each snapshot this schedule takes gets this note, shown in Snapshots Admin. Guide', 'https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#snapshot-notes'],
@@ -580,7 +592,7 @@ async function confirm() {
     const copyRows = () => ['days', 'time', 'keep', 'server', 'under'].map(row => visible('zfsm-copies-'+row+'-row')).concat(visible('zfsm-copies-default'), visible('zfsm-copies-none'));
     const pickCopies = async value => { copy('every').value = value; copy('every').dispatchEvent(new window.Event('change')); await settle(); };
     assert.deepEqual([Array.from(copy('every').options, option => option.textContent), copy('every').value, copy('every').labels[0].textContent.startsWith('Replication:'), copyRows(), copy('under').value, copy('keep').value],
-      [['Default', 'None', 'Every hour', 'On days of the week', 'Custom (cron)', 'When the array starts'], 'hourly', true, [false, false, true, true, true, false, false], 'usb', '3'], 'its own copies are picked, with Server, Copy Under and Keep');
+      [['Default', 'None', 'Every hour', 'On days of the week', 'Custom (cron)', 'When the array starts', 'When a script starts it'], 'hourly', true, [false, false, true, true, true, false, false], 'usb', '3'], 'its own copies are picked, with Server, Copy Under and Keep');
     const hints = () => [visible('zfsm-copies-under-here'), visible('zfsm-copies-under-there')];
     const server = async value => { copy('server').value = value; copy('server').dispatchEvent(new window.Event('change')); await settle(); };
     assert.deepEqual([Array.from(copy('server').options, option => option.textContent), copy('server').value, copy('server').labels[0].textContent, hints()],
@@ -636,6 +648,12 @@ async function confirm() {
     schedulePreview = Object.assign({}, schedulePreview, {every: 'start', time: '00:00', copies: Object.assign({}, schedulePreview.copies, {every: 'start', time: '00:00'})});
     await schedules();
     assert.deepEqual([every().value, rows(), copy('every').value, copyRows()], ['start', [false, false, true, true, false, false], 'start', [false, false, true, true, true, false, false]], 'a saved When the array starts opens picked, with its rows');
+    await pick('called');
+    await pickCopies('called');
+    assert.deepEqual([rows(), copyRows()], [[false, false, true, true, false, false], [false, false, true, true, true, false, false]], 'When a script starts it in each part: the rows of When the array starts');
+    await confirm();
+    assert.deepEqual([posts.at(-1).every, posts.at(-1).copy_every], ['called', 'called'], 'Save sends When a script starts it for each part');
+    await schedules();
     await pick('days');
     await pickCopies('days');
     assert.deepEqual([field('time').value, copy('time').value], ['00:00', '00:00'], 'and On days of the week then starts at 00:00, not the line');

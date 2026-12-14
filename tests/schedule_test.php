@@ -634,9 +634,9 @@ $run = function($args) {
 $before = count($names('backup/data', 'snapshot'));
 same(array(0, 'started'), $run('run '.$id), 'cron\'s script runs it, saying it started as zfsmStartJob waits for (cron drops it)');
 same(array($before + 1, 1), array(count($names('backup/data', 'snapshot')), count($sends())), 'and the copy gets its new snapshot');
-same(array(2, 'Usage: schedule.php run <schedule id> | schedule.php now <schedule id> <time> | schedule.php start | schedule.php stop | schedule.php heal'), $run('run ../x'), 'anything but an id is refused');
-same(array(2, 'Usage: schedule.php run <schedule id> | schedule.php now <schedule id> <time> | schedule.php start | schedule.php stop | schedule.php heal'), $run('start now'), 'and start takes nothing after it');
-same(array(2, 'Usage: schedule.php run <schedule id> | schedule.php now <schedule id> <time> | schedule.php start | schedule.php stop | schedule.php heal'), $run('stop now'), 'and stop takes nothing after it');
+same(array(2, 'Usage: schedule.php run <schedule id> | schedule.php now <schedule id> <time> | schedule.php call <schedule id> | schedule.php called <schedule id> <time> | schedule.php start | schedule.php stop | schedule.php heal'), $run('run ../x'), 'anything but an id is refused');
+same(array(2, 'Usage: schedule.php run <schedule id> | schedule.php now <schedule id> <time> | schedule.php call <schedule id> | schedule.php called <schedule id> <time> | schedule.php start | schedule.php stop | schedule.php heal'), $run('start now'), 'and start takes nothing after it');
+same(array(2, 'Usage: schedule.php run <schedule id> | schedule.php now <schedule id> <time> | schedule.php call <schedule id> | schedule.php called <schedule id> <time> | schedule.php start | schedule.php stop | schedule.php heal'), $run('stop now'), 'and stop takes nothing after it');
 
 // A list that can't be read is never written over; records the plugin can't use are kept as they are.
 $saved = file_get_contents(zfsmScheduleFile());
@@ -887,10 +887,30 @@ same(array(1, 0), array(substr_count(zfsmSchedulesHtml($no_seconds), $st_listed)
 	'saved beside it anyway, Settings shows the clash on the row of the one when the array starts, and none with seconds');
 zfsmScheduleChange(function($jobs) { unset($jobs['c0ffee00']); return $jobs; });
 
+// Script-started schedules (When a script starts it): Save, Script Line, and clashes.
+file_put_contents($work.'/pool/datasets', "tank/sc\tfilesystem\n", FILE_APPEND);
+file_put_contents($work.'/pool/marks', "tank/sc@a\t52\t10\n", FILE_APPEND);
+$reset();
+$lines = $cron();
+$listed = file_get_contents(zfsmScheduleFile());
+same(array(array('tank/sc' => 'Nothing was scheduled: a script starts this schedule only when Snapshots Pattern has seconds; add the time to it in Settings'), 0, $listed),
+	array($add('tank/sc', '', 'backup/called', '', 'called', '', '', 0, $no_seconds)['failed'], count($names('backup/called', 'snapshot')), file_get_contents(zfsmScheduleFile())),
+	'with no seconds it is refused, nothing sent or saved');
+$answer = $add('tank/sc', '', 'backup/called', '', 'called', '13:30', '1,3', 0, $cfg);
+$job = array_values(array_filter($stored(), function($job) { return $job['dataset'] === 'tank/sc'; }))[0] ?? array();
+same(array(array('every' => 'called', 'minute' => 0, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0), array(),
+	'Replication to backup/called started; a notification says when it is done. It runs again when a script starts it (its Script Line is in Settings, Schedules)', $lines, 1),
+	array(array_intersect_key($job, array_flip(array('every', 'minute', 'hour', 'days', 'cron', 'keep'))), $answer['failed'], $answer['succeeded']['tank/sc'] ?? '', $cron(), count($names('backup/called', 'snapshot'))),
+	'saved with no time, said with where its line is, its first run sent, and no line in the cron file: '.var_export($answer, true));
+same(array(array('Copy', 'tank/sc', 'backup/called', 'when a script starts it', 'all', '[Run Now] [Script Line] [Change Keep] [Remove]')), zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), 'tank/sc'), 'Settings says it');
+$sc_start = array('id' => 'c0ffee01', 'dest' => 'backup/sc-start', 'every' => 'start') + $job;
+same(array('', '', ''), array(zfsmScheduleClash($sc_start, zfsmScheduleRead()['valid'], $no_seconds, time(), false), zfsmScheduleSame(zfsmScheduleRead()['valid'], array('id' => 'c0ffee02', 'dest' => 'backup/called2') + $job),
+	zfsmScheduleSame(zfsmScheduleRead()['valid'], $sc_start)), 'beside it, one when the array starts and with no seconds clashes with none, and neither it nor a second copy a script starts is refused');
+
 // The array starts (event/disks_mounted runs schedule.php start): its run alone starts, through the real script in ZFSM_TEST_DOCROOT.
 copy(zfsmScheduleFile(), '/boot/config/plugins/zfs.master/schedules.json');
 $reset();
-$copies = array('backup/start' => count($names('backup/start', 'snapshot')), 'backup/cron' => count($names('backup/cron', 'snapshot')));
+$copies = array('backup/start' => count($names('backup/start', 'snapshot')), 'backup/cron' => count($names('backup/cron', 'snapshot')), 'backup/called' => count($names('backup/called', 'snapshot')));
 $GLOBALS['docroot'] = getenv('ZFSM_TEST_DOCROOT');
 $GLOBALS['zfsm_php'] = PHP_BINARY;
 // In Maintenance mode none starts, and the log says why; Normal (var.ini) starts them.
@@ -904,8 +924,9 @@ file_put_contents($root.'/var/local/emhttp/var.ini', "mdState=\"STARTED\"\nstart
 same(0, zfsmScheduleStartRuns(), 'the array start starts its runs');
 for ($waited = 0; $waited < 100 && count($sends()) === 0; $waited++) usleep(50000);
 for ($waited = 0; $waited < 100 && zfsmJobRunning(zfsmJobLockFile('tank/st', 'replicate')); $waited++) usleep(50000);
-same(array('backup/start' => $copies['backup/start'] + 1, 'backup/cron' => $copies['backup/cron']), array('backup/start' => count($names('backup/start', 'snapshot')), 'backup/cron' => count($names('backup/cron', 'snapshot'))),
-	'tank/st\'s copy gets a new snapshot; the cron one runs nothing: '.implode(' | ', $sends()));
+same(array('backup/start' => $copies['backup/start'] + 1, 'backup/cron' => $copies['backup/cron'], 'backup/called' => $copies['backup/called']),
+	array('backup/start' => count($names('backup/start', 'snapshot')), 'backup/cron' => count($names('backup/cron', 'snapshot')), 'backup/called' => count($names('backup/called', 'snapshot'))),
+	'tank/st\'s copy gets a new snapshot; the cron one and the one a script starts run nothing: '.implode(' | ', $sends()));
 file_put_contents('/boot/config/plugins/zfs.master/schedules.json', '{');
 $GLOBALS['docroot'] = $work.'/docroot';
 $reset();

@@ -58,7 +58,7 @@ function zfsmKeepRowsHtml(prefix, keep, copyKeeps, copies, shown = true) {
 
 // Repeat's choices that run: zfsmScheduleRepeats (ZFSMSchedule.php).
 function zfsmRepeats(every) {
-	return every === 'hourly' || every === 'days' || every === 'cron' || every === 'start';
+	return every === 'hourly' || every === 'days' || every === 'cron' || every === 'start' || every === 'called';
 }
 
 // Shows the rows that fit Repeat's choice: Days and Starts at for days of the week, Cron line for Custom (cron), Snapshots to keep for

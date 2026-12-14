@@ -21,6 +21,7 @@ require_once __DIR__.'/ZFSMScheduleHtml.php';
 require_once __DIR__.'/ZFSMScheduleTimes.php';
 require_once __DIR__.'/ZFSMArray.php';
 require_once __DIR__.'/ZFSMScheduleRun.php';
+require_once __DIR__.'/ZFSMScheduleCall.php';
 
 define('ZFSM_SCHEDULE_SCRIPT', '/usr/local/emhttp/plugins/zfs.master/scripts/schedule.php');
 define('ZFSM_SCHEDULE_DAYS', array('Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'));
@@ -28,9 +29,10 @@ define('ZFSM_SCHEDULE_DAYS', array('Sunday', 'Monday', 'Tuesday', 'Wednesday', '
 // the week, or a cron line's, a minute at least (ZFSMScheduleTimes.php).
 define('ZFSM_SCHEDULE_PERIODS', array('hourly' => 3600, 'days' => 86400, 'cron' => 60));
 
-// Whether $every is a Repeat that runs: on cron's times, or when the array starts (zfsmScheduleStartRuns); a dataset's None never does.
+// Whether $every is a Repeat that runs: on cron's times, when the array starts (zfsmScheduleStartRuns), or when a script starts it
+// (zfsmScheduleCall); a dataset's None never does.
 function zfsmScheduleRepeats($every) {
-	return $every === 'start' || zfsmScheduleTimed($every);
+	return $every === 'start' || $every === 'called' || zfsmScheduleTimed($every);
 }
 
 // Whether cron runs $every, from a line in schedules.cron.
@@ -229,8 +231,10 @@ function zfsmScheduleRuns($job, $from, $until) {
 define('ZFSM_SCHEDULE_CLASH_AHEAD', 14 * 86400 + 3600);
 
 // Why Snapshots Pattern gives one of $job's runs in the next two weeks the name of another snapshot it or a schedule in $jobs
-// sharing a dataset with it takes (or zfsmScheduleStartClash), so one of those runs can't take its own; $first: Repeat's run at $now is one. '' when none.
+// sharing a dataset with it takes (or zfsmScheduleStartClash, zfsmScheduleCalledClash), so one of those runs can't take its own; $first: Repeat's run at $now is one. '' when none.
 function zfsmScheduleClash($job, $jobs, $cfg, $now, $first) {
+	$called = zfsmScheduleCalledClash($job, $cfg, $now);
+	if ($called !== '') return $called;
 	$until = $now + ZFSM_SCHEDULE_CLASH_AHEAD;
 	$named = $first ? array(zfsmNewSnapshotName($cfg, $now) => 'this run') : array();
 	foreach ($jobs as $other) {
@@ -255,15 +259,16 @@ function zfsmScheduleClash($job, $jobs, $cfg, $now, $first) {
 }
 
 // Why $job and $other, sharing a dataset, can give one snapshot name: one runs when the array starts, which can be in a minute the
-// other runs, and Snapshots Pattern has no seconds. '' when not.
+// other runs on cron's times, and Snapshots Pattern has no seconds. '' when not.
 function zfsmScheduleStartClash($job, $other, $cfg, $now) {
-	if (($job['every'] === 'start') === ($other['every'] === 'start')) return '';
+	$pair = array($job['every'], $other['every']);
+	if (!in_array('start', $pair, true) || !(zfsmScheduleTimed($pair[0]) || zfsmScheduleTimed($pair[1]))) return '';
 	if (zfsmNewSnapshotNameHasSeconds($cfg, $now)) return '';
 	list($start, $timed) = $job['every'] === 'start' ? array('this schedule', zfsmScheduleWhat($other)) : array(zfsmScheduleWhat($other), 'this schedule');
 	return $start.' runs when the array starts, and Snapshots Pattern has no seconds: if that is in the minute '.$timed.' runs, both get one snapshot name';
 }
 
-// Each line names only its schedule's id; None and When the array starts have none. '' with no schedules.
+// Each line names only its schedule's id; None, When the array starts and When a script starts it have none. '' with no schedules.
 function zfsmScheduleCronText($jobs) {
 	$lines = array();
 	foreach ($jobs as $job) {
@@ -289,6 +294,7 @@ function zfsmScheduleCron($jobs) {
 function zfsmScheduleWhen($job) {
 	if (!zfsmScheduleRepeats($job['every'])) return 'never';
 	if ($job['every'] === 'start') return 'when the array starts';
+	if ($job['every'] === 'called') return 'when a script starts it';
 	if ($job['every'] === 'cron') return 'on the cron line '.$job['cron'];
 	$minute = sprintf('%02d', $job['minute']);
 	if ($job['every'] === 'hourly') return 'every hour at :'.$minute;
@@ -309,9 +315,9 @@ function zfsmScheduleKeepText($job) {
 }
 
 // The page's $time ('13:30') and $days ('1,3,5'; 0 is Sunday) as a schedule's minute, hour and days: -1 and none when unread. For
-// cron, $time is the line, and the others stay as an hourly one's, as When the array starts keeps them.
+// cron, $time is the line, and the others stay as an hourly one's, as When the array starts and When a script starts it keep them.
 function zfsmScheduleAt($every, $time, $days) {
-	if ($every === 'hourly' || $every === 'start') return array('minute' => 0, 'hour' => 0, 'days' => range(0, 6));
+	if ($every === 'hourly' || $every === 'start' || $every === 'called') return array('minute' => 0, 'hour' => 0, 'days' => range(0, 6));
 	if ($every === 'cron') return array('minute' => 0, 'hour' => 0, 'days' => range(0, 6), 'cron' => zfsmScheduleCronLine($time));
 	$at = preg_match('/^([01][0-9]|2[0-3]):([0-5][0-9])$/D', $time, $parts) === 1 ? array((int)$parts[2], (int)$parts[1]) : array(-1, -1);
 	$days = preg_match('/^[0-6](,[0-6])*$/D', $days) === 1 ? array_values(array_unique(array_map('intval', explode(',', $days)))) : array();

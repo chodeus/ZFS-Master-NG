@@ -89,7 +89,9 @@ same($old[0] + array('copy_keeps' => 0), zfsmScheduleRead()['valid']['aaaa0001']
 // schedule unusable (a copy on a server has no Copy Keeps) is not taken; a record shaped otherwise is one the plugin can't use.
 $repeat = array_diff_key($old[0], array('copy_keeps' => 0));
 $server = array_replace($repeat, array('id' => 'bbbb0001', 'dest' => 'data', 'server' => 'nas'));
-$odd = array(array('copy_keeps_of' => 'aaaa000x', 'value' => 0), array('copy_keeps_of' => 'aaaa0001'), array('copy_keeps_of' => 'aaaa0001', 'value' => 0, 'more' => 1), array('aaaa0001', 0), array('id' => array(1)), 'x');
+// Unknown Repeat: a later version's schedule, kept as it was.
+$later = array_replace($repeat, array('id' => 'dddd0001', 'every' => 'later'));
+$odd = array(array('copy_keeps_of' => 'aaaa000x', 'value' => 0), array('copy_keeps_of' => 'aaaa0001'), array('copy_keeps_of' => 'aaaa0001', 'value' => 0, 'more' => 1), array('aaaa0001', 0), array('id' => array(1)), 'x', $later);
 $put(json_encode(array_merge(array($repeat + array('copy_keeps' => '30d'), $server, array('copy_keeps_of' => 'aaaa0001', 'value' => 0), array('copy_keeps_of' => 'cccc0001', 'value' => 3),
 	array('copy_keeps_of' => 'bbbb0001', 'value' => 3)), $odd)), file_get_contents($fixture.'/schedules.cron'));
 $read = zfsmScheduleRead();
@@ -98,6 +100,8 @@ same(array('30d', $server, $odd), array($read['valid']['aaaa0001']['copy_keeps']
 same(array('saved' => true, 'why' => ''), zfsmScheduleChange(function($jobs) { return $jobs; }), 'a save');
 same(array(array('copy_keeps_of' => 'aaaa0001', 'value' => '30d')), array_values(array_filter(json_decode(file_get_contents(zfsmScheduleFile()), true), 'zfsmScheduleCopyKeepsShadowOf')),
 	'the save leaves one shadow, of the Copy Keeps the schedule holds');
+same(array($later), array_values(array_filter(json_decode(file_get_contents(zfsmScheduleFile()), true), function($record) { return ($record['id'] ?? null) === 'dddd0001'; })),
+	'and keeps the later version\'s schedule as it was');
 
 // No schedules.json: nothing is made. One that can't be read: the heal says so and leaves both files as they were.
 unlink(zfsmScheduleFile());
@@ -127,6 +131,6 @@ $said = $run('heal');
 same(array(1, 1, 1), array($said[0], preg_match('~^Schedules: The schedules were saved, but Unraid\'s crontab could not be rebuilt \(~', $said[1]),
 	substr_count((string)@file_get_contents('/boot/config/plugins/zfs.master/schedules.cron'), ' run 5e1f0001 ')), 'with no update_cron here, the rebuild failing is said, exit 1, and the files are written');
 same(array(array(0, ''), 2), array($run('heal'), substr_count($logged(), 'Schedules: ')), 'the next heal has nothing to do');
-same(array(2, 'Usage: schedule.php run <schedule id> | schedule.php now <schedule id> <time> | schedule.php start | schedule.php stop | schedule.php heal'), $run('heal x'), 'heal takes nothing more');
+same(array(2, 'Usage: schedule.php run <schedule id> | schedule.php now <schedule id> <time> | schedule.php call <schedule id> | schedule.php called <schedule id> <time> | schedule.php start | schedule.php stop | schedule.php heal'), $run('heal x'), 'heal takes nothing more');
 
 echo "schedule_downgrade_test passed\n";
