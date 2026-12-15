@@ -17,6 +17,9 @@ function zfsmReplicaTargetIsHost($target) {
 	return isset($target['run']);
 }
 
+// $host_bytes for a list that grows with the pool: snapshots, or the datasets below a holder.
+define('ZFSM_REPLICA_LIST_BYTES', 16 << 20);
+
 // zfs with $args where $target's copy lives: here, or a ZFS host's own zfs, whose answer past $host_bytes fails (zfsmReplicaAsk).
 // Never a trusted server: its checker runs only its verbs.
 function zfsmReplicaTargetZfs($target, $args, $host_bytes = ZFSM_KEEP_OUTPUT) {
@@ -110,7 +113,7 @@ function zfsmReplicaHolderClear($target, $zdest) {
 
 // Each filesystem and volume at and below $zdest on $target with whether it is mounted (a volume's is -): array(name => mounted, ''), or array(null, why not).
 function zfsmReplicaListed($target, $zdest) {
-	$listed = zfsmReplicaTargetZfs($target, array('list', '-H', '-o', 'name,mounted', '-t', 'filesystem,volume', '-r', $zdest), 16 << 20);
+	$listed = zfsmReplicaTargetZfs($target, array('list', '-H', '-o', 'name,mounted', '-t', 'filesystem,volume', '-r', $zdest), ZFSM_REPLICA_LIST_BYTES);
 	if (($listed['code'] ?? 1) !== 0) return array(null, zfsmKeepError($listed, 'zfs list failed'));
 	$mounted = array();
 	foreach (zfsmLines($listed['output']) as $line) {
@@ -175,7 +178,7 @@ function zfsmReplicaTargetToken($target, $zdest) {
 function zfsmReplicaTargetSnapshots($target, $zdest) {
 	if ($target['server'] === '') return array(zfsmReplicaMarks($zdest, 'snapshot'), '');
 	// A copy's list may be long; an answer past this much is no list.
-	$answer = zfsmReplicaTargetAsk($target, 'snapshots', $zdest, '', 16 << 20);
+	$answer = zfsmReplicaTargetAsk($target, 'snapshots', $zdest, '', ZFSM_REPLICA_LIST_BYTES);
 	return $answer['code'] === 0 ? array(zfsmReplicaMarksIn($zdest, $answer['output']), '') : array(null, $answer['error']);
 }
 

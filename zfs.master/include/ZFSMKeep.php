@@ -46,7 +46,7 @@ function zfsmKeepSnapshotsOf($datasets, $target = array('server' => '')) {
 	$extra = array('creation', 'userrefs', 'clones', ZFSM_KEEP_TAG);
 	$columns = implode(',', array_merge(array('name', 'guid', 'createtxg'), $extra));
 	// A host's list past 16 MiB fails, so Keep keeps all.
-	$listed = zfsmReplicaTargetZfs($target, array_merge(array('list', '-H', '-p', '-d', '1', '-t', 'snapshot', '-o', $columns, '-s', 'createtxg'), $datasets), 16 << 20);
+	$listed = zfsmReplicaTargetZfs($target, array_merge(array('list', '-H', '-p', '-d', '1', '-t', 'snapshot', '-o', $columns, '-s', 'createtxg'), $datasets), ZFSM_REPLICA_LIST_BYTES);
 	if (($listed['code'] ?? 1) !== 0) return zfsmKeepError($listed, 'zfs list failed');
 	$lines = array();
 	foreach (zfsmLines($listed['output']) as $line) $lines[(string)strstr($line, '@', true)][] = $line;
