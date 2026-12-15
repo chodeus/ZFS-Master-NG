@@ -97,10 +97,10 @@ same("# Generated ZFS Master NG schedules:\n15 * * * * $script run ffff0000 &> /
 	zfsmScheduleCronText(array($hourly, $daily, $weekly, $some)), 'hourly, and at an hour every day, on one day and on some days');
 same('', zfsmScheduleCronText(array()), 'no schedules, no cron file');
 same(array('every hour at :15', 'every day at 03:07', 'every Tuesday at 23:00', 'every Monday, Wednesday, Friday and Sunday at 13:30'), array_map('zfsmScheduleWhen', array($hourly, $daily, $weekly, $some)), 'each says when it runs, Monday first');
-same(array(true, true, false, false, false, false, false, false, false, false, false, false, false, false, false), array_map('zfsmScheduleValid', array($hourly, array('server' => 'nas', 'dest' => 'data') + $hourly,
+same(array(true, true, true, false, false, false, false, false, false, false, false, false, false, false, false), array_map('zfsmScheduleValid', array($hourly, array('server' => 'nas', 'dest' => 'data') + $hourly,
 	array('server' => 'nas', 'dest' => 'a/b') + $hourly, array('dest' => 'data') + $hourly, array('every' => 'minutely') + $hourly, array('every' => 'weekly') + $weekly, array('hour' => 24) + $daily, array('hour' => '3') + $daily,
 	array('minute' => 60) + $daily, array('days' => array()) + $daily, array('days' => array(3, 1)) + $daily, array('days' => array(1, 1)) + $daily, array('days' => array('1')) + $daily, array('days' => array(7)) + $daily, array('days' => array('x' => 1)) + $daily)),
-	'a copy here is a dataset in a pool, one on a server a name in its area; nothing runs more often than hourly; a time is numbers, and days 0 to 6, in order, each once');
+	'a copy here or on a ZFS host is a dataset in a pool, one on a trusted server a name in its area; nothing runs more often than hourly; a time is numbers, and days 0 to 6, in order, each once');
 $snapshots_job = array('dataset' => '', 'dest' => '') + $hourly;
 $under_job = array('dest' => 'backup/') + $hourly;
 same(array(true, true, true, false, false, false, false), array_map('zfsmScheduleValid', array(array('decrypted' => true) + $hourly, $snapshots_job, $under_job,
@@ -371,7 +371,7 @@ same(array('tank/data' => 'Nothing was scheduled: '.$no_day.'; under Snapshots t
 same(array(array(null, 0, 0, 0, '30d 12m', 5, -1), array('', 'all', 'all', '5', '30d 12m')),
 	array(array_map('zfsmCopyKeepsParse', array(' ', ' ALL ', 'all', '0', ' 12M 30d ', '5', 'x')), array_map('zfsmCopyKeepsField', array(null, 0, '0', 5, '30d 12m'))),
 	'Copy Keeps: nothing, all (0 too), rules, and what it can\'t read; shown back as given');
-same(array(array('tank/data' => 'Nothing was scheduled: leave Copy Keeps empty: what a copy on another server keeps, its Keep Replicas decides'),
+same(array(array('tank/data' => 'Nothing was scheduled: leave Copy Keeps empty for a server with ZFS Master NG, whose Keep Replicas decides what its copy keeps; a copy on a ZFS host takes a full name, such as pool/data'),
 	array('tank/data' => 'Nothing was scheduled: under Copy Keeps, give all to keep every snapshot, or give a number up to 9999, periods such as 7d 4w 12m (h, d, w, m or y, each once), both, or nothing to keep what its source keeps')),
 	array(zfsmScheduleAdd('tank/data', '', 'copy', 'nas', 'hourly', '', '', 0, $cfg, 0)['failed'], zfsmScheduleAdd('tank/data', '', 'backup/two', '', 'hourly', '', '', 0, $cfg, -1)['failed']),
 	'Copy Keeps on a copy on another server, and one it can\'t read');
@@ -673,9 +673,10 @@ same(array(array_merge($job, array('keep' => '7d', 'copy_keeps' => '30d 12m')), 
 	array($mine(), in_array(array('id' => 'zz'), $stored(), true), $cron(), preg_grep('/^(snapshot|send) /', $read('calls.log'))),
 	'only Keep and Copy Keeps change: its id, time and cron line stay, the record it can\'t use too, and no run starts');
 same(array('7 daily | Copy Keeps: 30 daily and 12 monthly', '[Run Now] [Change Keep] [Remove]'), array_slice(zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), $job['dataset'])[0] ?? array(), 4), 'Settings says it');
-same(array(1, 0), array(substr_count(zfsmSchedulesHtml($cfg), '<input type="button" value="Change Keep" data-id="'.$id.'" data-dataset="'.$job['dataset'].'" data-to="'.$job['dest'].'" data-when="'
-	.zfsmScheduleWhen($job).'" data-keep="7d" data-copy-keeps="30d 12m" onclick="zfsmScheduleKeepDialog(this)">'), substr_count(zfsmScheduleKeepButton(array('server' => 'nas') + $mine(), '', ''), 'data-copy-keeps')),
-	'its row\'s Change Keep carries what its dialog shows, as saved; one on a server has no Copy Keeps');
+same(array(1, 0, 1), array(substr_count(zfsmSchedulesHtml($cfg), '<input type="button" value="Change Keep" data-id="'.$id.'" data-dataset="'.$job['dataset'].'" data-to="'.$job['dest'].'" data-when="'
+	.zfsmScheduleWhen($job).'" data-keep="7d" data-copy-keeps="30d 12m" onclick="zfsmScheduleKeepDialog(this)">'), substr_count(zfsmScheduleKeepButton(array('server' => 'nas', 'dest' => 'data') + $mine(), '', ''), 'data-copy-keeps'),
+	substr_count(zfsmScheduleKeepButton(array('server' => 'box') + $mine(), '', ''), 'data-copy-keeps="30d 12m"')),
+	'its row\'s Change Keep carries what its dialog shows, as saved; one on a trusted server has no Copy Keeps, one on a ZFS host has');
 same(array(array('saved' => true, 'why' => ''), $job), array(zfsmScheduleKeepChange($id, 0, null), $mine()), 'Copy Keeps emptied is saved as none');
 $unchanged = $stored();
 $snapshots = array('id' => '0badc0e1', 'dataset' => '', 'dest' => '', 'server' => '', 'every' => 'hourly', 'minute' => 5, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0);

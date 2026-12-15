@@ -72,12 +72,14 @@ function zfsmScheduleTickValid($job, $key, $here = false) {
 	return !array_key_exists($key, $job) || ($job[$key] === true && $job['dest'] !== '' && !zfsmScheduleCopiesUnder($job) && (!$here || $job['server'] === ''));
 }
 
-// The copy is a dataset in a pool here, or one name inside the area on a trusted server (zfsmReplicaTargetDest).
+// The copy is a dataset in a pool here or on a ZFS host, or one name inside the area on a trusted server (zfsmReplicaTargetDest). Which
+// of the two another server is, each run finds out: a name now in the other list refuses its copy.
 function zfsmScheduleCopyValid($job) {
 	if (!zfsmValidDatasetName($job['dataset'] ?? null)) return false;
 	$dest = $job['dest'] ?? null;
 	$server = $job['server'] ?? null;
-	return $server === '' ? zfsmValidDatasetName($dest) && strpos($dest, '/') !== false : zfsmReplicaSenderName($server) && zfsmValidNameComponent($dest);
+	$whole = zfsmValidDatasetName($dest) && strpos($dest, '/') !== false;
+	return $server === '' ? $whole : zfsmReplicaSenderName($server) && ($whole || zfsmValidNameComponent($dest));
 }
 
 // Days of the week, 0 (Sunday) to 6: at least one, in order, each once.
@@ -353,7 +355,6 @@ function zfsmScheduleAdd($zdataset, $snapshot, $zdest, $server, $every, $time, $
 	$job = zfsmScheduleCopyKeepsSet(array('id' => '00000000', 'dataset' => $zdataset, 'dest' => $zdest, 'server' => $server, 'every' => $every) + zfsmScheduleAt($every, $time, $days)
 		+ array('keep' => $keep), $copy_keeps) + array_filter(array('decrypted' => ($choices['decrypt'] ?? false) === true, 'remake' => ($choices['remake'] ?? false) === true,
 		'replace' => ($choices['replace'] ?? false) === true));
-	if ($server !== '' && is_array(zfsmReplicaRemote($server, 'hosts'))) return zfsmFailure($zdataset, 'Nothing was scheduled: a repeat can\'t send to a ZFS host yet; pick Once');
 	$wrong = zfsmScheduleWrong($job);
 	if ($wrong !== '') return zfsmFailure($zdataset, 'Nothing was scheduled: '.$wrong);
 	if ($snapshot !== '') return zfsmFailure($zdataset, 'Nothing was scheduled: a schedule takes a new snapshot each run, so pick Take one now');

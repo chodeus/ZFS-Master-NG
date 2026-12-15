@@ -268,7 +268,7 @@ same(array(0, array(), array('a')), array(zfsmRunReplicate('tank/data', 'a', 'ba
 $far = zfsmKeepTag('nas', 'copy');
 foreach (array('r1', 'r2') as $name) createDatasetSnapshot('tank/data', $name, 0, array(ZFSM_KEEP_TAG => $far));
 $reset();
-same(array('', array('destroy tank/data@r1'), array()), array(zfsmKeepPrune('tank/data', array('server' => 'nas', 'dest' => 'copy', 'snapshot' => 'tank/data@r2'), 1, $far), $destroys(), preg_grep('/ copy$/', $read('calls.log'))), 'to a server, only here, and the copy is not asked');
+same(array('', array('destroy tank/data@r1'), array()), array(zfsmKeepPrune('tank/data', array('server' => 'nas', 'dest' => 'copy', 'snapshot' => 'tank/data@r2'), 1, $far, null, array('server' => 'nas')), $destroys(), preg_grep('/ copy$/', $read('calls.log'))), 'to a server, only here, and the copy is not asked');
 // A run removes at most 50, oldest first, of those it can: the copy's held or cloned ones and their twins take no place.
 $many = zfsmKeepTag('', 'backup/many');
 $append('datasets', "tank/many\tfilesystem");
@@ -305,7 +305,7 @@ same(array('', array('c4', 'c5'), array('c1', 'c3', 'c4', 'c5'), 5), array(zfsmK
 	'the source keeps its newest 2 though the copy\'s c1 is held; the copy its newest 3 and the held one, the one made by hand counted');
 same(1, substr_count($log(), 'Removed backup/ck@hand (not among the newest 3 Copy Keeps keeps)'), 'each removal from the copy says why');
 $reset();
-same(array('', array()), array(zfsmKeepCopyPrune(array('server' => 'nas') + $plan, 1), $destroys()), 'never a copy on a server: a dataset here can have its name');
+same(array('', array()), array(zfsmKeepCopyPrune(array('server' => 'nas') + $plan, 1, array('server' => 'nas')), $destroys()), 'never a copy on a server: a dataset here can have its name');
 list($ca, $plan) = $pair('ca', 9400);
 $reset();
 same(array('', array('c4', 'c5'), array('hand', 'c1', 'c2', 'c3', 'c4', 'c5')), array(zfsmKeepPrune('tank/ca', $plan, 2, $ca, 0), $short('tank/ca'), $short('backup/ca')), 'all keeps every one in the copy');

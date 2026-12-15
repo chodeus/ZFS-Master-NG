@@ -427,7 +427,7 @@ assert.deepEqual(pageLoads.filter(file => dialogFiles.includes(file)), dialogFil
 window.scrollTo = () => {};
 for (const file of dialogFiles) window.eval(fs.readFileSync(path.join(__dirname, '../zfs.master', file), 'utf8'));
 const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {} require $argv[1]; $job = json_decode($argv[2], true);'
-  + ' echo zfsmScheduleKeepButton($job, "backup/data", "every hour at :05"), zfsmScheduleKeepButton(array("id" => "0b0b0b0b", "server" => "nas", "keep" => 3) + $job, "data on server nas", "when the array starts");',
+  + ' echo zfsmScheduleKeepButton($job, "backup/data", "every hour at :05"), zfsmScheduleKeepButton(array("id" => "0b0b0b0b", "server" => "nas", "dest" => "data", "keep" => 3) + $job, "data on server nas", "when the array starts");',
   path.join(__dirname, '../zfs.master/backend/ZFSMOperations.php'), JSON.stringify({id: '0a1b2c3d', dataset: 'tank/data', dest: 'backup/data', server: '', every: 'hourly', minute: 5, hour: 0,
     days: [0, 1, 2, 3, 4, 5, 6], keep: '7d', copy_keeps: '30d 12m'})], {encoding: 'utf8'});
 (async () => {
