@@ -200,7 +200,7 @@ function zfsmScheduleCopiesRun($job, $jobs, $cfg, $now, $notify, $wait = ZFSM_SC
 // (zfsmScheduleTakenBeforeProblem). Its waits for other replications of a dataset share $wait, so it waits that long at most in all.
 function zfsmScheduleCopiesMade($job, $jobs, $cfg, $now, $wait) {
 	// Its own connection, for the levels above each copy (zfsmScheduleCopiesPlace); each copy's run opens another.
-	$target = zfsmReplicaTargetOpen($job['server']);
+	$target = zfsmReplicaTargetOpen($job['server'], true);
 	try {
 		return zfsmScheduleCopiesMadeOn($target, $job, $jobs, $cfg, $now, $wait);
 	} finally {

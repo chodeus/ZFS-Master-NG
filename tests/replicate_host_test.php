@@ -58,6 +58,8 @@ $host_tool('sudo', "[ \"\$1\" = -n ] || exit 2\nshift\n[ -n \"\${ZFSM_TEST_HOST_
 // ZFSM_TEST_HOST_LIST_FAIL: each zfs list there fails, as on a pool with an I/O error.
 $host_tool('zfs', "[ \"\$*\" = version ] && { printf 'zfs-2.2.6-1\\nzfs-kmod-2.2.6-1\\n'; exit 0; }\n"
 	."[ \"\$1\" = list ] && [ -n \"\${ZFSM_TEST_HOST_LIST_FAIL:-}\" ] && { eval \"d=\\\${\$#}\"; printf \"cannot open '%s': Input/output error\\n\" \"\$d\" >&2; exit 1; }\n"
+	// Real zfs answers get -o property,value with inherited values too, where the repo's fake gives local ones only.
+	."[ \"\$1\" = get ] && [ \"\$5\" = property,value ] && { eval \"d=\\\${\$#}\"; out=\$(\"\$ZFSM_TEST_BIN_DIR/zfs\" get -H -p -o property,value,source \"\$6\" \"\$d\") || exit \$?; printf '%s\\n' \"\$out\" | cut -f1,2; exit 0; }\n"
 	."if [ \"\$1\" = receive ] && [ -n \"\${ZFSM_TEST_HOST_REFUSE:-}\" ]; then\n"
 	."\tn=\$#; o=\n\twhile [ \"\$n\" -gt 0 ]; do a=\$1; shift; n=\$((n - 1))\n"
 	."\t\tif [ \"\$a\" = -o ]; then o=1; continue; fi\n"
@@ -182,9 +184,26 @@ same(0, zfsmRunReplicate('tank/data', 'd', 'backup/host copy', null, false, 'box
 same(array("zstd -d -q -c | zfs 'receive' '-s' '-u' '-o' 'readonly=on' '-o' 'canmount=noauto' 'backup/host copy'"), array_values(preg_grep("/'receive' /", $ran($ssh()))), 'box reads it through zstd -d');
 same(array('backup/host copy@b', 'backup/host copy@c', 'backup/host copy@d'), $names('backup/host copy', 'snapshot'), 'and the copy holds d');
 
+// A copy below a decrypted copy inherits its mark: only the copy's own counts, as the next run reads it (zfsmReplicaTargetCrypt).
+$reset();
+$pool('datasets', array_merge($read('pool/datasets'), array("backup/dec\tfilesystem")));
+$pool('props', array_merge($read('pool/props'), array("backup/dec\tzfs.master:raw\toff")));
+putenv('ZFSM_TEST_HOST_REFUSE=zfs.master:raw');
+same(0, zfsmRunReplicate('tank/enc', 'e', 'backup/dec/child', null, false, 'box', null, null, array('decrypt' => true)), 'a decrypted copy below another, on zfs allow without userprop');
+putenv('ZFSM_TEST_HOST_REFUSE');
+same(1, preg_match('/^warning: .* backup\/dec\/child on server box did not get zfs\.master:raw=off, /', implode('', $read('notify-detail.log'))), 'the run says it lacks its own mark: '.implode('', $read('notify-detail.log')));
+
 // A repeat to a host waits for a later version: nothing is saved and nothing runs.
 $reset();
 same(array('tank/data' => 'Nothing was scheduled: a repeat can\'t send to a ZFS host yet; pick Once'), zfsmScheduleAdd('tank/data', '', 'backup/host copy', 'box', 'hourly', '', array(), 0, $cfg)['failed'], 'a repeat to box');
 same(array(), $ssh(), 'and asks box nothing, as its first run never starts');
+// A schedule saved to a server whose name a ZFS host took since: its run is refused, and sends nothing.
+same(array('', ''), array(zfsmReplicaRemoteRemove('nas'), zfsmReplicaHostAdd('nas', '10.0.20.12', 22, 'backup', $host_key, zfsmKeyFingerprint($host_key))), 'nas removed, and a ZFS host named nas added');
+$reset();
+$told = array();
+same(1, zfsmRunReplicate('tank/data', 'sched1', 'backup/sched copy', null, true, 'nas', array('notify' => function($title, $text, $type) use (&$told) { $told[] = $type.': '.$text; }, 'wait' => 0,
+	'gone' => 'remove its schedule in Settings', 'hold' => function() { return ''; }), 0), 'a scheduled run to the host nas');
+same(array(array(), array(), array('warning: Replication of tank/data to backup/sched copy on server nas not started: nas is a ZFS host, which takes no scheduled copies yet: remove its schedule in Settings')),
+	array($names('backup/sched copy', 'snapshot'), $ssh(), $told), 'sends nothing, asks nas nothing, and says why');
 
 echo "replicate_host_test.php: passed\n";

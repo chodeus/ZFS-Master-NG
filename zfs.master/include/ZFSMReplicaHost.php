@@ -103,13 +103,14 @@ function zfsmReplicaHostHeld($link, $plan) {
 	$want = array('readonly' => 'on') + ($plan['type'] === 'filesystem' ? array('canmount' => 'noauto') : array('volmode' => 'none'));
 	if ($plan['how'] !== '' && !$plan['raw']) $want[ZFSM_REPLICA_RAW] = 'off';
 	$where = zfsmReplicaTargetWhere($link, $plan['dest']);
-	$answer = zfsmReplicaAsk($link, zfsmReplicaHostLine($link, array('get', '-H', '-p', '-o', 'property,value', implode(',', array_keys($want)), $plan['dest'])));
+	$answer = zfsmReplicaAsk($link, zfsmReplicaHostLine($link, array('get', '-H', '-p', '-o', 'property,value,source', implode(',', array_keys($want)), $plan['dest'])));
 	$pairs = function($props) { return implode(', ', array_map(function($property) use ($props) { return $property.'='.$props[$property]; }, array_keys($props))); };
 	if ($answer['code'] !== 0) return 'Whether '.$where.' got '.$pairs($want).' could not be read: '.rtrim($answer['error'], '.');
 	$found = array();
 	foreach (zfsmLines($answer['output']) as $line) {
 		$field = explode("\t", $line);
-		if (count($field) === 2) $found[$field[0]] = $field[1];
+		// Only a value set on the copy itself, not one inherited from a dataset above it, as zfsmReplicaTargetCrypt reads the mark.
+		if (count($field) === 3 && $field[2] === 'local') $found[$field[0]] = $field[1];
 	}
 	$missed = array_diff_assoc($want, $found);
 	if ($missed === array()) return '';

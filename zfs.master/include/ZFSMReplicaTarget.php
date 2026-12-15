@@ -4,12 +4,14 @@
 require_once __DIR__.'/ZFSMReplicaHost.php';
 
 // '' is this server; a trusted server's or ZFS host's name gives its connection (zfsmReplicaConnect, zfsmReplicaHostConnect) and its
-// name, or array('error' => why). zfsmReplicaDisconnect ends it.
-function zfsmReplicaTargetOpen($server) {
+// name, or array('error' => why). A ZFS host refuses a schedule's run ($scheduled), as no repeat sends to one yet. zfsmReplicaDisconnect ends it.
+function zfsmReplicaTargetOpen($server, $scheduled = false) {
 	if ($server === '') return array('server' => '');
 	$remote = zfsmReplicaRemoteNamed($server);
 	if (is_string($remote)) return array('error' => $remote);
-	return (zfsmReplicaIsHost($remote) ? zfsmReplicaHostConnect($remote) : zfsmReplicaConnect($remote)) + array('server' => $server);
+	if (!zfsmReplicaIsHost($remote)) return zfsmReplicaConnect($remote) + array('server' => $server);
+	if ($scheduled) return array('error' => $server.' is a ZFS host, which takes no scheduled copies yet: remove its schedule in Settings');
+	return zfsmReplicaHostConnect($remote) + array('server' => $server);
 }
 
 // Whether $target is a ZFS host, whose user's shell runs zfs itself (zfsmReplicaHostConnect): it has no checker and no area.
@@ -228,6 +230,11 @@ function zfsmReplicaTargetZstdStep($target, $plan) {
 // The checker's receive for $target's stream: receive-zstd when it goes through zstd.
 function zfsmReplicaTargetReceiveRequest($target, $plan) {
 	return zfsmReplicaRequest(zfsmReplicaTargetZstdStep($target, $plan) !== null ? 'receive-zstd' : 'receive', $plan['dest']);
+}
+
+// After a receive: '' here and on a trusted server, where root receives with each -o; on a ZFS host, what zfsmReplicaHostHeld finds.
+function zfsmReplicaTargetHeld($target, $plan) {
+	return zfsmReplicaTargetIsHost($target) ? zfsmReplicaHostHeld($target, $plan) : '';
 }
 
 // A ZFS host's receive line for $plan's stream: zfs receive as here (zfsmReplicateReceiveArgs), after zstd -d when it goes through zstd.

@@ -189,7 +189,7 @@ function zfsmRunReplicate($zdataset, $snapshot, $zdest, $started = null, $take =
 		// Asked again after the lock and the snapshot: a check may have started since.
 		$check = $take && $schedule !== null ? (isset($schedule['hold']) ? $schedule['hold']() : zfsmArrayHold($zdataset, $zdest, $server)) : '';
 		if ($check !== '') return zfsmReplicateHeld($run, $check);
-		$target = zfsmReplicaTargetOpen($server);
+		$target = zfsmReplicaTargetOpen($server, $schedule !== null);
 		$target = zfsmReplicaTargetZstd($target);
 		list($why, $made) = zfsmReplicateLevels($schedule, $target, $zdataset, $zdest);
 		if ($why !== '') return zfsmReplicateRefused($run, $made, $why, array('', 'normal'));
@@ -354,8 +354,7 @@ function zfsmReplicateSent($plan, $zdataset, $snapshot, $take, $target, $tag, $s
 	}
 	$marked = zfsmReplicaMark($zdataset, $plan);
 	$unmarked = $marked === '' ? '' : 'The bookmark for the next run could not be made: '.rtrim($marked, '.').'. The next run needs the snapshot of this run to send only the changes';
-	$unset = zfsmReplicaTargetIsHost($target) ? zfsmReplicaHostHeld($target, $plan) : '';
-	$note = implode('. ', array_filter(array($unmarked, $unset, $plan['holder'] ? zfsmReplicaHolderClear($plan['dest']) : '', zfsmReplicaNoteCarry($target, $plan, $zdataset, $notes), zfsmKeepRelease($zdataset, $tag)), 'strlen'));
+	$note = implode('. ', array_filter(array($unmarked, zfsmReplicaTargetHeld($target, $plan), $plan['holder'] ? zfsmReplicaHolderClear($plan['dest']) : '', zfsmReplicaNoteCarry($target, $plan, $zdataset, $notes), zfsmKeepRelease($zdataset, $tag)), 'strlen'));
 	zfsmLog('Replication of '.$what.' finished'.$how.'.'.($note !== '' ? ' '.$note.'.' : ''), LOG_NOTICE);
 	return array(0, 'Replication of '.$what.' finished'.$how.'.'.($note !== '' ? ' '.zfsmSafeText($note.'.') : ''), $note === '' ? 'normal' : 'warning');
 }
