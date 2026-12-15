@@ -17,7 +17,7 @@ See and manage your ZFS pools, datasets and snapshots from Unraid's **Main** tab
 - **Snapshots Admin** — filter, sort, browse a snapshot's files, or see what changed since it
 - **Snapshot notes** — write why you took a snapshot, or give the snapshots a schedule takes a note; see, filter and change notes in Snapshots Admin; a note goes with its snapshot to the copies Replicate makes, on another server once it runs this version or later
 - **Snapshot schedules** — snapshot every dataset hourly, on chosen days, on a cron line, when the array starts or when a script starts it, and keep the newest, plus the newest of each of the last days, weeks, months or years you choose; a dataset can have its own (not a read-only, legacy-mounted or Sanoid/Syncoid one), or none
-- **Replication** — copy datasets to another pool or ZFS Master NG server, once or on a schedule, or every dataset into one dataset, here or on another ZFS Master NG server, on a schedule (Replicate Every Dataset)
+- **Replication** — copy datasets to another pool, a ZFS Master NG server or any ZFS server over SSH (TrueNAS, Proxmox, Linux), once or on a schedule, or every dataset into one dataset, here or on another server, on a schedule (Replicate Every Dataset)
 - **Move from a replication script** — Take Over moves the copies Syncoid made in the same pool to where scheduled copies go, so each that still matches its dataset carries on without sending everything again; its review says which stay, and why; their Sanoid and Syncoid snapshots join Keep, so Snapshots to keep removes them as they age; Syncoid's newest syncoid_ snapshot for each copy gets a bookmark first, so a copy on another server that holds it can still take only the changes; see the [guide](https://github.com/chodeus/ZFS-Master-NG/wiki/Move-from-a-replication-script)
 - **Run Now** — run a schedule straight away from Settings
 - **Array checks** — schedules wait while the array is stopped or starting (a When the array starts schedule runs as it starts), and scheduled copies that use one of this server's array disks wait during its parity check or rebuild, and a stop ends the runs still going so the array can stop; a copy carries on at its next run
@@ -34,7 +34,7 @@ See and manage your ZFS pools, datasets and snapshots from Unraid's **Main** tab
 
 Each dataset row has an **Actions** menu. These items do more than their name says:
 
-- **Replicate** — copies the dataset to another pool, or to another ZFS Master NG server added in Settings: once, or as a repeat (hourly, on chosen days, on a cron line, when the array starts or when a script starts it) that keeps the snapshots you choose. An encrypted dataset is sent raw, or decrypted if you choose. See [Replicate repeats](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#replicate-repeats).
+- **Replicate** — copies the dataset to another pool, or to another ZFS Master NG server or ZFS host added in Settings: once, or as a repeat (hourly, on chosen days, on a cron line, when the array starts or when a script starts it) that keeps the snapshots you choose. An encrypted dataset is sent raw, or decrypted if you choose. See [Replicate repeats](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#replicate-repeats).
 - **Schedules** — gives the dataset its own snapshot schedule and its own copies, in place of Snapshot Every Dataset and Replicate Every Dataset in Settings. Default follows the nearest dataset above with its own; None stops that part only. The [Schedules guide](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules) takes you through both, step by step.
 - **Rewrite Files** (Unraid 7.3+) — writes the dataset's files again, so a changed compression, checksum, dedup or copies setting applies to data already there. Snapshots keep the old blocks, so the pool can use more space until they are deleted.
 - **Snapshots Admin** — lists the dataset's snapshots, and its children's if you like, to filter and sort. From there you can browse a snapshot's files, see what changed since it, roll back, clone, hold, rename, or delete several at once.
@@ -45,7 +45,7 @@ Each dataset row has an **Actions** menu. These items do more than their name sa
 
 ## Coming next
 
-- **More places to copy to** — any ZFS server over SSH, without ZFS Master NG there, or a folder on a disk without ZFS, as a mirror or as dated versions
+- **More places to copy to** — a folder on a disk without ZFS, as a mirror or as dated versions
 - **Skip empty snapshots** — no new snapshot when nothing changed since the last one
 - **Snapshot preview** — open a snapshot as a writable copy outside your shares, look through it or point a container at it, then discard it
 
