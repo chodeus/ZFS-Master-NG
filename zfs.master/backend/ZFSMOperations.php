@@ -17,6 +17,8 @@ require_once __ROOT__."/include/ZFSMReplicate.php";
 require_once __ROOT__."/include/ZFSMKeep.php";
 require_once __ROOT__."/include/ZFSMReplicaServe.php";
 require_once __ROOT__."/include/ZFSMReplicaRemote.php";
+require_once __ROOT__."/include/ZFSMReplicaLists.php";
+require_once __ROOT__."/include/ZFSMReplicaHost.php";
 require_once __ROOT__."/include/ZFSMReplicaTarget.php";
 require_once __ROOT__."/include/ZFSMSchedule.php";
 require_once __ROOT__."/include/ZFSMFeatures.php";

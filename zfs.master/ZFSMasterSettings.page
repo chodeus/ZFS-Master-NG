@@ -252,11 +252,18 @@ _(Servers)_:
 > The servers this one may send copies to. Under each is the line to paste into that server's **Users**, **root**, **SSH authorized keys**. **Test** checks that server, and makes this server's dataset there if it is missing. [Servers](https://github.com/chodeus/ZFS-Master-NG/wiki/Settings#servers)
 :end
 
+_(ZFS Hosts)_:
+: <span id="zfsm-send-hosts"><?=zfsmReplicaRemotesHtml(zfsmReplicaRemotes('hosts'), 'hosts')?></span> <span id="zfsm-send-hosts-status" style="color:#e22828"></span>
+
+:zc_settings_send_hosts_plug:
+> Other ZFS servers without ZFS Master NG. Replicate and Schedules can't send to them yet. Under each is the line for its user's SSH authorized keys; that key can run any command there. **Test** reads its OpenZFS version. [ZFS Hosts](https://github.com/chodeus/ZFS-Master-NG/wiki/Settings#zfs-hosts)
+:end
+
 _(Add A Server)_:
-: <input type="text" id="zfsm-send-name" placeholder="name" aria-label="Name" style="width:8em"> <input type="text" id="zfsm-send-host" placeholder="IP address" aria-label="IP address"> <input type="text" id="zfsm-send-port" value="22" aria-label="SSH port" style="width:4em"> <input type="button" value="Read Host Key" onclick="zfsmSendScan()"> <span id="zfsm-send-found" aria-live="polite"></span>
+: <select id="zfsm-send-list" aria-label="Kind"><option value="remotes">ZFS Master NG server</option><option value="hosts">ZFS host</option></select> <input type="text" id="zfsm-send-name" placeholder="name" aria-label="Name" style="width:8em"> <input type="text" id="zfsm-send-host" placeholder="IP address" aria-label="IP address"> <input type="text" id="zfsm-send-port" value="22" aria-label="SSH port" style="width:4em"> <input type="text" id="zfsm-send-user" value="root" placeholder="user" aria-label="User to log in as" style="width:6em" hidden> <input type="button" value="Read Host Key" onclick="zfsmSendScan()"> <span id="zfsm-send-found" aria-live="polite"></span>
 
 :zc_settings_send_add_plug:
-> Its name, IP address and SSH port, then **Read Host Key**. Add it only if the key matches **This Server's Host Key** on that server.
+> Its name, IP address, SSH port and, on a ZFS host, the user to log in as; then **Read Host Key**. Add it only if the key matches **This Server's Host Key** on that server, or the host's own.
 :end
 
 </details>
@@ -474,17 +481,19 @@ function zfsmSendKey() {
 		if (answer.error) return button.prop('disabled', false);
 		$('#zfsm-send-key').html(answer.key_html);
 		$('#zfsm-send-servers').html(answer.servers_html);
+		$('#zfsm-send-hosts').html(answer.hosts_html);
 	});
 }
-// After an Add or Remove: the list, and Server's options (all but This server), which keep what it has chosen.
+// After an Add or Remove: both lists, and Server's options (all but This server), which keep what it has chosen.
 function zfsmSendServersShown(answer) {
 	$('#zfsm-send-servers').html(answer.servers_html);
+	$('#zfsm-send-hosts').html(answer.hosts_html);
 	var server = $('#zfsm-copysched-server');
 	server.children().slice(1).remove();
 	server.append(answer.server_options);
 }
 function zfsmSendScan() {
-	var asked = {host: $('#zfsm-send-host').val(), port: $('#zfsm-send-port').val()};
+	var asked = {list: $('#zfsm-send-list').val(), host: $('#zfsm-send-host').val(), port: $('#zfsm-send-port').val()};
 	var found = $('#zfsm-send-found').css('color', '').text('Reading…');
 	var ask = ++zfsm_send_asked;
 	zfsm_send_found = null;
@@ -495,11 +504,14 @@ function zfsmSendScan() {
 		zfsm_send_found = $.extend(asked, {key: answer.key, fingerprint: answer.fingerprint});
 		var add = $('<input type="button" value="Add" disabled>').on('click', zfsmSendAdd);
 		var match = $('<input type="checkbox">').on('change', function() { add.prop('disabled', !this.checked); });
-		found.empty().append(document.createTextNode('Host key '+answer.fingerprint+' '), $('<label>').append(match, ' matches that server\'s Settings'), ' ', add);
+		var where = asked.list === 'hosts' ? ' matches the host\'s own key' : ' matches that server\'s Settings';
+		found.empty().append(document.createTextNode('Host key '+answer.fingerprint+' '), $('<label>').append(match, where), ' ', add);
 	});
 }
-// A changed address or port needs its own host key read again.
-$('#zfsm-send-host, #zfsm-send-port').on('input', function() { zfsm_send_asked++; zfsm_send_found = null; $('#zfsm-send-found').empty(); });
+// A changed address, port or kind needs its own host key read again; only a ZFS host has a user.
+function zfsmSendForget() { zfsm_send_asked++; zfsm_send_found = null; $('#zfsm-send-found').empty(); }
+$('#zfsm-send-host, #zfsm-send-port').on('input', zfsmSendForget);
+$('#zfsm-send-list').on('change', function() { zfsmSendForget(); $('#zfsm-send-user').prop('hidden', this.value !== 'hosts'); }).trigger('change');
 function zfsmSendAdd() {
 	if (!zfsm_send_found) return;
 	var ask = zfsm_send_asked;
@@ -507,7 +519,7 @@ function zfsmSendAdd() {
 	found.children('.zfsm-send-refused').remove();
 	// Off while it runs: a second click would answer "already a server here" for an Add that worked.
 	var controls = found.find('input').prop('disabled', true);
-	zfsmSendPost($.extend({cmd: 'replicaadd', name: $('#zfsm-send-name').val(), server: $('#zfsm-copysched-server').val()}, zfsm_send_found), function(answer) {
+	zfsmSendPost($.extend({cmd: 'replicaadd', name: $('#zfsm-send-name').val(), user: $('#zfsm-send-user').val(), server: $('#zfsm-copysched-server').val()}, zfsm_send_found), function(answer) {
 		if (!answer.error) zfsmSendServersShown(answer);
 		// A host key read since keeps its fields and its Add.
 		if (ask !== zfsm_send_asked) return;
@@ -521,9 +533,9 @@ function zfsmSendAdd() {
 		$('#zfsm-send-name, #zfsm-send-host').val('');
 	});
 }
-function zfsmSendRemove(name) {
-	zfsmSendPost({cmd: 'replicaremove', name: name, server: $('#zfsm-copysched-server').val()}, function(answer) {
-		$('#zfsm-send-servers-status').text(answer.error || '');
+function zfsmSendRemove(name, list) {
+	zfsmSendPost({cmd: 'replicaremove', name: name, list: list, server: $('#zfsm-copysched-server').val()}, function(answer) {
+		$('#zfsm-send-' + (list === 'hosts' ? 'hosts' : 'servers') + '-status').text(answer.error || '');
 		if (!answer.error) zfsmSendServersShown(answer);
 	});
 }
@@ -648,11 +660,11 @@ function zfsmEverySave(prefix, cmd) {
 	$('#' + prefix + '-every, #' + prefix + '-server').on('change', function() { zfsmEverySync(prefix); });
 	zfsmEverySync(prefix);
 });
-function zfsmSendTest(name, id) {
+function zfsmSendTest(name, id, list) {
 	var status = $(document.getElementById(id)).css('color', '').text('Asking…');
-	zfsmSendPost({cmd: 'replicatest', name: name}, function(answer) {
+	zfsmSendPost({cmd: 'replicatest', name: name, list: list}, function(answer) {
 		if (answer.error) return status.css('color', '#e22828').text(answer.error);
-		status.text('Ready: copies go into '+answer.area);
+		status.text(answer.said);
 	});
 }
 // Accept Replicas Into, checked on load too (no change event) so the saved value shows its warning; an answer for a value changed since is dropped.

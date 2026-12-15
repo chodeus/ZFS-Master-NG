@@ -436,6 +436,25 @@ switch ($check) {
 		if (strpos($html, '<input type="text" id="zfsm-snapsched-note" maxlength="255" placeholder="No note" value="Hourly &lt;auto&gt; &amp; &quot;kept&quot;">') === false) { fwrite(STDERR, "settings page does not show the note as saved\n"); exit(1); }
 		break;
 
+	case 'settings_send_lists':
+		// A saved server and a saved ZFS host both show, on the page alone, as Unraid loads it (no ZFSMOperations.php).
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		require_once $docroot.'/webGui/include/Helpers.php';
+		$dir = '/boot/config/plugins/zfs.master/ssh';
+		@mkdir($dir, 0700, true);
+		$key = 'ssh-ed25519 '.base64_encode("\0\0\0\x0bssh-ed25519\0\0\0\x20".str_repeat("\x01", 32));
+		file_put_contents($dir.'/remotes.json', json_encode(array(array('name' => 'nas', 'host' => '10.0.20.11', 'port' => 22, 'key' => $key))));
+		file_put_contents($dir.'/hosts.json', json_encode(array(array('name' => 'box', 'host' => '10.0.20.21', 'port' => 22, 'user' => 'backup', 'key' => $key))));
+		try {
+			$html = run_page($docroot.'/plugins/zfs.master/ZFSMasterSettings.page', true);
+		} finally {
+			unlink($dir.'/remotes.json');
+			unlink($dir.'/hosts.json');
+		}
+		if (!preg_match('#<span id="zfsm-send-servers"><span style="display:block">nas \(10\.0\.20\.11 port 22\), host key SHA256:#', $html)) { fwrite(STDERR, "settings page does not list the saved server\n"); exit(1); }
+		if (!preg_match('#<span id="zfsm-send-hosts"><span style="display:block">box \(backup@10\.0\.20\.21 port 22\), host key SHA256:#', $html)) { fwrite(STDERR, "settings page does not list the saved ZFS host\n"); exit(1); }
+		break;
+
 	case 'create_popup':
 		$_SERVER['REQUEST_METHOD'] = 'GET';
 		$_GET = array('zpool' => 'tank');
