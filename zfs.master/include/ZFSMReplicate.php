@@ -152,9 +152,8 @@ function zfsmReplicaNoteCarry($target, $plan, $zdataset, $notes) {
 	return $note === '' ? '' : zfsmReplicaTargetNote($target, $plan['dest'].strstr($plan['snapshot'], '@'), $note);
 }
 
-// For a schedule that makes its copy again ('remake', not 'under', whose run made its own): each dataset missing here between the pool and
-// $zdest made a holder (zfsmReplicaHolderMake); array('' or why not, those it made). A name the plan refuses makes none, nor a copy on
-// another server: a trusted server's goes inside its area, and on a ZFS host the dataset a copy goes inside must exist.
+// For a schedule that makes its copy again here ('remake', not 'under', whose run made its own): each dataset missing between the pool
+// and $zdest made a holder (zfsmReplicaHolderMake); array('' or why not, those it made). None for a name the plan refuses.
 function zfsmReplicateLevels($schedule, $target, $zdataset, $zdest) {
 	$made = array();
 	if (!($schedule['remake'] ?? false) || ($schedule['under'] ?? false) || ($target['server'] ?? null) !== '' || zfsmReplicaTargetNameWrong($zdataset, $zdest) !== '') return array('', $made);
