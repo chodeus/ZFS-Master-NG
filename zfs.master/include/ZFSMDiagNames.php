@@ -88,7 +88,9 @@ function zfsmDiagLearnPools($log, $debug) {
 		preg_match_all('~ on server \K[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}?(?=[.:,;]?(?:\s|$))~', $line, $servers);
 		// And a key line made before a rename names this server's old name (zfsmReplicaConnect).
 		preg_match_all('~The key line on \S+ is for \K[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}?(?=, but this server is )~', $line, $old);
-		array_map('zfsmDiagKnowWord', array_merge($servers[0], $old[0]));
+		// A ZFS host's user, as its lines name it (include/ZFSMReplicaHost.php): one removed from hosts.json since is known by that.
+		preg_match_all('~(?:The login shell of |zfs version (?:failed )?as |SSH authorized keys of |zfs allow )\K[A-Za-z_][A-Za-z0-9_.-]{0,31}(?= )~', $line, $users);
+		array_map('zfsmDiagKnowWord', array_merge($servers[0], $old[0], array_diff($users[0], array('root'))));
 	}
 	preg_match_all('~ exit 0 in [0-9.]+ s: (?:zfs|zpool) \K.*$~m', $debug, $commands);
 	preg_match_all('~(?<!\S)[A-Za-z][A-Za-z0-9_.:-]*(?=/[A-Za-z0-9])~', implode("\n", $commands[0]), $named);

@@ -52,7 +52,9 @@ $host_tool = function($name, $body) use ($work) {
 	chmod($work.'/hostbin/'.$name, 0755);
 };
 $host_tool('id', "echo \"\${ZFSM_TEST_HOST_UID:-1000}\"\n");
-$host_tool('sudo', "[ \"\$1\" = -n ] || exit 2\nshift\n[ -n \"\${ZFSM_TEST_HOST_SUDO:-}\" ] || { echo 'sudo: a password is required' >&2; exit 1; }\nexec \"\$@\"\n");
+// sudo warns of itself on each run, as on a host whose name /etc/hosts lacks.
+$host_tool('sudo', "[ \"\$1\" = -n ] || exit 2\nshift\n[ -n \"\${ZFSM_TEST_HOST_SUDO:-}\" ] || { echo 'sudo: a password is required' >&2; exit 1; }\n"
+	."echo 'sudo: unable to resolve host box: Name or service not known' >&2\nexec \"\$@\"\n");
 // ZFSM_TEST_HOST_LIST_FAIL: each zfs list there fails, as on a pool with an I/O error.
 $host_tool('zfs', "[ \"\$*\" = version ] && { printf 'zfs-2.2.6-1\\nzfs-kmod-2.2.6-1\\n'; exit 0; }\n"
 	."[ \"\$1\" = list ] && [ -n \"\${ZFSM_TEST_HOST_LIST_FAIL:-}\" ] && { eval \"d=\\\${\$#}\"; printf \"cannot open '%s': Input/output error\\n\" \"\$d\" >&2; exit 1; }\n"
@@ -153,10 +155,10 @@ same(array('warning: Replication of tank/data@c to backup/allowed on server box 
 same(true, in_array('tank/data#'.zfsmReplicaBookmarkPrefix('box@backup/allowed').'c', $names('tank/data', 'bookmark'), true), 'its bookmark is made, as the copy holds c');
 $reset();
 putenv('ZFSM_TEST_HOST_REFUSE=zfs.master:raw');
-same(0, zfsmRunReplicate('tank/enc', 'e', 'backup/enc', null, false, 'box', null, null, array('decrypt' => true)), 'an encrypted dataset sent decrypted, on zfs allow without userprop');
+same(0, zfsmRunReplicate('tank/enc', 'e', 'backup/enc copy', null, false, 'box', null, null, array('decrypt' => true)), 'an encrypted dataset sent decrypted, on zfs allow without userprop');
 putenv('ZFSM_TEST_HOST_REFUSE');
-same(array('warning: Replication of tank/enc@e to backup/enc on server box finished (in full). backup/enc on server box did not get zfs.master:raw=off, which its user may not set there: '
-	.'on the host run zfs allow backup userprop backup, then zfs set zfs.master:raw=off backup/enc.'), $read('notify-detail.log'), 'the copy lacks the mark of a decrypted copy, and the run says so');
+same(array('warning: Replication of tank/enc@e to backup/enc copy on server box finished (in full). backup/enc copy on server box did not get zfs.master:raw=off, which its user may not set there: '
+	.'on the host run zfs allow backup userprop backup, then zfs set zfs.master:raw=off backup/enc\\ copy.'), $read('notify-detail.log'), 'the copy lacks the mark of a decrypted copy, and the run says so, its name typed as sh reads it');
 $reset();
 same(0, zfsmRunReplicate('tank/vol', 'v', 'backup/vol', null, false, 'box'), 'a volume\'s copy, with every setting taken');
 same(array('normal: Replication of tank/vol@v to backup/vol on server box finished (in full).'), $read('notify-detail.log'), 'is read back as a volume: volmode, not canmount');
