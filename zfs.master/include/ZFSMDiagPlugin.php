@@ -258,7 +258,9 @@ function zfsmDiagReplicaSchedules($ctx) {
 	$rows = '';
 	foreach ($read['valid'] ?? array() as $id => $job) {
 		zfsmDiagKnowWord($job['server']);
-		$dest = $job['server'] === '' ? zfsmDiagNamed($job['dest']) : zfsmDiagToken($job['dest']).' on server '.$job['server'];
+		// A trusted server's copy is one name in its area; a ZFS host's is a dataset there, named as one here is.
+		$named = $job['server'] === '' || strpos($job['dest'], '/') !== false ? zfsmDiagNamed($job['dest']) : zfsmDiagToken($job['dest']);
+		$dest = $named.($job['server'] === '' ? '' : ' on server '.$job['server']);
 		$whose = $job['dataset'] === '' ? '(every dataset)' : zfsmDiagNamed($job['dataset']);
 		$under = $job['every'] === 'none' ? '(no copies)' : zfsmDiagNamed(rtrim($job['dest'], '/')).'/ (each dataset under it)'.($job['server'] !== '' ? ' on server '.$job['server'] : '');
 		$what = zfsmScheduleCopiesUnder($job) ? array($whose, $under) : (zfsmScheduleSnapshotsOnly($job) ? array($whose, '(snapshots only)') : array(zfsmDiagNamed($job['dataset']), $dest));

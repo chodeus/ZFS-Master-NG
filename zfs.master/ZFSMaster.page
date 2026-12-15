@@ -815,7 +815,7 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 				popup.querySelector('#zfsm-replicate-every').addEventListener('change', () => {
 					const snapshot = popup.querySelector('#zfsm-replicate-snapshot').value;
 					// Repeat sets Snapshot to Take one now: the plan changes only when Snapshot did.
-					if (zfsmReplicateRepeatSync(popup) !== '' && snapshot !== '') plan();
+					if (zfsmReplicateRepeatSync(popup, options.hosts) !== '' && snapshot !== '') plan();
 				});
 				const server = popup.querySelector('#zfsm-replicate-server');
 				let filled = popup.querySelector('#zfsm-replicate-dest').value;
@@ -825,7 +825,7 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 					// A name typed in stays; one the dialog filled in follows the server.
 					if (dest.value === filled) dest.value = filled = zfsmReplicateName(options.last_destination, server.value, zdataset, options.hosts);
 					dest.placeholder = zfsmReplicatePlaceholder(server.value, options.hosts);
-					zfsmReplicateRepeatSync(popup);
+					zfsmReplicateRepeatSync(popup, options.hosts);
 					plan();
 				});
 				plan();

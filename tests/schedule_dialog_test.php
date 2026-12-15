@@ -460,12 +460,12 @@ same(array(array($copy('tank/nest') => 'left where it is, as a schedule sends co
 	'a copy another Copy Under is in stays; one only its own repeat goes to moves');
 same(array('tank/nest4', 'backup/tank/nest4'), array(array_column($stored(), 'dataset', 'id')['3e5a7c9b'], array_column($stored(), 'dest', 'id')['3e5a7c9b']), 'and that repeat sends to it there');
 // Only the renamed dataset's repeats that send into the copy follow it; one that could not follow says where it still sends.
-$repeat = function($id, $dataset, $dest) use ($m) { return array($id => array('id' => $id, 'dataset' => $dataset, 'dest' => $dest, 'server' => '', 'every' => 'days') + zfsmScheduleAt('days', sprintf('04:%02d', $m), '2') + array('keep' => 0)); };
-zfsmScheduleChange(function($jobs) use ($repeat) { return $jobs + $repeat('3e5a7c9c', 'tank/nest3b', 'backup/tank/nest4/b') + $repeat('3e5a7c9d', 'tank/nest4', 'backup/nest4'); });
-$dests = function() use ($stored) { return array_intersect_key(array_column($stored(), 'dest', 'id'), array_flip(array('3e5a7c9b', '3e5a7c9c', '3e5a7c9d'))); };
+$repeat = function($id, $dataset, $dest, $server = '') use ($m) { return array($id => array('id' => $id, 'dataset' => $dataset, 'dest' => $dest, 'server' => $server, 'every' => 'days') + zfsmScheduleAt('days', sprintf('04:%02d', $m), '2') + array('keep' => 0)); };
+zfsmScheduleChange(function($jobs) use ($repeat) { return $jobs + $repeat('3e5a7c9c', 'tank/nest3b', 'backup/tank/nest4/b') + $repeat('3e5a7c9d', 'tank/nest4', 'backup/nest4') + $repeat('3e5a7c9a', 'tank/nest4', 'backup/tank/nest4', 'box'); });
+$dests = function() use ($stored) { return array_intersect_key(array_column($stored(), 'dest', 'id'), array_flip(array('3e5a7c9a', '3e5a7c9b', '3e5a7c9c', '3e5a7c9d'))); };
 $held = zfsmScheduleRead()['valid'];
-same(array('', array('3e5a7c9b' => 'backup/tank/nest5', '3e5a7c9c' => 'backup/tank/nest4/b', '3e5a7c9d' => 'backup/nest4')),
-	array(zfsmScheduleCopiesRepeatsFollow('tank/nest4', 'backup/tank/nest4', 'backup/tank/nest5', $held), $dests()), 'one of another dataset, or sending elsewhere, stays');
+same(array('', array('3e5a7c9b' => 'backup/tank/nest5', '3e5a7c9c' => 'backup/tank/nest4/b', '3e5a7c9d' => 'backup/nest4', '3e5a7c9a' => 'backup/tank/nest4')),
+	array(zfsmScheduleCopiesRepeatsFollow('tank/nest4', 'backup/tank/nest4', 'backup/tank/nest5', $held), $dests()), 'one of another dataset, sending elsewhere, or to that name on a ZFS host, stays');
 same(zfsmScheduleRead()['valid'], $held, 'and the schedules it was given are as saved');
 $lock = zfsmJobLock(zfsmJobDir('schedule').'/settings.lock', false);
 same('the repeats set in Replicate that send into it still send to backup/tank/nest5 (Another change to the schedules is being saved; try again): set them again under Actions, Replicate',

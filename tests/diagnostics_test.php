@@ -421,6 +421,8 @@ zfsmDiagRun($work.'/out-schedules', $context());
 $text = (string)@file_get_contents($work.'/out-schedules/plugin/replication-schedules.txt');
 same(1, preg_match('~^0a1b2c3d\ttank/name-[0-9a-f]{8}\tname-[0-9a-f]{8} on server nas3\tevery day at 03:07\t0\t0$~m', $text), 'each schedule by its id, with its dataset and copy as tokens and its server as a word the bundle replaces; one saved before Keep keeps all: '.$text);
 same(1, preg_match('~\tevery day at 03:07\t7\t0$~m', $found('zfsmDiagReplicaSchedules', $scheduled(true, true, json_encode(array(array('keep' => 7) + $job))))[1]), 'and one that keeps 7 says so');
+same(1, preg_match('~^0a1b2c3d\t[^\t]+\tname-[0-9a-f]{8}/name-[0-9a-f]{8} on server box3\t~m', $found('zfsmDiagReplicaSchedules', $scheduled(true, true, json_encode(array(array('dest' => 'far/private copy', 'server' => 'box3') + $job))))[1]),
+	'a copy on a ZFS host, a dataset there, is named part by part as one here is');
 same(1, preg_match('~\tevery Monday and Friday at 03:07\t0\t0$~m', $found('zfsmDiagReplicaSchedules', $scheduled(true, true, json_encode(array(array('days' => array(1, 5), 'keep' => 0) + zfsmScheduleUpgrade($job)))))[1]),
 	'and one saved with its days says them');
 same(false, strpos($text, 'private'), 'no name of the copy');

@@ -122,9 +122,9 @@ function zfsmScheduleCopiesServerStays($from, $to, $before) {
 	return $stayed;
 }
 
-// Whether $job, a repeat set in Replicate of $to or below, sends into the copy at $old or below (one to a server names no path here).
+// Whether $job, a repeat set in Replicate of $to or below, sends into the copy here at $old or below; a ZFS host's same path is its own.
 function zfsmScheduleCopiesFollows($job, $to, $old) {
-	return !zfsmScheduleCovers($job) && zfsmUnderAny($job['dataset'], array($to)) && zfsmUnderAny($job['dest'], array($old));
+	return !zfsmScheduleCovers($job) && $job['server'] === '' && zfsmUnderAny($job['dataset'], array($to)) && zfsmUnderAny($job['dest'], array($old));
 }
 
 // Once $to's copy is due at $new, not $old: each repeat that follows it (zfsmScheduleCopiesFollows) sends there, in $after too once

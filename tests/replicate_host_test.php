@@ -193,17 +193,70 @@ same(0, zfsmRunReplicate('tank/enc', 'e', 'backup/dec/child', null, false, 'box'
 putenv('ZFSM_TEST_HOST_REFUSE');
 same(1, preg_match('/^warning: .* backup\/dec\/child on server box did not get zfs\.master:raw=off, /', implode('', $read('notify-detail.log'))), 'the run says it lacks its own mark: '.implode('', $read('notify-detail.log')));
 
-// A repeat to a host waits for a later version: nothing is saved and nothing runs.
+// A repeat to box: saved with its full name there, its first run started as Replicate starts one (the php here only says it started).
+// Settings' files and Unraid's crontab rebuild go under the test's own root.
+$GLOBALS['zfsm_root'] = $work.'/root';
+foreach (array('/boot/config/plugins/zfs.master', '/usr/local/sbin', '/var/log') as $dir) mkdir($work.'/root'.$dir, 0700, true);
+file_put_contents($work.'/root/usr/local/sbin/update_cron', "#!/bin/sh\n");
+chmod($work.'/root/usr/local/sbin/update_cron', 0755);
 $reset();
-same(array('tank/data' => 'Nothing was scheduled: a repeat can\'t send to a ZFS host yet; pick Once'), zfsmScheduleAdd('tank/data', '', 'backup/host copy', 'box', 'hourly', '', array(), 0, $cfg)['failed'], 'a repeat to box');
-same(array(), $ssh(), 'and asks box nothing, as its first run never starts');
-// A schedule saved to a server whose name a ZFS host took since: its run is refused, and sends nothing.
-same(array('', ''), array(zfsmReplicaRemoteRemove('nas'), zfsmReplicaHostAdd('nas', '10.0.20.12', 22, 'backup', $host_key, zfsmKeyFingerprint($host_key))), 'nas removed, and a ZFS host named nas added');
+putenv('ZFSM_TEST_HOST_UID=0');
+file_put_contents($work.'/php', "#!/bin/sh\nprintf '%s\\n' \"\$*\" > ".escapeshellarg($work.'/started.log')."\necho started\n");
+chmod($work.'/php', 0755);
+$GLOBALS['zfsm_php'] = $work.'/php';
+$t = 1800000000;
+$added = zfsmScheduleAdd('tank/data', '', 'backup/rep', 'box', 'hourly', '', array(), 1, $cfg, null, array(), $t - 1770);
+unset($GLOBALS['zfsm_php']);
+$job = array_values(zfsmScheduleRead()['valid'])[0] ?? array();
+same(array(array(), 'box', 'backup/rep', 1), array($added['failed'], $job['server'] ?? null, $job['dest'] ?? null, $job['keep'] ?? null), 'a repeat to box is saved, its copy named in full');
+same(1, preg_match('/ tank\/data repl-[0-9]+ backup\/rep new box 0 /', implode('', $read('started.log'))), 'and its first run started: '.implode('', $read('started.log')));
+$sent = function($k) use ($cfg, $t) { return zfsmNewSnapshotName($cfg, $t + 3600 * $k); };
+$copy = function() use ($names) { return array_map(function($name) { return substr($name, strlen('backup/rep@')); }, $names('backup/rep', 'snapshot')); };
+$has = function($k) use ($names, $sent) { return in_array('tank/data@'.$sent($k), $names('tank/data', 'snapshot'), true); };
+$log = function() { return (string)@file_get_contents(zfsmLogFile()); };
+
+// Keep removes a snapshot from the copy on box first, then from the dataset: by guid, through the same zfs line a run uses.
+$reset();
+same(array(0, 0), array(zfsmScheduleRun($job['id'], $cfg, $t), zfsmScheduleRun($job['id'], $cfg, $t + 3600)), 'two runs to box');
+same(array(array($sent(1)), false, true), array($copy(), $has(0), $has(1)), 'Keep 1 leaves the newest on both');
+same(array("zfs 'list' '-H' '-p' '-d' '1' '-t' 'snapshot' '-o' 'name,guid,createtxg,creation,userrefs,clones,zfs.master:schedule' '-s' 'createtxg' 'backup/rep'",
+	"zfs 'get' '-H' '-p' '-o' 'value' 'guid' 'backup/rep@".$sent(0)."'", "zfs 'destroy' 'backup/rep@".$sent(0)."'"), array_values(preg_grep("/'(destroy|guid)' |zfs\.master:schedule' /", $ran($ssh()))),
+	'box lists the copy\'s snapshots, then destroys the twin after reading its guid');
+same(1, substr_count($log(), 'Removed backup/rep@'.$sent(0).' on server box (not among the newest 1 its schedule keeps)'), 'the log names box');
+$pool('holds', array('backup/rep@'.$sent(1)."\tmine"));
+$reset();
+same(0, zfsmScheduleRun($job['id'], $cfg, $t + 7200), 'a run while the twin on box is held');
+same(array(array($sent(1), $sent(2)), true, array()), array($copy(), $has(1), $read('notify-detail.log')), 'the held twin stays, and its source with it, as Keep leaves held ones: nothing is notified');
+$pool('holds', array());
+
+// Copy Keeps on box's copy: the dataset keeps by its Keep alone, the copy by its own rules, sparing the one just sent.
+same(array('saved' => true, 'why' => ''), zfsmScheduleKeepChange($job['id'], 1, 1), 'Change Keep gives it Copy Keeps 1');
+same(0, zfsmScheduleRun($job['id'], $cfg, $t + 10800), 'the next run');
+same(array(array($sent(3)), false, false, true), array($copy(), $has(1), $has(2), $has(3)), 'box keeps the one just sent, the dataset its newest');
+same(1, substr_count($log(), 'Removed backup/rep@'.$sent(1).' on server box (not among the newest 1 Copy Keeps keeps)'), 'each removal on box says why');
+
+// A copy on box that can't be read keeps every snapshot of the dataset that may have a twin there.
+same(array('saved' => true, 'why' => ''), zfsmScheduleKeepChange($job['id'], 1, null), 'Copy Keeps emptied');
+$reset();
+putenv('ZFSM_TEST_KEEP_LIST_FAIL=backup/rep');
+same(0, zfsmScheduleRun($job['id'], $cfg, $t + 14400), 'a run whose list of the copy on box fails');
+putenv('ZFSM_TEST_KEEP_LIST_FAIL');
+same(array(array($sent(3), $sent(4)), true), array($copy(), $has(3)), 'nothing goes');
+same(1, preg_match('/^warning: .*Keep could not read the snapshots of backup\/rep on server box/', implode('', $read('notify-detail.log'))), 'and the run says so: '.implode('', $read('notify-detail.log')));
+
+// Copies under a dataset still can't go to a ZFS host; a server's copy, one name, is no copy on a ZFS host that took its name since.
 $reset();
 $told = array();
-same(1, zfsmRunReplicate('tank/data', 'sched1', 'backup/sched copy', null, true, 'nas', array('notify' => function($title, $text, $type) use (&$told) { $told[] = $type.': '.$text; }, 'wait' => 0,
-	'gone' => 'remove its schedule in Settings', 'hold' => function() { return ''; }), 0), 'a scheduled run to the host nas');
-same(array(array(), array(), array('warning: Replication of tank/data to backup/sched copy on server nas not started: nas is a ZFS host, which takes no scheduled copies yet: remove its schedule in Settings')),
-	array($names('backup/sched copy', 'snapshot'), $ssh(), $told), 'sends nothing, asks nas nothing, and says why');
+$scheduled = array('notify' => function($title, $text, $type) use (&$told) { $told[] = $type.': '.$text; }, 'wait' => 0, 'gone' => 'remove its schedule in Settings', 'hold' => function() { return ''; });
+same(1, zfsmRunReplicate('tank/data', 'sched1', 'backup/under/data', null, true, 'box', array('under' => true) + $scheduled, 0), 'a run of copies under a dataset on box');
+// Making a gone copy again makes no dataset above it: here it would be on the wrong machine, and box's must exist.
+same(1, zfsmRunReplicate('tank/data', 'sched3', 'backup/deep/rep', null, true, 'box', array('remake' => true) + $scheduled, 0), 'a repeat that makes its copy again inside a dataset box lacks');
+same(false, zfsmDatasetExists('backup/deep'), 'makes no backup/deep');
+same(array('', ''), array(zfsmReplicaRemoteRemove('nas'), zfsmReplicaHostAdd('nas', '10.0.20.12', 22, 'backup', $host_key, zfsmKeyFingerprint($host_key))), 'nas removed, and a ZFS host named nas added');
+same(1, zfsmRunReplicate('tank/data', 'sched2', 'sched copy', null, true, 'nas', $scheduled, 0), 'a scheduled run of a copy on the server nas');
+same(array(array(), array('warning: Replication of tank/data to backup/under/data on server box not started: box is a ZFS host, which takes no copies under a dataset yet: remove its schedule in Settings',
+	'warning: Replication of tank/data to backup/deep/rep on server box not started: The copy goes inside backup/deep on server box, which doesn?t exist',
+	'warning: Replication of tank/data to sched copy on server nas not started: The copy needs a dataset name inside a pool, such as backup/data')),
+	array(preg_grep("/'(receive|create)' /", $ran($ssh())), $told), 'each sends nothing, and says why');
 
 echo "replicate_host_test.php: passed\n";

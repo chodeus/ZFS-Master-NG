@@ -820,6 +820,26 @@ async function confirm() {
   await settle();
   assert.deepEqual(posts.at(-1), {cmd: 'replicatedataset', zdataset: 'tank/new', snapshot: 'b', destination: 'new', server: 'nas', every: '', time: '00:00', days: '1,2,3,4,5,6,0', keep: '', copy_keeps: ''}, 'Replicate starts it there');
   window.Swal2.close();
+  // A repeat: Copy Keeps shows for the ZFS host box, whose copy this server keeps, and is sent; nas hides it, as its Keep Replicas decides.
+  window.addDatasetContext('tank', 'tank/new', 0, 'menu', 0, 'none', '', 'volume');
+  menu.find(option => option.text === 'Replicate').action({preventDefault() {}});
+  await settle();
+  const every = window.document.getElementById('zfsm-replicate-every');
+  every.value = 'hourly';
+  every.dispatchEvent(new window.Event('change'));
+  await settle();
+  const copyKeeps = () => window.document.getElementById('zfsm-replicate-copy-keeps-row').style.display !== 'none';
+  await pick('nas');
+  assert.equal(copyKeeps(), false, 'a repeat to nas has no Copy Keeps');
+  type('backup/new');
+  await pick('box');
+  assert.equal(copyKeeps(), true, 'one to box has');
+  window.document.getElementById('zfsm-replicate-copy-keeps').value = ' 30d ';
+  window.Swal2.clickConfirm();
+  await settle();
+  assert.deepEqual(posts.at(-1), {cmd: 'replicatedataset', zdataset: 'tank/new', snapshot: '', destination: 'backup/new', server: 'box', every: 'hourly', time: '00:00', days: '1,2,3,4,5,6,0', keep: '', copy_keeps: '30d'},
+    'and Replicate sends it');
+  window.Swal2.close();
   // Send, for an encrypted dataset only: its pick is planned and posted, and a change plans again.
   const remoteAnswer = replicateAnswer;
   replicateAnswer = data => ({...options, encrypted: true, ...(data.destination === '' ? {can_proceed: false, error: ''} : {can_proceed: true, mode: 'full', size: 1, raw: data.decrypt !== '1', how: 'choice'})});

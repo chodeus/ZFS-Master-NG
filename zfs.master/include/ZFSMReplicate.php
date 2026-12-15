@@ -152,11 +152,11 @@ function zfsmReplicaNoteCarry($target, $plan, $zdataset, $notes) {
 	return $note === '' ? '' : zfsmReplicaTargetNote($target, $plan['dest'].strstr($plan['snapshot'], '@'), $note);
 }
 
-// For a schedule that makes its copy again ('remake', not 'under', whose run made its own): each dataset missing between the pool and
-// $zdest made a holder (zfsmReplicaHolderMake); array('' or why not, those it made). A name the plan refuses, as a server's one name is, makes none.
+// For a schedule that makes its copy again here ('remake', not 'under', whose run made its own): each dataset missing between the pool
+// and $zdest made a holder (zfsmReplicaHolderMake); array('' or why not, those it made). None for a name the plan refuses.
 function zfsmReplicateLevels($schedule, $target, $zdataset, $zdest) {
 	$made = array();
-	if (!($schedule['remake'] ?? false) || ($schedule['under'] ?? false) || zfsmReplicaTargetNameWrong($zdataset, $zdest) !== '') return array('', $made);
+	if (!($schedule['remake'] ?? false) || ($schedule['under'] ?? false) || ($target['server'] ?? null) !== '' || zfsmReplicaTargetNameWrong($zdataset, $zdest) !== '') return array('', $made);
 	foreach (zfsmScheduleCopiesLevels(strtok($zdest, '/').'/', $zdest) as $level) {
 		if (zfsmDatasetExists($level, 'filesystem')) continue;
 		$why = zfsmReplicaHolderMake($target, $level);
@@ -189,7 +189,7 @@ function zfsmRunReplicate($zdataset, $snapshot, $zdest, $started = null, $take =
 		// Asked again after the lock and the snapshot: a check may have started since.
 		$check = $take && $schedule !== null ? (isset($schedule['hold']) ? $schedule['hold']() : zfsmArrayHold($zdataset, $zdest, $server)) : '';
 		if ($check !== '') return zfsmReplicateHeld($run, $check);
-		$target = zfsmReplicaTargetOpen($server, $schedule !== null);
+		$target = zfsmReplicaTargetOpen($server, $schedule['under'] ?? false);
 		$target = zfsmReplicaTargetZstd($target);
 		list($why, $made) = zfsmReplicateLevels($schedule, $target, $zdataset, $zdest);
 		if ($why !== '') return zfsmReplicateRefused($run, $made, $why, array('', 'normal'));
@@ -271,7 +271,7 @@ function zfsmReplicatePasses($run, $made, $with) {
 			$first = array($text, $type);
 			continue;
 		}
-		list($text, $type) = zfsmKeepAfter($code, $run['dataset'], $plan, $run['keep'], $run['tag'], $run['to'], $text, $type, $schedule['copy_keeps'] ?? null);
+		list($text, $type) = zfsmKeepAfter($code, $run['dataset'], $plan, $run['keep'], $run['tag'], $run['to'], $text, $type, $schedule['copy_keeps'] ?? null, $with['target']);
 		list($text, $type) = zfsmReplicateTold($first, zfsmReplicateMade($made, $text), $type);
 		// One that made datasets or replaced the copy is news, told even while its schedule works, unless Off (zfsmScheduleNotifier).
 		$run['notify']('ZFS Replication', $text, $type, $made !== array() || $plan['replace'] !== null);

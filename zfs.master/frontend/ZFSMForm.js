@@ -62,7 +62,7 @@ function zfsmRepeats(every) {
 }
 
 // Shows the rows that fit Repeat's choice: Days and Starts at for days of the week, Cron line for Custom (cron), Snapshots to keep for
-// any repeat, and Copy Keeps with it while the copy is here (local). Its value.
+// any repeat, and Copy Keeps with it while this server keeps the copy (local: here or on a ZFS host). Its value.
 function zfsmRepeatSync(root, prefix, local = true) {
 	const every = root.querySelector('#'+prefix+'-every').value;
 	const show = (id, shown) => { root.querySelector('#'+prefix+id).style.display = shown ? '' : 'none'; };

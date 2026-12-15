@@ -256,7 +256,7 @@ _(ZFS Hosts)_:
 : <span id="zfsm-send-hosts"><?=zfsmReplicaRemotesHtml(zfsmReplicaRemotes('hosts'), 'hosts')?></span> <span id="zfsm-send-hosts-status" style="color:#e22828"></span>
 
 :zc_settings_send_hosts_plug:
-> Other ZFS servers to send copies to, without ZFS Master NG there. Repeats and Schedules can't send to them yet. Under each is the line for its user's SSH authorized keys; it can run any command there. [ZFS Hosts](https://github.com/chodeus/ZFS-Master-NG/wiki/Settings#zfs-hosts)
+> Other ZFS servers to send copies to, without ZFS Master NG there. Copy Under in Schedules can't send to them yet. Under each is the line for its user's SSH authorized keys; it can run any command there. [ZFS Hosts](https://github.com/chodeus/ZFS-Master-NG/wiki/Settings#zfs-hosts)
 :end
 
 _(Add A Server)_:
@@ -560,7 +560,7 @@ function zfsmScheduleRemove(id) {
 		if (at >= 0 && document.activeElement === document.body) rows().eq(Math.min(at, rows().length - 1)).find('input[type=button]').last().trigger('focus');
 	});
 }
-// Change Keep of a repeat set in Replicate, from its button's data (zfsmScheduleKeepButton); one on another server has no Copy Keeps.
+// Change Keep of a repeat set in Replicate, from its button's data (zfsmScheduleKeepButton); one on a trusted server has no Copy Keeps.
 // Open until its answer lands; a refusal shows in it, with what was typed; one saved whose crontab was not rebuilt says so under the list.
 function zfsmScheduleKeepDialog(button) {
 	var data = button.dataset, esc = zfsmEscape, copies = 'copyKeeps' in data;

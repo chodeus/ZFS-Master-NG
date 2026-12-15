@@ -4,19 +4,32 @@
 require_once __DIR__.'/ZFSMReplicaHost.php';
 
 // '' is this server; a trusted server's or ZFS host's name gives its connection (zfsmReplicaConnect, zfsmReplicaHostConnect) and its
-// name, or array('error' => why). A ZFS host refuses a schedule's run ($scheduled), as no repeat sends to one yet. zfsmReplicaDisconnect ends it.
-function zfsmReplicaTargetOpen($server, $scheduled = false) {
+// name, or array('error' => why). A ZFS host refuses a run of copies under a dataset ($under), which has no holders there yet.
+// zfsmReplicaDisconnect ends it.
+function zfsmReplicaTargetOpen($server, $under = false) {
 	if ($server === '') return array('server' => '');
 	$remote = zfsmReplicaRemoteNamed($server);
 	if (is_string($remote)) return array('error' => $remote);
 	if (!zfsmReplicaIsHost($remote)) return zfsmReplicaConnect($remote) + array('server' => $server);
-	if ($scheduled) return array('error' => $server.' is a ZFS host, which takes no scheduled copies yet: remove its schedule in Settings');
+	if ($under) return array('error' => $server.' is a ZFS host, which takes no copies under a dataset yet: remove its schedule in Settings');
 	return zfsmReplicaHostConnect($remote) + array('server' => $server);
 }
 
 // Whether $target is a ZFS host, whose user's shell runs zfs itself (zfsmReplicaHostConnect): it has no checker and no area.
 function zfsmReplicaTargetIsHost($target) {
 	return isset($target['run']);
+}
+
+// zfs with $args where $target's copy lives: here, or a ZFS host's own zfs, whose answer past $host_bytes fails (zfsmReplicaAsk).
+// Never a trusted server: its checker runs only its verbs.
+function zfsmReplicaTargetZfs($target, $args, $host_bytes = ZFSM_KEEP_OUTPUT) {
+	if ($target['server'] === '') return runProcess('zfs', $args);
+	return zfsmReplicaAsk($target, zfsmReplicaHostLine($target, $args), $host_bytes);
+}
+
+// Whether this server keeps the snapshots of $target's copies (Keep, Copy Keeps): here and on a ZFS host; a trusted server keeps its own.
+function zfsmReplicaTargetKept($target) {
+	return $target['server'] === '' || zfsmReplicaTargetIsHost($target);
 }
 
 // One question about a copy on another server, by a checker's verb (zfsmReplicaVerbArgs): a ZFS host runs that verb's zfs line.
