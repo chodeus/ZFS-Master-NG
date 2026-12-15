@@ -2,8 +2,8 @@
 // The levels above a copy under a dataset (ZFSMScheduleCopies.php): which are there, which a run makes as holders, and which a
 // schedule's run takes there first.
 
-// The datasets above $zdest, a copy under $dest, top first: those below $dest's dataset, or with $whole (on a server, where a run
-// makes Copy Under too) all of them.
+// The datasets above $zdest, a copy under $dest, top first: those below $dest's dataset, or with $whole (on another server: a trusted
+// one's run makes Copy Under too) all of them.
 function zfsmScheduleCopiesLevels($dest, $zdest, $whole = false) {
 	$parts = explode('/', $zdest);
 	$levels = array();

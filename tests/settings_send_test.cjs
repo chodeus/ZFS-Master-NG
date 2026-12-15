@@ -134,6 +134,13 @@ assert.deepEqual([text('zfsm-send-servers'), serverChoice()], ['nas2', [[':This 
 window.zfsmSendRemove('nas2', 'remotes');
 posts.pop().done({error: 'Could not save /boot/config/plugins/zfs.master/ssh/remotes.json'});
 assert.deepEqual([text('zfsm-send-servers-status'), serverChoice()], ['Could not save /boot/config/plugins/zfs.master/ssh/remotes.json', [[':This server', 'nas2:nas2'], 'nas2']], 'a refused Remove leaves Server as it was');
+// A ZFS host chosen in Server, then removed: Server keeps it, a host no longer, and Copy Keeps goes, as Save sends none for it.
+const keepsShown = () => window.document.getElementById('zfsm-copysched-copy-keeps').closest('dd').style.display;
+$('#zfsm-copysched-server').append('<option value="box" data-host>box</option>').val('box').trigger('change');
+assert.equal(keepsShown(), '', 'a ZFS host chosen shows Copy Keeps');
+window.zfsmSendRemove('box', 'hosts');
+posts.pop().done({servers_html: '<span>nas2</span>', hosts_html: 'None yet', server_options: '<option value="nas2">nas2</option><option value="box" selected>box</option>'});
+assert.deepEqual([serverChoice()[1], keepsShown()], ['box', 'none'], 'its Remove keeps box chosen and hides Copy Keeps');
 $('#zfsm-copysched-server').html('<option value="" selected>This server</option><option value="nas">nas</option>');
 
 // A ZFS host: its user shows, a kind changed after a read needs the host key read again, and Add, Test and Remove name the hosts list.
@@ -401,6 +408,12 @@ assert.deepEqual(copyShown(), ['', '', '', '', '', 'none', '', 'none'], 'a serve
 window.zfsmEverySave('zfsm-copysched', 'schedulecopies');
 assert.deepEqual({...posts.pop().data}, {cmd: 'schedulecopies', every: 'days', time: '02:30', days: '3', keep: '7d', under: 'backup', server: 'nas', copy_keeps: '', leave_out: ' appdata, backup_* '},
   'Save sends the server, Leave Out and no Copy Keeps');
+// A ZFS host, its option marked as zfsmReplicaServerOptions marks it: Copy Keeps shows and is sent, as this server keeps that copy.
+$('#zfsm-copysched-server').append('<option value="box" data-host>box</option>').val('box').trigger('change');
+assert.deepEqual(copyShown()[5], '', 'a ZFS host shows Copy Keeps');
+window.zfsmEverySave('zfsm-copysched', 'schedulecopies');
+const toHost = {...posts.pop().data};
+assert.deepEqual([toHost.server, toHost.copy_keeps], ['box', ' 30D '], 'and its Save sends it');
 $('#zfsm-copysched-server').val('').trigger('change');
 assert.deepEqual(copyShown()[5], '', 'This server shows it again');
 $('#zfsm-copysched-every').val('cron').trigger('change');

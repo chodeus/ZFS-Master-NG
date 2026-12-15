@@ -26,7 +26,7 @@ function zfsmScheduleDialogPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_
 }
 
 // The dialog's Replication: $zdataset's own copies, their Copy Keeps, Copy Under and Server (its own, else what Default follows), the servers
-// (zfsmReplicaServerNames; why unread), what Default follows, and why what runs leaves it out past Snapshots' reasons, its server too.
+// then the ZFS hosts (zfsmReplicaServerLists), what Default follows, and why what runs leaves it out past Snapshots' reasons, its server too.
 function zfsmScheduleDialogCopies($zdataset, $jobs, $listed) {
 	$own = zfsmScheduleOwn($jobs, $zdataset, 'zfsmScheduleCopiesUnder');
 	$job = reset($own) ?: null;
@@ -36,10 +36,9 @@ function zfsmScheduleDialogCopies($zdataset, $jobs, $listed) {
 	$runs = $job ?? $followed;
 	$row = zfsmScheduleListed($listed)[0][$zdataset] ?? null;
 	$skipped = $runs !== null && $runs['every'] !== 'none' && $row !== null ? (zfsmScheduleCopiesServerNot($runs) ?: zfsmScheduleCopiesNot($runs, $jobs, $zdataset, $row, $listed['name'])) : '';
-	$remotes = zfsmReplicaRemotes();
+	$lists = zfsmReplicaServerLists($where['server']);
 	return zfsmScheduleDialogFields($job) + array('copy_keeps' => zfsmCopyKeepsField($job['copy_keeps'] ?? null), 'under' => substr($where['dest'], 0, -1),
-		'server' => $where['server'], 'servers' => zfsmReplicaServerNames($where['server'], $remotes), 'inherited' => zfsmScheduleCopiesFollowedText($followed, $zdataset), 'skipped' => $skipped)
-		+ ($remotes === null ? array('servers_error' => zfsmReplicaRemotesUnreadable()) : array());
+		'server' => $where['server'], 'servers' => $lists['servers'], 'hosts' => $lists['hosts'], 'inherited' => zfsmScheduleCopiesFollowedText($followed, $zdataset), 'skipped' => $skipped) + $lists;
 }
 
 // Saves $zdataset's own snapshot schedule ($snapshots: every, time, days, keep, note) and its own copies ($copies: those, copy_keeps, under and server) in one

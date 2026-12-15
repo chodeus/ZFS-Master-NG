@@ -21,11 +21,11 @@ function zfsmScheduleDialogHtml(preview) {
 	const error = copies.servers_error ? 'zfsm-copies-server-error' : '';
 	const server = (copies.servers.length ? '<label style="display:block">Server:'+zfsmServerSelect('zfsm-copies-server', copies.servers, copies.server, error)+'</label>' : '')
 		+(error ? '<span id="'+error+'" style="display:block;color:#e22828">'+esc(copies.servers_error)+'</span>' : '');
-	// Where, above when: a server picked hides Copy Keeps below it.
+	// Where, above when: a server with ZFS Master NG picked hides Copy Keeps below it.
 	const where = (server ? '<p id="zfsm-copies-server-row" style="margin:.5em 0;display:none">'+server+'</p>' : '')
 		+'<p id="zfsm-copies-under-row" style="margin:.5em 0;display:none"><label style="display:block">Copy Under:<input id="zfsm-copies-under" type="text" maxlength="255" style="width:100%" placeholder="backup" value="'+esc(copies.under)+'" aria-describedby="zfsm-copies-under-hint"></label>'
 		// Sync shows the one hint for the server picked; only a shown one is read out.
-		+'<span id="zfsm-copies-under-hint">'+zfsmHint('zfsm-copies-under-here', 'A dataset that already exists on this server, in another pool: tank/data is copied to backup/tank/data.', 'replication')
+		+'<span id="zfsm-copies-under-hint">'+zfsmHint('zfsm-copies-under-here', 'A dataset already there, by its full name (here, in another pool): tank/data goes to backup/tank/data.', 'replication')
 		+zfsmHint('zfsm-copies-under-there', 'Inside the dataset that server keeps for this server\'s copies; a run makes it if it is missing.', 'copies-on-another-server')+'</span></p>';
 	return '<div style="text-align:left">'+skipped
 		+section('Snapshots', zfsmRepeatHtml('zfsm-schedules', '<b>Snapshots:</b>', choices, preview)+note+choice('schedules', 'no scheduled snapshots of this dataset, or of those below it that follow it.', preview.inherited))
@@ -52,8 +52,8 @@ function zfsmTakeOverHtml(zdataset, preview) {
 		+say('Copies on other servers stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and in full where there is none.')+'</div>';
 }
 
-// Shows the rows that fit each choice; Snapshots' value.
-function zfsmScheduleDialogSync(root) {
+// Shows the rows that fit each choice, Copy Keeps for copies here or on one of hosts (the ZFS hosts' names); Snapshots' value.
+function zfsmScheduleDialogSync(root, hosts = []) {
 	const show = (id, shown) => { root.querySelector(id).style.display = shown ? '' : 'none'; };
 	const every = zfsmRepeatSync(root, 'zfsm-schedules');
 	show('#zfsm-schedules-none', every === 'none');
@@ -61,13 +61,15 @@ function zfsmScheduleDialogSync(root) {
 	show('#zfsm-schedules-note-row', zfsmRepeats(every));
 	const server = root.querySelector('#zfsm-copies-server');
 	const here = !server || server.value === '';
-	const copies = zfsmRepeatSync(root, 'zfsm-copies', here);
+	const host = !here && hosts.includes(server.value);
+	const copies = zfsmRepeatSync(root, 'zfsm-copies', here || host);
 	const repeats = zfsmRepeats(copies);
 	show('#zfsm-copies-none', copies === 'none');
 	show('#zfsm-copies-default', copies === 'default');
 	show('#zfsm-copies-under-row', repeats);
-	show('#zfsm-copies-under-here', here);
-	show('#zfsm-copies-under-there', !here);
+	// Here and on a ZFS host, Copy Under is a dataset there by its full name.
+	show('#zfsm-copies-under-here', here || host);
+	show('#zfsm-copies-under-there', !here && !host);
 	const row = root.querySelector('#zfsm-copies-server-row');
 	if (row) row.style.display = repeats ? '' : 'none';
 	return every;

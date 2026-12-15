@@ -855,11 +855,11 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 				// Only with a server to pick is there a Server select.
 				['#zfsm-schedules-every', '#zfsm-copies-every', '#zfsm-copies-server'].forEach(id => {
 					const field = popup.querySelector(id);
-					if (field) field.addEventListener('change', () => zfsmScheduleDialogSync(popup));
+					if (field) field.addEventListener('change', () => zfsmScheduleDialogSync(popup, preview.copies.hosts));
 				});
 				const takeOver = popup.querySelector('#zfsm-schedules-take-over');
 				if (takeOver) takeOver.addEventListener('click', () => takeOverDataset(zdataset));
-				zfsmScheduleDialogSync(popup);
+				zfsmScheduleDialogSync(popup, preview.copies.hosts);
 			},
 			preConfirm: () => zfsmScheduleDialogChoices(Swal2.getPopup())
 		}).then((result) => {
