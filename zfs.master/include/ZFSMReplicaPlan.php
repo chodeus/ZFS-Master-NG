@@ -191,7 +191,9 @@ function zfsmReplicaPlanResume($plan, $target, $zdataset, $token) {
 	// A new pick or a shorter prefix can't help: the run carries on its own snapshot.
 	if (!zfsmReplicaBookmarkFits($zdataset, $plan['mark'], substr($snapshot, strlen($zdataset) + 1))) return $stuck($where.' holds a stopped replication that can\'t carry on: '.lcfirst(ZFSM_REPLICA_TOO_LONG));
 	$holder = false;
-	if (zfsmReplicaHolder($target, $zdest)) {
+	list($marked, $unread) = zfsmReplicaHolderRead($target, $zdest);
+	if ($marked === null) return $where.' holds a stopped replication, and whether it is an empty dataset that holds the copies below it could not be read: '.$unread;
+	if ($marked) {
 		list($held, $why) = zfsmReplicaTargetSnapshots($target, $zdest);
 		if ($held === null) return zfsmReplicaUnread($where, $why);
 		$holder = $held === array();
@@ -308,7 +310,9 @@ function zfsmReplicaPlanHolder($plan, $target) {
 	$where = zfsmReplicaTargetWhere($target, $plan['dest']);
 	$taken = function($why) use ($where) { return zfsmReplicaRefusal($why, $where.' already exists and has no snapshots', 'Replicate can\'t put a copy there', 'the-name-is-taken'); };
 	if (!zfsmReplicaTargetKept($target)) return $taken($where.' already exists and holds no snapshot, such as an empty dataset made to hold the copies below it; nothing is received over a dataset on another server');
-	if (!zfsmReplicaHolder($target, $plan['dest'])) return $taken($where.' already exists and holds no snapshot, so it can\'t be updated without destroying it');
+	list($marked, $unread) = zfsmReplicaHolderRead($target, $plan['dest']);
+	if ($marked === null) return $where.' already exists and holds no snapshot, and whether it is an empty dataset that holds the copies below it could not be read: '.$unread;
+	if (!$marked) return $taken($where.' already exists and holds no snapshot, so it can\'t be updated without destroying it');
 	$fact = zfsmReplicaHolderSaid($where);
 	$holder = function($why, $impact = 'Replicate can\'t put a copy there') use ($fact) {
 		return zfsmReplicaRefusal($fact.'. '.$why, $fact, $impact, 'an-empty-dataset-holds-the-copies-below-it');

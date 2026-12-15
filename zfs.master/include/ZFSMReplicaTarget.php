@@ -110,7 +110,7 @@ function zfsmReplicaHolderClear($target, $zdest) {
 
 // Each filesystem and volume at and below $zdest on $target with whether it is mounted (a volume's is -): array(name => mounted, ''), or array(null, why not).
 function zfsmReplicaListed($target, $zdest) {
-	$listed = zfsmReplicaTargetZfs($target, array('list', '-H', '-o', 'name,mounted', '-t', 'filesystem,volume', '-r', $zdest));
+	$listed = zfsmReplicaTargetZfs($target, array('list', '-H', '-o', 'name,mounted', '-t', 'filesystem,volume', '-r', $zdest), 16 << 20);
 	if (($listed['code'] ?? 1) !== 0) return array(null, zfsmKeepError($listed, 'zfs list failed'));
 	$mounted = array();
 	foreach (zfsmLines($listed['output']) as $line) {
@@ -128,11 +128,17 @@ function zfsmReplicaHolderMounted($target, $zdest) {
 	return $name === false ? '' : $name.' below it is mounted, which receiving this copy over it would unmount: unmount it first';
 }
 
-// Whether $zdest on $target is a holder; false on a trusted server, whose checker reads none, and when it can't be read.
-function zfsmReplicaHolder($target, $zdest) {
-	if (!zfsmReplicaTargetKept($target)) return false;
+// Whether $zdest on $target is a holder: array(true or false, ''), false on a trusted server, whose checker reads none; array(null, why) unread.
+function zfsmReplicaHolderRead($target, $zdest) {
+	if (!zfsmReplicaTargetKept($target)) return array(false, '');
 	$read = zfsmReplicaTargetZfs($target, array('get', '-H', '-p', '-o', 'source', ZFSM_REPLICA_HOLDER, $zdest));
-	return ($read['code'] ?? 1) === 0 && trim((string)$read['output']) === 'local';
+	if (($read['code'] ?? 1) !== 0) return array(null, zfsmKeepError($read, 'zfs get failed'));
+	return array(trim((string)$read['output']) === 'local', '');
+}
+
+// Whether $zdest on $target is a holder; false when it can't be read.
+function zfsmReplicaHolder($target, $zdest) {
+	return zfsmReplicaHolderRead($target, $zdest)[0] === true;
 }
 
 // The copy as messages name it. "on server <name>" is how diagnostics learn a server's name (zfsmDiagLearnPools).

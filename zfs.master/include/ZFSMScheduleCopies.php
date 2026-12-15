@@ -106,11 +106,12 @@ function zfsmScheduleCopiesRecord($zdataset, $every, $under, $time, $days, $keep
 	return zfsmScheduleCopyKeepsSet($job, $every === 'none' ? null : $copy_keeps);
 }
 
-// Whether $job's server is a ZFS host, by the lists now: a record of copies under a dataset looks the same on a trusted server.
+// Whether $job's server is a ZFS host, by the lists now (null when in neither, or unread: zfsmScheduleCopiesServerNot says so): a record of
+// copies under a dataset looks the same on a trusted server.
 function zfsmScheduleCopiesHost($job) {
 	if ($job['server'] === '') return false;
 	$remote = zfsmReplicaRemoteNamed($job['server']);
-	return is_array($remote) && zfsmReplicaIsHost($remote);
+	return is_array($remote) ? zfsmReplicaIsHost($remote) : null;
 }
 
 // What the user fixes for Save to make $job, copies under a dataset (or $remove it), as zfsmScheduleSnapshotWrong says it.
