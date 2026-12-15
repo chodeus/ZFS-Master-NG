@@ -101,6 +101,14 @@ assert.match(context.zfsmReplicateHtml({snapshots: [], servers: ['nas'], servers
 assert.doesNotMatch(remote, /aria-describedby="zfsm-replicate-server-error"/, 'and names none when the servers were read');
 assert.deepEqual([null, {server: '', dest: 'backup/data'}, {server: 'nas', dest: 'a/b/c'}, {server: 'nas', dest: 'a/b/c'}].map((last, at) => context.zfsmReplicateName(last, ['nas', 'nas', '', 'nas'][at], 'tank/media/photos')),
   ['photos', 'photos', '', 'c'], 'each server\'s name: the dataset\'s last part on a server it has no copy on, the last copy\'s where it has one');
+// A ZFS host (hosts): its copy is a full dataset name there, as one here is.
+const host = context.zfsmReplicateHtml({snapshots: [], servers: ['nas', 'box'], hosts: ['box'], last_destination: {server: 'box', dest: 'backup/host "copy'}}, 'tank/data');
+assert.match(host, /<option value="">This server<\/option><option value="nas">nas<\/option><option value="box" selected>box<\/option>/, 'servers, then hosts; the last copy\'s host is picked');
+assert.match(host, /id="zfsm-replicate-dest"[^>]*placeholder="pool\/dataset"[^>]*value="backup\/host &quot;copy"/, 'and its copy\'s whole name filled in');
+assert.match(host, /<p id="zfsm-replicate-replace-row" style="margin:\.5em 0;display:none">/, 'with Replace hidden, as only a copy on This server is replaced');
+assert.deepEqual([[null, 'box'], [{server: 'box', dest: 'a/b/c'}, 'box'], [{server: 'box', dest: 'a/b/c'}, 'nas']].map(([last, server]) => context.zfsmReplicateName(last, server, 'tank/media/photos', ['box'])),
+  ['', 'a/b/c', 'photos'], 'a host has no name to offer until it holds a copy, then that copy\'s whole name');
+assert.deepEqual(['', 'box', 'nas'].map(server => context.zfsmReplicatePlaceholder(server, ['box'])), ['pool/dataset', 'pool/dataset', 'name'], 'a full name here and on a host, one name on a server');
 assert.equal(context.zfsmReplicatePlanHtml({can_proceed: false, error: '', server: 'n<s', area: 'a/b'}), '<p style="margin:.5em 0">On n&lt;s, copies go inside a/b.</p>', 'a trusted server picked: its area shows before a name is given');
 assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'full', size: 1, raw: false, server: 'nas', area: 'a/b'}), /^<p[^>]*>On nas, copies go inside a\/b\.<\/p><p[^>]*>The first replication/, 'and above the plan');
 assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'incremental', since: 'v', size: 1, raw: false, type: 'volume', server: 'nas', area: 'a/b'}), /has no \/dev\/zvol device, so/, 'a volume\'s copy there never had a device to remove');

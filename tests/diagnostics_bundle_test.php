@@ -118,6 +118,12 @@ $log_lines = array(
 	// To a server since removed from remotes.json: only "on server" names it, and the word net alone would keep its "backup".
 	'Replication of tank/CanaryDs One@CanarySnapA to remotepool/CanaryArea/CanaryTower/CanaryRemoteCopy on server canary.backup (in full) started: zfs send -P -v -L tank/CanaryDs One@CanarySnapA | ssh 10.0.20.99 zfsm-replica 1 receive '.bin2hex('remotepool/CanaryArea/CanaryTower/CanaryRemoteCopy'),
 	$action('ZFS Replication', 'tank/CanaryDs One', 'Replication to CanaryTyped/Name on server canary.backup not started: On canary.backup the copy goes inside remotepool/CanaryArea/CanaryTower, so give it one name with no slash, such as Canary Name'),
+	// To a ZFS host (hosts.json): its receive line as the run logs it, quoted, and lines that name the user it logs in as.
+	'Replication of tank/CanaryDs One@CanarySnapA to hostpool/CanaryHostDir/CanaryHost Copy on server canaryhostbox (in full) started: zfs send -P -v -L tank/CanaryDs One@CanarySnapA | '
+		.zfsmReplicaTargetReceiveText(array('server' => 'canaryhostbox', 'run' => 'sudo', 'remote' => array('host' => '203.0.113.7')), array('dest' => 'hostpool/CanaryHostDir/CanaryHost Copy', 'holder' => false, 'type' => 'filesystem', 'how' => '', 'raw' => false)),
+	'Replication of tank/CanaryDs One@CanarySnapA to hostpool/CanaryHostDir/CanaryHost Copy on server canaryhostbox finished (in full). hostpool/CanaryHostDir/CanaryHost Copy on server canaryhostbox did not get canmount=noauto, '
+		.'which its user may not set there: on the host run zfs allow canaryuser canmount hostpool/CanaryHostDir, then zfs set canmount=noauto hostpool/CanaryHostDir/CanaryHost Copy',
+	'Replication of tank/CanarySrc to hostpool/CanaryHostDir on server canaryhostbox not started: '.zfsmReplicaHostShellError(array('user' => 'canaryuser', 'name' => 'canaryhostbox'), array('Welcome to canaryhostbox', ZFSM_REPLICA_HOST_PROBE)),
 	// Names the word net alone keeps, as each is one of its words: a server removed since, and this server's name before a rename.
 	$action('ZFS Replication', 'tank/CanaryDs One', 'Replication to CanaryGone on server media not started: media does not accept this server\'s key: copy the line shown under media here into its root user\'s SSH authorized keys, and Apply there'),
 	'Replication of tank/CanarySrc to Canary Name on server canary.backup not started: The key line on canary.backup is for remote, but this server is CanaryNas: canary.backup needs this server\'s own line in its place. Copies already in remote\'s area stay there, and this server\'s area starts with full copies',
@@ -258,6 +264,8 @@ $build = function() use ($work, $root, $put, $private_key, $public_key, $send_ke
 	$put('/boot/config/ssh/root/authorized_keys', 'restrict,from="203.0.113.77",command="/usr/local/emhttp/plugins/zfs.master/scripts/replica-serve.php canarysender" '.$public_key." Canary Laptop\n");
 	// A server this one sends to: in a row of its file, only the collector's zfsmDiagKnowWord makes its bare name a token.
 	$put('/boot/config/plugins/zfs.master/ssh/remotes.json', json_encode(array(array('name' => 'canarybackup', 'host' => '203.0.113.9', 'port' => 2222, 'key' => $remote_key))));
+	// A ZFS host: its name and the user it logs in as are tokens wherever a line names them.
+	$put('/boot/config/plugins/zfs.master/ssh/hosts.json', json_encode(array(array('name' => 'canaryhostbox', 'host' => '203.0.113.7', 'port' => 22, 'user' => 'canaryuser', 'key' => $remote_key))));
 	$put('/boot/config/plugins/zfs.master/ssh/id_ed25519', "CanaryPrivateKey\n");
 	// Schedules here and to a server not in remotes.json, and a record the plugin can't use: only their collector names them. No note is listed.
 	$put('/boot/config/plugins/zfs.master/schedules.json', json_encode(array(array('id' => '0a1b2c3d', 'dataset' => 'tank/CanaryDs One', 'dest' => 'backup/CanarySchedCopy', 'server' => '', 'every' => 'daily', 'hour' => 3, 'day' => 0),
@@ -355,6 +363,8 @@ has($token('canarysender').' ('.$token('Canary Laptop').'): restrict: ok, from: 
 has("tank/$ds/".zfsmDiagToken('canarysender')."\texec\toff\tlocal\n", $files['plugin/replication-receive.txt'], 'the same token in the sender\'s area');
 same(1, preg_match('~^'.preg_quote($token('canarybackup'), '~')."\tip-[0-9a-f]{8}\t2222\t".preg_quote((string)zfsmKeyFingerprint($remote_key), '~').'$~m', $files['plugin/replication-send.txt']),
 	'a server this one sends to is a token, its address too, and its pinned host key is its fingerprint: '.$files['plugin/replication-send.txt']);
+same(1, preg_match('~^'.preg_quote($token('canaryhostbox'), '~')."\tip-[0-9a-f]{8}\t22\t".preg_quote($token('canaryuser'), '~')."\t".preg_quote((string)zfsmKeyFingerprint($remote_key), '~').'$~m', $files['plugin/replication-send.txt']),
+	'a ZFS host is listed the same way, with the user it logs in as a token');
 $log = $files['plugin/log.txt'];
 $gone = 'tank/'.$token('CanaryGone').'@'.$token('CanarySnap');
 has("ZFS Snapshot Destroy: $gone failed: cannot destroy ?$gone?: dataset is busy\n", $log, 'a name that is gone is a token too, and the words after it stay');

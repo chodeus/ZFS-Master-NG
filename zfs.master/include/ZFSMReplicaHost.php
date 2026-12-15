@@ -76,3 +76,37 @@ function zfsmReplicaHostTest($host) {
 	return array('said' => $ready.', without sudo (sudo -n zfs version said: '.$link['sudo'].'): give '.$host['user'].' zfs allow create,mount,receive,'
 		.'readonly,canmount,volmode,userprop,destroy,rename on each dataset copies go into there');
 }
+
+// The line that runs zfs with $args in the user's shell on the host $link reached, as its probe found zfs runs there; $before is a step
+// zfs reads from. Quoted by hand: escapeshellarg drops bytes that a UTF-8 locale finds invalid.
+function zfsmReplicaHostLine($link, $args, $before = '') {
+	$quoted = array_map(function($arg) { return '\''.str_replace('\'', '\'\\\'\'', (string)$arg).'\''; }, $args);
+	return ZFSM_REPLICA_HOST_PATH.$before.($link['run'] === 'sudo' ? 'sudo -n ' : '').'zfs '.implode(' ', $quoted);
+}
+
+// Whether the host $link reached has zstd to read a compressed stream.
+function zfsmReplicaHostZstd($link) {
+	$answer = zfsmReplicaAsk($link, ZFSM_REPLICA_HOST_PATH.'command -v zstd');
+	return $answer['code'] === 0 && trim((string)$answer['output']) !== '';
+}
+
+// After a receive on the host $link reached: '' when the copy took each -o of zfsmReplicateReceiveArgs, else what to run there. A user on
+// zfs allow without one still gets the copy: zfs receive only warns of a property it can't set, and exits 0.
+function zfsmReplicaHostHeld($link, $plan) {
+	$want = array('readonly' => 'on') + ($plan['type'] === 'filesystem' ? array('canmount' => 'noauto') : array('volmode' => 'none'));
+	if ($plan['how'] !== '' && !$plan['raw']) $want[ZFSM_REPLICA_RAW] = 'off';
+	$where = zfsmReplicaTargetWhere($link, $plan['dest']);
+	$answer = zfsmReplicaAsk($link, zfsmReplicaHostLine($link, array('get', '-H', '-p', '-o', 'property,value', implode(',', array_keys($want)), $plan['dest'])));
+	$pairs = function($props) { return implode(', ', array_map(function($property) use ($props) { return $property.'='.$props[$property]; }, array_keys($props))); };
+	if ($answer['code'] !== 0) return 'Whether '.$where.' got '.$pairs($want).' could not be read: '.rtrim($answer['error'], '.');
+	$found = array();
+	foreach (zfsmLines($answer['output']) as $line) {
+		$field = explode("\t", $line);
+		if (count($field) === 2) $found[$field[0]] = $field[1];
+	}
+	$missed = array_diff_assoc($want, $found);
+	if ($missed === array()) return '';
+	$allow = implode(',', array_map(function($property) { return $property === ZFSM_REPLICA_RAW ? 'userprop' : $property; }, array_keys($missed)));
+	return $where.' did not get '.$pairs($missed).', which its user may not set there: on the host run zfs allow '.$link['remote']['user'].' '.$allow.' '
+		.substr($plan['dest'], 0, strrpos($plan['dest'], '/')).', then zfs set '.str_replace(', ', ' ', $pairs($missed)).' '.$plan['dest'];
+}

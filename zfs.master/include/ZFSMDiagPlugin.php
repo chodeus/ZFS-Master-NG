@@ -382,8 +382,8 @@ function zfsmDiagReplicaReceive($ctx) {
 	return $text.zfsmDiagSection('sender keys in root\'s authorized_keys', $senders !== '' ? $senders : '(none)');
 }
 
-// The sending side: whether this server has its key (only the public half's fingerprint goes in), the servers it sends to and
-// the host key pinned for each.
+// The sending side: whether this server has its key (only the public half's fingerprint goes in), the servers and ZFS hosts it sends
+// to and the host key pinned for each.
 function zfsmDiagReplicaSend($ctx) {
 	$dir = zfsmReplicaSshDir();
 	$private = is_file($dir.'/id_ed25519');
@@ -391,28 +391,39 @@ function zfsmDiagReplicaSend($ctx) {
 	$name = zfsmReplicaThisName();
 	// From ident.cfg, which no other collector reads: var.ini's copy may be unread.
 	if ($name !== null) zfsmDiagKnowServer($name);
-	$read = zfsmReplicaRemotesRead();
-	// A list that can't be read is a read that failed; one that was read and is no list is a finding.
-	$unread = $read === null && zfsmReadWhole('file_get_contents', $dir.'/remotes.json') === false;
-	$servers = '';
-	foreach ($read['valid'] ?? array() as $remote) {
-		zfsmDiagKnowWord($remote['name']);
-		$servers .= implode("\t", array($remote['name'], $remote['host'], $remote['port'], zfsmKeyFingerprint($remote['key'])))."\n";
-	}
-	$unused = count($read['other'] ?? array());
+	$servers = zfsmDiagReplicaList($dir, 'remotes');
+	$hosts = zfsmDiagReplicaList($dir, 'hosts');
 	$wrong = array(
 		'this server\'s sending key has lost its public half; Make This Server\'s Key in Settings restores it' => $private && $public === null,
-		'this server\'s name can\'t be a sender\'s name, so no server can be given its key line' => $name === null && ($private || $servers !== ''),
-		'remotes.json is not a list of servers, so this server sends to none: '.$dir.'/remotes.json' => $read === null && !$unread,
-		$unused.' record(s) in remotes.json are not servers the plugin can use' => $unused > 0,
-	);
+		'this server\'s name can\'t be a sender\'s name, so no server or ZFS host can be given its key line' => $name === null && ($private || $servers['rows'] !== '' || $hosts['rows'] !== ''),
+	) + $servers['wrong'] + $hosts['wrong'];
 	array_map('zfsmDiagFinding', array_keys(array_filter($wrong)));
 	return 'this server\'s name as a sender: '.($name ?? (zfsmReadWhole('file_get_contents', zfsmReplicaIdentFile()) === false ? zfsmDiagUnread('(none: ident.cfg could not be read)') : '(none: the name in ident.cfg is not '.ZFSM_REPLICA_NAME_RULE.')'))."\n"
 		.'private key: '.($private ? 'there' : 'not there')."\n"
 		.'public key: '.zfsmDiagPublicHalf($dir, $private, $public)."\n"
 		.'key copies in RAM: '.count(glob(zfsmJobDir('replica-send').'/ssh-*') ?: array())."\n"
-		.'records in remotes.json the plugin does not use: '.$unused."\n\n"
-		.zfsmDiagSection('servers this one sends to (name, address, port, pinned host key)', $read === null ? ($unread ? zfsmDiagUnread('(remotes.json could not be read)') : '(remotes.json is not a list of servers)') : ($servers !== '' ? $servers : '(none)'));
+		.$servers['unused'].$hosts['unused']."\n"
+		.zfsmDiagSection('servers this one sends to (name, address, port, pinned host key)', $servers['shown'])
+		.zfsmDiagSection('ZFS hosts this one sends to (name, address, port, user, pinned host key)', $hosts['shown']);
+}
+
+// $list's records as rows (name, address, port, a ZFS host's user, the host key's fingerprint), each name and user but root a word the
+// bundle replaces: array('rows', 'shown' as its section shows them, the 'unused' records' line, and what is 'wrong' with it as findings).
+function zfsmDiagReplicaList($dir, $list) {
+	$read = zfsmReplicaRemotesRead($list);
+	$rows = '';
+	foreach ($read['valid'] ?? array() as $remote) {
+		array_map('zfsmDiagKnowWord', array_diff(array($remote['name'], $remote['user'] ?? 'root'), array('root')));
+		$rows .= implode("\t", array_merge(array($remote['name'], $remote['host'], $remote['port']), isset($remote['user']) ? array($remote['user']) : array(), array(zfsmKeyFingerprint($remote['key']))))."\n";
+	}
+	// A list that can't be read is a read that failed; one that was read and is no list is a finding.
+	$unread = $read === null && zfsmReadWhole('file_get_contents', $dir.'/'.$list.'.json') === false;
+	$unused = count($read['other'] ?? array());
+	$kind = ZFSM_REPLICA_LISTS[$list][1];
+	$shown = $unread ? zfsmDiagUnread('('.$list.'.json could not be read)') : ($read === null ? '('.$list.'.json is not a list of '.$kind.')' : ($rows !== '' ? $rows : '(none)'));
+	return array('rows' => $rows, 'shown' => $shown, 'unused' => 'records in '.$list.'.json the plugin does not use: '.$unused."\n", 'wrong' => array(
+		$list.'.json is not a list of '.$kind.', so this server sends to none: '.$dir.'/'.$list.'.json' => $read === null && !$unread,
+		$unused.' record(s) in '.$list.'.json are not '.$kind.' the plugin can use' => $unused > 0));
 }
 
 // The sending key's public half as its file shows it: its fingerprint, or why there is none. A file that can't be read is

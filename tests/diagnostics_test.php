@@ -383,13 +383,23 @@ same(array(), $findings, 'nor a server that sends nothing, whatever its name');
 has("this server's name as a sender: (none: ident.cfg could not be read)\nprivate key: not there\npublic key: not there\n", $text, 'which says it has no key');
 has("== servers this one sends to (name, address, port, pinned host key)\n(none)\n", $text, 'and no servers');
 same(array('this server\'s sending key has lost its public half; Make This Server\'s Key in Settings restores it'), $send(function($root) use ($ssh) { file_put_contents($root.$ssh.'/id_ed25519.pub', "ssh-ed25519 AAAA\n"); }), 'a key whose public half is not a key');
-same(array('this server\'s name can\'t be a sender\'s name, so no server can be given its key line'), $send(function($root) { file_put_contents($root.'/boot/config/ident.cfg', "NAME=\"my tower\"\n"); }), 'a server name that can\'t be a sender\'s');
+same(array('this server\'s name can\'t be a sender\'s name, so no server or ZFS host can be given its key line'), $send(function($root) { file_put_contents($root.'/boot/config/ident.cfg', "NAME=\"my tower\"\n"); }), 'a server name that can\'t be a sender\'s');
 list($findings, $text) = $found('zfsmDiagReplicaSend', function($root) use ($ssh) { file_put_contents($root.$ssh.'/remotes.json', '{"name":"nas3"}'); });
 same(array('remotes.json is not a list of servers, so this server sends to none: '.$root.$ssh.'/remotes.json'), $findings, 'a server list that is not a list');
 has("== servers this one sends to (name, address, port, pinned host key)\n(remotes.json is not a list of servers)\n", $text, 'is not "no servers"');
 list($findings, $text) = $found('zfsmDiagReplicaSend', function($root) use ($ssh, $ed25519) { file_put_contents($root.$ssh.'/remotes.json', json_encode(array(array('name' => 'nas3', 'host' => 'nas3.lan', 'port' => 22, 'key' => $ed25519('h')), array('name' => 'nas4', 'host' => '10.0.0.10', 'port' => 22, 'key' => $ed25519('i'))))); });
 same(array('1 record(s) in remotes.json are not servers the plugin can use'), $findings, 'a record the plugin does not use');
-has("records in remotes.json the plugin does not use: 1\n\n== servers this one sends to (name, address, port, pinned host key)\nnas4\t10.0.0.10\t22\t", $text, 'beside the servers it does');
+has("records in remotes.json the plugin does not use: 1\nrecords in hosts.json the plugin does not use: 0\n\n== servers this one sends to (name, address, port, pinned host key)\nnas4\t10.0.0.10\t22\t", $text, 'beside the servers it does');
+// ZFS hosts, as servers: each with its user; a host's name and any user but root are words the bundle replaces, a record in another shape a finding.
+list($findings, $text) = $found('zfsmDiagReplicaSend', function($root) use ($ssh, $ed25519) { file_put_contents($root.$ssh.'/hosts.json', json_encode(array(array('name' => 'box', 'host' => '10.0.0.12', 'port' => 22, 'user' => 'backupuser', 'key' => $ed25519('j')),
+	array('name' => 'rooted', 'host' => '10.0.0.13', 'port' => 2200, 'user' => 'root', 'key' => $ed25519('k')), array('name' => 'nouser', 'host' => '10.0.0.14', 'port' => 22, 'key' => $ed25519('l'))))); });
+same(array('1 record(s) in hosts.json are not ZFS hosts the plugin can use'), $findings, 'a host record with no user is one the plugin does not use');
+has("records in hosts.json the plugin does not use: 1\n\n== servers this one sends to (name, address, port, pinned host key)\nnas3\t10.0.0.9\t2222\t".zfsmKeyFingerprint($ed25519('h'))."\n\n== ZFS hosts this one sends to (name, address, port, user, pinned host key)\n"
+	."box\t10.0.0.12\t22\tbackupuser\t".zfsmKeyFingerprint($ed25519('j'))."\nrooted\t10.0.0.13\t2200\troot\t".zfsmKeyFingerprint($ed25519('k'))."\n", $text, 'each host after the servers, with its user');
+same(array(true, true, true, false), array_map(function($word) { return isset($GLOBALS['zfsm_diag_names']['words'][$word]); }, array('box', 'rooted', 'backupuser', 'root')), 'its names and user are replaced, root stays');
+list($findings, $text) = $found('zfsmDiagReplicaSend', function($root) use ($ssh) { file_put_contents($root.$ssh.'/hosts.json', '{"name":"box"}'); });
+same(array('hosts.json is not a list of ZFS hosts, so this server sends to none: '.$root.$ssh.'/hosts.json'), $findings, 'a host list that is not a list');
+has("== ZFS hosts this one sends to (name, address, port, user, pinned host key)\n(hosts.json is not a list of ZFS hosts)\n", $text, 'is not "no hosts"');
 has("key copies in RAM: 1\n", $found('zfsmDiagReplicaSend', function() use ($work) { mkdir($work.'/jobs/replica-send/ssh-0123456789ab', 0700, true); })[1], 'a copy of the key left in RAM is counted');
 
 // Replication schedules: each by its id, its names as tokens, and its lines in schedules.cron and the live crontab.

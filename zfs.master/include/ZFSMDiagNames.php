@@ -261,7 +261,7 @@ function zfsmDiagOwnName($path) {
 		zfsmJobDir('') => $jobs,
 		zfsmStatePath('/var/run/zfs.master.') => '(?:lock|alerts\.json(?:\.lock)?|'.$jobs.')',
 		zfsmStatePath(rtrim('/var/log/packages/zfs.master-*', '*')) => '\d[\d.]*-[a-z0-9_]+-\d\w*',
-		zfsmStatePath('/boot/config/plugins/zfs.master') => '/(?:zfs\.master\.cfg|alerts\.cron|schedules\.(?:json|cron)|zfs\.master-\d[\w.-]*\.t[gx]z|ssh(?:/(?:id_ed25519(?:\.pub)?|remotes\.json|new-[0-9a-f]{8}(?:\.pub)?))?)');
+		zfsmStatePath('/boot/config/plugins/zfs.master') => '/(?:zfs\.master\.cfg|alerts\.cron|schedules\.(?:json|cron)|zfs\.master-\d[\w.-]*\.t[gx]z|ssh(?:/(?:id_ed25519(?:\.pub)?|(?:remotes|hosts)\.json|new-[0-9a-f]{8}(?:\.pub)?))?)');
 	foreach ($names as $prefix => $name) {
 		if (preg_match('~^'.preg_quote($prefix, '~').$name.'$~D', $path) === 1) return true;
 	}

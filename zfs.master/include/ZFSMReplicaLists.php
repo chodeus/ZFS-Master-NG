@@ -35,6 +35,18 @@ function zfsmReplicaRemote($name, $list = 'remotes') {
 	return $remotes[$name] ?? 'No '.substr(ZFSM_REPLICA_LISTS[$list][0], 2).' here is named '.$name;
 }
 
+// The record named $name in either list (a ZFS host's has its user), or why there is none: a list that can't be read may hold it.
+function zfsmReplicaRemoteNamed($name) {
+	if (!zfsmReplicaSenderName($name)) return zfsmReplicaRemote($name);
+	$unread = '';
+	foreach (array_keys(ZFSM_REPLICA_LISTS) as $list) {
+		$remotes = zfsmReplicaRemotes($list);
+		if (isset($remotes[$name])) return $remotes[$name];
+		if ($remotes === null && $unread === '') $unread = zfsmReplicaRemotesUnreadable($list);
+	}
+	return $unread !== '' ? $unread : 'No server or ZFS host here is named '.$name;
+}
+
 function zfsmReplicaRemotesUnreadable($list = 'remotes') {
 	return zfsmReplicaSshDir().'/'.$list.'.json could not be read as a list of '.ZFSM_REPLICA_LISTS[$list][1].'; fix or remove it first';
 }

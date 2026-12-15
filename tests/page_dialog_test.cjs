@@ -792,7 +792,7 @@ async function confirm() {
     window.Swal2.close();
   }
   // With a trusted server: picking it fills in the dataset's name for its area, plans it there and starts it there; a name typed in stays.
-  const remoteOptions = {snapshots: ['b'], last_destination: {server: '', dest: 'backup/data'}, servers: ['nas']};
+  const remoteOptions = {snapshots: ['b'], last_destination: {server: '', dest: 'backup/data'}, servers: ['nas', 'box'], hosts: ['box']};
   replicateAnswer = data => data.server !== 'nas' ? {...remoteOptions, can_proceed: true, mode: 'incremental', since: 'b', size: 1, raw: false}
     : {...remoteOptions, server: 'nas', area: 'backup/replicas/tower', ...(data.destination === 'new' ? {can_proceed: true, mode: 'full', size: 1, raw: false} : {can_proceed: false, error: ''})};
   window.addDatasetContext('tank', 'tank/new', 0, 'menu', 0, 'none', '', 'volume');
@@ -805,6 +805,8 @@ async function confirm() {
   await pick('nas');
   assert.deepEqual([dest().value, dest().placeholder, posts.at(-1)], ['new', 'name', {cmd: 'previewreplicate', zdataset: 'tank/new', snapshot: 'b', destination: 'new', server: 'nas'}], 'nas: the dataset\'s name, planned there');
   assert.deepEqual([/On nas, copies go inside backup\/replicas\/tower\./.test(planText()), held()], [true, false], 'its area shows, and the plan enables Replicate');
+  await pick('box');
+  assert.deepEqual([dest().value, dest().placeholder, posts.at(-1)], ['', 'pool/dataset', {cmd: 'previewreplicate', zdataset: 'tank/new', snapshot: 'b', destination: '', server: 'box'}], 'the ZFS host box: a full name to type, as it holds no copy yet');
   type('mine');
   await pick('');
   assert.deepEqual([dest().value, dest().placeholder, posts.at(-1)], ['mine', 'pool/dataset', {cmd: 'previewreplicate', zdataset: 'tank/new', snapshot: 'b', destination: 'mine', server: ''}], 'a name typed in stays when the server changes');
