@@ -134,6 +134,13 @@ assert.deepEqual([text('zfsm-send-servers'), serverChoice()], ['nas2', [[':This 
 window.zfsmSendRemove('nas2', 'remotes');
 posts.pop().done({error: 'Could not save /boot/config/plugins/zfs.master/ssh/remotes.json'});
 assert.deepEqual([text('zfsm-send-servers-status'), serverChoice()], ['Could not save /boot/config/plugins/zfs.master/ssh/remotes.json', [[':This server', 'nas2:nas2'], 'nas2']], 'a refused Remove leaves Server as it was');
+// A ZFS host chosen in Server, then removed: Server keeps it, a host no longer, and Copy Keeps goes, as Save sends none for it.
+const keepsShown = () => window.document.getElementById('zfsm-copysched-copy-keeps').closest('dd').style.display;
+$('#zfsm-copysched-server').append('<option value="box" data-host>box</option>').val('box').trigger('change');
+assert.equal(keepsShown(), '', 'a ZFS host chosen shows Copy Keeps');
+window.zfsmSendRemove('box', 'hosts');
+posts.pop().done({servers_html: '<span>nas2</span>', hosts_html: 'None yet', server_options: '<option value="nas2">nas2</option><option value="box" selected>box</option>'});
+assert.deepEqual([serverChoice()[1], keepsShown()], ['box', 'none'], 'its Remove keeps box chosen and hides Copy Keeps');
 $('#zfsm-copysched-server').html('<option value="" selected>This server</option><option value="nas">nas</option>');
 
 // A ZFS host: its user shows, a kind changed after a read needs the host key read again, and Add, Test and Remove name the hosts list.

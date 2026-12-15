@@ -484,13 +484,15 @@ function zfsmSendKey() {
 		$('#zfsm-send-hosts').html(answer.hosts_html);
 	});
 }
-// After an Add or Remove: both lists, and Server's options (all but This server), which keep what it has chosen.
+// After an Add or Remove: both lists, and Server's options (all but This server), which keep what it has chosen; synced, as its
+// choice may be a ZFS host no longer, or now (Copy Keeps).
 function zfsmSendServersShown(answer) {
 	$('#zfsm-send-servers').html(answer.servers_html);
 	$('#zfsm-send-hosts').html(answer.hosts_html);
 	var server = $('#zfsm-copysched-server');
 	server.children().slice(1).remove();
 	server.append(answer.server_options);
+	zfsmEverySync('zfsm-copysched');
 }
 function zfsmSendScan() {
 	var asked = {list: $('#zfsm-send-list').val(), host: $('#zfsm-send-host').val(), port: $('#zfsm-send-port').val()};
