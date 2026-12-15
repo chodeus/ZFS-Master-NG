@@ -1,7 +1,6 @@
 <?php
-// Sending copies to other servers: this server's own key, the servers and ZFS hosts it trusts (each one's host key pinned when added),
-// and ssh to the checker on a server (scripts/replica-serve.php, include/ZFSMReplicaServe.php), which runs one fixed zfs command per
-// request, or to a ZFS host's shell (include/ZFSMReplicaHost.php). Both lists: include/ZFSMReplicaLists.php.
+// Sending copies: this server's own key, the servers and ZFS hosts it trusts (ZFSMReplicaLists.php, host keys pinned when added), and
+// ssh to a server's checker (scripts/replica-serve.php, ZFSMReplicaServe.php) or to a ZFS host's shell (ZFSMReplicaHost.php).
 require_once __DIR__.'/ZFSMJobs.php';
 require_once __DIR__.'/ZFSMReplicaLists.php';
 
