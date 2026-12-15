@@ -353,6 +353,7 @@ function zfsmScheduleAdd($zdataset, $snapshot, $zdest, $server, $every, $time, $
 	$job = zfsmScheduleCopyKeepsSet(array('id' => '00000000', 'dataset' => $zdataset, 'dest' => $zdest, 'server' => $server, 'every' => $every) + zfsmScheduleAt($every, $time, $days)
 		+ array('keep' => $keep), $copy_keeps) + array_filter(array('decrypted' => ($choices['decrypt'] ?? false) === true, 'remake' => ($choices['remake'] ?? false) === true,
 		'replace' => ($choices['replace'] ?? false) === true));
+	if ($server !== '' && is_array(zfsmReplicaRemote($server, 'hosts'))) return zfsmFailure($zdataset, 'Nothing was scheduled: a repeat can\'t send to a ZFS host yet; pick Once');
 	$wrong = zfsmScheduleWrong($job);
 	if ($wrong !== '') return zfsmFailure($zdataset, 'Nothing was scheduled: '.$wrong);
 	if ($snapshot !== '') return zfsmFailure($zdataset, 'Nothing was scheduled: a schedule takes a new snapshot each run, so pick Take one now');

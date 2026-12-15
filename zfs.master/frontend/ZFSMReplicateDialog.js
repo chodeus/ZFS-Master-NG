@@ -14,7 +14,7 @@ function zfsmReplicateHtml(options, zdataset) {
 	const server = last && servers.includes(last.server) ? last.server : '';
 	if (servers.length) html += row('Server:', zfsmServerSelect('zfsm-replicate-server', servers, server, options.servers_error ? 'zfsm-replicate-server-error' : ''));
 	if (options.servers_error) html += '<p id="zfsm-replicate-server-error" style="color:#e22828;margin:.5em 0">'+esc(options.servers_error)+'</p>';
-	html += row('Copy goes to:', '<input id="zfsm-replicate-dest" type="text" style="width:100%" placeholder="'+(server === '' ? 'pool/dataset' : 'name')+'" value="'+esc(zfsmReplicateName(last, server, zdataset))+'">');
+	html += row('Copy goes to:', '<input id="zfsm-replicate-dest" type="text" style="width:100%" placeholder="'+zfsmReplicatePlaceholder(server, options.hosts)+'" value="'+esc(zfsmReplicateName(last, server, zdataset, options.hosts))+'">');
 	// Only an encrypted dataset's copy can go either way (zfsmReplicaPlanCrypt).
 	if (options.encrypted) html += '<p style="margin:.5em 0"><label style="display:block">Send:<select id="zfsm-replicate-send" aria-describedby="zfsm-replicate-send-hint" style="width:100%">'
 		+'<option value="">Raw: the copy stays encrypted with this dataset\'s key</option><option value="1">Decrypted: the copy is plain, or takes the key of the dataset it goes into</option></select></label>'
@@ -53,11 +53,21 @@ function zfsmReplicateReplace(root) {
 	return root.querySelector('#zfsm-replicate-replace').checked && root.querySelector('#zfsm-replicate-replace-row').style.display !== 'none' ? {replace: '1'} : {};
 }
 
-// What Copy goes to holds for a server: the last copy's dataset here, or its name inside the area there; another server's copy
-// is named for the dataset's last part.
-function zfsmReplicateName(last, server, zdataset) {
-	const dest = last && last.server === server ? last.dest : (server === '' ? '' : String(zdataset || ''));
-	return server === '' ? dest : dest.slice(dest.lastIndexOf('/') + 1);
+// What Copy goes to holds for a server: the last copy's dataset here or on a ZFS host (hosts: their names), or its name inside the
+// area on a trusted server, where a new copy is named for the dataset's last part.
+function zfsmReplicateName(last, server, zdataset, hosts = []) {
+	const whole = zfsmReplicateWhole(server, hosts);
+	const dest = last && last.server === server ? last.dest : (whole ? '' : String(zdataset || ''));
+	return whole ? dest : dest.slice(dest.lastIndexOf('/') + 1);
+}
+
+// Whether Copy goes to takes a whole dataset name: here and on a ZFS host; a trusted server takes one name inside its area.
+function zfsmReplicateWhole(server, hosts = []) {
+	return server === '' || hosts.includes(server);
+}
+
+function zfsmReplicatePlaceholder(server, hosts = []) {
+	return zfsmReplicateWhole(server, hosts) ? 'pool/dataset' : 'name';
 }
 
 function zfsmReplicatePlanHtml(plan) {

@@ -1,14 +1,28 @@
 <?php
-// Where a copy lives: this server's zfs, or a trusted server's checker (include/ZFSMReplicaServe.php) on one ssh connection.
-// A plan or run opens one target and asks it everything about the copy; zfs send and the source's own reads stay on this server.
+// Where a copy lives: this server's zfs, a trusted server's checker (include/ZFSMReplicaServe.php), or a ZFS host's own zfs, on one ssh
+// connection. A plan or run opens one target and asks it everything about the copy; zfs send and the source's own reads stay on this server.
 require_once __DIR__.'/ZFSMReplicaHost.php';
 
-// '' is this server; a trusted server's name gives its connection (zfsmReplicaConnect) and its name, or array('error' => why).
-// zfsmReplicaDisconnect ends it.
-function zfsmReplicaTargetOpen($server) {
+// '' is this server; a trusted server's or ZFS host's name gives its connection (zfsmReplicaConnect, zfsmReplicaHostConnect) and its
+// name, or array('error' => why). A ZFS host refuses a schedule's run ($scheduled), as no repeat sends to one yet. zfsmReplicaDisconnect ends it.
+function zfsmReplicaTargetOpen($server, $scheduled = false) {
 	if ($server === '') return array('server' => '');
-	$remote = zfsmReplicaRemote($server);
-	return is_string($remote) ? array('error' => $remote) : zfsmReplicaConnect($remote) + array('server' => $server);
+	$remote = zfsmReplicaRemoteNamed($server);
+	if (is_string($remote)) return array('error' => $remote);
+	if (!zfsmReplicaIsHost($remote)) return zfsmReplicaConnect($remote) + array('server' => $server);
+	if ($scheduled) return array('error' => $server.' is a ZFS host, which takes no scheduled copies yet: remove its schedule in Settings');
+	return zfsmReplicaHostConnect($remote) + array('server' => $server);
+}
+
+// Whether $target is a ZFS host, whose user's shell runs zfs itself (zfsmReplicaHostConnect): it has no checker and no area.
+function zfsmReplicaTargetIsHost($target) {
+	return isset($target['run']);
+}
+
+// One question about a copy on another server, by a checker's verb (zfsmReplicaVerbArgs): a ZFS host runs that verb's zfs line.
+function zfsmReplicaTargetAsk($target, $verb, $name, $note = '', $keep_bytes = ZFSM_KEEP_OUTPUT) {
+	$request = zfsmReplicaTargetIsHost($target) ? zfsmReplicaHostLine($target, zfsmReplicaVerbArgs($verb, $name, $note)) : zfsmReplicaRequest($verb, $name, $note);
+	return zfsmReplicaAsk($target, $request, $keep_bytes);
 }
 
 // $name on $target: as it is here, inside its area on a trusted server.
@@ -16,20 +30,23 @@ function zfsmReplicaTargetName($target, $name) {
 	return $target['server'] === '' ? $name : $target['area'].'/'.$name;
 }
 
-// $zdataset's copy named $name: array(its dataset, ''), or array(null, why not). Here a dataset in a pool, apart from $zdataset's own
-// line, inside one that exists; on a trusted server one name inside its area, or with $nested (copies under a dataset) a path there.
+// $zdataset's copy named $name: array(its dataset, ''), or array(null, why not). Here and on a ZFS host a dataset in a pool, inside one
+// that exists (here not on $zdataset's own line); on a trusted server one name inside its area, or with $nested (copies under a dataset) a path there.
 function zfsmReplicaTargetDest($target, $zdataset, $name, $nested = false) {
-	if ($target['server'] !== '') return zfsmReplicaTargetDestServer($target, $zdataset, $name, $nested);
-	$wrong = zfsmReplicaTargetNameWrong($zdataset, $name);
+	$host = zfsmReplicaTargetIsHost($target);
+	if ($target['server'] !== '' && !$host) return zfsmReplicaTargetDestServer($target, $zdataset, $name, $nested);
+	$wrong = zfsmReplicaTargetNameWrong($zdataset, $name, !$host);
 	if ($wrong !== '') return array(null, $wrong);
 	$parent = substr($name, 0, strrpos($name, '/'));
-	return zfsmDatasetExists($parent, 'filesystem') ? array($name, '') : array(null, 'The copy goes inside '.$parent.', which doesn\'t exist');
+	list($there, $why) = zfsmReplicaTargetFilesystem($target, $parent);
+	if ($there === null) return array(null, 'Whether '.zfsmReplicaTargetWhere($target, $parent).' exists could not be read: '.$why);
+	return $there ? array($name, '') : array(null, 'The copy goes inside '.zfsmReplicaTargetWhere($target, $parent).', which doesn\'t exist');
 }
 
-// Why $name can't be $zdataset's copy here, by the name alone; '' when it can.
-function zfsmReplicaTargetNameWrong($zdataset, $name) {
+// Why $name can't be $zdataset's copy, by the name alone; '' when it can. Only $here, on this server, is $zdataset's own line in the way.
+function zfsmReplicaTargetNameWrong($zdataset, $name, $here = true) {
 	if (!zfsmValidDatasetName($name) || strpos($name, '/') === false) return 'The copy needs a dataset name inside a pool, such as backup/'.basename($zdataset);
-	if ($name === $zdataset || strncmp($name, $zdataset.'/', strlen($zdataset) + 1) === 0 || strncmp($zdataset, $name.'/', strlen($name) + 1) === 0) {
+	if ($here && ($name === $zdataset || strncmp($name, $zdataset.'/', strlen($zdataset) + 1) === 0 || strncmp($zdataset, $name.'/', strlen($name) + 1) === 0)) {
 		return 'The copy can\'t be the dataset itself, go inside it, or replace one of its parents';
 	}
 	return '';
@@ -59,16 +76,16 @@ define('ZFSM_REPLICA_RAW', 'zfs.master:raw');
 // for (a trusted server's checker makes it: zfsmReplicaTargetHolders); '' or why not.
 function zfsmReplicaHolderMake($target, $zdest) {
 	$here = $target['server'] === '';
-	$made = $here ? runProcess('zfs', zfsmReplicaHolderArgs($zdest)) : zfsmReplicaAsk($target, zfsmReplicaRequest('holder', $zdest));
+	$made = $here ? runProcess('zfs', zfsmReplicaHolderArgs($zdest)) : zfsmReplicaTargetAsk($target, 'holder', $zdest);
 	if (($made['code'] ?? 1) === 0) return '';
 	return 'The dataset to hold the copies below '.zfsmReplicaTargetWhere($target, $zdest).' could not be made: '.($here ? zfsmCommandError($made, 'zfs create failed') : $made['error']);
 }
 
-// Whether $zdest on $target is a filesystem, which holds copies below it: array(true or false, ''); on a trusted server array(null,
+// Whether $zdest on $target is a filesystem, which holds copies below it: array(true or false, ''); on another server array(null,
 // why) when that could not be read. Here one not read counts as missing, and making a holder there then says why.
 function zfsmReplicaTargetFilesystem($target, $zdest) {
 	if ($target['server'] === '') return array(zfsmDatasetExists($zdest, 'filesystem'), '');
-	$answer = zfsmReplicaAsk($target, zfsmReplicaRequest('exists', $zdest));
+	$answer = zfsmReplicaTargetAsk($target, 'exists', $zdest);
 	if ($answer['code'] === 0) return array(zfsmLines($answer['output']) === array($zdest."\tfilesystem"), '');
 	return zfsmDatasetMissingSaid($answer['output']) ? array(false, '') : array(null, $answer['error']);
 }
@@ -120,7 +137,7 @@ function zfsmReplicaTargetMark($target, $zdest) {
 // Whether the copy is missing: array(true or false, ''), or array(null, why it could not be told).
 function zfsmReplicaTargetMissing($target, $zdest) {
 	if ($target['server'] === '') return array(zfsmDatasetMissing($zdest), '');
-	$answer = zfsmReplicaAsk($target, zfsmReplicaRequest('exists', $zdest));
+	$answer = zfsmReplicaTargetAsk($target, 'exists', $zdest);
 	if ($answer['code'] === 0) return array(false, '');
 	return zfsmDatasetMissingSaid($answer['output']) ? array(true, '') : array(null, $answer['error']);
 }
@@ -128,7 +145,7 @@ function zfsmReplicaTargetMissing($target, $zdest) {
 // The token a stopped run left on the copy: array('' for none or no copy, or the token, ''), or array(null, why it could not be read).
 function zfsmReplicaTargetToken($target, $zdest) {
 	$here = $target['server'] === '';
-	$answer = $here ? runProcess('zfs', array('get', '-H', '-p', '-o', 'value', 'receive_resume_token', $zdest)) : zfsmReplicaAsk($target, zfsmReplicaRequest('token', $zdest));
+	$answer = $here ? runProcess('zfs', array('get', '-H', '-p', '-o', 'value', 'receive_resume_token', $zdest)) : zfsmReplicaTargetAsk($target, 'token', $zdest);
 	if (($answer['code'] ?? 1) !== 0) {
 		$missing = $here ? zfsmDatasetMissing($zdest) === true : zfsmDatasetMissingSaid($answer['output']);
 		return $missing ? array('', '') : array(null, $answer['error'] ?? '');
@@ -141,7 +158,7 @@ function zfsmReplicaTargetToken($target, $zdest) {
 function zfsmReplicaTargetSnapshots($target, $zdest) {
 	if ($target['server'] === '') return array(zfsmReplicaMarks($zdest, 'snapshot'), '');
 	// A copy's list may be long; an answer past this much is no list.
-	$answer = zfsmReplicaAsk($target, zfsmReplicaRequest('snapshots', $zdest), 16 << 20);
+	$answer = zfsmReplicaTargetAsk($target, 'snapshots', $zdest, '', 16 << 20);
 	return $answer['code'] === 0 ? array(zfsmReplicaMarksIn($zdest, $answer['output']), '') : array(null, $answer['error']);
 }
 
@@ -159,7 +176,7 @@ function zfsmReplicaTargetCrypt($target, $zdest) {
 		if (is_string($can)) return array(null, $can);
 		if (!in_array('crypt', $can, true)) return array(false, '');
 	}
-	$answer = $here ? runProcess('zfs', zfsmReplicaCryptArgs($zdest)) : zfsmReplicaAsk($target, zfsmReplicaRequest('crypt', $zdest));
+	$answer = $here ? runProcess('zfs', zfsmReplicaCryptArgs($zdest)) : zfsmReplicaTargetAsk($target, 'crypt', $zdest);
 	if (($answer['code'] ?? 1) !== 0) return array(null, $here ? zfsmCommandError($answer, 'zfs get failed') : $answer['error']);
 	$read = array();
 	foreach (zfsmLines($answer['output']) as $line) {
@@ -175,20 +192,22 @@ function zfsmReplicaTargetCrypt($target, $zdest) {
 define('ZFSM_REPLICA_ZSTD', array('-q', '-c', '-3', '-T0'));
 
 // What a trusted server's checker does besides receiving: the lines of its answer to exists on its area (zfsmReplicaServeAsk), kept
-// on $target once zfsmReplicaTargetZstd has it, or why it could not be asked.
+// on $target once zfsmReplicaTargetZstd has it, or why it could not be asked. A ZFS host's own zfs reads encryption and takes notes.
 function zfsmReplicaTargetCan($target) {
+	if (zfsmReplicaTargetIsHost($target)) return array('crypt', 'note');
 	if (isset($target['can'])) return $target['can'];
 	$answer = zfsmReplicaAsk($target, zfsmReplicaRequest('exists', $target['area']));
 	return $answer['code'] === 0 ? zfsmLines($answer['output']) : $answer['error'];
 }
 
 // $target with 'zstd', zstd here when the stream to it goes through it: that server's checker reads zstd, as one with zstd and prlimit
-// does (zfsmServeReplica). Else null, a failed ask included: the stream goes as it is, and only an answer is kept ('can').
+// does (zfsmServeReplica), or the ZFS host has zstd. Else null, a failed ask included: the stream goes as it is, and only an answer is kept ('can').
 function zfsmReplicaTargetZstd($target) {
 	$target['zstd'] = null;
 	if (($target['server'] ?? '') === '' || isset($target['error'])) return $target;
 	$zstd = zfsmToolPath('zstd');
 	if ($zstd === null) return $target;
+	if (zfsmReplicaTargetIsHost($target)) return array_merge($target, array('zstd' => zfsmReplicaHostZstd($target) ? $zstd : null));
 	$can = zfsmReplicaTargetCan($target);
 	if (!is_array($can)) return $target;
 	return array_merge($target, array('can' => $can, 'zstd' => in_array('zstd', $can, true) ? $zstd : null));
@@ -213,10 +232,21 @@ function zfsmReplicaTargetReceiveRequest($target, $plan) {
 	return zfsmReplicaRequest(zfsmReplicaTargetZstdStep($target, $plan) !== null ? 'receive-zstd' : 'receive', $plan['dest']);
 }
 
-// The receive a plan's stream goes into (zfsmReplicateStream): zfs here, or the checker's receive on the connection.
+// After a receive: '' here and on a trusted server, where root receives with each -o; on a ZFS host, what zfsmReplicaHostHeld finds.
+function zfsmReplicaTargetHeld($target, $plan) {
+	return zfsmReplicaTargetIsHost($target) ? zfsmReplicaHostHeld($target, $plan) : '';
+}
+
+// A ZFS host's receive line for $plan's stream: zfs receive as here (zfsmReplicateReceiveArgs), after zstd -d when it goes through zstd.
+function zfsmReplicaTargetHostReceive($target, $plan) {
+	return zfsmReplicaHostLine($target, zfsmReplicateReceiveArgs($plan), zfsmReplicaTargetZstdStep($target, $plan) !== null ? 'zstd -d -q -c | ' : '');
+}
+
+// The receive a plan's stream goes into (zfsmReplicateStream): zfs here, or on the connection the checker's receive or a ZFS host's line.
 function zfsmReplicaTargetReceive($target, $plan) {
 	if ($target['server'] === '') return array_merge(array(zfsmCommandPath('zfs')), zfsmReplicateReceiveArgs($plan));
-	return array_merge(array(zfsmCommandPath('ssh')), zfsmReplicaSshArgs($target['remote'], $target['files'], zfsmReplicaTargetReceiveRequest($target, $plan)));
+	$request = zfsmReplicaTargetIsHost($target) ? zfsmReplicaTargetHostReceive($target, $plan) : zfsmReplicaTargetReceiveRequest($target, $plan);
+	return array_merge(array(zfsmCommandPath('ssh')), zfsmReplicaSshArgs($target['remote'], $target['files'], $request));
 }
 
 // Why ssh, not the checker, ended that receive (exit 255): what ssh said, or that the connection dropped, as ssh riding it says
@@ -230,7 +260,9 @@ function zfsmReplicaTargetLost($target, $code, $error) {
 function zfsmReplicaTargetReceiveText($target, $plan) {
 	if ($target['server'] === '') return 'zfs '.implode(' ', zfsmReplicateReceiveArgs($plan));
 	$zstd = zfsmReplicaTargetZstdStep($target, $plan);
-	return ($zstd !== null ? 'zstd '.implode(' ', array_slice($zstd, 1)).' | ' : '').'ssh '.$target['remote']['host'].' '.zfsmReplicaTargetReceiveRequest($target, $plan);
+	// A host's line as it runs there, after the PATH it starts with.
+	$there = zfsmReplicaTargetIsHost($target) ? substr(zfsmReplicaTargetHostReceive($target, $plan), strlen(ZFSM_REPLICA_HOST_PATH)) : zfsmReplicaTargetReceiveRequest($target, $plan);
+	return ($zstd !== null ? 'zstd '.implode(' ', array_slice($zstd, 1)).' | ' : '').'ssh '.$target['remote']['host'].' '.$there;
 }
 
 // A request to the checker: its verb, the dataset as hex, and a note's text as hex (zfsmReplicaTargetNote).
@@ -255,7 +287,7 @@ function zfsmReplicaTargetNote($target, $snapshot, $note) {
 	$can = zfsmReplicaTargetCan($target);
 	if (is_string($can)) return $failed.rtrim($can, '.');
 	if (!in_array('note', $can, true)) return $target['server'].' runs an older ZFS Master NG, which takes no snapshot notes from Replicate, so the copy has none: update it there';
-	$set = zfsmReplicaAsk($target, zfsmReplicaRequest('note', $snapshot, $note));
+	$set = zfsmReplicaTargetAsk($target, 'note', $snapshot, $note);
 	return $set['code'] === 0 ? '' : $failed.rtrim($set['error'], '.');
 }
 
@@ -284,7 +316,7 @@ function zfsmReplicaAsk($link, $request, $keep_bytes = ZFSM_KEEP_OUTPUT) {
 	$name = $link['remote']['name'];
 	// runProcess trims the answer: a whole one has as many lines as were read.
 	if (($answer['code'] ?? 1) === 0 && ($answer['lines'] ?? 0) > substr_count((string)$answer['output'], "\n") + 1) return array('code' => 1, 'output' => '', 'error' => 'The answer from '.$name.' is longer than any it gives');
-	if (($answer['code'] ?? 1) === 0) return $answer;
+	if (($answer['code'] ?? 1) === 0) return zfsmReplicaHostQuiet($link, $answer);
 	$answer['error'] = zfsmCommandError($answer, 'No answer from '.$name);
 	if ($answer['code'] === 255) {
 		// After the checker's or a host's own first line, ssh's 255 is the connection dropping, as ssh riding it says nothing (zfsmReplicaTargetLost).

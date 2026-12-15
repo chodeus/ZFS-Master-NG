@@ -326,7 +326,7 @@ function zfsmReplicateTicks($choices) {
 	return array('decrypt' => ($choices['decrypt'] ?? false) === true, 'replace' => ($choices['replace'] ?? false) === true);
 }
 
-// What the Replicate dialog shows: snapshots newest first, the last destination, the trusted servers, on $opening the warning if a repeat
+// What the Replicate dialog shows: snapshots newest first, the last destination, the trusted servers and ZFS hosts, on $opening the warning if a repeat
 // leaves it out and whether Send shows, and the plan once a destination is given ($choices: Replicate's ticks, zfsmPostChoices); for a
 // server also its area, or why not.
 function zfsmReplicatePreview($zdataset, $snapshot, $zdest, $cfg, $server = '', $opening = false, $choices = array()) {
@@ -336,8 +336,12 @@ function zfsmReplicatePreview($zdataset, $snapshot, $zdest, $cfg, $server = '', 
 	$snapshots = array();
 	foreach (array_reverse($marks) as $mark) if (strpos($mark['name'], '@') !== false) $snapshots[] = substr($mark['name'], strlen($zdataset) + 1);
 	$remotes = zfsmReplicaRemotes();
-	$options = array('snapshots' => $snapshots, 'last_destination' => zfsmReplicaLastDestination($marks), 'servers' => zfsmReplicaServerNames('', $remotes), 'server' => $server, 'area' => null);
-	if ($remotes === null) $options['servers_error'] = zfsmReplicaRemotesUnreadable();
+	$hosts = zfsmReplicaRemotes('hosts');
+	// A ZFS host's copy is a full dataset name there, as one here is ('hosts').
+	$options = array('snapshots' => $snapshots, 'last_destination' => zfsmReplicaLastDestination($marks), 'servers' => array_merge(zfsmReplicaServerNames('', $remotes), zfsmReplicaServerNames('', $hosts)),
+		'hosts' => zfsmReplicaServerNames('', $hosts), 'server' => $server, 'area' => null);
+	$unread = array_filter(array($remotes === null ? zfsmReplicaRemotesUnreadable() : '', $hosts === null ? zfsmReplicaRemotesUnreadable('hosts') : ''));
+	if ($unread !== array()) $options['servers_error'] = implode(' ', $unread);
 	if ($opening) $options['warning'] = zfsmScheduleRepeatRead($zdataset, $cfg, ZFSM_SCHEDULE_COUNT_WAIT)['warning'];
 	// The dialog builds Send's row once, from this answer; an unread encryption offers it too, as the plan reads it again.
 	if ($opening) $options['encrypted'] = getDatasetProperty(explode('/', $zdataset, 2)[0], $zdataset, 'encryption') !== 'off';

@@ -76,3 +76,47 @@ function zfsmReplicaHostTest($host) {
 	return array('said' => $ready.', without sudo (sudo -n zfs version said: '.$link['sudo'].'): give '.$host['user'].' zfs allow create,mount,receive,'
 		.'readonly,canmount,volmode,userprop,destroy,rename on each dataset copies go into there');
 }
+
+// The line that runs zfs with $args in the user's shell on the host $link reached, as its probe found zfs runs there; $before is a step
+// zfs reads from. Quoted by hand: escapeshellarg drops bytes that a UTF-8 locale finds invalid.
+function zfsmReplicaHostLine($link, $args, $before = '') {
+	$quoted = array_map(function($arg) { return '\''.str_replace('\'', '\'\\\'\'', (string)$arg).'\''; }, $args);
+	return ZFSM_REPLICA_HOST_PATH.$before.($link['run'] === 'sudo' ? 'sudo -n ' : '').'zfs '.implode(' ', $quoted);
+}
+
+// $answer from a ZFS host's zfs that ran, without what sudo says of itself on each run on some hosts (such as sudo: unable to resolve host).
+function zfsmReplicaHostQuiet($link, $answer) {
+	if (($link['run'] ?? '') !== 'sudo') return $answer;
+	$answer['output'] = implode("\n", preg_grep('/^sudo: /', explode("\n", (string)$answer['output']), PREG_GREP_INVERT));
+	return $answer;
+}
+
+// Whether the host $link reached has zstd to read a compressed stream.
+function zfsmReplicaHostZstd($link) {
+	$answer = zfsmReplicaAsk($link, ZFSM_REPLICA_HOST_PATH.'command -v zstd');
+	return $answer['code'] === 0 && trim((string)$answer['output']) !== '';
+}
+
+// After a receive on the host $link reached: '' when the copy took each -o of zfsmReplicateReceiveArgs, else what to run there. A user on
+// zfs allow without one still gets the copy: zfs receive only warns of a property it can't set, and exits 0.
+function zfsmReplicaHostHeld($link, $plan) {
+	$want = array('readonly' => 'on') + ($plan['type'] === 'filesystem' ? array('canmount' => 'noauto') : array('volmode' => 'none'));
+	if ($plan['how'] !== '' && !$plan['raw']) $want[ZFSM_REPLICA_RAW] = 'off';
+	$where = zfsmReplicaTargetWhere($link, $plan['dest']);
+	$answer = zfsmReplicaAsk($link, zfsmReplicaHostLine($link, array('get', '-H', '-p', '-o', 'property,value,source', implode(',', array_keys($want)), $plan['dest'])));
+	$pairs = function($props) { return implode(', ', array_map(function($property) use ($props) { return $property.'='.$props[$property]; }, array_keys($props))); };
+	if ($answer['code'] !== 0) return 'Whether '.$where.' got '.$pairs($want).' could not be read: '.rtrim($answer['error'], '.');
+	$found = array();
+	foreach (zfsmLines($answer['output']) as $line) {
+		$field = explode("\t", $line);
+		// Only a value set on the copy itself, not one inherited from a dataset above it, as zfsmReplicaTargetCrypt reads the mark.
+		if (count($field) === 3 && $field[2] === 'local') $found[$field[0]] = $field[1];
+	}
+	$missed = array_diff_assoc($want, $found);
+	if ($missed === array()) return '';
+	$allow = implode(',', array_map(function($property) { return $property === ZFSM_REPLICA_RAW ? 'userprop' : $property; }, array_keys($missed)));
+	// A name's spaces escaped, as quotes in a log or notification become ? (zfsmSafeText), and a name holds no other character sh reads.
+	$typed = function($name) { return str_replace(' ', '\\ ', $name); };
+	return $where.' did not get '.$pairs($missed).', which its user may not set there: on the host run zfs allow '.$link['remote']['user'].' '.$allow.' '
+		.$typed(substr($plan['dest'], 0, strrpos($plan['dest'], '/'))).', then zfs set '.str_replace(', ', ' ', $pairs($missed)).' '.$typed($plan['dest']);
+}
