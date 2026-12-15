@@ -288,7 +288,7 @@ function zfsmReplicaAsk($link, $request, $keep_bytes = ZFSM_KEEP_OUTPUT) {
 	$answer['error'] = zfsmCommandError($answer, 'No answer from '.$name);
 	if ($answer['code'] === 255) {
 		// After the checker's or a host's own first line, ssh's 255 is the connection dropping, as ssh riding it says nothing (zfsmReplicaTargetLost).
-		$answered = strpos((string)$answer['output'], "zfsm-replica 1\n") === 0 || strpos((string)$answer['output'], ZFSM_REPLICA_HOST_PROBE."\n") === 0;
+		$answered = in_array(explode("\n", (string)$answer['output'], 2)[0], array('zfsm-replica 1', ZFSM_REPLICA_HOST_PROBE), true);
 		$answer['error'] = $answered ? 'The connection to '.$name.' dropped' : zfsmReplicaSshAdvice($link['remote'], $answer) ?? $answer['error'];
 		@file_put_contents(zfsmReplicaDownFile($name), $answer['error']);
 	}
