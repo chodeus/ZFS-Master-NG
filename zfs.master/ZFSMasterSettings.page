@@ -560,7 +560,7 @@ function zfsmScheduleRemove(id) {
 		if (at >= 0 && document.activeElement === document.body) rows().eq(Math.min(at, rows().length - 1)).find('input[type=button]').last().trigger('focus');
 	});
 }
-// Change Keep of a repeat set in Replicate, from its button's data (zfsmScheduleKeepButton); one on another server has no Copy Keeps.
+// Change Keep of a repeat set in Replicate, from its button's data (zfsmScheduleKeepButton); one on a trusted server has no Copy Keeps.
 // Open until its answer lands; a refusal shows in it, with what was typed; one saved whose crontab was not rebuilt says so under the list.
 function zfsmScheduleKeepDialog(button) {
 	var data = button.dataset, esc = zfsmEscape, copies = 'copyKeeps' in data;

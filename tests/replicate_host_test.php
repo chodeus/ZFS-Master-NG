@@ -219,7 +219,9 @@ $log = function() { return (string)@file_get_contents(zfsmLogFile()); };
 $reset();
 same(array(0, 0), array(zfsmScheduleRun($job['id'], $cfg, $t), zfsmScheduleRun($job['id'], $cfg, $t + 3600)), 'two runs to box');
 same(array(array($sent(1)), false, true), array($copy(), $has(0), $has(1)), 'Keep 1 leaves the newest on both');
-same(array("zfs 'get' '-H' '-p' '-o' 'value' 'guid' 'backup/rep@".$sent(0)."'", "zfs 'destroy' 'backup/rep@".$sent(0)."'"), array_values(preg_grep("/'(destroy|guid)' /", $ran($ssh()))), 'box destroys its twin after reading its guid');
+same(array("zfs 'list' '-H' '-p' '-d' '1' '-t' 'snapshot' '-o' 'name,guid,createtxg,creation,userrefs,clones,zfs.master:schedule' '-s' 'createtxg' 'backup/rep'",
+	"zfs 'get' '-H' '-p' '-o' 'value' 'guid' 'backup/rep@".$sent(0)."'", "zfs 'destroy' 'backup/rep@".$sent(0)."'"), array_values(preg_grep("/'(destroy|guid)' |zfs\.master:schedule' /", $ran($ssh()))),
+	'box lists the copy\'s snapshots, then destroys the twin after reading its guid');
 same(1, substr_count($log(), 'Removed backup/rep@'.$sent(0).' on server box (not among the newest 1 its schedule keeps)'), 'the log names box');
 $pool('holds', array('backup/rep@'.$sent(1)."\tmine"));
 $reset();
