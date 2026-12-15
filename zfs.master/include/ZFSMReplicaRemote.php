@@ -47,6 +47,18 @@ function zfsmReplicaSettingsLock() {
 	return $lock === false ? 'Another change to these settings is being saved; try again' : $lock;
 }
 
+// Make's answer when a key is already in place (or its public half is put back); null when there is none, or a damaged one is now aside.
+// Runs under the settings lock (zfsmReplicaKeyMake).
+function zfsmReplicaKeyInPlace($dir, $name) {
+	if (!is_file($dir.'/id_ed25519')) return null;
+	$read = zfsmReplicaKeyReadBack();
+	if (isset($read['error'])) return $read;
+	if (isset($read['public'])) return zfsmReplicaPublicKey() !== null ? array('error' => 'This server already has its key') : zfsmReplicaPublicRestore($read['public'], $name);
+	// Damaged: every line that names it is useless already. Kept aside, never deleted.
+	if (!@rename($dir.'/id_ed25519', $dir.'/id_ed25519.damaged-'.date('Ymd-His').'-'.bin2hex(random_bytes(3)))) return array('error' => 'The damaged key could not be moved aside in '.$dir);
+	return null;
+}
+
 // Made once, and replaced only when its private half is damaged: a new key leaves every server's line naming the old one. The private
 // half stays on this server.
 function zfsmReplicaKeyMake() {
@@ -56,13 +68,8 @@ function zfsmReplicaKeyMake() {
 	if (is_string($lock)) return array('error' => $lock);
 	try {
 		$dir = zfsmReplicaSshDir();
-		if (is_file($dir.'/id_ed25519')) {
-			$read = zfsmReplicaKeyReadBack();
-			if (isset($read['error'])) return $read;
-			if (isset($read['public'])) return zfsmReplicaPublicKey() !== null ? array('error' => 'This server already has its key') : zfsmReplicaPublicRestore($read['public'], $name);
-			// Damaged: every line that names it is useless already. Kept aside, never deleted.
-			if (!@rename($dir.'/id_ed25519', $dir.'/id_ed25519.damaged-'.date('Ymd-His').'-'.bin2hex(random_bytes(3)))) return array('error' => 'The damaged key could not be moved aside in '.$dir);
-		}
+		$held = zfsmReplicaKeyInPlace($dir, $name);
+		if ($held !== null) return $held;
 		if (!is_dir($dir) && !@mkdir($dir, 0700, true)) return array('error' => 'Could not make '.$dir);
 		$new = $dir.'/new-'.bin2hex(random_bytes(4));
 		$made = runProcess('ssh-keygen', array('-q', '-t', 'ed25519', '-N', '', '-C', 'zfs.master@'.$name, '-f', $new));

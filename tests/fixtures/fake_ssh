@@ -32,6 +32,10 @@ case "${ZFSM_TEST_SSH_LOST:-}:$last" in ?*:"zfsm-replica 1 ${ZFSM_TEST_SSH_LOST:
 # A ZFS host: the user's shell runs the line on the host's own tools (ZFSM_TEST_HOST_BIN); ZFSM_TEST_HOST_SAYS stands for a shell that is no sh.
 if [ -n "${ZFSM_TEST_HOST_BIN:-}" ]; then
 	[ -n "${ZFSM_TEST_HOST_SAYS:-}" ] && { printf '%s\n' "$ZFSM_TEST_HOST_SAYS" >&2; exit 1; }
+	# ZFSM_TEST_HOST_DROP: the connection drops after the answer's first line.
+	[ -n "${ZFSM_TEST_HOST_DROP:-}" ] && { PATH="$ZFSM_TEST_HOST_BIN:$PATH" sh -c "$last" | head -n 1; exit 255; }
+	# ZFSM_TEST_HOST_RC: a line the shell's startup files print before the command runs.
+	[ -n "${ZFSM_TEST_HOST_RC:-}" ] && printf '%s\n' "$ZFSM_TEST_HOST_RC"
 	PATH="$ZFSM_TEST_HOST_BIN:$PATH" exec sh -c "$last"
 fi
 SSH_ORIGINAL_COMMAND=$last SSH_CLIENT="10.0.20.5 50000 22" exec "$ZFSM_TEST_PHP" -n "$ZFSM_TEST_SERVE"

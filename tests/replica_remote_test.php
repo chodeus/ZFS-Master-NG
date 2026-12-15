@@ -361,21 +361,30 @@ $host_tool = function($name, $body) use ($work) {
 	chmod($work.'/hostbin/'.$name, 0755);
 };
 $host_tool('id', "echo \"\${ZFSM_TEST_HOST_UID:-1000}\"\n");
-$host_tool('sudo', "[ \"\$1\" = -n ] || exit 2\nshift\n[ -n \"\${ZFSM_TEST_HOST_SUDO:-}\" ] || { echo 'sudo: a password is required' >&2; exit 1; }\nexec \"\$@\"\n");
+$host_tool('sudo', "[ \"\$1\" = -n ] || exit 2\nshift\n[ -n \"\${ZFSM_TEST_HOST_SUDO:-}\" ] || { echo 'sudo: a password is required' >&2; exit 1; }\n"
+	."[ \"\$ZFSM_TEST_HOST_SUDO\" = refuse ] && { echo \"Sorry, user backup is not allowed to execute '/usr/sbin/zfs version' as root on box.\" >&2; exit 1; }\n"
+	."[ \"\$ZFSM_TEST_HOST_SUDO\" = quiet ] && exit 1\nexec \"\$@\"\n");
 $host_tool('zfs', "[ \"\$*\" = version ] || exit 2\n[ -n \"\${ZFSM_TEST_HOST_ZFS:-}\" ] || { echo 'sh: 1: zfs: not found' >&2; exit 127; }\nprintf '%s\\n' \"\$ZFSM_TEST_HOST_ZFS\"\n");
 putenv('ZFSM_TEST_HOST_BIN='.$work.'/hostbin');
 putenv("ZFSM_TEST_HOST_ZFS=zfs-2.2.6-1\nzfs-kmod-2.2.6-1");
-$allow = ', without sudo (it asks for a password, or is not there): give backup zfs allow create,mount,receive,readonly,canmount,volmode,userprop,destroy,rename on each dataset copies go into there';
+$allow = function($sudo) {
+	return ', without sudo (sudo -n zfs version said: '.$sudo.'): give backup zfs allow create,mount,receive,readonly,canmount,volmode,userprop,destroy,rename on each dataset copies go into there';
+};
 $probes = array(
 	'root' => array(array('ZFSM_TEST_HOST_UID=0'), array('said' => 'Ready: OpenZFS 2.2.6, as backup')),
 	'sudo' => array(array('ZFSM_TEST_HOST_SUDO=1'), array('said' => 'Ready: OpenZFS 2.2.6, as backup through sudo')),
-	'zfs allow' => array(array(), array('said' => 'Ready: OpenZFS 2.2.6, as backup'.$allow)),
-	'a kernel module older than zfs' => array(array("ZFSM_TEST_HOST_ZFS=zfs-2.3.1-1\nzfs-kmod-2.1.14-1"), array('said' => 'Ready: OpenZFS 2.1.14, as backup'.$allow)),
+	'zfs allow' => array(array(), array('said' => 'Ready: OpenZFS 2.2.6, as backup'.$allow('sudo: a password is required'))),
+	'sudo that refuses zfs' => array(array('ZFSM_TEST_HOST_SUDO=refuse'),
+		array('said' => 'Ready: OpenZFS 2.2.6, as backup'.$allow('Sorry, user backup is not allowed to execute \'/usr/sbin/zfs version\' as root on box.'))),
+	'sudo that fails saying nothing' => array(array('ZFSM_TEST_HOST_SUDO=quiet'), array('said' => 'Ready: OpenZFS 2.2.6, as backup'.$allow('nothing'))),
+	'a kernel module older than zfs' => array(array("ZFSM_TEST_HOST_ZFS=zfs-2.3.1-1\nzfs-kmod-2.1.14-1"), array('said' => 'Ready: OpenZFS 2.1.14, as backup'.$allow('sudo: a password is required'))),
 	'OpenZFS before 2.0' => array(array("ZFSM_TEST_HOST_ZFS=zfs-0.8.6-1\nzfs-kmod-0.8.6-1"), array('error' => 'box has OpenZFS 0.8.6; copies need 2.0 or later')),
 	'no version said' => array(array('ZFSM_TEST_HOST_ZFS=OpenZFS'), array('error' => 'zfs version as backup on box did not say which OpenZFS it is: OpenZFS')),
 	'no zfs' => array(array('ZFSM_TEST_HOST_ZFS'), array('error' => 'zfs version failed as backup on box, so its OpenZFS could not be read (2.0 or later is needed): sh: 1: zfs: not found')),
 	'no zfs as root' => array(array('ZFSM_TEST_HOST_ZFS', 'ZFSM_TEST_HOST_UID=0'), array('error' => 'zfs version failed as backup on box, so its OpenZFS could not be read (2.0 or later is needed): sh: 1: zfs: not found')),
 	'a login shell that is no sh' => array(array('ZFSM_TEST_HOST_SAYS=Illegal variable name.'), array('error' => 'The login shell of backup on box did not run the check as sh would: it must be sh, bash or zsh. It said: Illegal variable name.')),
+	'a login shell that prints a line first' => array(array('ZFSM_TEST_HOST_RC=Welcome to box', 'ZFSM_TEST_HOST_SUDO=1'),
+		array('error' => 'The login shell of backup on box printed a line before the check ran, so copies can\'t read its answers: stop its startup files (such as ~/.bashrc) printing when ssh runs a command. It printed: Welcome to box')),
 );
 foreach ($probes as $case => list($env, $answer)) {
 	array_map('putenv', $env);
@@ -386,6 +395,14 @@ foreach ($probes as $case => list($env, $answer)) {
 }
 $seen = $log();
 same(1, preg_match('/ -l backup -- 10\.0\.20\.21 echo zfsm-host 1; PATH=/', $seen[0]), 'the probe goes to the host as its user: '.$seen[0]);
+putenv('ZFSM_TEST_HOST_DROP=1');
+same(array(array('error' => 'The connection to box dropped'), true), array(zfsmReplicaTestSaid($box), is_file(zfsmReplicaDownFile('box'))),
+	'a connection that drops after the check\'s first line says so, and box waits before the next try');
+putenv('ZFSM_TEST_HOST_DROP');
+@unlink(zfsmReplicaDownFile('box'));
+rename($work.'/hostbin/sudo', $work.'/sudo-off');
+same(array('said' => 'Ready: OpenZFS 2.2.6, as backup'.$allow('sh: 1: sudo: not found')), zfsmReplicaTestSaid($box), 'Test on a host: no sudo there, in the shell\'s own words');
+rename($work.'/sudo-off', $work.'/hostbin/sudo');
 putenv('ZFSM_TEST_SSH_FAIL=backup@10.0.20.21: Permission denied (publickey).');
 same(array('error' => 'box does not accept this server\'s key: add the line shown under box here to the SSH authorized keys of backup there. If the line is there already, box sees this server at another address than the line\'s from=. ssh said: backup@10.0.20.21: Permission denied (publickey).'),
 	zfsmReplicaTestSaid($box), 'a host that refuses the key says where its line goes');

@@ -2,7 +2,7 @@
 // The servers (remotes.json) and ZFS hosts (hosts.json) this server sends copies to: one list of names across both, each record with
 // its pinned host key, a ZFS host's with the user ssh logs in as.
 
-// A server and a ZFS host never share a name: copies, schedules and diagnostics know each by its name alone.
+// Add refuses a name the other list has: copies, schedules and diagnostics know each by its name alone.
 define('ZFSM_REPLICA_LISTS', array('remotes' => array('a server', 'servers'), 'hosts' => array('a ZFS host', 'ZFS hosts')));
 define('ZFSM_REPLICA_NO_LIST', 'Not a list of servers or ZFS hosts');
 
