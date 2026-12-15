@@ -67,7 +67,7 @@ style.textContent = fs.readFileSync(path.join(__dirname, '../zfs.master/styles/z
 window.document.head.appendChild(style);
 // What mk_option and zfsmReplicaServerOptions write, which this render leaves out.
 for (const id of ['zfsm-snapsched-every', 'zfsm-copysched-every']) $('#' + id).append(['off', 'hourly', 'days', 'cron', 'start'].map(value => `<option value="${value}">`).join(''));
-$('#zfsm-copysched-server').append('<option value=""></option><option value="nas"></option>');
+$('#zfsm-copysched-server').append('<option value=""></option><option value="nas"></option><option value="box" data-host></option>');
 const script = fs.readFileSync(page, 'utf8');
 const from = script.indexOf('// Replicate To Other Servers:');
 window.eval(script.slice(from, script.indexOf('</script>', from)));
@@ -87,6 +87,8 @@ pick('zfsm-copysched-every', 'days');
 assert.deepEqual(seen(), [true, true, true, true, true, true, true, false, true, true, true, true], 'Custom (cron) shows Cron Line\'s, and On days all but Cron Line\'s');
 pick('zfsm-copysched-server', 'nas');
 assert.deepEqual(seen(), [true, true, true, true, true, true, true, false, true, false, true, true], 'another server hides Copy Keeps\' with its row');
+pick('zfsm-copysched-server', 'box');
+assert.deepEqual(seen(), [true, true, true, true, true, true, true, false, true, true, true, true], 'a ZFS host shows it again, as this server does');
 window.HelpButton();
 assert.deepEqual(seen(), Array(12).fill(false), 'and Help again hides them all');
 console.log(`${helps.length - 1} Settings helps open from their own labels, the Schedules help from none, and each hides with its row, on jQuery ${$.fn.jquery}`);

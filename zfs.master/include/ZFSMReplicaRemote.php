@@ -244,11 +244,22 @@ function zfsmReplicaServerNames($selected, $remotes) {
 	return $names;
 }
 
-// Those as options, $selected chosen.
+// What a Server select offers after This server: 'servers', the trusted servers then the ZFS hosts (zfsmReplicaServerNames, $selected kept),
+// 'hosts', theirs, and 'servers_error' when either list can't be read.
+function zfsmReplicaServerLists($selected) {
+	$remotes = zfsmReplicaRemotes();
+	$hosts = zfsmReplicaRemotes('hosts');
+	$unread = array_filter(array($remotes === null ? zfsmReplicaRemotesUnreadable() : '', $hosts === null ? zfsmReplicaRemotesUnreadable('hosts') : ''));
+	return array('servers' => zfsmReplicaServerNames($selected, ($remotes ?? array()) + ($hosts ?? array())), 'hosts' => zfsmReplicaServerNames('', $hosts))
+		+ ($unread !== array() ? array('servers_error' => implode(' ', $unread)) : array());
+}
+
+// Those (zfsmReplicaServerLists) as options, each ZFS host's marked data-host, $selected chosen.
 function zfsmReplicaServerOptions($selected) {
-	return implode('', array_map(function($name) use ($selected) {
-		return '<option value="'.zfsmHtml($name).'"'.($name === $selected ? ' selected' : '').'>'.zfsmHtml($name).'</option>';
-	}, zfsmReplicaServerNames($selected, zfsmReplicaRemotes())));
+	$lists = zfsmReplicaServerLists($selected);
+	return implode('', array_map(function($name) use ($selected, $lists) {
+		return '<option value="'.zfsmHtml($name).'"'.(in_array($name, $lists['hosts'], true) ? ' data-host' : '').($name === $selected ? ' selected' : '').'>'.zfsmHtml($name).'</option>';
+	}, $lists['servers']));
 }
 
 // The key, and why no copy can be sent when its private half is damaged (zfsmReplicaKeyMake sets it aside) or can't be read.

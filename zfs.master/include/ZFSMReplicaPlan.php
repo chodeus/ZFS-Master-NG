@@ -195,7 +195,7 @@ function zfsmReplicaPlanResume($plan, $target, $zdataset, $token) {
 		list($held, $why) = zfsmReplicaTargetSnapshots($target, $zdest);
 		if ($held === null) return zfsmReplicaUnread($where, $why);
 		$holder = $held === array();
-		$mounted = $holder ? zfsmReplicaHolderMounted($zdest) : '';
+		$mounted = $holder ? zfsmReplicaHolderMounted($target, $zdest) : '';
 		if ($mounted !== '') return zfsmReplicaHolderSaid($where).', and '.$mounted;
 	}
 	return array_merge($plan, array('mode' => 'resume', 'snapshot' => $snapshot, 'token' => $token, 'size' => zfsmReplicateSize($info['output']), 'holder' => $holder,
@@ -279,7 +279,7 @@ function zfsmReplicaPlanReplace($plan, $target, $zdataset, $unmatched, $newer) {
 	$readonly = getDatasetProperty('', $plan['dest'], 'readonly');
 	if ($readonly === null) return $unmatched.'; whether it is read-only could not be read';
 	if ($readonly !== 'on') return $unmatched.'; it is not read-only, so it is not replaced: only a read-only copy is';
-	list($listed, $why) = zfsmReplicaListed($plan['dest']);
+	list($listed, $why) = zfsmReplicaListed($target, $plan['dest']);
 	if ($listed === null) return $unmatched.'; whether it is mounted or has datasets below it could not be read: '.$why;
 	// The rename would take a dataset below it, which may be another schedule's copy.
 	$below = array_values(array_diff(array_keys($listed), array($plan['dest'])));
@@ -302,22 +302,22 @@ function zfsmReplicaUnread($where, $why) {
 	return 'The snapshots of '.$where.' could not be read'.($why !== '' ? ': '.$why : '');
 }
 
-// $plan into a copy that holds no snapshot: in full with -F when it is a holder here, which keeps the copies below it; zfs
-// refuses a raw stream there, and any stream onto an encrypted holder. Else (and on a server) why not.
+// $plan into a copy that holds no snapshot: in full with -F when it is a holder here or on a ZFS host, which keeps the copies below
+// it; zfs refuses a raw stream there, and any stream onto an encrypted holder. Else (and on a trusted server) why not.
 function zfsmReplicaPlanHolder($plan, $target) {
 	$where = zfsmReplicaTargetWhere($target, $plan['dest']);
 	$taken = function($why) use ($where) { return zfsmReplicaRefusal($why, $where.' already exists and has no snapshots', 'Replicate can\'t put a copy there', 'the-name-is-taken'); };
-	if ($target['server'] !== '') return $taken($where.' already exists and holds no snapshot, such as an empty dataset made to hold the copies below it; nothing is received over a dataset on another server');
+	if (!zfsmReplicaTargetKept($target)) return $taken($where.' already exists and holds no snapshot, such as an empty dataset made to hold the copies below it; nothing is received over a dataset on another server');
 	if (!zfsmReplicaHolder($target, $plan['dest'])) return $taken($where.' already exists and holds no snapshot, so it can\'t be updated without destroying it');
 	$fact = zfsmReplicaHolderSaid($where);
 	$holder = function($why, $impact = 'Replicate can\'t put a copy there') use ($fact) {
 		return zfsmReplicaRefusal($fact.'. '.$why, $fact, $impact, 'an-empty-dataset-holds-the-copies-below-it');
 	};
-	$crypt = getDatasetProperty('', $plan['dest'], 'encryption');
-	if ($crypt === null) return $fact.', and whether it is encrypted could not be read';
-	if ($crypt !== 'off') return $holder('It is encrypted, so zfs cannot receive this copy over it');
+	list($crypt) = zfsmReplicaTargetCrypt($target, $plan['dest']);
+	if (!is_array($crypt)) return $fact.', and whether it is encrypted could not be read';
+	if ($crypt['encryption'] !== 'off') return $holder('It is encrypted, so zfs cannot receive this copy over it');
 	if ($plan['raw']) return $holder('zfs cannot receive the raw copy of an encrypted dataset over it. Pick Decrypted under Send in Replicate', 'Replicate can\'t put a raw copy there. Pick Decrypted under Send');
-	$mounted = zfsmReplicaHolderMounted($plan['dest']);
+	$mounted = zfsmReplicaHolderMounted($target, $plan['dest']);
 	return $mounted === '' ? array_merge($plan, array('holder' => true)) : $fact.', and '.$mounted;
 }
 
@@ -335,13 +335,10 @@ function zfsmReplicatePreview($zdataset, $snapshot, $zdest, $cfg, $server = '', 
 	if ($marks === null) return array('can_proceed' => false, 'error' => 'The dataset\'s snapshots could not be read');
 	$snapshots = array();
 	foreach (array_reverse($marks) as $mark) if (strpos($mark['name'], '@') !== false) $snapshots[] = substr($mark['name'], strlen($zdataset) + 1);
-	$remotes = zfsmReplicaRemotes();
-	$hosts = zfsmReplicaRemotes('hosts');
+	$lists = zfsmReplicaServerLists('');
 	// A ZFS host's copy is a full dataset name there, as one here is ('hosts').
-	$options = array('snapshots' => $snapshots, 'last_destination' => zfsmReplicaLastDestination($marks), 'servers' => array_merge(zfsmReplicaServerNames('', $remotes), zfsmReplicaServerNames('', $hosts)),
-		'hosts' => zfsmReplicaServerNames('', $hosts), 'server' => $server, 'area' => null);
-	$unread = array_filter(array($remotes === null ? zfsmReplicaRemotesUnreadable() : '', $hosts === null ? zfsmReplicaRemotesUnreadable('hosts') : ''));
-	if ($unread !== array()) $options['servers_error'] = implode(' ', $unread);
+	$options = array('snapshots' => $snapshots, 'last_destination' => zfsmReplicaLastDestination($marks), 'servers' => $lists['servers'], 'hosts' => $lists['hosts'],
+		'server' => $server, 'area' => null) + $lists;
 	if ($opening) $options['warning'] = zfsmScheduleRepeatRead($zdataset, $cfg, ZFSM_SCHEDULE_COUNT_WAIT)['warning'];
 	// The dialog builds Send's row once, from this answer; an unread encryption offers it too, as the plan reads it again.
 	if ($opening) $options['encrypted'] = getDatasetProperty(explode('/', $zdataset, 2)[0], $zdataset, 'encryption') !== 'off';

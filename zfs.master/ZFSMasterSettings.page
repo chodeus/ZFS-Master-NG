@@ -256,7 +256,7 @@ _(ZFS Hosts)_:
 : <span id="zfsm-send-hosts"><?=zfsmReplicaRemotesHtml(zfsmReplicaRemotes('hosts'), 'hosts')?></span> <span id="zfsm-send-hosts-status" style="color:#e22828"></span>
 
 :zc_settings_send_hosts_plug:
-> Other ZFS servers to send copies to, without ZFS Master NG there. Copy Under in Schedules can't send to them yet. Under each is the line for its user's SSH authorized keys; it can run any command there. [ZFS Hosts](https://github.com/chodeus/ZFS-Master-NG/wiki/Settings#zfs-hosts)
+> Other ZFS servers to send copies to, without ZFS Master NG there. Under each is the line for its user's SSH authorized keys; it can run any command there. [ZFS Hosts](https://github.com/chodeus/ZFS-Master-NG/wiki/Settings#zfs-hosts)
 :end
 
 _(Add A Server)_:
@@ -346,7 +346,7 @@ _(Copy Under)_:
 : <input type="text" id="zfsm-copysched-under" maxlength="255" placeholder="backup" value="<?=zfsmHtml(rtrim($zfsm_copysched['dest'], '/'))?>">
 
 :zc_settings_copysched_under_plug:
-> The dataset the copies go under: with `backup`, `cache/appdata` goes to `backup/cache/appdata`. On this server, make it first, in another pool.
+> The dataset the copies go under: with `backup`, `cache/appdata` goes to `backup/cache/appdata`. Make it first: on this server in another pool, or on the ZFS host. A server with ZFS Master NG makes its own.
 :end
 
 _(Days)_:
@@ -628,13 +628,18 @@ function zfsmEverySync(prefix) {
 	show('#' + prefix + '-keep', every !== 'off');
 	show('#' + prefix + '-leave-out', every !== 'off');
 	show('#' + prefix + '-note', every !== 'off');
-	show('#' + prefix + '-copy-keeps', every !== 'off' && !$('#' + prefix + '-server').val());
+	show('#' + prefix + '-copy-keeps', every !== 'off' && zfsmEveryKept(prefix));
 	show('#' + prefix + '-server', every !== 'off');
 	show('#' + prefix + '-under', every !== 'off');
 	// A help goes with the row Unraid binds it to, the last of the list before it; a class, as Help's .show() writes display (zfsm-forms.css).
 	$('#' + prefix + '-every').closest('details').find('blockquote.inline_help').each(function() {
 		$(this).toggleClass('zfsm-row-off', $(this).prevAll('dl').first().children('dd').last().css('display') === 'none');
 	});
+}
+// Whether Copy Keeps is this server's to keep: copies here, or on a ZFS host (zfsmReplicaServerOptions marks its option).
+function zfsmEveryKept(prefix) {
+	var server = $('#' + prefix + '-server');
+	return !server.val() || server.find('option:selected').is('[data-host]');
 }
 function zfsmEverySave(prefix, cmd) {
 	var status = $('#' + prefix + '-status').css('color', '').text('Saving…');
@@ -645,9 +650,9 @@ function zfsmEverySave(prefix, cmd) {
 	if (under.length) post.under = under.val();
 	var server = $('#' + prefix + '-server');
 	if (server.length) post.server = server.val();
-	// Hidden for a server, which has none: what is left in it is not sent.
+	// Hidden for a server with ZFS Master NG, which has none: what is left in it is not sent.
 	var copy = $('#' + prefix + '-copy-keeps');
-	if (copy.length) post.copy_keeps = post.server ? '' : copy.val();
+	if (copy.length) post.copy_keeps = zfsmEveryKept(prefix) ? copy.val() : '';
 	var leave = $('#' + prefix + '-leave-out');
 	if (leave.length) post.leave_out = leave.val();
 	var note = $('#' + prefix + '-note');

@@ -549,7 +549,7 @@ async function confirm() {
   // Schedules: starts at the dataset's own, shows the rows that fit its choice, and Save sends what is on screen and says the answer.
   {
     schedulePreview = {every: 'days', time: '05:00', days: [1], keep: '1', note: 'Hourly <auto>', inherited: 'the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes',
-      copies: {every: 'hourly', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '3', copy_keeps: '30d', under: 'usb', server: '', servers: ['nas'],
+      copies: {every: 'hourly', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '3', copy_keeps: '30d', under: 'usb', server: '', servers: ['nas', 'box'], hosts: ['box'],
         inherited: 'Replicate Every Dataset, under backup every hour at :30; it keeps all its snapshots', skipped: ''}};
     const schedules = async () => {
       window.addDatasetContext('tank', 'tank/data', 0, 'menu', 0, 'none', '', 'filesystem');
@@ -596,11 +596,15 @@ async function confirm() {
     const hints = () => [visible('zfsm-copies-under-here'), visible('zfsm-copies-under-there')];
     const server = async value => { copy('server').value = value; copy('server').dispatchEvent(new window.Event('change')); await settle(); };
     assert.deepEqual([Array.from(copy('server').options, option => option.textContent), copy('server').value, copy('server').labels[0].textContent, hints()],
-      [['This server', 'nas'], '', 'Server:This servernas', [true, false]], 'Server offers This server and each trusted one, This server picked, with its Copy Under hint');
+      [['This server', 'nas', 'box'], '', 'Server:This servernasbox', [true, false]], 'Server offers This server, each trusted one and each ZFS host, This server picked, with its Copy Under hint');
     await server('nas');
     assert.deepEqual([visible('zfsm-copies-copy-keeps-row'), hints(), copy('under-there').textContent],
       [false, [false, true], 'Inside the dataset that server keeps for this server\'s copies; a run makes it if it is missing. Guide'],
       'a server hides Copy Keeps, which its Keep Replicas decides, and shows its own hint');
+    await server('box');
+    assert.deepEqual([visible('zfsm-copies-copy-keeps-row'), hints(), copy('under-here').textContent],
+      [true, [true, false], 'A dataset already there, by its full name (here, in another pool): tank/data goes to backup/tank/data. Guide'],
+      'a ZFS host shows Copy Keeps, as this server does, and the hint of a dataset by its full name');
     await server('');
     assert.deepEqual([visible('zfsm-copies-copy-keeps-row'), hints()], [true, [true, false]], 'This server again shows them');
     assert.deepEqual([visible('zfsm-copies-copy-keeps-row'), copy('copy-keeps').value, field('copy-keeps')], [true, '30d', null], 'and their Copy Keeps; Snapshots has none');
@@ -627,6 +631,14 @@ async function confirm() {
     await server('nas');
     await confirm();
     assert.deepEqual([posts.at(-1).copy_every, posts.at(-1).under, posts.at(-1).server, posts.at(-1).copy_keeps], ['hourly', 'usb', 'nas', ''], 'to a server, Save sends it, and no Copy Keeps');
+    await schedules();
+    await server('box');
+    await confirm();
+    assert.deepEqual([posts.at(-1).server, posts.at(-1).copy_keeps], ['box', '30d'], 'to a ZFS host, Save sends its Copy Keeps');
+    schedulePreview = Object.assign({}, schedulePreview, {copies: Object.assign({}, schedulePreview.copies, {server: 'box'})});
+    await schedules();
+    assert.deepEqual([copy('server').value, visible('zfsm-copies-copy-keeps-row'), hints()], ['box', true, [true, false]], 'one saved on a ZFS host opens with its Copy Keeps and hint');
+    schedulePreview = Object.assign({}, schedulePreview, {copies: Object.assign({}, schedulePreview.copies, {server: ''})});
     await schedules();
     await pick('cron');
     field('cron').value = '*/15 * * * *';

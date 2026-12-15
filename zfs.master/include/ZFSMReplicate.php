@@ -152,17 +152,21 @@ function zfsmReplicaNoteCarry($target, $plan, $zdataset, $notes) {
 	return $note === '' ? '' : zfsmReplicaTargetNote($target, $plan['dest'].strstr($plan['snapshot'], '@'), $note);
 }
 
-// For a schedule that makes its copy again here ('remake', not 'under', whose run made its own): each dataset missing between the pool
-// and $zdest made a holder (zfsmReplicaHolderMake); array('' or why not, those it made). None for a name the plan refuses.
+// For a schedule that makes its copy again here or on a ZFS host ('remake', not 'under', whose run made its own): each dataset missing
+// between the pool and $zdest made a holder (zfsmReplicaHolderMake); array('' or why not, those it made). None for a name the plan refuses.
 function zfsmReplicateLevels($schedule, $target, $zdataset, $zdest) {
 	$made = array();
-	if (!($schedule['remake'] ?? false) || ($schedule['under'] ?? false) || ($target['server'] ?? null) !== '' || zfsmReplicaTargetNameWrong($zdataset, $zdest) !== '') return array('', $made);
+	$here = ($target['server'] ?? null) === '';
+	if (!($schedule['remake'] ?? false) || ($schedule['under'] ?? false) || isset($target['error']) || !zfsmReplicaTargetKept($target)
+		|| zfsmReplicaTargetNameWrong($zdataset, $zdest, $here) !== '') return array('', $made);
 	foreach (zfsmScheduleCopiesLevels(strtok($zdest, '/').'/', $zdest) as $level) {
-		if (zfsmDatasetExists($level, 'filesystem')) continue;
+		list($there, $unread) = zfsmReplicaTargetFilesystem($target, $level);
+		if ($there) continue;
+		if ($there === null) return array('Whether '.zfsmReplicaTargetWhere($target, $level).' exists could not be read: '.$unread, $made);
 		$why = zfsmReplicaHolderMake($target, $level);
 		if ($why === '') $made[] = $level;
 		// Another run to a copy below it may have made it since.
-		elseif (!zfsmDatasetExists($level, 'filesystem')) return array($why, $made);
+		elseif (!zfsmReplicaTargetFilesystem($target, $level)[0]) return array($why, $made);
 	}
 	return array('', $made);
 }
@@ -189,7 +193,7 @@ function zfsmRunReplicate($zdataset, $snapshot, $zdest, $started = null, $take =
 		// Asked again after the lock and the snapshot: a check may have started since.
 		$check = $take && $schedule !== null ? (isset($schedule['hold']) ? $schedule['hold']() : zfsmArrayHold($zdataset, $zdest, $server)) : '';
 		if ($check !== '') return zfsmReplicateHeld($run, $check);
-		$target = zfsmReplicaTargetOpen($server, $schedule['under'] ?? false);
+		$target = zfsmReplicaTargetOpen($server);
 		$target = zfsmReplicaTargetZstd($target);
 		list($why, $made) = zfsmReplicateLevels($schedule, $target, $zdataset, $zdest);
 		if ($why !== '') return zfsmReplicateRefused($run, $made, $why, array('', 'normal'));
@@ -354,7 +358,7 @@ function zfsmReplicateSent($plan, $zdataset, $snapshot, $take, $target, $tag, $s
 	}
 	$marked = zfsmReplicaMark($zdataset, $plan);
 	$unmarked = $marked === '' ? '' : 'The bookmark for the next run could not be made: '.rtrim($marked, '.').'. The next run needs the snapshot of this run to send only the changes';
-	$note = implode('. ', array_filter(array($unmarked, zfsmReplicaTargetHeld($target, $plan), $plan['holder'] ? zfsmReplicaHolderClear($plan['dest']) : '', zfsmReplicaNoteCarry($target, $plan, $zdataset, $notes), zfsmKeepRelease($zdataset, $tag)), 'strlen'));
+	$note = implode('. ', array_filter(array($unmarked, zfsmReplicaTargetHeld($target, $plan), $plan['holder'] ? zfsmReplicaHolderClear($target, $plan['dest']) : '', zfsmReplicaNoteCarry($target, $plan, $zdataset, $notes), zfsmKeepRelease($zdataset, $tag)), 'strlen'));
 	zfsmLog('Replication of '.$what.' finished'.$how.'.'.($note !== '' ? ' '.$note.'.' : ''), LOG_NOTICE);
 	return array(0, 'Replication of '.$what.' finished'.$how.'.'.($note !== '' ? ' '.zfsmSafeText($note.'.') : ''), $note === '' ? 'normal' : 'warning');
 }
