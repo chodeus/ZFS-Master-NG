@@ -14,9 +14,8 @@ function zfsmTakeOverMoving($copies, $seen, $rows, $datasets, $cfg) {
 	return zfsmTakeOverRead($plan, 'Where this dataset\'s copies can move could not be read');
 }
 
-// $copies (copy => source) on $on (zfsmReplicaTargetOpen's) of $datasets here, listed as $rows, by where $jobs put copies, but those $held (=> why);
-// zfsmTakeOverSeen's of the copies in $seen, of the sources in $sources (a ZFS host may name a dataset as one here): array(each that moves => array(its source,
-// where, Copy Under, sources below it scheduled copies add to, its newest snapshots, zfsmTakeOverChanged's), each that stays => why, each taken along => why its source's scheduled copies there go elsewhere or can't add to it, or '').
+// $copies (copy => source; zfsmTakeOverSeen's: $seen of copies, $sources of sources, apart as a host may name one as here) on $on, of $datasets listed as $rows, by where $jobs put
+// copies, but $held (=> why): array(each that moves => array(its source, where, Copy Under, sources below it scheduled copies add to, its newest snapshots, zfsmTakeOverChanged's), each that stays => why, each taken along => why its source's scheduled copies there go elsewhere or can't add to it, or '').
 function zfsmTakeOverMovesPlan($copies, $seen, $sources, $rows, $datasets, $jobs, $cfg, $on = array('server' => ''), $held = array()) {
 	$tops = array_filter($copies, function($source) use ($datasets) { return in_array($source, $datasets, true); });
 	$name = zfsmNewSnapshotName($cfg, time());

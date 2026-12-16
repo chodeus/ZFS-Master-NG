@@ -76,9 +76,8 @@ function zfsmTakeOverCopyOf($seen) {
 	return array($copies, $unclear);
 }
 
-// ZFSM_TAKE_OVER_GUIDS's $lines by dataset with snapshots or bookmarks: when it was made, whether it is Read Only, the guids of its snapshots
-// and bookmarks (each => its createtxg), which a scheduled copy can add from (zfsmReplicaPlanBase), its snapshots' short names by guid, and its newest
-// snapshot's guid and short name (null: none).
+// ZFSM_TAKE_OVER_GUIDS's $lines by dataset with snapshots or bookmarks: when it was made, whether it is Read Only, the guids of its snapshots and bookmarks
+// (each => its createtxg), which a scheduled copy can add from (zfsmReplicaPlanBase), its snapshots' short names by guid, its newest snapshot's guid and short name (null: none).
 function zfsmTakeOverSeen($lines) {
 	$made = $readonly = $bases = $names = $newest = array();
 	foreach ($lines as $line) {
