@@ -125,6 +125,11 @@ same(array(0, "zfsm-replica 1\narea backup/replicas/tower\n", ''), $serve('zfsm-
 same(array('create -o canmount=off -o mountpoint=none -o volmode=none -o setuid=off -o devices=off -o exec=off backup/replicas/tower'), $calls('create'), 'having made it never to mount, show as a block device or run anything');
 same(array(0, "zfsm-replica 1\narea backup/replicas/tower\n", ''), $serve('zfsm-replica 1 hello'), 'a second hello finds it ready');
 same(1, count($calls('create')), 'and makes nothing more');
+// One that takes those settings from the dataset above it holds them too, as zfs reads them (inherited).
+file_put_contents($work.'/pool/datasets', "backup/held\tfilesystem\nbackup/held/tower\tfilesystem\n", FILE_APPEND);
+file_put_contents($work.'/pool/props', implode('', array_map(function($property, $value) { return "backup/held\t$property\t$value\n"; }, array_keys(zfsmReplicaAreaProps()), zfsmReplicaAreaProps())), FILE_APPEND);
+same(array(array(0, "zfsm-replica 1\narea backup/held/tower\n", ''), 1), array($serve('zfsm-replica 1 hello', '/dev/null', 'backup/held/tower'), count($calls('create'))),
+	'an area that takes those settings from the dataset above it is ready too, and nothing is made');
 // Two hellos at once: the one whose create loses still finds the area the other made.
 $fake_zfs = zfsmCommandPath('zfs');
 mkdir($work.'/racebin');

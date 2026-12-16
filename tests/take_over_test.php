@@ -477,11 +477,11 @@ same(array(0, array("backup/tank\tfilesystem", "backup/tank/data\tfilesystem", "
 $moving(array(), array(), array(), true);
 $jobs(array($copies_job));
 same(array('moves' => $c.' to backup/tank/data', 'stays' => 'backup/old_data: '.$c.', a newer copy of tank/data, moves instead; usb/tank_data: tank/data\'s copies go into pool backup, and a copy can\'t move to another pool',
-	'moving' => array($c => array('tank/data', 'backup/tank/data', 'backup/', array('tank/data/kid'), array($c => '103', $c.'/kid' => '203'), array()))), $review(),
+	'moving' => array('' => array($c => array('tank/data', 'backup/tank/data', 'backup/', array('tank/data/kid'), array($c => '103', $c.'/kid' => '203'), array())))), $review(),
 	'the newest copy moves to where its scheduled copies go, the copy below it with it; an older one, and one in another pool, stay');
 $moving(array('backup/twin_data'), array("backup/twin_data\tcreation\t1700000100"), array('backup/twin_data'.$sync('03')."\t103\t9"));
 same(array('moves' => 'backup/twin_data to backup/tank/data', 'stays' => $c.': backup/twin_data, a copy of tank/data as new, moves instead'.$kid,
-	'moving' => array('backup/twin_data' => array('tank/data', 'backup/tank/data', 'backup/', array(), array('backup/twin_data' => '103'), array()))),
+	'moving' => array('' => array('backup/twin_data' => array('tank/data', 'backup/tank/data', 'backup/', array(), array('backup/twin_data' => '103'), array())))),
 	$review(), 'of two as new, the first by name moves');
 // As $moving, tank/data's snapshot 103 gone but a bookmark of it kept, as Syncoid's --create-bookmark leaves one; the review.
 $bookmarked = function($props, $marks = array(), $extra = array()) use ($moving, $pool, $read, $sync, $review) {
@@ -489,10 +489,10 @@ $bookmarked = function($props, $marks = array(), $extra = array()) use ($moving,
 	$pool('marks', array_merge(array_values(array_diff($read('pool/marks'), array('tank/data'.$sync('03')."\t103\t30"))), array('tank/data#'.substr($sync('03'), 1)."\t103\t30")));
 	return $review();
 };
-$plain = array('moves' => $c.' to backup/tank/data', 'stays' => '', 'moving' => array($c => array('tank/data', 'backup/tank/data', 'backup/', array('tank/data/kid'), array($c => '103', $c.'/kid' => '203'), array())));
+$plain = array('moves' => $c.' to backup/tank/data', 'stays' => '', 'moving' => array('' => array($c => array('tank/data', 'backup/tank/data', 'backup/', array('tank/data/kid'), array($c => '103', $c.'/kid' => '203'), array()))));
 same(array($plain, $plain, array('moves' => $plain['moves'], 'stays' => 'backup/old_data: '.$c.', a newer copy of tank/data, moves instead', 'moving' => $plain['moving']),
 	array('moves' => 'backup/twin_data to backup/tank/data', 'stays' => $c.': backup/twin_data, a copy of tank/data as new, moves instead'.$kid,
-		'moving' => array('backup/twin_data' => array('tank/data', 'backup/tank/data', 'backup/', array(), array('backup/twin_data' => '103'), array())))),
+		'moving' => array('' => array('backup/twin_data' => array('tank/data', 'backup/tank/data', 'backup/', array(), array('backup/twin_data' => '103'), array()))))),
 	array($bookmarked(array()), $bookmarked(array($c."\treadonly\ton")), $bookmarked(array(), array('backup/old_data'.$sync('02')."\t102\t3")),
 		$bookmarked(array("backup/twin_data\tcreation\t1700000100"), array("backup/twin_data@autosnap_2026-12-01_00:00:01_daily\t101\t8", 'backup/twin_data'.$sync('03')."\t103\t9"), array('backup/twin_data'))),
 	'a copy whose newest snapshot is on its source only as a bookmark, Read Only or not, is a copy that moves and ranks by it, as a scheduled copy adds to it from there');
@@ -561,7 +561,7 @@ same(array($c.': backup/tank/data already exists'.$kid, $c.': whether it can mov
 $rolls = function($props) use ($moving, $cfg, $c) {
 	$moving(array(), $props);
 	$preview = zfsmTakeOverPreview('tank/data', $cfg);
-	return array($preview['moves'] ?? $preview['error'], $preview['rollbacks'] ?? null, $preview['moving'][$c][5] ?? null);
+	return array($preview['moves'] ?? $preview['error'], $preview['rollbacks'] ?? null, $preview['moving'][''][$c][5] ?? null);
 };
 same(array(array($c.' to backup/tank/data', $c.' (4 KiB)', array($c => array(4096, $snap))), array($c.' to backup/tank/data', $c.'/kid (1.5 KiB)', array($c.'/kid' => array(1536, $snap))),
 	array($c.' to backup/tank/data', $c.' (4 KiB), '.$c.'/kid (1.5 KiB)', array($c => array(4096, $snap), $c.'/kid' => array(1536, $snap))), array($c.' to backup/tank/data', '', array())),
@@ -666,7 +666,7 @@ $jobs(array($copies_job, array('id' => '0d0d0d0d', 'dataset' => 'tank/data/kid',
 $far = $along();
 $jobs(array($copies_job));
 $moving(array('tank/data/kid/g', $c.'/kid/g'), array($c."/kid/g\tcreation\t1700000000"), array('tank/data/kid/g'.$sync('03')."\t303\t32", $c.'/kid/g'.$sync('03')."\t303\t8"));
-same(array(array('moves' => $c.' to backup/tank/data', 'stays' => '', 'along' => $c.'/kid'), array($c => array('tank/data', 'backup/tank/data', 'backup/', array('tank/data/kid', 'tank/data/kid/g'), array($c => '103', $c.'/kid' => '203', $c.'/kid/g' => '303'), array()))),
+same(array(array('moves' => $c.' to backup/tank/data', 'stays' => '', 'along' => $c.'/kid'), array('' => array($c => array('tank/data', 'backup/tank/data', 'backup/', array('tank/data/kid', 'tank/data/kid/g'), array($c => '103', $c.'/kid' => '203', $c.'/kid/g' => '303'), array())))),
 	array($far, zfsmTakeOverPreview('tank/data', $cfg)['moving'] ?? null),
 	'one below whose source\'s scheduled copies go to another server is not named; one two below goes with the copy at the top');
 same(array('moves' => 'backup/tank/data (there already)', 'stays' => $c.': backup/tank/data already exists'.$kid, 'along' => ''),
@@ -1077,9 +1077,9 @@ $jobs('{');
 same(array(array(), array($c => array(array('tank/data', 'tank/data/kid'), ' did not move: '.$root.'/boot/config/plugins/zfs.master/schedules.json could not be read as a list of schedules. No schedule runs until it is fixed or removed', ''))),
 	zfsmTakeOverMoves(array($c => array('tank/data', 'backup/tank/data', 'backup/', array('tank/data/kid'), $seen_newest, array())), array('tank/data', 'tank/data/kid'), $cfg), 'schedules that can\'t be read when it moves leave it where it is, saying why');
 same('tank/data taken over; moved p/d to q/d, p/e to q/e, but \'p/a\' did not move: busy. It is unmounted and Read Only where it was; \'p/b\' did not move: gone. Unmounted already: \'p/b/x\', \'p/b/y\'; '
-	.'\'p/c\' did not move: lost. The first scheduled copy of \'tank/data\', and of \'tank/data/kid\', and of \'tank/data/kid/sub\', and of \'tank/data/two\', sends in full',
-	zfsmTakeOverUnmoved('tank/data', array('p/d to q/d', 'p/e to q/e'), array('p/a' => array(array('tank/data'), ' did not move: busy', '. It is unmounted and Read Only where it was'), 'p/b' => array(array('tank/data/kid', 'tank/data/kid/sub'), ' did not move: gone', '. Unmounted already: \'p/b/x\', \'p/b/y\''),
-		'p/c' => array(array('tank/data/two'), ' did not move: lost', ''))), 'each moved, then those that did not, each with why and what it left unmounted, then each source, with those of the copies taken along');
+	.'\'p/a\' on server box did not move: lost. The first scheduled copy of \'tank/data\', and of \'tank/data/kid\', and of \'tank/data/kid/sub\', and of \'tank/data/two\', sends in full',
+	zfsmTakeOverUnmoved('tank/data', array('p/d to q/d', 'p/e to q/e'), array('' => array('p/a' => array(array('tank/data'), ' did not move: busy', '. It is unmounted and Read Only where it was'), 'p/b' => array(array('tank/data/kid', 'tank/data/kid/sub'), ' did not move: gone', '. Unmounted already: \'p/b/x\', \'p/b/y\'')),
+		'box' => array('p/a' => array(array('tank/data/two'), ' did not move: lost', '')))), 'each moved, then those that did not, each with why and what it left unmounted and one of the same name on a ZFS host with its server, then each source, with those of the copies taken along');
 $row = function($type, $mounted, $decrypted) { return array('type' => $type, 'written' => 0, 'root' => '-', 'decrypted' => $decrypted, 'mounted' => $mounted); };
 same(array(array('unmount', 'p/c/b'), array('unmount', 'p/c'), array('set', 'canmount=noauto', 'readonly=on', 'p/c'), array('set', 'canmount=noauto', 'readonly=on', 'p/c/a'), array('set', 'canmount=noauto', 'readonly=on', 'p/c/b'),
 	array('set', 'volmode=none', 'readonly=on', 'p/c/v'), array('set', 'zfs.master:raw=off', 'p/c/a')),

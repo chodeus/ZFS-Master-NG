@@ -35,7 +35,7 @@ function zfsmTakeOverRollBack($copy, $source, $changed, $cfg, $on) {
 		if (($ran['code'] ?? 1) !== 0) {
 			return array('why' => zfsmTakeOverWho($name, $copy).' could not be rolled back to its newest snapshot, '.$snapshot.': '.zfsmKeepError($ran, 'zfs rollback failed'), 'rolled' => $rolled);
 		}
-		zfsmLog("Rolled back '".$name."' to '".$name.'@'.$snapshot."', a copy of '".$source.substr($name, strlen($copy))."' that Syncoid made, dropping "
+		zfsmLog("Rolled back '".$name."' to '".$name.'@'.$snapshot."'".zfsmReplicaTargetOn($on).", a copy of '".$source.substr($name, strlen($copy))."' that Syncoid made, dropping "
 			.zfsmSize($written, $cfg['size_units'] ?? 'binary').' written after it', LOG_NOTICE);
 		$rolled[] = $name;
 	}
@@ -55,11 +55,11 @@ function zfsmTakeOverWrote($changed) {
 	return array_map(function($one) { return $one[0]; }, $changed);
 }
 
-// What the review says of each that $moves (zfsmTakeOverMovesPlan's) roll back: its name, and how much changed since its newest snapshot.
-function zfsmTakeOverChangedSaid($moves, $cfg) {
+// What the review says of each that $moves (zfsmTakeOverMovesPlan's) roll back: its name with $on (zfsmReplicaTargetOn's), and how much changed since its newest snapshot.
+function zfsmTakeOverChangedSaid($moves, $cfg, $on) {
 	$said = array();
-	foreach ($moves as $move) foreach ($move[5] as $name => list($written)) $said[] = $name.' ('.zfsmSize($written, $cfg['size_units'] ?? 'binary').')';
-	return implode(', ', $said);
+	foreach ($moves as $move) foreach ($move[5] as $name => list($written)) $said[] = $name.$on.' ('.zfsmSize($written, $cfg['size_units'] ?? 'binary').')';
+	return $said;
 }
 
 // Those zfsmTakeOverMove rolled back ($done) on a copy that stays, as its words end; '' for none.

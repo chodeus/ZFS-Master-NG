@@ -46,9 +46,15 @@ function zfsmTakeOverStill($copy, $newest, $bases, $wrote = array(), $on = array
 
 // zfsmTakeOverSeen's of $names on $on and those directly below them (ZFSM_TAKE_OVER_GUIDS), else why not read.
 function zfsmTakeOverGuidsOn($on, $names) {
+	$lines = zfsmTakeOverGuidsLines($on, $names);
+	return is_string($lines) ? 'whether it can move could not be read: '.$lines : zfsmTakeOverSeen($lines);
+}
+
+// ZFSM_TAKE_OVER_GUIDS's lines of $names on $on and those directly below them, else why not read.
+function zfsmTakeOverGuidsLines($on, $names) {
 	$listed = zfsmReplicaTargetZfs($on, array_merge(ZFSM_TAKE_OVER_GUIDS, $names), ZFSM_REPLICA_LIST_BYTES);
 	$why = zfsmListUnread($listed, 'zfsmTakeOverGuidLine');
-	return $why === '' ? zfsmTakeOverSeen(zfsmLines($listed['output'])) : 'whether it can move could not be read: '.$why;
+	return $why === '' ? zfsmLines($listed['output']) : $why;
 }
 
 // Why $name, in $copy's tree, is not as the review saw it (zfsmTakeOverStill's $state, $newest, $seen, $wrote); '' when it is.
