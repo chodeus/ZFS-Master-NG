@@ -179,15 +179,22 @@ function zfsmScheduleCopiesRepeatsFollow($to, $old, $new, &$after, $server = '')
 
 // The copy of $from under $job's dest on $target, with its bookmarks, renamed to $to's when it is $to's or a holder and $after still copies
 // there; '' when it moved or is not there (or not read where none copies it), else what went wrong. $named: whether $to's copy is due there now.
+// Its stopped run's holds take the new name whether it moved or not, as its next run lands there; a repeat's when the repeat follows.
 function zfsmScheduleCopiesMoveOne($target, $job, $from, $to, $after, $cfg, &$named) {
 	$old = zfsmScheduleCopiesDest($job, $from);
+	$new = zfsmScheduleCopiesDest($job, $to);
 	// Reads only, under one limit, as zfsmScheduleCopiesRename's: the rename holds its locks meanwhile, which a hung pool would hold for good.
 	try {
 		$why = zfsmWithDeadline(ZFSM_SCHEDULE_COVER_WAIT, function() use ($target, $job, $old, $to, $after, &$named) { return zfsmScheduleCopiesMoveWhy($target, $job, $old, $to, $after, $named); });
 	} catch (ZFSMTimeout $error) {
-		return 'not renamed with it, as whether it can move could not be read: '.$error->getMessage();
+		$why = 'not renamed with it, as whether it can move could not be read: '.$error->getMessage();
 	}
-	return $why ?? zfsmScheduleCopiesMoveIt($target, $job['dest'], $old, zfsmScheduleCopiesDest($job, $to), $to, $after, $cfg, $named);
+	if ($why === null) {
+		$why = zfsmScheduleCopiesMoveIt($target, $job['dest'], $old, $new, $to, $after, $cfg, $named);
+		if ($named) return $why;
+	}
+	$held = zfsmScheduleCopiesHolds($old, $new, $to, $target['server'], $named ? $after : array());
+	return implode('; ', array_filter(array($why, $held === '' ? '' : 'a stopped run\'s holds on its snapshots move to '.$new.', but '.$held), 'strlen'));
 }
 
 // Why zfsmScheduleCopiesMoveOne leaves the copy at $old where it is ('' when it says nothing), or null when it moves.
@@ -228,7 +235,7 @@ function zfsmScheduleCopiesMoveIt($target, $dest, $old, $new, $to, $after, $cfg,
 		array_map('zfsmJobUnlock', $held[0]);
 	}
 	$named = true;
-	$left = implode('; ', array_filter(array($why, zfsmScheduleCopiesMarks($old, $new, $to, $target), zfsmScheduleCopiesHolds($old, $new, $to, $target['server'])), 'strlen'));
+	$left = implode('; ', array_filter(array($why, zfsmScheduleCopiesMarks($old, $new, $to, $target), zfsmScheduleCopiesHolds($old, $new, $to, $target['server'], $after)), 'strlen'));
 	return $left === '' ? '' : 'renamed with it, but '.$left;
 }
 
@@ -265,20 +272,23 @@ function zfsmScheduleCopiesWhose($target, $old, $to) {
 	return in_array(end($held)['guid'], array_column($marks, 'guid'), true) ? '' : 'left where it is, as its newest snapshot is not on the renamed dataset';
 }
 
-// The bookmarks on $to and below, named for their copies on $target (zfsmReplicaTargetMark): those of $old and below take $new's. ''
-// or what went wrong.
+// The bookmarks on $to and below, named for their copies on $target (zfsmReplicaTargetMark): those of $old and below, a repeat's into
+// it too, take $new's. '' or what went wrong.
 function zfsmScheduleCopiesMarks($old, $new, $to, $target) {
 	$listed = runProcess('zfs', array('list', '-H', '-o', 'name,guid', '-t', 'bookmark', '-r', $to));
 	$why = zfsmListUnread($listed, function($line) { return zfsmListNumberLine($line, 'zfsmValidBookmarkName'); });
 	if ($why !== '') return 'its bookmarks could not be read: '.$why;
 	$failed = array();
+	$from = zfsmReplicaTargetMark($target, $old);
 	foreach (zfsmLines($listed['output']) as $line) {
 		$mark = explode("\t", $line, 2)[0];
 		list($zdataset, $name) = explode('#', $mark, 2) + array(1 => '');
-		$below = (string)substr($zdataset, strlen($to));
-		$was = zfsmReplicaBookmarkPrefix(zfsmReplicaTargetMark($target, $old.$below));
-		if (strncmp($name, $was, strlen($was)) !== 0) continue;
-		$why = zfsmScheduleCopiesMarkMove($mark, $zdataset.'#'.zfsmReplicaBookmarkPrefix(zfsmReplicaTargetMark($target, $new.$below)).substr($name, strlen($was)));
+		// zfsmReplicaBookmarkPrefix's: the copy's mark, in hex.
+		if (!preg_match('/^zfsm_((?:[0-9a-f]{2})+)_/', $name, $prefix)) continue;
+		$was = hex2bin($prefix[1]);
+		if (!zfsmUnderAny($was, array($from))) continue;
+		$now = zfsmReplicaTargetMark($target, $new).substr($was, strlen($from));
+		$why = zfsmScheduleCopiesMarkMove($mark, $zdataset.'#'.zfsmReplicaBookmarkPrefix($now).substr($name, strlen($prefix[0])));
 		if ($why !== '') $failed[] = $why;
 	}
 	return $failed ? 'not all its bookmarks were: '.zfsmKeepFirst($failed) : '';
@@ -293,8 +303,9 @@ function zfsmScheduleCopiesMarkMove($mark, $name) {
 }
 
 // The holds a stopped run put on $to's snapshots and below for the copies at $old and below, here or on $server (zfsmKeepHold), take
-// $new's, so the run that carries it on, or lands there, takes them off. '' or what went wrong.
-function zfsmScheduleCopiesHolds($old, $new, $to, $server = '') {
+// $new's, so the run that carries it on, or lands there, takes them off; those of the repeats in $jobs that follow the copy too
+// (zfsmScheduleCopiesFollows). '' or what went wrong.
+function zfsmScheduleCopiesHolds($old, $new, $to, $server = '', $jobs = array()) {
 	$listed = runProcess('zfs', array('list', '-H', '-o', 'name,userrefs', '-t', 'snapshot', '-r', $to));
 	$why = zfsmListUnread($listed, function($line) { return zfsmListNumberLine($line, 'zfsmValidSnapshotName'); });
 	if ($why !== '') return 'its holds could not be read: '.$why;
@@ -306,10 +317,12 @@ function zfsmScheduleCopiesHolds($old, $new, $to, $server = '') {
 	$holds = $held ? zfsmKeepHolds($held) : array();
 	if (is_string($holds)) return 'its holds could not be read: '.$holds;
 	$failed = array();
+	$follow = array_column(array_filter($jobs, function($job) use ($to, $old, $server) { return zfsmScheduleCopiesFollows($job, $to, $old, $server); }), 'dest');
 	foreach ($holds as list($snapshot, $tag)) {
-		$below = (string)substr(strstr($snapshot, '@', true), strlen($to));
-		if ($tag !== zfsmKeepHoldTag(zfsmKeepTag($server, $old.$below))) continue;
-		$why = zfsmScheduleCopiesHoldMove($snapshot, $tag, zfsmKeepHoldTag(zfsmKeepTag($server, $new.$below)));
+		$dests = array_merge(array($old.substr(strstr($snapshot, '@', true), strlen($to))), $follow);
+		$dest = current(array_filter($dests, function($dest) use ($server, $tag) { return $tag === zfsmKeepHoldTag(zfsmKeepTag($server, $dest)); }));
+		if ($dest === false) continue;
+		$why = zfsmScheduleCopiesHoldMove($snapshot, $tag, zfsmKeepHoldTag(zfsmKeepTag($server, $new.substr($dest, strlen($old)))));
 		if ($why !== '') $failed[] = $snapshot.' ('.$why.')';
 	}
 	return $failed ? 'not all its holds were: '.zfsmKeepFirst($failed) : '';

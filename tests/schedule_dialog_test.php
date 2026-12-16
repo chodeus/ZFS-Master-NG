@@ -542,6 +542,15 @@ same(array($copy('tank/rl2') => 'not renamed with it, as the datasets at and bel
 renameDataset('tank/rl3', 'tank/rl2', 0, $cfg);
 same(array(array($copy('tank/rl2') => 'renamed with it, but its bookmarks could not be read: '.$iterate), array($copy('tank/rl3') => 'renamed with it, but its holds could not be read: '.$iterate)),
 	array($listedPart('ZFSM_TEST_BOOKMARKS_PARTIAL', 'tank/rl3', 'tank/rl2', 'tank/rl3'), $listedPart('ZFSM_TEST_HELD_PARTIAL', 'tank/rl4', 'tank/rl3', 'tank/rl4')), 'bookmarks or holds zfs could not all list are said');
+// A copy not there yet, as a first run was stopped: the repeat into it follows, and so does that run's hold.
+$add(array('tank/nt'));
+$pool('marks', array_merge($read('pool/marks'), array("tank/nt@s\t85\t500")));
+$pool('holds', array("tank/nt@s\t".zfsmKeepHoldTag(zfsmKeepTag('', 'backup/tank/nt/in'))));
+zfsmScheduleChange(function($jobs) use ($repeat) { return $jobs + $repeat('3e5a7ca2', 'tank/nt', 'backup/tank/nt/in'); });
+same(array(array(), array("tank/nt2@s\t".zfsmKeepHoldTag(zfsmKeepTag('', 'backup/tank/nt2/in'))), 'backup/tank/nt2/in'),
+	array(renameDataset('tank/nt', 'tank/nt2', 0, $cfg)['failed'], $read('pool/holds'), zfsmScheduleRead()['valid']['3e5a7ca2']['dest']), 'a stopped first run\'s hold follows the repeat');
+zfsmScheduleRemove('3e5a7ca2', $cfg);
+$pool('holds', array());
 // A new name that leaves the copy of it or one below it no room for the bookmark a copy keeps: nothing is renamed. One with no room
 // already may still be renamed.
 $long = 'tank/'.str_repeat('l', 80);

@@ -153,9 +153,9 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			awk -F'\t' -v d="$last_arg" -v t="$types" '(index(t, "snapshot") && index($1, d "@") == 1) || (index(t, "bookmark") && index($1, d "#") == 1)' "$R/marks"
 			exit 0
 		fi
-		# Whether a name is there (a ZFS host's exists); ZFSM_TEST_LIST_HANG names one whose read waits 30 s.
+		# Whether a name is there (a ZFS host's exists); ZFSM_TEST_EXISTS_TIMEOUT names one whose read exits as timeout(1) does when it stops one.
 		if [ "$2" = -H ] && [ "$3" = -o ] && [ "$4" = name,type ]; then
-			[ "${ZFSM_TEST_LIST_HANG:-}" = "$last_arg" ] && exec sleep 30
+			[ "${ZFSM_TEST_EXISTS_TIMEOUT:-}" = "$last_arg" ] && exit 124
 			[ "${ZFSM_TEST_LIST_FAIL:-}" = "$last_arg" ] && { printf "cannot open '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
 			exists "$last_arg" && { awk -F'\t' -v n="$last_arg" '$1 == n { print $1 "\t" $2 }' "$R/datasets"; exit 0; }
 			printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1
