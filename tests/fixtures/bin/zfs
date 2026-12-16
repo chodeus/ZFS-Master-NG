@@ -566,6 +566,13 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		done
 		# ZFSM_TEST_SNAP_HANG names a dataset whose snapshot, once taken, ends 2 s later whatever SIGUSR1 comes: under way as a stop lands.
 		for a in "$@"; do [ "${a%@*}" = "${ZFSM_TEST_SNAP_HANG:-}" ] && { trap '' USR1; sleep 2; }; done
+		# ZFSM_TEST_SNAPDIR=1: each snapshot readable in .zfs/snapshot of its dataset's mountpoint, a tmpfs holding its files as they are now,
+		# but those of the datasets mounted inside it and .zfs; nomount:<dataset>: an empty folder there, as a snapshot that did not mount.
+		[ -n "${ZFSM_TEST_SNAPDIR:-}" ] && for a in "$@"; do case "$a" in -o|*=*) continue ;; *@*) ;; *) continue ;; esac
+			mp=$(inherited "${a%@*}" mountpoint "/mnt/${a%@*}"); d="$mp/.zfs/snapshot/${a#*@}"; mkdir -p "$d"
+			[ "$ZFSM_TEST_SNAPDIR" = "nomount:${a%@*}" ] && continue
+			mount -t tmpfs tmpfs "$d" && cp -ax "$mp/." "$d/" && rm -rf "$d/.zfs"
+		done
 		exit 0 ;;
 	hold)
 		[ -n "$(mark "$3" 2)" ] || { printf "cannot hold snapshot '%s': dataset does not exist\n" "$3" >&2; exit 1; }
@@ -592,6 +599,9 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		[ "$c" != - ] && { printf "cannot destroy '%s': snapshot has dependent clones\nuse '-R' to destroy the following datasets:\n%s\n" "$last_arg" "$c" >&2; exit 1; }
 		[ "${ZFSM_TEST_DESTROY_FAIL:-}" = "$last_arg" ] && { printf "cannot destroy '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
 		awk -F'\t' -v n="$last_arg" '$1 != n' "$R/marks" > "$R/marks.new" && mv "$R/marks.new" "$R/marks"
+		# A snapshot's properties go with it.
+		case "$last_arg" in *@*) awk -F'\t' -v n="$last_arg" '$1 != n' "$R/props" > "$R/props.new" && mv "$R/props.new" "$R/props"
+			[ -n "${ZFSM_TEST_SNAPDIR:-}" ] && { d="$(inherited "${last_arg%@*}" mountpoint "/mnt/${last_arg%@*}")/.zfs/snapshot/${last_arg#*@}"; umount "$d" 2>/dev/null; rmdir "$d" 2>/dev/null; } ;; esac
 		# A dataset goes with its snapshots, bookmarks and properties, and with -r the datasets below it; without -r, as ZFS does,
 		# a snapshot of it or a dataset below it refuses it.
 		case "$last_arg" in *@*|*#*) exit 0 ;; esac

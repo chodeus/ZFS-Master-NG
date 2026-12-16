@@ -66,8 +66,13 @@ function zfsmDiagKnownWords($text, $more = '') {
 	return preg_replace_callback('~(?:name|host|ip)-[0-9a-f]{8,}|'.ZFSM_DIAG_FINGERPRINT.'|'.ZFSM_DIAG_ISO_TIME.'(?![A-Za-z0-9_\x80-\xff])|(?:'.ZFSM_DIAG_DATE.')(?![A-Za-z0-9_\x80-\xff])'
 		.'|(?<![A-Za-z0-9_\x80-\xff.:-])(?:'.$pool.')(?![A-Za-z0-9_\x80-\xff:-]|\.[A-Za-z0-9_])|[A-Za-z0-9_\x80-\xff]+~', function($word) use ($words, $pools) {
 		$word = $word[0];
-		return isset($pools[$word]) || strncmp($word, 'SHA256:', 7) === 0 || isset($words[strtolower($word)]) || zfsmDiagIsNumber($word) ? $word : zfsmDiagToken($word);
+		return isset($pools[$word]) || strncmp($word, 'SHA256:', 7) === 0 || isset($words[strtolower($word)]) || zfsmDiagIsNumber($word) || zfsmDiagIsMount($word) ? $word : zfsmDiagToken($word);
 	}, $text);
+}
+
+// What Unraid mounts under /mnt beside the pools (disk1, user, remotes): its names, never a user's.
+function zfsmDiagIsMount($word) {
+	return preg_match('/^(?:'.ZFSM_DIAG_MOUNTS.')$/D', $word) === 1;
 }
 
 // A user property's name is its owner's to write: each word of it the plugin does not use is a token (org.znapzend:src_plan stays whole).

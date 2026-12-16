@@ -1,5 +1,7 @@
 <?php
-// Folder copies (include/ZFSMFolder.php): the record, and its place among the schedules through the real store.
+// Folder copies (include/ZFSMFolder.php) through the real store, run, rsync and mounts: each dataset's live files a tmpfs, its snapshot
+// one the fake zfs mounts in .zfs/snapshot (ZFSM_TEST_SNAPDIR), and the folder under $GLOBALS['zfsm_root'] with /proc/self/mounts faked
+// there. Runs inside the private mount namespace of run_http_inventory_tests.sh.
 
 error_reporting(E_ALL);
 set_error_handler(function($severity, $message, $file, $line) {
@@ -9,6 +11,14 @@ set_error_handler(function($severity, $message, $file, $line) {
 
 require __DIR__.'/fixtures/fake_bin_guard.php';
 zfsmTestScratch('/tmp');
+
+// The row's progress, as Unraid's nchan gets it; 'zfsm_stop_on' names the op that has the array stop as it comes.
+$GLOBALS['zfsm_feed'] = array();
+function publish($channel, $message) {
+	$data = json_decode($message, true);
+	$GLOBALS['zfsm_feed'][] = $data['op'].' '.$data['data']['dataset'];
+	if ($data['op'] === ($GLOBALS['zfsm_stop_on'] ?? null)) $GLOBALS['zfsm_stopping'] = true;
+}
 require_once __DIR__.'/../zfs.master/backend/ZFSMOperations.php';
 
 function same($expected, $actual, $message) {
@@ -18,14 +28,61 @@ function same($expected, $actual, $message) {
 }
 
 $work = sys_get_temp_dir().'/zfsm-folder-'.getmypid().'-'.bin2hex(random_bytes(4));
-register_shutdown_function(function() use ($work) { exec('rm -rf '.escapeshellarg($work)); });
+mkdir($work.'/pool', 0700, true);
+$GLOBALS['zfsm_mounted'] = array();
+register_shutdown_function(function() use ($work) {
+	exec('grep -o '.escapeshellarg(' '.$work.'/[^ ]*').' /proc/self/mounts | sort -r | xargs -r -n1 umount 2>/dev/null');
+	exec('rm -rf --one-file-system '.escapeshellarg($work));
+});
+$mount = function($path) {
+	if (!is_dir($path)) mkdir($path, 0755, true);
+	exec('mount -t tmpfs tmpfs '.escapeshellarg($path), $out, $status);
+	same(0, $status, 'the test mounts a tmpfs at '.$path);
+};
+putenv('ZFSM_TEST_REPL_DIR='.$work.'/pool');
 putenv('ZFSM_TEST_JOB_DIR='.$work.'/state');
-$GLOBALS['zfsm_root'] = $work.'/root';
-mkdir($work.'/root/boot/config/plugins/zfs.master', 0700, true);
+putenv('ZFSM_TEST_SNAPDIR=1');
+$root = $work.'/root';
+$GLOBALS['zfsm_root'] = $root;
+mkdir($root.'/boot/config/plugins/zfs.master', 0700, true);
+mkdir($root.'/proc/self', 0700, true);
+foreach (array('disk1/backup', 'disk 2/b', 'nodisk') as $folder) mkdir($root.'/mnt/'.$folder, 0755, true);
+// As on Unraid: / and /mnt in RAM, a disk mounted under /mnt, the nearest mount above a folder whatever the order; the kernel writes a space as \040.
+$real = realpath($root);
+file_put_contents($root.'/proc/self/mounts', "/dev/md1p1 $real/mnt/disk1 xfs rw 0 0\n/dev/md2p1 $real/mnt/disk\\0402 xfs rw 0 0\ntmpfs $real/mnt tmpfs rw 0 0\nrootfs / rootfs rw 0 0\n");
+
+$pool = function($file, $lines) use ($work) { file_put_contents($work.'/pool/'.$file, $lines ? implode("\n", $lines)."\n" : ''); };
+$lines = function($file) use ($work) { return is_file($work.'/pool/'.$file) ? file($work.'/pool/'.$file, FILE_IGNORE_NEW_LINES) : array(); };
+// tank/app and below: kid at its place in app, a volume, and away mounted outside it; tank/other is no part of it.
+$pool('datasets', array("tank\tfilesystem", "tank/app\tfilesystem", "tank/app/away\tfilesystem", "tank/app/kid\tfilesystem", "tank/app/vol\tvolume", "tank/other\tfilesystem"));
+$pool('props', array("tank\tmountpoint\t$work/mnt/tank", "tank/app/away\tmountpoint\t$work/away"));
+$pool('marks', array());
+$pool('holds', array());
+$live = $work.'/mnt/tank/app';
+$mount($live);
+$mount($live.'/kid');
+$mount($work.'/away');
+mkdir($live.'/sub');
+file_put_contents($live.'/a.txt', 'A');
+file_put_contents($live.'/sub/b.txt', 'B');
+link($live.'/a.txt', $live.'/h');
+file_put_contents($live.'/kid/k.txt', 'K');
+file_put_contents($work.'/away/w.txt', 'W');
 
 $cfg = array('snap_prefix' => '', 'snap_pattern' => 'YmdHi', 'snap_utc' => 1);
 $job = array('id' => '0f0f0f0f', 'dataset' => 'tank/app', 'dest' => '/mnt/disk1/backup', 'server' => '', 'every' => 'hourly', 'minute' => 0, 'hour' => 0,
 	'days' => range(0, 6), 'keep' => 0, 'folder' => 'mirror');
+$told = array();
+$run = function($dest = '/mnt/disk1/backup') use ($job, $cfg, &$told) {
+	file_put_contents(zfsmScheduleFile(), json_encode(array(array('dest' => $dest) + $job)));
+	$told = array();
+	$GLOBALS['zfsm_feed'] = array();
+	return zfsmScheduleRun($job['id'], $cfg, time(), 0, function($title, $text, $type) use (&$told) { $told[] = $title.' '.$type.': '.$text; });
+};
+$copy = $root.'/mnt/disk1/backup/tank_app';
+$read = function($path) { return is_file($path) ? file_get_contents($path) : null; };
+$ours = function() use ($lines) { return array_values(preg_grep('/@zfsm-folder-/', $lines('marks'))); };
+$head = 'ZFS Folder Copies normal: Folder copies of tank/app and below: 2 of 2 dataset(s) copied. Left out: tank/app/away is mounted outside its parent dataset, so its copy has no place; tank/app/vol is a volume, which holds no files';
 
 // The record: a dataset's own mirror into a folder under /mnt that repeats, nothing else a copy's schedule has.
 $records = array($job, array('folder' => 'versions') + $job, array('dest' => '/boot/backup') + $job, array('dest' => '/mnt/disk1/backup/') + $job, array('dest' => '/mnt/disk1/../x') + $job,
@@ -49,11 +106,98 @@ $under = array('id' => '0d0d0d0d', 'dataset' => 'tank', 'dest' => 'backup/', 'fo
 unset($under['folder']);
 same(array('', ''), array(zfsmScheduleSame(array($job), $other), zfsmScheduleSame(array($job, $other), $under)), 'Save finds no clash of names');
 
+// The first run: each dataset's files at its place, a hard link kept, the volume and the one mounted away left out.
+same(0, $run(), 'the first run');
+same(array($head.'.'), $told, 'it says what it copied and what it left out');
+same(array('A', 'B', 'K', true, false, false), array($read($copy.'/a.txt'), $read($copy.'/sub/b.txt'), $read($copy.'/kid/k.txt'), fileinode($copy.'/h') === fileinode($copy.'/a.txt'),
+	file_exists($copy.'/vol'), file_exists($copy.'/.zfs')), 'the copy holds the files, a hard link as one');
+same(array(array(), false), array($ours(), is_dir($live.'/.zfs/snapshot/zfsm-folder-0f0f0f0f')), 'its snapshots are gone');
+same(array('replicate_start tank/app', 'replicate_stop tank/app', 'replicate_start tank/app/kid', 'replicate_stop tank/app/kid'),
+	array_values(preg_grep('/_(?:start|stop) /', $GLOBALS['zfsm_feed'])), 'the row shows each copy as it goes');
+
+// A mirror: a file gone from the dataset goes from the copy.
+unlink($live.'/a.txt');
+file_put_contents($live.'/c.txt', 'C');
+same(0, $run(), 'the next run');
+same(array(null, 'C', 'A', 'K'), array($read($copy.'/a.txt'), $read($copy.'/c.txt'), $read($copy.'/h'), $read($copy.'/kid/k.txt')), 'the copy follows the dataset');
+
+// A snapshot that did not mount reads as an empty folder: the kid's copy stays, and the parent's run leaves the kid's folder alone.
+putenv('ZFSM_TEST_SNAPDIR=nomount:tank/app/kid');
+same(1, $run(), 'a run with a snapshot that did not mount');
+putenv('ZFSM_TEST_SNAPDIR=1');
+same(array('ZFS Folder Copies warning: Folder copies of tank/app and below: 1 of 2 dataset(s) copied. Left out: tank/app/away is mounted outside its parent dataset, so its copy has no place; '
+	.'tank/app/vol is a volume, which holds no files. tank/app/kid was not copied: its snapshot could not be read (is the dataset mounted?), so its copy was left as it was.'), $told, 'it says so');
+same('K', $read($copy.'/kid/k.txt'), 'the kid\'s copy is as it was');
+
+// A run cut short leaves its own snapshot: the next run removes it. One of that name it did not take stays, and that dataset is not copied.
+$pool('marks', array("tank/app@zfsm-folder-0f0f0f0f\t7\t7"));
+$pool('props', array_merge($lines('props'), array("tank/app@zfsm-folder-0f0f0f0f\tzfs.master:folder\t0f0f0f0f")));
+same(array(0, array($head.'.'), array()), array($run(), $told, $ours()), 'a run removes the snapshot a run cut short left');
+$pool('marks', array("tank/app@zfsm-folder-0f0f0f0f\t8\t8"));
+same(1, $run(), 'a snapshot of its name that it did not take');
+same(array('ZFS Folder Copies warning: Folder copies of tank/app and below: 1 of 2 dataset(s) copied. Left out: tank/app/away is mounted outside its parent dataset, so its copy has no place; '
+	.'tank/app/vol is a volume, which holds no files. tank/app was not copied: a snapshot of the name this schedule gives is there, which it did not take: rename or destroy it.', array("tank/app@zfsm-folder-0f0f0f0f\t8\t8")),
+	array(implode('', $told), $ours()), 'that one stays');
+$pool('marks', array());
+
+// The folder: missing, or in RAM (not on a disk), is no place for a copy; a disk with a space in its name is read as the kernel writes it.
+same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/app and below not made: the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/gone.')),
+	array($run('/mnt/gone'), $told), 'a folder that is not there');
+same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/app and below not made: the folder is in RAM (tmpfs), not on a disk or pool: is the disk or pool it should be on mounted? Folder: /mnt/nodisk.'), array('.', '..')),
+	array($run('/mnt/nodisk'), $told, scandir($root.'/mnt/nodisk')), 'a folder in RAM gets nothing');
+same(array(0, 'K'), array($run('/mnt/disk 2/b'), $read($root.'/mnt/disk 2/b/tank_app/kid/k.txt')), 'a disk whose name has a space');
+
+// A link in the copy's place is never followed.
+mkdir($work.'/elsewhere');
+file_put_contents($work.'/elsewhere/keep', 'x');
+mkdir($root.'/mnt/disk1/linked');
+symlink($work.'/elsewhere', $root.'/mnt/disk1/linked/tank_app');
+same(array(1, 'x', array('keep')), array($run('/mnt/disk1/linked'), $read($work.'/elsewhere/keep'), array_values(array_diff(scandir($work.'/elsewhere'), array('.', '..')))),
+	'a link in its place is never followed');
+same(1, preg_match('/tank\/app was not copied: a link is in the place of its copy or a folder above it; tank\/app\/kid was not copied: a link is in the place of its copy or a folder above it\.$/', implode('', $told)),
+	'and the run says why');
+
+// What else stops one dataset's copy, the others' going on: its snapshot not taken, another replication of it running, a dataset gone.
+$cut = function() use (&$told) { return preg_replace('/^.*?volume, which holds no files\. /', '', implode('', $told)); };
+putenv('ZFSM_TEST_SNAP_FAIL=tank/app');
+same(array(1, 'tank/app was not copied: its snapshot could not be taken: cannot create snapshot ?tank/app@zfsm-folder-0f0f0f0f?: out of space.'), array($run(), $cut()), 'a snapshot zfs refuses');
+putenv('ZFSM_TEST_SNAP_FAIL');
+$held = zfsmJobLock(zfsmJobLockFile('tank/app/kid', 'replicate'));
+same(array(1, 'tank/app/kid was not copied: another replication of it was still running.'), array($run(), $cut()), 'a replication of it running');
+zfsmJobUnlock($held);
+file_put_contents(zfsmScheduleFile(), json_encode(array(array('dataset' => 'tank/gone') + $job)));
+same(array(1, array('warning: Folder copies of tank/gone and below not made: tank/gone is gone. Remove its schedule in Settings.')),
+	array(zfsmScheduleRun($job['id'], $cfg, time(), 0, function($title, $text, $type) use (&$told) { $told = array($type.': '.$text); }), $told), 'a dataset gone');
+// Its snapshot that can't be destroyed stays, and holds the next run's copy of that dataset.
+putenv('ZFSM_TEST_DESTROY_FAIL=tank/app@zfsm-folder-0f0f0f0f');
+same(array(1, 'tank/app was copied, but its snapshot could not be destroyed: cannot destroy ?tank/app@zfsm-folder-0f0f0f0f?: Input/output error.'), array($run(), $cut()), 'a snapshot that stays');
+same(array(1, 'tank/app was not copied: its snapshot could not be destroyed: cannot destroy ?tank/app@zfsm-folder-0f0f0f0f?: Input/output error.'), array($run(), $cut()), 'the next run');
+putenv('ZFSM_TEST_DESTROY_FAIL');
+same(array(0, array()), array($run(), $ours()), 'and the one after that');
 // Run Now and a script skip the Snapshots Pattern checks for it, and still refuse while a run of it is going.
 file_put_contents(zfsmScheduleFile(), json_encode(array($job)));
 $held = zfsmJobLock(zfsmScheduleLockFile($job['id']));
 same('a run of this schedule is still going', zfsmScheduleStartNow($job['id'], $cfg, time(), 'now'), 'Run Now with no seconds in Snapshots Pattern');
 zfsmJobUnlock($held);
 same('', zfsmScheduleClash(array('every' => 'called') + $job, array(), $cfg, time(), true), 'a script starts it with no seconds in Snapshots Pattern');
+
+// rsync's own end: 23 and 24 copied what they could, which counts as a copy; another code did not.
+putenv('PATH='.$work.'/shim:'.getenv('PATH'));
+mkdir($work.'/shim');
+$rsync = function($body) use ($work) { file_put_contents($work.'/shim/rsync', "#!/bin/sh\n".$body."\n"); chmod($work.'/shim/rsync', 0755); };
+$rsync("echo 'rsync: [sender] send_files failed to open \"x\": Permission denied (13)' >&2; echo 'rsync error: some files/attrs were not transferred (code 23)' >&2; exit 23");
+same(array(1, 'ZFS Folder Copies warning: Folder copies of tank/app and below: 2 of 2 dataset(s) copied', 'tank/app was copied, but not every file: rsync: [sender] send_files failed to open ?x?: Permission denied (13); '
+	.'tank/app/kid was copied, but not every file: rsync: [sender] send_files failed to open ?x?: Permission denied (13).'), array($run(), strstr($told[0], '. Left', true), $cut()), 'rsync that copied what it could');
+$rsync("echo 'rsync error: error in file IO (code 11)' >&2; exit 11");
+same(array(1, 'tank/app was not copied: rsync error: error in file IO (code 11); tank/app/kid was not copied: rsync error: error in file IO (code 11).'), array($run(), $cut()), 'rsync that failed');
+
+// The array stopping ends rsync and the run, which is no problem; its snapshot is still removed.
+$GLOBALS['zfsm_stop_on'] = 'replicate_start';
+$rsync('exec sleep 20');
+$began = time();
+same(0, $run(), 'a run the array stops');
+same(array('ZFS Folder Copies skipped: Folder copies of tank/app and below: 0 of 2 dataset(s) copied. Left out: tank/app/away is mounted outside its parent dataset, so its copy has no place; '
+	.'tank/app/vol is a volume, which holds no files. tank/app was not copied all through: the array is stopping; tank/app/kid and the datasets after it were not copied: the array is stopping.', true, array()),
+	array(implode('', $told), time() - $began < 10, $ours()), 'it ends at once and says so');
 
 echo "folder_copy_test passed\n";
