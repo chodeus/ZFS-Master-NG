@@ -10,6 +10,7 @@ require_once __DIR__.'/ZFSMScheduleCover.php';
 require_once __DIR__.'/ZFSMScheduleCopies.php';
 require_once __DIR__.'/ZFSMScheduleCopiesLevels.php';
 require_once __DIR__.'/ZFSMScheduleCopiesRename.php';
+require_once __DIR__.'/ZFSMFolder.php';
 require_once __DIR__.'/ZFSMScheduleDialog.php';
 require_once __DIR__.'/ZFSMScheduleTakeOver.php';
 require_once __DIR__.'/ZFSMScheduleTakeOverCopies.php';
@@ -59,11 +60,12 @@ function zfsmScheduleId($id) {
 	return is_string($id) && preg_match('/^[0-9a-f]{8}$/D', $id) === 1;
 }
 
-// A copy's schedule, a snapshot schedule (dest and server ''; zfsmScheduleSnapshotValid) or copies under a dataset (dest ends in /;
-// zfsmScheduleCopiesValid). One saved before Keep has no keep: it keeps all; one with no copy_keeps: its copy keeps what it keeps.
+// A copy's schedule, a snapshot schedule (dest and server ''), copies under a dataset (dest ends in /) or folder copies (ZFSMFolder.php).
+// One saved before Keep has no keep: it keeps all; one with no copy_keeps: its copy keeps what it keeps.
 function zfsmScheduleValid($job) {
 	if (!is_array($job) || !zfsmScheduleId($job['id'] ?? null)) return false;
-	$what = ($job['dest'] ?? null) === '' ? zfsmScheduleSnapshotValid($job) : (zfsmScheduleCopiesUnder($job) ? zfsmScheduleCopiesValid($job) : zfsmScheduleCopyValid($job) && zfsmScheduleRepeats($job['every'] ?? null));
+	if (zfsmScheduleFolders($job)) $what = zfsmScheduleFolderValid($job);
+	else $what = ($job['dest'] ?? null) === '' ? zfsmScheduleSnapshotValid($job) : (zfsmScheduleCopiesUnder($job) ? zfsmScheduleCopiesValid($job) : zfsmScheduleCopyValid($job) && zfsmScheduleRepeats($job['every'] ?? null));
 	return $what && zfsmScheduleTimeValid($job) && zfsmKeepValid($job['keep'] ?? 0) && zfsmScheduleCopyKeepsValid($job) && zfsmScheduleTickValid($job, 'decrypted')
 		&& zfsmScheduleTickValid($job, 'remake') && zfsmScheduleTickValid($job, 'replace', true) && zfsmScheduleLeaveOutValid($job) && zfsmScheduleNoteValid($job);
 }
@@ -71,7 +73,7 @@ function zfsmScheduleValid($job) {
 // A copy's choice saved as $key (Send's Decrypted; remake, If the copy is gone; replace, Replace a copy): only on a copy's schedule,
 // only as true, and with $kept only for a copy this server's zfs reaches (zfsmScheduleCopyKept): here or on a ZFS host.
 function zfsmScheduleTickValid($job, $key, $kept = false) {
-	return !array_key_exists($key, $job) || ($job[$key] === true && $job['dest'] !== '' && !zfsmScheduleCopiesUnder($job) && (!$kept || zfsmScheduleCopyKept($job)));
+	return !array_key_exists($key, $job) || ($job[$key] === true && !zfsmScheduleCovers($job) && (!$kept || zfsmScheduleCopyKept($job)));
 }
 
 // The copy is a dataset in a pool here or on a ZFS host, or one name inside the area on a trusted server (zfsmReplicaTargetDest). Which
@@ -200,7 +202,7 @@ function zfsmScheduleFreeMinute($jobs, $job, $prefer = null) {
 // Whether $a and $b can snapshot one dataset (so not in one minute or name): both of it, or one that covers (zfsmScheduleCovers) of
 // one above it or the default that it follows among $jobs (zfsmScheduleFollowed): a nearer one of its kind, None too, takes it.
 function zfsmScheduleShare($a, $b, $jobs) {
-	if (!zfsmScheduleRepeats($a['every']) || !zfsmScheduleRepeats($b['every'])) return false;
+	if (!zfsmScheduleRepeats($a['every']) || !zfsmScheduleRepeats($b['every']) || !zfsmSchedulePatterned($a) || !zfsmSchedulePatterned($b)) return false;
 	if (zfsmScheduleCovers($a) && zfsmScheduleCovers($b) && zfsmScheduleKindOf($a) === zfsmScheduleKindOf($b)) return false;
 	$in = function($job, $other) use ($jobs) {
 		if (!zfsmScheduleCovers($job) || ($job['dataset'] !== '' && !zfsmUnderAny($other['dataset'], array($job['dataset'])))) return false;
@@ -214,8 +216,14 @@ function zfsmScheduleShare($a, $b, $jobs) {
 	return $a['dataset'] === $b['dataset'] || $in($a, $b) || $in($b, $a);
 }
 
+// Whether $job's runs name their snapshots by Snapshots Pattern; folder copies give theirs one name of their own.
+function zfsmSchedulePatterned($job) {
+	return !zfsmScheduleFolders($job);
+}
+
 // What a schedule does, inside a sentence.
 function zfsmScheduleWhat($job) {
+	if (zfsmScheduleFolders($job)) return 'the folder copies of '.$job['dataset'].' and below';
 	if (zfsmScheduleCopiesUnder($job)) return $job['dataset'] === '' ? 'Replicate Every Dataset' : 'the copies of '.$job['dataset'].' and below';
 	if (!zfsmScheduleSnapshotsOnly($job)) return 'the copy to '.zfsmReplicaTargetWhere(array('server' => $job['server']), $job['dest']);
 	return $job['dataset'] === '' ? 'Snapshot Every Dataset' : 'the snapshot schedule of '.$job['dataset'];
@@ -237,6 +245,7 @@ define('ZFSM_SCHEDULE_CLASH_AHEAD', 14 * 86400 + 3600);
 // Why Snapshots Pattern gives one of $job's runs in the next two weeks the name of another snapshot it or a schedule in $jobs
 // sharing a dataset with it takes (or zfsmScheduleStartClash, zfsmScheduleCalledClash), so one of those runs can't take its own; $first: Repeat's run at $now is one. '' when none.
 function zfsmScheduleClash($job, $jobs, $cfg, $now, $first) {
+	if (!zfsmSchedulePatterned($job)) return '';
 	$called = zfsmScheduleCalledClash($job, $cfg, $now);
 	if ($called !== '') return $called;
 	$until = $now + ZFSM_SCHEDULE_CLASH_AHEAD;
@@ -409,7 +418,7 @@ function zfsmScheduleSame($jobs, $job) {
 // Why $job can't be beside $jobs by its copies' names: another dataset's copy (a repeat's, or one copied under a dataset) gets its copy's
 // name, or, copying under a dataset, its copies meet another schedule's (zfsmScheduleCopiesMeet). '' when none.
 function zfsmScheduleSameName($jobs, $job) {
-	if (zfsmScheduleSnapshotsOnly($job)) return '';
+	if (zfsmScheduleSnapshotsOnly($job) || zfsmScheduleFolders($job)) return '';
 	if (!zfsmScheduleCopiesUnder($job)) {
 		$by = zfsmScheduleCopyOf($jobs, $job['dataset'], $job['dest'], $job['server']);
 		if ($by === null) return '';
