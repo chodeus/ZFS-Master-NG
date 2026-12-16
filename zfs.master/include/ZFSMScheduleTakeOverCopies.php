@@ -132,12 +132,12 @@ function zfsmTakeOverNewestIn($one, $bases) {
 	return $best === null ? null : $one['names'][$best];
 }
 
-// Why Take Over can't tell which of $a and $b (zfsmTakeOverSeen's, in $seen) is the other's copy, and what makes zfsmTakeOverWhich tell: a rollback of the
-// copy when only that is unclear, as two scripts that copied one dataset each remove the other's syncoid_ snapshots; else Read Only.
+// Why Take Over can't tell which of $a and $b (zfsmTakeOverSeen's, in $seen) is the other's copy, and what makes zfsmTakeOverWhich tell: a rollback of the copy
+// when neither newest is on the other (two scripts each remove the other's syncoid_ snapshots), with Read Only too when only the older is; else Read Only.
 function zfsmTakeOverUnclear($a, $b, $seen) {
 	$which = 'Which of '.$a.' and '.$b.' is a copy Syncoid made of the other is not clear';
-	$rolls = $seen[$a]['readonly'] === $seen[$b]['readonly'] && $seen[$a]['made'] !== $seen[$b]['made']
-		&& !zfsmTakeOverNewestOn($seen[$a], $seen[$b]) && !zfsmTakeOverNewestOn($seen[$b], $seen[$a]);
+	$rolls = $seen[$a]['made'] !== $seen[$b]['made'] && !zfsmTakeOverNewestOn($seen[$a], $seen[$b]) && !zfsmTakeOverNewestOn($seen[$b], $seen[$a]);
 	if (!$rolls) return $which.': set the copy Read Only first';
-	return $which.': the newest snapshot of each is not on the other, as when two scripts copied one dataset. Roll the copy back to its newest snapshot that is on the other too, then Take Over';
+	$steps = $seen[$a]['readonly'] === $seen[$b]['readonly'] ? 'Roll the copy back' : 'Set the copy Read Only, roll it back';
+	return $which.': the newest snapshot of each is not on the other, as when two scripts copied one dataset. '.$steps.' to its newest snapshot that is on the other too, then Take Over';
 }

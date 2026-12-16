@@ -313,13 +313,19 @@ same(array('Which of tank/p and tank/q'.$rolled_words, 'Which of tank/r and tank
 	'Which of tank/t and tank/r is a copy Syncoid made of the other is not clear: set the copy Read Only first', array('tank/p' => 'tank/q', 'tank/q' => 'tank/p')),
 	array(zfsmTakeOverUnclear('tank/p', 'tank/q', $pairs), zfsmTakeOverUnclear('tank/r', 'tank/t', $pairs), zfsmTakeOverUnclear('tank/t', 'tank/r', $pairs), zfsmTakeOverCopyOf($pairs)[1]),
 	'two whose newest snapshots are each not on the other are unclear and told to roll the copy back; one whose newest is on the other is told Read Only');
-// A rollback leaves these unclear (zfsmTakeOverWhich): only the older one Read Only, or both made in one second. Read Only settles them.
+// Two made in one second: Read Only on the copy settles them (zfsmTakeOverWhich). Only the older one Read Only: the copy needs Read Only and the rollback.
 $apart = zfsmTakeOverSeen(array($line('tank/f', 1, 100, 'on'), $line('tank/f@a', 70, 100), $line('tank/f@b', 71, 100), $line('tank/g', 2, 200, 'off'), $line('tank/g@a', 70, 100),
 	$line('tank/g@c', 72, 200), $line('tank/h', 3, 300, 'off'), $line('tank/h@a', 73, 300), $line('tank/h@b', 74, 300), $line('tank/i', 4, 300, 'off'), $line('tank/i@a', 73, 300), $line('tank/i@c', 75, 300)));
 $read_only_words = ' is a copy Syncoid made of the other is not clear: set the copy Read Only first';
-same(array(array('tank/f' => 'tank/g', 'tank/g' => 'tank/f', 'tank/h' => 'tank/i', 'tank/i' => 'tank/h'), 'Which of tank/f and tank/g'.$read_only_words, 'Which of tank/h and tank/i'.$read_only_words),
+$both_words = ' is a copy Syncoid made of the other is not clear: the newest snapshot of each is not on the other, as when two scripts copied one dataset. Set the copy Read Only, roll it back to its newest snapshot that is on the other too, then Take Over';
+same(array(array('tank/f' => 'tank/g', 'tank/g' => 'tank/f', 'tank/h' => 'tank/i', 'tank/i' => 'tank/h'), 'Which of tank/f and tank/g'.$both_words, 'Which of tank/h and tank/i'.$read_only_words),
 	array(zfsmTakeOverCopyOf($apart)[1], zfsmTakeOverUnclear('tank/f', 'tank/g', $apart), zfsmTakeOverUnclear('tank/h', 'tank/i', $apart)),
-	'two whose newest snapshots are each not on the other are told Read Only, not a rollback, when the older is Read Only or both were made in one second');
+	'two whose newest snapshots are each not on the other: with the older Read Only, the copy is told Read Only and the rollback; made in one second, Read Only');
+// As each message says, done to the copy: rolled back (q), Read Only and rolled back (g), Read Only (i). Take Over then tells which is the copy.
+same(array(array('tank/g' => 'tank/f', 'tank/i' => 'tank/h', 'tank/q' => 'tank/p'), array()), zfsmTakeOverCopyOf(zfsmTakeOverSeen(array($line('tank/p', 1, 100, 'off'), $line('tank/p@shared', 60, 100), $line('tank/p@mine', 62, 100),
+	$line('tank/q', 2, 200, 'off'), $line('tank/q@shared', 60, 100), $line('tank/f', 3, 100, 'on'), $line('tank/f@a', 70, 100), $line('tank/f@b', 71, 100), $line('tank/g', 4, 200, 'on'), $line('tank/g@a', 70, 100),
+	$line('tank/h', 5, 300, 'off'), $line('tank/h@a', 73, 300), $line('tank/h@b', 74, 300), $line('tank/i', 6, 300, 'on'), $line('tank/i@a', 73, 300), $line('tank/i@c', 75, 300)))),
+	'each copy, once its message is done, is told apart from its source');
 $two = array($read('pool/datasets'), $read('pool/marks'));
 $pool('datasets', array_merge($two[0], array("tank/two\tfilesystem", "backup/two\tfilesystem")));
 $pool('marks', array_merge($two[1], array("tank/two@autosnap_2026-12-12_00:00:01_daily\t130\t130", "tank/two@syncoid_offsite_2026-12-13:00:00:00-GMT08:00\t132\t131",
@@ -1041,22 +1047,26 @@ putenv('ZFSM_TEST_STATE_RACE');
 same(array(array(array(), array($c => array(array('tank/data', 'tank/data/kid'), " did not move: '".$c."/new' below it changed after the review", '. It is unmounted and Read Only where it was'))), 'yes', null, array()),
 	array($raced, $prop($c.'/new', 'mounted'), $prop($c.'/new', 'readonly'), preg_grep('/^rename /', $read('calls.log'))),
 	'one made below it after the first check is left as it is, and the check once Read Only finds it, so it does not move');
+$from = array($c => 'tank/data', $c.'/kid' => 'tank/data/kid');
 putenv('ZFSM_TEST_STATE_FAIL='.$c.'/kid');
-$still = array(zfsmTakeOverStill($c, $seen_newest));
+$still = array(zfsmTakeOverStill($c, $seen_newest, $from));
 putenv('ZFSM_TEST_STATE_FAIL');
 $moving(array(), array(), array($c."@by-hand\t104\t8"));
-$still[] = zfsmTakeOverStill($c, $seen_newest);
+$still[] = zfsmTakeOverStill($c, $seen_newest, $from);
 $moving(array($c.'/new'));
-$still[] = zfsmTakeOverStill($c, $seen_newest);
+$still[] = zfsmTakeOverStill($c, $seen_newest, $from);
 $moving();
-$still[] = zfsmTakeOverStill($c, $seen_newest + array($c.'/gone' => '303'));
+$still[] = zfsmTakeOverStill($c, $seen_newest + array($c.'/gone' => '303'), $from);
 putenv('ZFSM_TEST_GUIDS_FAIL=1');
-$still[] = zfsmTakeOverStill($c, $seen_newest);
+$still[] = zfsmTakeOverStill($c, $seen_newest, $from);
+putenv('ZFSM_TEST_GUIDS_FAIL=tank/data');
+$still[] = zfsmTakeOverStill($c, $seen_newest, $from);
 putenv('ZFSM_TEST_GUIDS_FAIL');
-$still[] = zfsmTakeOverStill($c, $seen_newest) === zfsmTakeOverCopyState($c);
+$still[] = zfsmTakeOverStill($c, $seen_newest, $from) === zfsmTakeOverCopyState($c);
 same(array("whether it can move could not be read: cannot open '".$c."/kid': Input/output error", 'it changed after the review', "'".$c."/new' below it changed after the review",
-	"the newest snapshot the review saw of '".$c."/gone' below it could not be found again", 'whether it can move could not be read: cannot iterate filesystems: Input/output error', true), $still,
-	'one that can\'t be read again, a snapshot taken of it after the review, one made below it or one gone is said; one as the review saw it gives back its state as read');
+	"the newest snapshot the review saw of '".$c."/gone' below it could not be found again", 'whether it can move could not be read: cannot iterate filesystems: Input/output error',
+	"whether it can move could not be read: cannot open 'tank/data': Input/output error", true), $still,
+	'one that can\'t be read again, or whose source can\'t, a snapshot taken of it after the review, one made below it or one gone is said; one as the review saw it gives back its state as read');
 $jobs('{');
 same(array(array(), array($c => array(array('tank/data', 'tank/data/kid'), ' did not move: '.$root.'/boot/config/plugins/zfs.master/schedules.json could not be read as a list of schedules. No schedule runs until it is fixed or removed', ''))),
 	zfsmTakeOverMoves(array($c => array('tank/data', 'backup/tank/data', 'backup/', array('tank/data/kid'), $seen_newest, array())), array('tank/data', 'tank/data/kid'), $cfg), 'schedules that can\'t be read when it moves leave it where it is, saying why');

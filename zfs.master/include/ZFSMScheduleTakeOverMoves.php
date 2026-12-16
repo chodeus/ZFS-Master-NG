@@ -47,7 +47,7 @@ function zfsmTakeOverNewestOf($copy, $copies, $seen) {
 }
 
 // Where the scheduled copies of $source, listed as $row, go on $server ('' here) once taken over: the copies job it follows, whose run then takes
-// it with a snapshot named $name (zfsmScheduleTakes), or a repeat of its own sends there. Why a copy of it there can't move when none do.
+// it with a snapshot named $name (zfsmScheduleTakes), or a repeat of its own sends there. Why a copy of it there can't move when none go there.
 function zfsmTakeOverMovePlace($source, $row, $jobs, $name, $server = '') {
 	$job = zfsmScheduleFollowed($source, $jobs, 'zfsmScheduleCopiesUnder');
 	$own = function($other) use ($job, $source) { return zfsmScheduleCopiesOwnRepeat($job, $other, $source); };
@@ -338,7 +338,7 @@ function zfsmTakeOverRead($read, $unread = 'whether it can move could not be rea
 
 // $copy on $on and each below it (zfsmTakeOverCopyState's) when all are as the review saw them ($newest, each one's newest snapshot; written to as $wrote says, name => bytes, else 0),
 // and each of $bases' (=> its source here) newest still on its source as a snapshot or bookmark; else why not: one changed or gone since, or that can't be read.
-function zfsmTakeOverStill($copy, $newest, $bases = array(), $wrote = array(), $on = array('server' => '')) {
+function zfsmTakeOverStill($copy, $newest, $bases, $wrote = array(), $on = array('server' => '')) {
 	$state = zfsmTakeOverCopyState($copy, $on);
 	if (is_string($state)) return $state;
 	$sources = zfsmTakeOverGuidsOn(array('server' => ''), array_values($bases));
