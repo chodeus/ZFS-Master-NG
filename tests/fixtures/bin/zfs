@@ -153,7 +153,9 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			awk -F'\t' -v d="$last_arg" -v t="$types" '(index(t, "snapshot") && index($1, d "@") == 1) || (index(t, "bookmark") && index($1, d "#") == 1)' "$R/marks"
 			exit 0
 		fi
+		# Whether a name is there (a ZFS host's exists); ZFSM_TEST_LIST_HANG names one whose read waits 30 s.
 		if [ "$2" = -H ] && [ "$3" = -o ] && [ "$4" = name,type ]; then
+			[ "${ZFSM_TEST_LIST_HANG:-}" = "$last_arg" ] && exec sleep 30
 			[ "${ZFSM_TEST_LIST_FAIL:-}" = "$last_arg" ] && { printf "cannot open '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
 			exists "$last_arg" && { awk -F'\t' -v n="$last_arg" '$1 == n { print $1 "\t" $2 }' "$R/datasets"; exit 0; }
 			printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1
@@ -195,27 +197,35 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		# The bookmarks of a dataset and below; ZFSM_TEST_BOOKMARKS_FAIL=1 fails the read.
 		if [ "$4" = name,guid ] && [ "$6" = bookmark ] && [ "$7" = -r ]; then
 			[ "${ZFSM_TEST_BOOKMARKS_FAIL:-0}" = 1 ] && { printf "cannot open '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
-			awk -F'\t' -v d="$last_arg" 'index($1, d "#") == 1 || (index($1, d "/") == 1 && index($1, "#")) { print $1 "\t" $2 }' "$R/marks"
+			# ZFSM_TEST_BOOKMARKS_PARTIAL=<dataset> leaves its bookmarks out and exits 0, as zfs does past one it can't list.
+			p=${ZFSM_TEST_BOOKMARKS_PARTIAL:-}
+			awk -F'\t' -v d="$last_arg" -v p="$p" '(index($1, d "#") == 1 || (index($1, d "/") == 1 && index($1, "#"))) && !(p != "" && index($1, p "#") == 1) { print $1 "\t" $2 }' "$R/marks"
+			case "$p" in "$last_arg"|"$last_arg"/*) printf 'cannot iterate filesystems: Input/output error\n' >&2 ;; esac
 			exit 0
 		fi
 		# The snapshots of a dataset and below with their hold counts; ZFSM_TEST_HELD_FAIL=1 fails the read.
 		if [ "$4" = name,userrefs ] && [ "$6" = snapshot ] && [ "$7" = -r ]; then
 			[ "${ZFSM_TEST_HELD_FAIL:-0}" = 1 ] && { printf "cannot open '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
-			awk -F'\t' -v d="$last_arg" 'index($1, d "@") == 1 || (index($1, d "/") == 1 && index($1, "@")) { print $1 }' "$R/marks" | while IFS= read -r n; do
+			# ZFSM_TEST_HELD_PARTIAL=<dataset> leaves its snapshots out and exits 0, as zfs does past one it can't list.
+			p=${ZFSM_TEST_HELD_PARTIAL:-}
+			awk -F'\t' -v d="$last_arg" -v p="$p" '(index($1, d "@") == 1 || (index($1, d "/") == 1 && index($1, "@"))) && !(p != "" && index($1, p "@") == 1) { print $1 }' "$R/marks" | while IFS= read -r n; do
 				printf '%s\t%s\n' "$n" "$(awk -F'\t' -v n="$n" '$1 == n' "$R/holds" | wc -l | tr -d ' ')"
 			done
+			case "$p" in "$last_arg"|"$last_arg"/*) printf 'cannot iterate filesystems: Input/output error\n' >&2 ;; esac
 			exit 0
 		fi
 		# A rename's read of a dataset and those below it: guid (as get reads it), mountpoint (as the schedule's dataset read);
-		# ZFSM_TEST_TREE_FAIL=1 fails it, ZFSM_TEST_LIST_HANG names one whose read waits 30 s.
+		# ZFSM_TEST_TREE_FAIL=1 fails it, ZFSM_TEST_LIST_HANG names one whose read waits 30 s, ZFSM_TEST_TREE_PARTIAL one it leaves out, exiting 0
+		# as zfs does past one it can't list.
 		if [ "$4" = name,guid,mountpoint ] && [ "$6" = filesystem,volume ] && [ "$7" = -r ]; then
 			[ "${ZFSM_TEST_LIST_HANG:-}" = "$last_arg" ] && exec sleep 30
 			[ "${ZFSM_TEST_TREE_FAIL:-0}" = 1 ] && { printf "cannot open '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
 			exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
-			awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1' "$R/datasets" | while IFS="$(printf '\t')" read -r n ty; do
+			awk -F'\t' -v d="$last_arg" -v p="${ZFSM_TEST_TREE_PARTIAL:-}" '($1 == d || index($1, d "/") == 1) && $1 != p' "$R/datasets" | while IFS="$(printf '\t')" read -r n ty; do
 				if [ "$ty" = volume ]; then mp=-; else mp=$(inherited "$n" mountpoint "/mnt/$n"); fi
 				printf '%s\t%s\t%s\n' "$n" "$(guid_of "$n")" "$mp"
 			done
+			case "${ZFSM_TEST_TREE_PARTIAL:-}" in "$last_arg"|"$last_arg"/*) printf 'cannot iterate filesystems: Input/output error\n' >&2 ;; esac
 			exit 0
 		fi
 		# The busy explainer's read of a dataset's mountpoints (include/ZFSMImpact.php zfsmDatasetPaths), when no ZFSM_TEST_USERS_* knob answers it.

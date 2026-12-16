@@ -71,7 +71,7 @@ function zfsmTakeOverUnderWhy($dest, $source) {
 }
 
 // Why $copy, of $source, can't move to $target under Copy Under $dest ($place): it is in another pool, zfsmTakeOverUnderWhy's, zfsmTakeOverTargetWhy's,
-// its newest snapshot is not on $source, zfsmTakeOverStateWhy's or zfsmTakeOverScheduledWhy's reasons, or the rename needs Destructive Mode; '' when it can, with $changed (zfsmTakeOverChanged's).
+// its newest snapshot is not on $source, zfsmTakeOverStateWhy's or zfsmScheduleCopiesScheduledWhy's reasons, or the rename needs Destructive Mode; '' when it can, with $changed (zfsmTakeOverChanged's).
 function zfsmTakeOverMoveWhy($copy, $source, $place, $copies, $seen, $jobs, $cfg, &$changed = array()) {
 	list($target, $dest) = $place;
 	$pool = explode('/', $target)[0];
@@ -87,7 +87,8 @@ function zfsmTakeOverMoveWhy($copy, $source, $place, $copies, $seen, $jobs, $cfg
 	if ($why !== '') return $why;
 	$changed = zfsmTakeOverChanged($state, $seen);
 	if ($copy === $target) return '';
-	$why = zfsmTakeOverScheduledWhy($copy, $jobs);
+	// To '': a repeat set in Replicate that sends into it stops it too, as nothing here makes that repeat follow it.
+	$why = zfsmScheduleCopiesScheduledWhy(array('server' => ''), '', $copy, $jobs);
 	// As zfsmRequireDestructiveMode holds a rename to it.
 	if ($why !== '' || zfsmDestructiveMode($cfg)) return $why;
 	return 'moving it renames it, and renames need Destructive Mode: Cancel, turn it on in Settings, ZFS Master NG, then Take Over';
@@ -137,17 +138,6 @@ function zfsmTakeOverTargetWhy($copy, $source, $target, $copies) {
 	$free = zfsmDatasetMissing($target);
 	if ($free !== true) return $free === null ? 'whether it can move could not be read: '.$target.' could not be read' : $target.' already exists';
 	return zfsmTakeOverInside($target, $source, $copies);
-}
-
-// Why $jobs stop $copy moving: one sends copies into it, or one is set for it or one below it, which would name a dataset gone; '' when none.
-function zfsmTakeOverScheduledWhy($copy, $jobs) {
-	// '': a repeat set in Replicate that sends into it stops it too, as nothing here makes that repeat follow it.
-	$into = zfsmScheduleCopiesInto('', $copy, $jobs);
-	if ($into !== '') return 'a schedule sends copies into it ('.$into.')';
-	foreach ($jobs as $job) {
-		if (zfsmUnderAny($job['dataset'], array($copy))) return 'a schedule is set for it or one below it ('.zfsmScheduleWhat($job).')';
-	}
-	return '';
 }
 
 // Why $target, for a copy of $source, can't be inside another of $copies: zfs recv -F of that one's send -R replaces or destroys what is not

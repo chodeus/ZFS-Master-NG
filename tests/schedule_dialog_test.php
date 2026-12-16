@@ -514,6 +514,34 @@ putenv('ZFSM_TEST_LIST_FAIL=backup/tank/up');
 same(array($copy('tank/u') => 'not renamed with it: the datasets above its new name could not be read. It stays under its old name, so the next copy of the renamed dataset is a full one'),
 	renameDataset('tank/u', 'tank/up/u', 0, $cfg)['failed'], 'one whose new parent could not be read');
 putenv('ZFSM_TEST_LIST_FAIL');
+// A copy a schedule is set for, or one below it, as a copy sent on elsewhere: it stays, as that schedule would name a dataset gone.
+$add(array('tank/cc', 'backup/tank/cc', 'backup/tank/cc/in'));
+$copied('tank/cc', 83);
+zfsmScheduleChange(function($jobs) use ($repeat) { return $jobs + $repeat('3e5a7ca1', 'backup/tank/cc/in', 'offsite/cc'); });
+same(array(array($copy('tank/cc') => 'left where it is, as a schedule is set for it or one below it (the copy to offsite/cc), so the next copy of the renamed dataset is a full one'), true),
+	array(renameDataset('tank/cc', 'tank/cc2', 0, $cfg)['failed'], in_array('backup/tank/cc/in', $datasets(), true)), 'a copy a schedule is set for stays');
+zfsmScheduleRemove('3e5a7ca1', $cfg);
+// Its replication lock is held while it is renamed, so no Replicate of it runs then; while one runs, it stays.
+$add(array('tank/rl', 'backup/tank/rl'));
+$copied('tank/rl', 84);
+$pool('probe.log', array());
+putenv('ZFSM_TEST_LOCK_PROBE='.zfsmJobLockFile('backup/tank/rl', 'replicate'));
+same(array(), renameDataset('tank/rl', 'tank/rl2', 0, $cfg)['failed'], 'a copy that moves');
+putenv('ZFSM_TEST_LOCK_PROBE');
+same(array(array('free', 'held'), true), array($read('pool/probe.log'), in_array('backup/tank/rl2', $datasets(), true)), 'its lock is held at its own rename, not before');
+$replicating = zfsmJobLock(zfsmJobLockFile('backup/tank/rl2', 'replicate'), false);
+same(array($copy('tank/rl2') => 'not renamed with it, as a replication of backup/tank/rl2 is running. It stays under its old name, so the next copy of the renamed dataset is a full one'),
+	renameDataset('tank/rl2', 'tank/rl3', 0, $cfg)['failed'], 'one a Replicate of it runs for stays');
+zfsmJobUnlock($replicating);
+renameDataset('tank/rl3', 'tank/rl2', 0, $cfg);
+// zfs list exits 0 past one it can't list, printing why: that read is no list.
+$listedPart = function($knob, $value, $from, $to) use ($cfg) { putenv("$knob=$value"); $failed = renameDataset($from, $to, 0, $cfg)['failed']; putenv($knob); return $failed; };
+$iterate = 'cannot iterate filesystems: Input/output error';
+same(array($copy('tank/rl2') => 'not renamed with it, as the datasets at and below backup/tank/rl2 could not be read: '.$iterate.'. It stays under its old name, so the next copy of the renamed dataset is a full one'),
+	$listedPart('ZFSM_TEST_TREE_PARTIAL', 'backup/tank/rl2', 'tank/rl2', 'tank/rl3'), 'a copy whose datasets zfs could not all list stays');
+renameDataset('tank/rl3', 'tank/rl2', 0, $cfg);
+same(array(array($copy('tank/rl2') => 'renamed with it, but its bookmarks could not be read: '.$iterate), array($copy('tank/rl3') => 'renamed with it, but its holds could not be read: '.$iterate)),
+	array($listedPart('ZFSM_TEST_BOOKMARKS_PARTIAL', 'tank/rl3', 'tank/rl2', 'tank/rl3'), $listedPart('ZFSM_TEST_HELD_PARTIAL', 'tank/rl4', 'tank/rl3', 'tank/rl4')), 'bookmarks or holds zfs could not all list are said');
 // A new name that leaves the copy of it or one below it no room for the bookmark a copy keeps: nothing is renamed. One with no room
 // already may still be renamed.
 $long = 'tank/'.str_repeat('l', 80);

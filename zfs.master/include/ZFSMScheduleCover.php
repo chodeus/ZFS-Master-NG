@@ -82,8 +82,13 @@ function zfsmScheduleCoveredLine($line) {
 
 // Whether $line is one of ZFSM_SCHEDULE_SINCE's: a snapshot and when it was taken.
 function zfsmScheduleSinceLine($line) {
+	return zfsmListNumberLine($line, 'zfsmValidSnapshotName');
+}
+
+// Whether $line is a zfs list line of a name $valid takes and a number, such as a guid or a count.
+function zfsmListNumberLine($line, $valid) {
 	$parts = explode("\t", $line);
-	return count($parts) === 2 && zfsmValidSnapshotName($parts[0]) && ctype_digit($parts[1]);
+	return count($parts) === 2 && $valid($parts[0]) && ctype_digit($parts[1]);
 }
 
 // The lines of zfs list's $result that $valid refuses: its errors, as zfs goes on past what it can't list and may exit 0
