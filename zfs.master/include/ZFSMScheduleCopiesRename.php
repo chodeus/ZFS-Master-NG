@@ -229,14 +229,25 @@ function zfsmScheduleCopiesMoveIt($target, $dest, $old, $new, $to, $after, $cfg,
 	$held = $target['server'] === '' ? zfsmScheduleCopiesHold($old) : array(array());
 	if (is_string($held)) return 'not renamed with it, as '.$held.$stays;
 	try {
-		$why = zfsmScheduleCopiesRename($dest, $old, $new, $after, $cfg, array(), $target);
-		if ($why !== '' && !zfsmRenameLanded($old, $new, zfsmScheduleCopiesMissing($target))) return 'not renamed with it: '.$why.$stays;
+		$why = zfsmScheduleCopiesRename($dest, $old, $new, $after, $cfg, array(), $target, $ran);
+		$landed = $why === '' ? true : ($ran ? zfsmScheduleCopiesLanded($target, $old, $new) : false);
+		if ($landed === null) return 'perhaps renamed with it: '.$why.'. Whether it has its old name or its new one could not be read: check which before its next copy';
+		if (!$landed) return 'not renamed with it: '.$why.$stays;
 	} finally {
 		array_map('zfsmJobUnlock', $held[0]);
 	}
 	$named = true;
 	$left = implode('; ', array_filter(array($why, zfsmScheduleCopiesMarks($old, $new, $to, $target), zfsmScheduleCopiesHolds($old, $new, $to, $target['server'], $after)), 'strlen'));
 	return $left === '' ? '' : 'renamed with it, but '.$left;
+}
+
+// zfsmRenameLanded on $target, under one limit, as zfsmScheduleCopiesMoveOne's reads; null when it could not be told.
+function zfsmScheduleCopiesLanded($target, $old, $new) {
+	try {
+		return zfsmWithDeadline(ZFSM_SCHEDULE_COVER_WAIT, function() use ($target, $old, $new) { return zfsmRenameLanded($old, $new, zfsmScheduleCopiesMissing($target)); });
+	} catch (ZFSMTimeout $error) {
+		return null;
+	}
 }
 
 // Why $jobs stop the copy at $old on $target moving: one sends copies into it (zfsmScheduleCopiesInto), or here one is set for it or
@@ -344,8 +355,10 @@ function zfsmScheduleCopiesKept($zdataset, $job, $jobs) {
 }
 
 // zfs rename of copy $old to $new under $dest on $target, after a holder is made where a level above $new is missing, as zfs rename needs
-// its parent, unless that holder would stop a copy $jobs make there, $taken as Take Over marks them (zfsmScheduleCopiesBlocked). '' or why not.
-function zfsmScheduleCopiesRename($dest, $old, $new, $jobs, $cfg, $taken = array(), $target = array('server' => '')) {
+// its parent, unless that holder would stop a copy $jobs make there, $taken as Take Over marks them (zfsmScheduleCopiesBlocked). '' or why
+// not; $ran: whether zfs rename ran.
+function zfsmScheduleCopiesRename($dest, $old, $new, $jobs, $cfg, $taken = array(), $target = array('server' => ''), &$ran = null) {
+	$ran = false;
 	// Reads only, under one limit: callers hold locks meanwhile (Take Over the schedules', a rename its copies'), which a hung pool would hold for good.
 	try {
 		$checked = zfsmWithDeadline(ZFSM_SCHEDULE_COVER_WAIT, function() use ($dest, $new, $jobs, $cfg, $taken, $target) {
@@ -360,6 +373,7 @@ function zfsmScheduleCopiesRename($dest, $old, $new, $jobs, $cfg, $taken = array
 	if ($blocked !== '') return $blocked;
 	$why = zfsmScheduleCopiesPlace($dest, $new, array(), $here, null, $target);
 	if ($why !== '') return $why;
+	$ran = true;
 	$renamed = zfsmReplicaTargetZfs($target, array('rename', $old, $new));
 	return ($renamed['code'] ?? 1) === 0 ? '' : zfsmKeepError($renamed, 'zfs rename failed');
 }

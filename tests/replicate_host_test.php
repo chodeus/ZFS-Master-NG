@@ -426,6 +426,32 @@ same(array('Copy backup/cu/tank/deep9/cu on server box' => 'any copy there keeps
 	renameDataset('tank/deep9/cu', 'tank/cu3', 0, $cfg)['failed'], 'nor while hosts.json is unread, as box may be a ZFS host');
 file_put_contents($work.'/flash/ssh/hosts.json', $hosts_json);
 renameDataset('tank/cu3', 'tank/deep9/cu', 0, $cfg);
+// A level above its new name box can't read: zfs rename never ran there, so whether it moved is not asked.
+putenv('ZFSM_TEST_LIST_FAIL=backup/cu/tank');
+$unread = renameDataset('tank/deep9/cu', 'tank/cu3', 0, $cfg)['failed'];
+putenv('ZFSM_TEST_LIST_FAIL');
+same(array(array('Copy backup/cu/tank/deep9/cu on server box' => 'not renamed with it: the datasets above its new name could not be read. It stays under its old name, so the next copy of the renamed dataset is a full one; the repeats set in Replicate that send into it still do'), $exists('backup/cu/tank')),
+	array($unread, array_slice(array_values(preg_grep("/'list' '-H' '-o' 'name,type'/", $ran($ssh()))), -1)[0]), 'a level box can\'t read, and no read after it');
+renameDataset('tank/cu3', 'tank/deep9/cu', 0, $cfg);
+// A rename box makes but then fails, after which it can't read the copy's old name or its new one, or that read stops at the limit:
+// neither name is claimed.
+foreach (array('backup/cu/tank/deep9/cu', 'backup/cu/tank/cu3', 'backup/cu/tank/deep9/cu:124') as $unreadable) {
+	putenv('ZFSM_TEST_RENAME_UNMOUNTED=backup/cu/tank/deep9/cu');
+	putenv('ZFSM_TEST_RENAME_UNREAD='.$unreadable);
+	$unknown = renameDataset('tank/deep9/cu', 'tank/cu3', 0, $cfg)['failed'];
+	putenv('ZFSM_TEST_RENAME_UNMOUNTED');
+	putenv('ZFSM_TEST_RENAME_UNREAD');
+	unlink($work.'/pool/unread');
+	same(array('Copy backup/cu/tank/deep9/cu on server box' => 'perhaps renamed with it: cannot mount \'/mnt/backup/cu/tank/cu3\': mountpoint is not a directory. Whether it has its old name or its new one could not be read: check which before its next copy; the repeats set in Replicate that send into it still do'),
+		$unknown, 'a rename box may have made, '.$unreadable.' unread');
+	same(array(), renameDataset('tank/cu3', 'tank/deep9/cu', 0, $cfg)['failed'], 'and back, its copy with it');
+}
+// A rename box makes but then fails: it moved, and why is said.
+putenv('ZFSM_TEST_RENAME_UNMOUNTED=backup/cu/tank/deep9/cu');
+same(array('Copy backup/cu/tank/deep9/cu on server box' => 'renamed with it, but cannot mount \'/mnt/backup/cu/tank/cu3\': mountpoint is not a directory'),
+	renameDataset('tank/deep9/cu', 'tank/cu3', 0, $cfg)['failed'], 'a rename box makes but then fails');
+putenv('ZFSM_TEST_RENAME_UNMOUNTED');
+renameDataset('tank/cu3', 'tank/deep9/cu', 0, $cfg);
 // A box whose pool hangs, its read stopped at the limit: the rename says so, and goes on.
 putenv('ZFSM_TEST_EXISTS_TIMEOUT=backup/cu/tank/deep9/cu');
 $hung = renameDataset('tank/deep9/cu', 'tank/cu3', 0, $cfg);
