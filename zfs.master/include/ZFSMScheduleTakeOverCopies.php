@@ -76,10 +76,10 @@ function zfsmTakeOverCopyOf($seen) {
 	return array($copies, $unclear);
 }
 
-// ZFSM_TAKE_OVER_GUIDS's $lines by dataset with snapshots or bookmarks: when it was made, whether it is Read Only, the guids of its snapshots
-// and bookmarks (each => its createtxg), which a scheduled copy can add from (zfsmReplicaPlanBase), its newest snapshot's guid and short name (null: none).
+// ZFSM_TAKE_OVER_GUIDS's $lines by dataset with snapshots or bookmarks: when it was made, whether it is Read Only, the guids of its snapshots and bookmarks
+// (each => its createtxg), which a scheduled copy can add from (zfsmReplicaPlanBase), its snapshots' short names by guid, its newest snapshot's guid and short name (null: none).
 function zfsmTakeOverSeen($lines) {
-	$made = $readonly = $bases = $newest = array();
+	$made = $readonly = $bases = $names = $newest = array();
 	foreach ($lines as $line) {
 		list($name, $guid, $txg, $creation, $ro) = explode("\t", $line);
 		$at = strcspn($name, '@#');
@@ -92,12 +92,14 @@ function zfsmTakeOverSeen($lines) {
 		// guids are 64-bit, past PHP's integers: never cast to int.
 		$bases[$of][$guid] = (int)$txg;
 		if ($name[$at] === '#') continue;
+		$names[$of][$guid] = substr($name, $at + 1);
 		if (!isset($newest[$of]) || (int)$txg > $newest[$of][1]) $newest[$of] = array($guid, (int)$txg, substr($name, strlen($of) + 1));
 	}
 	$seen = array();
 	foreach ($bases as $zdataset => $kept) {
 		$last = $newest[$zdataset] ?? array(null, 0, null);
-		$seen[$zdataset] = array('made' => $made[$zdataset] ?? 0, 'readonly' => $readonly[$zdataset] ?? false, 'bases' => $kept, 'newest' => $last[0], 'snapshot' => $last[2]);
+		$seen[$zdataset] = array('made' => $made[$zdataset] ?? 0, 'readonly' => $readonly[$zdataset] ?? false, 'bases' => $kept, 'names' => $names[$zdataset] ?? array(),
+			'newest' => $last[0], 'snapshot' => $last[2]);
 	}
 	return $seen;
 }
@@ -120,4 +122,23 @@ function zfsmTakeOverWhich($pair) {
 // Whether the newest snapshot of $one (zfsmTakeOverSeen's) is on $other, as a snapshot or bookmark; false when $one has none.
 function zfsmTakeOverNewestOn($one, $other) {
 	return $one['newest'] !== null && isset($other['bases'][$one['newest']]);
+}
+
+// The short name of $one's newest snapshot (zfsmTakeOverSeen's) whose guid is in $bases, as a rollback can reach it; null when none is.
+function zfsmTakeOverNewestIn($one, $bases) {
+	$best = null;
+	foreach (array_keys($one['names']) as $guid) if (isset($bases[$guid]) && ($best === null || $one['bases'][$guid] > $one['bases'][$best])) $best = $guid;
+	return $best === null ? null : $one['names'][$best];
+}
+
+// Why Take Over can't tell which of $a and $b (zfsmTakeOverSeen's, in $seen) is the other's copy, and what makes zfsmTakeOverWhich tell: a rollback of the later one
+// to a snapshot the other has, when neither newest is on the other (two scripts each remove the other's syncoid_), with Read Only too when only the older is; else Read Only.
+function zfsmTakeOverUnclear($a, $b, $seen) {
+	$which = 'Which of '.$a.' and '.$b.' is a copy Syncoid made of the other is not clear';
+	list($later, $older) = $seen[$a]['made'] > $seen[$b]['made'] ? array($a, $b) : array($b, $a);
+	$rolls = $seen[$a]['made'] !== $seen[$b]['made'] && !zfsmTakeOverNewestOn($seen[$a], $seen[$b]) && !zfsmTakeOverNewestOn($seen[$b], $seen[$a])
+		&& zfsmTakeOverNewestIn($seen[$later], $seen[$older]['bases']) !== null;
+	if (!$rolls) return $which.': set the copy Read Only first';
+	$steps = $seen[$a]['readonly'] === $seen[$b]['readonly'] ? 'Roll the copy back' : 'Set the copy Read Only, roll it back';
+	return $which.': the newest snapshot of each is not on the other, as when two scripts copied one dataset. '.$steps.' to its newest snapshot that is on the other too, then Take Over';
 }
