@@ -54,7 +54,7 @@ function zfsmTakeOverPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT, 
 	$keep = zfsmTakeOverKeep($listed, $rows, $datasets);
 	if (is_string($keep)) return array('can_proceed' => false, 'error' => $keep);
 	list($leftovers, $keep) = $keep;
-	$moving = zfsmTakeOverMoving($all, $seen, $rows, $datasets, $cfg);
+	$moving = zfsmTakeOverMoving($all, $seen, $rows, $datasets, $cfg, zfsmScheduleOwnPrefix($listed));
 	if (is_string($moving)) return array('can_proceed' => false, 'error' => $moving);
 	$moves = array_filter(array_map(function($plan) { return $plan[0]; }, $moving));
 	return array('can_proceed' => true, 'below' => zfsmKeepFirst($below, ', '), 'datasets' => $datasets,
@@ -86,7 +86,7 @@ function zfsmTakeOverCopyAbove($zdataset, $copies) {
 }
 
 // Takes $zdataset over under the schedules' settings lock, its review (zfsmTakeOverPreview) read again and still $plan, its and its moving copies'
-// replication locks held while they move (zfsmTakeOverMarked). 'said' when it did, with 'error' when a copy did not move; else 'error' alone.
+// replication locks held while they move (zfsmTakeOverMarked): those of it and below it stop runs to a ZFS host too. 'said' when it did, with 'error' when a copy did not move; else 'error' alone.
 function zfsmTakeOver($zdataset, $plan, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT) {
 	// Held to the end, so no schedule is saved unchecked meanwhile.
 	$lock = zfsmScheduleSettingsLock();

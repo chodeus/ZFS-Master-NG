@@ -45,7 +45,7 @@ function zfsmTakeOverMovePlace($source, $row, $jobs, $name, $server = '') {
 	$own = function($other) use ($job, $source) { return zfsmScheduleCopiesOwnRepeat($job, $other, $source); };
 	$takes = $job !== null && (zfsmScheduleTakes($job, $jobs, $source, zfsmTakeOverRow($row), $name) || array_filter($jobs, $own));
 	if (!$takes || !zfsmScheduleRepeats($job['every'])) {
-		return 'no scheduled copies of '.$source.' go under a dataset on this server yet: Cancel, set Replication first, then Take Over';
+		return 'no scheduled copies of '.$source.' go under a dataset on '.($server === '' ? 'this server' : 'server '.$server).' yet: Cancel, set Replication first, then Take Over';
 	}
 	if ($job['server'] !== $server) return 'the scheduled copies of '.$source.' go to '.($job['server'] === '' ? 'this server' : 'server '.$job['server']).', and a copy can\'t move to another server';
 	return array(zfsmScheduleCopiesDest($job, $source), $job['dest']);
@@ -154,7 +154,7 @@ function zfsmTakeOverNotOn($copy, $source, $seen, $sources) {
 }
 
 // Why $copy on $on, of $source, can't move to $target, by $state (zfsmTakeOverCopyState): one below it is no copy of the same dataset below $source, it or one
-// below is mounted where zfs won't unmount it, or zfs won't rename it from the key it uses (zfsmTakeOverKeyAbove).
+// below is mounted where zfs won't unmount it or a host's user without sudo can't, or zfs won't rename it from the key it uses (zfsmTakeOverKeyAbove).
 function zfsmTakeOverStateWhy($copy, $source, $target, $state, $copies, $on = array('server' => '')) {
 	foreach ($state as $name => $row) {
 		$of = $source.substr($name, strlen($copy));
@@ -163,6 +163,10 @@ function zfsmTakeOverStateWhy($copy, $source, $target, $state, $copies, $on = ar
 	foreach ($state as $name => $row) {
 		// zfs unmount refuses a legacy mountpoint (use umount), in 2.0 and since.
 		if ($row['mounted'] && $row['legacy']) return ($name === $copy ? 'it' : $name.' below it').' is mounted at a legacy mountpoint, which zfs won\'t unmount: unmount it with umount first';
+		// Syncoid leaves its copies mounted, and zfs allow's mount does not let a user unmount what root mounted (live, OpenZFS 2.4.4).
+		if ($row['mounted'] && ($on['run'] ?? '') === 'allow') {
+			return zfsmTakeOverWho($name, $copy).' is mounted, and '.$on['remote']['user'].' can\'t unmount it without root: Cancel, run zfs unmount '.zfsmReplicaHostTyped($name).' there as root, then Take Over';
+		}
 	}
 	return zfsmTakeOverKeyWhy($copy, $target, $state[$copy]['root'], array(), $on);
 }
