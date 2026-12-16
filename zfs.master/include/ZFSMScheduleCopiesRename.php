@@ -2,7 +2,7 @@
 // A dataset rename's side of copies under a dataset: its checks (ZFSMOperations.php), and what its copies do after it.
 
 // Why renaming $from to $to ($names: it and those below it) would leave a copy a schedule makes of one no room for the bookmark it
-// keeps (zfsmReplicaBookmarkFits), where there was: under Copy Under, or a repeat's, at its dest once it follows (zfsmScheduleCopiesFollowed); '' when none.
+// keeps (zfsmReplicaBookmarkFits), where there was: under Copy Under, or a repeat's, at its dest once it follows (zfsmScheduleCopiesAfterMove); '' when none.
 function zfsmScheduleCopiesFit($names, $from, $to, $cfg) {
 	$read = zfsmScheduleRead();
 	// The rename's follow-up says so.
@@ -26,7 +26,7 @@ function zfsmScheduleCopiesFit($names, $from, $to, $cfg) {
 		});
 		return $copies === array() || $skipped($zdataset, $name) ? array() : $copies;
 	};
-	$after = zfsmScheduleCopiesFollowed($read['valid'], zfsmScheduleOwnMoved($read['valid'], $from, $to), $from, $to);
+	$after = zfsmScheduleCopiesAfterMove($read['valid'], zfsmScheduleOwnMoved($read['valid'], $from, $to), $from, $to);
 	foreach ($names as $name) {
 		$renamed = $to.substr($name, strlen($from));
 		$now = $roomless($renamed, $after, $name);
@@ -54,7 +54,7 @@ function zfsmScheduleCopiesBookmarked($zdataset, $jobs) {
 
 // $after (zfsmScheduleOwnMoved of $before) with the repeats that send into a copy of $from sending where it moves, as
 // zfsmScheduleCopiesMove leaves them when each copy a schedule still makes there (zfsmScheduleCopiesKept) moves.
-function zfsmScheduleCopiesFollowed($before, $after, $from, $to) {
+function zfsmScheduleCopiesAfterMove($before, $after, $from, $to) {
 	foreach (array_filter($before, 'zfsmScheduleCopiesUnder') as $job) {
 		if (zfsmScheduleCopiesKept($to, $job, $after)) $after = zfsmScheduleCopiesFollowTo($after, $to, zfsmScheduleCopiesDest($job, $from), zfsmScheduleCopiesDest($job, $to), $job['server']);
 	}
