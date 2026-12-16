@@ -282,13 +282,10 @@ function zfsmScheduleCopiesMarks($old, $new, $to, $target) {
 	$from = zfsmReplicaTargetMark($target, $old);
 	foreach (zfsmLines($listed['output']) as $line) {
 		$mark = explode("\t", $line, 2)[0];
-		list($zdataset, $name) = explode('#', $mark, 2) + array(1 => '');
-		// zfsmReplicaBookmarkPrefix's: the copy's mark, in hex.
-		if (!preg_match('/^zfsm_((?:[0-9a-f]{2})+)_/', $name, $prefix)) continue;
-		$was = hex2bin($prefix[1]);
-		if (!zfsmUnderAny($was, array($from))) continue;
-		$now = zfsmReplicaTargetMark($target, $new).substr($was, strlen($from));
-		$why = zfsmScheduleCopiesMarkMove($mark, $zdataset.'#'.zfsmReplicaBookmarkPrefix($now).substr($name, strlen($prefix[0])));
+		$split = zfsmReplicaBookmarkSplit($mark);
+		if ($split === null || !zfsmUnderAny($split[0], array($from))) continue;
+		$now = zfsmReplicaTargetMark($target, $new).substr($split[0], strlen($from));
+		$why = zfsmScheduleCopiesMarkMove($mark, strstr($mark, '#', true).'#'.zfsmReplicaBookmarkPrefix($now).$split[1]);
 		if ($why !== '') $failed[] = $why;
 	}
 	return $failed ? 'not all its bookmarks were: '.zfsmKeepFirst($failed) : '';

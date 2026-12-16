@@ -354,10 +354,10 @@ same(array(array('backup/cu/tank/cu@'.zfsmNewSnapshotName($cfg, $t + 27000)), tr
 // a stopped run's hold too, and a repeat set in Replicate that sends below the copy on box follows it.
 $pool('datasets', array_merge($read('pool/datasets'), array("tank/deep9\tfilesystem")));
 $hold = function($zdataset, $zdest) use ($cfg, $t) { return $zdataset.'@'.zfsmNewSnapshotName($cfg, $t + 27000)."\t".zfsmKeepHoldTag(zfsmKeepTag('box', $zdest)); };
-// The repeat sending into the copy on box, below: its bookmark and a stopped run's hold, named for where it sends. Another tool's
-// bookmark is left as it is.
+// The repeat sending into the copy on box, below: its bookmark and a stopped run's hold, named for where it sends. Other tools'
+// bookmarks are left as they are.
 $kid = 'tank/cu/kid@'.zfsmNewSnapshotName($cfg, $t + 23400);
-$pool('marks', array_merge($read('pool/marks'), array("tank/cu#syncoid_box_2026-12-16\t".zfsmReplicaMarks('tank/cu')[0]['guid']."\t1", 'tank/cu/kid#'.zfsmReplicaBookmarkPrefix('box@backup/cu/tank/cu/x').zfsmNewSnapshotName($cfg, $t + 23400)."\t".zfsmReplicaMarks('tank/cu/kid')[0]['guid']."\t1")));
+$pool('marks', array_merge($read('pool/marks'), array("tank/cu#syncoid_box_2026-12-16\t".zfsmReplicaMarks('tank/cu')[0]['guid']."\t1", "tank/cu#zfsm_daily_2026-12-16\t".zfsmReplicaMarks('tank/cu')[0]['guid']."\t2", 'tank/cu/kid#'.zfsmReplicaBookmarkPrefix('box@backup/cu/tank/cu/x').zfsmNewSnapshotName($cfg, $t + 23400)."\t".zfsmReplicaMarks('tank/cu/kid')[0]['guid']."\t1")));
 $pool('holds', array($hold('tank/cu', 'backup/cu/tank/cu'), $kid."\t".zfsmKeepHoldTag(zfsmKeepTag('box', 'backup/cu/tank/cu/x'))));
 // tank/deep9's own copies due on box, so the level is read for encryption there; this server's own backup/cu/tank/cu, sent on, is no reason
 // to keep box's copy of that name.
@@ -373,7 +373,7 @@ same(array($exists('backup/cu/tank/cu'), "zfs 'list' '-H' '-p' '-d' '1' '-t' 'sn
 	"zfs 'create' '-o' 'canmount=off' '-o' 'readonly=on' '-o' 'zfs.master:holder=on' 'backup/cu/tank/deep9'", "zfs 'rename' 'backup/cu/tank/cu' 'backup/cu/tank/deep9/cu'"),
 	$ran($ssh()), 'box reads the copy and its new name, makes the level it lacks a holder, and renames the copy, each by zfs there');
 $mark = function($zdataset, $zdest, $at) use ($cfg, $t) { return $zdataset.'#'.zfsmReplicaBookmarkPrefix('box@'.$zdest).zfsmNewSnapshotName($cfg, $t + $at); };
-same(array(array('tank/deep9/cu#syncoid_box_2026-12-16', $mark('tank/deep9/cu', 'backup/cu/tank/deep9/cu', 27000)), array($mark('tank/deep9/cu/kid', 'backup/cu/tank/deep9/cu/kid', 23400), $mark('tank/deep9/cu/kid', 'backup/cu/tank/deep9/cu/x', 23400))),
+same(array(array('tank/deep9/cu#syncoid_box_2026-12-16', 'tank/deep9/cu#zfsm_daily_2026-12-16', $mark('tank/deep9/cu', 'backup/cu/tank/deep9/cu', 27000)), array($mark('tank/deep9/cu/kid', 'backup/cu/tank/deep9/cu/kid', 23400), $mark('tank/deep9/cu/kid', 'backup/cu/tank/deep9/cu/x', 23400))),
 	array($names('tank/deep9/cu', 'bookmark'), $names('tank/deep9/cu/kid', 'bookmark')), 'their bookmarks take the copies\' new names, the repeat\'s into it too');
 same(array(array('tank/deep9/cu/kid@'.zfsmNewSnapshotName($cfg, $t + 23400)."\t".zfsmKeepHoldTag(zfsmKeepTag('box', 'backup/cu/tank/deep9/cu/x')), $hold('tank/deep9/cu', 'backup/cu/tank/deep9/cu')), 'backup/cu/tank/deep9/cu/x'),
 	array($read('pool/holds'), array_column(zfsmScheduleRead()['valid'], 'dest', 'id')['4f5a6b7c']), 'the holds take the copies\' new names, and the repeat sends below it there');

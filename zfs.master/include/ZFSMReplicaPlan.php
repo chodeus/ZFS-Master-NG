@@ -7,6 +7,11 @@ function zfsmReplicaBookmarkPrefix($mark) {
 	return 'zfsm_'.bin2hex($mark).'_';
 }
 
+// Of a bookmark named with zfsmReplicaBookmarkPrefix: array(its mark, its snapshot's name); null for another's.
+function zfsmReplicaBookmarkSplit($mark) {
+	return preg_match('/#zfsm_((?:[0-9a-f]{2})+)_(.+)$/', $mark, $match) ? array(hex2bin($match[1]), $match[2]) : null;
+}
+
 // The dataset's snapshots (and bookmarks), oldest first, with their guid, createtxg and the $extra properties by name; null when
 // they can't be read.
 function zfsmReplicaMarks($zdataset, $types = 'snapshot,bookmark', $extra = array()) {
@@ -33,8 +38,9 @@ function zfsmReplicaMarksIn($zdataset, $output, $extra = array()) {
 // 'dest'); null when none.
 function zfsmReplicaLastDestination($marks) {
 	foreach (array_reverse($marks) as $mark) {
-		if (!preg_match('/#zfsm_((?:[0-9a-f]{2})+)_/', $mark['name'], $match)) continue;
-		$named = explode('@', hex2bin($match[1]));
+		$split = zfsmReplicaBookmarkSplit($mark['name']);
+		if ($split === null) continue;
+		$named = explode('@', $split[0]);
 		$last = count($named) === 2 ? array('server' => $named[0], 'dest' => $named[1]) : array('server' => '', 'dest' => $named[0]);
 		// Only a name that decodes to a dataset (on a server) is one of these bookmarks; another tool's zfsm_ab_daily isn't.
 		if (count($named) <= 2 && zfsmValidDatasetName($last['dest']) && ($last['server'] === '' || zfsmReplicaSenderName($last['server']))) return $last;
@@ -44,8 +50,7 @@ function zfsmReplicaLastDestination($marks) {
 
 // A snapshot or bookmark as a notification names it: the snapshot's own name, also for this plugin's bookmarks.
 function zfsmReplicaShortName($zdataset, $mark) {
-	if (preg_match('/#zfsm_(?:[0-9a-f]{2})+_(.+)$/', $mark, $match)) return $match[1];
-	return substr($mark, strlen($zdataset) + 1);
+	return zfsmReplicaBookmarkSplit($mark)[1] ?? substr($mark, strlen($zdataset) + 1);
 }
 
 // The send for a plan: progress on stderr (-v -P), raw as zfsmReplicatePlan decides, incremental from the plan's base, or resumed from its token.
