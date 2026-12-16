@@ -157,7 +157,7 @@ function zfsmFolderLeftOut($top, $zdataset, $rows, $mounted) {
 }
 
 // The datasets just below $zdataset, by zfs's list ($rows) or the kernel's mounts ($mounted, for one the list missed), wherever each is
-// mounted: a run of $zdataset leaves their folders, and their copies, alone.
+// mounted: a run of $zdataset leaves their places, and their copies, alone.
 function zfsmFolderBelow($zdataset, $rows, $mounted) {
 	$names = array();
 	foreach (array_keys($rows + $mounted) as $name) {
@@ -252,10 +252,10 @@ function zfsmFolderDrop($snapshot, $id) {
 	return ($gone['code'] ?? 1) === 0 ? '' : 'its snapshot could not be destroyed: '.zfsmCommandError($gone, 'zfs destroy failed');
 }
 
-// rsync -aHx --delete of $from into $to, its folders $below left out and --delete kept off other filesystems; the bytes it has copied go
+// rsync -aHx --delete of $from into $to, the names $below left out and --delete kept off other filesystems; the bytes it has copied go
 // to the row every 2 s, and an array stop (zfsmJobsStop) ends it. array(its exit code, its first line of errors).
 function zfsmFolderRsync($zdataset, $from, $to, $below) {
-	$excludes = array_map(function($name) { return '--exclude=/'.$name.'/'; }, $below);
+	$excludes = array_map(function($name) { return '--exclude=/'.$name; }, $below);
 	$command = array_merge(array('rsync', '-aHx', '--delete', '--info=progress2'), $excludes, array($from.'/', $to.'/'));
 	$pipes = array();
 	$process = @proc_open($command, array(0 => array('file', '/dev/null', 'r'), 1 => array('pipe', 'w'), 2 => array('pipe', 'w')), $pipes, null, null, array('bypass_shell' => true));

@@ -133,6 +133,12 @@ file_put_contents($work.'/kidaway/k.txt', 'K2');
 file_put_contents($root.'/proc/self/mounts', str_replace("$work/mnt/tank/app/kid zfs", "$work/kidaway zfs", $mounts));
 same(array(0, array('ZFS Folder Copies normal: Folder copies of tank/app and below: 1 of 1 dataset(s) copied. Left out: '.$away.'; tank/app/kid is mounted outside tank/app, '
 	.'so its copy has no place; tank/app/vol is a volume, which holds no files.'), 'K'), array($run(), $told, $read($copy.'/kid/k.txt')), 'a dataset moved out of its place keeps its copy');
+rmdir($live.'/kid');
+file_put_contents($live.'/kid', 'F');
+same(array(1, 'tank/app was copied, but not its own files at the place of tank/app/kid.', 'K'), array($run(), preg_replace('/^.*holds no files\. /', '', implode('', $told)),
+	$read($copy.'/kid/k.txt')), 'and with a file of its name in its place');
+unlink($live.'/kid');
+mkdir($live.'/kid');
 exec('umount '.escapeshellarg($work.'/kidaway'));
 $pool('props', $props);
 $mount($live.'/kid');
