@@ -35,7 +35,8 @@ function zfsmScheduleDialogHtml(preview) {
 }
 
 // Take Over's review of zdataset, from zfsmTakeOverPreview in include/ZFSMScheduleTakeOver.php: what runs then no longer skip, the copies it sets Read Only,
-// whose Keep their snapshots join, and the copies Syncoid made that move (those it rolls back too), stay or go along; or why it can't, in red unless it was taken over (said).
+// whose Keep their snapshots join, the copies Syncoid made here or on a ZFS host that move (those it rolls back too), stay or go along, and the zfs allow a
+// host's user without sudo needs; or why it can't, in red unless it was taken over (said).
 function zfsmTakeOverHtml(zdataset, preview) {
 	const say = text => '<p style="margin:.5em 0">'+zfsmEscape(text)+'</p>';
 	if (preview.can_proceed !== true) {
@@ -45,11 +46,12 @@ function zfsmTakeOverHtml(zdataset, preview) {
 	return '<div style="text-align:left">'+say('Scheduled snapshots and copies no longer skip '+zdataset+(preview.below ? ', or these below it with Sanoid or Syncoid snapshots: '+preview.below : '')+'.')
 		+(preview.read_only ? say('These below it are copies Syncoid made of other datasets here, so they are set Read Only and the schedules leave them out: '+preview.read_only+'.') : '')
 		+say(preview.keep+' Stop whatever takes them first: one taken after this has the schedules skip it again.')
-		+(preview.moves ? say('Copies Syncoid made here move to where this dataset\'s scheduled copies go, unmounted and Read Only as copies made here are, so the scheduled copies can add to them: '+preview.moves+'.') : '')
+		+(preview.moves ? say('Copies Syncoid made here or on a ZFS host move to where this dataset\'s scheduled copies go, unmounted and Read Only as copies made here are, so the scheduled copies can add to them: '+preview.moves+'.') : '')
 		+(preview.rollbacks ? say('These changed after their newest snapshot: '+preview.rollbacks+'. Take Over rolls each back to that snapshot first, as Syncoid\'s next run would. Those changes are lost.') : '')
 		+(preview.stays ? say('These stay where they are: '+preview.stays+'.') : '')
 		+(preview.along ? say('These move with the copy above them: '+preview.along+'.') : '')
-		+say('Copies on other servers stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and in full where there is none.')+'</div>';
+		+preview.allow.map(say).join('')
+		+say('Copies on ZFS Master NG servers, and on ZFS hosts this dataset\'s scheduled copies don\'t go to, stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and in full where there is none.')+'</div>';
 }
 
 // Shows the rows that fit each choice, Copy Keeps for copies here or on one of hosts (the ZFS hosts' names); Snapshots' value.

@@ -97,8 +97,10 @@ function zfsmListErrors($result, $valid) {
 	return array_values(array_filter(zfsmLines($result['output'] ?? ''), function($line) use ($valid) { return !$valid($line); }));
 }
 
-// Why zfs list's $result failed: its first error (zfsmListErrors), else its exit code; '' when it read all.
+// Why zfs list's $result failed: ssh's why on a ZFS host (zfsmReplicaAsk), whose answer may end part-way through a line, else its first error
+// (zfsmListErrors), else its exit code; '' when it read all.
 function zfsmListUnread($result, $valid) {
+	if (($result['code'] ?? 1) === 255 && isset($result['error'])) return $result['error'];
 	$errors = zfsmListErrors($result, $valid);
 	if ($errors) return $errors[0];
 	return ($result['code'] ?? 1) === 0 ? '' : zfsmCommandError(array('code' => $result['code'] ?? 1), 'zfs list failed');

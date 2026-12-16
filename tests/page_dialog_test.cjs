@@ -734,29 +734,33 @@ async function confirm() {
     await schedules();
     const plan = '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08';
     takeOverPreview = {can_proceed: true, below: 'tank/data/kid', datasets: ['tank/data', 'tank/data/kid'], read_only: 'tank/data/copy (a copy of tank/src)', copies: ['tank/data/copy'],
-      keep: 'Their 3 Sanoid and Syncoid snapshots join the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes them as they age past its rules: the copies of tank/data and below (tank/data, tank/data/kid).', plan: plan};
+      keep: 'Their 3 Sanoid and Syncoid snapshots join the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes them as they age past its rules: the copies of tank/data and below (tank/data, tank/data/kid).', allow: [], plan: plan};
     takeOverButton().click();
     await settle();
     assert.deepEqual([posts.at(-1), window.Swal2.getTitle().textContent, text(), window.Swal2.getConfirmButton().textContent, window.Swal2.getConfirmButton().style.display !== 'none'],
       [{cmd: 'previewtakeover', zdataset: 'tank/data'}, 'Take over tank/data?', 'Scheduled snapshots and copies no longer skip tank/data, or these below it with Sanoid or Syncoid snapshots: tank/data/kid.'
         + 'These below it are copies Syncoid made of other datasets here, so they are set Read Only and the schedules leave them out: tank/data/copy (a copy of tank/src).'
         + 'Their 3 Sanoid and Syncoid snapshots join the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes them as they age past its rules: the copies of tank/data and below (tank/data, tank/data/kid). Stop whatever takes them first: one taken after this has the schedules skip it again.'
-        + 'Copies on other servers stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and in full where there is none.', 'Take Over', true], 'Take Over asks first, naming those below it that runs then no longer skip, the copies it sets Read Only, and whose Keep their snapshots join');
+        + 'Copies on ZFS Master NG servers, and on ZFS hosts this dataset\'s scheduled copies don\'t go to, stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and in full where there is none.', 'Take Over', true], 'Take Over asks first, naming those below it that runs then no longer skip, the copies it sets Read Only, and whose Keep their snapshots join');
     const plain = window.document.createElement('div');
-    plain.innerHTML = window.zfsmTakeOverHtml('tank/data', {can_proceed: true, below: '', datasets: ['tank/data'], read_only: '', copies: [], keep: 'Their 1 Sanoid or Syncoid snapshot joins the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes it as it ages past its rules: snapshot schedules (tank/data).'});
+    plain.innerHTML = window.zfsmTakeOverHtml('tank/data', {can_proceed: true, below: '', datasets: ['tank/data'], read_only: '', copies: [], keep: 'Their 1 Sanoid or Syncoid snapshot joins the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes it as it ages past its rules: snapshot schedules (tank/data).', allow: []});
     assert.equal(plain.textContent.includes('These below it'), false, 'with no copies below it, no line for them');
-    assert.deepEqual([plain.textContent.includes('move to'), plain.textContent.includes('These changed'), plain.textContent.includes('These stay'), plain.textContent.includes('These move with')], [false, false, false, false],
-      'nor for copies that move, are rolled back, stay or go along');
+    assert.deepEqual([plain.textContent.includes('move to'), plain.textContent.includes('These changed'), plain.textContent.includes('These stay'), plain.textContent.includes('These move with'), plain.textContent.includes('zfs allow')], [false, false, false, false, false],
+      'nor for copies that move, are rolled back, stay or go along, nor a zfs allow line');
     plain.innerHTML = window.zfsmTakeOverHtml('tank/data', {can_proceed: true, below: '', datasets: ['tank/data'], read_only: '', copies: [], keep: 'Their 1 Sanoid or Syncoid snapshot joins the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes it as it ages past its rules: snapshot schedules (tank/data).',
       moves: 'backup/tank_data to backup/tank/data', rollbacks: 'backup/tank_data (85.3 KiB)',
       stays: 'usb/tank_data: tank/data\'s copies go into pool backup, and a copy can\'t move to another pool',
-      along: 'backup/tank_data/kid: the scheduled copies of tank/data/kid go to backup/elsewhere/tank/data/kid'});
+      along: 'backup/tank_data/kid: the scheduled copies of tank/data/kid go to backup/elsewhere/tank/data/kid',
+      allow: ['On server box, backup runs zfs without sudo, so zfs refuses each step of Take Over that backup has no zfs allow for, and that copy stays where it is. If you have not yet, Cancel and run this there as root: zfs allow backup mount,canmount,volmode,readonly,userprop,rollback,rename backup/zfs_backups',
+        'On server box2, backup runs zfs without sudo, so zfs refuses each step of Take Over that backup has no zfs allow for, and that copy stays where it is. If you have not yet, Cancel and run this there as root: zfs allow backup mount,canmount,volmode,readonly,userprop,rollback,rename tank/zfs_backups']});
     assert.deepEqual(Array.from(plain.querySelectorAll('p'), p => p.textContent).slice(2), [
-      'Copies Syncoid made here move to where this dataset\'s scheduled copies go, unmounted and Read Only as copies made here are, so the scheduled copies can add to them: backup/tank_data to backup/tank/data.',
+      'Copies Syncoid made here or on a ZFS host move to where this dataset\'s scheduled copies go, unmounted and Read Only as copies made here are, so the scheduled copies can add to them: backup/tank_data to backup/tank/data.',
       'These changed after their newest snapshot: backup/tank_data (85.3 KiB). Take Over rolls each back to that snapshot first, as Syncoid\'s next run would. Those changes are lost.',
       'These stay where they are: usb/tank_data: tank/data\'s copies go into pool backup, and a copy can\'t move to another pool.',
       'These move with the copy above them: backup/tank_data/kid: the scheduled copies of tank/data/kid go to backup/elsewhere/tank/data/kid.',
-      'Copies on other servers stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and in full where there is none.'], 'copies Syncoid made here that move, those rolled back first with how much changed, those that stay, and those that go along but send in full, with why');
+      'On server box, backup runs zfs without sudo, so zfs refuses each step of Take Over that backup has no zfs allow for, and that copy stays where it is. If you have not yet, Cancel and run this there as root: zfs allow backup mount,canmount,volmode,readonly,userprop,rollback,rename backup/zfs_backups',
+      'On server box2, backup runs zfs without sudo, so zfs refuses each step of Take Over that backup has no zfs allow for, and that copy stays where it is. If you have not yet, Cancel and run this there as root: zfs allow backup mount,canmount,volmode,readonly,userprop,rollback,rename tank/zfs_backups',
+      'Copies on ZFS Master NG servers, and on ZFS hosts this dataset\'s scheduled copies don\'t go to, stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and in full where there is none.'], 'copies Syncoid made here or on a ZFS host that move, those rolled back first with how much changed, those that stay, those that go along but send in full, with why, and the zfs allow line of each host in a paragraph of its own');
     takeOverAnswer = {said: 'tank/data taken over from Sanoid and Syncoid, with 1 dataset(s) below it', error: ''};
     schedulePreview = Object.assign(warned(false), {warning: null});
     posts.length = 0;
@@ -777,7 +781,7 @@ async function confirm() {
     assert.deepEqual([posts.map(post => post.cmd), visible('zfsm-schedules-default')], [['previewschedules'], true], 'closing it opens Schedules again');
     window.Swal2.close();
     await schedules();
-    takeOverPreview = {can_proceed: true, below: '', datasets: ['tank/data']};
+    takeOverPreview = {can_proceed: true, below: '', datasets: ['tank/data'], allow: []};
     takeOverButton().click();
     await settle();
     assert.equal(text().startsWith('Scheduled snapshots and copies no longer skip tank/data.'), true, 'none below it: no list');

@@ -27,6 +27,11 @@ $GLOBALS['zfsm_root'] = $root;
 mkdir($root.'/boot/config/plugins/zfs.master', 0700, true);
 mkdir($root.'/var/log', 0700, true);
 file_put_contents($root.'/boot/config/plugins/zfs.master/schedules.json', '[]');
+// nas, the schedules' other server, is a trusted one: Take Over asks only ZFS hosts (include/ZFSMScheduleTakeOverHosts.php).
+$GLOBALS['zfsm_ssh_dir'] = $work.'/ssh';
+exec('ssh-keygen -q -t ed25519 -N "" -C nas -f '.escapeshellarg($work.'/nas'));
+$nas_key = implode(' ', array_slice(explode(' ', trim(file_get_contents($work.'/nas.pub'))), 0, 2));
+same('', zfsmReplicaRemoteAdd('nas', '10.0.20.11', 22, $nas_key, zfsmKeyFingerprint($nas_key)), 'this server trusts the server nas');
 $pool = function($file, $lines) use ($work) { file_put_contents($work.'/pool/'.$file, $lines ? implode("\n", $lines)."\n" : ''); };
 $read = function($name) use ($work) { return is_file($work.'/'.$name) ? file($work.'/'.$name, FILE_IGNORE_NEW_LINES) : array(); };
 $cfg = array('snap_prefix' => 'auto-', 'snap_pattern' => 'YmdHis', 'snap_utc' => 1, 'destructive_mode' => 1);
@@ -56,7 +61,7 @@ same(array(), $since(), 'and with none taken over, no read of when snapshots wer
 // The review: those below it that runs then no longer skip, not one Read Only.
 $marked = ' Syncoid\'s newest syncoid_ snapshot for each copy gets a bookmark first, so a copy on another server that holds it can still take only the changes once it goes.';
 $keep_none = 'Their 2 Sanoid and Syncoid snapshots join the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes them as they age past its rules: snapshot schedules (tank/data, tank/data/kid). None takes tank/data, tank/data/kid yet, so they stay until one does.'.$marked;
-same(array('can_proceed' => true, 'below' => 'tank/data/kid', 'datasets' => array('tank/data', 'tank/data/kid'), 'read_only' => '', 'copies' => array(), 'keep' => $keep_none, 'moves' => '', 'rollbacks' => '', 'stays' => '', 'along' => '', 'moving' => array()),
+same(array('can_proceed' => true, 'below' => 'tank/data/kid', 'datasets' => array('tank/data', 'tank/data/kid'), 'read_only' => '', 'copies' => array(), 'keep' => $keep_none, 'moves' => '', 'rollbacks' => '', 'stays' => '', 'along' => '', 'allow' => array(), 'moving' => array()),
 	$reviewed('tank/data'), 'the review names those below it that runs then no longer skip, and whose Keep their snapshots join: none takes them yet');
 same(array('tank/legacy is mounted legacy. Scheduled snapshots and copies skip it', 'tank/data/ro is Read Only. Scheduled snapshots and copies skip it',
 	'No Sanoid or Syncoid snapshots leave tank/data/plain out, so there is nothing to take over', 'Invalid dataset name', "tank/gone could not be read: cannot open 'tank/gone': dataset does not exist"),
@@ -188,7 +193,7 @@ same(array(array('fact' => 'tank/data/kid has a Sanoid or Syncoid snapshot taken
 $GLOBALS['zfsm_skipped'] = array();
 same(array('until' => 'tank/data/kid is taken over again', 'unread' => ''), zfsmScheduleSkippedUntil('tank/data/kid'), 'and is named for when a run takes it');
 $keep_kid = 'Their 2 Sanoid and Syncoid snapshots join the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes them as they age past its rules: snapshot schedules (tank/data/kid). None takes tank/data/kid yet, so they stay until one does.'.$marked;
-same(array(array('can_proceed' => true, 'below' => '', 'datasets' => array('tank/data/kid'), 'read_only' => '', 'copies' => array(), 'keep' => $keep_kid, 'moves' => '', 'rollbacks' => '', 'stays' => '', 'along' => '', 'moving' => array()), 'No Sanoid or Syncoid snapshots leave tank/data out, so there is nothing to take over'),
+same(array(array('can_proceed' => true, 'below' => '', 'datasets' => array('tank/data/kid'), 'read_only' => '', 'copies' => array(), 'keep' => $keep_kid, 'moves' => '', 'rollbacks' => '', 'stays' => '', 'along' => '', 'allow' => array(), 'moving' => array()), 'No Sanoid or Syncoid snapshots leave tank/data out, so there is nothing to take over'),
 	array($reviewed('tank/data/kid'), zfsmTakeOverPreview('tank/data', $cfg)['error']), 'Take Over again takes that one; the one taken before has nothing to take over');
 $marks_kept = $read('pool/marks');
 $pool('marks', array_merge($marks_kept, array("tank/data/kid#syncoid_nas_2099-01-01:00:00:01-GMT00:00\t99\t36")));
@@ -345,7 +350,7 @@ $pool('props', $base);
 same(array('can_proceed' => true, 'below' => 'tank/data/kid, tank/data/other', 'datasets' => array('tank/data', 'tank/data/kid', 'tank/data/other'),
 	'read_only' => 'tank/data/copy (a copy of tank/src), tank/data/copy/sub (a copy of tank/src/sub), tank/data/twin (a copy of tank/one)', 'copies' => array('tank/data/copy', 'tank/data/copy/sub', 'tank/data/twin'),
 	'keep' => 'Their 4 Sanoid and Syncoid snapshots join the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes them as they age past its rules: snapshot schedules (tank/data, tank/data/kid, tank/data/other). None takes tank/data, tank/data/kid, tank/data/other yet, so they stay until one does.'.$marked,
-	'moves' => '', 'rollbacks' => '', 'stays' => '', 'along' => '', 'moving' => array()),
+	'moves' => '', 'rollbacks' => '', 'stays' => '', 'along' => '', 'allow' => array(), 'moving' => array()),
 	$reviewed('tank/data'), 'the review sets the copies below it Read Only, and takes the rest, whose snapshots alone join Keep, not the copies\'');
 same(array('list -H -p -o name,guid,createtxg,creation,readonly -t filesystem,volume,snapshot,bookmark -d 1 backup/mirror2 backup/tank_src tank/data tank/data/copy tank/data/copy/sub tank/data/kid tank/data/other tank/data/twin tank/elsewhere tank/one tank/src tank/src/sub'),
 	array_values(preg_grep('/name,guid,createtxg,creation/', $read('calls.log'))), 'their guids are read for those alone that share a Sanoid or Syncoid snapshot\'s name with one at or below it');
@@ -364,7 +369,7 @@ same(array('Which of tank/data/twin and tank/one is a copy Syncoid made of the o
 	'a source its owner set Read Only is no copy of its later copy: unclear until the copy is Read Only too, then the copy');
 $pool('props', $base);
 $keep_one = function($zdataset) { return 'Their 1 Sanoid or Syncoid snapshot joins the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes it as it ages past its rules: snapshot schedules ('.$zdataset.'). None takes '.$zdataset.' yet, so it stays until one does.'; };
-same(array('can_proceed' => true, 'below' => '', 'datasets' => array('tank/nest/copy/local'), 'read_only' => '', 'copies' => array(), 'keep' => $keep_one('tank/nest/copy/local'), 'moves' => '', 'rollbacks' => '', 'stays' => '', 'along' => '', 'moving' => array()), $reviewed('tank/nest/copy/local'),
+same(array('can_proceed' => true, 'below' => '', 'datasets' => array('tank/nest/copy/local'), 'read_only' => '', 'copies' => array(), 'keep' => $keep_one('tank/nest/copy/local'), 'moves' => '', 'rollbacks' => '', 'stays' => '', 'along' => '', 'allow' => array(), 'moving' => array()), $reviewed('tank/nest/copy/local'),
 	'one inside a copy, taken over alone, is not refused for it, and its one snapshot is said as one');
 $unread = function($how, $fail) use ($cfg) { putenv($how.'='.$fail); $error = zfsmTakeOverPreview('tank/data', $cfg)['error'] ?? ''; putenv($how); return $error; };
 $whether = 'Whether Syncoid made copies on this server could not be read: ';
@@ -391,7 +396,7 @@ same(array(array('set zfs.master:schedule=snapshots tank/data@autosnap_2026-12-0
 	'their snapshots are tagged first, one set for each dataset, none of the copies\', then the copies set Read Only, then the rest get the mark, and it is logged');
 same(array(array('read-only', false), array('read-only', false), array('read-only', false), array(null, false), array(null, false)),
 	array($dialog('tank/data/copy'), $dialog('tank/data/copy/sub'), $dialog('tank/data/twin'), $dialog('tank/data/kid'), $dialog('tank/data')), 'runs then skip the copies as Read Only, and take the rest');
-same(array('can_proceed' => true, 'below' => '', 'datasets' => array('tank/ns'), 'read_only' => 'tank/ns/copy (a copy of tank/plain)', 'copies' => array('tank/ns/copy'), 'keep' => $keep_one('tank/ns'), 'moves' => '', 'rollbacks' => '', 'stays' => '', 'along' => '', 'moving' => array()),
+same(array('can_proceed' => true, 'below' => '', 'datasets' => array('tank/ns'), 'read_only' => 'tank/ns/copy (a copy of tank/plain)', 'copies' => array('tank/ns/copy'), 'keep' => $keep_one('tank/ns'), 'moves' => '', 'rollbacks' => '', 'stays' => '', 'along' => '', 'allow' => array(), 'moving' => array()),
 	$reviewed('tank/ns'), 'a copy Syncoid sent with no snapshot of its own (--no-sync-snap) is found by Sanoid\'s names');
 $pool('props', array_merge($base, array("tank/solo/mirror\tmountpoint\tlegacy", "tank/solo/mirror\tmounted\tyes")));
 $solo = zfsmTakeOverPreview('tank/solo', $cfg)['plan'];
@@ -405,7 +410,7 @@ file_put_contents($work.'/pool/datasets', "tank/bm\tfilesystem\ntank/kept\tfiles
 file_put_contents($work.'/pool/marks', "tank/bm#autosnap_2026-12-12_00:00:01_daily\t130\t125\ntank/kept/copy@autosnap_2026-12-12_00:00:01_daily\t130\t126\n"
 	."tank/kept@autosnap_2026-12-13_00:00:01_daily\t131\t127\n", FILE_APPEND);
 file_put_contents($work.'/pool/props', "tank/kept/copy\tcreation\t1700000000\n", FILE_APPEND);
-same(array('can_proceed' => true, 'below' => '', 'datasets' => array('tank/kept'), 'read_only' => 'tank/kept/copy (a copy of tank/bm)', 'copies' => array('tank/kept/copy'), 'keep' => $keep_one('tank/kept'), 'moves' => '', 'rollbacks' => '', 'stays' => '', 'along' => '', 'moving' => array()),
+same(array('can_proceed' => true, 'below' => '', 'datasets' => array('tank/kept'), 'read_only' => 'tank/kept/copy (a copy of tank/bm)', 'copies' => array('tank/kept/copy'), 'keep' => $keep_one('tank/kept'), 'moves' => '', 'rollbacks' => '', 'stays' => '', 'along' => '', 'allow' => array(), 'moving' => array()),
 	$reviewed('tank/kept'), 'a copy whose source keeps only the bookmark Syncoid made of their snapshot is found: the review sets it Read Only, not taken over');
 
 // Take Over moves the copies Syncoid made (include/ZFSMScheduleTakeOverMoves.php) to where the scheduled copies of their sources go.

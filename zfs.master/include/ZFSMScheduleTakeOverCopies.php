@@ -23,6 +23,38 @@ function zfsmTakeOverCopiesRead($judged, $own, $wait, $read = 'zfsmReadWithin') 
 	return array_merge(zfsmTakeOverCopyOf($seen), array('', $seen));
 }
 
+// Syncoid's copies of $sources (zfsmTakeOverSeen's, here) on the ZFS host $target, by $theirs' snapshot names and shared guids, told apart as zfsmTakeOverWhich does:
+// array(copy => source, one sharing with two or not told apart => why it stays, zfsmTakeOverSeen's there; one not told apart is in both, so those below it stay), or why not read.
+function zfsmTakeOverHostCopies($target, $sources, $theirs) {
+	$names = zfsmReplicaTargetZfs($target, ZFSM_TAKE_OVER_NAMES, ZFSM_REPLICA_LIST_BYTES);
+	$why = zfsmListUnread($names, 'zfsmTakeOverNameLine');
+	if ($why !== '') return $why;
+	$paired = array();
+	foreach (zfsmLines($names['output']) as $line) {
+		$at = strcspn($line, '@#');
+		if (isset($theirs[substr($line, $at + 1)])) $paired[substr($line, 0, $at)] = true;
+	}
+	if (!$paired) return array(array(), array(), array());
+	$lines = zfsmTakeOverGuidsLines($target, array_keys($paired));
+	if (is_string($lines)) return $lines;
+	$seen = zfsmTakeOverSeen($lines);
+	$copies = $unclear = array();
+	foreach ($seen as $copy => $one) {
+		$of = array_keys(array_filter($sources, function($source) use ($one) { return array_intersect_key($one['bases'], $source['bases']) !== array(); }));
+		if (count($of) > 1) $unclear[$copy] = 'it has snapshots of both '.$of[0].' and '.$of[1].', so which one it is a copy of is not clear';
+		if (count($of) !== 1) continue;
+		// Syncoid may have made the dataset here from the one there: told apart as two here are.
+		$there = $copy.zfsmReplicaTargetOn($target);
+		$pair = array($there => $one, $of[0] => $sources[$of[0]]);
+		$which = zfsmTakeOverWhich($pair);
+		if ($which !== $of[0]) $copies[$copy] = $of[0];
+		if ($which === null) $unclear[$copy] = lcfirst(zfsmTakeOverUnclear($there, $of[0], $pair));
+	}
+	// In name order, the outermost first (zfsmTakeOverCopyAbove).
+	ksort($copies, SORT_STRING);
+	return array($copies, $unclear, $seen);
+}
+
 // Whether $line is one of ZFSM_TAKE_OVER_NAMES's: a snapshot or bookmark.
 function zfsmTakeOverNameLine($line) {
 	return zfsmValidSnapshotName($line) || zfsmValidBookmarkName($line);
