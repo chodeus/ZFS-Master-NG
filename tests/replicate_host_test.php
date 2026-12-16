@@ -465,6 +465,14 @@ same(array(), renameDataset('tank/deep9', 'tank/deep10', 0, $cfg)['failed'], 'a 
 same(array("zfs 'get' '-H' '-p' '-o' 'source' 'zfs.master:holder' 'backup/cu/tank/deep9'", "zfs 'rename' 'backup/cu/tank/deep9' 'backup/cu/tank/deep10'"),
 	array_values(preg_grep("/'(zfs.master:holder|rename)' /", $ran($ssh()))), 'box reads that it is a holder, and renames it there');
 renameDataset('tank/deep10', 'tank/deep9', 0, $cfg);
+// A repeat into its copy on box needs room for its bookmark at the dest it follows to there: nothing is renamed, and box is not asked.
+$deep = str_repeat('g', 72);
+zfsmScheduleChange(function($jobs) use ($repeat, $deep) { return $jobs + $repeat('4f5a6b7f', 'tank/deep9/cu/kid', 'backup/cu/tank/deep9/cu/'.$deep, 'box'); });
+$ssh();
+same(array(array('succeeded' => array(), 'failed' => array('tank/deep9/cu-more' => 'Nothing was renamed: the names of tank/deep9/cu-more/kid and its copy backup/cu/tank/deep9/cu-more/'.$deep
+	.' on server box would be too long for the bookmark a copy keeps; pick a shorter name')), array()), array(renameDataset('tank/deep9/cu', 'tank/deep9/cu-more', 0, $cfg), $ran($ssh())),
+	'a repeat on box with no room at its new dest');
+zfsmScheduleChange(function($jobs) { return array_diff_key($jobs, array('4f5a6b7f' => 1)); });
 
 // Making a gone copy again makes the datasets above it on box, as here; one that can't be read there stops it.
 $reset();
