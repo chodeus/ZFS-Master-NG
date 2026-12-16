@@ -115,8 +115,12 @@ function zfsmReplicaHostHeld($link, $plan) {
 	$missed = array_diff_assoc($want, $found);
 	if ($missed === array()) return '';
 	$allow = implode(',', array_map(function($property) { return $property === ZFSM_REPLICA_RAW ? 'userprop' : $property; }, array_keys($missed)));
-	// A name's spaces escaped, as quotes in a log or notification become ? (zfsmSafeText), and a name holds no other character sh reads.
-	$typed = function($name) { return str_replace(' ', '\\ ', $name); };
 	return $where.' did not get '.$pairs($missed).', which its user may not set there: on the host run zfs allow '.$link['remote']['user'].' '.$allow.' '
-		.$typed(substr($plan['dest'], 0, strrpos($plan['dest'], '/'))).', then zfs set '.str_replace(', ', ' ', $pairs($missed)).' '.$typed($plan['dest']);
+		.zfsmReplicaHostTyped(substr($plan['dest'], 0, strrpos($plan['dest'], '/'))).', then zfs set '.str_replace(', ', ' ', $pairs($missed)).' '.zfsmReplicaHostTyped($plan['dest']);
+}
+
+// $name as a line to type at the host's shell names it: its spaces escaped, as quotes in a log or notification become ? (zfsmSafeText), and a
+// name holds no other character sh reads.
+function zfsmReplicaHostTyped($name) {
+	return str_replace(' ', '\\ ', $name);
 }

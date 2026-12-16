@@ -146,7 +146,12 @@ function zfsmReplicaHolder($target, $zdest) {
 
 // The copy as messages name it. "on server <name>" is how diagnostics learn a server's name (zfsmDiagLearnPools).
 function zfsmReplicaTargetWhere($target, $zdest) {
-	return $target['server'] === '' ? $zdest : $zdest.' on server '.$target['server'];
+	return $zdest.zfsmReplicaTargetOn($target);
+}
+
+// What follows a copy's name, quoted or not, in messages: '' here, else " on server <name>".
+function zfsmReplicaTargetOn($target) {
+	return $target['server'] === '' ? '' : ' on server '.$target['server'];
 }
 
 // What the copy's bookmarks are named for (zfsmReplicaBookmarkPrefix): its dataset, or "<server>@<dataset>", as '@' is in neither name.

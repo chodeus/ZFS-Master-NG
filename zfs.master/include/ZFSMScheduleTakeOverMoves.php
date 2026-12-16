@@ -4,15 +4,8 @@
 // A copy and those below it: whether each is mounted and where, what it wrote since its newest snapshot, and whose key it uses.
 define('ZFSM_TAKE_OVER_STATE', array('list', '-H', '-p', '-o', 'name,type,written,encryption,encryptionroot,mounted,mountpoint', '-t', 'filesystem,volume', '-r'));
 
-// zfsmTakeOverMovesPlan's of $copies by the schedules saved now; why Take Over can't go on when a copy of one of $datasets is there and they
-// can't be read.
-function zfsmTakeOverMoving($copies, $seen, $rows, $datasets, $cfg) {
-	if (!array_intersect($copies, $datasets)) return array(array(), array(), array());
-	$read = zfsmScheduleRead();
-	if ($read === null) return 'Where this dataset\'s scheduled copies go could not be read: '.zfsmScheduleUnreadable();
-	$plan = function() use ($copies, $seen, $rows, $datasets, $read, $cfg) { return zfsmTakeOverMovesPlan($copies, $seen, $seen, $rows, $datasets, $read['valid'], $cfg); };
-	return zfsmTakeOverRead($plan, 'Where this dataset\'s copies can move could not be read');
-}
+// zfsmTakeOverMove's answer before it changes anything.
+define('ZFSM_TAKE_OVER_UNDONE', array('why' => '', 'settled' => false, 'unmounted' => array(), 'set' => array(), 'rolled' => array(), 'moved' => false));
 
 // $copies (copy => source; zfsmTakeOverSeen's: $seen of copies, $sources of sources, apart as a host may name one as here) on $on, of $datasets listed as $rows, by where $jobs put
 // copies, but $held (=> why): array(each that moves => array(its source, where, Copy Under, sources below it scheduled copies add to, its newest snapshots, zfsmTakeOverChanged's), each that stays => why, each taken along => why its source's scheduled copies there go elsewhere or can't add to it, or '').
@@ -294,7 +287,7 @@ function zfsmTakeOverDisplaced($moves, $stays, $below, $top) {
 // if not there, by $jobs (null: not read), $taken as marked. array('why' => '' or why not, 'settled', 'unmounted', 'set' => zfsmTakeOverSettle's, 'rolled' => zfsmTakeOverRollBack's, 'moved' => renamed, why then what failed).
 function zfsmTakeOverMove($copy, $move, $jobs, $taken, $cfg, $on) {
 	list($source, $target, $dest, $along, $newest, $changed) = $move;
-	$done = array('why' => '', 'settled' => false, 'unmounted' => array(), 'set' => array(), 'rolled' => array(), 'moved' => false);
+	$done = ZFSM_TAKE_OVER_UNDONE;
 	if ($jobs === null) return array('why' => zfsmScheduleUnreadable()) + $done;
 	$bases = array();
 	foreach (array_merge(array($source), $along) as $of) $bases[$copy.substr($of, strlen($source))] = $of;
@@ -313,26 +306,32 @@ function zfsmTakeOverMove($copy, $move, $jobs, $taken, $cfg, $on) {
 	return $done;
 }
 
-// Moves each of $moving (zfsmTakeOverPreview's) on $on ($taken, those it marks), a parent's target first, as one may go into another: array(those moved, "'<copy>' to '<where>'",
-// each not, or moved with an error => array(sources whose first scheduled copy sends in full, what went wrong, what it changed where it stayed)).
+// Moves each of $moving (zfsmTakeOverPreview's for one server) on $on ($taken, those it marks), a parent's target first, as one may go into another: array(those
+// moved, "'<copy>' to '<where>'" and the server's words, each not, or moved with an error => zfsmTakeOverFailed's).
 function zfsmTakeOverMoves($moving, $taken, $cfg, $on = array('server' => '')) {
 	$read = $moving ? zfsmScheduleRead() : null;
 	uasort($moving, function($a, $b) { return strcmp($a[1], $b[1]); });
 	$moved = $failed = array();
 	foreach ($moving as $copy => $move) {
-		list($source, $target, , $along) = $move;
+		list($source, $target) = $move;
 		$done = zfsmTakeOverMove($copy, $move, $read['valid'] ?? null, $taken, $cfg, $on);
 		if ($done['moved']) {
 			// Quoted as zfs quotes a name: diagnostics keep it whole, gone from the inventory as the old one is.
-			$moved[] = "'".$copy."' to '".$target."'";
-			zfsmLog("Moved '".$copy."' to '".$target."', a copy of '".$source."' that Syncoid made", LOG_NOTICE);
+			$moved[] = "'".$copy."' to '".$target."'".zfsmReplicaTargetOn($on);
+			zfsmLog("Moved '".$copy."' to '".$target."'".zfsmReplicaTargetOn($on).", a copy of '".$source."' that Syncoid made", LOG_NOTICE);
 		}
-		if ($done['why'] === '') continue;
-		if ($done['moved']) $failed[$copy] = array(array(), ' moved with an error: '.$done['why'], '');
-		elseif ($copy === $target) $failed[$copy] = zfsmTakeOverThereNot($done);
-		else $failed[$copy] = array(array_merge(array($source), $along), ' did not move: '.$done['why'], zfsmTakeOverLeft($done));
+		if ($done['why'] !== '') $failed[$copy] = zfsmTakeOverFailed($copy, $move, $done);
 	}
 	return array($moved, $failed);
+}
+
+// zfsmTakeOverMoves' entry for $copy, whose $move (zfsmTakeOverMovesPlan's) zfsmTakeOverMove left as $done says: array(sources whose first scheduled
+// copy sends in full, what went wrong, what it changed where it stayed).
+function zfsmTakeOverFailed($copy, $move, $done) {
+	list($source, $target, , $along) = $move;
+	if ($done['moved']) return array(array(), ' moved with an error: '.$done['why'], '');
+	if ($copy === $target) return zfsmTakeOverThereNot($done);
+	return array(array_merge(array($source), $along), ' did not move: '.$done['why'], zfsmTakeOverLeft($done));
 }
 
 // zfsmTakeOverMoves' entry for a copy there already that zfsmTakeOverMove left ($done): no source sends in full, as the scheduled copies go there.
@@ -352,18 +351,20 @@ function zfsmTakeOverQuoted($names) {
 	return array_map(function($name) { return "'".$name."'"; }, $names);
 }
 
-// Each of $failed (zfsmTakeOverMoves'), its name quoted as zfs quotes one (diagnostics end a name there): what went wrong, and what it changed where it is.
+// Each of $failed (server => zfsmTakeOverMoves'), its name quoted as zfs quotes one (diagnostics end a name there) with its server's words: what went
+// wrong, and what it changed where it is.
 function zfsmTakeOverDidNot($failed) {
 	$each = array();
-	foreach ($failed as $copy => list(, $said, $left)) $each[] = "'".$copy."'".$said.$left;
+	foreach ($failed as $server => $copies) foreach ($copies as $copy => list(, $said, $left)) $each[] = "'".$copy."'".zfsmReplicaTargetOn(array('server' => (string)$server)).$said.$left;
 	return implode('; ', $each);
 }
 
-// What Take Over of $zdataset says of $failed (zfsmTakeOverMoves'), '' when none: zfsmTakeOverDidNot, the sources whose first scheduled copy
+// What Take Over of $zdataset says of $failed (zfsmTakeOverMovesAll's), '' when none: zfsmTakeOverDidNot, the sources whose first scheduled copy
 // is a full one, and each of $moved.
 function zfsmTakeOverUnmoved($zdataset, $moved, $failed) {
 	if (!$failed) return '';
-	$sources = array_merge(...array_column($failed, 0));
+	$sources = array();
+	foreach ($failed as $copies) foreach ($copies as list($of)) $sources = array_merge($sources, $of);
 	$full = $sources ? '. The first scheduled copy of '.implode(', and of ', zfsmTakeOverQuoted($sources)).(count($sources) > 1 ? ',' : '').' sends in full' : '';
 	// '; ': no dataset's name holds it, so diagnostics end the name before it there.
 	return $zdataset.' taken over'.($moved ? '; moved '.implode(', ', $moved) : '').', but '.zfsmTakeOverDidNot($failed).$full;

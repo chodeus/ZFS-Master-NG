@@ -29,8 +29,8 @@ function zfsmTakeOverRow($row) {
 	return array($row[0], $row[1], false);
 }
 
-// Take Over's review of $zdataset (zfsmTakeOverCopies, zfsmTakeOverKeep, zfsmTakeOverMoving), with 'plan', a digest of all it changes; else
-// 'error'. $leftovers: zfsmTakeOverKeep's tags, kept off the page for zfsmTakeOver.
+// Take Over's review of $zdataset (zfsmTakeOverCopies, zfsmTakeOverKeep, zfsmTakeOverMoving), its moves by server ('moving'), with 'plan', a digest of
+// all it changes; else 'error'. $leftovers: zfsmTakeOverKeep's tags, kept off the page for zfsmTakeOver.
 function zfsmTakeOverPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT, &$leftovers = array()) {
 	if (!zfsmValidDatasetName($zdataset)) return array('can_proceed' => false, 'error' => 'Invalid dataset name');
 	$listed = zfsmScheduleCoverRead($cfg, $wait, array('-r', $zdataset));
@@ -56,13 +56,10 @@ function zfsmTakeOverPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT, 
 	list($leftovers, $keep) = $keep;
 	$moving = zfsmTakeOverMoving($all, $seen, $rows, $datasets, $cfg);
 	if (is_string($moving)) return array('can_proceed' => false, 'error' => $moving);
-	list($moves, $stays, $along) = $moving;
-	// Moves, stays and those taken along in full, not zfsmKeepFirst: the owner confirms each move, and each other carries its own why.
-	$said = function($items) { return implode('; ', array_map(function($copy, $why) { return $copy.($why === '' ? '' : ': '.$why); }, array_keys($items), $items)); };
+	$moves = array_filter(array_map(function($plan) { return $plan[0]; }, $moving));
 	return array('can_proceed' => true, 'below' => zfsmKeepFirst($below, ', '), 'datasets' => $datasets,
-		'read_only' => zfsmKeepFirst(array_values($read_only), ', '), 'copies' => array_keys($read_only), 'keep' => $keep,
-		'moves' => implode(', ', array_map(function($copy, $move) { return $copy === $move[1] ? $copy.' (there already)' : $copy.' to '.$move[1]; }, array_keys($moves), $moves)),
-		'rollbacks' => zfsmTakeOverChangedSaid($moves, $cfg), 'stays' => $said($stays), 'along' => $said($along), 'moving' => $moves, 'plan' => hash('sha256', serialize(array($datasets, array_keys($read_only), $moves, array_column($leftovers, 0)))));
+		'read_only' => zfsmKeepFirst(array_values($read_only), ', '), 'copies' => array_keys($read_only), 'keep' => $keep) + zfsmTakeOverPlansSaid($moving, $cfg)
+		+ array('moving' => $moves, 'plan' => hash('sha256', serialize(array($datasets, array_keys($read_only), $moves, array_column($leftovers, 0)))));
 }
 
 // The copies Syncoid made below $zdataset (listed as $rows), not Read Only yet => source, with every copy read and zfsmTakeOverSeen's; or why not:
@@ -100,7 +97,7 @@ function zfsmTakeOver($zdataset, $plan, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT) 
 		// '': a page loaded before the plugin's update sends none.
 		if ($plan === '') return array('said' => '', 'error' => $zdataset.' was not taken over: the page sent no review to hold it to. Reload the page, then take over again');
 		if ($preview['plan'] !== $plan) return array('said' => '', 'error' => $zdataset.' was not taken over: what it would change is no longer what the review showed. Take over again to see it');
-		$held = $preview['moving'] ? zfsmTakeOverHold(array_merge(array($zdataset), array_keys($preview['moving']))) : array();
+		$held = $preview['moving'] ? zfsmTakeOverHold(array_merge(array($zdataset), array_keys($preview['moving'][''] ?? array()))) : array();
 		if (is_string($held)) return array('said' => '', 'error' => $zdataset.' could not be taken over: '.$held);
 		try {
 			return zfsmTakeOverMarked($zdataset, $preview, $leftovers, $cfg);
@@ -138,7 +135,7 @@ function zfsmTakeOverMarked($zdataset, $preview, $leftovers, $cfg) {
 		return array('said' => '', 'error' => $error);
 	}
 	list($read_only, $error) = zfsmTakeOverReadOnly($zdataset, $preview['copies']);
-	list($moved, $failed) = $error === '' ? zfsmTakeOverMoves($preview['moving'], $preview['datasets'], $cfg) : array(array(), array());
+	list($moved, $failed) = $error === '' ? zfsmTakeOverMovesAll($preview['moving'], $preview['datasets'], $cfg) : array(array(), array());
 	if ($error === '') {
 		// zfs sets each it can, so some may be marked when it fails.
 		$set = runProcess('zfs', array_merge(array('set', ZFSM_TAKE_OVER_MARK.'='.time()), $preview['datasets']));

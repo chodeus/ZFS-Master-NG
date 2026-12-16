@@ -300,7 +300,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 				d=${d%/*}
 			done
 		fi
-		if [ "$5" = property,value ]; then for p in $(printf '%s' "$6" | tr , ' '); do printf '%s\t%s\n' "$p" "$(prop "$last_arg" "$p" -)"; done; exit 0; fi
+		# Each one's value where it is set, else inherited from above, as zfs gives it; a default is - (zfs prints the value).
+		if [ "$5" = property,value ]; then for p in $(printf '%s' "$6" | tr , ' '); do printf '%s\t%s\n' "$p" "$(inherited "$last_arg" "$p" -)"; done; exit 0; fi
 		# A copy's encryption read (zfsmReplicaCryptArgs): a user property inherits, and is - - where none above sets it.
 		if [ "$5" = property,value,source ]; then
 			[ "${ZFSM_TEST_CRYPT_FAIL:-}" = "$last_arg" ] && { printf "cannot get property for '%s': permission denied\n" "$last_arg" >&2; exit 1; }
@@ -359,7 +360,9 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		[ "${ZFSM_TEST_SEND_FAIL_PART:-0}" = 1 ] && { begin "$raw"; printf 'ZFSMSTREAM\t%s\t%s\t%s\t%s\n' "$snap" "$base" "$guid" "$raw"; printf "warning: cannot send '%s': Input/output error\n" "$snap" >&2; exit 1; }
 		printf '00:00:01\t500\t%s\n' "$snap" >&2
 		begin "$raw"
-		printf 'ZFSMSTREAM\t%s\t%s\t%s\t%s\t%s\n' "$snap" "$base" "$guid" "$raw" "$(prop "$snap" creation "$(mark "$snap" 3)")"
+		# With the source's type and the base's guid, so a receive into another pool (a ZFS host's, ZFSM_TEST_REPL_DIR there) has them; a raw one still reads the source's encryption from its own.
+		printf 'ZFSMSTREAM\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$snap" "$base" "$guid" "$raw" "$(prop "$snap" creation "$(mark "$snap" 3)")" \
+			"$(awk -F'\t' -v n="${snap%@*}" '$1 == n { print $2 }' "$R/datasets")" "$(case "$base" in -|RESUME) ;; *) mark "$base" 2 ;; esac)"
 		# ZFSM_TEST_SEND_HANG: the stream stops part-way until a signal ends the send (1), or only a kill does (stubborn).
 		[ "${ZFSM_TEST_SEND_HANG:-0}" = stubborn ] && trap '' TERM USR1
 		[ "${ZFSM_TEST_SEND_HANG:-0}" = 0 ] || exec sleep 30
@@ -396,14 +399,16 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			[ "$(prop "$dest" zfsm_test_first -)" = decrypted ] && { printf "cannot receive incremental stream: IV set guid mismatch. See the 'zfs receive' man page section\n discussing the limitations of raw encrypted send streams.\n" >&2; exit 1; }
 		fi
 		if [ "$raw" = 0 ] && [ "$(cprop "$into" keystatus)" = unavailable ]; then printf 'cannot receive %s stream: inherited key must be loaded\n' "$([ "$new" = 1 ] && echo 'new filesystem' || echo incremental)" >&2; exit 1; fi
-		if [ "$base" != - ] && [ "$base" != RESUME ] && [ "$(newest "$dest")" != "$(mark "$base" 2)" ]; then
+		based=$(printf '%s' "$header" | cut -f8); [ -n "$based" ] || based=$(mark "$base" 2)
+		if [ "$base" != - ] && [ "$base" != RESUME ] && [ "$(newest "$dest")" != "$based" ]; then
 			printf 'cannot receive incremental stream: most recent snapshot of %s does not match incremental source\n' "$dest" >&2; exit 1
 		fi
 		# Nor, without -F, into one written to since its newest snapshot, but for the intent log block a rollback leaves (dsl_dataset_modified_since_snap).
 		if [ "$base" != - ] && [ "$base" != RESUME ] && [ "$force" = 0 ] && [ "$(prop "$dest" written 0)" != "$(prop "$dest" zfsm_test_zil 0)" ]; then
 			printf 'cannot receive incremental stream: destination %s has been modified\nsince most recent snapshot\n' "$dest" >&2; exit 1
 		fi
-		exists "$dest" || printf '%s\t%s\n' "$dest" "$(awk -F'\t' -v n="${snap%@*}" '$1 == n { print $2 }' "$R/datasets")" >> "$R/datasets"
+		type=$(printf '%s' "$header" | cut -f7); [ -n "$type" ] || type=$(awk -F'\t' -v n="${snap%@*}" '$1 == n { print $2 }' "$R/datasets")
+		exists "$dest" || printf '%s\t%s\n' "$dest" "$type" >> "$R/datasets"
 		# A raw copy is its own encryption root, its key not loaded; a decrypted one takes its parent's key.
 		if [ "$new" = 1 ] && [ "$raw" = 1 ]; then set_prop "$dest" encryption "$(cprop "${snap%@*}" encryption)"; set_prop "$dest" keystatus unavailable
 		elif [ "$new" = 1 ] && [ "$(cprop "$into" encryption)" != off ]; then

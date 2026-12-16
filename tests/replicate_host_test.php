@@ -59,8 +59,6 @@ $host_tool('sudo', "[ \"\$1\" = -n ] || exit 2\nshift\n[ -n \"\${ZFSM_TEST_HOST_
 $host_tool('zfs', "[ \"\$*\" = version ] && { printf 'zfs-2.2.6-1\\nzfs-kmod-2.2.6-1\\n'; exit 0; }\n"
 	."[ \"\$1\" = list ] && [ -n \"\${ZFSM_TEST_HOST_LIST_FAIL:-}\" ] && { eval \"d=\\\${\$#}\"; printf \"cannot open '%s': Input/output error\\n\" \"\$d\" >&2; exit 1; }\n"
 	."[ \"\$1\" = get ] && [ \"\$6\" = zfs.master:holder ] && [ -n \"\${ZFSM_TEST_HOST_HOLDER_FAIL:-}\" ] && { eval \"d=\\\${\$#}\"; printf \"cannot open '%s': Input/output error\\n\" \"\$d\" >&2; exit 1; }\n"
-	// Real zfs answers get -o property,value with inherited values too, where the repo's fake gives local ones only.
-	."[ \"\$1\" = get ] && [ \"\$5\" = property,value ] && { eval \"d=\\\${\$#}\"; out=\$(\"\$ZFSM_TEST_BIN_DIR/zfs\" get -H -p -o property,value,source \"\$6\" \"\$d\") || exit \$?; printf '%s\\n' \"\$out\" | cut -f1,2; exit 0; }\n"
 	."if [ \"\$1\" = receive ] && [ -n \"\${ZFSM_TEST_HOST_REFUSE:-}\" ]; then\n"
 	."\tn=\$#; o=\n\twhile [ \"\$n\" -gt 0 ]; do a=\$1; shift; n=\$((n - 1))\n"
 	."\t\tif [ \"\$a\" = -o ]; then o=1; continue; fi\n"
