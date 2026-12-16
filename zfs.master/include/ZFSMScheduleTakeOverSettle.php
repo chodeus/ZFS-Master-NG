@@ -3,7 +3,7 @@
 // and rolled back to its newest snapshot where it changed since.
 
 // Runs zfsmTakeOverSettings for $state (zfsmTakeOverMove's) on $on until one fails: zfsmTakeOverMove's 'why', 'settled', 'unmounted' and 'set'.
-function zfsmTakeOverSettle($state, $on = array('server' => '')) {
+function zfsmTakeOverSettle($state, $on) {
 	$done = array('why' => '', 'unmounted' => array(), 'set' => array());
 	foreach (zfsmTakeOverSettings($state) as $args) {
 		$ran = zfsmReplicaTargetZfs($on, $args);
@@ -27,7 +27,7 @@ function zfsmTakeOverSettings($state) {
 
 // Rolls each of $changed (zfsmTakeOverChanged's) in $copy's tree on $on, a copy of $source, back to its newest snapshot, logging each, until one fails:
 // zfsmTakeOverMove's 'why' and 'rolled'. zfs may leave a block written (its ZIL reset), which receives ignore: its exit code says it worked.
-function zfsmTakeOverRollBack($copy, $source, $changed, $cfg, $on = array('server' => '')) {
+function zfsmTakeOverRollBack($copy, $source, $changed, $cfg, $on) {
 	$rolled = array();
 	foreach ($changed as $name => list($written, $snapshot)) {
 		// No -r: zfs then refuses one with a newer snapshot or bookmark, so nothing else goes.

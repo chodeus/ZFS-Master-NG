@@ -293,7 +293,7 @@ function zfsmTakeOverDisplaced($moves, $stays, $below, $top) {
 
 // Checks $copy on $on and each below it are as the review saw them ($move, zfsmTakeOverMovesPlan's), makes them as copies made here are (zfsmTakeOverSettle), then renames $copy under Copy Under
 // if not there, by $jobs (null: not read), $taken as marked. array('why' => '' or why not, 'settled', 'unmounted', 'set' => zfsmTakeOverSettle's, 'rolled' => zfsmTakeOverRollBack's, 'moved' => renamed, why then what failed).
-function zfsmTakeOverMove($copy, $move, $jobs, $taken, $cfg, $on = array('server' => '')) {
+function zfsmTakeOverMove($copy, $move, $jobs, $taken, $cfg, $on) {
 	list($source, $target, $dest, $along, $newest, $changed) = $move;
 	$done = array('why' => '', 'settled' => false, 'unmounted' => array(), 'set' => array(), 'rolled' => array(), 'moved' => false);
 	if ($jobs === null) return array('why' => zfsmScheduleUnreadable()) + $done;
@@ -316,7 +316,7 @@ function zfsmTakeOverMove($copy, $move, $jobs, $taken, $cfg, $on = array('server
 
 // zfsmTakeOverStill's state of $copy on $on when it can still move as $move says ($bases: zfsmTakeOverMove's), each it rolls back written to as much as the review
 // saw: its Copy Under there (zfsmTakeOverUnderWhy), and no key in the way, as a copy moved before may now be above where it goes (zfsmTakeOverKeyWhy). Else why not. Reads only.
-function zfsmTakeOverReady($copy, $move, $bases, $on = array('server' => '')) {
+function zfsmTakeOverReady($copy, $move, $bases, $on) {
 	list($source, $target, $dest, , $newest, $changed) = $move;
 	$why = $copy === $target ? '' : zfsmTakeOverUnderWhy($dest, $source, $on);
 	if ($why !== '') return $why;
