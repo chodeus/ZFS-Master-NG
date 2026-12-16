@@ -321,6 +321,12 @@ $both_words = ' is a copy Syncoid made of the other is not clear: the newest sna
 same(array(array('tank/f' => 'tank/g', 'tank/g' => 'tank/f', 'tank/h' => 'tank/i', 'tank/i' => 'tank/h'), 'Which of tank/f and tank/g'.$both_words, 'Which of tank/h and tank/i'.$read_only_words),
 	array(zfsmTakeOverCopyOf($apart)[1], zfsmTakeOverUnclear('tank/f', 'tank/g', $apart), zfsmTakeOverUnclear('tank/h', 'tank/i', $apart)),
 	'two whose newest snapshots are each not on the other: with the older Read Only, the copy is told Read Only and the rollback; made in one second, Read Only');
+// Read Only, as no rollback can settle them: they share only a bookmark (j, l), or only the older keeps the shared snapshot (m, n).
+$no_point = zfsmTakeOverSeen(array($line('tank/j', 1, 100, 'off'), $line('tank/j#k', 80, 100), $line('tank/j@j1', 81, 100), $line('tank/l', 2, 200, 'off'), $line('tank/l#k', 80, 100),
+	$line('tank/l@l1', 82, 200), $line('tank/m', 3, 100, 'off'), $line('tank/m@k', 83, 100), $line('tank/m@m1', 84, 100), $line('tank/n', 4, 200, 'off'), $line('tank/n#k', 83, 100), $line('tank/n@n1', 85, 200)));
+same(array(array('tank/j' => 'tank/l', 'tank/l' => 'tank/j', 'tank/m' => 'tank/n', 'tank/n' => 'tank/m'), 'Which of tank/j and tank/l'.$read_only_words, 'Which of tank/m and tank/n'.$read_only_words),
+	array(zfsmTakeOverCopyOf($no_point)[1], zfsmTakeOverUnclear('tank/j', 'tank/l', $no_point), zfsmTakeOverUnclear('tank/m', 'tank/n', $no_point)),
+	'two that a rollback of the later can\'t settle, as it keeps no snapshot the other has, are told Read Only, not to roll back');
 // As each message says, done to the copy: rolled back (q), Read Only and rolled back (g), Read Only (i). Take Over then tells which is the copy.
 same(array(array('tank/g' => 'tank/f', 'tank/i' => 'tank/h', 'tank/q' => 'tank/p'), array()), zfsmTakeOverCopyOf(zfsmTakeOverSeen(array($line('tank/p', 1, 100, 'off'), $line('tank/p@shared', 60, 100), $line('tank/p@mine', 62, 100),
 	$line('tank/q', 2, 200, 'off'), $line('tank/q@shared', 60, 100), $line('tank/f', 3, 100, 'on'), $line('tank/f@a', 70, 100), $line('tank/f@b', 71, 100), $line('tank/g', 4, 200, 'on'), $line('tank/g@a', 70, 100),
