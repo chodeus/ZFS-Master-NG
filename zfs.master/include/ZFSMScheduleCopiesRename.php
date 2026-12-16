@@ -179,7 +179,6 @@ function zfsmScheduleCopiesRepeatsFollow($to, $old, $new, &$after, $server = '')
 
 // The copy of $from under $job's dest on $target, with its bookmarks, renamed to $to's when it is $to's or a holder and $after still copies
 // there; '' when it moved or is not there (or not read where none copies it), else what went wrong. $named: whether $to's copy is due there now.
-// Its stopped run's holds take the new name whether it moved or not, as its next run lands there; a repeat's when the repeat follows.
 function zfsmScheduleCopiesMoveOne($target, $job, $from, $to, $after, $cfg, &$named) {
 	$old = zfsmScheduleCopiesDest($job, $from);
 	$new = zfsmScheduleCopiesDest($job, $to);
@@ -193,6 +192,7 @@ function zfsmScheduleCopiesMoveOne($target, $job, $from, $to, $after, $cfg, &$na
 		$why = zfsmScheduleCopiesMoveIt($target, $job['dest'], $old, $new, $to, $after, $cfg, $named);
 		if ($named) return $why;
 	}
+	// Unmoved, its stopped run's holds still take the new name, as its next run lands there; a repeat's when the repeat follows.
 	$held = zfsmScheduleCopiesHolds($old, $new, $to, $target['server'], $named ? $after : array());
 	return implode('; ', array_filter(array($why, $held === '' ? '' : 'a stopped run\'s holds on its snapshots move to '.$new.', but '.$held), 'strlen'));
 }
