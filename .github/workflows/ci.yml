@@ -104,7 +104,7 @@ jobs:
       - name: Lint and backend tests
         env:
           PHP_VERSION: ${{ matrix.php }}
-        run: docker run --rm --privileged -v "$PWD:/repo" -w /repo "php:${PHP_VERSION}-cli" sh tests/ci_php.sh
+        run: docker run --rm --privileged -v "$PWD:/repo" -w /repo "public.ecr.aws/docker/library/php:${PHP_VERSION}-cli" sh tests/ci_php.sh
 
   unraid:
     name: Unraid ${{ matrix.unraid }}
@@ -171,14 +171,14 @@ jobs:
       - name: Settings helps open from their own labels, the Schedules help from none, on this version's Markdown and help code
         working-directory: tests
         env:
-          PHP_IMAGE: php:${{ matrix.php }}-cli
+          PHP_IMAGE: public.ecr.aws/docker/library/php:${{ matrix.php }}-cli
         run: node settings_help_test.cjs ../.webgui
 
       - name: Installer, CSRF, backend and pages on real webGUI code
         env:
           PHP_VERSION: ${{ matrix.php }}
           UNRAID_VERSION: ${{ matrix.unraid }}
-        run: docker run --rm -v "$PWD:/repo" -w /repo "php:${PHP_VERSION}-cli" bash tests/unraid_compat_test.sh .webgui "$UNRAID_VERSION"
+        run: docker run --rm -v "$PWD:/repo" -w /repo "public.ecr.aws/docker/library/php:${PHP_VERSION}-cli" bash tests/unraid_compat_test.sh .webgui "$UNRAID_VERSION"
 
   # The one check branch rules require; the matrix names change with each Unraid release.
   gate:
