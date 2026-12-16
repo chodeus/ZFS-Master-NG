@@ -313,6 +313,13 @@ same(array('Which of tank/p and tank/q'.$rolled_words, 'Which of tank/r and tank
 	'Which of tank/t and tank/r is a copy Syncoid made of the other is not clear: set the copy Read Only first', array('tank/p' => 'tank/q', 'tank/q' => 'tank/p')),
 	array(zfsmTakeOverUnclear('tank/p', 'tank/q', $pairs), zfsmTakeOverUnclear('tank/r', 'tank/t', $pairs), zfsmTakeOverUnclear('tank/t', 'tank/r', $pairs), zfsmTakeOverCopyOf($pairs)[1]),
 	'two whose newest snapshots are each not on the other are unclear and told to roll the copy back; one whose newest is on the other is told Read Only');
+// A rollback leaves these unclear (zfsmTakeOverWhich): only the older one Read Only, or both made in one second. Read Only settles them.
+$apart = zfsmTakeOverSeen(array($line('tank/f', 1, 100, 'on'), $line('tank/f@a', 70, 100), $line('tank/f@b', 71, 100), $line('tank/g', 2, 200, 'off'), $line('tank/g@a', 70, 100),
+	$line('tank/g@c', 72, 200), $line('tank/h', 3, 300, 'off'), $line('tank/h@a', 73, 300), $line('tank/h@b', 74, 300), $line('tank/i', 4, 300, 'off'), $line('tank/i@a', 73, 300), $line('tank/i@c', 75, 300)));
+$read_only_words = ' is a copy Syncoid made of the other is not clear: set the copy Read Only first';
+same(array(array('tank/f' => 'tank/g', 'tank/g' => 'tank/f', 'tank/h' => 'tank/i', 'tank/i' => 'tank/h'), 'Which of tank/f and tank/g'.$read_only_words, 'Which of tank/h and tank/i'.$read_only_words),
+	array(zfsmTakeOverCopyOf($apart)[1], zfsmTakeOverUnclear('tank/f', 'tank/g', $apart), zfsmTakeOverUnclear('tank/h', 'tank/i', $apart)),
+	'two whose newest snapshots are each not on the other are told Read Only, not a rollback, when the older is Read Only or both were made in one second');
 $two = array($read('pool/datasets'), $read('pool/marks'));
 $pool('datasets', array_merge($two[0], array("tank/two\tfilesystem", "backup/two\tfilesystem")));
 $pool('marks', array_merge($two[1], array("tank/two@autosnap_2026-12-12_00:00:01_daily\t130\t130", "tank/two@syncoid_offsite_2026-12-13:00:00:00-GMT08:00\t132\t131",
