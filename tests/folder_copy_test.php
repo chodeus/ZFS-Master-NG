@@ -49,7 +49,7 @@ $under = array('id' => '0d0d0d0d', 'dataset' => 'tank', 'dest' => 'backup/', 'fo
 unset($under['folder']);
 same(array('', ''), array(zfsmScheduleSame(array($job), $other), zfsmScheduleSame(array($job, $other), $under)), 'Save finds no clash of names');
 
-// Run Now and a script start it whatever Snapshots Pattern is: a run of it still going is all that stops one.
+// Run Now and a script skip the Snapshots Pattern checks for it, and still refuse while a run of it is going.
 file_put_contents(zfsmScheduleFile(), json_encode(array($job)));
 $held = zfsmJobLock(zfsmScheduleLockFile($job['id']));
 same('a run of this schedule is still going', zfsmScheduleStartNow($job['id'], $cfg, time(), 'now'), 'Run Now with no seconds in Snapshots Pattern');

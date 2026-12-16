@@ -1,6 +1,5 @@
 <?php
-// Folder copies: a dataset and those below it copied as files by rsync, from a snapshot each run takes and removes, laid out as the
-// script's rsync mode does (andrebrait L413-532): <folder>/<pool>_<dataset>, each dataset below at its path inside that.
+// Folder copies' records and where each copies: <folder>/<pool>_<dataset>, as the script's rsync mode (andrebrait L532).
 
 function zfsmScheduleFolders($job) {
 	return isset($job['folder']);
