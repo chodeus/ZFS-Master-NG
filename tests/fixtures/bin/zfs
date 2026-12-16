@@ -360,7 +360,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		[ "${ZFSM_TEST_SEND_FAIL_PART:-0}" = 1 ] && { begin "$raw"; printf 'ZFSMSTREAM\t%s\t%s\t%s\t%s\n' "$snap" "$base" "$guid" "$raw"; printf "warning: cannot send '%s': Input/output error\n" "$snap" >&2; exit 1; }
 		printf '00:00:01\t500\t%s\n' "$snap" >&2
 		begin "$raw"
-		# With the source's type and the base's guid, so a receive into another pool (a ZFS host's, ZFSM_TEST_REPL_DIR there) needs nothing of this one.
+		# With the source's type and the base's guid, so a receive into another pool (a ZFS host's, ZFSM_TEST_REPL_DIR there) has them; a raw one still reads the source's encryption from its own.
 		printf 'ZFSMSTREAM\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$snap" "$base" "$guid" "$raw" "$(prop "$snap" creation "$(mark "$snap" 3)")" \
 			"$(awk -F'\t' -v n="${snap%@*}" '$1 == n { print $2 }' "$R/datasets")" "$(case "$base" in -|RESUME) ;; *) mark "$base" 2 ;; esac)"
 		# ZFSM_TEST_SEND_HANG: the stream stops part-way until a signal ends the send (1), or only a kill does (stubborn).
