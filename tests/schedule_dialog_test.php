@@ -556,7 +556,7 @@ $pool('holds', array());
 $long = 'tank/'.str_repeat('l', 80);
 $kid = str_repeat('m', 64);
 $add(array('tank/k', 'tank/k/'.$kid, $long));
-same(array(array('succeeded' => array(), 'failed' => array('tank/kk' => 'Nothing was renamed: the names of tank/kk/'.$kid.' and its copy would be too long for the bookmark a copy keeps; pick a shorter name')), true),
+same(array(array('succeeded' => array(), 'failed' => array('tank/kk' => 'Nothing was renamed: the names of tank/kk/'.$kid.' and its copy backup/tank/kk/'.$kid.' would be too long for the bookmark a copy keeps; pick a shorter name')), true),
 	array(renameDataset('tank/k', 'tank/kk', 0, $cfg), in_array('tank/k/'.$kid, $datasets(), true)), 'a new name that leaves no room for a copy\'s bookmark');
 same(array($long.'2' => 0), renameDataset($long, $long.'2', 0, $cfg)['succeeded'], 'one with no room already');
 $add(array('backup/z'));
@@ -572,7 +572,7 @@ foreach (array('tank/sz', 'tank/ro', 'tank/lg') as $zdataset) $renamed += rename
 putenv('ZFSM_TEST_COVER_FAIL=tank/un');
 $unread = renameDataset('tank/un', $longer('tank/un'), 0, $cfg)['failed'];
 putenv('ZFSM_TEST_COVER_FAIL');
-same(array(array($longer('tank/sz') => 0, $longer('tank/ro') => 0, $longer('tank/lg') => 0), array($longer('tank/un') => 'Nothing was renamed: the names of '.$longer('tank/un').' and its copy would be too long for the bookmark a copy keeps; pick a shorter name')),
+same(array(array($longer('tank/sz') => 0, $longer('tank/ro') => 0, $longer('tank/lg') => 0), array($longer('tank/un') => 'Nothing was renamed: the names of '.$longer('tank/un').' and its copy backup/'.$longer('tank/un').' would be too long for the bookmark a copy keeps; pick a shorter name')),
 	array($renamed, $unread), 'one a run leaves out may take a long name; one not read may not');
 // One that inherits a read-only or legacy mount from above it is checked under its new parent; one that sets its own is not.
 $add(array('tank/rp', 'tank/rp/c', 'tank/lp', 'tank/lp/c', 'tank/rq', 'tank/rq/c'));
@@ -582,7 +582,7 @@ foreach (array('tank/rp/c' => 'tank/rpc', 'tank/lp/c' => 'tank/lpc', 'tank/rq/c'
 	$answer = renameDataset($zdataset, $longer($to), 0, $cfg);
 	$moved += $answer['failed'] + $answer['succeeded'];
 }
-$too = function($zdataset) { return 'Nothing was renamed: the names of '.$zdataset.' and its copy would be too long for the bookmark a copy keeps; pick a shorter name'; };
+$too = function($zdataset, $copy = null) { return 'Nothing was renamed: the names of '.$zdataset.' and its copy '.($copy ?? 'backup/'.$zdataset).' would be too long for the bookmark a copy keeps; pick a shorter name'; };
 same(array($longer('tank/rpc') => $too($longer('tank/rpc')), $longer('tank/lpc') => $too($longer('tank/lpc')), $longer('tank/rqc') => 0), $moved,
 	'one moved out from under a read-only or legacy parent is checked; one read-only itself is not');
 // Under a legacy or read-only parent, or inheriting that from a dataset that moves with it, no run copies it; with the parent or the
@@ -604,10 +604,26 @@ $far = 'backup/'.str_repeat('c', 20);
 $kin = str_repeat('n', 50);
 $add(array($far, 'tank/j', 'tank/j/'.$kin));
 same(true, $save('tank/j', $part('default'), $part('days', '05:00', '1', 0, $far))['saved'], 'own copies under a long name');
-same(array(array('tank/jj' => 'Nothing was renamed: the names of tank/jj/'.$kin.' and its copy would be too long for the bookmark a copy keeps; pick a shorter name'), true),
+same(array(array('tank/jj' => 'Nothing was renamed: the names of tank/jj/'.$kin.' and its copy '.$far.'/tank/jj/'.$kin.' would be too long for the bookmark a copy keeps; pick a shorter name'), true),
 	array(renameDataset('tank/j', 'tank/jj', 0, $cfg)['failed'], $save('tank/j', $part('default'), $part('default'))['saved']), 'the room under its own Copy Under');
 same(array(true, array('tank/k'.str_repeat('x', 10) => 0)), array($save('tank/k', $part('default'), $part('none'))['saved'], renameDataset('tank/k', 'tank/k'.str_repeat('x', 10), 0, $cfg)['succeeded']),
 	'none needed where no copy is made');
+// A repeat set in Replicate of it or one below it needs room too, at its dest as it follows the copy it sends into, unless no schedule
+// copies the renamed dataset there any more. One with no room already may still be renamed.
+$rfar = 'backup/'.str_repeat('d', 100);
+$rnear = 'backup/tank/rb/'.str_repeat('e', 90);
+$add(array('tank/ra', 'tank/ra/c', 'tank/rb', 'tank/rb/c', 'tank/rd'));
+same(array(true, true), array($save('tank/ra', $part('default'), $part('none'))['saved'], zfsmScheduleChange(function($jobs) use ($repeat, $rfar, $rnear) {
+	return $jobs + $repeat('5a1b2c01', 'tank/ra/c', $rfar) + $repeat('5a1b2c02', 'tank/rb/c', $rnear) + $repeat('5a1b2c03', 'tank/rd', 'backup/'.str_repeat('f', 110));
+})['saved']), 'no copies under a dataset for tank/ra; repeats of tank/ra/c, tank/rb/c into its copy, and tank/rd');
+same(array(array('tank/ra-longer' => $too('tank/ra-longer/c', $rfar)), true), array(renameDataset('tank/ra', 'tank/ra-longer', 0, $cfg)['failed'], in_array('tank/ra/c', $datasets(), true)),
+	'a repeat of one below it');
+same(array('tank/rb-more' => $too('tank/rb-more/c', 'backup/tank/rb-more/'.str_repeat('e', 90))), renameDataset('tank/rb', 'tank/rb-more', 0, $cfg)['failed'], 'a repeat at its dest once it follows');
+same(array(array('succeeded' => array('tank/ra/rbxy' => 0), 'failed' => array()), $rnear), array(renameDataset('tank/rb', 'tank/ra/rbxy', 0, $cfg), array_column($stored(), 'dest', 'id')['5a1b2c02']),
+	'one whose copy no schedule makes once renamed, so the repeat keeps its dest');
+same(array('tank/rd2' => 0), renameDataset('tank/rd', 'tank/rd2', 0, $cfg)['succeeded'], 'a repeat with no room already');
+same(array(true, true), array(zfsmScheduleChange(function($jobs) { return array_diff_key($jobs, array_flip(array('5a1b2c01', '5a1b2c02', '5a1b2c03'))); })['saved'],
+	$save('tank/ra', $part('default'), $part('default'))['saved']), 'those repeats and the copies schedule removed');
 // A replication of it or one below it running: nothing is renamed, and the locks it took are let go.
 $add(array('tank/lk', 'tank/lk/kid'));
 $lock = zfsmJobLock(zfsmJobLockFile('tank/lk/kid', 'replicate'), false);
