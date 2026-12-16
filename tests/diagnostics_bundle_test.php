@@ -104,6 +104,14 @@ $log_lines = array(
 	'Replication of tank/CanaryDs One to tank/CanaryCopy replaces the copy, which no longer matched; the old copy is now tank/CanaryCopy_replaced_20261124_1251',
 	'Replication of tank/CanaryDs One to tank/CanaryCopy failed, so the old copy is back at tank/CanaryCopy',
 	'Replication of tank/CanaryDs One to tank/CanaryAhead replaces the copy, which held a newer snapshot than the one sent; the old copy is now tank/CanaryAhead_replaced_20261124_1252',
+	// One on a ZFS host, its names spaced.
+	'Replication of tank/CanaryDs One to hostpool/CanaryHostDir/CanaryRp Copy on server canaryhostbox replaces the copy, which no longer matched; the old copy is now hostpool/CanaryHostDir/CanaryRp Copy_replaced_20261216_2015',
+	'Replication of tank/CanaryDs One to hostpool/CanaryHostDir/CanaryRp Copy on server canaryhostbox failed, so the old copy is back at hostpool/CanaryHostDir/CanaryRp Copy',
+	// Its refusals there: a rename the host refused, and a copy mounted there.
+	'Replication of tank/CanaryDs One to hostpool/CanaryHostDir/CanaryRp Busy on server canaryhostbox not started: hostpool/CanaryHostDir/CanaryRp Busy on server canaryhostbox could not be renamed to '
+		."hostpool/CanaryHostDir/CanaryRp Busy_replaced_20261216_2016, so it is not replaced: cannot rename 'hostpool/CanaryHostDir/CanaryRp Busy': permission denied",
+	'Replication of tank/CanaryDs One to hostpool/CanaryHostDir/CanaryRp Mnt on server canaryhostbox not started: hostpool/CanaryHostDir/CanaryRp Mnt@CanaryStray is not on this dataset, so '
+		.'hostpool/CanaryHostDir/CanaryRp Mnt on server canaryhostbox can\'t be updated without destroying it; hostpool/CanaryHostDir/CanaryRp Mnt on server canaryhostbox is mounted, so it is not replaced: unmount it first',
 	// Keep Replicas on what was received: what it removed, what stayed and why, and a read that failed.
 	'Removed tank/CanaryDs One/canarysender/CanaryIn@CanaryRecvOld (not among the newest 2 Keep Replicas keeps)',
 	"Replication from 2001:db8::77 into tank/CanaryDs One/canarysender/CanaryIn received: Keep Replicas could not remove tank/CanaryDs One/canarysender/CanaryIn@CanaryRecvStayed (cannot destroy 'tank/CanaryDs One/canarysender/CanaryIn@CanaryRecvStayed': Input/output error). It stays, and the next receive tries again",
@@ -509,6 +517,15 @@ has('Rolled back ?'.$hm('Rb').'? to ?'.$hm('Rb').'@'.$token('CanaryHmSnap').'?'.
 	'and one it rolled back there');
 has('tank/'.$token('CanaryHm Src').' taken over, but ?'.$hm('Busy').'?'.$box.' did not move: cannot rename ?'.$hm('Busy').'?: permission denied. It is unmounted and Read Only where it was. '
 	.'The first scheduled copy of ?tank/'.$token('CanaryHm Src')."? sends in full\n", $log, 'and one that did not move there, with why');
+$rp = 'hostpool/'.$token('CanaryHostDir').'/'.$token('CanaryRp Copy');
+has('Replication of tank/'.$ds.' to '.$rp.$box.' replaces the copy, which no longer matched; the old copy is now hostpool/'.$token('CanaryHostDir').'/'.$token('CanaryRp Copy_replaced_20261216_2015')."\n", $log,
+	'a copy renamed aside on a ZFS host: each name is a token, spaces and all, and its server too');
+has('Replication of tank/'.$ds.' to '.$rp.$box.' failed, so the old copy is back at '.$rp."\n", $log, 'and one renamed back there');
+$rp = 'hostpool/'.$token('CanaryHostDir').'/'.$token('CanaryRp Busy');
+has('Replication of tank/'.$ds.' to '.$rp.$box.' not started: '.$rp.$box.' could not be renamed to hostpool/'.$token('CanaryHostDir').'/'.$token('CanaryRp Busy_replaced_20261216_2016')
+	.', so it is not replaced: cannot rename ?'.$rp."?: permission denied\n", $log, 'and one the host would not rename');
+$rp = 'hostpool/'.$token('CanaryHostDir').'/'.$token('CanaryRp Mnt');
+has(' can?t be updated without destroying it; '.$rp.$box." is mounted, so it is not replaced: unmount it first\n", $log, 'and one mounted there');
 $fs = 'tank/'.$token('CanaryFs The first scheduled copy of 123456789');
 has($fs.' taken over, but ?tank/'.$token('CanaryFs Cp').'? did not move: cannot rename ?tank/'.$token('CanaryFs Cp').'?: dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of ?'.$fs
 	."? sends in full\n", $log, 'an old source name holding the full-send sentence is whole each time');

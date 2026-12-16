@@ -897,6 +897,9 @@ async function confirm() {
     replace.dispatchEvent(new window.Event('change'));
     await settle();
     const replanned = posts.at(-1);
+    await pick('box');
+    const replaceHost = replaceRow();
+    const hostPlanned = posts.at(-1);
     await pick('nas');
     const replaceThere = replaceRow();
     const remakeRow = window.document.getElementById('zfsm-replicate-remake-row').style.display !== 'none';
@@ -906,8 +909,9 @@ async function confirm() {
     assert.deepEqual([here, there, back, posts.at(-1).cmd, posts.at(-1).server, posts.at(-1).every, posts.at(-1).copy_keeps], [true, false, true, 'replicatedataset', 'nas', 'hourly', ''],
       'Copy Keeps shows for a repeat to This server, not to nas, and is sent only while it shows');
     assert.deepEqual([remakeRow, posts.at(-1).remake], [true, '1'], 'If the copy is gone shows for a repeat to nas too, and is sent');
-    assert.deepEqual([replaceHere, replanned.cmd, replanned.server, replanned.replace, replaceThere, 'replace' in posts.at(-1)], [true, 'previewreplicate', '', '1', false, false],
-      'Replace shows for This server, and ticking it plans again with it; for nas it is hidden, and not sent though still ticked');
+    assert.deepEqual([replaceHere, replanned.cmd, replanned.server, replanned.replace, replaceHost, hostPlanned.cmd, hostPlanned.server, hostPlanned.replace, replaceThere, 'replace' in posts.at(-1)],
+      [true, 'previewreplicate', '', '1', true, 'previewreplicate', 'box', '1', false, false],
+      'Replace shows for This server and the ZFS host box, and ticking it plans with it; for nas it is hidden, and not sent though still ticked');
     window.Swal2.close();
   }
 

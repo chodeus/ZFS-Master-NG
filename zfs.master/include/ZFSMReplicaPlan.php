@@ -127,7 +127,7 @@ function zfsmReplicaBookmarkFits($zdataset, $mark, $snapshot) {
 
 // What a run from $snapshot to $zdest would do, or why it can't: mode 'full', 'incremental' (from 'base') or 'resume' (from 'token'), with an estimated size.
 // A null $snapshot is one the run takes first, named $with['new_name']: newer than all the others, its size unknown until then.
-// $with['marks'] passes the dataset's marks already read; $with['estimate'] false skips the zfs send -n; $with['target'] is where the copy lives (zfsmReplicaTargetDest), $with['under'] a copy under a dataset; $with['decrypt'] true sends a new copy decrypted (zfsmReplicaPlanCrypt); $with['replace'] true replaces a copy here that no longer matches (zfsmReplicaPlanReplace).
+// $with['marks'] passes the dataset's marks already read; $with['estimate'] false skips the zfs send -n; $with['target'] is where the copy lives (zfsmReplicaTargetDest), $with['under'] a copy under a dataset; $with['decrypt'] true sends a new copy decrypted (zfsmReplicaPlanCrypt); $with['replace'] true replaces a copy here or on a ZFS host that no longer matches (zfsmReplicaPlanReplace).
 function zfsmReplicatePlan($zdataset, $snapshot, $zdest, $with = array()) {
 	$target = $with['target'] ?? array('server' => '');
 	if (isset($target['error'])) return zfsmReplicaTargetRefusal($target);
@@ -279,22 +279,22 @@ function zfsmReplicaPlanBase($marks, $newest) {
 	return $base;
 }
 
-// $plan to send in full once the run renames aside the copy that no longer matches (zfsmReplicateAside), with $newer when the copy is
-// only ahead of the snapshot; else $unmatched and why it stays.
+// $plan to send in full once the run renames aside the copy that no longer matches on $target (zfsmReplicateAside), with $newer when the
+// copy is only ahead of the snapshot; else $unmatched and why it stays. A trusted server's checker renames nothing.
 function zfsmReplicaPlanReplace($plan, $target, $zdataset, $unmatched, $newer) {
-	if ($target['server'] !== '') return $unmatched.'; only a copy on this server is replaced';
-	$readonly = getDatasetProperty('', $plan['dest'], 'readonly');
-	if ($readonly === null) return $unmatched.'; whether it is read-only could not be read';
-	if ($readonly !== 'on') return $unmatched.'; it is not read-only, so it is not replaced: only a read-only copy is';
+	if (!zfsmReplicaTargetKept($target)) return $unmatched.'; only a copy on this server or a ZFS host is replaced';
+	$readonly = zfsmReplicaTargetZfs($target, array('get', '-H', '-p', '-o', 'value', 'readonly', $plan['dest']));
+	if (($readonly['code'] ?? 1) !== 0) return $unmatched.'; whether it is read-only could not be read: '.zfsmKeepError($readonly, 'zfs get failed');
+	if (trim((string)$readonly['output']) !== 'on') return $unmatched.'; it is not read-only, so it is not replaced: only a read-only copy is';
 	list($listed, $why) = zfsmReplicaListed($target, $plan['dest']);
 	if ($listed === null) return $unmatched.'; whether it is mounted or has datasets below it could not be read: '.$why;
 	// The rename would take a dataset below it, which may be another schedule's copy.
 	$below = array_values(array_diff(array_keys($listed), array($plan['dest'])));
 	if ($below !== array()) return $unmatched.'; '.$below[0].(count($below) > 1 ? ' and '.(count($below) - 1).' more are' : ' is').' below it, so it is not replaced: only a copy with nothing below it is';
-	if (($listed[$plan['dest']] ?? '') === 'yes') return $unmatched.'; '.$plan['dest'].' is mounted, so it is not replaced: unmount it first';
+	if (($listed[$plan['dest']] ?? '') === 'yes') return $unmatched.'; '.zfsmReplicaTargetWhere($target, $plan['dest']).' is mounted, so it is not replaced: unmount it first';
 	$read = zfsmScheduleRead();
 	if ($read === null) return $unmatched.'; it is not replaced, as '.zfsmScheduleUnreadable();
-	$by = zfsmScheduleCopyOf($read['valid'], $zdataset, $plan['dest'], '');
+	$by = zfsmScheduleCopyOf($read['valid'], $zdataset, $plan['dest'], $target['server']);
 	if ($by !== null) return $unmatched.'; it has the name a schedule gives '.zfsmScheduleCopyText($by[0], $by[1], '', ', so it is not replaced: give this copy another name');
 	return array_merge($plan, array('replace' => $plan['dest'].'_replaced_'.date('Ymd_Hi'), 'newer' => $newer));
 }

@@ -22,19 +22,20 @@ function zfsmReplicateHtml(options, zdataset) {
 	const say = text => '<p style="margin:.5em 0">'+text+'</p>';
 	html += zfsmRepeatHtml('zfsm-replicate', 'Repeat:', [['', 'Once'], ['hourly', 'Every hour'], ['days', 'On days of the week'], ['cron', 'Custom (cron)'], ['start', 'When the array starts'], ['called', 'When a script starts it']], {}, true);
 	html += '<p id="zfsm-replicate-remake-row" style="margin:.5em 0;display:none"><label><input id="zfsm-replicate-remake" type="checkbox"> If the copy is gone, make it again (sends everything)</label></p>';
-	html += '<p id="zfsm-replicate-replace-row" style="margin:.5em 0'+(server === '' ? '' : ';display:none')+'"><label><input id="zfsm-replicate-replace" type="checkbox"> Replace a copy that no longer matches (it is renamed, not destroyed)</label></p>';
+	html += '<p id="zfsm-replicate-replace-row" style="margin:.5em 0'+(zfsmReplicateWhole(server, options.hosts) ? '' : ';display:none')+'"><label><input id="zfsm-replicate-replace" type="checkbox"> Replace a copy that no longer matches (it is renamed, not destroyed)</label></p>';
 	html += '<div id="zfsm-replicate-plan" aria-live="polite"></div>';
 	return '<div style="text-align:left">'+html+say('It runs in the background: the row shows how far it got, and a notification says when it finishes.')
 		+'<p id="zfsm-replicate-repeat-help" style="margin:.5em 0;display:none">A repeat runs now, then as Repeat says, and takes a new snapshot each run; Settings lists it. A ZFS Master NG server\'s Keep Replicas decides what its copy keeps. '+zfsmGuideLink('replicate-repeats')+'</p></div>';
 }
 
-// Repeat's rows, Copy Keeps only for This server and a ZFS host (hosts), and its help and If the copy is gone for any repeat; Replace
-// a copy for This server. A repeat takes its own snapshot, so Snapshot shows Take one now.
+// Repeat's rows, Copy Keeps and Replace a copy only for This server and a ZFS host (hosts), and its help and If the copy is gone for any
+// repeat. A repeat takes its own snapshot, so Snapshot shows Take one now.
 function zfsmReplicateRepeatSync(root, hosts = []) {
 	const server = root.querySelector('#zfsm-replicate-server');
 	const here = !server || server.value === '';
-	const every = zfsmRepeatSync(root, 'zfsm-replicate', here || zfsmReplicateWhole(server.value, hosts));
-	root.querySelector('#zfsm-replicate-replace-row').style.display = here ? '' : 'none';
+	const whole = here || zfsmReplicateWhole(server.value, hosts);
+	const every = zfsmRepeatSync(root, 'zfsm-replicate', whole);
+	root.querySelector('#zfsm-replicate-replace-row').style.display = whole ? '' : 'none';
 	root.querySelector('#zfsm-replicate-repeat-help').style.display = every !== '' ? '' : 'none';
 	root.querySelector('#zfsm-replicate-remake-row').style.display = every !== '' ? '' : 'none';
 	const snapshot = root.querySelector('#zfsm-replicate-snapshot');
@@ -48,7 +49,7 @@ function zfsmReplicateRemake(root) {
 	return root.querySelector('#zfsm-replicate-remake').checked && root.querySelector('#zfsm-replicate-remake-row').style.display !== 'none' ? {remake: '1'} : {};
 }
 
-// Replace a copy, sent only ticked for This server (zfsmPostYes).
+// Replace a copy, sent only ticked for This server or a ZFS host (zfsmPostYes).
 function zfsmReplicateReplace(root) {
 	return root.querySelector('#zfsm-replicate-replace').checked && root.querySelector('#zfsm-replicate-replace-row').style.display !== 'none' ? {replace: '1'} : {};
 }

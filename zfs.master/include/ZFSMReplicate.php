@@ -264,12 +264,12 @@ function zfsmReplicatePasses($run, $made, $with) {
 		if (zfsmJobStopping()) return zfsmReplicateRefused($run, $made, ZFSM_JOBS_STOP_WHY, $first);
 		$plan = zfsmReplicatePlan($run['dataset'], $run['snapshot'], $run['dest'], $with);
 		if (!$plan['can_proceed']) return zfsmReplicateRefused($run, $made, $plan['error'], $first);
-		$aside = zfsmReplicateAside($plan, $run['dataset']);
+		$aside = zfsmReplicateAside($plan, $run['dataset'], $with['target']);
 		if ($aside !== '') return zfsmReplicateRefused($run, $made, $aside, $first);
 		if ($run['started'] !== null) $run['started']();
 		// Holds go by the copy, so a run by hand carries on a scheduled one and takes its holds off.
 		list($code, $text, $type) = zfsmReplicateSent($plan, $run['dataset'], $run['snapshot'], $run['take'], $with['target'], zfsmKeepTag($run['server'], $run['dest']), $schedule !== null);
-		$text = zfsmReplicateAsideAfter($plan, $run['dataset'], $code, $text);
+		$text = zfsmReplicateAsideAfter($plan, $run['dataset'], $with['target'], $code, $text);
 		// A scheduled run that carried on a stopped one then sends the snapshot it took (help: Schedules); only its last step notifies.
 		if ($code === 0 && $schedule !== null && $plan['mode'] === 'resume' && $pass === 1) {
 			$first = array($text, $type);
@@ -283,27 +283,30 @@ function zfsmReplicatePasses($run, $made, $with) {
 	}
 }
 
-// Renames aside the copy $plan replaces (zfsmReplicaPlanReplace): '' when done or none, else why not.
-function zfsmReplicateAside($plan, $zdataset) {
+// Renames aside the copy $plan replaces (zfsmReplicaPlanReplace) on $target: '' when done or none, else why not.
+function zfsmReplicateAside($plan, $zdataset, $target) {
 	if ($plan['replace'] === null) return '';
-	$renamed = runProcess('zfs', array('rename', $plan['dest'], $plan['replace']));
-	if (($renamed['code'] ?? 1) !== 0) return $plan['dest'].' could not be renamed to '.$plan['replace'].', so it is not replaced: '.zfsmCommandError($renamed, 'zfs rename failed');
+	$where = zfsmReplicaTargetWhere($target, $plan['dest']);
+	$renamed = zfsmReplicaTargetZfs($target, array('rename', $plan['dest'], $plan['replace']));
+	if (($renamed['code'] ?? 1) !== 0) return $where.' could not be renamed to '.$plan['replace'].', so it is not replaced: '.zfsmKeepError($renamed, 'zfs rename failed');
 	$why = $plan['newer'] !== '' ? 'held a newer snapshot than the one sent' : 'no longer matched';
-	zfsmLog('Replication of '.$zdataset.' to '.$plan['dest'].' replaces the copy, which '.$why.'; the old copy is now '.$plan['replace'], LOG_NOTICE);
+	zfsmLog('Replication of '.$zdataset.' to '.$where.' replaces the copy, which '.$why.'; the old copy is now '.$plan['replace'], LOG_NOTICE);
 	return '';
 }
 
-// $text of a send in place of a copy renamed aside, saying where that copy is; it goes back when the send failed and left nothing at its name.
-function zfsmReplicateAsideAfter($plan, $zdataset, $code, $text) {
+// $text of a send in place of a copy renamed aside on $target, saying where that copy is; it goes back unless the send left a copy at its
+// name. Unread there, the rename back is tried: zfs refuses a name that is taken.
+function zfsmReplicateAsideAfter($plan, $zdataset, $target, $code, $text) {
 	if ($plan['replace'] === null) return $text;
-	$now = rtrim($text, '.').'. The old copy is now '.$plan['replace'];
+	$on = zfsmReplicaTargetOn($target);
+	$now = rtrim($text, '.').'. The old copy is now '.$plan['replace'].$on;
 	if ($code === 0) return $now.': destroy it when you no longer need it.';
 	// A run that stopped part-way left its copy there, which the next run carries on.
-	if (zfsmDatasetExists($plan['dest'])) return $now.'.';
-	$back = runProcess('zfs', array('rename', $plan['replace'], $plan['dest']));
-	if (($back['code'] ?? 1) !== 0) return $now.', as renaming it back failed: '.zfsmSafeText(zfsmCommandError($back, 'zfs rename failed')).'.';
-	zfsmLog('Replication of '.$zdataset.' to '.$plan['dest'].' failed, so the old copy is back at '.$plan['dest'], LOG_NOTICE);
-	return rtrim($text, '.').'. The old copy is back at '.$plan['dest'].'.';
+	if (zfsmReplicaTargetMissing($target, $plan['dest'])[0] === false) return $now.'.';
+	$back = zfsmReplicaTargetZfs($target, array('rename', $plan['replace'], $plan['dest']));
+	if (($back['code'] ?? 1) !== 0) return $now.', as renaming it back failed: '.zfsmSafeText(zfsmKeepError($back, 'zfs rename failed')).'.';
+	zfsmLog('Replication of '.$zdataset.' to '.$plan['dest'].$on.' failed, so the old copy is back at '.$plan['dest'], LOG_NOTICE);
+	return rtrim($text, '.').'. The old copy is back at '.$plan['dest'].$on.'.';
 }
 
 // A run's last step's $text and $type, with the first's when that one carried on a stopped run and warned ($first: its text, type);
