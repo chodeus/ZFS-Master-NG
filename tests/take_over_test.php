@@ -294,6 +294,34 @@ same(array(array('tank/h' => 'tank/g', 'tank/i' => 'tank/j'), array('tank/b' => 
 same(array(array(), array('tank/a', 'tank/b')), array(zfsmTakeOverPaired(array('tank/a#autosnap_zfsm_1', 'tank/c#autosnap_zfsm_1'), array('tank/a'), '@autosnap_zfsm'),
 	zfsmTakeOverPaired(array('tank/a#autosnap_1', 'tank/b@autosnap_1'), array('tank/b'), '@autosnap_zfsm')), 'a bookmark pairs by name as its snapshot would: under our Snapshots Prefix it is ours');
 same(array(null, null, 'zfs list failed (exit 1)', array()), zfsmTakeOverCopiesRead(array('tank/data'), '', 30, function() { return array('code' => 1, 'output' => ''); }), 'a read that fails saying nothing still fails');
+// A ZFS host's copy may have its source's name, so the copy's and the source's snapshots are told apart. A copy whose newest is not on its source
+// names the newest the two share, by txg not by name, to roll back to; none when they share only a bookmark the copy has.
+$copy_side = zfsmTakeOverSeen(array($line('tank/a', 1, 100, 'off'), $line('tank/a@z-older', 31, 100), $line('tank/a@a-newer', 32, 100), $line('tank/a@own', 33, 100),
+	$line('tank/b', 2, 100, 'off'), $line('tank/b#k', 50, 100), $line('tank/b@own', 51, 100), $line('tank/c', 3, 100, 'off'), $line('tank/c@k', 50, 100)));
+$source_side = zfsmTakeOverSeen(array($line('tank/a', 4, 50, 'off'), $line('tank/a@z-older', 31, 50), $line('tank/a@a-newer', 32, 50), $line('tank/a@later', 40, 50),
+	$line('tank/s', 5, 50, 'off'), $line('tank/s@k', 50, 50)));
+same(array('its newest snapshot, own, is not on tank/a, so a scheduled copy could not add to it: Cancel, roll it back to a-newer, its newest snapshot that is on tank/a too, then Take Over',
+	'its newest snapshot, own, is not on tank/s, so a scheduled copy could not add to it', ''),
+	array(zfsmTakeOverNotOn('tank/a', 'tank/a', $copy_side, $source_side), zfsmTakeOverNotOn('tank/b', 'tank/s', $copy_side, $source_side), zfsmTakeOverNotOn('tank/c', 'tank/s', $copy_side, $source_side)),
+	'a copy named as its source is read from its own snapshots and the source\'s apart; it names the newest shared snapshot to roll back to, none when only its bookmark is shared');
+// Two scripts that copied one dataset, as one here and one to another server, each remove the other's syncoid_: neither newest is on the other,
+// which only a rollback of the copy mends (Read Only would only have the copy stay, sent again in full). One newest on the other: Read Only.
+$pairs = zfsmTakeOverSeen(array($line('tank/p', 1, 100, 'off'), $line('tank/p@shared', 60, 100), $line('tank/p@mine', 62, 100), $line('tank/q', 2, 200, 'off'), $line('tank/q@shared', 60, 100),
+	$line('tank/q@theirs', 61, 200), $line('tank/r', 3, 100, 'off'), $line('tank/r@x', 63, 100), $line('tank/t', 4, 50, 'off'), $line('tank/t@x', 63, 100), $line('tank/t@y', 64, 50)));
+$rolled_words = ' is a copy Syncoid made of the other is not clear: the newest snapshot of each is not on the other, as when two scripts copied one dataset. Roll the copy back to its newest snapshot that is on the other too, then Take Over';
+same(array('Which of tank/p and tank/q'.$rolled_words, 'Which of tank/r and tank/t is a copy Syncoid made of the other is not clear: set the copy Read Only first',
+	'Which of tank/t and tank/r is a copy Syncoid made of the other is not clear: set the copy Read Only first', array('tank/p' => 'tank/q', 'tank/q' => 'tank/p')),
+	array(zfsmTakeOverUnclear('tank/p', 'tank/q', $pairs), zfsmTakeOverUnclear('tank/r', 'tank/t', $pairs), zfsmTakeOverUnclear('tank/t', 'tank/r', $pairs), zfsmTakeOverCopyOf($pairs)[1]),
+	'two whose newest snapshots are each not on the other are unclear and told to roll the copy back; one whose newest is on the other is told Read Only');
+$two = array($read('pool/datasets'), $read('pool/marks'));
+$pool('datasets', array_merge($two[0], array("tank/two\tfilesystem", "backup/two\tfilesystem")));
+$pool('marks', array_merge($two[1], array("tank/two@autosnap_2026-12-12_00:00:01_daily\t130\t130", "tank/two@syncoid_offsite_2026-12-13:00:00:00-GMT08:00\t132\t131",
+	"backup/two@autosnap_2026-12-12_00:00:01_daily\t130\t18", "backup/two@syncoid_tower_2026-12-12:00:00:00-GMT08:00\t131\t19")));
+$pool('props', array_merge($base, array("backup/two\tcreation\t1700000000")));
+same('Which of tank/two and backup/two'.$rolled_words, zfsmTakeOverPreview('tank/two', $cfg)['error'] ?? '', 'Take Over of a dataset two scripts copied says to roll the copy back, not to set it Read Only');
+$pool('datasets', $two[0]);
+$pool('marks', $two[1]);
+$pool('props', $base);
 @unlink($work.'/calls.log');
 same(array('can_proceed' => true, 'below' => 'tank/data/kid, tank/data/other', 'datasets' => array('tank/data', 'tank/data/kid', 'tank/data/other'),
 	'read_only' => 'tank/data/copy (a copy of tank/src), tank/data/copy/sub (a copy of tank/src/sub), tank/data/twin (a copy of tank/one)', 'copies' => array('tank/data/copy', 'tank/data/copy/sub', 'tank/data/twin'),
@@ -366,6 +394,8 @@ putenv('ZFSM_TEST_JOB_DIR='.$work.'/state');
 $c = 'backup/zfs_backups/tank_data';
 $snap = 'syncoid_nas_2026-12-03:00:00:00-GMT08:00';
 $snap_02 = 'syncoid_nas_2026-12-02:00:00:00-GMT08:00';
+// What a copy that stays as its newest snapshot is not on $source says to do: roll it back to $snap, the newest the two share.
+$roll_to = function($source) use ($snap) { return ': Cancel, roll it back to '.$snap.', its newest snapshot that is on '.$source.' too, then Take Over'; };
 // tank/data and its child, with their copies under the script's layout (pool/parent/<pool>_<dataset>), mounted, as Syncoid leaves them; with
 // $others an older copy and one in another pool.
 $moving = function($extra = array(), $props = array(), $marks = array(), $others = false) use ($pool, $sync, $c) {
@@ -449,13 +479,21 @@ same(array($plain, $plain, array('moves' => $plain['moves'], 'stays' => 'backup/
 	'a copy whose newest snapshot is on its source only as a bookmark, Read Only or not, is a copy that moves and ranks by it, as a scheduled copy adds to it from there');
 $moving(array(), array(), array($c."#offsite\t105\t8"));
 same($plain, $review(), 'a bookmark of the copy\'s own, newer than its snapshots, is not taken for its newest');
-$place = function($job, $source = 'tank/data') use ($cfg) {
-	return zfsmTakeOverMovePlace($source, array('off', '/mnt/'.$source, true), $job === null ? array() : array($job), zfsmNewSnapshotName($cfg, 1800000000));
+$place = function($job, $source = 'tank/data', $server = '') use ($cfg) {
+	return zfsmTakeOverMovePlace($source, array('off', '/mnt/'.$source, true), $job === null ? array() : array($job), zfsmNewSnapshotName($cfg, 1800000000), $server);
 };
-same(array($none, $none, $none, $none, str_replace('tank/data', 'tank', $none), $none, array('backup/tank/data', 'backup/'), array('usb/tank/data', 'usb/')),
-	array($place(null), $place(array('server' => 'nas') + $copies_job), $place(array('every' => 'none', 'dest' => '/') + $copies_job), $place(array('dest' => 'tank/backup/') + $copies_job),
+same(array($none, $none, $none, str_replace('tank/data', 'tank', $none), $none, array('backup/tank/data', 'backup/'), array('usb/tank/data', 'usb/')),
+	array($place(null), $place(array('every' => 'none', 'dest' => '/') + $copies_job), $place(array('dest' => 'tank/backup/') + $copies_job),
 		$place(array('dataset' => '') + $copies_job, 'tank'), $place(array('dataset' => '', 'leave_out' => array('data')) + $copies_job), $place($copies_job), $place(array('dest' => 'usb/') + $copies_job)),
-	'none go here: no schedule, one to a server, None, Copy Under in its own pool, a pool\'s own dataset under the default, one the default leaves out; else where, in its pool or not');
+	'none go here: no schedule, None, Copy Under in its own pool, a pool\'s own dataset under the default, one the default leaves out; else where, in its pool or not');
+same(array('the scheduled copies of tank/data go to server nas, and a copy can\'t move to another server', array('backup/tank/data', 'backup/'),
+	'the scheduled copies of tank/data go to this server, and a copy can\'t move to another server', 'the scheduled copies of tank/data go to server nas, and a copy can\'t move to another server'),
+	array($place(array('server' => 'nas') + $copies_job), $place(array('server' => 'box') + $copies_job, 'tank/data', 'box'), $place($copies_job, 'tank/data', 'box'), $place(array('server' => 'nas') + $copies_job, 'tank/data', 'box')),
+	'a copy goes where its scheduled copies go on its own server, and stays, saying where they go, when they go to another');
+$jobs(array(array('server' => 'nas') + $copies_job));
+same(array('moves' => '', 'stays' => $c.': the scheduled copies of tank/data go to server nas, and a copy can\'t move to another server'.$kid, 'moving' => array()), $review(),
+	'with Copy Under on another server, the review says the copy here stays because its scheduled copies go there, not that Replication is unset');
+$jobs(array($copies_job));
 $moving();
 $pool('datasets', array_merge($read('pool/datasets'), array("backup/vol\tvolume")));
 $under = function($dest, $env = '') use ($jobs, $copies_job, $review) {
@@ -493,7 +531,7 @@ foreach (array($c, $c.'/kid') as $own) {
 }
 $jobs(array($copies_job));
 same(array($c.': backup/tank/data already exists'.$kid, $c.': whether it can move could not be read: backup/tank/data could not be read'.$kid,
-	$c.': its newest snapshot, syncoid_nas_2026-12-04:00:00:00-GMT08:00, is not on tank/data, so a scheduled copy could not add to it'.$kid,
+	$c.': its newest snapshot, syncoid_nas_2026-12-04:00:00:00-GMT08:00, is not on tank/data, so a scheduled copy could not add to it'.$roll_to('tank/data').$kid,
 	$c.': '.$c.'/mine is below it but is no copy of tank/data/mine: move it out first'.$kid,
 	$c.": it uses the key of 'backup/zfs_backups', and 'backup/tank/data' is not below 'backup/zfs_backups'".$kid, $c.": whether it can move could not be read: cannot open '".$c."/kid': Input/output error".$kid, '',
 	$c.': a schedule sends copies into it (the copy to '.$c.')'.$kid, '', $c.': a schedule is set for it or one below it (the copy to usb/offsite)'.$kid,
@@ -551,7 +589,7 @@ $jobs(array($copies_job));
 $alongs[] = $along(array('backup/a', 'backup/a/x', 'tank/data/kid/x'), array("backup/a\tcreation\t1700000100", "backup/a/x\tcreation\t1700000100"),
 	array('backup/a'.$sync('03')."\t203\t9", 'tank/data/kid/x'.$sync('03')."\t403\t34", 'backup/a/x'.$sync('03')."\t403\t9"));
 same(array(array('moves' => $c.' to backup/tank/data', 'stays' => 'backup/a: '.$c.'/kid, below '.$c.', moves there with it', 'along' => $c.'/kid'),
-	array('moves' => $c.' to backup/tank/data', 'stays' => '', 'along' => $c.'/kid: its newest snapshot, syncoid_nas_2026-12-04:00:00:00-GMT08:00, is not on tank/data/kid, so a scheduled copy could not add to it'),
+	array('moves' => $c.' to backup/tank/data', 'stays' => '', 'along' => $c.'/kid: its newest snapshot, syncoid_nas_2026-12-04:00:00:00-GMT08:00, is not on tank/data/kid, so a scheduled copy could not add to it'.$roll_to('tank/data/kid')),
 	array('moves' => $c.' to backup/tank/data', 'stays' => '', 'along' => $c.'/kid: the scheduled copies of tank/data/kid go to backup/elsewhere/tank/data/kid'),
 	array('moves' => $c.' to backup/tank/data', 'stays' => '', 'along' => $c.'/kid: the scheduled copies of tank/data/kid go to usb/tank/data/kid'),
 	array('moves' => $c.' to backup/tank/data', 'stays' => 'backup/a: '.$c.'/kid, below '.$c.', moves there with it; backup/a/x: below backup/a, which stays', 'along' => $c.'/kid')), $alongs,
@@ -575,7 +613,7 @@ $holders = array($along(array('backup/a'), $c_stays, array('backup/a'.$sync('03'
 putenv('ZFSM_TEST_LIST_FAIL=backup/tank/data');
 $holders[] = $along(array('backup/a'), $c_stays, array('backup/a'.$sync('03')."\t203\t9", $c.$sync('04')."\t104\t8"));
 putenv('ZFSM_TEST_LIST_FAIL');
-$stayed_c = $c.': its newest snapshot, syncoid_nas_2026-12-04:00:00:00-GMT08:00, is not on tank/data, so a scheduled copy could not add to it'.$kid;
+$stayed_c = $c.': its newest snapshot, syncoid_nas_2026-12-04:00:00:00-GMT08:00, is not on tank/data, so a scheduled copy could not add to it'.$roll_to('tank/data').$kid;
 same(array(array('moves' => 'backup/a to backup/tank/data/kid', 'stays' => $stayed_c, 'along' => ''),
 	array('moves' => '', 'stays' => 'backup/a: zfs could not receive the copy due at backup/tank/data over the dataset made there to hold this one, as one of the two is encrypted; '.$stayed_c, 'along' => ''),
 	array('moves' => '', 'stays' => 'backup/a: whether it can move could not be read: the datasets above backup/tank/data/kid could not be read; '.$c.': whether it can move could not be read: backup/tank/data could not be read'.$kid, 'along' => '')), $holders,

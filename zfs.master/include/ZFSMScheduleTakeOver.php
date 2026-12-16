@@ -73,7 +73,7 @@ function zfsmTakeOverCopies($zdataset, $rows, $own, $wait) {
 	if (isset($copies[$zdataset])) return $zdataset.' is a copy Syncoid made of '.$copies[$zdataset].': take over '.$copies[$zdataset].' instead';
 	$open = array_filter($rows, function($row) { return $row[0] !== 'on'; });
 	$unclear = array_intersect_key($unclear, $open);
-	if ($unclear) return 'Which of '.key($unclear).' and '.current($unclear).' is a copy Syncoid made of the other is not clear: set the copy Read Only first';
+	if ($unclear) return zfsmTakeOverUnclear(key($unclear), current($unclear), $seen);
 	$read_only = array_intersect_key($copies, $open);
 	foreach (array_keys($rows) as $name) {
 		$copy = isset($copies[$name]) ? null : zfsmTakeOverCopyAbove($name, $read_only);
