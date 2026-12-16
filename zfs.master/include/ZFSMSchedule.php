@@ -69,9 +69,9 @@ function zfsmScheduleValid($job) {
 }
 
 // A copy's choice saved as $key (Send's Decrypted; remake, If the copy is gone; replace, Replace a copy): only on a copy's schedule,
-// only as true, and with $here only for a copy on this server.
-function zfsmScheduleTickValid($job, $key, $here = false) {
-	return !array_key_exists($key, $job) || ($job[$key] === true && $job['dest'] !== '' && !zfsmScheduleCopiesUnder($job) && (!$here || $job['server'] === ''));
+// only as true, and with $kept only for a copy this server's zfs reaches (zfsmScheduleCopyKept): here or on a ZFS host.
+function zfsmScheduleTickValid($job, $key, $kept = false) {
+	return !array_key_exists($key, $job) || ($job[$key] === true && $job['dest'] !== '' && !zfsmScheduleCopiesUnder($job) && (!$kept || zfsmScheduleCopyKept($job)));
 }
 
 // The copy is a dataset in a pool here or on a ZFS host, or one name inside the area on a trusted server (zfsmReplicaTargetDest). Which
@@ -345,7 +345,7 @@ function zfsmScheduleWrong($job) {
 	if ($leave !== '') $fix[] = $leave;
 	$note = zfsmScheduleNoteWrong($job);
 	if ($note !== '') $fix[] = $note;
-	if (isset($job['replace']) && $job['server'] !== '') $fix[] = 'Replace a copy that no longer matches is only for a copy on this server';
+	if (isset($job['replace']) && !zfsmScheduleCopyKept($job)) $fix[] = 'Replace a copy that no longer matches is only for a copy on this server or a ZFS host';
 	if ($fix === array() && !zfsmScheduleValid($job)) $fix[] = 'give the copy a name as Replicate does';
 	return implode('; ', $fix);
 }

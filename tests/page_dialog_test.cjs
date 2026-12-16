@@ -856,6 +856,20 @@ async function confirm() {
   assert.deepEqual(posts.at(-1), {cmd: 'replicatedataset', zdataset: 'tank/new', snapshot: '', destination: 'backup/new', server: 'box', every: 'hourly', time: '00:00', days: '1,2,3,4,5,6,0', keep: '', copy_keeps: '30d'},
     'and Replicate sends it');
   window.Swal2.close();
+  // The dialog opens on the last copy's server: Replace shows at once there for a ZFS host, not for a trusted server.
+  const boxAnswer = replicateAnswer;
+  const opensOn = async last => {
+    replicateAnswer = () => ({...remoteOptions, last_destination: last, can_proceed: false, error: ''});
+    window.addDatasetContext('tank', 'tank/new', 0, 'menu', 0, 'none', '', 'volume');
+    menu.find(option => option.text === 'Replicate').action({preventDefault() {}});
+    await settle();
+    const shown = [server().value, window.document.getElementById('zfsm-replicate-replace-row').style.display !== 'none'];
+    window.Swal2.close();
+    return shown;
+  };
+  assert.deepEqual([await opensOn({server: 'box', dest: 'backup/data'}), await opensOn({server: 'nas', dest: 'data'})], [['box', true], ['nas', false]],
+    'opened on box, Replace shows; opened on nas, it does not');
+  replicateAnswer = boxAnswer;
   // Send, for an encrypted dataset only: its pick is planned and posted, and a change plans again.
   const remoteAnswer = replicateAnswer;
   replicateAnswer = data => ({...options, encrypted: true, ...(data.destination === '' ? {can_proceed: false, error: ''} : {can_proceed: true, mode: 'full', size: 1, raw: data.decrypt !== '1', how: 'choice'})});
@@ -897,6 +911,9 @@ async function confirm() {
     replace.dispatchEvent(new window.Event('change'));
     await settle();
     const replanned = posts.at(-1);
+    await pick('box');
+    const replaceHost = replaceRow();
+    const hostPlanned = posts.at(-1);
     await pick('nas');
     const replaceThere = replaceRow();
     const remakeRow = window.document.getElementById('zfsm-replicate-remake-row').style.display !== 'none';
@@ -906,8 +923,9 @@ async function confirm() {
     assert.deepEqual([here, there, back, posts.at(-1).cmd, posts.at(-1).server, posts.at(-1).every, posts.at(-1).copy_keeps], [true, false, true, 'replicatedataset', 'nas', 'hourly', ''],
       'Copy Keeps shows for a repeat to This server, not to nas, and is sent only while it shows');
     assert.deepEqual([remakeRow, posts.at(-1).remake], [true, '1'], 'If the copy is gone shows for a repeat to nas too, and is sent');
-    assert.deepEqual([replaceHere, replanned.cmd, replanned.server, replanned.replace, replaceThere, 'replace' in posts.at(-1)], [true, 'previewreplicate', '', '1', false, false],
-      'Replace shows for This server, and ticking it plans again with it; for nas it is hidden, and not sent though still ticked');
+    assert.deepEqual([replaceHere, replanned.cmd, replanned.server, replanned.replace, replaceHost, hostPlanned.cmd, hostPlanned.server, hostPlanned.replace, replaceThere, 'replace' in posts.at(-1)],
+      [true, 'previewreplicate', '', '1', true, 'previewreplicate', 'box', '1', false, false],
+      'Replace shows for This server and the ZFS host box, and ticking it plans with it; for nas it is hidden, and not sent though still ticked');
     window.Swal2.close();
   }
 

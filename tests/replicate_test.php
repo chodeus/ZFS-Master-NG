@@ -175,7 +175,7 @@ $prop = function($line) use ($work) { file_put_contents($work.'/pool/props', $li
 $ahead = 'backup/data already holds tank/data@b, which is newer than tank/data@a';
 same(array('backup/data already holds tank/data@b', array('full', 'backup/data_replaced_<minute>', $ahead), 'backup/empty already exists and holds no snapshot, so it can\'t be updated without destroying it'),
 	array($replacing('b'), $replacing('a'), $replacing('b', 'backup/empty')), 'one that holds the snapshot, or none, stays; one ahead of it is replaced, saying why');
-same('', zfsmReplicateAside(zfsmReplicatePlan('tank/data', 'a', 'backup/data', array('replace' => true)), 'tank/data'), 'and goes aside');
+same('', zfsmReplicateAside(zfsmReplicatePlan('tank/data', 'a', 'backup/data', array('replace' => true)), 'tank/data', array('server' => '')), 'and goes aside');
 $to = $aside();
 // Diagnostics masks this line's names by its words (diagnostics_bundle_test).
 same(1, substr_count((string)@file_get_contents(zfsmLogFile()), 'Replication of tank/data to backup/data replaces the copy, which held a newer snapshot than the one sent; the old copy is now '.$to."\n"),
@@ -205,7 +205,7 @@ putenv('ZFSM_TEST_MOUNTED_FAIL=1');
 $unlisted = $replacing('c');
 putenv('ZFSM_TEST_MOUNTED_FAIL');
 same(array($unmatched, $unmatched.'; it is not read-only, so it is not replaced: only a read-only copy is', $unmatched.'; backup/data is mounted, so it is not replaced: unmount it first',
-	$unmatched.'; backup/data/sub is below it, so it is not replaced: only a copy with nothing below it is', $unmatched.'; whether it is read-only could not be read',
+	$unmatched.'; backup/data/sub is below it, so it is not replaced: only a copy with nothing below it is', $unmatched."; whether it is read-only could not be read: cannot get property for 'backup/data': Input/output error",
 	$unmatched."; whether it is mounted or has datasets below it could not be read: cannot open 'backup/data': Input/output error", array('full', 'backup/data_replaced_<minute>', '')),
 	array($refuse('c', 'backup/data'), $off, $mounted, $below, $unread, $unlisted, $replacing('c')), 'one that went its own way is replaced only when asked, read-only, unmounted and with nothing below it');
 
@@ -665,7 +665,7 @@ same(array('send -P -v -L -i tank/data@b tank/data@c'), $calls('send'), 'sends t
 same(array($remote_mark('c')), $names('tank/data', 'bookmark'), 'and the bookmark moves to c');
 same(array(1, 4, 1), $logins($ssh()), 'still one login: exists, token, snapshots and the stream ride it');
 same(array('backup/replicas/tower/data on server nas already holds tank/data@c'), array(zfsmReplicatePreview('tank/data', 'c', 'data', $cfg, 'nas')['error']), 'the copy there is read back through the checker');
-same('backup/replicas/tower/data on server nas already holds tank/data@c, which is newer than tank/data@b; only a copy on this server is replaced',
+same('backup/replicas/tower/data on server nas already holds tank/data@c, which is newer than tank/data@b; only a copy on this server or a ZFS host is replaced',
 	zfsmReplicatePreview('tank/data', 'b', 'data', $cfg, 'nas', false, array('replace' => true))['error'], 'and one there is never replaced');
 same($warning('backup/replicas/tower/data on server nas already holds c, which is newer than b', 'Replicate can\'t send an older snapshot to it', 'the-copy-holds-a-newer-snapshot'),
 	$guide(zfsmReplicatePreview('tank/data', 'b', 'data', $cfg, 'nas')), 'a copy there ahead of the snapshot is a warning');

@@ -484,6 +484,109 @@ same(0, zfsmRunReplicate('tank/data', 'sched3', 'backup/deep/rep', null, true, '
 same(array("zfs 'create' '-o' 'canmount=off' '-o' 'readonly=on' '-o' 'zfs.master:holder=on' 'backup/deep'"), array_values(preg_grep("/'create' /", $ran($ssh()))), 'box makes backup/deep to hold it');
 same(array('backup/deep/rep@sched3'), $names('backup/deep/rep', 'snapshot'), 'and takes the copy');
 
+// Replace a copy on box that no longer matches, as here: only a read-only one, unmounted, with nothing below it and not the name a schedule
+// gives another dataset's copy there, each refusal naming box. The run renames it aside by zfs there, sends in full, and renames it back there
+// when the send fails. A trusted server's copy is never replaced, and that server is not asked.
+$reset();
+runProcess('zfs', array('snapshot', 'tank/data@rp1'));
+same(0, zfsmRunReplicate('tank/data', 'rp1', 'backup/rp', null, false, 'box'), 'a copy on box to replace');
+file_put_contents($work.'/pool/marks', "backup/rp@stray\t9901\t99000\n", FILE_APPEND);
+runProcess('zfs', array('snapshot', 'tank/data@rp2'));
+$rp_plan = function() use ($cfg) {
+	$plan = zfsmReplicatePreview('tank/data', 'rp2', 'backup/rp', $cfg, 'box', false, array('replace' => true));
+	return $plan['can_proceed'] ? array($plan['mode'], preg_match('/^backup\/rp_replaced_\d{8}_\d{4}$/D', (string)$plan['replace'])) : $plan['error'];
+};
+$rp_prop = function($line) use ($work) { file_put_contents($work.'/pool/props', $line."\n", FILE_APPEND); };
+$rp_prop("backup/rp\treadonly\toff");
+$off = $rp_plan();
+$rp_prop("backup/rp\treadonly\ton");
+$rp_prop("backup/rp\tmounted\tyes");
+$mounted = $rp_plan();
+$rp_prop("backup/rp\tmounted\tno");
+file_put_contents($work.'/pool/datasets', "backup/rp/sub\tfilesystem\n", FILE_APPEND);
+$below = $rp_plan();
+file_put_contents($work.'/pool/datasets', str_replace("backup/rp/sub\tfilesystem\n", '', file_get_contents($work.'/pool/datasets')));
+putenv('ZFSM_TEST_PROP_FAIL=backup/rp readonly');
+$unread = $rp_plan();
+putenv('ZFSM_TEST_PROP_FAIL');
+$jobs_saved = file_get_contents(zfsmScheduleFile());
+file_put_contents(zfsmScheduleFile(), json_encode(array_merge(json_decode($jobs_saved, true), array(array('id' => '0b0b0b0b', 'dataset' => 'tank/vol', 'dest' => 'backup/rp', 'server' => 'box',
+	'every' => 'hourly', 'minute' => 5, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0)))));
+$named = $rp_plan();
+file_put_contents(zfsmScheduleFile(), $jobs_saved);
+$u = "backup/rp@stray is not on this dataset, so backup/rp on server box can't be updated without destroying it";
+same(array($u.'; it is not read-only, so it is not replaced: only a read-only copy is', $u.'; backup/rp on server box is mounted, so it is not replaced: unmount it first',
+	$u.'; backup/rp/sub is below it, so it is not replaced: only a copy with nothing below it is', $u."; whether it is read-only could not be read: cannot get property for 'backup/rp': Input/output error",
+	$u.'; it has the name a schedule gives the copy of tank/vol, so it is not replaced: give this copy another name', array('full', 1)),
+	array($off, $mounted, $below, $unread, $named, $rp_plan()), 'one on box is replaced only when read-only, unmounted, with nothing below it and no schedule\'s name there, each read on box');
+$ssh();
+$rp_plan();
+same(array("zfs 'get' '-H' '-p' '-o' 'value' 'readonly' 'backup/rp'", "zfs 'list' '-H' '-o' 'name,mounted' '-t' 'filesystem,volume' '-r' 'backup/rp'"),
+	array_values(preg_grep("/^zfs '(get' .* 'readonly'|list' '-H' '-o' 'name,mounted')/", $ran($ssh()))), 'box reads whether its copy is read-only, mounted or has datasets below it, by its own zfs');
+same(array('U; only a copy on this server or a ZFS host is replaced', array()), array(zfsmReplicaPlanReplace(array('dest' => 'data'), array('server' => 'nas', 'area' => 'backup/replicas/tower'), 'tank/data', 'U', ''), $ssh()),
+	'one on the trusted server nas is not, and nas is not asked');
+
+$reset();
+same(0, zfsmRunReplicate('tank/data', 'rp2', 'backup/rp', null, false, 'box', null, null, array('replace' => true)), 'a run replaces the copy on box');
+$on_box = $ran($ssh());
+$renames = array_values(preg_grep("/^zfs 'rename' /", $on_box));
+$aside = preg_match("/^zfs 'rename' 'backup\/rp' '(backup\/rp_replaced_\d{8}_\d{4})'$/D", $renames[0] ?? '', $match) === 1 ? $match[1] : 'no rename aside on box: '.implode('; ', $on_box);
+same(array(1, array("zstd -d -q -c | zfs 'receive' '-s' '-u' '-o' 'readonly=on' '-o' 'canmount=noauto' 'backup/rp'")), array(count($renames), array_values(preg_grep("/'receive' /", $on_box))),
+	'box renames it aside by its own zfs, then receives a new copy: '.$aside);
+same(array(array('backup/rp@rp2'), array($aside.'@rp1', $aside.'@stray')), array($names('backup/rp', 'snapshot'), $names($aside, 'snapshot')), 'the old copy keeps its snapshots there');
+same(array('normal: Replication of tank/data@rp2 to backup/rp on server box finished (in full). The old copy is now '.$aside.' on server box: destroy it when you no longer need it.'),
+	$read('notify-detail.log'), 'the notification names the old copy and its server');
+same(1, substr_count($log(), 'Replication of tank/data to backup/rp on server box replaces the copy, which no longer matched; the old copy is now '.$aside."\n"), 'and so does the log');
+
+runProcess('zfs', array('rename', $aside, 'backup/rp-old'));
+file_put_contents($work.'/pool/marks', "backup/rp@stray2\t9902\t99100\n", FILE_APPEND);
+$stray = array('backup/rp@rp2', 'backup/rp@stray2');
+$replace = function() { return zfsmRunReplicate('tank/data', 'rp2', 'backup/rp', null, false, 'box', null, null, array('replace' => true)); };
+$reset();
+putenv('ZFSM_TEST_RENAME_FAIL=backup/rp');
+same(1, $replace(), 'a rename box refuses fails the run');
+putenv('ZFSM_TEST_RENAME_FAIL');
+$told_rp = $read('notify-detail.log');
+same(array(1, array(), $stray), array(preg_match('/^warning: Replication of tank\/data to backup\/rp on server box not started: backup\/rp on server box could not be renamed to backup\/rp_replaced_\d{8}_\d{4}, '
+	.'so it is not replaced: cannot rename \?backup\/rp\?: dataset is busy$/D', $told_rp[0] ?? ''), preg_grep("/'receive' /", $ran($ssh())), $names('backup/rp', 'snapshot')),
+	'before it sends, saying box\'s why, and the copy stays as it was: '.implode(' | ', $told_rp));
+$reset();
+putenv('ZFSM_TEST_SEND_FAIL=1');
+same(1, $replace(), 'a send that fails');
+$told_rp = $read('notify-detail.log');
+same(array(2, 1, $stray), array(count(preg_grep("/^zfs 'rename' /", $ran($ssh()))), preg_match('/ The old copy is back at backup\/rp on server box\.$/D', $told_rp[0] ?? ''), $names('backup/rp', 'snapshot')),
+	'box renames it aside, then back, and the notification says so: '.implode(' | ', $told_rp));
+same(1, substr_count($log(), "Replication of tank/data to backup/rp on server box failed, so the old copy is back at backup/rp\n"), 'and the log');
+$reset();
+putenv('ZFSM_TEST_RENAME_FAIL=backup/rp_replaced_*');
+same(1, $replace(), 'and one whose rename back box refuses');
+putenv('ZFSM_TEST_RENAME_FAIL');
+putenv('ZFSM_TEST_SEND_FAIL');
+$told_rp = $read('notify-detail.log');
+same(1, preg_match('/ The old copy is now (backup\/rp_replaced_\d{8}_\d{4}) on server box, as renaming it back failed: cannot rename \?\1\?: dataset is busy\.$/D', $told_rp[0] ?? '', $match),
+	'says where the old copy is there: '.implode(' | ', $told_rp));
+runProcess('zfs', array('rename', $match[1], 'backup/rp'));
+// Box unread after the send: the rename back is tried, and zfs there keeps a name that is taken.
+$target = zfsmReplicaTargetOpen('box');
+runProcess('zfs', array('rename', 'backup/rp', 'backup/rp_replaced_x'));
+runProcess('zfs', array('create', 'backup/rp_replaced_y'));
+putenv('ZFSM_TEST_HOST_LIST_FAIL=1');
+$free = zfsmReplicateAsideAfter(array('replace' => 'backup/rp_replaced_x', 'dest' => 'backup/rp'), 'tank/data', $target, 1, 'It failed.');
+$taken = zfsmReplicateAsideAfter(array('replace' => 'backup/rp_replaced_y', 'dest' => 'backup/rp'), 'tank/data', $target, 1, 'It failed.');
+putenv('ZFSM_TEST_HOST_LIST_FAIL');
+zfsmReplicaDisconnect($target);
+same(array('It failed. The old copy is back at backup/rp on server box.', 'It failed. The old copy is now backup/rp_replaced_y on server box, as renaming it back failed: cannot rename ?backup/rp_replaced_y?: dataset already exists.', $stray),
+	array($free, $taken, $names('backup/rp', 'snapshot')), 'whether its name is free not read on box: renamed back where it is free, kept aside where it is not');
+// Cut off part-way: the new copy stays at the name for the next run to carry on, the old one aside.
+$reset();
+putenv('ZFSM_TEST_SEND_CUT=1');
+same(1, $replace(), 'a send to box cut off part-way');
+putenv('ZFSM_TEST_SEND_CUT');
+$told_rp = $read('notify-detail.log');
+same(array(1, 'resume'), array(preg_match('/Replicate it again to carry on from where it stopped\. The old copy is now backup\/rp_replaced_\d{8}_\d{4} on server box\.$/D', $told_rp[0] ?? ''),
+	zfsmReplicatePreview('tank/data', 'rp2', 'backup/rp', $cfg, 'box')['mode'] ?? null), 'the old copy stays aside there, and the next run carries on: '.implode(' | ', $told_rp));
+$reset();
+
 // A server's copy, one name, is no copy on a ZFS host that took its name since.
 same(array('', ''), array(zfsmReplicaRemoteRemove('nas'), zfsmReplicaHostAdd('nas', '10.0.20.12', 22, 'backup', $host_key, zfsmKeyFingerprint($host_key))), 'nas removed, and a ZFS host named nas added');
 same(1, zfsmRunReplicate('tank/data', 'sched2', 'sched copy', null, true, 'nas', $scheduled, 0), 'a scheduled run of a copy on the server nas');
