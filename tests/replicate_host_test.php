@@ -350,6 +350,122 @@ same(array($read_mounted, "zstd -d -q -c | zfs 'receive' '-s' '-u' '-o' 'readonl
 same(array(array('backup/cu/tank/cu@'.zfsmNewSnapshotName($cfg, $t + 27000)), true, 'normal: Scheduled copies under backup/cu on server box: 1 of 1 dataset(s) copied. It works again after 5 run(s) with a problem.'),
 	array($names('backup/cu/tank/cu', 'snapshot'), zfsmDatasetExists('backup/cu/tank/cu/kid'), $failed()), 'the copy landed, keeping what its source keeps, and the one below stays');
 
+// A rename: the copy on box follows it there, as here, and a level box lacks is made a holder first. Its bookmarks take the new names,
+// a stopped run's hold too, and a repeat set in Replicate that sends below the copy on box follows it.
+$pool('datasets', array_merge($read('pool/datasets'), array("tank/deep9\tfilesystem")));
+$hold = function($zdataset, $zdest) use ($cfg, $t) { return $zdataset.'@'.zfsmNewSnapshotName($cfg, $t + 27000)."\t".zfsmKeepHoldTag(zfsmKeepTag('box', $zdest)); };
+// The repeat sending into the copy on box, below: its bookmark and a stopped run's hold, named for where it sends. Other tools'
+// bookmarks are left as they are.
+$kid = 'tank/cu/kid@'.zfsmNewSnapshotName($cfg, $t + 23400);
+$pool('marks', array_merge($read('pool/marks'), array("tank/cu#syncoid_box_2026-12-16\t".zfsmReplicaMarks('tank/cu')[0]['guid']."\t1", "tank/cu#zfsm_daily_2026-12-16\t".zfsmReplicaMarks('tank/cu')[0]['guid']."\t2", 'tank/cu/kid#'.zfsmReplicaBookmarkPrefix('box@backup/cu/tank/cu/x').zfsmNewSnapshotName($cfg, $t + 23400)."\t".zfsmReplicaMarks('tank/cu/kid')[0]['guid']."\t1")));
+$pool('holds', array($hold('tank/cu', 'backup/cu/tank/cu'), $kid."\t".zfsmKeepHoldTag(zfsmKeepTag('box', 'backup/cu/tank/cu/x'))));
+// tank/deep9's own copies due on box, so the level is read for encryption there; this server's own backup/cu/tank/cu, sent on, is no reason
+// to keep box's copy of that name.
+same(true, $dialog('tank/deep9', array())['saved'], 'tank/deep9 gets copies on box');
+$repeat = function($id, $zdataset, $dest, $server) { return array($id => array('id' => $id, 'dataset' => $zdataset, 'dest' => $dest, 'server' => $server, 'every' => 'daily', 'hour' => 3, 'day' => 0)); };
+zfsmScheduleChange(function($jobs) use ($repeat) { return $jobs + $repeat('4f5a6b7c', 'tank/cu/kid', 'backup/cu/tank/cu/x', 'box') + $repeat('4f5a6b7d', 'backup/cu/tank/cu', 'usb/cu', ''); });
+$reset();
+same(array('succeeded' => array('tank/deep9/cu' => 0), 'failed' => array()), renameDataset('tank/cu', 'tank/deep9/cu', 0, $cfg), 'a rename into a dataset whose copy box lacks');
+$exists = function($zdest) { return "zfs 'list' '-H' '-o' 'name,type' '$zdest'"; };
+same(array($exists('backup/cu/tank/cu'), "zfs 'list' '-H' '-p' '-d' '1' '-t' 'snapshot' '-o' 'name,guid,createtxg' '-s' 'createtxg' 'backup/cu/tank/cu'", $exists('backup/cu/tank/deep9/cu'),
+	$exists('backup/cu/tank'), $exists('backup/cu/tank/deep9'), "zfs 'get' '-H' '-p' '-o' 'property,value,source' 'encryption,keystatus,zfs.master:raw' 'backup/cu/tank'",
+	$exists('backup'), $exists('backup/cu'), $exists('backup/cu/tank/deep9'),
+	"zfs 'create' '-o' 'canmount=off' '-o' 'readonly=on' '-o' 'zfs.master:holder=on' 'backup/cu/tank/deep9'", "zfs 'rename' 'backup/cu/tank/cu' 'backup/cu/tank/deep9/cu'"),
+	$ran($ssh()), 'box reads the copy and its new name, makes the level it lacks a holder, and renames the copy, each by zfs there');
+$mark = function($zdataset, $zdest, $at) use ($cfg, $t) { return $zdataset.'#'.zfsmReplicaBookmarkPrefix('box@'.$zdest).zfsmNewSnapshotName($cfg, $t + $at); };
+same(array(array('tank/deep9/cu#syncoid_box_2026-12-16', 'tank/deep9/cu#zfsm_daily_2026-12-16', $mark('tank/deep9/cu', 'backup/cu/tank/deep9/cu', 27000)), array($mark('tank/deep9/cu/kid', 'backup/cu/tank/deep9/cu/kid', 23400), $mark('tank/deep9/cu/kid', 'backup/cu/tank/deep9/cu/x', 23400))),
+	array($names('tank/deep9/cu', 'bookmark'), $names('tank/deep9/cu/kid', 'bookmark')), 'their bookmarks take the copies\' new names, the repeat\'s into it too');
+same(array(array('tank/deep9/cu/kid@'.zfsmNewSnapshotName($cfg, $t + 23400)."\t".zfsmKeepHoldTag(zfsmKeepTag('box', 'backup/cu/tank/deep9/cu/x')), $hold('tank/deep9/cu', 'backup/cu/tank/deep9/cu')), 'backup/cu/tank/deep9/cu/x'),
+	array($read('pool/holds'), array_column(zfsmScheduleRead()['valid'], 'dest', 'id')['4f5a6b7c']), 'the holds take the copies\' new names, and the repeat sends below it there');
+zfsmScheduleChange(function($jobs) { return array_diff_key($jobs, array('4f5a6b7d' => 1)); });
+zfsmScheduleRemove($own('tank/deep9')['id'], $cfg);
+// With its snapshot gone from the source, the bookmark keeps the next run incremental.
+$pool('holds', array());
+$pool('marks', array_values(preg_grep('~^tank/deep9/cu@~', $read('pool/marks'), PREG_GREP_INVERT)));
+$reset();
+same(0, zfsmScheduleRun($cu, $cfg, $t + 28800), 'the next run');
+same(array(array('backup/cu/tank/deep9/cu@'.zfsmNewSnapshotName($cfg, $t + 27000), 'backup/cu/tank/deep9/cu@'.zfsmNewSnapshotName($cfg, $t + 28800)), 1), array($names('backup/cu/tank/deep9/cu', 'snapshot'), count(preg_grep("/'receive' .*'backup\/cu\/tank\/deep9\/cu'$/", $ran($ssh())))),
+	'sends the changes to the renamed copy on box');
+// A copy on box that another schedule sends copies into stays; so does one box refuses to rename, or one on a box that can't be asked.
+// Each says why, and a stopped run's hold takes the new name all the same, as the next run lands there.
+$stopped = function($zdataset, $zdest) use ($cfg, $t) { return $zdataset.'@'.zfsmNewSnapshotName($cfg, $t + 28800)."\t".zfsmKeepHoldTag(zfsmKeepTag('box', $zdest)); };
+$pool('holds', array($stopped('tank/deep9/cu', 'backup/cu/tank/deep9/cu')));
+zfsmScheduleChange(function($jobs) use ($repeat) { return $jobs + $repeat('4f5a6b7e', 'tank/data', 'backup/cu/tank/deep9/cu/y', 'box'); });
+putenv('ZFSM_TEST_HOLD_FAIL=1');
+same(array('Copy backup/cu/tank/deep9/cu on server box' => 'left where it is, as a schedule sends copies into it (the copy to backup/cu/tank/deep9/cu/y on server box), so the next copy of the renamed dataset is a full one; a stopped run\'s holds on its snapshots move to backup/cu/tank/cu3, but not all its holds were: tank/cu3@'.zfsmNewSnapshotName($cfg, $t + 28800).' (cannot hold snapshot \'tank/cu3@'.zfsmNewSnapshotName($cfg, $t + 28800).'\': permission denied); the repeats set in Replicate that send into it still do'),
+	renameDataset('tank/deep9/cu', 'tank/cu3', 0, $cfg)['failed'], 'a copy another schedule sends into on box, whose hold could not move');
+putenv('ZFSM_TEST_HOLD_FAIL');
+zfsmScheduleChange(function($jobs) { return array_diff_key($jobs, array('4f5a6b7e' => 1)); });
+renameDataset('tank/cu3', 'tank/deep9/cu', 0, $cfg);
+$reset();
+// The repeat into it still sends there, so its stopped run's hold keeps its name.
+$kidHeld = function($zdataset) use ($cfg, $t) { return $zdataset.'@'.zfsmNewSnapshotName($cfg, $t + 23400)."\t".zfsmKeepHoldTag(zfsmKeepTag('box', 'backup/cu/tank/deep9/cu/x')); };
+$pool('holds', array_merge($read('pool/holds'), array($kidHeld('tank/deep9/cu/kid'))));
+putenv('ZFSM_TEST_RENAME_FAIL=backup/cu/tank/deep9/cu');
+same(array('Copy backup/cu/tank/deep9/cu on server box' => 'not renamed with it: cannot rename \'backup/cu/tank/deep9/cu\': dataset is busy. It stays under its old name, so the next copy of the renamed dataset is a full one; the repeats set in Replicate that send into it still do'),
+	renameDataset('tank/deep9/cu', 'tank/cu3', 0, $cfg)['failed'], 'a rename box refuses, and the repeat sending into the copy there is named');
+putenv('ZFSM_TEST_RENAME_FAIL');
+same(array($kidHeld('tank/cu3/kid'), $stopped('tank/cu3', 'backup/cu/tank/cu3')), $read('pool/holds'), 'the stopped run\'s hold takes the name the next run lands at, the repeat\'s keeps its');
+same(array("zfs 'rename' 'backup/cu/tank/deep9/cu' 'backup/cu/tank/cu3'", $exists('backup/cu/tank/deep9/cu')), array_slice($ran($ssh()), -2), 'whether it moved all the same is read on box');
+$ssh();
+same(array(array(), array($exists('backup/cu/tank/cu3'), $exists('backup'))), array(renameDataset('tank/cu3', 'tank/deep9/cu', 0, $cfg)['failed'], $ran($ssh())),
+	'renamed back, to where its copy is: box has no copy of that name, in a pool it has');
+same(array($kidHeld('tank/deep9/cu/kid'), $stopped('tank/deep9/cu', 'backup/cu/tank/deep9/cu')), $read('pool/holds'), 'and the hold takes back the name its copy has');
+$pool('holds', array());
+putenv('ZFSM_TEST_SSH_FAIL=ssh: connect to host 10.0.20.12 port 22: Connection refused');
+$unasked = renameDataset('tank/deep9/cu', 'tank/cu3', 0, $cfg)['failed'];
+putenv('ZFSM_TEST_SSH_FAIL');
+unlink(zfsmReplicaDownFile('box'));
+same(array('Copy backup/cu/tank/deep9/cu on server box' => 'any copy there keeps its name, with those below it, as box could not be asked (Nothing answers SSH at 10.0.20.12 port 22: turn SSH on there, or check the port. ssh said: ssh: connect to host 10.0.20.12 port 22: Connection refused); a run that copies tank/cu3 there sends it in full'),
+	$unasked, 'a box that can\'t be asked');
+same(array(true, false), array(zfsmDatasetExists('backup/cu/tank/deep9/cu'), zfsmDatasetExists('backup/cu/tank/cu3')), 'and nothing is renamed there');
+renameDataset('tank/cu3', 'tank/deep9/cu', 0, $cfg);
+$hosts_json = file_get_contents($work.'/flash/ssh/hosts.json');
+file_put_contents($work.'/flash/ssh/hosts.json', '{');
+same(array('Copy backup/cu/tank/deep9/cu on server box' => 'any copy there keeps its name, with those below it, as box could not be asked ('.rtrim(zfsmReplicaRemotesUnreadable('hosts'), '.').'); a run that copies tank/cu3 there sends it in full'),
+	renameDataset('tank/deep9/cu', 'tank/cu3', 0, $cfg)['failed'], 'nor while hosts.json is unread, as box may be a ZFS host');
+file_put_contents($work.'/flash/ssh/hosts.json', $hosts_json);
+renameDataset('tank/cu3', 'tank/deep9/cu', 0, $cfg);
+// A level above its new name box can't read: zfs rename never ran there, so whether it moved is not asked.
+putenv('ZFSM_TEST_LIST_FAIL=backup/cu/tank');
+$unread = renameDataset('tank/deep9/cu', 'tank/cu3', 0, $cfg)['failed'];
+putenv('ZFSM_TEST_LIST_FAIL');
+same(array(array('Copy backup/cu/tank/deep9/cu on server box' => 'not renamed with it: the datasets above its new name could not be read. It stays under its old name, so the next copy of the renamed dataset is a full one; the repeats set in Replicate that send into it still do'), $exists('backup/cu/tank')),
+	array($unread, array_slice(array_values(preg_grep("/'list' '-H' '-o' 'name,type'/", $ran($ssh()))), -1)[0]), 'a level box can\'t read, and no read after it');
+renameDataset('tank/cu3', 'tank/deep9/cu', 0, $cfg);
+// A rename box makes but then fails, after which it can't read the copy's old name or its new one, or that read stops at the limit:
+// neither name is claimed.
+foreach (array('backup/cu/tank/deep9/cu', 'backup/cu/tank/cu3', 'backup/cu/tank/deep9/cu:124') as $unreadable) {
+	putenv('ZFSM_TEST_RENAME_UNMOUNTED=backup/cu/tank/deep9/cu');
+	putenv('ZFSM_TEST_RENAME_UNREAD='.$unreadable);
+	$unknown = renameDataset('tank/deep9/cu', 'tank/cu3', 0, $cfg)['failed'];
+	putenv('ZFSM_TEST_RENAME_UNMOUNTED');
+	putenv('ZFSM_TEST_RENAME_UNREAD');
+	unlink($work.'/pool/unread');
+	same(array('Copy backup/cu/tank/deep9/cu on server box' => 'perhaps renamed with it: cannot mount \'/mnt/backup/cu/tank/cu3\': mountpoint is not a directory. Whether it has its old name or its new one could not be read: check which before its next copy; the repeats set in Replicate that send into it still do'),
+		$unknown, 'a rename box may have made, '.$unreadable.' unread');
+	same(array(), renameDataset('tank/cu3', 'tank/deep9/cu', 0, $cfg)['failed'], 'and back, its copy with it');
+}
+// A rename box makes but then fails: it moved, and why is said.
+putenv('ZFSM_TEST_RENAME_UNMOUNTED=backup/cu/tank/deep9/cu');
+same(array('Copy backup/cu/tank/deep9/cu on server box' => 'renamed with it, but cannot mount \'/mnt/backup/cu/tank/cu3\': mountpoint is not a directory'),
+	renameDataset('tank/deep9/cu', 'tank/cu3', 0, $cfg)['failed'], 'a rename box makes but then fails');
+putenv('ZFSM_TEST_RENAME_UNMOUNTED');
+renameDataset('tank/cu3', 'tank/deep9/cu', 0, $cfg);
+// A box whose pool hangs, its read stopped at the limit: the rename says so, and goes on.
+putenv('ZFSM_TEST_EXISTS_TIMEOUT=backup/cu/tank/deep9/cu');
+$hung = renameDataset('tank/deep9/cu', 'tank/cu3', 0, $cfg);
+putenv('ZFSM_TEST_EXISTS_TIMEOUT');
+same(array('succeeded' => array('tank/cu3' => 0), 'failed' => array('Copy backup/cu/tank/deep9/cu on server box' => 'not renamed with it, as whether it can move could not be read: ssh timed out; the repeats set in Replicate that send into it still do')),
+	$hung, 'a box that hangs');
+renameDataset('tank/cu3', 'tank/deep9/cu', 0, $cfg);
+// The dataset above it, whose copy on box is the holder made for it: the holder moves there, the copy inside it.
+$ssh();
+same(array(), renameDataset('tank/deep9', 'tank/deep10', 0, $cfg)['failed'], 'a rename of the dataset above it');
+same(array("zfs 'get' '-H' '-p' '-o' 'source' 'zfs.master:holder' 'backup/cu/tank/deep9'", "zfs 'rename' 'backup/cu/tank/deep9' 'backup/cu/tank/deep10'"),
+	array_values(preg_grep("/'(zfs.master:holder|rename)' /", $ran($ssh()))), 'box reads that it is a holder, and renames it there');
+renameDataset('tank/deep10', 'tank/deep9', 0, $cfg);
+
 // Making a gone copy again makes the datasets above it on box, as here; one that can't be read there stops it.
 $reset();
 $told = array();

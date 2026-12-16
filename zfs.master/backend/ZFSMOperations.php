@@ -67,9 +67,13 @@ function zfsmDatasetGone($name) {
 	return zfsmDatasetMissing($name) === true && zfsmDatasetMissing(strtok($name, '/')) === false;
 }
 
-// After zfs rename failed: whether it moved $from to $to all the same, as 2.0 and 2.1 fail one they can't mount or share there.
-function zfsmRenameLanded($from, $to) {
-	return zfsmDatasetGone($from) && zfsmDatasetMissing($to) === false;
+// After zfs rename failed: whether it moved $from to $to all the same, as 2.0 and 2.1 fail one they can't mount or share there; null when
+// that can't be told. $missing reads a name as zfsmDatasetMissing does: here, or where a copy lives.
+function zfsmRenameLanded($from, $to, $missing = 'zfsmDatasetMissing') {
+	$gone = $missing($from);
+	if ($gone !== true) return $gone === false ? false : null;
+	// zfs says the same of one in a pool not imported now.
+	return $missing(strtok($from, '/')) === false && $missing($to) === false ? true : null;
 }
 
 // Whether a failed zfs command's output says its dataset does not exist. Only the closing diagnostic counts: a name may itself contain the words.
