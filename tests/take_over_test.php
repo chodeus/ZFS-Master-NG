@@ -278,7 +278,7 @@ same(array(array(array(), array(), '', array()), true, 'Which of backup/mine and
 $waits = array();
 zfsmTakeOverCopiesRead(array('tank/a'), '', 30, function($wait) use (&$waits) { $waits[] = $wait; return array('code' => 0, 'output' => count($waits) === 1 ? "tank/a@syncoid_x\ntank/b@syncoid_x" : ''); });
 same(array(30, 60), $waits, 'the guid read, of most of a server\'s snapshots, waits longer than the names read');
-$line = function($name, $guid, $made, $readonly = '-') { return $name."\t".$guid."\t".$guid."\t".$made."\t".$readonly; };
+$line = function($name, $guid, $made, $readonly = '-', $txg = null) { return $name."\t".$guid."\t".($txg ?? $guid)."\t".$made."\t".$readonly; };
 same(array(array('tank/c' => 'tank/s'), array('tank/d' => 'tank/s', 'tank/e1' => 'tank/e2', 'tank/e2' => 'tank/e1', 'tank/r' => 'tank/w', 'tank/s' => 'tank/d', 'tank/w' => 'tank/r')),
 	zfsmTakeOverCopyOf(zfsmTakeOverSeen(array($line('tank/s', 1, 100, 'off'), $line('tank/s@x', 10, 100), $line('tank/c', 2, 200, 'off'), $line('tank/c@x', 10, 100), $line('tank/d', 3, 300, 'off'),
 		$line('tank/d@x', 10, 100), $line('tank/d@y', 11, 300), $line('tank/e1', 4, 500, 'off'), $line('tank/e1@z', 12, 500), $line('tank/e2', 5, 500, 'off'), $line('tank/e2@z', 12, 500),
@@ -295,10 +295,10 @@ same(array(array(), array('tank/a', 'tank/b')), array(zfsmTakeOverPaired(array('
 	zfsmTakeOverPaired(array('tank/a#autosnap_1', 'tank/b@autosnap_1'), array('tank/b'), '@autosnap_zfsm')), 'a bookmark pairs by name as its snapshot would: under our Snapshots Prefix it is ours');
 same(array(null, null, 'zfs list failed (exit 1)', array()), zfsmTakeOverCopiesRead(array('tank/data'), '', 30, function() { return array('code' => 1, 'output' => ''); }), 'a read that fails saying nothing still fails');
 // A ZFS host's copy may have its source's name, so the copy's and the source's snapshots are told apart. A copy whose newest is not on its source
-// names the newest the two share, by txg not by name, to roll back to; none when they share only a bookmark the copy has.
-$copy_side = zfsmTakeOverSeen(array($line('tank/a', 1, 100, 'off'), $line('tank/a@z-older', 31, 100), $line('tank/a@a-newer', 32, 100), $line('tank/a@own', 33, 100),
+// names the newest the two share, by txg, not by name or guid, to roll back to; none when they share only a bookmark the copy has.
+$copy_side = zfsmTakeOverSeen(array($line('tank/a', 1, 100, 'off'), $line('tank/a@z-older', 39, 100, '-', 31), $line('tank/a@a-newer', 32, 100), $line('tank/a@own', 33, 100),
 	$line('tank/b', 2, 100, 'off'), $line('tank/b#k', 50, 100), $line('tank/b@own', 51, 100), $line('tank/c', 3, 100, 'off'), $line('tank/c@k', 50, 100)));
-$source_side = zfsmTakeOverSeen(array($line('tank/a', 4, 50, 'off'), $line('tank/a@z-older', 31, 50), $line('tank/a@a-newer', 32, 50), $line('tank/a@later', 40, 50),
+$source_side = zfsmTakeOverSeen(array($line('tank/a', 4, 50, 'off'), $line('tank/a@z-older', 39, 50, '-', 31), $line('tank/a@a-newer', 32, 50), $line('tank/a@later', 40, 50),
 	$line('tank/s', 5, 50, 'off'), $line('tank/s@k', 50, 50)));
 same(array('its newest snapshot, own, is not on tank/a, so a scheduled copy could not add to it: Cancel, roll it back to a-newer, its newest snapshot that is on tank/a too, then Take Over',
 	'its newest snapshot, own, is not on tank/s, so a scheduled copy could not add to it', ''),
