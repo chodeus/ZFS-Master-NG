@@ -91,7 +91,7 @@ const remote = context.zfsmReplicateHtml({snapshots: [], servers: ['nas', 'x<y']
 assert.match(remote, /<select id="zfsm-replicate-server"[^>]*><option value="">This server<\/option><option value="nas" selected>nas<\/option><option value="x&lt;y">x&lt;y<\/option><\/select>/,
   'This server, then each trusted server, escaped; the last copy\'s is picked');
 assert.match(remote, /id="zfsm-replicate-dest"[^>]*placeholder="name"[^>]*value="da&quot;ta"/, 'its name inside the area is filled in');
-assert.match(remote, /<p id="zfsm-replicate-replace-row" style="margin:\.5em 0;display:none">/, 'with Replace hidden, as only a copy on This server is replaced');
+assert.match(remote, /<p id="zfsm-replicate-replace-row" style="margin:\.5em 0;display:none">/, 'with Replace hidden, as a trusted server\'s copy is never replaced');
 const gone = context.zfsmReplicateHtml({snapshots: [], servers: ['nas'], last_destination: {server: 'old', dest: 'backup/replicas/tower/data'}}, 'tank/data');
 assert.match(gone, /<option value="">This server<\/option><option value="nas">nas<\/option>/, 'a last copy on a server no longer trusted picks This server');
 assert.match(gone, /id="zfsm-replicate-dest"[^>]*placeholder="pool\/dataset"[^>]*value=""/, 'with nothing filled in');
@@ -105,7 +105,7 @@ assert.deepEqual([null, {server: '', dest: 'backup/data'}, {server: 'nas', dest:
 const host = context.zfsmReplicateHtml({snapshots: [], servers: ['nas', 'box'], hosts: ['box'], last_destination: {server: 'box', dest: 'backup/host "copy'}}, 'tank/data');
 assert.match(host, /<option value="">This server<\/option><option value="nas">nas<\/option><option value="box" selected>box<\/option>/, 'servers, then hosts; the last copy\'s host is picked');
 assert.match(host, /id="zfsm-replicate-dest"[^>]*placeholder="pool\/dataset"[^>]*value="backup\/host &quot;copy"/, 'and its copy\'s whole name filled in');
-assert.match(host, /<p id="zfsm-replicate-replace-row" style="margin:\.5em 0;display:none">/, 'with Replace hidden, as only a copy on This server is replaced');
+assert.match(host, /<p id="zfsm-replicate-replace-row" style="margin:\.5em 0">/, 'with Replace shown, as a copy on a ZFS host is replaced as one here is');
 assert.deepEqual([[null, 'box'], [{server: 'box', dest: 'a/b/c'}, 'box'], [{server: 'box', dest: 'a/b/c'}, 'nas']].map(([last, server]) => context.zfsmReplicateName(last, server, 'tank/media/photos', ['box'])),
   ['', 'a/b/c', 'photos'], 'a host has no name to offer until it holds a copy, then that copy\'s whole name');
 assert.deepEqual(['', 'box', 'nas'].map(server => context.zfsmReplicatePlaceholder(server, ['box'])), ['pool/dataset', 'pool/dataset', 'name'], 'a full name here and on a host, one name on a server');

@@ -484,9 +484,8 @@ same(0, zfsmRunReplicate('tank/data', 'sched3', 'backup/deep/rep', null, true, '
 same(array("zfs 'create' '-o' 'canmount=off' '-o' 'readonly=on' '-o' 'zfs.master:holder=on' 'backup/deep'"), array_values(preg_grep("/'create' /", $ran($ssh()))), 'box makes backup/deep to hold it');
 same(array('backup/deep/rep@sched3'), $names('backup/deep/rep', 'snapshot'), 'and takes the copy');
 
-// Replace a copy on box that no longer matches, as here: only a read-only one, unmounted, with nothing below it and not the name a schedule
-// gives another dataset's copy there, each refusal naming box. The run renames it aside by zfs there, sends in full, and renames it back there
-// when the send fails. A trusted server's copy is never replaced, and that server is not asked.
+// Replace a copy on box that no longer matches, as one here: refused as here, it goes aside by zfs there, and back when the send fails.
+// A trusted server's copy is never replaced, and that server is not asked.
 $reset();
 runProcess('zfs', array('snapshot', 'tank/data@rp1'));
 same(0, zfsmRunReplicate('tank/data', 'rp1', 'backup/rp', null, false, 'box'), 'a copy on box to replace');
@@ -518,7 +517,7 @@ $u = "backup/rp@stray is not on this dataset, so backup/rp on server box can't b
 same(array($u.'; it is not read-only, so it is not replaced: only a read-only copy is', $u.'; backup/rp on server box is mounted, so it is not replaced: unmount it first',
 	$u.'; backup/rp/sub is below it, so it is not replaced: only a copy with nothing below it is', $u."; whether it is read-only could not be read: cannot get property for 'backup/rp': Input/output error",
 	$u.'; it has the name a schedule gives the copy of tank/vol, so it is not replaced: give this copy another name', array('full', 1)),
-	array($off, $mounted, $below, $unread, $named, $rp_plan()), 'one on box is replaced only when read-only, unmounted, with nothing below it and no schedule\'s name there, each read on box');
+	array($off, $mounted, $below, $unread, $named, $rp_plan()), 'one on box is replaced only when read-only, unmounted, with nothing below it and not the name a schedule gives another copy there');
 $ssh();
 $rp_plan();
 same(array("zfs 'get' '-H' '-p' '-o' 'value' 'readonly' 'backup/rp'", "zfs 'list' '-H' '-o' 'name,mounted' '-t' 'filesystem,volume' '-r' 'backup/rp'"),
@@ -566,7 +565,7 @@ $told_rp = $read('notify-detail.log');
 same(1, preg_match('/ The old copy is now (backup\/rp_replaced_\d{8}_\d{4}) on server box, as renaming it back failed: cannot rename \?\1\?: dataset is busy\.$/D', $told_rp[0] ?? '', $match),
 	'says where the old copy is there: '.implode(' | ', $told_rp));
 runProcess('zfs', array('rename', $match[1], 'backup/rp'));
-// Box unread after the send: the rename back is tried, and zfs there keeps a name that is taken.
+// Box unread after the send: the rename back is tried, and zfs there refuses a name that is taken.
 $target = zfsmReplicaTargetOpen('box');
 runProcess('zfs', array('rename', 'backup/rp', 'backup/rp_replaced_x'));
 runProcess('zfs', array('create', 'backup/rp_replaced_y'));

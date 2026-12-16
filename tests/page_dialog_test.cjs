@@ -856,20 +856,6 @@ async function confirm() {
   assert.deepEqual(posts.at(-1), {cmd: 'replicatedataset', zdataset: 'tank/new', snapshot: '', destination: 'backup/new', server: 'box', every: 'hourly', time: '00:00', days: '1,2,3,4,5,6,0', keep: '', copy_keeps: '30d'},
     'and Replicate sends it');
   window.Swal2.close();
-  // The dialog opens on the last copy's server: Replace shows at once there for a ZFS host, not for a trusted server.
-  const boxAnswer = replicateAnswer;
-  const opensOn = async last => {
-    replicateAnswer = () => ({...remoteOptions, last_destination: last, can_proceed: false, error: ''});
-    window.addDatasetContext('tank', 'tank/new', 0, 'menu', 0, 'none', '', 'volume');
-    menu.find(option => option.text === 'Replicate').action({preventDefault() {}});
-    await settle();
-    const shown = [server().value, window.document.getElementById('zfsm-replicate-replace-row').style.display !== 'none'];
-    window.Swal2.close();
-    return shown;
-  };
-  assert.deepEqual([await opensOn({server: 'box', dest: 'backup/data'}), await opensOn({server: 'nas', dest: 'data'})], [['box', true], ['nas', false]],
-    'opened on box, Replace shows; opened on nas, it does not');
-  replicateAnswer = boxAnswer;
   // Send, for an encrypted dataset only: its pick is planned and posted, and a change plans again.
   const remoteAnswer = replicateAnswer;
   replicateAnswer = data => ({...options, encrypted: true, ...(data.destination === '' ? {can_proceed: false, error: ''} : {can_proceed: true, mode: 'full', size: 1, raw: data.decrypt !== '1', how: 'choice'})});
