@@ -193,8 +193,10 @@ function zfsmScheduleStartNow($id, $cfg, $now, $by, &$clashed = false) {
 	if (!zfsmScheduleRepeats($job['every'])) return ZFSM_SCHEDULE_BY[$by]['none'];
 	$array = zfsmScheduleArrayWhyNot($job);
 	if ($array !== '') return 'the array '.$array;
-	if (!zfsmNewSnapshotNameHasSeconds($cfg, $now)) return 'Snapshots Pattern has no seconds, so this run could take the snapshot name a scheduled run needs: add the seconds (s) to Snapshots Pattern';
-	$theirs = array_filter($read['valid'], function($other) use ($job, $read) { return $other['id'] === $job['id'] || zfsmScheduleShare($job, $other, $read['valid']); });
+	// A folder copy's snapshot has a name of its own.
+	$named = zfsmSchedulePatterned($job);
+	if ($named && !zfsmNewSnapshotNameHasSeconds($cfg, $now)) return 'Snapshots Pattern has no seconds, so this run could take the snapshot name a scheduled run needs: add the seconds (s) to Snapshots Pattern';
+	$theirs = array_filter($read['valid'], function($other) use ($job, $read, $named) { return $named && ($other['id'] === $job['id'] || zfsmScheduleShare($job, $other, $read['valid'])); });
 	$clash = zfsmScheduleNameClash($theirs, $cfg, $now);
 	$clashed = $clash !== '';
 	if ($clashed) return $clash;

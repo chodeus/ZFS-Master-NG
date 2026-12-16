@@ -28,13 +28,14 @@ function zfsmScheduleNoteWrong($job) {
 	return $why === '' ? '' : 'under Note, '.$why;
 }
 
-// Whether $job covers datasets below its own: a snapshot schedule or copies under a dataset, not one copy's.
+// Whether $job covers datasets below its own: a snapshot schedule, copies under a dataset or folder copies, not one copy's.
 function zfsmScheduleCovers($job) {
-	return zfsmScheduleSnapshotsOnly($job) || zfsmScheduleCopiesUnder($job);
+	return zfsmScheduleSnapshotsOnly($job) || zfsmScheduleCopiesUnder($job) || zfsmScheduleFolders($job);
 }
 
 // The test of the kind of $job, one that covers (zfsmScheduleCovers): each dataset follows one of each kind.
 function zfsmScheduleKindOf($job) {
+	if (zfsmScheduleFolders($job)) return 'zfsmScheduleFolders';
 	return zfsmScheduleCopiesUnder($job) ? 'zfsmScheduleCopiesUnder' : 'zfsmScheduleSnapshotsOnly';
 }
 

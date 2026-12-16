@@ -78,6 +78,7 @@ umount /usr/local/sbin
 "$zfsm_php" -n "$zfsm_repo/tests/replica_remote_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/pool_features_test.php"
 sh "$zfsm_repo/tests/directory_real_fs_test.sh" "$zfsm_php" "$zfsm_repo"
+"$zfsm_php" -n "$zfsm_repo/tests/folder_copy_test.php"
 # Every route admin_route_test.php has, so none is left out of a list kept by hand.
 routes=$("$zfsm_php" -n "$zfsm_repo/tests/admin_route_test.php" --list)
 [ -n "$routes" ] || { echo 'FAILED: admin_route_test.php --list names no route' >&2; exit 1; }
