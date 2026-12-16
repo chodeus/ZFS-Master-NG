@@ -152,25 +152,28 @@ function zfsmFolderLeftOut($top, $zdataset, $rows, $mounted) {
 	$mount = $rows[$zdataset][1];
 	if ($mount === '-') return $zdataset.' is a volume, which holds no files';
 	if ($mount === '' || $mount[0] !== '/') return $zdataset.' has no mountpoint';
-	if ($mount !== zfsmFolderPlaceIn($rows, $top, $zdataset)) return $zdataset.' is mounted outside '.$top.', so its copy has no place';
+	if ($mount !== rtrim($rows[$top][1] ?? '', '/').substr($zdataset, strlen($top))) return $zdataset.' is mounted outside '.$top.', so its copy has no place';
 	return isset($mounted[$zdataset]) ? '' : $zdataset.' is not mounted';
 }
 
-// Where $zdataset, at or below $top in $rows (zfsmScheduleListed), is mounted at its place in $top's folder.
-function zfsmFolderPlaceIn($rows, $top, $zdataset) {
-	return rtrim($rows[$top][1] ?? '', '/').substr($zdataset, strlen($top));
-}
-
-// The datasets just below $zdataset whose folders, and copies, its run leaves alone, by zfs's list ($rows) or the kernel's mounts ($mounted,
-// for one the list missed): each at its place, and each mounted elsewhere whose name nothing in $from, its snapshot, holds.
-function zfsmFolderBelow($zdataset, $rows, $mounted, $from) {
+// The datasets just below $zdataset, by zfs's list ($rows) or the kernel's mounts ($mounted, for one the list missed), wherever each is
+// mounted: a run of $zdataset leaves their folders, and their copies, alone.
+function zfsmFolderBelow($zdataset, $rows, $mounted) {
 	$names = array();
-	foreach (array_map(function($row) { return $row[1]; }, $rows) + $mounted as $name => $mount) {
+	foreach (array_keys($rows + $mounted) as $name) {
 		$part = (string)substr($name, strlen($zdataset) + 1);
-		if (!zfsmStartsWith($name, $zdataset.'/') || strpos($part, '/') !== false) continue;
-		if ($mount === zfsmFolderPlaceIn($rows, $zdataset, $name) || @lstat($from.'/'.$part) === false) $names[] = $part;
+		if (zfsmStartsWith($name, $zdataset.'/') && strpos($part, '/') === false) $names[] = $part;
 	}
 	return $names;
+}
+
+// What a copy of $zdataset left out of its own files: those $from, its snapshot, holds in the folders of the datasets $below; '' for none.
+function zfsmFolderHeld($zdataset, $from, $below) {
+	$held = array_filter($below, function($part) use ($from) {
+		$path = $from.'/'.$part;
+		return is_link($path) || !is_dir($path) ? @lstat($path) !== false : count((array)@scandir($path)) > 2;
+	});
+	return $held ? $zdataset.' was copied, but not its own files at the place of '.$zdataset.'/'.implode(', '.$zdataset.'/', $held) : '';
 }
 
 // One dataset's copy, listed in $rows, into $to inside $folder under its replication lock: array(whether it landed, what went wrong
@@ -188,7 +191,7 @@ function zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $to, &$wait) 
 		if (($taken['code'] ?? 1) !== 0) return array(false, $zdataset.' was not copied: its snapshot could not be taken: '.zfsmCommandError($taken, 'zfs snapshot failed'));
 		$mount = $rows[$zdataset][1];
 		$from = rtrim($mount, '/').'/.zfs/snapshot/'.$name;
-		list($landed, $said) = zfsmFolderSend($zdataset, $mount, $from, $folder, $to, zfsmFolderBelow($zdataset, $rows, $mounted, $from));
+		list($landed, $said) = zfsmFolderSend($zdataset, $mount, $from, $folder, $to, zfsmFolderBelow($zdataset, $rows, $mounted));
 		$dropped = zfsmFolderDrop($snapshot, $job['id']);
 		if ($dropped === '') return array($landed, $said);
 		return array($landed, $said !== '' ? $said.'. '.ucfirst($dropped) : $zdataset.' was copied, but '.$dropped);
@@ -212,7 +215,7 @@ function zfsmFolderSend($zdataset, $mount, $from, $folder, $to, $below) {
 	} finally {
 		zfsmCopyProgress('replicate_stop', array('dataset' => $zdataset));
 	}
-	if ($code === 0) return array(true, '');
+	if ($code === 0) return array(true, zfsmFolderHeld($zdataset, $from, $below));
 	if (zfsmJobStopping()) return array(false, $zdataset.' was not copied all through: '.ZFSM_JOBS_STOP_WHY);
 	$error = $error !== '' ? $error : 'rsync exit code '.$code;
 	// 23 and 24: rsync copied what it could.

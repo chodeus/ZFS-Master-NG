@@ -275,6 +275,8 @@ $log_lines = array(
 		.'tank/CanaryDs One/CanaryFd Kid was not copied: its snapshot could not be read (is the dataset mounted?), so its copy was left as it was',
 	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below: 0 of 1 dataset(s) copied. Left out: tank/CanaryDs One/CanaryFd Off is not mounted; tank/CanaryDs One/CanaryFd Ro is Read Only. '
 		.'tank/CanaryDs One was not copied all through: rsync error: error in file IO (code 11)',
+	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below: 1 of 1 dataset(s) copied. tank/CanaryDs One was copied, but not its own files at the place of '
+		.'tank/CanaryDs One/CanaryFd Held, tank/CanaryDs One/CanaryFd Held2',
 	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below: 1 of 2 dataset(s) copied. tank/CanaryDs One/CanaryFd Next and the datasets after it were not copied: the array is stopping',
 	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below: 1 of 1 dataset(s) copied. tank/CanaryDs One/CanaryFd Part was copied, but not every file: rsync: [sender] send_files failed to open '
 		.'"/mnt/tank/CanaryDs One/CanaryFd Part/.zfs/snapshot/zfsm-folder-0a1b2c60/Canary Secret": Permission denied (13)',
@@ -548,6 +550,8 @@ has($fd.': 2 of 3 dataset(s) copied. Left out: tank/'.$ds.'/'.$token('CanaryFdVo
 	." was not copied: its snapshot could not be read (is the dataset mounted?), so its copy was left as it was\n", $log, 'a folder copy\'s run');
 has($fd.': 0 of 1 dataset(s) copied. Left out: tank/'.$ds.'/'.$token('CanaryFd Off').' is not mounted; tank/'.$ds.'/'.$token('CanaryFd Ro').' is Read Only. tank/'.$ds
 	." was not copied all through: rsync error: error in file IO (code 11)\n", $log, 'and one rsync stopped, with two left out');
+has($fd.': 1 of 1 dataset(s) copied. tank/'.$ds.' was copied, but not its own files at the place of tank/'.$ds.'/'.$token('CanaryFd Held').', tank/'.$ds.'/'.$token('CanaryFd Held2')
+	."\n", $log, 'and files of the dataset where those below it have their folders');
 has($fd.': 1 of 2 dataset(s) copied. tank/'.$ds.'/'.$token('CanaryFd Next')." and the datasets after it were not copied: the array is stopping\n", $log, 'and one the array stopped');
 has($fd.': 1 of 1 dataset(s) copied. tank/'.$ds.'/'.$token('CanaryFd Part').' was copied, but not every file: rsync: [sender] '.zfsmDiagToken('send_files').' failed to open ?/mnt/tank/'.$ds.'/'.$token('CanaryFd Part')
 	.'/'.implode('/', array_map('zfsmDiagToken', array('.zfs', 'snapshot', 'zfsm-folder-0a1b2c60', 'Canary Secret')))."?: Permission denied (13)\n", $log, 'and rsync\'s why');

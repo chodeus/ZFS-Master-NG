@@ -124,11 +124,10 @@ file_put_contents($live.'/c.txt', 'C');
 same(0, $run(), 'the next run');
 same(array(null, 'C', 'A', 'K'), array($read($copy.'/a.txt'), $read($copy.'/c.txt'), $read($copy.'/h'), $read($copy.'/kid/k.txt')), 'the copy follows the dataset');
 
-// A dataset moved out of its place (Edit Dataset's Mountpoint) is left out, and its copy stays: its parent holds nothing of its name.
+// A dataset moved out of its place (Edit Dataset's Mountpoint) is left out, and its copy stays, its old mountpoint's empty folder too.
 $props = $lines('props');
 $pool('props', array_merge($props, array("tank/app/kid\tmountpoint\t$work/kidaway")));
 exec('umount '.escapeshellarg($live.'/kid'));
-rmdir($live.'/kid');
 $mount($work.'/kidaway');
 file_put_contents($work.'/kidaway/k.txt', 'K2');
 file_put_contents($root.'/proc/self/mounts', str_replace("$work/mnt/tank/app/kid zfs", "$work/kidaway zfs", $mounts));
@@ -171,7 +170,8 @@ same(array(0, array('ZFS Folder Copies normal: Folder copies of tank/app and bel
 	.'so its copy has no place; tank/app/vol is a volume, which holds no files.'), false), array($run(), $told, file_exists($copy.'/away')), 'one below a dataset mounted elsewhere');
 mkdir($live.'/away');
 file_put_contents($live.'/away/p.txt', 'P');
-same(array(0, 'P'), array($run(), $read($copy.'/away/p.txt')), 'a folder of tank/app named as a dataset mounted elsewhere is copied as its own');
+same(array(1, 'tank/app was copied, but not its own files at the place of tank/app/away.', null), array($run(), preg_replace('/^.*holds no files\. /', '', implode('', $told)),
+	$read($copy.'/away/p.txt')), 'files of tank/app where a dataset below it has its folder are no part of its copy, and it says so');
 exec('rm -rf '.escapeshellarg($live.'/away'));
 $pool('datasets', array_merge($saved[0], array("tank/app/none\tfilesystem", "tank/app/off\tfilesystem")));
 $pool('props', array_merge($saved[1], array("tank/app/none\tmountpoint\tnone")));
