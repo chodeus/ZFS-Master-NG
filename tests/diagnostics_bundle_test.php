@@ -271,8 +271,10 @@ $log_lines = array(
 	"Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryCopy (changes since CanaryBase) failed: cut. The snapshot it carries on from could not be held: tank/CanaryDs One@CanarySnapA (cannot hold snapshot 'tank/CanaryDs One@CanarySnapA': permission denied). If Keep or a removal by hand takes it first, this copy cannot carry on.",
 	// Folder copies (ZFSMFolder.php): what a run left out and why, what it could not copy, a folder that is not there, a snapshot that stays.
 	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below: 2 of 3 dataset(s) copied. Left out: tank/CanaryDs One/CanaryFdVol is a volume, which holds no files; '
-		.'tank/CanaryDs One/CanaryFd Away is mounted outside its parent dataset, so its copy has no place; tank/CanaryDs One/CanaryFd None has no mountpoint. '
+		.'tank/CanaryDs One/CanaryFd Away is mounted outside tank/CanaryDs One, so its copy has no place; tank/CanaryDs One/CanaryFd None has no mountpoint. '
 		.'tank/CanaryDs One/CanaryFd Kid was not copied: its snapshot could not be read (is the dataset mounted?), so its copy was left as it was',
+	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below: 0 of 1 dataset(s) copied. Left out: tank/CanaryDs One/CanaryFd Off is not mounted; tank/CanaryDs One/CanaryFd Ro is Read Only. '
+		.'tank/CanaryDs One was not copied all through: rsync error: error in file IO (code 11)',
 	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below: 1 of 2 dataset(s) copied. tank/CanaryDs One/CanaryFd Next and the datasets after it were not copied: the array is stopping',
 	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below: 1 of 1 dataset(s) copied. tank/CanaryDs One/CanaryFd Part was copied, but not every file: rsync: [sender] send_files failed to open '
 		.'"/mnt/tank/CanaryDs One/CanaryFd Part/.zfs/snapshot/zfsm-folder-0a1b2c60/Canary Secret": Permission denied (13)',
@@ -542,8 +544,10 @@ has("\n0a1b2c60\ttank/$ds (folder copies, mirror)\t/mnt/disk1/".$token('Canary B
 // Folder copies: each dataset a token and the plugin's words after it in clear, a folder on a disk its disk and tokens, rsync's quoted path ends at its quote.
 $fd = 'Schedule '.zfsmDiagToken('0a1b2c60').': Folder copies of tank/'.$ds.' and below';
 has($fd.': 2 of 3 dataset(s) copied. Left out: tank/'.$ds.'/'.$token('CanaryFdVol').' is a volume, which holds no files; tank/'.$ds.'/'.$token('CanaryFd Away')
-	.' is mounted outside its parent dataset, so its copy has no place; tank/'.$ds.'/'.$token('CanaryFd None').' has no mountpoint. tank/'.$ds.'/'.$token('CanaryFd Kid')
+	.' is mounted outside tank/'.$ds.', so its copy has no place; tank/'.$ds.'/'.$token('CanaryFd None').' has no mountpoint. tank/'.$ds.'/'.$token('CanaryFd Kid')
 	." was not copied: its snapshot could not be read (is the dataset mounted?), so its copy was left as it was\n", $log, 'a folder copy\'s run');
+has($fd.': 0 of 1 dataset(s) copied. Left out: tank/'.$ds.'/'.$token('CanaryFd Off').' is not mounted; tank/'.$ds.'/'.$token('CanaryFd Ro').' is Read Only. tank/'.$ds
+	." was not copied all through: rsync error: error in file IO (code 11)\n", $log, 'and one rsync stopped, with two left out');
 has($fd.': 1 of 2 dataset(s) copied. tank/'.$ds.'/'.$token('CanaryFd Next')." and the datasets after it were not copied: the array is stopping\n", $log, 'and one the array stopped');
 has($fd.': 1 of 1 dataset(s) copied. tank/'.$ds.'/'.$token('CanaryFd Part').' was copied, but not every file: rsync: [sender] '.zfsmDiagToken('send_files').' failed to open ?/mnt/tank/'.$ds.'/'.$token('CanaryFd Part')
 	.'/'.implode('/', array_map('zfsmDiagToken', array('.zfs', 'snapshot', 'zfsm-folder-0a1b2c60', 'Canary Secret')))."?: Permission denied (13)\n", $log, 'and rsync\'s why');

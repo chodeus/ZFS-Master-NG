@@ -263,8 +263,9 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1
 		fi ;;
 	get)
-		# A snapshot's guid or property; ZFSM_TEST_GUID_SWAP names one that is now another snapshot of that name.
+		# A snapshot's guid or property; ZFSM_TEST_GUID_SWAP names one that is now another snapshot of that name, ZFSM_TEST_SNAP_GET_FAIL one whose read fails.
 		case "$last_arg" in *@*)
+			[ "${ZFSM_TEST_SNAP_GET_FAIL:-}" = "$last_arg" ] && { printf "cannot get property for '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
 			g=$(mark "$last_arg" 2)
 			[ -n "$g" ] || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
 			[ "${ZFSM_TEST_GUID_SWAP:-}" = "$last_arg" ] && g=999
