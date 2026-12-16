@@ -1,7 +1,6 @@
 <?php
-// Folder copies (include/ZFSMFolder.php) through the real store, run, rsync and mounts: each dataset's live files a tmpfs, its snapshot
-// one the fake zfs mounts in .zfs/snapshot (ZFSM_TEST_SNAPDIR), and the folder under $GLOBALS['zfsm_root'] with /proc/self/mounts faked
-// there. Runs inside the private mount namespace of run_http_inventory_tests.sh.
+// Folder copies (include/ZFSMFolder.php) through the real run, rsync and mounts; snapshots the fake zfs mounts (ZFSM_TEST_SNAPDIR).
+// Runs inside the private mount namespace of run_http_inventory_tests.sh, /proc/self/mounts faked under $GLOBALS['zfsm_root'].
 
 error_reporting(E_ALL);
 set_error_handler(function($severity, $message, $file, $line) {

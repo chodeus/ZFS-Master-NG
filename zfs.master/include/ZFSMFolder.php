@@ -141,9 +141,8 @@ function zfsmFolderSkipped($top, $rows) {
 	return $skipped;
 }
 
-// Why a run copies no files of $zdataset, at or below $top in $rows (zfsmScheduleListed): a volume, no mountpoint, mounted elsewhere
-// than its place in $top's folder, where its copy goes, or not mounted (not in $mounted); '' when it copies them. No path: diagnostics
-// read a path to the end of its line.
+// Why a run copies no files of $zdataset, at or below $top in $rows (zfsmScheduleListed); '' when it copies them. No path in it:
+// diagnostics read a path to the end of its line.
 function zfsmFolderLeftOut($top, $zdataset, $rows, $mounted) {
 	$mount = $rows[$zdataset][1];
 	if ($mount === '-') return $zdataset.' is a volume, which holds no files';

@@ -310,9 +310,8 @@ function zfsmDiagNameTokens($rest) {
 	return preg_replace_callback('~[^/@#,]+~', function($part) { return $part[0] === '.' || $part[0] === '..' ? $part[0] : zfsmDiagToken($part[0]); }, $rest);
 }
 
-// Where a dataset's name ends in $run: after a known name with spaces; else at the first space that one of the plugin's own words or
-// another path follows; else at the run's end, because a name can hold spaces and the words after it may be part of it. A word with @
-// after a space is no user@host: the plugin writes a snapshot of a name with spaces so.
+// Where a dataset's name ends in $run: after a known name with spaces; else at the first space before the plugin's own words or another
+// path; else at the run's end, as a name can hold spaces. No user@host: a snapshot of a name with spaces reads so.
 function zfsmDiagNameEnd($run) {
 	$names = &$GLOBALS['zfsm_diag_names'];
 	$first = strstr($run, ' ', true);
