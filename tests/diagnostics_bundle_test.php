@@ -77,6 +77,7 @@ $remote_key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICanaryHostKeyCanaryHostKeyCa
 $action = function($title, $subject, $failed = null) {
 	return zfsmActionLogLines($title, $failed === null ? array('succeeded' => array($subject => 0)) : array('failed' => array($subject => $failed)))[0];
 };
+$note = function($subject, $said) { return zfsmActionLogLines('ZFS Dataset Rename', array('said' => array($subject => $said)))[0]; };
 // Replace's refusal of a copy that has the name a schedule gives one it makes now or later (zfsmReplicaPlanReplace, zfsmScheduleCopyText).
 $rp_line = function($id, $named) {
 	return 'Schedule '.$id.': Replication of tank/CanaryRpSrc to tank/CanaryRpTo not started: tank/CanaryRpTo@CanaryPrefix_1 is not on this dataset, so tank/CanaryRpTo '
@@ -239,11 +240,14 @@ $log_lines = array(
 	"ZFS Dataset Rename: Copy tank/CanaryUnder/tank/CanaryMvCopy failed: not renamed with it: cannot rename 'tank/CanaryUnder/tank/CanaryMvCopy': dataset is busy. It stays under its old name, so the next copy of the renamed dataset is a full one",
 	'ZFS Dataset Rename: Copy tank/CanaryUnder/tank/CanaryMvRep failed: the repeats set in Replicate that send into it still send to tank/CanaryUnder/tank/CanaryMvRep (Another change to the schedules is being saved; try again): set them again under Actions, Replicate',
 	// A rename a default's Leave Out matches on one side only: its entry, and the dataset's name last.
-	'ZFS Dataset Rename: Snapshot Every Dataset failed: its Leave Out (CanaryLoName) matched only the old name, so it no longer leaves out tank/CanaryLoOut',
-	'ZFS Dataset Rename: Replicate Every Dataset failed: its Leave Out (CanaryLo*) matches the new name, so it now leaves out tank/CanaryLo In',
-	'ZFS Dataset Rename: the folder copies of tank/CanaryFm New and below failed: copies into /mnt/user/CanaryFm Share/tank_CanaryFm New from its next run; the copy of the old name '
-		.'stays as it was until you remove it: /mnt/user/CanaryFm Share/tank_CanaryFm Old',
-	'ZFS Dataset Rename: the folder copies of tank/CanaryFm Gone and below failed: its folder is not there now, so it copies nothing until you set its folder again: /mnt/user/CanaryFm Share/CanaryFm Dir',
+	$note('Snapshot Every Dataset', 'its Leave Out (CanaryLoName) matched only the old name, so it no longer leaves out tank/CanaryLoOut'),
+	$note('Replicate Every Dataset', 'its Leave Out (CanaryLo*) matches the new name, so it now leaves out tank/CanaryLo In'),
+	$note('the folder copies of tank/CanaryFm New and below', 'copies into /mnt/user/CanaryFm Share/tank_CanaryFm New from its next run; the copy of the old name '
+		.'stays as it was until you remove it: /mnt/user/CanaryFm Share/tank_CanaryFm Old'),
+	$note('the folder copies of tank/CanaryFm Short and below', 'copies into /mnt/user/CanaryFm Share/tank_CanaryFm Short from its next run'),
+	$note('the folder copies of tank/CanaryFm Gone and below', 'its folder is not there now, so it copies nothing until you set its folder again: /mnt/user/CanaryFm Share/CanaryFm Dir'),
+	$note('the folder copies of tank/CanaryFm Two and below', 'copies into /mnt/user/CanaryFm Share/tank_CanaryFm Two from its next run; the copy of the old name stays as it was until '
+		.'you remove it: /mnt/user/CanaryFm Share/tank_CanaryFm Was; its folder is not there now, so it copies nothing until you set its folder again: /mnt/user/CanaryFm Gone Dir'),
 	$rp_line('0a1b2c44', 'the copy of tank/CanaryRp Ro, once tank/CanaryRp Ro is no longer Read Only'),
 	$rp_line('0a1b2c45', 'the copy of tank/CanaryRp Leg, once tank/CanaryRp Leg is no longer mounted legacy'),
 	$rp_line('0a1b2c46', 'the copy of tank/CanaryRp San, once tank/CanaryRp San no longer has Sanoid or Syncoid snapshots'),
@@ -591,13 +595,18 @@ has("Schedule ".zfsmDiagToken('0a1b2c3f').": Scheduled snapshots of 3 of 5 datas
 has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 8 dataset(s) copied, 2 left out by Leave Out. Not copied yet, because the copy of the dataset above each is missing (tank/".$token('CanaryLeaveWait').")\n",
 	$log, 'and in a run of copies\' line');
 has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 8 dataset(s) copied. Snapshot taken, not sent while a parity operation runs; the first run after the check sends the changes (tank/".$token('CanaryWaitA').', tank/'.$token('CanaryWait B').")\n", $log, 'copies under it a check held');
-has('ZFS Dataset Rename: Snapshot Every Dataset failed: its Leave Out ('.$token('CanaryLoName').') matched only the old name, so it no longer leaves out tank/'.$token('CanaryLoOut')."\n",
+has('ZFS Dataset Rename: Snapshot Every Dataset: its Leave Out ('.$token('CanaryLoName').') matched only the old name, so it no longer leaves out tank/'.$token('CanaryLoOut')."\n",
 	$log, 'a rename\'s Leave Out note: its entry and the dataset are tokens, its words stay');
-has('ZFS Dataset Rename: Replicate Every Dataset failed: its Leave Out ('.$token('CanaryLo').'*) matches the new name, so it now leaves out tank/'.$token('CanaryLo In')."\n",
+has('ZFS Dataset Rename: Replicate Every Dataset: its Leave Out ('.$token('CanaryLo').'*) matches the new name, so it now leaves out tank/'.$token('CanaryLo In')."\n",
 	$log, 'and a prefix keeps its *');
-has('ZFS Dataset Rename: the folder copies of tank/'.$token('CanaryFm New').' and below failed: copies into /mnt/user/'.$token('CanaryFm Share').'/'.$token('tank_CanaryFm New')
+has('ZFS Dataset Rename: the folder copies of tank/'.$token('CanaryFm New').' and below: copies into /mnt/user/'.$token('CanaryFm Share').'/'.$token('tank_CanaryFm New')
 	.' from its next run; the copy of the old name stays as it was until you remove it: /mnt/user/'.$token('CanaryFm Share').'/'.$token('tank_CanaryFm Old')."\n", $log, 'and a rename\'s word on a folder copy');
-has('ZFS Dataset Rename: the folder copies of tank/'.$token('CanaryFm Gone').' and below failed: its folder is not there now, so it copies nothing until you set its folder again: /mnt/user/'
+has('ZFS Dataset Rename: the folder copies of tank/'.$token('CanaryFm Short').' and below: copies into /mnt/user/'.$token('CanaryFm Share').'/'.$token('tank_CanaryFm Short')
+	." from its next run\n", $log, 'with no old copy');
+has('ZFS Dataset Rename: the folder copies of tank/'.$token('CanaryFm Two').' and below: copies into /mnt/user/'.$token('CanaryFm Share').'/'.$token('tank_CanaryFm Two')
+	.' from its next run; the copy of the old name stays as it was until you remove it: /mnt/user/'.$token('CanaryFm Share').'/'.$token('tank_CanaryFm Was')
+	.'; its folder is not there now, so it copies nothing until you set its folder again: /mnt/user/'.$token('CanaryFm Gone Dir')."\n", $log, 'and two of one dataset');
+has('ZFS Dataset Rename: the folder copies of tank/'.$token('CanaryFm Gone').' and below: its folder is not there now, so it copies nothing until you set its folder again: /mnt/user/'
 	.$token('CanaryFm Share').'/'.$token('CanaryFm Dir')."\n", $log, 'or that its folder is gone');
 $rp_seen = function($id, $named) use ($token, $snap) {
 	$to = 'tank/'.$token('CanaryRpTo');

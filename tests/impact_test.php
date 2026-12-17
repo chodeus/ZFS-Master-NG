@@ -220,7 +220,9 @@ same(array(array('name' => 'tank/a', 'mountpoint' => "/mnt/a\rb"), array('name' 
 same(array('/data', '/data/tv'), zfsmShareViews(array('/mnt/cache/data', '/mnt/cache/data/tv', '/mnt/cache', '/elsewhere/data')), 'share views: a pool root is no share');
 same('a?b?; c?d', zfsmSafeText("a<b>\nc'd"), 'unsafe characters, and a new line becomes a separator');
 same(500, strlen(zfsmSafeText(str_repeat('x', 900))), 'length cap');
-same(array('T: tank succeeded', 'T: tank/x failed: nope', 'T: tank/y failed: see the dialog'), zfsmActionLogLines('T', array('succeeded' => array('tank' => 0), 'failed' => array('tank/x' => 'nope', 'tank/y' => array('a')))), 'one log line per subject');
+same(array('T: tank succeeded', 'T: tank/x failed: nope', 'T: tank/y failed: see the dialog', 'T: tank/z: moved'),
+	zfsmActionLogLines('T', array('succeeded' => array('tank' => 0), 'failed' => array('tank/x' => 'nope', 'tank/y' => array('a')), 'said' => array('tank/z' => 'moved'))),
+	'one log line per subject, and a note with no failed');
 same(array('abc' => 'plex', 'def' => 'my app'), zfsmContainerNames("abc plex\ndef my app\n"), 'container names');
 
 // Who is using it: a real process with its working directory inside the mount

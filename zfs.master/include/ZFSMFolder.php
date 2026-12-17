@@ -31,15 +31,18 @@ function zfsmFolderTop($job) {
 	return $job['dest'].'/'.zfsmFolderName($job['dataset']);
 }
 
-// Each folder copy a dataset rename moved ($before and $after it, by id): what it copies into now, and that the old copy stays; or
-// that its folder is gone, as one in the dataset renamed goes with it.
+// Each folder copy a dataset rename moved ($before and $after it, by id): what it copies into now, and that the old copy, if any, stays;
+// or that its folder is gone, as one in the dataset renamed goes with it. Two of one dataset share its line.
 function zfsmFolderMoved($before, $after) {
 	$said = array();
 	foreach ($after as $id => $job) {
 		$was = $before[$id] ?? null;
 		if (!zfsmScheduleFolders($job) || $was === null || $was['dataset'] === $job['dataset']) continue;
-		$said[zfsmScheduleWhat($job)] = !is_dir(zfsmStatePath($job['dest'])) ? 'its folder is not there now, so it copies nothing until you set its folder again: '.$job['dest']
-			: 'copies into '.zfsmFolderTop($job).' from its next run; the copy of the old name stays as it was until you remove it: '.zfsmFolderTop($was);
+		$note = !is_dir(zfsmStatePath($job['dest'])) ? 'its folder is not there now, so it copies nothing until you set its folder again: '.$job['dest']
+			: 'copies into '.zfsmFolderTop($job).' from its next run'
+			.(is_dir(zfsmStatePath(zfsmFolderTop($was))) ? '; the copy of the old name stays as it was until you remove it: '.zfsmFolderTop($was) : '');
+		$what = zfsmScheduleWhat($job);
+		$said[$what] = isset($said[$what]) ? $said[$what].'; '.$note : $note;
 	}
 	return $said;
 }

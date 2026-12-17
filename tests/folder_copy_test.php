@@ -360,15 +360,29 @@ chmod($root.'/usr/local/sbin/update_cron', 0755);
 $snapOther = array('id' => 'aaaa0001', 'dataset' => 'tank/other', 'dest' => '') + $job;
 unset($snapOther['folder']);
 file_put_contents(zfsmScheduleFile(), json_encode(array(array('dataset' => 'tank/other') + $job, array('id' => '0e0e0e0e') + $job, $snapOther)));
+mkdir($root.'/mnt/disk1/backup/tank_other');
+$said = function($from, $to) use ($cfg) {
+	$answer = renameDataset($from, $to, 0, $cfg);
+	same(array(), $answer['failed'], 'nothing failed renaming '.$from);
+	return $answer['said'] ?? array();
+};
 same(array('the folder copies of tank/else and below' => 'copies into /mnt/disk1/backup/tank_else from its next run; the copy of the old name stays as it was until you remove it: /mnt/disk1/backup/tank_other'),
-	renameDataset('tank/other', 'tank/else', 0, $cfg)['failed'], 'a rename says where its folder copies go, and nothing of its other schedules or those of others');
+	$said('tank/other', 'tank/else'), 'a rename says where its folder copies go, and nothing of its other schedules or those of others');
 $saving = zfsmJobLock(zfsmJobDir('schedule').'/settings.lock', false);
-same(array('Schedules of tank/else' => 'not moved to tank/other (Another change to the schedules is being saved; try again): Remove them in Settings and set them again under Actions, Schedules or Replicate'),
-	renameDataset('tank/else', 'tank/other', 0, $cfg)['failed'], 'and nothing of them when they did not follow');
+$answer = renameDataset('tank/else', 'tank/other', 0, $cfg);
+same(array(array('Schedules of tank/else' => 'not moved to tank/other (Another change to the schedules is being saved; try again): Remove them in Settings and set them again under Actions, Schedules or Replicate'), null),
+	array($answer['failed'], $answer['said'] ?? null), 'and nothing of them when they did not follow');
 zfsmJobUnlock($saving);
 file_put_contents(zfsmScheduleFile(), json_encode(array(array('dataset' => 'tank/other', 'dest' => '/mnt/disk1/gone') + $job)));
 same(array('the folder copies of tank/else and below' => 'its folder is not there now, so it copies nothing until you set its folder again: /mnt/disk1/gone'),
-	renameDataset('tank/other', 'tank/else', 0, $cfg)['failed'], 'and that its folder is gone, as one in the dataset renamed goes with it');
+	$said('tank/other', 'tank/else'), 'and that its folder is gone, as one in the dataset renamed goes with it');
+file_put_contents(zfsmScheduleFile(), json_encode(array(array('dataset' => 'tank/else') + $job)));
+same(array('the folder copies of tank/other and below' => 'copies into /mnt/disk1/backup/tank_other from its next run'), $said('tank/else', 'tank/other'),
+	'and of the old copy only when there is one');
+mkdir($root.'/mnt/disk1/second');
+file_put_contents(zfsmScheduleFile(), json_encode(array(array('dataset' => 'tank/other') + $job, array('id' => '0e0e0e0e', 'dataset' => 'tank/other', 'dest' => '/mnt/disk1/second') + $job)));
+same(array('the folder copies of tank/else and below' => 'copies into /mnt/disk1/backup/tank_else from its next run; the copy of the old name stays as it was until you remove it: '
+	.'/mnt/disk1/backup/tank_other; copies into /mnt/disk1/second/tank_else from its next run'), $said('tank/other', 'tank/else'), 'and of each of two folder copies of one dataset');
 
 // rsync's own end: 23 and 24 copied what they could, which counts as a copy; another code did not.
 putenv('PATH='.$work.'/shim:'.getenv('PATH'));
