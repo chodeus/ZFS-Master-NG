@@ -80,17 +80,23 @@ function zfsmFolderInside($copies, $mount) {
 	return $inside;
 }
 
-// $job's copy in $folder, where it is, and each folder copy's in $jobs by its folder as named, no disk read for it (zfsmFolderTopPlaces):
-// a run leaves each out, or two copies in one dataset would copy each other at every run.
-function zfsmFolderCopies($job, $folder, $jobs, $mounts) {
-	$copies = zfsmFolderTopPlaces($job, $folder, $mounts);
-	foreach (zfsmFolderCopying($jobs) as $other) $copies = array_merge($copies, zfsmFolderTopPlaces($other, zfsmStatePath($other['dest']), $mounts));
+// $job's copy in $folder, where it is, and each folder copy's in $jobs by its folder as named, no disk read for it (zfsmFolderTopPlaces,
+// $rows: zfsmScheduleListed's): a run leaves each out, or two copies in one dataset would copy each other at every run.
+function zfsmFolderCopies($job, $folder, $jobs, $mounts, $rows) {
+	$copies = zfsmFolderTopPlaces($job, $folder, $mounts, $rows);
+	foreach (zfsmFolderCopying($jobs) as $other) $copies = array_merge($copies, zfsmFolderTopPlaces($other, zfsmStatePath($other['dest']), $mounts, $rows));
 	return array_values(array_unique($copies));
 }
 
-// Where $job's copy is with its folder at $folder: at each place of that (zfsmFolderPlaces).
-function zfsmFolderTopPlaces($job, $folder, $mounts) {
-	return array_map(function($place) use ($job) { return $place.'/'.zfsmFolderName($job['dataset']); }, zfsmFolderPlaces($folder, $mounts));
+// Where $job's copy is with its folder at $folder: at each place of that (zfsmFolderPlaces). Copy Every Dataset to a Folder's are the
+// copies of the datasets at the top of a pool (pool/x) in $rows, zfsmScheduleListed's; with no $rows, the folder itself.
+function zfsmFolderTopPlaces($job, $folder, $mounts, $rows = null) {
+	$places = zfsmFolderPlaces($folder, $mounts);
+	if ($job['dataset'] === '' && $rows === null) return $places;
+	$tops = $job['dataset'] !== '' ? array($job['dataset']) : array_filter(array_keys($rows), function($name) { return substr_count($name, '/') === 1; });
+	$copies = array();
+	foreach ($places as $place) foreach ($tops as $top) $copies[] = $place.'/'.zfsmFolderName($top);
+	return $copies;
 }
 
 // The datasets the kernel has mounted, by name: where each is.

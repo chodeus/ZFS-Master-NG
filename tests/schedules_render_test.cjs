@@ -22,7 +22,7 @@ assert.ok(from > 0 && !script.includes('<?'), 'the Settings script is in ZFSMast
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'zfsm-schedules-'));
 let checked = 0;
 try {
-  // Snapshot and Replicate Every Dataset, a dataset's copy with notes, Change Keep and a warning, a cron line, a None and a folder's None, with long names.
+  // Snapshot, Replicate and Copy Every Dataset, a dataset's copy with notes, Change Keep and a warning, a cron line, a None and a folder's None, with long names.
   const root = path.join(work, 'root');
   const jobs = path.join(work, 'jobs');
   fs.mkdirSync(path.join(root, 'boot/config/plugins/zfs.master'), {recursive: true});
@@ -35,15 +35,18 @@ try {
       copy_keeps: '30d 12m', remake: true, replace: true},
     {...every, id: '4d5e6f70', dataset: 'cache/domains', dest: '', server: '', every: 'cron', cron: '30 */6 * * 1-5', keep: 4},
     {...every, id: '5e6f7081', dataset: 'cache/isos', dest: '', server: '', every: 'none', keep: 0},
-    {...every, id: '6f708192', dataset: 'cache/system', dest: '/mnt/disk1/backups/a-long-folder-name', server: '', every: 'none', keep: 0, folder: 'none'}]));
+    {...every, id: '6f708192', dataset: 'cache/system', dest: '/mnt/disk1/backups/a-long-folder-name', server: '', every: 'none', keep: 0, folder: 'none'},
+    {...every, id: '708192a3', dataset: '', dest: '/mnt/disk1/backups/a-long-folder-name', server: '', every: 'days', hour: 3, keep: 0, folder: 'mirror', leave_out: ['appdata', 'backup_*']}]));
   fs.writeFileSync(path.join(jobs, 'schedule/3c4d5e6f.json'), JSON.stringify({failures: 3, told: true}));
   const table = execFileSync('php', ['-n', '-d', 'display_errors=stderr', '-r', 'function publish($c, $m) {} require $argv[1]; $GLOBALS["zfsm_root"] = $argv[2]; echo zfsmSchedulesHtml(array());',
     path.join(plugin, 'backend/ZFSMOperations.php'), root], {encoding: 'utf8', env: {...process.env, ZFSM_TEST_JOB_DIR: jobs}});
-  assert.equal((table.match(/<tbody/g) || []).length, 6, 'a tbody for each schedule');
+  assert.equal((table.match(/<tbody/g) || []).length, 7, 'a tbody for each schedule');
+  assert.match(table, /<span class="zfsm-sched-what">Folder copies<\/span><\/td><td>Every dataset<div class="zfsm-sched-note">Leaves out appdata, backup_\*<\/div><\/td><td>\/<wbr>mnt\/<wbr>disk1\/<wbr>backups\/<wbr>a-long-folder-name<\/td><td>every day at 03:00<\/td><td><div>Mirror<\/div><\/td>/,
+    'Copy Every Dataset to a Folder: every dataset, its Leave Out, its folder, when, a mirror');
   assert.match(table, /<span class="zfsm-sched-what">No folder copies<\/span><\/td><td>cache\/<wbr>system and below<\/td><td>\/<wbr>mnt\/<wbr>disk1\/<wbr>backups\/<wbr>a-long-folder-name<\/td><td><\/td><td><\/td>/,
     'a folder\'s None: the folder it is left out of, no time, no Keep');
   assert.match(table, /<tr><td colspan="6"[^>]*>3 run\(s\) in a row with a problem/, 'and the copy\'s warning on a line across');
-  assert.deepEqual(table.match(/(?<=value="Run Now" data-id=")\w+/g), ['1a2b3c4d', '2b3c4d5e', '3c4d5e6f', '4d5e6f70'], 'Run Now on each schedule that repeats, a cron line\'s too, and not on the None');
+  assert.deepEqual(table.match(/(?<=value="Run Now" data-id=")\w+/g), ['1a2b3c4d', '708192a3', '2b3c4d5e', '3c4d5e6f', '4d5e6f70'], 'Run Now on each schedule that repeats, a cron line\'s too, and not on the None');
   assert.deepEqual(table.match(/(?<=schedule\.php call )\w+(?=" onclick="zfsmScheduleLineDialog)/g), ['3c4d5e6f'], 'Script Line only on the one a script starts');
 
   for (const theme of ['black', 'white', 'azure', 'gray']) for (const width of [500, 1280]) {
@@ -70,10 +73,12 @@ window.addEventListener('load', () => {
   const rows = [...document.querySelectorAll('.zfsm-sched-table tbody > tr:first-child')];
   const scroll = document.querySelector('.zfsm-table-scroll');
   const lines = element => Math.round(element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight));
-  const buttons = [...rows[2].querySelectorAll('input[type=button]')];
+  // The dataset's copy, with Change Keep, Script Line and a warning.
+  const copy = document.querySelector('input[data-id="3c4d5e6f"]').closest('tr');
+  const buttons = [...copy.querySelectorAll('input[type=button]')];
   const list = {page: document.documentElement.scrollWidth - document.documentElement.clientWidth, scroll: scroll.scrollWidth - scroll.clientWidth,
     keep: lines(rows[0].cells[4].firstElementChild), buttons: buttons.map(button => Math.round(button.getBoundingClientRect().top)),
-    dash: getComputedStyle(rows[0].cells[2], '::before').content, warning: Math.round(document.querySelector('td[colspan="6"]').getBoundingClientRect().width - rows[2].getBoundingClientRect().width)};
+    dash: getComputedStyle(rows[0].cells[2], '::before').content, warning: Math.round(document.querySelector('td[colspan="6"]').getBoundingClientRect().width - copy.getBoundingClientRect().width)};
   buttons.find(button => button.value === 'Change Keep').click();
   setTimeout(() => {
     const size = selector => Math.round(1000 * parseFloat(getComputedStyle(document.querySelector(selector)).fontSize) / parseFloat(getComputedStyle(document.documentElement).fontSize)) / 1000;

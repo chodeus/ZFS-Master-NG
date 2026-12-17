@@ -63,9 +63,12 @@ function zfsmScheduleDialogFolders($zdataset, $jobs, $row, $wait) {
 		// What it follows there but for its own None.
 		$from = $out ? zfsmScheduleFollowed($zdataset, array_diff_key($jobs, array($near['id'] => 0)), $into) : $near;
 		if ($from === null || $from['dataset'] === $zdataset || !zfsmScheduleRepeats($from['every'])) continue;
-		$above[] = array('folder' => $dest, 'left_out' => $out ? $near['id'] : '', 'text' => $out ? 'Left out of the folder copy of '.$from['dataset'].' into '.$dest
-			: 'Copied into '.zfsmFolderTop($from).substr($zdataset, strlen($from['dataset'])).' '.zfsmScheduleWhen($from).', by the folder copy of '.$from['dataset'],
-			'skipped' => zfsmFolderNotTaken($from, $zdataset, $row, $mounts, $wait));
+		$by = $from['dataset'] === '' ? zfsmScheduleWhat($from) : 'the folder copy of '.$from['dataset'];
+		// Left out in Settings (a pool's own dataset, or Leave Out there): no button here changes that.
+		$set = $out ? '' : zfsmScheduleDefaultOutFollowed($from, $zdataset, 'not copied into '.$dest);
+		$above[] = $set !== '' ? array('folder' => $dest, 'left_out' => '', 'settings' => true, 'text' => $set, 'skipped' => '')
+			: array('folder' => $dest, 'left_out' => $out ? $near['id'] : '', 'settings' => false, 'text' => $out ? 'Left out of '.$by.' into '.$dest
+			: 'Copied into '.zfsmFolderOf($from, $zdataset).' '.zfsmScheduleWhen($from).', by '.$by, 'skipped' => zfsmFolderNotTaken($from, $zdataset, $row, $mounts, $wait));
 	}
 	return array('own' => array_values($own), 'above' => $above);
 }

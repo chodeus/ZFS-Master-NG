@@ -12,29 +12,60 @@ function zfsmFolderName($zdataset) {
 	return preg_replace('#/#', '_', $zdataset, 1);
 }
 
-// Where $job copies its dataset: the folder it makes inside the one it names.
+// Where $job copies its dataset: the folder it makes inside the one it names; Copy Every Dataset to a Folder's, that folder.
 function zfsmFolderTop($job) {
-	return $job['dest'].'/'.zfsmFolderName($job['dataset']);
+	return $job['dest'].($job['dataset'] === '' ? '' : '/'.zfsmFolderName($job['dataset']));
 }
 
-// Each folder copy a dataset rename moved ($before and $after it, by id): what it copies into now, and that the old copy, if any, stays;
+// The dataset whose copy holds $job's copy of $zdataset: its own, or under Copy Every Dataset to a Folder the one at the top of its pool (pool/x).
+function zfsmFolderTopOf($job, $zdataset) {
+	return $job['dataset'] !== '' ? $job['dataset'] : implode('/', array_slice(explode('/', $zdataset, 3), 0, 2));
+}
+
+// Where $job copies $zdataset in $folder (its own as named when null): inside the copy of the dataset that holds it (zfsmFolderTopOf).
+function zfsmFolderOf($job, $zdataset, $folder = null) {
+	$top = zfsmFolderTopOf($job, $zdataset);
+	return ($folder ?? $job['dest']).'/'.zfsmFolderName($top).substr($zdataset, strlen($top));
+}
+
+// Each folder copy a rename of $from to $to moved ($before and $after it, by id): what it copies into now, and that the old copy, if any, stays;
 // or that its folder is gone, as one in the dataset renamed goes with it. Two of one dataset share its line.
-function zfsmFolderMoved($before, $after) {
+function zfsmFolderMoved($before, $after, $from, $to) {
 	$said = array();
 	foreach ($after as $id => $job) {
 		$was = $before[$id] ?? null;
-		if (!zfsmScheduleFolders($job) || $job['every'] === 'none' || $was === null || $was['dataset'] === $job['dataset']) continue;
+		if (!zfsmScheduleFolders($job) || $job['every'] === 'none' || $was === null) continue;
+		$places = $job['dataset'] === '' ? zfsmFolderEveryMoved($was, $job, $before, $after, $from, $to)
+			: ($was['dataset'] === $job['dataset'] ? null : array(zfsmFolderTop($was), zfsmFolderTop($job)));
+		if ($places === null) continue;
+		$stays = is_dir(zfsmStatePath($places[0])) && !zfsmFolderOldGoes($job, $from, $places[0], $after);
 		$note = !is_dir(zfsmStatePath($job['dest'])) ? 'its folder is not there now, so it copies nothing until you set its folder again: '.$job['dest']
-			: 'copies into '.zfsmFolderTop($job).' from its next run'
-			.(is_dir(zfsmStatePath(zfsmFolderTop($was))) ? '; the copy of the old name stays as it was until you remove it: '.zfsmFolderTop($was) : '');
+			: 'copies into '.$places[1].' from its next run'.($stays ? '; the copy of the old name stays as it was until you remove it: '.$places[0] : '');
 		$what = zfsmScheduleWhat($job);
 		$said[$what] = isset($said[$what]) ? $said[$what].'; '.$note : $note;
 	}
 	return $said;
 }
 
+// Where Copy Every Dataset to a Folder ($was before, $job after) copied $from and copies $to, when $from was at the top of a pool, both follow
+// it and its Leave Out leaves $to in: a copy below another's goes with that one's next run. Null otherwise.
+function zfsmFolderEveryMoved($was, $job, $before, $after, $from, $to) {
+	$kind = zfsmScheduleKindOf($job);
+	if (substr_count($from, '/') !== 1 || (zfsmScheduleFollowed($from, $before, $kind)['id'] ?? null) !== $job['id']) return null;
+	if ((zfsmScheduleFollowed($to, $after, $kind)['id'] ?? null) !== $job['id'] || zfsmScheduleLeaveOutBy($job, $to) !== null) return null;
+	return array(zfsmFolderOf($was, $from), zfsmFolderOf($job, $to));
+}
+
+// Whether $old, $job's copy of $from before a rename, is inside the place in $job's folder of the dataset above $from ($jobs after it): a run
+// of what copies that one may remove it, as it no longer leaves a place for $from there.
+function zfsmFolderOldGoes($job, $from, $old, $jobs) {
+	$parent = (string)substr($from, 0, (int)strrpos($from, '/'));
+	$above = zfsmScheduleFollowed($parent, $jobs, zfsmScheduleKindOf($job));
+	return $above !== null && zfsmFolderOf($above, $parent).'/'.basename($from) === $old;
+}
+
 function zfsmFolderHead($job) {
-	return 'Folder copies of '.$job['dataset'].' and below';
+	return 'Folder copies of '.($job['dataset'] === '' ? 'every dataset' : $job['dataset'].' and below');
 }
 
 // Cron's run of a folder copy: each dataset it covers, parents first; one notification. 0, or 1 after a problem.
@@ -58,18 +89,21 @@ function zfsmFolderMade($job, $jobs, $cfg, $wait) {
 	// By name: a dataset's parents come before it.
 	sort($datasets, SORT_STRING);
 	$places = zfsmFolderPlaces($folder, $mounts);
-	$copies = zfsmFolderCopies($job, $folder, $jobs, $mounts);
+	$copies = zfsmFolderCopies($job, $folder, $jobs, $mounts, $rows);
 	$mounted = zfsmFolderMounted($mounts);
-	$left = zfsmFolderLeft($job['dataset'], $datasets, $rows, $mounted);
+	$left = zfsmFolderLeft($job, $datasets, $rows, $mounted);
 	$todo = array_values(array_diff($datasets, array_keys($left)));
+	$clashes = zfsmFolderClashes($job, $todo, $jobs);
 	$made = 0;
-	$problems = $held = array();
+	$problems = array_values(array_unique($clashes));
+	$held = array();
 	list($running, $onArray) = array('', null);
 	foreach ($todo as $zdataset) {
 		if (zfsmJobStopping()) {
 			$problems[] = $zdataset.' and the datasets after it were not copied: '.ZFSM_JOBS_STOP_WHY;
 			break;
 		}
+		if (isset($clashes[zfsmFolderTopOf($job, $zdataset)])) continue;
 		// Where the folder is, read only while a check runs (zfsmArrayHoldOn), and once a run.
 		$check = zfsmArrayHoldOn(function() use ($zdataset, $folder, $places, $mounts, &$onArray) { return zfsmArrayDisk($zdataset) || ($onArray = $onArray ?? zfsmFolderOnArray($folder, $places, $mounts)); }, $running);
 		if ($check !== '') {
@@ -82,53 +116,88 @@ function zfsmFolderMade($job, $jobs, $cfg, $wait) {
 		if ($said !== '') $problems[] = $said;
 	}
 	// The names held last: in diagnostics a name runs to the end of its line (ZFSM_DIAG_AFTER).
-	return array(zfsmFolderHead($job).': '.$made.' of '.count($todo).' dataset(s) copied'.($left ? '. Left out: '.zfsmKeepFirst($left) : '')
+	return array(zfsmFolderHead($job).': '.$made.' of '.count($todo).' dataset(s) copied'.zfsmScheduleLeaveOutRan($listed, $job, $jobs).($left ? '. Left out: '.zfsmKeepFirst($left) : '')
 		.($unread !== '' ? '. Not every dataset could be read: '.$unread : '').($problems ? '. '.zfsmKeepFirst($problems) : '')
 		.($held ? '. Not copied while a '.$running.' runs, as each reads or writes an array disk; the first run after it copies them: '.zfsmKeepFirst($held, ', ') : ''),
 		zfsmScheduleTakenBeforeProblem($held, $made, $problems || $unread !== '' || ($made === 0 && !$held)));
 }
 
-// A run with no dataset to copy: why, and whether that is a problem; a pool not imported (an array stopped) is none.
+// A run with no dataset to copy: why, and whether that is a problem; a pool not imported (an array stopped) is none, as is no dataset for
+// Copy Every Dataset to a Folder.
 function zfsmFolderNone($job, $listed, $unread) {
 	$not = zfsmFolderHead($job).' not made: ';
 	if ($unread !== '') return array($not.'the datasets could not be read: '.$unread, true);
+	if ($job['dataset'] === '') return array($not.'no pool has a dataset it copies', null);
 	if (!isset(zfsmScheduleListed($listed)[0][explode('/', $job['dataset'])[0]])) return array($not.'its pool is not imported', null);
 	$fix = zfsmTakeOverLiftsListed($job['dataset'], $listed) ? 'Take it over in its Schedules, or remove' : 'Remove';
 	return array($not.zfsmScheduleSnapshotNot($job['dataset'], $listed).'. '.$fix.' its schedule in Settings', true);
 }
 
-// Of $datasets, the run's of $top and below in $rows, each it leaves out, and each there every schedule skips: why, by name.
-function zfsmFolderLeft($top, $datasets, $rows, $mounted) {
-	$left = zfsmFolderSkipped($top, $rows);
+// Of $datasets, the run's of $job in $rows, each it leaves out, and each in its reach that every schedule skips: why, by name.
+function zfsmFolderLeft($job, $datasets, $rows, $mounted) {
+	$left = zfsmFolderSkipped($job, $rows);
 	foreach ($datasets as $zdataset) {
-		$why = zfsmFolderLeftOut($top, $zdataset, $rows, $mounted);
+		$why = zfsmFolderLeftOut(zfsmFolderTopOf($job, $zdataset), $zdataset, $rows, $mounted);
 		if ($why !== '') $left[$zdataset] = $why;
 	}
 	ksort($left, SORT_STRING);
 	return $left;
 }
 
-// Of $rows at or below $top, each that every schedule skips (zfsmScheduleSkippedWarning), so a run does not take: why, by name.
-function zfsmFolderSkipped($top, $rows) {
+// Of $rows in $job's reach, each that every schedule skips (zfsmScheduleSkippedWarning), so a run does not take: why, by name. Its reach: its
+// dataset and below, or for Copy Every Dataset to a Folder each dataset but a pool's own and those its Leave Out leaves out.
+function zfsmFolderSkipped($job, $rows) {
 	$skipped = array();
 	foreach ($rows as $zdataset => $row) {
-		$warning = zfsmUnderAny($zdataset, array($top)) ? zfsmScheduleSkippedWarning($zdataset, $row) : null;
+		$reach = $job['dataset'] !== '' ? zfsmUnderAny($zdataset, array($job['dataset'])) : !zfsmScheduleRootOut($job, $zdataset) && zfsmScheduleLeaveOutBy($job, $zdataset) === null;
+		$warning = $reach ? zfsmScheduleSkippedWarning($zdataset, $row) : null;
 		if ($warning !== null) $skipped[$zdataset] = $warning['fact'];
 	}
 	return $skipped;
 }
 
+// Under Copy Every Dataset to a Folder, why its run copies none of the dataset at the top of a pool (zfsmFolderTopOf) of any in $todo, by that
+// name: the copy of another goes where its copy does, or a dataset's own folder copy in $jobs into its folder goes there or inside it. Each
+// run would remove what the other copied.
+function zfsmFolderClashes($job, $todo, $jobs) {
+	if ($job['dataset'] !== '') return array();
+	$names = array();
+	foreach ($todo as $zdataset) $names[zfsmFolderName(zfsmFolderTopOf($job, $zdataset))][zfsmFolderTopOf($job, $zdataset)] = true;
+	$clashes = array();
+	foreach ($names as $name => $tops) {
+		$tops = array_keys($tops);
+		$both = implode(', ', array_slice($tops, 0, -1)).' and '.end($tops).' were not copied, as their copies would go into one folder: rename one, or leave one out';
+		foreach ($tops as $top) {
+			$clash = count($tops) > 1 ? $both : zfsmFolderOwnClash($job, $top, $name, $jobs);
+			if ($clash !== '') $clashes[$top] = $clash;
+		}
+	}
+	return $clashes;
+}
+
+// Why Copy Every Dataset to a Folder ($job) copies none of $top, whose copy is $name: a dataset's own folder copy into its folder, not
+// one below $top that takes its place there, goes there or inside it; '' when none does.
+function zfsmFolderOwnClash($job, $top, $name, $jobs) {
+	foreach (array_filter(zfsmFolderCopying($jobs), zfsmFolderInto($job['dest'])) as $own) {
+		$its = zfsmFolderName($own['dataset']);
+		if (($its === $name || zfsmStartsWith($its, $name.'/')) && !zfsmUnderAny($own['dataset'], array($top))) {
+			return $top.' was not copied, as the folder copy of '.$own['dataset'].' goes into the same folder: rename one, or leave '.$top.' out';
+		}
+	}
+	return '';
+}
+
 // Why a run of $job, a folder copy, would copy nothing of $zdataset now (listed as $row, zfsmScheduleListed's; null when unread: only its
-// folder's reason), as zfsmFolderLeft says it from a read of $job's dataset, or why that read failed; '' when it would.
+// folder's reason), as zfsmFolderLeft says it from a read of the dataset whose copy holds it (zfsmFolderTopOf), or why that read failed; '' when it would.
 function zfsmFolderNotTaken($job, $zdataset, $row, $mounts, $wait) {
 	$place = zfsmFolderPlace($job['dest'], $mounts)[1];
 	if ($place !== '' || $row === null) return $place;
-	$top = $job['dataset'];
+	$top = zfsmFolderTopOf($job, $zdataset);
 	$read = $top === $zdataset ? array() : zfsmReadWithin($wait, 'zfs', array_merge(ZFSM_SCHEDULE_COVERED, array('-d', '0', $top)));
 	$read = array('code' => zfsmListCode($read, 'zfsmScheduleCoveredLine')) + $read;
 	$rows = array($zdataset => $row) + zfsmScheduleListed($read)[0];
 	if (!isset($rows[$top])) return zfsmScheduleSnapshotNot($top, $read);
-	return zfsmFolderLeft($top, array($zdataset), $rows, zfsmFolderMounted($mounts))[$zdataset] ?? '';
+	return zfsmFolderLeft($job, array($zdataset), $rows, zfsmFolderMounted($mounts))[$zdataset] ?? '';
 }
 
 // Why a run copies no files of $zdataset, at or below $top in $rows (zfsmScheduleListed); '' when it copies them. No path in it:
@@ -193,7 +262,7 @@ function zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $copies, &$wa
 		$mount = $rows[$zdataset][1];
 		$from = rtrim($mount, '/').'/.zfs/snapshot/'.$name;
 		$below = zfsmFolderBelow($zdataset, $rows, $mounted);
-		$to = $folder.'/'.zfsmFolderName($job['dataset']).substr($zdataset, strlen($job['dataset']));
+		$to = zfsmFolderOf($job, $zdataset, $folder);
 		list($landed, $said) = zfsmFolderSend($zdataset, $mount, $from, $folder, $to, array_merge($below, zfsmFolderInside($copies, $mount)));
 		if ($landed && $said === '') $said = zfsmFolderHeld($zdataset, $from, $below);
 		$dropped = zfsmFolderDrop($snapshot, $job['id']);

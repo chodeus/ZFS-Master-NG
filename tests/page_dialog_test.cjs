@@ -810,7 +810,8 @@ async function confirm() {
     await settle();
     assert.equal(visible('zfsm-schedules-default'), true, 'and Schedules opens again once it is closed');
     window.Swal2.close();
-    // Folder Copies: none says so; its own with Edit, red past it while its runs copy nothing; one from above with Leave Out, one left out with Put Back.
+    // Folder Copies: none says so; its own with Edit, red past it while its runs copy nothing; one from above with Leave Out, one left out with Put Back,
+    // one left out in Settings with no button.
     const group = () => window.document.querySelector('[role=group][aria-label="Folder Copies"]');
     const lines = () => Array.from(group().querySelectorAll('p'), p => [p.textContent, p.querySelector('span span')?.style.color ?? '']);
     schedulePreview = Object.assign(warned(false), {warning: null});
@@ -820,15 +821,18 @@ async function confirm() {
     const own = {every: 'cron', time: '0 3 * * *', days: [0, 1, 2, 3, 4, 5, 6], keep: '', id: 'a1b2c3d4', folder: '/mnt/usb/<b>', text: 'Its own: a mirror in /mnt/usb/<b>/tank_data on 0 3 * * *',
       skipped: 'the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/usb/<b>'};
     schedulePreview = Object.assign(warned(false), {warning: null, folders: {own: [own], above: [
-      {folder: '/mnt/disk1/backup', left_out: '', text: 'Copied into /mnt/disk1/backup/tank/data every day at 03:00, by the folder copy of tank', skipped: ''},
-      {folder: '/mnt/disk2/backup', left_out: 'e5f6a7b8', text: 'Left out of the folder copy of tank into /mnt/disk2/backup', skipped: ''}]}});
+      {folder: '/mnt/disk1/backup', left_out: '', settings: false, text: 'Copied into /mnt/disk1/backup/tank/data every day at 03:00, by the folder copy of tank', skipped: ''},
+      {folder: '/mnt/disk2/backup', left_out: 'e5f6a7b8', settings: false, text: 'Left out of the folder copy of tank into /mnt/disk2/backup', skipped: ''},
+      {folder: '/mnt/disk3/every', left_out: '', settings: true, text: 'Copy Every Dataset to a Folder, which leaves this dataset out (Leave Out: data): not copied into /mnt/disk3/every', skipped: ''}]}});
     await schedules();
     assert.deepEqual(lines(), [['Folder Copies:Each copies this dataset and those below into a folder, which each run makes match it. Guide', ''],
       ['Its own: a mirror in /mnt/usb/<b>/tank_data on 0 3 * * *. No run copies while the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/usb/<b> Edit', 'rgb(226, 40, 40)'],
-      ['Copied into /mnt/disk1/backup/tank/data every day at 03:00, by the folder copy of tank Leave Out', ''], ['Left out of the folder copy of tank into /mnt/disk2/backup Put Back', ''], ['Add Folder Copy', '']],
+      ['Copied into /mnt/disk1/backup/tank/data every day at 03:00, by the folder copy of tank Leave Out', ''], ['Left out of the folder copy of tank into /mnt/disk2/backup Put Back', ''],
+      ['Copy Every Dataset to a Folder, which leaves this dataset out (Leave Out: data): not copied into /mnt/disk3/every', ''], ['Add Folder Copy', '']],
       'each as text, the reason its runs copy nothing in red');
     const named = Array.from(group().querySelectorAll('button[aria-describedby]'), button => button.textContent + ': ' + window.document.getElementById(button.getAttribute('aria-describedby')).textContent.slice(0, 20));
-    assert.deepEqual(named, ['Edit: Its own: a mirror in', 'Leave Out: Copied into /mnt/dis', 'Put Back: Left out of the fold'], 'each button is named by its line');
+    assert.deepEqual([named, group().querySelectorAll('button').length], [['Edit: Its own: a mirror in', 'Leave Out: Copied into /mnt/dis', 'Put Back: Left out of the fold'], 4],
+      'each button is named by its line; the one left out in Settings has none');
     // Add: typed in Schedules first, shown or not, stays through it.
     await pick('hourly');
     field('keep').value = '5';
