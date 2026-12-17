@@ -49,7 +49,7 @@ mkdir($root.'/proc/self', 0700, true);
 foreach (array('disk1/backup', 'disk 2/b', 'nodisk') as $folder) mkdir($root.'/mnt/'.$folder, 0755, true);
 // As on Unraid: / and /mnt in RAM, a disk mounted under /mnt, the nearest mount above a folder whatever the order; the kernel writes a space as \040.
 $real = realpath($root);
-$mounts = "/dev/md1p1 $real/mnt/disk1 xfs rw 0 0\n/dev/md2p1 $real/mnt/disk\\0402 xfs rw 0 0\ntmpfs $real/mnt tmpfs rw 0 0\nrootfs / rootfs rw 0 0\n"
+$mounts = "/dev/md1p1 $real/mnt/disk1 xfs rw 0 0\n/dev/md2p1 $real/mnt/disk\\0402 xfs rw 0 0\ntmpfs $real/mnt tmpfs rw 0 0\nrootfs / rootfs rw 0 0\nshfs $real/mnt/user fuse.shfs rw 0 0\n"
 	."tank/app $work/mnt/tank/app zfs rw 0 0\ntank/app/kid $work/mnt/tank/app/kid zfs rw 0 0\ntank/app/away $work/away zfs rw 0 0\n";
 file_put_contents($root.'/proc/self/mounts', $mounts);
 
@@ -292,6 +292,68 @@ $held = zfsmJobLock(zfsmScheduleLockFile($job['id']));
 same('a run of this schedule is still going', zfsmScheduleStartNow($job['id'], $cfg, time(), 'now'), 'Run Now with no seconds in Snapshots Pattern');
 zfsmJobUnlock($held);
 same('', zfsmScheduleClash(array('every' => 'called') + $job, array(), $cfg, time(), true), 'a script starts it with no seconds in Snapshots Pattern');
+
+// A folder inside the dataset it copies, there through a link as an exclusive share is: each run leaves its own copy out of that
+// dataset's, so no copy holds the one before it.
+mkdir($live.'/backup');
+symlink($live, $root.'/mnt/disk1/app');
+$inLive = $live.'/backup/tank_app';
+$nested = function($name) use ($live) { return file_exists($live.'/'.$name.'/tank_app/'.$name.'/tank_app'); };
+same(array(0, 0, array($head.'.'), 'C', true, false), array($run('/mnt/disk1/app/backup'), $run('/mnt/disk1/app/backup'), $told, $read($inLive.'/c.txt'), is_dir($inLive.'/backup'), $nested('backup')),
+	'a folder inside the dataset it copies');
+// Behind a user share (shfs) the same folder is on each disk and pool beside it, here the pool of the dataset.
+$shfs = "shfs $work/mnt/user fuse.shfs rw 0 0\ntank $work/mnt/tank zfs rw 0 0\n";
+file_put_contents($root.'/proc/self/mounts', $mounts.$shfs);
+mkdir($work.'/mnt/user/app', 0755, true);
+exec('mount --bind '.escapeshellarg($live).' '.escapeshellarg($work.'/mnt/user/app'), $out, $status);
+same(0, $status, 'the test binds the dataset into the user share');
+symlink($work.'/mnt/user', $root.'/mnt/disk1/user');
+exec('rm -rf '.escapeshellarg($inLive));
+same(array(0, 0, array($head.'.'), 'C', false), array($run('/mnt/disk1/user/app/backup'), $run('/mnt/disk1/user/app/backup'), $told, $read($inLive.'/c.txt'), $nested('backup')),
+	'and in a user share, where it is in the dataset');
+// rsync reads * ? [ in a path as wildcards, and \ as an escape only beside one.
+foreach (array('b\[1]*', 'c\d') as $name) mkdir($live.'/'.$name);
+same(array(0, 0, 0, 0, false, false), array($run('/mnt/disk1/app/b\[1]*'), $run('/mnt/disk1/app/b\[1]*'), $run('/mnt/disk1/app/c\d'), $run('/mnt/disk1/app/c\d'), $nested('b\[1]*'), $nested('c\d')),
+	'a folder named with wildcards, or with a backslash and none');
+exec('rm -rf '.escapeshellarg($live.'/b\[1]*').' '.escapeshellarg($live.'/c\d'));
+
+// A check on the array holds a copy that reads or writes an array disk (diskN beside the user shares); the first run after it copies them.
+mkdir($root.'/var/local/emhttp', 0700, true);
+$check = function($on) use ($root) { file_put_contents($root.'/var/local/emhttp/var.ini', "fsState=\"Started\"\nmdResync=\"".($on ? 976762552 : 0)."\"\nmdResyncAction=\"check P\"\n"); };
+$check(true);
+$parity = 'Not copied while a Parity-Check runs, as each reads or writes an array disk; the first run after it copies them: ';
+$heldRun = 'ZFS Folder Copies skipped: Folder copies of tank/app and below: 0 of 2 dataset(s) copied. Left out: '.$away.'; tank/app/vol is a volume, which holds no files. '.$parity.'tank/app, tank/app/kid.';
+same(array(0, array($heldRun), array()), array($run(), $told, $ours()), 'a parity check holds copies into a folder on an array disk');
+same(array(0, array($head.'.')), array($run('/mnt/disk1/app/backup'), $told), 'not those into a folder on a pool');
+file_put_contents($root.'/proc/self/mounts', $mounts.$shfs."/dev/md3p1 $work/mnt/disk3 xfs rw 0 0\n");
+same(array(0, array($head.'.')), array($run('/mnt/disk1/user/app/backup'), $told), 'nor those into a user share whose folder is on no array disk');
+mkdir($work.'/mnt/disk3/app/backup', 0755, true);
+same(array(0, array($heldRun)), array($run('/mnt/disk1/user/app/backup'), $told), 'but those into one whose folder is on one too');
+$pool('datasets', array_merge($lines('datasets'), array("disk5\tfilesystem", "disk5/data\tfilesystem")));
+$pool('props', array_merge($lines('props'), array("disk5\tmountpoint\t$work/mnt/disk5")));
+$mount($work.'/mnt/disk5/data');
+file_put_contents($root.'/proc/self/mounts', $mounts."disk5/data $work/mnt/disk5/data zfs rw 0 0\n");
+file_put_contents(zfsmScheduleFile(), json_encode(array(array('dataset' => 'disk5/data', 'dest' => '/mnt/disk1/app/backup') + $job)));
+same(array(0, array('skipped: Folder copies of disk5/data and below: 0 of 1 dataset(s) copied. '.$parity.'disk5/data.')),
+	array(zfsmScheduleRun($job['id'], $cfg, time(), 0, function($title, $text, $type) use (&$told) { $told = array($type.': '.$text); }), $told), 'and a copy of a dataset on an array disk');
+$check(false);
+same(array(0, array($head.'.')), array($run(), $told), 'the first run after the check copies them');
+file_put_contents($root.'/proc/self/mounts', $mounts);
+exec('rm -rf '.escapeshellarg($live.'/backup'));
+
+// A rename: the folder copies of the dataset go into a folder of its new name, and the copy of the old one stays.
+mkdir($root.'/usr/local/sbin', 0755, true);
+file_put_contents($root.'/usr/local/sbin/update_cron', "#!/bin/sh\nexit 0\n");
+chmod($root.'/usr/local/sbin/update_cron', 0755);
+$snapOther = array('id' => 'aaaa0001', 'dataset' => 'tank/other', 'dest' => '') + $job;
+unset($snapOther['folder']);
+file_put_contents(zfsmScheduleFile(), json_encode(array(array('dataset' => 'tank/other') + $job, array('id' => '0e0e0e0e') + $job, $snapOther)));
+same(array('the folder copies of tank/else and below' => 'copies into /mnt/disk1/backup/tank_else from its next run; the copy of the old name stays as it was until you remove it: /mnt/disk1/backup/tank_other'),
+	renameDataset('tank/other', 'tank/else', 0, $cfg)['failed'], 'a rename says where its folder copies go, and nothing of its other schedules or those of others');
+$saving = zfsmJobLock(zfsmJobDir('schedule').'/settings.lock', false);
+same(array('Schedules of tank/else' => 'not moved to tank/other (Another change to the schedules is being saved; try again): Remove them in Settings and set them again under Actions, Schedules or Replicate'),
+	renameDataset('tank/else', 'tank/other', 0, $cfg)['failed'], 'and nothing of them when they did not follow');
+zfsmJobUnlock($saving);
 
 // rsync's own end: 23 and 24 copied what they could, which counts as a copy; another code did not.
 putenv('PATH='.$work.'/shim:'.getenv('PATH'));

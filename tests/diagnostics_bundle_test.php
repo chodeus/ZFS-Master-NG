@@ -241,6 +241,8 @@ $log_lines = array(
 	// A rename a default's Leave Out matches on one side only: its entry, and the dataset's name last.
 	'ZFS Dataset Rename: Snapshot Every Dataset failed: its Leave Out (CanaryLoName) matched only the old name, so it no longer leaves out tank/CanaryLoOut',
 	'ZFS Dataset Rename: Replicate Every Dataset failed: its Leave Out (CanaryLo*) matches the new name, so it now leaves out tank/CanaryLo In',
+	'ZFS Dataset Rename: the folder copies of tank/CanaryFm New and below failed: copies into /mnt/user/CanaryFm Share/tank_CanaryFm New from its next run; the copy of the old name '
+		.'stays as it was until you remove it: /mnt/user/CanaryFm Share/tank_CanaryFm Old',
 	$rp_line('0a1b2c44', 'the copy of tank/CanaryRp Ro, once tank/CanaryRp Ro is no longer Read Only'),
 	$rp_line('0a1b2c45', 'the copy of tank/CanaryRp Leg, once tank/CanaryRp Leg is no longer mounted legacy'),
 	$rp_line('0a1b2c46', 'the copy of tank/CanaryRp San, once tank/CanaryRp San no longer has Sanoid or Syncoid snapshots'),
@@ -277,6 +279,8 @@ $log_lines = array(
 		.'tank/CanaryDs One was not copied all through: rsync error: error in file IO (code 11)',
 	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below: 1 of 1 dataset(s) copied. tank/CanaryDs One was copied, but not its own files at the place of '
 		.'tank/CanaryDs One/CanaryFd Held, tank/CanaryDs One/CanaryFd Held2',
+	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below: 0 of 2 dataset(s) copied. Left out: tank/CanaryDs One/CanaryFd Hv is a volume, which holds no files. '
+		.'Not copied while a Parity-Check runs, as each reads or writes an array disk; the first run after it copies them: tank/CanaryDs One, tank/CanaryDs One/CanaryFd Hold',
 	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below: 1 of 2 dataset(s) copied. tank/CanaryDs One/CanaryFd Next and the datasets after it were not copied: the array is stopping',
 	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below: 1 of 1 dataset(s) copied. tank/CanaryDs One/CanaryFd Part was copied, but not every file: rsync: [sender] send_files failed to open '
 		.'"/mnt/tank/CanaryDs One/CanaryFd Part/.zfs/snapshot/zfsm-folder-0a1b2c60/Canary Secret": Permission denied (13)',
@@ -552,6 +556,8 @@ has($fd.': 0 of 1 dataset(s) copied. Left out: tank/'.$ds.'/'.$token('CanaryFd O
 	." was not copied all through: rsync error: error in file IO (code 11)\n", $log, 'and one rsync stopped, with two left out');
 has($fd.': 1 of 1 dataset(s) copied. tank/'.$ds.' was copied, but not its own files at the place of tank/'.$ds.'/'.$token('CanaryFd Held').', tank/'.$ds.'/'.$token('CanaryFd Held2')
 	."\n", $log, 'and files of the dataset where those below it have their folders');
+has($fd.': 0 of 2 dataset(s) copied. Left out: tank/'.$ds.'/'.$token('CanaryFd Hv').' is a volume, which holds no files. Not copied while a Parity-Check runs, as each reads or writes an '
+	.'array disk; the first run after it copies them: tank/'.$ds.', tank/'.$ds.'/'.$token('CanaryFd Hold')."\n", $log, 'and those a parity check held');
 has($fd.': 1 of 2 dataset(s) copied. tank/'.$ds.'/'.$token('CanaryFd Next')." and the datasets after it were not copied: the array is stopping\n", $log, 'and one the array stopped');
 has($fd.': 1 of 1 dataset(s) copied. tank/'.$ds.'/'.$token('CanaryFd Part').' was copied, but not every file: rsync: [sender] '.zfsmDiagToken('send_files').' failed to open ?/mnt/tank/'.$ds.'/'.$token('CanaryFd Part')
 	.'/'.implode('/', array_map('zfsmDiagToken', array('.zfs', 'snapshot', 'zfsm-folder-0a1b2c60', 'Canary Secret')))."?: Permission denied (13)\n", $log, 'and rsync\'s why');
@@ -588,6 +594,8 @@ has('ZFS Dataset Rename: Snapshot Every Dataset failed: its Leave Out ('.$token(
 	$log, 'a rename\'s Leave Out note: its entry and the dataset are tokens, its words stay');
 has('ZFS Dataset Rename: Replicate Every Dataset failed: its Leave Out ('.$token('CanaryLo').'*) matches the new name, so it now leaves out tank/'.$token('CanaryLo In')."\n",
 	$log, 'and a prefix keeps its *');
+has('ZFS Dataset Rename: the folder copies of tank/'.$token('CanaryFm New').' and below failed: copies into /mnt/user/'.$token('CanaryFm Share').'/'.$token('tank_CanaryFm New')
+	.' from its next run; the copy of the old name stays as it was until you remove it: /mnt/user/'.$token('CanaryFm Share').'/'.$token('tank_CanaryFm Old')."\n", $log, 'and a rename\'s word on a folder copy');
 $rp_seen = function($id, $named) use ($token, $snap) {
 	$to = 'tank/'.$token('CanaryRpTo');
 	// The log's quote ends the run, so "can" stays in the token before it: a name can end in that word.
