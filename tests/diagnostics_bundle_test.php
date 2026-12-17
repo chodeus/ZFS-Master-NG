@@ -243,6 +243,7 @@ $log_lines = array(
 	'ZFS Dataset Rename: Replicate Every Dataset failed: its Leave Out (CanaryLo*) matches the new name, so it now leaves out tank/CanaryLo In',
 	'ZFS Dataset Rename: the folder copies of tank/CanaryFm New and below failed: copies into /mnt/user/CanaryFm Share/tank_CanaryFm New from its next run; the copy of the old name '
 		.'stays as it was until you remove it: /mnt/user/CanaryFm Share/tank_CanaryFm Old',
+	'ZFS Dataset Rename: the folder copies of tank/CanaryFm Gone and below failed: its folder is not there now, so it copies nothing until you set its folder again: /mnt/user/CanaryFm Share/CanaryFm Dir',
 	$rp_line('0a1b2c44', 'the copy of tank/CanaryRp Ro, once tank/CanaryRp Ro is no longer Read Only'),
 	$rp_line('0a1b2c45', 'the copy of tank/CanaryRp Leg, once tank/CanaryRp Leg is no longer mounted legacy'),
 	$rp_line('0a1b2c46', 'the copy of tank/CanaryRp San, once tank/CanaryRp San no longer has Sanoid or Syncoid snapshots'),
@@ -596,6 +597,8 @@ has('ZFS Dataset Rename: Replicate Every Dataset failed: its Leave Out ('.$token
 	$log, 'and a prefix keeps its *');
 has('ZFS Dataset Rename: the folder copies of tank/'.$token('CanaryFm New').' and below failed: copies into /mnt/user/'.$token('CanaryFm Share').'/'.$token('tank_CanaryFm New')
 	.' from its next run; the copy of the old name stays as it was until you remove it: /mnt/user/'.$token('CanaryFm Share').'/'.$token('tank_CanaryFm Old')."\n", $log, 'and a rename\'s word on a folder copy');
+has('ZFS Dataset Rename: the folder copies of tank/'.$token('CanaryFm Gone').' and below failed: its folder is not there now, so it copies nothing until you set its folder again: /mnt/user/'
+	.$token('CanaryFm Share').'/'.$token('CanaryFm Dir')."\n", $log, 'or that its folder is gone');
 $rp_seen = function($id, $named) use ($token, $snap) {
 	$to = 'tank/'.$token('CanaryRpTo');
 	// The log's quote ends the run, so "can" stays in the token before it: a name can end in that word.

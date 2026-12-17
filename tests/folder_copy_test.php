@@ -325,10 +325,22 @@ $parity = 'Not copied while a Parity-Check runs, as each reads or writes an arra
 $heldRun = 'ZFS Folder Copies skipped: Folder copies of tank/app and below: 0 of 2 dataset(s) copied. Left out: '.$away.'; tank/app/vol is a volume, which holds no files. '.$parity.'tank/app, tank/app/kid.';
 same(array(0, array($heldRun), array()), array($run(), $told, $ours()), 'a parity check holds copies into a folder on an array disk');
 same(array(0, array($head.'.')), array($run('/mnt/disk1/app/backup'), $told), 'not those into a folder on a pool');
-file_put_contents($root.'/proc/self/mounts', $mounts.$shfs."/dev/md3p1 $work/mnt/disk3 xfs rw 0 0\n");
-same(array(0, array($head.'.')), array($run('/mnt/disk1/user/app/backup'), $told), 'nor those into a user share whose folder is on no array disk');
-mkdir($work.'/mnt/disk3/app/backup', 0755, true);
-same(array(0, array($heldRun)), array($run('/mnt/disk1/user/app/backup'), $told), 'but those into one whose folder is on one too');
+// A user share's: held when its folder is on an array disk now (a ZFS one mounts each share's dataset below /mnt/diskN), or when its
+// settings may put new files on one.
+mkdir($root.'/boot/config/shares', 0700, true);
+$share = function($use, $second = '') use ($root) { file_put_contents($root.'/boot/config/shares/app.cfg', "shareUseCache=\"$use\"\nshareCachePool2=\"$second\"\n"); };
+$share('only');
+file_put_contents($root.'/proc/self/mounts', $mounts.$shfs."disk7 $work/mnt/disk7 zfs rw 0 0\ndisk7/app $work/mnt/disk7/app zfs rw 0 0\n");
+same(array(0, array($head.'.')), array($run('/mnt/disk1/user/app/backup'), $told), 'nor those into a user share on a pool only');
+$share('yes', 'fast');
+same(array(0, array($head.'.')), array($run('/mnt/disk1/user/app/backup'), $told), 'or on a pool and a second pool');
+mkdir($work.'/mnt/disk7/app/backup', 0755, true);
+same(array(0, array($heldRun)), array($run('/mnt/disk1/user/app/backup'), $told), 'but those into one whose folder is on an array disk too');
+rmdir($work.'/mnt/disk7/app/backup');
+$share('yes');
+same(array(0, array($heldRun)), array($run('/mnt/disk1/user/app/backup'), $told), 'or that may put new files on one');
+unlink($root.'/boot/config/shares/app.cfg');
+same(array(0, array($heldRun)), array($run('/mnt/disk1/user/app/backup'), $told), 'as a share with no settings may');
 $pool('datasets', array_merge($lines('datasets'), array("disk5\tfilesystem", "disk5/data\tfilesystem")));
 $pool('props', array_merge($lines('props'), array("disk5\tmountpoint\t$work/mnt/disk5")));
 $mount($work.'/mnt/disk5/data');
@@ -354,6 +366,9 @@ $saving = zfsmJobLock(zfsmJobDir('schedule').'/settings.lock', false);
 same(array('Schedules of tank/else' => 'not moved to tank/other (Another change to the schedules is being saved; try again): Remove them in Settings and set them again under Actions, Schedules or Replicate'),
 	renameDataset('tank/else', 'tank/other', 0, $cfg)['failed'], 'and nothing of them when they did not follow');
 zfsmJobUnlock($saving);
+file_put_contents(zfsmScheduleFile(), json_encode(array(array('dataset' => 'tank/other', 'dest' => '/mnt/disk1/gone') + $job)));
+same(array('the folder copies of tank/else and below' => 'its folder is not there now, so it copies nothing until you set its folder again: /mnt/disk1/gone'),
+	renameDataset('tank/other', 'tank/else', 0, $cfg)['failed'], 'and that its folder is gone, as one in the dataset renamed goes with it');
 
 // rsync's own end: 23 and 24 copied what they could, which counts as a copy; another code did not.
 putenv('PATH='.$work.'/shim:'.getenv('PATH'));

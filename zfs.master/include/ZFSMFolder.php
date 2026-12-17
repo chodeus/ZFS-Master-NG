@@ -31,13 +31,15 @@ function zfsmFolderTop($job) {
 	return $job['dest'].'/'.zfsmFolderName($job['dataset']);
 }
 
-// Each folder copy a dataset rename moved ($before and $after it, by id): what it copies into now, and that the old copy stays.
+// Each folder copy a dataset rename moved ($before and $after it, by id): what it copies into now, and that the old copy stays; or
+// that its folder is gone, as one in the dataset renamed goes with it.
 function zfsmFolderMoved($before, $after) {
 	$said = array();
 	foreach ($after as $id => $job) {
 		$was = $before[$id] ?? null;
 		if (!zfsmScheduleFolders($job) || $was === null || $was['dataset'] === $job['dataset']) continue;
-		$said[zfsmScheduleWhat($job)] = 'copies into '.zfsmFolderTop($job).' from its next run; the copy of the old name stays as it was until you remove it: '.zfsmFolderTop($was);
+		$said[zfsmScheduleWhat($job)] = !is_dir(zfsmStatePath($job['dest'])) ? 'its folder is not there now, so it copies nothing until you set its folder again: '.$job['dest']
+			: 'copies into '.zfsmFolderTop($job).' from its next run; the copy of the old name stays as it was until you remove it: '.zfsmFolderTop($was);
 	}
 	return $said;
 }
@@ -85,7 +87,7 @@ function zfsmFolderMade($job, $jobs, $cfg, $wait) {
 			break;
 		}
 		// Where the folder is, read only while a check runs (zfsmArrayHoldOn), and once a run.
-		$check = zfsmArrayHoldOn(function() use ($zdataset, $places, $mounts, &$onArray) { return zfsmArrayDisk($zdataset) || ($onArray = $onArray ?? zfsmFolderOnArray($places, $mounts)); }, $running);
+		$check = zfsmArrayHoldOn(function() use ($zdataset, $folder, $places, $mounts, &$onArray) { return zfsmArrayDisk($zdataset) || ($onArray = $onArray ?? zfsmFolderOnArray($folder, $places, $mounts)); }, $running);
 		if ($check !== '') {
 			$running = $check;
 			$held[] = $zdataset;
@@ -159,12 +161,25 @@ function zfsmFolderPlaces($folder, $mounts) {
 	return array_values(array_unique($places));
 }
 
-// Whether the folder is now at one of its $places (zfsmFolderPlaces) on an array disk, which Unraid mounts at /mnt/diskN.
-function zfsmFolderOnArray($places, $mounts) {
+// Whether a run into $folder reads or writes an array disk (Unraid mounts each at /mnt/diskN, a ZFS one's datasets below it): the
+// folder is there now at one of its $places (zfsmFolderPlaces), or its user share may put new files there.
+function zfsmFolderOnArray($folder, $places, $mounts) {
 	foreach ($places as $place) {
-		if (zfsmArrayDisk(basename(zfsmFolderMountOf($place, $mounts)[0] ?? '')) && is_dir($place)) return true;
+		if (!is_dir($place)) continue;
+		foreach ($mounts as list(, $at)) if (zfsmArrayDisk(basename($at)) && ($place === $at || zfsmStartsWith($place, $at.'/'))) return true;
 	}
-	return false;
+	return zfsmFolderShareArray($folder, $mounts);
+}
+
+// Whether the user share $folder is in may put new files on an array disk, by its settings as Unraid's Shares page saves them: array
+// first ('no'), or a pool first with the array second ('yes' or 'prefer' with no second pool). A share with none is the array's.
+function zfsmFolderShareArray($folder, $mounts) {
+	list($at, $type) = zfsmFolderMountOf($folder, $mounts) ?? array('', '');
+	if ($type !== 'fuse.shfs') return false;
+	$share = explode('/', substr($folder, strlen($at) + 1))[0];
+	$cfg = @parse_ini_file(zfsmStatePath('/boot/config/shares/'.$share.'.cfg')) ?: array();
+	$use = $cfg['shareUseCache'] ?? 'no';
+	return $use !== 'only' && ($use === 'no' || ($cfg['shareCachePool2'] ?? '') === '');
 }
 
 // Of the run's own copy at each place of the folder ($own), those inside the dataset mounted at $mount, relative to it: its copy leaves
@@ -223,8 +238,8 @@ function zfsmFolderHeld($zdataset, $from, $below) {
 	return $held ? $zdataset.' was copied, but not its own files at the place of '.$zdataset.'/'.implode(', '.$zdataset.'/', $held) : '';
 }
 
-// One dataset's copy, listed in $rows, into its place in the run's copy ($own, at each place of $folder) under its replication lock:
-// array(whether it landed, what went wrong or ''). $wait: what the run has left to wait for other replications.
+// One dataset's copy, listed in $rows, into its place in the run's copy in $folder ($own: that copy at each place of $folder) under its
+// replication lock: array(whether it landed, what went wrong or ''). $wait: what the run has left to wait for other replications.
 function zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $own, &$wait) {
 	$file = zfsmJobLockFile($zdataset, 'replicate');
 	$lock = $file === null ? null : zfsmReplicateLock($file, array('wait' => $wait, 'waited' => function($seconds) use (&$wait) { $wait = max(0, $wait - $seconds); }));
@@ -239,7 +254,7 @@ function zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $own, &$wait)
 		$mount = $rows[$zdataset][1];
 		$from = rtrim($mount, '/').'/.zfs/snapshot/'.$name;
 		$below = zfsmFolderBelow($zdataset, $rows, $mounted);
-		$to = $own[0].substr($zdataset, strlen($job['dataset']));
+		$to = $folder.'/'.zfsmFolderName($job['dataset']).substr($zdataset, strlen($job['dataset']));
 		list($landed, $said) = zfsmFolderSend($zdataset, $mount, $from, $folder, $to, array_merge($below, zfsmFolderInside($own, $mount)));
 		if ($landed && $said === '') $said = zfsmFolderHeld($zdataset, $from, $below);
 		$dropped = zfsmFolderDrop($snapshot, $job['id']);
