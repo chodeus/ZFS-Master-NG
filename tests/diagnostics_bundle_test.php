@@ -269,6 +269,19 @@ $log_lines = array(
 	"Replication of tank/CanaryDs One to tank/CanaryCopy: Copy Keeps could not remove tank/CanaryCopy@CanaryCopyKept (cannot destroy 'tank/CanaryCopy@CanaryCopyKept': Input/output error). It stays, and the next run tries again",
 	'Replication of tank/CanaryDs One to tank/CanaryCopy: Keep could not read the snapshots of tank/CanaryDs One. Copy Keeps could not read the snapshots of tank/CanaryCopy',
 	"Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryCopy (changes since CanaryBase) failed: cut. The snapshot it carries on from could not be held: tank/CanaryDs One@CanarySnapA (cannot hold snapshot 'tank/CanaryDs One@CanarySnapA': permission denied). If Keep or a removal by hand takes it first, this copy cannot carry on.",
+	// Folder copies (ZFSMFolder.php): what a run left out and why, what it could not copy, a folder that is not there, a snapshot that stays.
+	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below: 2 of 3 dataset(s) copied. Left out: tank/CanaryDs One/CanaryFdVol is a volume, which holds no files; '
+		.'tank/CanaryDs One/CanaryFd Away is mounted outside tank/CanaryDs One, so its copy has no place; tank/CanaryDs One/CanaryFd None has no mountpoint. '
+		.'tank/CanaryDs One/CanaryFd Kid was not copied: its snapshot could not be read (is the dataset mounted?), so its copy was left as it was',
+	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below: 0 of 1 dataset(s) copied. Left out: tank/CanaryDs One/CanaryFd Off is not mounted; tank/CanaryDs One/CanaryFd Ro is Read Only. '
+		.'tank/CanaryDs One was not copied all through: rsync error: error in file IO (code 11)',
+	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below: 1 of 1 dataset(s) copied. tank/CanaryDs One was copied, but not its own files at the place of '
+		.'tank/CanaryDs One/CanaryFd Held, tank/CanaryDs One/CanaryFd Held2',
+	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below: 1 of 2 dataset(s) copied. tank/CanaryDs One/CanaryFd Next and the datasets after it were not copied: the array is stopping',
+	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below: 1 of 1 dataset(s) copied. tank/CanaryDs One/CanaryFd Part was copied, but not every file: rsync: [sender] send_files failed to open '
+		.'"/mnt/tank/CanaryDs One/CanaryFd Part/.zfs/snapshot/zfsm-folder-0a1b2c60/Canary Secret": Permission denied (13)',
+	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below not made: the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/disk1/Canary Backup',
+	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below: 1 of 1 dataset(s) copied. tank/CanaryDs One was copied, but its snapshot could not be destroyed: cannot destroy snapshot tank/CanaryDs One@zfsm-folder-0a1b2c60: dataset is busy',
 );
 $build = function() use ($work, $root, $put, $private_key, $public_key, $send_key, $remote_key, $log_lines) {
 	exec('rm -rf '.escapeshellarg($root).' '.escapeshellarg($work.'/jobs'));
@@ -526,9 +539,25 @@ $rp = 'hostpool/'.$token('CanaryHostDir').'/'.$token('CanaryRp Busy');
 has('Replication of tank/'.$ds.' to '.$rp.$box.' not started: '.$rp.$box.' could not be renamed to hostpool/'.$token('CanaryHostDir').'/'.$token('CanaryRp Busy_replaced_20261216_2016')
 	.', so it is not replaced: cannot rename ?'.$rp."?: permission denied\n", $log, 'and one the host would not rename');
 $rp = 'hostpool/'.$token('CanaryHostDir').'/'.$token('CanaryRp Mnt');
-has(' can?t be updated without destroying it; '.$rp.$box." is mounted, so it is not replaced: unmount it first\n", $log, 'and one mounted there');
+has('Replication of tank/'.$ds.' to '.$rp.$box.' not started: '.$rp.'@'.$token('CanaryStray').' is not on this dataset, so '.$rp.$box.' can?t be updated without destroying it; '.$rp.$box
+	." is mounted, so it is not replaced: unmount it first\n", $log, 'and one mounted there, its snapshot read as one though its name has a space');
 // A folder copy's row: its folder's path alone in its field, a disk's name in clear and each name below it a token.
 has("\n0a1b2c60\ttank/$ds (folder copies, mirror)\t/mnt/disk1/".$token('Canary Backup')."\tevery hour at :00\t0\t0\n", $files['plugin/replication-schedules.txt'], 'a folder copy\'s row');
+// Folder copies: each dataset a token and the plugin's words after it in clear, a folder on a disk its disk and tokens, rsync's quoted path ends at its quote.
+$fd = 'Schedule '.zfsmDiagToken('0a1b2c60').': Folder copies of tank/'.$ds.' and below';
+has($fd.': 2 of 3 dataset(s) copied. Left out: tank/'.$ds.'/'.$token('CanaryFdVol').' is a volume, which holds no files; tank/'.$ds.'/'.$token('CanaryFd Away')
+	.' is mounted outside tank/'.$ds.', so its copy has no place; tank/'.$ds.'/'.$token('CanaryFd None').' has no mountpoint. tank/'.$ds.'/'.$token('CanaryFd Kid')
+	." was not copied: its snapshot could not be read (is the dataset mounted?), so its copy was left as it was\n", $log, 'a folder copy\'s run');
+has($fd.': 0 of 1 dataset(s) copied. Left out: tank/'.$ds.'/'.$token('CanaryFd Off').' is not mounted; tank/'.$ds.'/'.$token('CanaryFd Ro').' is Read Only. tank/'.$ds
+	." was not copied all through: rsync error: error in file IO (code 11)\n", $log, 'and one rsync stopped, with two left out');
+has($fd.': 1 of 1 dataset(s) copied. tank/'.$ds.' was copied, but not its own files at the place of tank/'.$ds.'/'.$token('CanaryFd Held').', tank/'.$ds.'/'.$token('CanaryFd Held2')
+	."\n", $log, 'and files of the dataset where those below it have their folders');
+has($fd.': 1 of 2 dataset(s) copied. tank/'.$ds.'/'.$token('CanaryFd Next')." and the datasets after it were not copied: the array is stopping\n", $log, 'and one the array stopped');
+has($fd.': 1 of 1 dataset(s) copied. tank/'.$ds.'/'.$token('CanaryFd Part').' was copied, but not every file: rsync: [sender] '.zfsmDiagToken('send_files').' failed to open ?/mnt/tank/'.$ds.'/'.$token('CanaryFd Part')
+	.'/'.implode('/', array_map('zfsmDiagToken', array('.zfs', 'snapshot', 'zfsm-folder-0a1b2c60', 'Canary Secret')))."?: Permission denied (13)\n", $log, 'and rsync\'s why');
+has($fd.' not made: the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/disk1/'.$token('Canary Backup')."\n", $log, 'a folder that is not there');
+has($fd.': 1 of 1 dataset(s) copied. tank/'.$ds.' was copied, but its snapshot could not be destroyed: cannot destroy snapshot tank/'.$ds.'@'.zfsmDiagToken('zfsm-folder-0a1b2c60')
+	.": dataset is busy\n", $log, 'a snapshot that stays, and zfs\'s reason');
 $fs = 'tank/'.$token('CanaryFs The first scheduled copy of 123456789');
 has($fs.' taken over, but ?tank/'.$token('CanaryFs Cp').'? did not move: cannot rename ?tank/'.$token('CanaryFs Cp').'?: dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of ?'.$fs
 	."? sends in full\n", $log, 'an old source name holding the full-send sentence is whole each time');
@@ -707,6 +736,7 @@ $values = "tank/a\torg.znapzend:src_plan\t1d=>1h,1w=>1d\tlocal\ntank/a\tcom.clie
 same("tank/a\torg.znapzend:src_plan\t1d=>1h,1w=>1d\tlocal\ntank/a\tcom.".zfsmDiagToken('clientacme').":owner_tab\t".zfsmDiagToken("first\tSecret After")."\tlocal\ntank/a\tcompression\tlz4\tlocal\ntank/a\tmountpoint\t/mnt/tank/My Data\tlocal\n"
 	."tank/a\tkeylocation\t(set)\tlocal\ntank/b\tkeylocation\tprompt\treceived\ntank/b\tsharenfs\t".zfsmDiagToken('rw=@10.0.0.0/24')."\tlocal\ntank/b\tcompression\t".zfsmDiagToken('Private Owner')."\tlocal\n", zfsmDiagFreeRows($values, $heads),
 	'a user property\'s value and a share\'s options are tokens, a plan and OpenZFS\'s own values stay, a value with a tab is hidden whole, a key\'s place is only "set"; a word of a user property\'s name that is not the plugin\'s is a token; a value with a space is no value of OpenZFS\'s');
+same('com.'.zfsmDiagToken('clientacme').':'.zfsmDiagToken('disk47'), zfsmDiagPropertyName('com.clientacme:disk47'), 'a word of a user property\'s name shaped as one of Unraid\'s mounts is a token');
 same("tank/c\tkeylocation\tnone\tlocal\ntank/d\tkeylocation\t-\t-\ntank/e\tkeylocation\t(set)\treceived\n",
 	zfsmDiagFreeRows("tank/c\tkeylocation\tnone\tlocal\ntank/d\tkeylocation\t-\t-\ntank/e\tkeylocation\tfile:///root/ClientA.key\treceived\n", "tank/c\tkeylocation\ntank/d\tkeylocation\ntank/e\tkeylocation\n"),
 	'a key\'s place: OpenZFS\'s own none and - stay, any other is only "set"');
