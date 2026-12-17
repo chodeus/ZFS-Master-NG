@@ -168,21 +168,27 @@ rename($root.'/mnt/disk1/third', $root.'/mnt/disk1/third.x');
 same(array('', 'the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/disk1/third'), array_column($folders('tank/app')['own'], 'skipped'), 'its folder gone, each by folder');
 rename($root.'/mnt/disk1/third.x', $root.'/mnt/disk1/third');
 // Why the runs of each would copy nothing of it now, as they say it: a volume, one mounted outside (its path ending in its name or not), one
-// not mounted; the dataset of the copy not mounted, then where the dataset's own mount puts it. A dataset not read: none.
+// not mounted, one Read Only; the same with the dataset of the copy not mounted. A dataset not read: none; the copy's dataset not read: why.
 $pool('datasets', array("tank\tfilesystem", "tank/app\tfilesystem", "tank/app/kid\tfilesystem", "tank/app/vol\tvolume", "tank/app/away\tfilesystem", "tank/app/far\tfilesystem",
-	"tank/app/off\tfilesystem", "tank/web\tfilesystem", "tank_app\tfilesystem"));
-$pool('props', array("tank/app/away\tmountpoint\t/mnt/elsewhere/away", "tank/app/far\tmountpoint\t/mnt/remote"));
-$outside = "tank/app/away /mnt/elsewhere/away zfs rw 0 0\ntank/app/far /mnt/remote zfs rw 0 0\n";
+	"tank/app/off\tfilesystem", "tank/app/ro\tfilesystem", "tank/web\tfilesystem", "tank_app\tfilesystem"));
+$pool('props', array("tank/app/away\tmountpoint\t/mnt/elsewhere/away", "tank/app/far\tmountpoint\t/mnt/remote", "tank/app/ro\treadonly\ton"));
+$outside = "tank/app/away /mnt/elsewhere/away zfs rw 0 0\ntank/app/far /mnt/remote zfs rw 0 0\ntank/app/ro /mnt/tank/app/ro zfs ro 0 0\n";
+$ro = 'tank/app/ro is Read Only';
 file_put_contents($root.'/proc/self/mounts', $mounts.$outside);
 $skipped = function($zdataset, $list = 'above') use ($folders) { return array_column($folders($zdataset)[$list], 'skipped', 'folder'); };
 $both = function($why) { return array('/mnt/disk1/other' => $why, '/mnt/disk1/third' => $why); };
 same(array($both('tank/app/vol is a volume, which holds no files'), $both('tank/app/away is mounted outside tank/app, so its copy has no place'),
-	$both('tank/app/far is mounted outside tank/app, so its copy has no place'), $both('tank/app/off is not mounted'), $both(''), $both(''), $both('')),
-	array($skipped('tank/app/vol'), $skipped('tank/app/away'), $skipped('tank/app/far'), $skipped('tank/app/off'), $skipped('tank/app/kid') + $skipped('tank/app/kid', 'own'), $skipped('tank/app', 'own'),
-	$skipped('tank/app/gone')), 'each from above, and its own');
+	$both('tank/app/far is mounted outside tank/app, so its copy has no place'), $both('tank/app/off is not mounted'), $both($ro), $both(''), $both(''), $both('')),
+	array($skipped('tank/app/vol'), $skipped('tank/app/away'), $skipped('tank/app/far'), $skipped('tank/app/off'), $skipped('tank/app/ro'), $skipped('tank/app/kid') + $skipped('tank/app/kid', 'own'),
+	$skipped('tank/app', 'own'), $skipped('tank/app/gone')), 'each from above, and its own');
 file_put_contents($root.'/proc/self/mounts', str_replace("tank/app /mnt/tank/app zfs rw 0 0\n", '', $mounts).$outside);
-same(array($both(''), $both(''), $both('tank/app/far is mounted outside tank/app, so its copy has no place'), $both('tank/app is not mounted')),
-	array($skipped('tank/app/kid') + $skipped('tank/app/kid', 'own'), $skipped('tank/app/away'), $skipped('tank/app/far'), $skipped('tank/app', 'own')), 'with the dataset of the copy not mounted');
+same(array($both(''), $both('tank/app/away is mounted outside tank/app, so its copy has no place'), $both('tank/app/far is mounted outside tank/app, so its copy has no place'),
+	$both($ro), $both('tank/app is not mounted')), array($skipped('tank/app/kid') + $skipped('tank/app/kid', 'own'), $skipped('tank/app/away'), $skipped('tank/app/far'), $skipped('tank/app/ro'),
+	$skipped('tank/app', 'own')), 'with the dataset of the copy not mounted');
+putenv('ZFSM_TEST_COVER_FAIL=tank/app');
+same(array(array('/mnt/disk1/other' => "tank/app could not be read: cannot open 'tank/app': Input/output error"), array('/mnt/disk1/third' => '')), array($skipped('tank/app/kid'), $skipped('tank/app/kid', 'own')),
+	'the copy\'s dataset not read: why, and its own as before');
+putenv('ZFSM_TEST_COVER_FAIL');
 file_put_contents($root.'/proc/self/mounts', $mounts);
 
 echo "schedule_folder_dialog_test passed\n";

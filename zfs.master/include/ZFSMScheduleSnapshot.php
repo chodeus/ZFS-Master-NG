@@ -34,6 +34,7 @@ function zfsmScheduleCovers($job) {
 }
 
 // The test of the kind of $job, one that covers (zfsmScheduleCovers): each dataset follows one of each kind, the folder copies into each folder one.
+// Folder copies' is a closure: never compare two kinds with ===.
 function zfsmScheduleKindOf($job) {
 	if (zfsmScheduleFolders($job)) return zfsmFolderInto($job['dest']);
 	return zfsmScheduleCopiesUnder($job) ? 'zfsmScheduleCopiesUnder' : 'zfsmScheduleSnapshotsOnly';
