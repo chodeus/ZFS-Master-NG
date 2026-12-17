@@ -299,6 +299,17 @@ try {
 				array('every' => zfsmPostString('copy_every'), 'time' => zfsmPostString('copy_time'), 'days' => zfsmPostString('copy_days'), 'keep' => zfsmPostKeep('copy_keep'), 'copy_keeps' => zfsmPostCopyKeeps(), 'under' => zfsmPostString('under'), 'server' => zfsmPostString('server')), $zfsm_cfg), $zfsm_cfg);
 			break;
 
+		case 'schedulefolder':
+			// Main's Schedules, Folder Copy: a dataset's folder copy, a new one or the one id names.
+			echo zfsmScheduleSavedJson(zfsmScheduleFolderSave(zfsmPostString('zdataset'), zfsmPostString('id'), zfsmPostString('every'), zfsmPostString('folder'), zfsmPostString('time'),
+				zfsmPostString('days'), $zfsm_cfg), $zfsm_cfg);
+			break;
+
+		case 'schedulefolderout':
+			// Main's Schedules, Leave Out: a dataset and those below out of the folder copies from above into one folder. Put Back is scheduleremove.
+			echo zfsmScheduleSavedJson(zfsmScheduleFolderLeaveOut(zfsmPostString('zdataset'), zfsmPostString('folder'), $zfsm_cfg), $zfsm_cfg);
+			break;
+
 		case 'schedulecopies':
 			// Settings' Replicate Every Dataset.
 			echo zfsmScheduleSavedJson(zfsmScheduleCopiesSave(zfsmPostString('under'), zfsmPostString('every'), zfsmPostString('time'), zfsmPostString('days'), zfsmPostKeep(), $zfsm_cfg, zfsmPostCopyKeeps(),

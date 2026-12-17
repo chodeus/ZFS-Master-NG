@@ -1,6 +1,7 @@
 <?php
 // Main's Schedules dialog (Actions, Schedules): a dataset's own snapshot schedule (ZFSMScheduleSnapshot.php) and its own copies
-// under a dataset (ZFSMScheduleCopies.php), here or on a trusted server, each Default (what it follows), None or a repeat, saved in one change.
+// under a dataset (ZFSMScheduleCopies.php), here or on a trusted server, each Default (what it follows), None or a repeat, saved in one change;
+// and its folder copies (ZFSMScheduleFolders.php), each saved on its own.
 
 // $job, a dataset's own schedule of either kind, as zfsmRepeatHtml shows it: 'default' with none.
 function zfsmScheduleDialogFields($job) {
@@ -10,7 +11,8 @@ function zfsmScheduleDialogFields($job) {
 }
 
 // The dialog's start: $zdataset's own snapshot schedule and its note, what Default follows, its warning (zfsmScheduleSkippedWarning) or why no run takes
-// it ('' when one can), whether Take Over lifts the warning, and its copies (zfsmScheduleDialogCopies); from a read of the schedules, it, its children and their snapshot names.
+// it ('' when one can), whether Take Over lifts the warning, its copies (zfsmScheduleDialogCopies) and folder copies (zfsmScheduleDialogFolders); from a read of the
+// schedules, it, its children and their snapshot names.
 function zfsmScheduleDialogPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT) {
 	if (!zfsmValidDatasetName($zdataset)) return zfsmFailure('request', 'Invalid dataset name');
 	$read = zfsmScheduleRead();
@@ -22,7 +24,7 @@ function zfsmScheduleDialogPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_
 	return zfsmScheduleDialogFields($job) + array('note' => $job['note'] ?? '', 'inherited' => zfsmScheduleFollowedText(zfsmScheduleFollowed($zdataset, array_diff_key($read['valid'], $own)), $zdataset),
 		'warning' => $row === null ? null : zfsmScheduleSkippedWarning($zdataset, $row), 'skipped' => $row === null ? zfsmScheduleSnapshotNot($zdataset, $listed) : '',
 		'take_over' => $row !== null && zfsmTakeOverLifts($zdataset, $row),
-		'copies' => zfsmScheduleDialogCopies($zdataset, $read['valid'], $listed));
+		'copies' => zfsmScheduleDialogCopies($zdataset, $read['valid'], $listed), 'folders' => zfsmScheduleDialogFolders($zdataset, $read['valid'], $row, $wait));
 }
 
 // The dialog's Replication: $zdataset's own copies, their Copy Keeps, Copy Under and Server (its own, else what Default follows), the servers
@@ -39,6 +41,33 @@ function zfsmScheduleDialogCopies($zdataset, $jobs, $listed) {
 	$lists = zfsmReplicaServerLists($where['server']);
 	return zfsmScheduleDialogFields($job) + array('copy_keeps' => zfsmCopyKeepsField($job['copy_keeps'] ?? null), 'under' => substr($where['dest'], 0, -1),
 		'server' => $where['server'], 'servers' => $lists['servers'], 'hosts' => $lists['hosts'], 'inherited' => zfsmScheduleCopiesFollowedText($followed, $zdataset), 'skipped' => $skipped) + $lists;
+}
+
+// The dialog's Folder Copies by folder: $zdataset's own that repeat (id, Repeat's fields), each from above that takes it or that it is left out of
+// (that None's id, for Put Back); each with its text and why its runs copy nothing of it now (zfsmFolderNotTaken; $row: zfsmScheduleListed's).
+function zfsmScheduleDialogFolders($zdataset, $jobs, $row, $wait) {
+	$own = $above = array();
+	$folders = array_unique(array_column(array_filter($jobs, 'zfsmScheduleFolders'), 'dest'));
+	sort($folders, SORT_STRING);
+	$mounts = $folders ? zfsmFolderMounts() : null;
+	foreach (zfsmScheduleOwn($jobs, $zdataset, 'zfsmScheduleFolders') as $job) {
+		if ($job['every'] === 'none') continue;
+		$own[$job['dest']] = zfsmScheduleDialogFields($job) + array('id' => $job['id'], 'folder' => $job['dest'], 'text' => 'Its own: a mirror in '.zfsmFolderTop($job).' '.zfsmScheduleWhen($job),
+			'skipped' => zfsmFolderNotTaken($job, $zdataset, $row, $mounts, $wait));
+	}
+	ksort($own, SORT_STRING);
+	foreach ($folders as $dest) {
+		$into = zfsmFolderInto($dest);
+		$near = zfsmScheduleFollowed($zdataset, $jobs, $into);
+		$out = ($near['dataset'] ?? null) === $zdataset && $near['every'] === 'none';
+		// What it follows there but for its own None.
+		$from = $out ? zfsmScheduleFollowed($zdataset, array_diff_key($jobs, array($near['id'] => 0)), $into) : $near;
+		if ($from === null || $from['dataset'] === $zdataset || !zfsmScheduleRepeats($from['every'])) continue;
+		$above[] = array('folder' => $dest, 'left_out' => $out ? $near['id'] : '', 'text' => $out ? 'Left out of the folder copy of '.$from['dataset'].' into '.$dest
+			: 'Copied into '.zfsmFolderTop($from).substr($zdataset, strlen($from['dataset'])).' '.zfsmScheduleWhen($from).', by the folder copy of '.$from['dataset'],
+			'skipped' => zfsmFolderNotTaken($from, $zdataset, $row, $mounts, $wait));
+	}
+	return array('own' => array_values($own), 'above' => $above);
 }
 
 // Saves $zdataset's own snapshot schedule ($snapshots: every, time, days, keep, note) and its own copies ($copies: those, copy_keeps, under and server) in one

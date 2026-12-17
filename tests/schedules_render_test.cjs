@@ -22,7 +22,7 @@ assert.ok(from > 0 && !script.includes('<?'), 'the Settings script is in ZFSMast
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'zfsm-schedules-'));
 let checked = 0;
 try {
-  // Snapshot and Replicate Every Dataset, a dataset's copy with notes, Change Keep and a warning, a cron line and a None, with long names.
+  // Snapshot and Replicate Every Dataset, a dataset's copy with notes, Change Keep and a warning, a cron line, a None and a folder's None, with long names.
   const root = path.join(work, 'root');
   const jobs = path.join(work, 'jobs');
   fs.mkdirSync(path.join(root, 'boot/config/plugins/zfs.master'), {recursive: true});
@@ -34,11 +34,14 @@ try {
     {...every, id: '3c4d5e6f', dataset: 'cache/appdata/a-long-dataset-name', dest: 'backup/replicas/cache/appdata/a-long-dataset-name', server: '', every: 'called', keep: '7d',
       copy_keeps: '30d 12m', remake: true, replace: true},
     {...every, id: '4d5e6f70', dataset: 'cache/domains', dest: '', server: '', every: 'cron', cron: '30 */6 * * 1-5', keep: 4},
-    {...every, id: '5e6f7081', dataset: 'cache/isos', dest: '', server: '', every: 'none', keep: 0}]));
+    {...every, id: '5e6f7081', dataset: 'cache/isos', dest: '', server: '', every: 'none', keep: 0},
+    {...every, id: '6f708192', dataset: 'cache/system', dest: '/mnt/disk1/backups/a-long-folder-name', server: '', every: 'none', keep: 0, folder: 'none'}]));
   fs.writeFileSync(path.join(jobs, 'schedule/3c4d5e6f.json'), JSON.stringify({failures: 3, told: true}));
   const table = execFileSync('php', ['-n', '-d', 'display_errors=stderr', '-r', 'function publish($c, $m) {} require $argv[1]; $GLOBALS["zfsm_root"] = $argv[2]; echo zfsmSchedulesHtml(array());',
     path.join(plugin, 'backend/ZFSMOperations.php'), root], {encoding: 'utf8', env: {...process.env, ZFSM_TEST_JOB_DIR: jobs}});
-  assert.equal((table.match(/<tbody/g) || []).length, 5, 'a tbody for each schedule');
+  assert.equal((table.match(/<tbody/g) || []).length, 6, 'a tbody for each schedule');
+  assert.match(table, /<span class="zfsm-sched-what">No folder copies<\/span><\/td><td>cache\/<wbr>system and below<\/td><td>\/<wbr>mnt\/<wbr>disk1\/<wbr>backups\/<wbr>a-long-folder-name<\/td><td><\/td><td><\/td>/,
+    'a folder\'s None: the folder it is left out of, no time, no Keep');
   assert.match(table, /<tr><td colspan="6"[^>]*>3 run\(s\) in a row with a problem/, 'and the copy\'s warning on a line across');
   assert.deepEqual(table.match(/(?<=value="Run Now" data-id=")\w+/g), ['1a2b3c4d', '2b3c4d5e', '3c4d5e6f', '4d5e6f70'], 'Run Now on each schedule that repeats, a cron line\'s too, and not on the None');
   assert.deepEqual(table.match(/(?<=schedule\.php call )\w+(?=" onclick="zfsmScheduleLineDialog)/g), ['3c4d5e6f'], 'Script Line only on the one a script starts');

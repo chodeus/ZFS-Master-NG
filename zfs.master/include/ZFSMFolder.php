@@ -1,25 +1,10 @@
 <?php
-// Folder copies: their records, where each copies (<folder>/<pool>_<dataset>) and their runs.
+// Folder copies (records: ZFSMScheduleFolders.php): where each copies (<folder>/<pool>_<dataset>) and their runs.
 
 define('ZFSM_FOLDER_TITLE', 'ZFS Folder Copies');
 // On each snapshot a run takes, its schedule's id: a run removes only its own.
 define('ZFSM_FOLDER_TAG', 'zfs.master:folder');
 define('ZFSM_FOLDER_SNAPSHOT', 'zfsm-folder-');
-
-function zfsmScheduleFolders($job) {
-	return isset($job['folder']);
-}
-
-// A dataset's own mirror into a folder under /mnt that repeats; no Keep, Copy Keeps or copy's choices.
-function zfsmScheduleFolderValid($job) {
-	return ($job['folder'] ?? null) === 'mirror' && zfsmValidDatasetName($job['dataset'] ?? null) && ($job['server'] ?? null) === ''
-		&& zfsmScheduleRepeats($job['every'] ?? null) && zfsmFolderPathValid($job['dest'] ?? null) && ($job['keep'] ?? 0) === 0 && !isset($job['copy_keeps']);
-}
-
-// A folder's full path under /mnt: no // . .. or control bytes, no / at the end. Elsewhere Unraid keeps RAM and the flash drive.
-function zfsmFolderPathValid($path) {
-	return is_string($path) && strlen($path) < 4096 && preg_match('#^/mnt(?:/[^/\x00-\x1f\x7f]+)+$#D', $path) === 1 && preg_match('#/\.\.?(?:/|$)#', $path) !== 1;
-}
 
 // The folder $zdataset's copy goes into, cache/appdata's cache_appdata: the script's name too, so its copies carry on.
 function zfsmFolderName($zdataset) {
@@ -37,7 +22,7 @@ function zfsmFolderMoved($before, $after) {
 	$said = array();
 	foreach ($after as $id => $job) {
 		$was = $before[$id] ?? null;
-		if (!zfsmScheduleFolders($job) || $was === null || $was['dataset'] === $job['dataset']) continue;
+		if (!zfsmScheduleFolders($job) || $job['every'] === 'none' || $was === null || $was['dataset'] === $job['dataset']) continue;
 		$note = !is_dir(zfsmStatePath($job['dest'])) ? 'its folder is not there now, so it copies nothing until you set its folder again: '.$job['dest']
 			: 'copies into '.zfsmFolderTop($job).' from its next run'
 			.(is_dir(zfsmStatePath(zfsmFolderTop($was))) ? '; the copy of the old name stays as it was until you remove it: '.zfsmFolderTop($was) : '');
@@ -72,14 +57,9 @@ function zfsmFolderMade($job, $jobs, $cfg, $wait) {
 	// By name: a dataset's parents come before it.
 	sort($datasets, SORT_STRING);
 	$places = zfsmFolderPlaces($folder, $mounts);
-	$own = array_map(function($place) use ($job) { return $place.'/'.zfsmFolderName($job['dataset']); }, $places);
+	$copies = zfsmFolderCopies($job, $folder, $jobs, $mounts);
 	$mounted = zfsmFolderMounted($mounts);
-	$left = zfsmFolderSkipped($job['dataset'], $rows);
-	foreach ($datasets as $zdataset) {
-		$why = zfsmFolderLeftOut($job['dataset'], $zdataset, $rows, $mounted);
-		if ($why !== '') $left[$zdataset] = $why;
-	}
-	ksort($left, SORT_STRING);
+	$left = zfsmFolderLeft($job['dataset'], $datasets, $rows, $mounted);
 	$todo = array_values(array_diff($datasets, array_keys($left)));
 	$made = 0;
 	$problems = $held = array();
@@ -96,7 +76,7 @@ function zfsmFolderMade($job, $jobs, $cfg, $wait) {
 			$held[] = $zdataset;
 			continue;
 		}
-		list($landed, $said) = zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $own, $wait);
+		list($landed, $said) = zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $copies, $wait);
 		$made += $landed ? 1 : 0;
 		if ($said !== '') $problems[] = $said;
 	}
@@ -185,13 +165,26 @@ function zfsmFolderShareArray($folder, $mounts) {
 	return $use !== 'only' && ($use === 'no' || ($cfg['shareCachePool2'] ?? '') === '');
 }
 
-// Of the run's own copy at each place of the folder ($own), those inside the dataset mounted at $mount, relative to it: its copy leaves
-// them out, or each run would copy the copies before it.
-function zfsmFolderInside($own, $mount) {
+// Of $copies (zfsmFolderCopies), those inside the dataset mounted at $mount, relative to it: its copy leaves them out, or each run would
+// copy the copies before it.
+function zfsmFolderInside($copies, $mount) {
 	$base = rtrim($mount, '/').'/';
 	$inside = array();
-	foreach ($own as $path) if (zfsmStartsWith($path, $base)) $inside[] = substr($path, strlen($base));
+	foreach ($copies as $path) if (zfsmStartsWith($path, $base)) $inside[] = substr($path, strlen($base));
 	return $inside;
+}
+
+// $job's copy in $folder, where it is, and each folder copy's in $jobs by its folder as named, no disk read for it (zfsmFolderTopPlaces):
+// a run leaves each out, or two copies in one dataset would copy each other at every run.
+function zfsmFolderCopies($job, $folder, $jobs, $mounts) {
+	$copies = zfsmFolderTopPlaces($job, $folder, $mounts);
+	foreach (zfsmFolderCopying($jobs) as $other) $copies = array_merge($copies, zfsmFolderTopPlaces($other, zfsmStatePath($other['dest']), $mounts));
+	return array_values(array_unique($copies));
+}
+
+// Where $job's copy is with its folder at $folder: at each place of that (zfsmFolderPlaces).
+function zfsmFolderTopPlaces($job, $folder, $mounts) {
+	return array_map(function($place) use ($job) { return $place.'/'.zfsmFolderName($job['dataset']); }, zfsmFolderPlaces($folder, $mounts));
 }
 
 // The datasets the kernel has mounted, by name: where each is.
@@ -199,6 +192,17 @@ function zfsmFolderMounted($mounts) {
 	$mounted = array();
 	foreach ($mounts as list($what, $at, $type)) if ($type === 'zfs') $mounted[$what] = $at;
 	return $mounted;
+}
+
+// Of $datasets, the run's of $top and below in $rows, each it leaves out, and each there every schedule skips: why, by name.
+function zfsmFolderLeft($top, $datasets, $rows, $mounted) {
+	$left = zfsmFolderSkipped($top, $rows);
+	foreach ($datasets as $zdataset) {
+		$why = zfsmFolderLeftOut($top, $zdataset, $rows, $mounted);
+		if ($why !== '') $left[$zdataset] = $why;
+	}
+	ksort($left, SORT_STRING);
+	return $left;
 }
 
 // Of $rows at or below $top, each that every schedule skips (zfsmScheduleSkippedWarning), so a run does not take: why, by name.
@@ -211,14 +215,34 @@ function zfsmFolderSkipped($top, $rows) {
 	return $skipped;
 }
 
+// Why a run of $job, a folder copy, would copy nothing of $zdataset now (listed as $row, zfsmScheduleListed's; null when unread: only its
+// folder's reason), as zfsmFolderLeft says it from a read of $job's dataset, or why that read failed; '' when it would.
+function zfsmFolderNotTaken($job, $zdataset, $row, $mounts, $wait) {
+	$place = zfsmFolderPlace($job['dest'], $mounts)[1];
+	if ($place !== '' || $row === null) return $place;
+	$top = $job['dataset'];
+	$read = $top === $zdataset ? array() : zfsmReadWithin($wait, 'zfs', array_merge(ZFSM_SCHEDULE_COVERED, array('-d', '0', $top)));
+	$read = array('code' => zfsmListCode($read, 'zfsmScheduleCoveredLine')) + $read;
+	$rows = array($zdataset => $row) + zfsmScheduleListed($read)[0];
+	if (!isset($rows[$top])) return zfsmScheduleSnapshotNot($top, $read);
+	return zfsmFolderLeft($top, array($zdataset), $rows, zfsmFolderMounted($mounts))[$zdataset] ?? '';
+}
+
 // Why a run copies no files of $zdataset, at or below $top in $rows (zfsmScheduleListed); '' when it copies them. No path in it:
 // diagnostics read a path to the end of its line.
 function zfsmFolderLeftOut($top, $zdataset, $rows, $mounted) {
 	$mount = $rows[$zdataset][1];
-	if ($mount === '-') return $zdataset.' is a volume, which holds no files';
-	if ($mount === '' || $mount[0] !== '/') return $zdataset.' has no mountpoint';
+	$none = zfsmFolderNoFiles($zdataset, $mount);
+	if ($none !== '') return $none;
 	if ($mount !== rtrim($rows[$top][1] ?? '', '/').substr($zdataset, strlen($top))) return $zdataset.' is mounted outside '.$top.', so its copy has no place';
 	return isset($mounted[$zdataset]) ? '' : $zdataset.' is not mounted';
+}
+
+// Why a copy of $zdataset, mounted at $mount (zfsmScheduleListed's), has no files: a volume, or no mountpoint; '' when it has. No path in
+// it: diagnostics read a path to the end of its line.
+function zfsmFolderNoFiles($zdataset, $mount) {
+	if ($mount === '-') return $zdataset.' is a volume, which holds no files';
+	return $mount === '' || $mount[0] !== '/' ? $zdataset.' has no mountpoint' : '';
 }
 
 // The datasets just below $zdataset, by zfs's list ($rows) or the kernel's mounts ($mounted, for one the list missed), wherever each is
@@ -241,9 +265,9 @@ function zfsmFolderHeld($zdataset, $from, $below) {
 	return $held ? $zdataset.' was copied, but not its own files at the place of '.$zdataset.'/'.implode(', '.$zdataset.'/', $held) : '';
 }
 
-// One dataset's copy, listed in $rows, into its place in the run's copy in $folder ($own: that copy at each place of $folder) under its
+// One dataset's copy, listed in $rows, into its place in the run's copy in $folder ($copies: zfsmFolderCopies) under its
 // replication lock: array(whether it landed, what went wrong or ''). $wait: what the run has left to wait for other replications.
-function zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $own, &$wait) {
+function zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $copies, &$wait) {
 	$file = zfsmJobLockFile($zdataset, 'replicate');
 	$lock = $file === null ? null : zfsmReplicateLock($file, array('wait' => $wait, 'waited' => function($seconds) use (&$wait) { $wait = max(0, $wait - $seconds); }));
 	if (!is_resource($lock)) return array(false, $zdataset.' was not copied: '.($lock === false ? 'another replication of it was still running' : 'its lock could not be opened'));
@@ -258,7 +282,7 @@ function zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $own, &$wait)
 		$from = rtrim($mount, '/').'/.zfs/snapshot/'.$name;
 		$below = zfsmFolderBelow($zdataset, $rows, $mounted);
 		$to = $folder.'/'.zfsmFolderName($job['dataset']).substr($zdataset, strlen($job['dataset']));
-		list($landed, $said) = zfsmFolderSend($zdataset, $mount, $from, $folder, $to, array_merge($below, zfsmFolderInside($own, $mount)));
+		list($landed, $said) = zfsmFolderSend($zdataset, $mount, $from, $folder, $to, array_merge($below, zfsmFolderInside($copies, $mount)));
 		if ($landed && $said === '') $said = zfsmFolderHeld($zdataset, $from, $below);
 		$dropped = zfsmFolderDrop($snapshot, $job['id']);
 		if ($dropped === '') return array($landed, $said);
