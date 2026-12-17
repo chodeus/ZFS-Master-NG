@@ -96,9 +96,8 @@ function zfsmScheduleFolderSaid($job, $jobs, $listed, $mounts, $now) {
 		.($left ? '; left out: '.zfsmKeepFirst($left) : '').($unread !== '' ? '; not every dataset could be read: '.$unread : '');
 }
 
-// Why $job, a folder copy, can't be beside the others in $jobs (it not among them): another's copy goes where its copy does, or one goes inside the other's,
-// which that one's runs make match its own dataset, but at the place that leaves alone for a dataset below with its own. '' when none, and
-// for a None, which copies nothing.
+// Why $job, a folder copy, can't be beside $jobs (it not among them): another's copy goes where its copy does, or one goes inside the other's, whose
+// runs make it match their dataset, but at the place they leave to a dataset below with its own. '' when none, and for a None.
 function zfsmFolderMeet($job, $jobs) {
 	if (!zfsmScheduleRepeats($job['every'])) return '';
 	foreach ($jobs as $other) {

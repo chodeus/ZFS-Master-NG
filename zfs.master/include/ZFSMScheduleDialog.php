@@ -43,9 +43,8 @@ function zfsmScheduleDialogCopies($zdataset, $jobs, $listed) {
 		'server' => $where['server'], 'servers' => $lists['servers'], 'hosts' => $lists['hosts'], 'inherited' => zfsmScheduleCopiesFollowedText($followed, $zdataset), 'skipped' => $skipped) + $lists;
 }
 
-// The dialog's Folder Copies, each by folder: $zdataset's own that repeat (with its id and Repeat's fields), and each one from above that takes it,
-// or that it is left out of (with that None's id, for Put Back); each with what it does and why its runs would copy nothing of $zdataset now
-// (zfsmFolderNotTaken; $row as zfsmScheduleListed lists $zdataset).
+// The dialog's Folder Copies by folder: $zdataset's own that repeat (id, Repeat's fields), each from above that takes it or that it is left out of
+// (that None's id, for Put Back); each with its text and why its runs copy nothing of it now (zfsmFolderNotTaken; $row: zfsmScheduleListed's).
 function zfsmScheduleDialogFolders($zdataset, $jobs, $row, $wait) {
 	$own = $above = array();
 	$folders = array_unique(array_column(array_filter($jobs, 'zfsmScheduleFolders'), 'dest'));
