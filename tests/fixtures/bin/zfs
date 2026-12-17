@@ -531,7 +531,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		done
 		[ "${ZFSM_TEST_RENAME_UNMOUNTED:-}" = "$from" ] && [ -n "${ZFSM_TEST_RENAME_UNREAD:-}" ] && printf '%s\n' "$ZFSM_TEST_RENAME_UNREAD" > "$R/unread"
 		[ "${ZFSM_TEST_RENAME_UNMOUNTED:-}" = "$from" ] && { printf "cannot mount '/mnt/%s': mountpoint is not a directory\n" "$last_arg" >&2; exit 1; }
-		# ZFSM_TEST_MOUNTS: a fake mount table whose lines of it and below take the new name, as zfs mounts them again (at the paths they had).
+		# ZFSM_TEST_MOUNTS: a fake mount table whose lines of it and below take the new name, as zfs mounts them again; their paths stay the test's.
 		[ -f "${ZFSM_TEST_MOUNTS:-}" ] && awk -v a="$from" -v b="$last_arg" '{ n = length(a); c = substr($1, n + 1, 1); if (substr($1, 1, n) == a && (c == "" || c == "/")) $1 = b substr($1, n + 1); print }' \
 			"$ZFSM_TEST_MOUNTS" > "$ZFSM_TEST_MOUNTS.new" && mv "$ZFSM_TEST_MOUNTS.new" "$ZFSM_TEST_MOUNTS"
 		exit 0 ;;

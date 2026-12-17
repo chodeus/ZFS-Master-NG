@@ -118,20 +118,6 @@ function zfsmFolderOwnClash($job, $top, $name, $jobs) {
 	return '';
 }
 
-// Why Copy Every Dataset to a Folder's next run would copy none of $zdataset: its run's plan (zfsmFolderPlan) of what holds it and of each other
-// at the top of a pool whose copy gets that one's name, read as a run reads them; why the one holding it could not be read; '' when it would.
-function zfsmFolderEveryNot($job, $jobs, $zdataset, $mounts, $cfg, $wait) {
-	$top = zfsmFolderTopOf($job, $zdataset);
-	$name = zfsmFolderName($top);
-	$tops = array();
-	for ($at = strpos($name, '_'); $at !== false; $at = strpos($name, '_', $at + 1)) $tops[] = substr_replace($name, '/', $at, 1);
-	$listed = zfsmScheduleCoverRead($cfg, $wait, array_merge(array('-r'), $tops));
-	$rows = zfsmScheduleListed($listed)[0];
-	if (!isset($rows[$top])) return zfsmScheduleSnapshotNot($top, $listed);
-	list($left, , $clashes) = zfsmFolderPlan($job, $jobs, zfsmScheduleCovered($listed, $job, $jobs)[0], $rows, zfsmFolderMounted($mounts));
-	return $left[$zdataset] ?? (isset($clashes[$top]) ? zfsmFolderClashSaid($top, $clashes[$top]) : '');
-}
-
 // What a run says of $top's clash (zfsmFolderClashes).
 function zfsmFolderClashRan($top, $clash) {
 	list($tops, $own) = $clash;

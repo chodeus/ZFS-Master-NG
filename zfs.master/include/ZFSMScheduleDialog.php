@@ -61,8 +61,8 @@ function zfsmScheduleDialogFolders($zdataset, $jobs, $row, $cfg, $wait) {
 		$near = zfsmScheduleFollowed($zdataset, $jobs, $into);
 		$out = ($near['dataset'] ?? null) === $zdataset && $near['every'] === 'none';
 		// What it follows there but for its own None, and why that copies none of it.
-		$others = $out ? array_diff_key($jobs, array($near['id'] => 0)) : $jobs;
-		$from = $out ? zfsmScheduleFollowed($zdataset, $others, $into) : $near;
+		$others = array_diff_key($jobs, $out ? array($near['id'] => 0) : array());
+		$from = zfsmScheduleFollowed($zdataset, $others, $into);
 		if ($from === null || $from['dataset'] === $zdataset || !zfsmScheduleRepeats($from['every'])) continue;
 		$by = $from['dataset'] === '' ? zfsmScheduleWhat($from) : 'the folder copy of '.$from['dataset'];
 		// Left out in Settings (a pool's own dataset, or Leave Out there): no button here changes that.
