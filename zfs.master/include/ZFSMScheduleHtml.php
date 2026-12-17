@@ -31,7 +31,8 @@ function zfsmSchedulesHtml($cfg) {
 
 // What Settings' row of $job shows under What, Dataset, Copy To and When, and its Keep as lines.
 function zfsmScheduleCells($job) {
-	if (zfsmScheduleFolders($job)) return array('Folder copies', $job['dataset'].' and below', zfsmFolderTop($job), zfsmScheduleWhen($job), array('Mirror'));
+	if (zfsmScheduleFolders($job)) return $job['every'] === 'none' ? array('No folder copies', $job['dataset'].' and below', $job['dest'], '', array())
+		: array('Folder copies', $job['dataset'].' and below', zfsmFolderTop($job), zfsmScheduleWhen($job), array('Mirror'));
 	$snapshots = zfsmScheduleSnapshotsOnly($job);
 	$covers = zfsmScheduleCovers($job);
 	$dataset = $job['dataset'] === '' ? 'Every dataset' : $job['dataset'].($covers ? ' and below' : '');

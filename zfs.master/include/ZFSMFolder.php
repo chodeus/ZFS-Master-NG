@@ -1,25 +1,10 @@
 <?php
-// Folder copies: their records, where each copies (<folder>/<pool>_<dataset>) and their runs.
+// Folder copies (records: ZFSMScheduleFolders.php): where each copies (<folder>/<pool>_<dataset>) and their runs.
 
 define('ZFSM_FOLDER_TITLE', 'ZFS Folder Copies');
 // On each snapshot a run takes, its schedule's id: a run removes only its own.
 define('ZFSM_FOLDER_TAG', 'zfs.master:folder');
 define('ZFSM_FOLDER_SNAPSHOT', 'zfsm-folder-');
-
-function zfsmScheduleFolders($job) {
-	return isset($job['folder']);
-}
-
-// A dataset's own mirror into a folder under /mnt that repeats; no Keep, Copy Keeps or copy's choices.
-function zfsmScheduleFolderValid($job) {
-	return ($job['folder'] ?? null) === 'mirror' && zfsmValidDatasetName($job['dataset'] ?? null) && ($job['server'] ?? null) === ''
-		&& zfsmScheduleRepeats($job['every'] ?? null) && zfsmFolderPathValid($job['dest'] ?? null) && ($job['keep'] ?? 0) === 0 && !isset($job['copy_keeps']);
-}
-
-// A folder's full path under /mnt: no // . .. or control bytes, no / at the end. Elsewhere Unraid keeps RAM and the flash drive.
-function zfsmFolderPathValid($path) {
-	return is_string($path) && strlen($path) < 4096 && preg_match('#^/mnt(?:/[^/\x00-\x1f\x7f]+)+$#D', $path) === 1 && preg_match('#/\.\.?(?:/|$)#', $path) !== 1;
-}
 
 // The folder $zdataset's copy goes into, cache/appdata's cache_appdata: the script's name too, so its copies carry on.
 function zfsmFolderName($zdataset) {
@@ -37,7 +22,7 @@ function zfsmFolderMoved($before, $after) {
 	$said = array();
 	foreach ($after as $id => $job) {
 		$was = $before[$id] ?? null;
-		if (!zfsmScheduleFolders($job) || $was === null || $was['dataset'] === $job['dataset']) continue;
+		if (!zfsmScheduleFolders($job) || $job['every'] === 'none' || $was === null || $was['dataset'] === $job['dataset']) continue;
 		$note = !is_dir(zfsmStatePath($job['dest'])) ? 'its folder is not there now, so it copies nothing until you set its folder again: '.$job['dest']
 			: 'copies into '.zfsmFolderTop($job).' from its next run'
 			.(is_dir(zfsmStatePath(zfsmFolderTop($was))) ? '; the copy of the old name stays as it was until you remove it: '.zfsmFolderTop($was) : '');
@@ -74,12 +59,7 @@ function zfsmFolderMade($job, $jobs, $cfg, $wait) {
 	$places = zfsmFolderPlaces($folder, $mounts);
 	$own = array_map(function($place) use ($job) { return $place.'/'.zfsmFolderName($job['dataset']); }, $places);
 	$mounted = zfsmFolderMounted($mounts);
-	$left = zfsmFolderSkipped($job['dataset'], $rows);
-	foreach ($datasets as $zdataset) {
-		$why = zfsmFolderLeftOut($job['dataset'], $zdataset, $rows, $mounted);
-		if ($why !== '') $left[$zdataset] = $why;
-	}
-	ksort($left, SORT_STRING);
+	$left = zfsmFolderLeft($job['dataset'], $datasets, $rows, $mounted);
 	$todo = array_values(array_diff($datasets, array_keys($left)));
 	$made = 0;
 	$problems = $held = array();
@@ -201,6 +181,17 @@ function zfsmFolderMounted($mounts) {
 	return $mounted;
 }
 
+// Of $datasets, the run's of $top and below in $rows, each it leaves out, and each there every schedule skips: why, by name.
+function zfsmFolderLeft($top, $datasets, $rows, $mounted) {
+	$left = zfsmFolderSkipped($top, $rows);
+	foreach ($datasets as $zdataset) {
+		$why = zfsmFolderLeftOut($top, $zdataset, $rows, $mounted);
+		if ($why !== '') $left[$zdataset] = $why;
+	}
+	ksort($left, SORT_STRING);
+	return $left;
+}
+
 // Of $rows at or below $top, each that every schedule skips (zfsmScheduleSkippedWarning), so a run does not take: why, by name.
 function zfsmFolderSkipped($top, $rows) {
 	$skipped = array();
@@ -215,10 +206,17 @@ function zfsmFolderSkipped($top, $rows) {
 // diagnostics read a path to the end of its line.
 function zfsmFolderLeftOut($top, $zdataset, $rows, $mounted) {
 	$mount = $rows[$zdataset][1];
-	if ($mount === '-') return $zdataset.' is a volume, which holds no files';
-	if ($mount === '' || $mount[0] !== '/') return $zdataset.' has no mountpoint';
+	$none = zfsmFolderNoFiles($zdataset, $mount);
+	if ($none !== '') return $none;
 	if ($mount !== rtrim($rows[$top][1] ?? '', '/').substr($zdataset, strlen($top))) return $zdataset.' is mounted outside '.$top.', so its copy has no place';
 	return isset($mounted[$zdataset]) ? '' : $zdataset.' is not mounted';
+}
+
+// Why a copy of $zdataset, mounted at $mount (zfsmScheduleListed's), has no files: a volume, or no mountpoint; '' when it has. No path in
+// it: diagnostics read a path to the end of its line.
+function zfsmFolderNoFiles($zdataset, $mount) {
+	if ($mount === '-') return $zdataset.' is a volume, which holds no files';
+	return $mount === '' || $mount[0] !== '/' ? $zdataset.' has no mountpoint' : '';
 }
 
 // The datasets just below $zdataset, by zfs's list ($rows) or the kernel's mounts ($mounted, for one the list missed), wherever each is

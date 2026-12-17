@@ -1,0 +1,165 @@
+<?php
+// Main's Schedules, Folder Copies (include/ZFSMScheduleFolders.php): Add and Edit of a dataset's folder copies, several per dataset, Leave Out and
+// Put Back, and what the dialog lists; through the real store and the fake zfs's pool, /proc/self/mounts faked under $GLOBALS['zfsm_root'].
+
+error_reporting(E_ALL);
+set_error_handler(function($severity, $message, $file, $line) {
+	if (!(error_reporting() & $severity)) return false;
+	throw new ErrorException($message, 0, $severity, $file, $line);
+});
+
+require __DIR__.'/fixtures/fake_bin_guard.php';
+
+function publish($channel, $message) {
+}
+require_once __DIR__.'/../zfs.master/backend/ZFSMOperations.php';
+
+function same($expected, $actual, $message) {
+	if ($expected === $actual) return;
+	fwrite(STDERR, "FAILED: $message\nExpected: ".var_export($expected, true)."\nActual: ".var_export($actual, true)."\n");
+	exit(1);
+}
+
+$work = sys_get_temp_dir().'/zfsm-folder-dialog-'.getmypid().'-'.bin2hex(random_bytes(4));
+mkdir($work.'/pool', 0700, true);
+register_shutdown_function(function() use ($work) { exec('rm -rf '.escapeshellarg($work)); });
+putenv('ZFSM_TEST_REPL_DIR='.$work.'/pool');
+putenv('ZFSM_TEST_JOB_DIR='.$work.'/state');
+$root = $work.'/root';
+$GLOBALS['zfsm_root'] = $root;
+foreach (array('boot/config/plugins/zfs.master', 'usr/local/sbin', 'proc/self', 'mnt/disk1/backup', 'mnt/disk1/other', 'mnt/disk1/third', 'mnt/usb') as $folder) mkdir($root.'/'.$folder, 0755, true);
+file_put_contents($root.'/usr/local/sbin/update_cron', "#!/bin/sh\nexit 0\n");
+// As on Unraid: / and /mnt in RAM, disk1 mounted under /mnt; the datasets zfs has mounted.
+$real = realpath($root);
+$mounts = "/dev/md1p1 $real/mnt/disk1 xfs rw 0 0\ntmpfs $real/mnt tmpfs rw 0 0\nrootfs / rootfs rw 0 0\n"
+	."tank/app /mnt/tank/app zfs rw 0 0\ntank/app/kid /mnt/tank/app/kid zfs rw 0 0\ntank/web /mnt/tank/web zfs rw 0 0\ntank_app /mnt/tank_app zfs rw 0 0\n";
+file_put_contents($root.'/proc/self/mounts', $mounts);
+$pool = function($file, $lines) use ($work) { file_put_contents($work.'/pool/'.$file, $lines ? implode("\n", $lines)."\n" : ''); };
+$pool('datasets', array("tank\tfilesystem", "tank/app\tfilesystem", "tank/app/kid\tfilesystem", "tank/app/vol\tvolume", "tank/web\tfilesystem", "tank/ro\tfilesystem",
+	"tank/none\tfilesystem", "tank_app\tfilesystem"));
+$pool('props', array("tank/ro\treadonly\ton", "tank/none\tmountpoint\tnone"));
+$pool('marks', array());
+$pool('holds', array());
+
+$cfg = array('snap_prefix' => 'auto-', 'snap_pattern' => 'YmdHis', 'snap_utc' => 1);
+$save = function($zdataset, $folder, $every = 'days', $id = '', $days = '0,1,2,3,4,5,6', $c = null) use ($cfg) {
+	return zfsmScheduleFolderSave($zdataset, $id, $every, $folder, '03:00', $days, $c ?? $cfg);
+};
+$why = function($answer) { return array($answer['saved'], preg_replace('/ at :[0-5][0-9]/', ' at :MM', $answer['why'])); };
+$said = function($answer) { return array($answer['saved'], preg_replace('/ at :[0-5][0-9]/', ' at :MM', $answer['said'])); };
+$ofApp = function() { return array_values(array_filter(zfsmScheduleRead()['valid'], function($job) { return $job['dataset'] === 'tank/app'; })); };
+$folders = function($zdataset) use ($cfg) { return zfsmScheduleDialogPreview($zdataset, $cfg)['folders']; };
+$daily = array('server' => '', 'every' => 'days', 'minute' => 0, 'hour' => 3, 'days' => range(0, 6), 'keep' => 0, 'folder' => 'mirror');
+
+// Add: a mirror of the dataset and those below; what a run copies and leaves out.
+same(array(true, 'Saved: a mirror of each of 2 dataset(s) (tank/app and below) in /mnt/disk1/backup/tank_app every day at 03:00; left out: tank/app/vol is a volume, which holds no files'),
+	$said($save('tank/app', '/mnt/disk1/backup')), 'a folder copy saved, and what its runs copy');
+$first = $ofApp()[0];
+same(array('dataset' => 'tank/app', 'dest' => '/mnt/disk1/backup') + $daily, array_diff_key($first, array('id' => 0)), 'its record');
+same(true, strpos((string)file_get_contents(zfsmScheduleCronFile()), 'run '.$first['id']) !== false, 'cron runs it');
+// A second into another folder: both stay, each its own.
+same(array(true, 'Saved: a mirror of each of 2 dataset(s) (tank/app and below) in /mnt/disk1/other/tank_app every hour at :MM; left out: tank/app/vol is a volume, which holds no files'),
+	$said($save('tank/app', '/mnt/disk1/other', 'hourly')), 'a second folder copy of one dataset');
+same(array('/mnt/disk1/backup', '/mnt/disk1/other'), array_column($ofApp(), 'dest'), 'both are saved');
+$second = $ofApp()[1];
+// Edit: the same id, moved to another folder; into a folder it already copies into, or one gone since, nothing is saved.
+same(true, $save('tank/app', '/mnt/disk1/third', 'days', $first['id'])['saved'], 'an edit that moves the folder');
+$byId = function() use ($ofApp) { $map = array_column($ofApp(), 'dest', 'id'); ksort($map); return $map; };
+$expect = array($first['id'] => '/mnt/disk1/third', $second['id'] => '/mnt/disk1/other');
+ksort($expect);
+same($expect, $byId(), 'it keeps its id');
+$taken = array(false, 'Nothing was saved: tank/app already has a folder copy into that folder (every hour at :MM): Edit that one');
+same(array($taken, $taken), array($why($save('tank/app', '/mnt/disk1/other')), $why($save('tank/app', '/mnt/disk1/other', 'days', $first['id']))), 'not two of one dataset into one folder');
+same(array(false, 'Nothing was saved: that folder copy is gone; it may have been removed'), $why($save('tank/app', '/mnt/disk1/backup', 'days', 'deadbeef')), 'an edit of one gone');
+same(array(false, 'Nothing was saved: that folder copy is gone; it may have been removed'), $why($save('tank/web', '/mnt/disk1/backup', 'days', $first['id'])), 'nor of another dataset\'s');
+same(true, zfsmScheduleSnapshotSave('tank/app', 'days', '02:00', '0', 0, $cfg)['saved'], 'a snapshot schedule of it');
+$snapshots = array_values(array_filter($ofApp(), 'zfsmScheduleSnapshotsOnly'))[0];
+same(array(false, 'Nothing was saved: that folder copy is gone; it may have been removed'), $why($save('tank/app', '/mnt/disk1/backup', 'days', $snapshots['id'])), 'nor of another kind\'s');
+same(array('days', ''), array($snapshots['every'], (string)array_values(array_filter($ofApp(), 'zfsmScheduleSnapshotsOnly'))[0]['dest']), 'which stays as it was');
+same(true, zfsmScheduleRemove($snapshots['id'], $cfg)['saved'], 'removed');
+
+same(array(array(false, 'Nothing was saved: that is no dataset name'), array(false, 'Nothing was saved: reload the page and try again')),
+	array($why($save('tank/../x', '/mnt/disk1/backup')), $why(zfsmScheduleFolderLeaveOut('tank/../x', '/mnt/disk1/backup', $cfg))), 'no dataset of that name');
+// What the user fixes: the folder's path, Repeat.
+$path = array(false, 'Nothing was saved: under Folder, name a folder under /mnt, such as /mnt/disk1/backup');
+same(array($path, $path, $path), array($why($save('tank/web', '/boot/backup')), $why($save('tank/web', '/mnt/disk1/backup/')), $why($save('tank/web', '/mnt/disk1/../x'))), 'a folder under /mnt');
+same(array(array(false, 'Nothing was saved: Repeat has no such choice now; reload the page and pick again'), array(false, 'Nothing was saved: tick at least one day')),
+	array($why($save('tank/web', '/mnt/disk1/backup', 'none')), $why($save('tank/web', '/mnt/disk1/backup', 'days', '', ''))), 'a Repeat that runs');
+// Where a run can't copy: the folder not there, in RAM or on what can't be read; a dataset with no files, one no run takes, one gone.
+same(array(false, 'Nothing was saved: the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/disk1/gone'), $why($save('tank/web', '/mnt/disk1/gone')), 'a folder not there');
+same(array(false, 'Nothing was saved: the folder is in RAM (tmpfs), not on a disk or pool: is the disk or pool it should be on mounted? Folder: /mnt/usb'), $why($save('tank/web', '/mnt/usb')), 'one in RAM');
+rename($root.'/proc/self/mounts', $root.'/proc/self/mounts.x');
+same(array(false, 'Nothing was saved: what the folder is on could not be read from /proc/self/mounts. Folder: /mnt/disk1/backup'), $why($save('tank/web', '/mnt/disk1/backup')), 'mounts not read');
+rename($root.'/proc/self/mounts.x', $root.'/proc/self/mounts');
+same(array(array(false, 'Nothing was saved: tank/app/vol is a volume, which holds no files'), array(false, 'Nothing was saved: tank/none has no mountpoint'),
+	array(false, 'Nothing was saved: tank/ro is Read Only. Scheduled snapshots and copies skip it'), array(false, 'Nothing was saved: tank/nope is gone')),
+	array($why($save('tank/app/vol', '/mnt/disk1/backup')), $why($save('tank/none', '/mnt/disk1/backup')), $why($save('tank/ro', '/mnt/disk1/backup')), $why($save('tank/nope', '/mnt/disk1/backup'))),
+	'datasets a run can\'t copy');
+same(2, count(zfsmScheduleRead()['valid']), 'none of these saved');
+
+// Where copies meet: one top for two datasets (the pool tank_app and tank/app), one inside another's copy, either saved first.
+same(array(false, 'Nothing was saved: the folder copies of tank/app and below (every day at 03:00) also copy into /mnt/disk1/third/tank_app; pick another Folder'),
+	$why($save('tank_app', '/mnt/disk1/third')), 'two datasets\' copies in one place');
+mkdir($root.'/mnt/disk1/third/tank_app/old', 0755, true);
+same(array(false, 'Nothing was saved: /mnt/disk1/third/tank_app/old/tank_web is inside /mnt/disk1/third/tank_app, which the folder copies of tank/app and below (every day at 03:00) make match tank/app, '
+	.'so their runs would remove it; pick another Folder'), $why($save('tank/web', '/mnt/disk1/third/tank_app/old')), 'a copy inside another\'s');
+mkdir($root.'/mnt/disk1/backup/tank_app/w', 0755, true);
+same(true, $save('tank/web', '/mnt/disk1/backup/tank_app/w')['saved'], 'one into a folder where no copy is');
+same(array(false, 'Nothing was saved: /mnt/disk1/backup/tank_app/w/tank_web is inside /mnt/disk1/backup/tank_app, which the folder copies of tank/app and below (every day at 03:00) make match tank/app, '
+	.'so their runs would remove it; pick another Folder'), $why($save('tank/app', '/mnt/disk1/backup')), 'and a copy made around it');
+// A dataset below with its own into the same folder takes its place there, as the script lays them out.
+same(array(false, 'Nothing was saved: /mnt/disk1/third/tank_app/old/tank_app/kid is inside /mnt/disk1/third/tank_app, which the folder copies of tank/app and below (every day at 03:00) make match tank/app, '
+	.'so their runs would remove it; pick another Folder'), $why($save('tank/app/kid', '/mnt/disk1/third/tank_app/old')), 'one below, inside the copy above but not at its place there');
+same(array(true, 'Saved: a mirror of each of 1 dataset(s) (tank/app/kid and below) in /mnt/disk1/third/tank_app/kid every day at 03:00'),
+	$said($save('tank/app/kid', '/mnt/disk1/third')), 'one below into the same folder');
+same(array(true, 'Saved: a mirror of each of 1 dataset(s) (tank/app and below) in /mnt/disk1/third/tank_app every day at 03:00; left out: tank/app/vol is a volume, which holds no files'),
+	$said($save('tank/app', '/mnt/disk1/third', 'days', $first['id'])), 'and the one above no longer copies it there');
+// A dataset a run could not read is not counted, and Save says so.
+putenv('ZFSM_TEST_COVER_FAIL=tank/app/kid');
+same(array(true, 'Saved: a mirror of each of 1 dataset(s) (tank/app and below) in /mnt/disk1/other/tank_app every hour at :MM; left out: tank/app/vol is a volume, which holds no files; '
+	."not every dataset could be read: cannot open 'tank/app/kid': Input/output error"), $said($save('tank/app', '/mnt/disk1/other', 'hourly', $second['id'])), 'one not read');
+putenv('ZFSM_TEST_COVER_FAIL');
+// Folder copies name no snapshot by Snapshots Pattern: one that names them as zfs refuses stops none.
+same(true, $save('tank/web', '/mnt/disk1/other', 'days', '', '0,1,2,3,4,5,6', array('snap_pattern' => 'Y/m/d-His') + $cfg)['saved'], 'Snapshots Pattern is not theirs');
+
+// The dialog: its own, and each from above, by folder.
+$kid = array_values(zfsmScheduleOwn(zfsmScheduleRead()['valid'], 'tank/app/kid', 'zfsmScheduleFolders'))[0];
+same(array('own' => array(array('every' => 'days', 'time' => '03:00', 'days' => range(0, 6), 'keep' => '', 'id' => $kid['id'],
+	'folder' => '/mnt/disk1/third', 'text' => 'Its own: a mirror in /mnt/disk1/third/tank_app/kid every day at 03:00', 'skipped' => '')),
+	'above' => array(array('folder' => '/mnt/disk1/other', 'left_out' => '', 'text' => 'Copied into /mnt/disk1/other/tank_app/kid every hour at :'.sprintf('%02d', $second['minute']).', by the folder copy of tank/app'))),
+	$folders('tank/app/kid'), 'what the dialog lists');
+// Leave Out: a None into that folder alone; Put Back removes it.
+$out = zfsmScheduleFolderLeaveOut('tank/app/kid', '/mnt/disk1/other', $cfg);
+same(array(true, '', ''), array($out['saved'], $out['why'], $out['said']), 'Leave Out');
+$none = array_values(array_filter(zfsmScheduleRead()['valid'], function($job) { return $job['every'] === 'none'; }))[0];
+same(array('dataset' => 'tank/app/kid', 'dest' => '/mnt/disk1/other', 'server' => '', 'every' => 'none', 'minute' => 0, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0, 'folder' => 'none'),
+	array_diff_key($none, array('id' => 0)), 'its record');
+same(array(array($kid['id']), array(array('folder' => '/mnt/disk1/other', 'left_out' => $none['id'], 'text' => 'Left out of the folder copy of tank/app into /mnt/disk1/other'))),
+	array(array_column($folders('tank/app/kid')['own'], 'id'), $folders('tank/app/kid')['above']), 'the dialog says so, and lists no None as its own');
+same(array(false, 'Nothing was saved: that folder copy is gone; it may have been removed'), $why($save('tank/app/kid', '/mnt/disk1/other', 'days', $none['id'])), 'an edit of a None');
+// Its own into a folder it is left out of takes that None's place; an edit that moves there keeps its id.
+same(true, $save('tank/app/kid', '/mnt/disk1/other', 'days', $kid['id'])['saved'], 'its own moved where it is left out');
+same(array($kid['id'] => '/mnt/disk1/other'), array_column(zfsmScheduleOwn(zfsmScheduleRead()['valid'], 'tank/app/kid', 'zfsmScheduleFolders'), 'dest', 'id'), 'the None gone, its id kept');
+same(true, $save('tank/app/kid', '/mnt/disk1/third', 'days', $kid['id'])['saved'], 'and back');
+$out = zfsmScheduleFolderLeaveOut('tank/app/kid', '/mnt/disk1/other', $cfg);
+$none = array_values(array_filter(zfsmScheduleRead()['valid'], function($job) { return $job['every'] === 'none'; }))[0];
+same(array(false, 'Nothing was saved: reload the page and try again'), $why(zfsmScheduleFolderLeaveOut('tank/app/kid', '/mnt/disk1/other/', $cfg)), 'Leave Out of no folder');
+same(true, zfsmScheduleRemove($none['id'], $cfg)['saved'], 'Put Back');
+same('', $folders('tank/app/kid')['above'][0]['left_out'], 'copied again');
+// A None meets no other's copy, as it copies nothing: pools tank and tank_app both into one folder.
+mkdir($root.'/mnt/disk1/fourth');
+same(array(true, true), array($save('tank', '/mnt/disk1/fourth')['saved'], $save('tank_app', '/mnt/disk1/fourth')['saved']), 'two pools into one folder');
+$out = zfsmScheduleFolderLeaveOut('tank/app/kid', '/mnt/disk1/fourth', $cfg);
+same(array(true, ''), array($out['saved'], $out['why']), 'Leave Out where its copy\'s name is inside another pool\'s copy');
+same(true, zfsmScheduleRemove(array_values(array_filter(zfsmScheduleRead()['valid'], function($job) { return $job['every'] === 'none'; }))[0]['id'], $cfg)['saved'], 'Put Back');
+// Left out by one above: no copy from that folder reaches it.
+same(true, zfsmScheduleFolderLeaveOut('tank/app', '/mnt/disk1/fourth', $cfg)['saved'], 'Leave Out of the one above');
+same(array('/mnt/disk1/other'), array_column($folders('tank/app/kid')['above'], 'folder'), 'nothing from that folder');
+$pool = array_values(array_filter(zfsmScheduleRead()['valid'], function($job) { return $job['dataset'] === 'tank_app' && $job['dest'] === '/mnt/disk1/fourth'; }))[0];
+same(true, $save('tank_app', '/mnt/disk1/fourth', 'hourly', $pool['id'])['saved'], 'a None is no copy for another\'s to meet: the pool tank_app saved again where tank/app is left out');
+// Its own whose folder is not there now: why no run copies.
+rename($root.'/mnt/disk1/third', $root.'/mnt/disk1/third.x');
+same(array('', 'the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/disk1/third'), array_column($folders('tank/app')['own'], 'skipped'), 'its folder gone, each by folder');
+rename($root.'/mnt/disk1/third.x', $root.'/mnt/disk1/third');
+
+echo "schedule_folder_dialog_test passed\n";

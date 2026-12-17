@@ -87,13 +87,16 @@ $ours = function() use ($lines) { return array_values(preg_grep('/@zfsm-folder-/
 $away = 'tank/app/away is mounted outside tank/app, so its copy has no place';
 $head = 'ZFS Folder Copies normal: Folder copies of tank/app and below: 2 of 2 dataset(s) copied. Left out: '.$away.'; tank/app/vol is a volume, which holds no files';
 
-// The record: a dataset's own mirror into a folder under /mnt that repeats, nothing else a copy's schedule has.
+// The record: a dataset's own mirror into a folder under /mnt that repeats, or its None there, nothing else a copy's schedule has.
 $records = array($job, array('folder' => 'versions') + $job, array('dest' => '/boot/backup') + $job, array('dest' => '/mnt/disk1/backup/') + $job, array('dest' => '/mnt/disk1/../x') + $job,
 	array('dest' => 'mnt/disk1') + $job, array('server' => 'nas') + $job, array('keep' => 3) + $job, array('copy_keeps' => 2) + $job, array('every' => 'none') + $job,
-	array('dataset' => '') + $job, array('note' => 'n') + $job, array('remake' => true) + $job, array('dest' => "/mnt/disk1/a\nb") + $job);
-same(array(true, false, false, false, false, false, false, false, false, false, false, false, false, false), array_map('zfsmScheduleValid', $records), 'which records are folder copies');
-same(false, zfsmScheduleCopyValid($job), 'an older version reads it as a copy to a dataset that can\'t be, and runs none');
-same(array('zfsmScheduleFolders', true), array(zfsmScheduleKindOf($job), zfsmScheduleCovers($job)), 'its kind covers the datasets below it');
+	array('dataset' => '') + $job, array('note' => 'n') + $job, array('remake' => true) + $job, array('dest' => "/mnt/disk1/a\nb") + $job,
+	$out = array('every' => 'none', 'folder' => 'none') + $job, array('folder' => 'none') + $job, array('dest' => '') + $out);
+same(array(true, false, false, false, false, false, false, false, false, false, false, false, false, false, true, false, false), array_map('zfsmScheduleValid', $records), 'which records are folder copies');
+same(array(false, false), array(zfsmScheduleCopyValid($job), zfsmScheduleCopyValid($out)), 'an older version reads each as a copy to a dataset that can\'t be, and runs none');
+$kind = zfsmScheduleKindOf($job);
+same(array(true, true, false, false, true), array($kind($job), $kind(array('id' => 'aaaa0001', 'dataset' => 'tank/app/kid') + $job), $kind(array('dest' => '/mnt/disk1/other') + $job),
+	$kind(array('folder' => null) + $job), zfsmScheduleCovers($job)), 'its kind is the folder copies into its folder, and covers the datasets below it');
 // Its snapshot has a name of its own: no Snapshots Pattern clash with any schedule, nor a snapshot taken by hand.
 $snapshots = array('id' => 'aaaa0000', 'dataset' => 'tank', 'dest' => '', 'folder' => null) + $job;
 unset($snapshots['folder']);
@@ -103,6 +106,9 @@ same('<tbody><tr><td><span class="zfsm-sched-what">Folder copies</span></td><td>
 	.'<td>every hour at :00</td><td><div>Mirror</div></td><td class="zfsm-sched-buttons"><input type="button" value="Run Now" data-id="0f0f0f0f" data-dataset="tank/app and below" '
 	.'data-what="The folder copies of tank/app and below, every hour at :00" onclick="zfsmScheduleRunDialog(this)"> <input type="button" value="Remove" onclick="zfsmScheduleRemove(\'0f0f0f0f\')"></td></tr></tbody>',
 	zfsmScheduleRowHtml($job, array($job), $cfg), 'its row in Settings, with no Change Keep');
+same('<tbody class="zfsm-sched-off"><tr><td><span class="zfsm-sched-what">No folder copies</span></td><td>tank/<wbr>app and below</td><td>/<wbr>mnt/<wbr>disk1/<wbr>backup</td>'
+	.'<td></td><td></td><td class="zfsm-sched-buttons"><input type="button" value="Remove" onclick="zfsmScheduleRemove(\'0f0f0f0f\')"></td></tr></tbody>',
+	zfsmScheduleRowHtml($out, array($out), $cfg), 'and of its None there');
 // Folder copies of two datasets share a folder, each in its own; a copy's schedule beside them meets neither.
 $other = array('id' => '0e0e0e0e', 'dataset' => 'tank/web') + $job;
 $under = array('id' => '0d0d0d0d', 'dataset' => 'tank', 'dest' => 'backup/', 'folder' => null) + $job;
@@ -353,6 +359,31 @@ same(array(0, array($head.'.')), array($run(), $told), 'the first run after the 
 file_put_contents($root.'/proc/self/mounts', $mounts);
 exec('rm -rf '.escapeshellarg($live.'/backup'));
 
+// By folder: two folder copies of one dataset each copy it into their own; one below with its own into the same folder takes its place
+// there at its own times, the other folder's copy taking it still; its None in one folder leaves it out of that one alone, its copy made staying.
+$runOf = function($records, $id) use ($cfg, &$told) {
+	file_put_contents(zfsmScheduleFile(), json_encode($records));
+	$told = array();
+	return zfsmScheduleRun($id, $cfg, time(), 0, function($title, $text, $type) use (&$told) { $told[] = $title.' '.$type.': '.$text; });
+};
+$second = array('id' => '0e0e0e0e', 'dest' => '/mnt/disk 2/b') + $job;
+$copy2 = $root.'/mnt/disk 2/b/tank_app';
+same(array(0, array($head.'.'), 0, array($head.'.'), 'K', 'K'), array($runOf(array($job, $second), $job['id']), $told, $runOf(array($job, $second), $second['id']), $told,
+	$read($copy.'/kid/k.txt'), $read($copy2.'/kid/k.txt')), 'two folder copies of one dataset, each into its own folder');
+$kid = array('id' => '0c0c0c0c', 'dataset' => 'tank/app/kid') + $job;
+file_put_contents($live.'/kid/k.txt', 'K3');
+$one = 'ZFS Folder Copies normal: Folder copies of tank/app and below: 1 of 1 dataset(s) copied. Left out: '.$away.'; tank/app/vol is a volume, which holds no files.';
+same(array(0, array($one), 'K'), array($runOf(array($job, $second, $kid), $job['id']), $told, $read($copy.'/kid/k.txt')), 'one below with its own into that folder: the run above leaves its place');
+same(array(0, array('ZFS Folder Copies normal: Folder copies of tank/app/kid and below: 1 of 1 dataset(s) copied.'), 'K3', 0, 'K3'),
+	array($runOf(array($job, $second, $kid), $kid['id']), $told, $read($copy.'/kid/k.txt'), $runOf(array($job, $second, $kid), $second['id']), $read($copy2.'/kid/k.txt')),
+	'its own run fills it, and the other folder\'s copy still takes it');
+$kidOut = array('id' => '0b0b0b0b', 'dataset' => 'tank/app/kid', 'dest' => '/mnt/disk 2/b', 'every' => 'none', 'folder' => 'none') + $job;
+file_put_contents($live.'/kid/k.txt', 'K4');
+same(array(0, array($one), 'K3', 0, 'K4'), array($runOf(array($job, $second, $kidOut), $second['id']), $told, $read($copy2.'/kid/k.txt'), $runOf(array($job, $second, $kidOut), $job['id']),
+	$read($copy.'/kid/k.txt')), 'its None in one folder leaves it out of that one alone');
+file_put_contents($live.'/kid/k.txt', 'K');
+exec('rm -rf '.escapeshellarg($root.'/mnt/disk 2/b/tank_app'));
+
 // A rename: the folder copies of the dataset go into a folder of its new name, and the copy of the old one stays.
 mkdir($root.'/usr/local/sbin', 0755, true);
 file_put_contents($root.'/usr/local/sbin/update_cron', "#!/bin/sh\nexit 0\n");
@@ -383,6 +414,8 @@ mkdir($root.'/mnt/disk1/second');
 file_put_contents(zfsmScheduleFile(), json_encode(array(array('dataset' => 'tank/other') + $job, array('id' => '0e0e0e0e', 'dataset' => 'tank/other', 'dest' => '/mnt/disk1/second') + $job)));
 same(array('the folder copies of tank/else and below' => 'copies into /mnt/disk1/backup/tank_else from its next run; the copy of the old name stays as it was until you remove it: '
 	.'/mnt/disk1/backup/tank_other; copies into /mnt/disk1/second/tank_else from its next run'), $said('tank/other', 'tank/else'), 'and of each of two folder copies of one dataset');
+file_put_contents(zfsmScheduleFile(), json_encode(array(array('dataset' => 'tank/else', 'every' => 'none', 'folder' => 'none') + $job)));
+same(array(), $said('tank/else', 'tank/other'), 'and nothing of a None, which copies nowhere');
 
 // rsync's own end: 23 and 24 copied what they could, which counts as a copy; another code did not.
 putenv('PATH='.$work.'/shim:'.getenv('PATH'));

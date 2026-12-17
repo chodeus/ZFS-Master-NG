@@ -10,6 +10,7 @@ require_once __DIR__.'/ZFSMScheduleCover.php';
 require_once __DIR__.'/ZFSMScheduleCopies.php';
 require_once __DIR__.'/ZFSMScheduleCopiesLevels.php';
 require_once __DIR__.'/ZFSMScheduleCopiesRename.php';
+require_once __DIR__.'/ZFSMScheduleFolders.php';
 require_once __DIR__.'/ZFSMFolder.php';
 require_once __DIR__.'/ZFSMScheduleDialog.php';
 require_once __DIR__.'/ZFSMScheduleTakeOver.php';
@@ -60,7 +61,7 @@ function zfsmScheduleId($id) {
 	return is_string($id) && preg_match('/^[0-9a-f]{8}$/D', $id) === 1;
 }
 
-// A copy's schedule, a snapshot schedule (dest and server ''), copies under a dataset (dest ends in /) or folder copies (ZFSMFolder.php).
+// A copy's schedule, a snapshot schedule (dest and server ''), copies under a dataset (dest ends in /) or folder copies (ZFSMScheduleFolders.php).
 // One saved before Keep has no keep: it keeps all; one with no copy_keeps: its copy keeps what it keeps.
 function zfsmScheduleValid($job) {
 	if (!is_array($job) || !zfsmScheduleId($job['id'] ?? null)) return false;
@@ -416,9 +417,10 @@ function zfsmScheduleSame($jobs, $job) {
 }
 
 // Why $job can't be beside $jobs by its copies' names: another dataset's copy (a repeat's, or one copied under a dataset) gets its copy's
-// name, or, copying under a dataset, its copies meet another schedule's (zfsmScheduleCopiesMeet). '' when none.
+// name, or, copying under a dataset, its copies meet another schedule's (zfsmScheduleCopiesMeet); folder copies: zfsmFolderMeet. '' when none.
 function zfsmScheduleSameName($jobs, $job) {
-	if (zfsmScheduleSnapshotsOnly($job) || zfsmScheduleFolders($job)) return '';
+	if (zfsmScheduleFolders($job)) return zfsmFolderMeet($job, $jobs);
+	if (zfsmScheduleSnapshotsOnly($job)) return '';
 	if (!zfsmScheduleCopiesUnder($job)) {
 		$by = zfsmScheduleCopyOf($jobs, $job['dataset'], $job['dest'], $job['server']);
 		if ($by === null) return '';
