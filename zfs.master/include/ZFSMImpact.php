@@ -310,6 +310,7 @@ function zfsmActionLogLines($title, $answer) {
 	$lines = array();
 	foreach ($answer['succeeded'] ?? array() as $subject => $value) $lines[] = $title.': '.$subject.' succeeded';
 	foreach ($answer['failed'] ?? array() as $subject => $message) $lines[] = $title.': '.$subject.' failed: '.(is_scalar($message) ? $message : 'see the dialog');
+	foreach ($answer['said'] ?? array() as $subject => $note) $lines[] = $title.': '.$subject.': '.$note;
 	return $lines;
 }
 
