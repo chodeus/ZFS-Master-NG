@@ -18,6 +18,7 @@ $zfsm_keep_warning = zfsmKeepReplicaWarning((string)($zfsm_saved['general']['rep
 $zfsm_name_warning = zfsmNewSnapshotNamesWhy($zfsm_cfg, time(), true);
 $zfsm_snapsched = zfsmScheduleShown();
 $zfsm_copysched = zfsmScheduleShown('zfsmScheduleCopiesUnder');
+$zfsm_foldersched = zfsmScheduleShown('zfsmScheduleFolders');
 $zfsm_version = zfsmPluginVersion("/var/log/plugins/$plugin.plg");
 
 ?>
@@ -386,6 +387,50 @@ _(Leave Out)_:
 &nbsp;
 : <input type="button" id="zfsm-copysched-save" value="_(Save)_" onclick="zfsmEverySave('zfsm-copysched', 'schedulecopies')"> <span id="zfsm-copysched-status" aria-live="polite"></span>
 
+_(Copy Every Dataset to a Folder)_:
+: <select id="zfsm-foldersched-every">
+	<?=mk_option($zfsm_foldersched['every'], 'off', _('Off'))?>
+	<?=mk_option($zfsm_foldersched['every'], 'hourly', _('Every hour'))?>
+	<?=mk_option($zfsm_foldersched['every'], 'days', _('On days of the week'))?>
+	<?=mk_option($zfsm_foldersched['every'], 'cron', _('Custom (cron)'))?>
+	<?=mk_option($zfsm_foldersched['every'], 'start', _('When the array starts'))?>
+	<?=mk_option($zfsm_foldersched['every'], 'called', _('When a script starts it'))?>
+  </select>
+
+:zc_settings_foldersched_plug:
+> Copies the files of every dataset in every pool into a folder, which each run makes match: `cache/appdata` goes into `<folder>/cache_appdata`. A dataset's own folder copy into that folder takes its place. [Folder copies](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#copy-every-dataset-to-a-folder)
+:end
+
+_(Folder)_:
+: <input type="text" id="zfsm-foldersched-folder" maxlength="4095" placeholder="/mnt/disk1/backup" value="<?=zfsmHtml($zfsm_foldersched['dest'])?>">
+
+:zc_settings_foldersched_folder_plug:
+> A folder already there under /mnt, on a disk or pool.
+:end
+
+_(Days)_:
+: <?=zfsmScheduleDaysHtml('zfsm-foldersched', $zfsm_foldersched['days'])?>
+
+_(Starts At)_:
+: <input type="time" id="zfsm-foldersched-time" value="<?=sprintf('%02d:%02d', $zfsm_foldersched['hour'], $zfsm_foldersched['minute'])?>">
+
+_(Cron Line)_:
+: <input type="text" id="zfsm-foldersched-cron" maxlength="255" placeholder="*/15 * * * *" value="<?=zfsmHtml($zfsm_foldersched['cron'] ?? '')?>">
+
+:zc_settings_foldersched_cron_plug:
+> Five fields, as in the User Scripts plugin's Custom schedule, such as `0 3 * * *` for 03:00 each day. [Custom times](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#custom-times)
+:end
+
+_(Leave Out)_:
+: <input type="text" id="zfsm-foldersched-leave-out" placeholder="none" value="<?=zfsmHtml(zfsmLeaveOutField($zfsm_foldersched))?>">
+
+:zc_settings_foldersched_leave_out_plug:
+> Datasets at the top of a pool to skip, split by commas, such as `appdata, backup_*`. [Leave Out](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#leave-out)
+:end
+
+&nbsp;
+: <input type="button" id="zfsm-foldersched-save" value="_(Save)_" onclick="zfsmEverySave('zfsm-foldersched', 'schedulefolders')"> <span id="zfsm-foldersched-status" aria-live="polite"></span>
+
 <div class="zfsm-sched-block"><div id="zfsm-schedules"><?=zfsmSchedulesHtml($zfsm_cfg)?></div><div id="zfsm-schedules-status" aria-live="polite"></div></div>
 
 <!-- Unraid opens a help from the last label of the list before it: this empty list leaves the Schedules help to the Help button. -->
@@ -543,7 +588,7 @@ function zfsmSendRemove(name, list) {
 }
 // Every Dataset's Saves, Run Now, Remove and Change Keep, one at a time, as an answer can redraw the list: all their buttons are off until it lands.
 function zfsmSchedulesSend(data, done) {
-	var pressed = document.activeElement, buttons = $('#zfsm-snapsched-save, #zfsm-copysched-save, #zfsm-schedules input[type=button]').prop('disabled', true);
+	var pressed = document.activeElement, buttons = $('#zfsm-snapsched-save, #zfsm-copysched-save, #zfsm-foldersched-save, #zfsm-schedules input[type=button]').prop('disabled', true);
 	zfsmSendPost(data, function(answer) {
 		buttons.prop('disabled', false);
 		if (answer.schedules_html !== undefined) $('#zfsm-schedules').html(answer.schedules_html);
@@ -618,8 +663,8 @@ function zfsmScheduleLineDialog(button) {
 function zfsmSchedulesStatus(answer) {
 	$('#zfsm-schedules-status').text(answer.error || answer.said || '').css('color', answer.error ? '#e22828' : '');
 }
-// Snapshot and Replicate Every Dataset, by their rows' id prefix: Days and Starts At for days of the week, Cron Line for Custom (cron),
-// the rest for any repeat.
+// Snapshot and Replicate Every Dataset and Copy Every Dataset to a Folder, by their rows' id prefix: Days and Starts At for days of the week,
+// Cron Line for Custom (cron), the rest for any repeat.
 function zfsmEverySync(prefix) {
 	var every = $('#' + prefix + '-every').val();
 	// Not .toggle(): jQuery 2 (Unraid 6.9) writes display:block over the theme's own display.
@@ -633,6 +678,7 @@ function zfsmEverySync(prefix) {
 	show('#' + prefix + '-copy-keeps', every !== 'off' && zfsmEveryKept(prefix));
 	show('#' + prefix + '-server', every !== 'off');
 	show('#' + prefix + '-under', every !== 'off');
+	show('#' + prefix + '-folder', every !== 'off');
 	// A help goes with the row Unraid binds it to, the last of the list before it; a class, as Help's .show() writes display (zfsm-forms.css).
 	$('#' + prefix + '-every').closest('details').find('blockquote.inline_help').each(function() {
 		$(this).toggleClass('zfsm-row-off', $(this).prevAll('dl').first().children('dd').last().css('display') === 'none');
@@ -647,9 +693,14 @@ function zfsmEverySave(prefix, cmd) {
 	var status = $('#' + prefix + '-status').css('color', '').text('Saving…');
 	var days = $('.' + prefix + '-day:checked').map(function() { return this.value; }).get().join(',');
 	var every = $('#' + prefix + '-every').val();
-	var post = {cmd: cmd, every: every, time: $('#' + prefix + (every === 'cron' ? '-cron' : '-time')).val(), days: days, keep: $('#' + prefix + '-keep').val()};
+	var post = {cmd: cmd, every: every, time: $('#' + prefix + (every === 'cron' ? '-cron' : '-time')).val(), days: days};
+	// Only the rows this schedule has: Copy Every Dataset to a Folder has no Keep.
+	var keep = $('#' + prefix + '-keep');
+	if (keep.length) post.keep = keep.val();
 	var under = $('#' + prefix + '-under');
 	if (under.length) post.under = under.val();
+	var folder = $('#' + prefix + '-folder');
+	if (folder.length) post.folder = folder.val();
 	var server = $('#' + prefix + '-server');
 	if (server.length) post.server = server.val();
 	// Hidden for a server with ZFS Master NG, which has none: what is left in it is not sent.
@@ -663,7 +714,7 @@ function zfsmEverySave(prefix, cmd) {
 		status.css('color', answer.error ? '#e22828' : '').text([answer.said, answer.error].filter(Boolean).join('. '));
 	});
 }
-['zfsm-snapsched', 'zfsm-copysched'].forEach(function(prefix) {
+['zfsm-snapsched', 'zfsm-copysched', 'zfsm-foldersched'].forEach(function(prefix) {
 	$('#' + prefix + '-every, #' + prefix + '-server').on('change', function() { zfsmEverySync(prefix); });
 	zfsmEverySync(prefix);
 });

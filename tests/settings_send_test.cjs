@@ -1,4 +1,4 @@
-// The Settings page's replication script (Snapshot Every Dataset, Replicate To, and the Accept Replicas Into, Keep Replicas and Snapshots Pattern checks) on this Unraid version's jQuery: what it does with each answer ZFSMAdmin.php can give;
+// The Settings page's replication script (Snapshot and Replicate Every Dataset, Copy Every Dataset to a Folder, Replicate To, and the Accept Replicas Into, Keep Replicas and Snapshots Pattern checks) on this Unraid version's jQuery: what it does with each answer ZFSMAdmin.php can give;
 // and what Keep Replicas' field lets Apply send.
 // Usage: settings_send_test.cjs <webgui-tree>
 const assert = require('node:assert/strict');
@@ -34,7 +34,13 @@ const {window} = new JSDOM('<!doctype html><body><span id="zfsm-send-key"></span
   + '<dt>Days:</dt><dd><span id="zfsm-copysched-days"><input type="checkbox" class="zfsm-copysched-day" value="3" checked><input type="checkbox" class="zfsm-copysched-day" value="5"></span></dd>'
   + '<dt>Starts At:</dt><dd><input id="zfsm-copysched-time" value="02:30"></dd><dt>Cron Line:</dt><dd><input id="zfsm-copysched-cron" value=""></dd><dt>Snapshots To Keep:</dt><dd><input id="zfsm-copysched-keep" value="7d"></dd>'
   + '<dt>Copy Keeps:</dt><dd><input id="zfsm-copysched-copy-keeps" value=" 30D "></dd><dt>Leave Out:</dt><dd><input id="zfsm-copysched-leave-out" value=" appdata, backup_* "></dd>'
-  + '<dt>&nbsp;</dt><dd><input type="button" id="zfsm-copysched-save"> <span id="zfsm-copysched-status"></span></dd></dl>'
+  + '<dt>&nbsp;</dt><dd><input type="button" id="zfsm-copysched-save"> <span id="zfsm-copysched-status"></span></dd>'
+  + '<dt>Copy Every Dataset to a Folder:</dt><dd><select id="zfsm-foldersched-every"><option value="off" selected>Off</option><option value="hourly">Every hour</option><option value="days">On days</option><option value="cron">Custom (cron)</option></select></dd>'
+  + '<dt>Folder:</dt><dd><input id="zfsm-foldersched-folder" value="/mnt/disk1/Cold Storage "></dd>'
+  + '<dt>Days:</dt><dd><span id="zfsm-foldersched-days"><input type="checkbox" class="zfsm-foldersched-day" value="2" checked><input type="checkbox" class="zfsm-foldersched-day" value="4" checked>'
+  + '<input type="checkbox" class="zfsm-foldersched-day" value="6"></span></dd><dt>Starts At:</dt><dd><input id="zfsm-foldersched-time" value="05:15"></dd><dt>Cron Line:</dt><dd><input id="zfsm-foldersched-cron" value=""></dd>'
+  + '<dt>Leave Out:</dt><dd><input id="zfsm-foldersched-leave-out" value=" appdata "></dd>'
+  + '<dt>&nbsp;</dt><dd><input type="button" id="zfsm-foldersched-save"> <span id="zfsm-foldersched-status"></span></dd></dl>'
   + '<span id="zfsm-schedules"><span>tank/data to backup/data</span></span><span id="zfsm-schedules-status"></span></body>',
   {url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true});
 window.eval(fs.readFileSync(jquery, 'utf8'));
@@ -429,6 +435,39 @@ const onStart = posts.pop();
 assert.equal(onStart.data.every, 'start', 'and its Save sends it');
 // Its answer turns the Saves back on, which Change Keep's tests below expect.
 onStart.done({said: 'Saved'});
+
+// Copy Every Dataset to a Folder: Folder and Leave Out with any repeat, and no Keep; Save sends the Folder as typed and no Keep, its answer its own.
+const folderShown = () => ['zfsm-foldersched-folder', 'zfsm-foldersched-days', 'zfsm-foldersched-time', 'zfsm-foldersched-cron', 'zfsm-foldersched-leave-out']
+  .map(id => window.document.getElementById(id).closest('dd').style.display);
+assert.deepEqual(folderShown(), ['none', 'none', 'none', 'none', 'none'], 'Off on load shows none of its other rows');
+$('#zfsm-foldersched-every').val('hourly').trigger('change');
+assert.deepEqual(folderShown(), ['', 'none', 'none', 'none', ''], 'Every hour shows Folder and Leave Out');
+$('#zfsm-foldersched-every').val('days').trigger('change');
+assert.deepEqual(folderShown(), ['', '', '', 'none', ''], 'On days shows Days and Starts At too');
+window.zfsmEverySave('zfsm-foldersched', 'schedulefolders');
+const folders = posts.pop();
+assert.deepEqual({...folders.data}, {cmd: 'schedulefolders', every: 'days', time: '05:15', days: '2,4', folder: '/mnt/disk1/Cold Storage ', leave_out: ' appdata '}, 'its Save sends Folder and Leave Out, and no Keep');
+assert.deepEqual([$('#zfsm-foldersched-save').prop('disabled'), $('#zfsm-snapsched-save').prop('disabled'), $('#zfsm-copysched-save').prop('disabled'), text('zfsm-foldersched-status'), text('zfsm-copysched-status')],
+  [true, true, true, 'Saving…', 'Saved'], 'every Save is off while it saves, and its answer goes under its own');
+folders.done({said: 'Saved: a mirror of each of 3 dataset(s) in /mnt/disk1/Cold Storage  every Tuesday and Thursday at 05:15', schedules_html: 'v'});
+assert.deepEqual([$('#zfsm-foldersched-save').prop('disabled'), $('#zfsm-copysched-save').prop('disabled'), text('zfsm-foldersched-status'), text('zfsm-schedules')],
+  [false, false, 'Saved: a mirror of each of 3 dataset(s) in /mnt/disk1/Cold Storage  every Tuesday and Thursday at 05:15', 'v'], 'saved: says what, and the list shows it');
+window.zfsmEverySave('zfsm-snapsched', 'schedulesnapshots');
+assert.equal($('#zfsm-foldersched-save').prop('disabled'), true, 'another Save turns it off too');
+posts.pop().done({said: 'Saved'});
+$('#zfsm-foldersched-every').val('cron').trigger('change');
+$('#zfsm-foldersched-cron').val('0 4 * * *');
+assert.deepEqual(folderShown(), ['', 'none', 'none', '', ''], 'Custom (cron) shows Cron Line in place of Days and Starts At');
+window.zfsmEverySave('zfsm-foldersched', 'schedulefolders');
+assert.equal(posts.at(-1).data.time, '0 4 * * *', 'and its Save sends the Cron Line as the time');
+posts.pop().done({error: 'Nothing was saved: under Folder, name a folder under /mnt, such as /mnt/disk1/backup'});
+assert.deepEqual([text('zfsm-foldersched-status'), window.document.getElementById('zfsm-foldersched-status').style.color], ['Nothing was saved: under Folder, name a folder under /mnt, such as /mnt/disk1/backup', 'rgb(226, 40, 40)'],
+  'a refusal says why in red');
+$('#zfsm-foldersched-every').val('off').trigger('change');
+assert.deepEqual(folderShown(), ['none', 'none', 'none', 'none', 'none'], 'Off hides them again');
+window.zfsmEverySave('zfsm-foldersched', 'schedulefolders');
+assert.equal(posts.at(-1).data.every, 'off', 'and its Save sends Off');
+posts.pop().done({said: 'Copy Every Dataset to a Folder is off; the copies it made stay'});
 
 
 // Change Keep from the buttons Settings' list makes (zfsmScheduleKeepButton): what it opens with and sends, a refusal in it as text, a save,

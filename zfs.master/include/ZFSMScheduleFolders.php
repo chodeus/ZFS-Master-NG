@@ -1,6 +1,6 @@
 <?php
 // Folder copies' records and their Save (Main, Schedules): a dataset's mirrors into folders, one per folder, or None in a folder, which
-// leaves it and those below out of that folder's copies from above; and Copy Every Dataset to a Folder (dataset ''). In each folder a dataset
+// leaves it and those below out of that folder's copies from above; and Copy Every Dataset to a Folder (dataset '', Settings). In each folder a dataset
 // follows the nearest (zfsmFolderInto). Runs: ZFSMFolder.php.
 
 function zfsmScheduleFolders($job) {
@@ -93,15 +93,37 @@ function zfsmScheduleFolderLeaveOut($zdataset, $folder, $cfg) {
 	return zfsmScheduleSnapshotChange(function($all) use (&$job, $cfg) { return zfsmScheduleSnapshotPut($all, $job, false, $cfg); }) + array('said' => '');
 }
 
-// Save's answer for $job, with $jobs as saved: how many datasets a run copies, counted from $listed, and why it leaves out the others there;
-// a cron line's next run from $now.
+// Saves Copy Every Dataset to a Folder (Settings) into $folder with $leave_out (zfsmLeaveOutParse's): the one saved before moves there and
+// keeps its id (a script's Script Line names it); 'off' removes it. Nothing is copied now. As zfsmScheduleChange answers, and 'said'.
+function zfsmScheduleFoldersSave($folder, $every, $time, $days, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT, $leave_out = array()) {
+	$remove = $every === 'off';
+	$job = zfsmScheduleLeaveOutSet(zfsmScheduleFolderRecord('', $every, $folder, $time, $days), $leave_out);
+	$mounts = $remove ? null : zfsmFolderMounts();
+	$why = $remove ? '' : zfsmScheduleFolderWrong($job);
+	if ($why === '' && !$remove) $why = zfsmFolderPlace($job['dest'], $mounts)[1];
+	if ($why !== '') return array('saved' => false, 'why' => 'Nothing was saved: '.$why, 'said' => '');
+	$listed = $remove ? null : zfsmScheduleCoverRead($cfg, $wait);
+	$after = array();
+	$changed = zfsmScheduleSnapshotChange(function($all) use (&$job, $remove, $cfg) {
+		// Into $job's folder, where zfsmScheduleSnapshotPlace finds it and its id.
+		$was = zfsmScheduleFollowed('', $all, 'zfsmScheduleFolders');
+		if ($was !== null) $all[$was['id']]['dest'] = $job['dest'];
+		return zfsmScheduleSnapshotPut($all, $job, $remove, $cfg);
+	}, $after);
+	if (!$changed['saved']) return $changed + array('said' => '');
+	return $changed + array('said' => $remove ? 'Copy Every Dataset to a Folder is off; the copies it made stay' : zfsmScheduleFolderSaid($job, $after, $listed, $mounts, zfsmScheduleSavedNow($changed)));
+}
+
+// Save's answer for $job, with $jobs as saved: how many datasets a run copies by its plan (zfsmFolderPlan) of $listed, why it leaves out or
+// clashes on the others there, and Leave Out's count; a cron line's next run from $now.
 function zfsmScheduleFolderSaid($job, $jobs, $listed, $mounts, $now) {
 	list($pools, $unread) = zfsmScheduleCovered($listed, $job, $jobs);
-	$datasets = $pools ? array_merge(...array_values($pools)) : array();
-	$left = zfsmFolderLeft($job, $jobs, $datasets, zfsmScheduleListed($listed)[0], zfsmFolderMounted($mounts));
-	// Save refuses when its own dataset was not read (zfsmScheduleFolderNot), so there is always a count.
-	return 'Saved: a mirror of each of '.count(array_diff($datasets, array_keys($left))).' dataset(s) ('.$job['dataset'].' and below) in '.zfsmFolderTop($job).' '.zfsmScheduleWhenNext($job, $now)
-		.($left ? '; left out: '.zfsmKeepFirst($left) : '').($unread !== '' ? '; not every dataset could be read: '.$unread : '');
+	list($left, , $clashes, $copying) = zfsmFolderPlan($job, $jobs, $pools, zfsmScheduleListed($listed)[0], zfsmFolderMounted($mounts));
+	$clashed = array_values(array_unique(array_map('zfsmFolderClashSaid', array_keys($clashes), $clashes)));
+	$leave = zfsmScheduleLeaveOutSaid($job, $jobs, $listed);
+	return 'Saved: a mirror of '.($unread !== '' && !$pools ? 'each dataset' : 'each of '.count($copying).' dataset(s)').($job['dataset'] === '' ? '' : ' ('.$job['dataset'].' and below)')
+		.' in '.zfsmFolderTop($job).' '.zfsmScheduleWhenNext($job, $now).($left ? '; left out: '.zfsmKeepFirst($left) : '').($clashed ? '; not copied: '.zfsmKeepFirst($clashed) : '')
+		.($unread !== '' ? '; not every dataset could be read: '.$unread : '').($leave !== '' ? '. '.$leave : '');
 }
 
 // Why $job, a folder copy, can't be beside $jobs (it not among them): another's copy goes where its copy does, or one goes inside the other's, whose
