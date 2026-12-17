@@ -24,7 +24,7 @@ function zfsmScheduleDialogPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_
 	return zfsmScheduleDialogFields($job) + array('note' => $job['note'] ?? '', 'inherited' => zfsmScheduleFollowedText(zfsmScheduleFollowed($zdataset, array_diff_key($read['valid'], $own)), $zdataset),
 		'warning' => $row === null ? null : zfsmScheduleSkippedWarning($zdataset, $row), 'skipped' => $row === null ? zfsmScheduleSnapshotNot($zdataset, $listed) : '',
 		'take_over' => $row !== null && zfsmTakeOverLifts($zdataset, $row),
-		'copies' => zfsmScheduleDialogCopies($zdataset, $read['valid'], $listed), 'folders' => zfsmScheduleDialogFolders($zdataset, $read['valid']));
+		'copies' => zfsmScheduleDialogCopies($zdataset, $read['valid'], $listed), 'folders' => zfsmScheduleDialogFolders($zdataset, $read['valid'], $row));
 }
 
 // The dialog's Replication: $zdataset's own copies, their Copy Keeps, Copy Under and Server (its own, else what Default follows), the servers
@@ -43,20 +43,20 @@ function zfsmScheduleDialogCopies($zdataset, $jobs, $listed) {
 		'server' => $where['server'], 'servers' => $lists['servers'], 'hosts' => $lists['hosts'], 'inherited' => zfsmScheduleCopiesFollowedText($followed, $zdataset), 'skipped' => $skipped) + $lists;
 }
 
-// The dialog's Folder Copies, each by folder: $zdataset's own that repeat (with its id, Repeat's fields, what it does and why its folder takes no copy now),
-// and each one from above that takes it, or that it is left out of (with that None's id, for Put Back).
-function zfsmScheduleDialogFolders($zdataset, $jobs) {
+// The dialog's Folder Copies, each by folder: $zdataset's own that repeat (with its id and Repeat's fields), and each one from above that takes it,
+// or that it is left out of (with that None's id, for Put Back); each with what it does and why its runs would copy nothing of $zdataset now
+// (zfsmFolderNotTaken; $row as zfsmScheduleListed lists $zdataset).
+function zfsmScheduleDialogFolders($zdataset, $jobs, $row) {
 	$own = $above = array();
-	$mounts = null;
-	foreach (zfsmScheduleOwn($jobs, $zdataset, 'zfsmScheduleFolders') as $job) {
-		if ($job['every'] === 'none') continue;
-		$mounts = $mounts ?? zfsmFolderMounts();
-		$own[$job['dest']] = zfsmScheduleDialogFields($job) + array('id' => $job['id'], 'folder' => $job['dest'], 'text' => 'Its own: a mirror in '.zfsmFolderTop($job).' '.zfsmScheduleWhen($job),
-			'skipped' => zfsmFolderPlace($job['dest'], $mounts)[1]);
-	}
-	ksort($own, SORT_STRING);
 	$folders = array_unique(array_column(array_filter($jobs, 'zfsmScheduleFolders'), 'dest'));
 	sort($folders, SORT_STRING);
+	$mounts = $folders ? zfsmFolderMounts() : null;
+	foreach (zfsmScheduleOwn($jobs, $zdataset, 'zfsmScheduleFolders') as $job) {
+		if ($job['every'] === 'none') continue;
+		$own[$job['dest']] = zfsmScheduleDialogFields($job) + array('id' => $job['id'], 'folder' => $job['dest'], 'text' => 'Its own: a mirror in '.zfsmFolderTop($job).' '.zfsmScheduleWhen($job),
+			'skipped' => zfsmFolderNotTaken($job, $zdataset, $row, $mounts));
+	}
+	ksort($own, SORT_STRING);
 	foreach ($folders as $dest) {
 		$into = zfsmFolderInto($dest);
 		$near = zfsmScheduleFollowed($zdataset, $jobs, $into);
@@ -65,7 +65,8 @@ function zfsmScheduleDialogFolders($zdataset, $jobs) {
 		$from = $out ? zfsmScheduleFollowed($zdataset, array_diff_key($jobs, array($near['id'] => 0)), $into) : $near;
 		if ($from === null || $from['dataset'] === $zdataset || !zfsmScheduleRepeats($from['every'])) continue;
 		$above[] = array('folder' => $dest, 'left_out' => $out ? $near['id'] : '', 'text' => $out ? 'Left out of the folder copy of '.$from['dataset'].' into '.$dest
-			: 'Copied into '.zfsmFolderTop($from).substr($zdataset, strlen($from['dataset'])).' '.zfsmScheduleWhen($from).', by the folder copy of '.$from['dataset']);
+			: 'Copied into '.zfsmFolderTop($from).substr($zdataset, strlen($from['dataset'])).' '.zfsmScheduleWhen($from).', by the folder copy of '.$from['dataset'],
+			'skipped' => zfsmFolderNotTaken($from, $zdataset, $row, $mounts));
 	}
 	return array('own' => array_values($own), 'above' => $above);
 }

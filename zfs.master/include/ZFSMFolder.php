@@ -202,6 +202,17 @@ function zfsmFolderSkipped($top, $rows) {
 	return $skipped;
 }
 
+// Why a run of $job, a folder copy, would copy nothing of $zdataset now (listed as $row, zfsmScheduleListed's; null when unread), as the run
+// says it; '' when it would. $job's dataset is where the kernel mounts it, else (not mounted) where $zdataset's mount puts it.
+function zfsmFolderNotTaken($job, $zdataset, $row, $mounts) {
+	$place = zfsmFolderPlace($job['dest'], $mounts)[1];
+	if ($place !== '' || $row === null) return $place;
+	$top = $job['dataset'];
+	$mounted = zfsmFolderMounted($mounts);
+	$at = $mounted[$top] ?? (string)substr($row[1], 0, strlen($row[1]) - strlen($zdataset) + strlen($top));
+	return zfsmFolderLeftOut($top, $zdataset, array($zdataset => $row, $top => array('', $at)), $mounted);
+}
+
 // Why a run copies no files of $zdataset, at or below $top in $rows (zfsmScheduleListed); '' when it copies them. No path in it:
 // diagnostics read a path to the end of its line.
 function zfsmFolderLeftOut($top, $zdataset, $rows, $mounted) {

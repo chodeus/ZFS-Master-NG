@@ -378,8 +378,9 @@ same(array(0, array('ZFS Folder Copies normal: Folder copies of tank/app/kid and
 	array($runOf(array($job, $second, $kid), $kid['id']), $told, $read($copy.'/kid/k.txt'), $runOf(array($job, $second, $kid), $second['id']), $read($copy2.'/kid/k.txt')),
 	'its own run fills it, and the other folder\'s copy still takes it');
 $kidOut = array('id' => '0b0b0b0b', 'dataset' => 'tank/app/kid', 'dest' => '/mnt/disk 2/b', 'every' => 'none', 'folder' => 'none') + $job;
-file_put_contents($live.'/kid/k.txt', 'K4');
-same(array(0, array($one), 'K3', 0, 'K4'), array($runOf(array($job, $second, $kidOut), $second['id']), $told, $read($copy2.'/kid/k.txt'), $runOf(array($job, $second, $kidOut), $job['id']),
+// A size of its own: rsync's quick check skips a file of one size and second.
+file_put_contents($live.'/kid/k.txt', 'K444');
+same(array(0, array($one), 'K3', 0, 'K444'), array($runOf(array($job, $second, $kidOut), $second['id']), $told, $read($copy2.'/kid/k.txt'), $runOf(array($job, $second, $kidOut), $job['id']),
 	$read($copy.'/kid/k.txt')), 'its None in one folder leaves it out of that one alone');
 file_put_contents($live.'/kid/k.txt', 'K');
 exec('rm -rf '.escapeshellarg($root.'/mnt/disk 2/b/tank_app'));

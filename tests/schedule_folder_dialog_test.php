@@ -126,7 +126,7 @@ same(true, $save('tank/web', '/mnt/disk1/other', 'days', '', '0,1,2,3,4,5,6', ar
 $kid = array_values(zfsmScheduleOwn(zfsmScheduleRead()['valid'], 'tank/app/kid', 'zfsmScheduleFolders'))[0];
 same(array('own' => array(array('every' => 'days', 'time' => '03:00', 'days' => range(0, 6), 'keep' => '', 'id' => $kid['id'],
 	'folder' => '/mnt/disk1/third', 'text' => 'Its own: a mirror in /mnt/disk1/third/tank_app/kid every day at 03:00', 'skipped' => '')),
-	'above' => array(array('folder' => '/mnt/disk1/other', 'left_out' => '', 'text' => 'Copied into /mnt/disk1/other/tank_app/kid every hour at :'.sprintf('%02d', $second['minute']).', by the folder copy of tank/app'))),
+	'above' => array(array('folder' => '/mnt/disk1/other', 'left_out' => '', 'text' => 'Copied into /mnt/disk1/other/tank_app/kid every hour at :'.sprintf('%02d', $second['minute']).', by the folder copy of tank/app', 'skipped' => ''))),
 	$folders('tank/app/kid'), 'what the dialog lists');
 // Leave Out: a None into that folder alone; Put Back removes it.
 $out = zfsmScheduleFolderLeaveOut('tank/app/kid', '/mnt/disk1/other', $cfg);
@@ -134,13 +134,19 @@ same(array(true, '', ''), array($out['saved'], $out['why'], $out['said']), 'Leav
 $none = array_values(array_filter(zfsmScheduleRead()['valid'], function($job) { return $job['every'] === 'none'; }))[0];
 same(array('dataset' => 'tank/app/kid', 'dest' => '/mnt/disk1/other', 'server' => '', 'every' => 'none', 'minute' => 0, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0, 'folder' => 'none'),
 	array_diff_key($none, array('id' => 0)), 'its record');
-same(array(array($kid['id']), array(array('folder' => '/mnt/disk1/other', 'left_out' => $none['id'], 'text' => 'Left out of the folder copy of tank/app into /mnt/disk1/other'))),
+same(array(array($kid['id']), array(array('folder' => '/mnt/disk1/other', 'left_out' => $none['id'], 'text' => 'Left out of the folder copy of tank/app into /mnt/disk1/other', 'skipped' => ''))),
 	array(array_column($folders('tank/app/kid')['own'], 'id'), $folders('tank/app/kid')['above']), 'the dialog says so, and lists no None as its own');
 same(array(false, 'Nothing was saved: that folder copy is gone; it may have been removed'), $why($save('tank/app/kid', '/mnt/disk1/other', 'days', $none['id'])), 'an edit of a None');
-// Its own into a folder it is left out of takes that None's place; an edit that moves there keeps its id.
-same(true, $save('tank/app/kid', '/mnt/disk1/other', 'days', $kid['id'])['saved'], 'its own moved where it is left out');
-same(array($kid['id'] => '/mnt/disk1/other'), array_column(zfsmScheduleOwn(zfsmScheduleRead()['valid'], 'tank/app/kid', 'zfsmScheduleFolders'), 'dest', 'id'), 'the None gone, its id kept');
-same(true, $save('tank/app/kid', '/mnt/disk1/third', 'days', $kid['id'])['saved'], 'and back');
+// Its own into a folder it is left out of takes that None's place; an edit of one saved after the None that moves there keeps its id.
+mkdir($root.'/mnt/disk1/fifth');
+same(true, $save('tank/app/kid', '/mnt/disk1/fifth')['saved'], 'another of its own, saved after the None');
+$kidDests = function() { $map = array_column(zfsmScheduleOwn(zfsmScheduleRead()['valid'], 'tank/app/kid', 'zfsmScheduleFolders'), 'dest', 'id'); ksort($map); return $map; };
+$late = array_search('/mnt/disk1/fifth', $kidDests(), true);
+same(true, $save('tank/app/kid', '/mnt/disk1/other', 'days', $late)['saved'], 'its own moved where it is left out');
+$expect = array($kid['id'] => '/mnt/disk1/third', $late => '/mnt/disk1/other');
+ksort($expect);
+same($expect, $kidDests(), 'the None gone, its id kept');
+same(true, zfsmScheduleRemove($late, $cfg)['saved'], 'removed');
 $out = zfsmScheduleFolderLeaveOut('tank/app/kid', '/mnt/disk1/other', $cfg);
 $none = array_values(array_filter(zfsmScheduleRead()['valid'], function($job) { return $job['every'] === 'none'; }))[0];
 same(array(false, 'Nothing was saved: reload the page and try again'), $why(zfsmScheduleFolderLeaveOut('tank/app/kid', '/mnt/disk1/other/', $cfg)), 'Leave Out of no folder');
@@ -155,11 +161,28 @@ same(true, zfsmScheduleRemove(array_values(array_filter(zfsmScheduleRead()['vali
 // Left out by one above: no copy from that folder reaches it.
 same(true, zfsmScheduleFolderLeaveOut('tank/app', '/mnt/disk1/fourth', $cfg)['saved'], 'Leave Out of the one above');
 same(array('/mnt/disk1/other'), array_column($folders('tank/app/kid')['above'], 'folder'), 'nothing from that folder');
-$pool = array_values(array_filter(zfsmScheduleRead()['valid'], function($job) { return $job['dataset'] === 'tank_app' && $job['dest'] === '/mnt/disk1/fourth'; }))[0];
-same(true, $save('tank_app', '/mnt/disk1/fourth', 'hourly', $pool['id'])['saved'], 'a None is no copy for another\'s to meet: the pool tank_app saved again where tank/app is left out');
+$tankApp = array_values(array_filter(zfsmScheduleRead()['valid'], function($job) { return $job['dataset'] === 'tank_app' && $job['dest'] === '/mnt/disk1/fourth'; }))[0];
+same(true, $save('tank_app', '/mnt/disk1/fourth', 'hourly', $tankApp['id'])['saved'], 'a None is no copy for another\'s to meet: the pool tank_app saved again where tank/app is left out');
 // Its own whose folder is not there now: why no run copies.
 rename($root.'/mnt/disk1/third', $root.'/mnt/disk1/third.x');
 same(array('', 'the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/disk1/third'), array_column($folders('tank/app')['own'], 'skipped'), 'its folder gone, each by folder');
 rename($root.'/mnt/disk1/third.x', $root.'/mnt/disk1/third');
+// Why the runs of each would copy nothing of it now, as they say it: a volume, one mounted outside (its path ending in its name or not), one
+// not mounted; the dataset of the copy not mounted, then where the dataset's own mount puts it. A dataset not read: none.
+$pool('datasets', array("tank\tfilesystem", "tank/app\tfilesystem", "tank/app/kid\tfilesystem", "tank/app/vol\tvolume", "tank/app/away\tfilesystem", "tank/app/far\tfilesystem",
+	"tank/app/off\tfilesystem", "tank/web\tfilesystem", "tank_app\tfilesystem"));
+$pool('props', array("tank/app/away\tmountpoint\t/mnt/elsewhere/away", "tank/app/far\tmountpoint\t/mnt/remote"));
+$outside = "tank/app/away /mnt/elsewhere/away zfs rw 0 0\ntank/app/far /mnt/remote zfs rw 0 0\n";
+file_put_contents($root.'/proc/self/mounts', $mounts.$outside);
+$skipped = function($zdataset, $list = 'above') use ($folders) { return array_column($folders($zdataset)[$list], 'skipped', 'folder'); };
+$both = function($why) { return array('/mnt/disk1/other' => $why, '/mnt/disk1/third' => $why); };
+same(array($both('tank/app/vol is a volume, which holds no files'), $both('tank/app/away is mounted outside tank/app, so its copy has no place'),
+	$both('tank/app/far is mounted outside tank/app, so its copy has no place'), $both('tank/app/off is not mounted'), $both(''), $both(''), $both('')),
+	array($skipped('tank/app/vol'), $skipped('tank/app/away'), $skipped('tank/app/far'), $skipped('tank/app/off'), $skipped('tank/app/kid') + $skipped('tank/app/kid', 'own'), $skipped('tank/app', 'own'),
+	$skipped('tank/app/gone')), 'each from above, and its own');
+file_put_contents($root.'/proc/self/mounts', str_replace("tank/app /mnt/tank/app zfs rw 0 0\n", '', $mounts).$outside);
+same(array($both(''), $both(''), $both('tank/app/far is mounted outside tank/app, so its copy has no place'), $both('tank/app is not mounted')),
+	array($skipped('tank/app/kid') + $skipped('tank/app/kid', 'own'), $skipped('tank/app/away'), $skipped('tank/app/far'), $skipped('tank/app', 'own')), 'with the dataset of the copy not mounted');
+file_put_contents($root.'/proc/self/mounts', $mounts);
 
 echo "schedule_folder_dialog_test passed\n";
