@@ -385,6 +385,29 @@ same(array(0, array($one), 'K3', 0, 'K444'), array($runOf(array($job, $second, $
 file_put_contents($live.'/kid/k.txt', 'K');
 exec('rm -rf '.escapeshellarg($root.'/mnt/disk 2/b/tank_app'));
 
+// Two copies inside the dataset they copy, one there through its exclusive share (a link to the pool's folder): each run leaves out every
+// folder copy's copy, or each would copy the other's at every run.
+list($datasets, $props) = array($lines('datasets'), $lines('props'));
+$pool('datasets', array_merge($datasets, array("cache\tfilesystem", "cache/appdata\tfilesystem")));
+$pool('props', array_merge($props, array("cache\tmountpoint\t$real/mnt/cache")));
+$mount($real.'/mnt/cache/appdata');
+file_put_contents($real.'/mnt/cache/appdata/n.txt', 'N');
+foreach (array('a', 'b') as $name) mkdir($real.'/mnt/cache/appdata/'.$name);
+mkdir($root.'/mnt/user', 0755, true);
+symlink($real.'/mnt/cache/appdata', $root.'/mnt/user/appdata');
+file_put_contents($root.'/proc/self/mounts', $mounts."cache $real/mnt/cache zfs rw 0 0\ncache/appdata $real/mnt/cache/appdata zfs rw 0 0\n");
+$inA = array('id' => '0a0a0a0a', 'dataset' => 'cache/appdata', 'dest' => '/mnt/cache/appdata/a') + $job;
+$inB = array('id' => '0d0d0d0d', 'dest' => '/mnt/user/appdata/b') + $inA;
+$runs = array();
+foreach (array($inA, $inB, $inA, $inB) as $one) $runs[] = array($runOf(array($inA, $inB), $one['id']), $told);
+$in = function($path) use ($real) { return file_exists($real.'/mnt/cache/appdata/'.$path); };
+same(array(array_fill(0, 4, array(0, array('ZFS Folder Copies normal: Folder copies of cache/appdata and below: 1 of 1 dataset(s) copied.'))), true, true, false, false),
+	array($runs, $in('a/cache_appdata/n.txt'), $in('b/cache_appdata/n.txt'), $in('a/cache_appdata/b/cache_appdata'), $in('b/cache_appdata/a/cache_appdata')),
+	'two copies inside the dataset they copy, one through its share: neither holds the other');
+$pool('datasets', $datasets);
+$pool('props', $props);
+file_put_contents($root.'/proc/self/mounts', $mounts);
+
 // A rename: the folder copies of the dataset go into a folder of its new name, and the copy of the old one stays.
 mkdir($root.'/usr/local/sbin', 0755, true);
 file_put_contents($root.'/usr/local/sbin/update_cron', "#!/bin/sh\nexit 0\n");

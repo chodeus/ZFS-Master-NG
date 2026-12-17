@@ -107,6 +107,18 @@ mkdir($root.'/mnt/disk1/backup/tank_app/w', 0755, true);
 same(true, $save('tank/web', '/mnt/disk1/backup/tank_app/w')['saved'], 'one into a folder where no copy is');
 same(array(false, 'Nothing was saved: /mnt/disk1/backup/tank_app/w/tank_web is inside /mnt/disk1/backup/tank_app, which the folder copies of tank/app and below (every day at 03:00) make match tank/app, '
 	.'so their runs would remove it; pick another Folder'), $why($save('tank/app', '/mnt/disk1/backup')), 'and a copy made around it');
+// A user share is the same folder on each disk and pool beside it: copies meet there too, whichever way each is named.
+file_put_contents($root.'/proc/self/mounts', $mounts."shfs $real/mnt/user fuse.shfs rw 0 0\n");
+foreach (array('backup', 'third/tank_app/x') as $folder) mkdir($root.'/mnt/user/'.$folder, 0755, true);
+same(array(array(false, 'Nothing was saved: the folder copies of tank/app and below (every day at 03:00) also copy into /mnt/user/third/tank_app; pick another Folder'),
+	array(false, 'Nothing was saved: /mnt/user/third/tank_app/x/tank_web is inside /mnt/disk1/third/tank_app, which the folder copies of tank/app and below (every day at 03:00) make match tank/app, '
+	.'so their runs would remove it; pick another Folder')), array($why($save('tank/app', '/mnt/user/third')), $why($save('tank/web', '/mnt/user/third/tank_app/x'))),
+	'copies that meet through a user share');
+same(array(true, 'Saved: a mirror of each of 1 dataset(s) (tank/app/kid and below) in /mnt/user/backup/tank_app/kid every day at 03:00'), $said($save('tank/app/kid', '/mnt/user/backup')),
+	'one below at its place in the copy above, through the share');
+$kidShare = array_values(array_filter(zfsmScheduleRead()['valid'], function($job) { return $job['dest'] === '/mnt/user/backup'; }))[0]['id'];
+same(true, zfsmScheduleRemove($kidShare, $cfg)['saved'], 'and removed');
+file_put_contents($root.'/proc/self/mounts', $mounts);
 // A dataset below with its own into the same folder takes its place there, as the script lays them out.
 same(array(false, 'Nothing was saved: /mnt/disk1/third/tank_app/old/tank_app/kid is inside /mnt/disk1/third/tank_app, which the folder copies of tank/app and below (every day at 03:00) make match tank/app, '
 	.'so their runs would remove it; pick another Folder'), $why($save('tank/app/kid', '/mnt/disk1/third/tank_app/old')), 'one below, inside the copy above but not at its place there');
@@ -156,6 +168,8 @@ same('', $folders('tank/app/kid')['above'][0]['left_out'], 'copied again');
 // A None meets no other's copy, as it copies nothing: pools tank and tank_app both into one folder.
 mkdir($root.'/mnt/disk1/fourth');
 same(array(true, true), array($save('tank', '/mnt/disk1/fourth')['saved'], $save('tank_app', '/mnt/disk1/fourth')['saved']), 'two pools into one folder');
+same(array(false, 'Nothing was saved: /mnt/disk1/fourth/tank_app/kid is inside /mnt/disk1/fourth/tank_app, which the folder copies of tank_app and below (every day at 03:00) make match tank_app, '
+	.'so their runs would remove it; pick another Folder'), $why($save('tank/app/kid', '/mnt/disk1/fourth')), 'a copy whose name is inside another pool\'s copy');
 $out = zfsmScheduleFolderLeaveOut('tank/app/kid', '/mnt/disk1/fourth', $cfg);
 same(array(true, ''), array($out['saved'], $out['why']), 'Leave Out where its copy\'s name is inside another pool\'s copy');
 same(true, zfsmScheduleRemove(array_values(array_filter(zfsmScheduleRead()['valid'], function($job) { return $job['every'] === 'none'; }))[0]['id'], $cfg)['saved'], 'Put Back');
