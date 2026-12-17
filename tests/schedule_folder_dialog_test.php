@@ -76,7 +76,7 @@ same(true, zfsmScheduleSnapshotSave('tank/app', 'days', '02:00', '0', 0, $cfg)['
 $snapshots = array_values(array_filter($ofApp(), 'zfsmScheduleSnapshotsOnly'))[0];
 same(array(false, 'Nothing was saved: that folder copy is gone; it may have been removed'), $why($save('tank/app', '/mnt/disk1/backup', 'days', $snapshots['id'])), 'nor of another kind\'s');
 same(array('days', ''), array($snapshots['every'], (string)array_values(array_filter($ofApp(), 'zfsmScheduleSnapshotsOnly'))[0]['dest']), 'which stays as it was');
-same(true, zfsmScheduleRemove($snapshots['id'], $cfg)['saved'], 'removed');
+same(array(true, ''), array_values(array_intersect_key(zfsmScheduleRemove($snapshots['id'], $cfg), array('saved' => 0, 'why' => 0))), 'the snapshot schedule removed');
 
 same(array(array(false, 'Nothing was saved: that is no dataset name'), array(false, 'Nothing was saved: reload the page and try again')),
 	array($why($save('tank/../x', '/mnt/disk1/backup')), $why(zfsmScheduleFolderLeaveOut('tank/../x', '/mnt/disk1/backup', $cfg))), 'no dataset of that name');
@@ -141,12 +141,13 @@ same(array(false, 'Nothing was saved: that folder copy is gone; it may have been
 mkdir($root.'/mnt/disk1/fifth');
 same(true, $save('tank/app/kid', '/mnt/disk1/fifth')['saved'], 'another of its own, saved after the None');
 $kidDests = function() { $map = array_column(zfsmScheduleOwn(zfsmScheduleRead()['valid'], 'tank/app/kid', 'zfsmScheduleFolders'), 'dest', 'id'); ksort($map); return $map; };
-$late = array_search('/mnt/disk1/fifth', $kidDests(), true);
+// From the record: an id of digits alone is an int as an array key.
+$late = array_values(array_filter(zfsmScheduleRead()['valid'], function($job) { return $job['dest'] === '/mnt/disk1/fifth'; }))[0]['id'];
 same(true, $save('tank/app/kid', '/mnt/disk1/other', 'days', $late)['saved'], 'its own moved where it is left out');
 $expect = array($kid['id'] => '/mnt/disk1/third', $late => '/mnt/disk1/other');
 ksort($expect);
 same($expect, $kidDests(), 'the None gone, its id kept');
-same(true, zfsmScheduleRemove($late, $cfg)['saved'], 'removed');
+same(array(true, ''), array_values(array_intersect_key(zfsmScheduleRemove($late, $cfg), array('saved' => 0, 'why' => 0))), 'the moved copy removed');
 $out = zfsmScheduleFolderLeaveOut('tank/app/kid', '/mnt/disk1/other', $cfg);
 $none = array_values(array_filter(zfsmScheduleRead()['valid'], function($job) { return $job['every'] === 'none'; }))[0];
 same(array(false, 'Nothing was saved: reload the page and try again'), $why(zfsmScheduleFolderLeaveOut('tank/app/kid', '/mnt/disk1/other/', $cfg)), 'Leave Out of no folder');
