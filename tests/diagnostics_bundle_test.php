@@ -299,6 +299,7 @@ $log_lines = array(
 	'Schedule 0a1b2c61: Folder copies of every dataset not made: no pool has a dataset it copies',
 	$note('Copy Every Dataset to a Folder', 'its Leave Out (CanaryLoEv) matched only the old name, so it no longer leaves out tank/CanaryLoEv Was; copies into /mnt/disk1/Canary Every/tank_CanaryLoEv Now from its next run'),
 	$note('Copy Every Dataset to a Folder', 'its next run copies none of tank/CanaryEv_Cd e, as tank/CanaryEv_Cd e and tank_CanaryEv/Cd e would go into one folder: rename one, or leave one out'),
+	$note('Copy Every Dataset to a Folder', 'its next run copies none of tank/CanaryEv_Ro g, as tank/CanaryEv_Ro g is Read Only'),
 	$note('Copy Every Dataset to a Folder', 'its next run copies none of tank/CanaryEv_De f, as tank/CanaryEv_De f and the folder copy of tank_CanaryEv/De f would go into one folder: rename one, '
 		.'or leave tank/CanaryEv_De f out; the copy of the old name stays as it was until you remove it: /mnt/disk1/Canary Every/tank_CanaryEv Old'),
 );
@@ -593,6 +594,8 @@ has('ZFS Dataset Rename: Copy Every Dataset to a Folder: its Leave Out ('.$token
 $cd = 'tank/'.$token('CanaryEv_Cd e');
 has('Copy Every Dataset to a Folder: its next run copies none of '.$cd.', as '.$cd.' and '.$ev.'/'.$token('Cd e')." would go into one folder: rename one, or leave one out\n", $log,
 	'and a rename\'s note on a clash');
+$ro = 'tank/'.$token('CanaryEv_Ro g');
+has('Copy Every Dataset to a Folder: its next run copies none of '.$ro.', as '.$ro." is Read Only\n", $log, 'and on one the run leaves out');
 $de = 'tank/'.$token('CanaryEv_De f');
 has('Copy Every Dataset to a Folder: its next run copies none of '.$de.', as '.$de.' and the folder copy of '.$ev.'/'.$token('De f').' would go into one folder: rename one, or leave '.$de
 	.' out; the copy of the old name stays as it was until you remove it: /mnt/disk1/'.$token('Canary Every').'/'.$token('tank_CanaryEv Old')."\n", $log, 'and on one with a dataset\'s own');

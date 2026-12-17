@@ -111,7 +111,7 @@ same(array(0, 'cache/system', 'cache/system'), array($runOf($records, $system['i
 // The dialog says why no run copies one that clashes, unless the other is one a run leaves out.
 $red = function($zdataset) use ($cfg) { return array_column(zfsmScheduleDialogPreview($zdataset, $cfg)['folders']['above'], 'skipped', 'folder'); };
 same(array(array('/mnt/disk1/backup' => 'cache/a_b and cache_a/b would go into one folder: rename one, or leave one out'),
-	array('/mnt/disk1/backup' => 'cache_a/b and cache/a_b would go into one folder: rename one, or leave one out'), array('/mnt/disk1/backup' => '')),
+	array('/mnt/disk1/backup' => 'cache/a_b and cache_a/b would go into one folder: rename one, or leave one out'), array('/mnt/disk1/backup' => '')),
 	array($red('cache/a_b'), $red('cache_a/b'), $red('tank/app')), 'the dialog of each that clashes says why no run copies it');
 $pool('props', array_merge($props, array("cache/a_b\treadonly\ton")));
 same(array('/mnt/disk1/backup' => 'cache/a_b is Read Only'), $red('cache/a_b'), 'one left out says that first');
@@ -120,7 +120,28 @@ $readOnly = $red('cache/a_b');
 $pool('props', $props);
 file_put_contents($root.'/proc/self/mounts', str_replace("cache_a/b $work/mnt/cache_a/b zfs rw 0 0\n", '', $mounts));
 $unmounted = $red('cache/a_b');
+// The other not mounted, but one below it is: the run copies that one into the other's place, so they clash still.
+$pool('datasets', array_merge($datasets, array("cache_a/b/c\tfilesystem")));
+file_put_contents($root.'/proc/self/mounts', str_replace("cache_a/b $work/mnt/cache_a/b zfs", "cache_a/b/c $work/mnt/cache_a/b/c zfs", $mounts));
+$below = $red('cache/a_b');
+$pool('datasets', $datasets);
 file_put_contents($root.'/proc/self/mounts', $mounts);
+same(array('/mnt/disk1/backup' => 'cache/a_b and cache_a/b would go into one folder: rename one, or leave one out'), $below, 'and when the other is not mounted, but one below it is');
+// The other has Sanoid's snapshots, which every run leaves: no clash.
+$pool('marks', array("cache_a/b@autosnap_2026-11-17_00:00:01_hourly\t13\t30"));
+$sanoid = $red('cache/a_b');
+$pool('marks', array());
+same(array('/mnt/disk1/backup' => ''), $sanoid, 'nor when every run leaves the other for its Sanoid snapshots');
+// It reads no pool but those of what holds it and of each other whose copy could get that one's name: one that hangs stalls no other.
+putenv('ZFSM_TEST_CALL_LOG='.$work.'/calls');
+$red('tank/app/kid');
+putenv('ZFSM_TEST_CALL_LOG');
+same(array('-d 1 tank/app/kid', '-r tank/app'), array_values(preg_replace('/^list -H -o name,readonly,zfs\.master:takeover,mountpoint -t filesystem,volume /', '',
+	preg_grep('/^list -H -o name,readonly,/', file($work.'/calls', FILE_IGNORE_NEW_LINES)))), 'its dialog reads only the pools of those it names');
+putenv('ZFSM_TEST_COVER_FAIL=tank/app');
+$topUnread = $red('tank/app/kid');
+putenv('ZFSM_TEST_COVER_FAIL');
+same(array('/mnt/disk1/backup' => "tank/app could not be read: cannot open 'tank/app': Input/output error"), $topUnread, 'and says when the one that holds it could not be read');
 file_put_contents(zfsmScheduleFile(), json_encode(array(array('leave_out' => array('b')) + $every)));
 same(array_fill(0, 3, array('/mnt/disk1/backup' => '')), array($readOnly, $unmounted, $red('cache/a_b')), 'but not when the other is Read Only, not mounted, or left out by Leave Out');
 // A None into its folder: its run names nothing of that one.
@@ -173,6 +194,7 @@ foreach (array('tank_gone', 'tank_app', 'cache_appdata', 'cache_system') as $mad
 
 // A rename of a dataset at the top of a pool: where it copies now, and that the copy of the old name stays; with Leave Out's line when that
 // changes too. A rename below one at the top changes no place: the copy above follows it at its next run.
+putenv('ZFSM_TEST_MOUNTS='.$root.'/proc/self/mounts');
 $said = function($from, $to) use ($cfg) {
 	$answer = renameDataset($from, $to, 0, $cfg);
 	same(array(), $answer['failed'], 'nothing failed renaming '.$from);
@@ -192,6 +214,11 @@ same(array(), $said('tank/app/kid', 'tank/app/kid2'), 'nothing of one below the 
 $said('cache/a_b', 'cache/ab');
 same(array('Copy Every Dataset to a Folder' => 'its next run copies none of cache/a_b, as cache/a_b and cache_a/b would go into one folder: rename one, or leave one out'),
 	$said('cache/ab', 'cache/a_b'), 'a rename into a clash');
+$said('cache/a_b', 'cache/ab');
+$pool('props', array_merge($props, array("cache/a_b\treadonly\ton")));
+$readOnly = $said('cache/ab', 'cache/a_b');
+$pool('props', $props);
+same(array('Copy Every Dataset to a Folder' => 'its next run copies none of cache/a_b, as cache/a_b is Read Only'), $readOnly, 'a rename into one the run leaves out says why, and no clash');
 file_put_contents(zfsmScheduleFile(), json_encode(array($every, $system, $own)));
 $said('cache/a_b', 'cache/ab');
 same(array('Copy Every Dataset to a Folder' => 'its next run copies none of cache/a_b, as cache/a_b and the folder copy of cache_a/b would go into one folder: rename one, or leave cache/a_b out'),

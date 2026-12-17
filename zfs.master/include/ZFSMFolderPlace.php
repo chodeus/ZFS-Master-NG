@@ -118,14 +118,18 @@ function zfsmFolderOwnClash($job, $top, $name, $jobs) {
 	return '';
 }
 
-// $top's clash (zfsmFolderClashes) under Copy Every Dataset to a Folder, with the others in $listed, a read of each pool to depth 1, that a
-// run copies (zfsmScheduleTakes, zfsmFolderLeftOut); null when none.
-function zfsmFolderClashOf($job, $top, $jobs, $listed, $mounted) {
+// Why Copy Every Dataset to a Folder's next run would copy none of $zdataset: its run's plan (zfsmFolderPlan) of what holds it and of each other
+// at the top of a pool whose copy gets that one's name, read as a run reads them; why the one holding it could not be read; '' when it would.
+function zfsmFolderEveryNot($job, $jobs, $zdataset, $mounts, $cfg, $wait) {
+	$top = zfsmFolderTopOf($job, $zdataset);
+	$name = zfsmFolderName($top);
+	$tops = array();
+	for ($at = strpos($name, '_'); $at !== false; $at = strpos($name, '_', $at + 1)) $tops[] = substr_replace($name, '/', $at, 1);
+	$listed = zfsmScheduleCoverRead($cfg, $wait, array_merge(array('-r'), $tops));
 	$rows = zfsmScheduleListed($listed)[0];
-	$others = array_filter(array_keys($rows), function($other) use ($job, $jobs, $rows, $mounted) {
-		return zfsmScheduleTakes($job, $jobs, $other, $rows[$other], '') && zfsmFolderLeftOut($other, $other, $rows, $mounted) === '';
-	});
-	return zfsmFolderClashes($job, array_merge(array($top), $others), $jobs)[$top] ?? null;
+	if (!isset($rows[$top])) return zfsmScheduleSnapshotNot($top, $listed);
+	list($left, , $clashes) = zfsmFolderPlan($job, $jobs, zfsmScheduleCovered($listed, $job, $jobs)[0], $rows, zfsmFolderMounted($mounts));
+	return $left[$zdataset] ?? (isset($clashes[$top]) ? zfsmFolderClashSaid($top, $clashes[$top]) : '');
 }
 
 // What a run says of $top's clash (zfsmFolderClashes).

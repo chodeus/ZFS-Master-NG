@@ -170,7 +170,7 @@ function zfsmScheduleOwnFollow($answer, $from, $to, $cfg = array()) {
 	if ($clash !== '') $answer['failed']['Schedules of '.$to] = 'moved with it, but '.$clash;
 	foreach (zfsmScheduleLeaveOutMoved($moved['before'], $after, $from, $to) as $what => $said) $answer['said'][$what] = $said;
 	// Copy Every Dataset to a Folder may have a line of Leave Out's (zfsmScheduleLeaveOutMoved) too, and one when no schedule moved.
-	if ($moved['saved'] || $moved['why'] === '') foreach (zfsmFolderMoved($moved['before'], $after, $from, $to) as $what => $said) {
+	if ($moved['saved'] || $moved['why'] === '') foreach (zfsmFolderMoved($moved['before'], $after, $from, $to, $cfg) as $what => $said) {
 		$answer['said'][$what] = isset($answer['said'][$what]) ? $answer['said'][$what].'; '.$said : $said;
 	}
 	foreach ($copies as $copy => $why) $answer['failed']['Copy '.$copy] = $why;
