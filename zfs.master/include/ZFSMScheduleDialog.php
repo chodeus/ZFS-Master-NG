@@ -53,22 +53,23 @@ function zfsmScheduleDialogFolders($zdataset, $jobs, $row, $wait) {
 	foreach (zfsmScheduleOwn($jobs, $zdataset, 'zfsmScheduleFolders') as $job) {
 		if ($job['every'] === 'none') continue;
 		$own[$job['dest']] = zfsmScheduleDialogFields($job) + array('id' => $job['id'], 'folder' => $job['dest'], 'text' => 'Its own: a mirror in '.zfsmFolderTop($job).' '.zfsmScheduleWhen($job),
-			'skipped' => zfsmFolderNotTaken($job, $zdataset, $row, $mounts, $wait));
+			'skipped' => zfsmFolderNotTaken($job, $jobs, $zdataset, $row, $mounts, $wait));
 	}
 	ksort($own, SORT_STRING);
 	foreach ($folders as $dest) {
 		$into = zfsmFolderInto($dest);
 		$near = zfsmScheduleFollowed($zdataset, $jobs, $into);
 		$out = ($near['dataset'] ?? null) === $zdataset && $near['every'] === 'none';
-		// What it follows there but for its own None.
-		$from = $out ? zfsmScheduleFollowed($zdataset, array_diff_key($jobs, array($near['id'] => 0)), $into) : $near;
+		// What it follows there but for its own None, and why that copies none of it.
+		$others = $out ? array_diff_key($jobs, array($near['id'] => 0)) : $jobs;
+		$from = $out ? zfsmScheduleFollowed($zdataset, $others, $into) : $near;
 		if ($from === null || $from['dataset'] === $zdataset || !zfsmScheduleRepeats($from['every'])) continue;
 		$by = $from['dataset'] === '' ? zfsmScheduleWhat($from) : 'the folder copy of '.$from['dataset'];
 		// Left out in Settings (a pool's own dataset, or Leave Out there): no button here changes that.
 		$set = $out ? '' : zfsmScheduleDefaultOutFollowed($from, $zdataset, 'not copied into '.$dest);
 		$above[] = $set !== '' ? array('folder' => $dest, 'left_out' => '', 'settings' => true, 'text' => $set, 'skipped' => '')
 			: array('folder' => $dest, 'left_out' => $out ? $near['id'] : '', 'settings' => false, 'text' => $out ? 'Left out of '.$by.' into '.$dest
-			: 'Copied into '.zfsmFolderOf($from, $zdataset).' '.zfsmScheduleWhen($from).', by '.$by, 'skipped' => zfsmFolderNotTaken($from, $zdataset, $row, $mounts, $wait));
+			: 'Copied into '.zfsmFolderOf($from, $zdataset).' '.zfsmScheduleWhen($from).', by '.$by, 'skipped' => zfsmFolderNotTaken($from, $others, $zdataset, $row, $mounts, $wait));
 	}
 	return array('own' => array_values($own), 'above' => $above);
 }

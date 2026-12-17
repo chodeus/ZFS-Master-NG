@@ -98,7 +98,7 @@ function zfsmScheduleFolderLeaveOut($zdataset, $folder, $cfg) {
 function zfsmScheduleFolderSaid($job, $jobs, $listed, $mounts, $now) {
 	list($pools, $unread) = zfsmScheduleCovered($listed, $job, $jobs);
 	$datasets = $pools ? array_merge(...array_values($pools)) : array();
-	$left = zfsmFolderLeft($job, $datasets, zfsmScheduleListed($listed)[0], zfsmFolderMounted($mounts));
+	$left = zfsmFolderLeft($job, $jobs, $datasets, zfsmScheduleListed($listed)[0], zfsmFolderMounted($mounts));
 	// Save refuses when its own dataset was not read (zfsmScheduleFolderNot), so there is always a count.
 	return 'Saved: a mirror of each of '.count(array_diff($datasets, array_keys($left))).' dataset(s) ('.$job['dataset'].' and below) in '.zfsmFolderTop($job).' '.zfsmScheduleWhenNext($job, $now)
 		.($left ? '; left out: '.zfsmKeepFirst($left) : '').($unread !== '' ? '; not every dataset could be read: '.$unread : '');

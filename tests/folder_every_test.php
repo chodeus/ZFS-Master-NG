@@ -52,7 +52,8 @@ $datasets = array("tank\tfilesystem", "tank/app\tfilesystem", "tank/app/kid\tfil
 	"cache/appdata\tfilesystem", "cache/appdata/deep\tfilesystem", "cache/system\tfilesystem", "cache_a\tfilesystem", "cache_a/b\tfilesystem", "ro\tfilesystem");
 $pool('datasets', $datasets);
 // Read Only: one every schedule skips; one Leave Out leaves out anyway and a pool's own, which no run names.
-$pool('props', array("tank/ro\treadonly\ton", "tank/web/old\treadonly\ton", "ro\treadonly\ton", "tank\tmountpoint\t$work/mnt/tank", "cache\tmountpoint\t$real/mnt/cache", "cache_a\tmountpoint\t$work/mnt/cache_a"));
+$props = array("tank/ro\treadonly\ton", "tank/web/old\treadonly\ton", "ro\treadonly\ton", "tank\tmountpoint\t$work/mnt/tank", "cache\tmountpoint\t$real/mnt/cache", "cache_a\tmountpoint\t$work/mnt/cache_a");
+$pool('props', $props);
 $pool('marks', array());
 $pool('holds', array());
 foreach (array('tank/app' => 'a.txt', 'tank/app/kid' => 'k.txt', 'tank/web' => 'w.txt', 'cache/a_b' => 'x.txt', 'cache/appdata' => 'n.txt', 'cache/appdata/deep' => 'd.txt',
@@ -107,6 +108,27 @@ same(array(1, 'changed', 'cache/appdata/deep'), array($runOf($records, $every['i
 // Its own into another folder does not take it out of this one: both copy it.
 same(array(0, 'cache/system', 'cache/system'), array($runOf($records, $system['id']), $read($real.'/mnt/disk2/b/cache_system/s.txt'), $read($copy.'cache_system/s.txt')),
 	'one with its own into another folder is copied by both');
+// The dialog says why no run copies one that clashes, unless the other is one a run leaves out.
+$red = function($zdataset) use ($cfg) { return array_column(zfsmScheduleDialogPreview($zdataset, $cfg)['folders']['above'], 'skipped', 'folder'); };
+same(array(array('/mnt/disk1/backup' => 'cache/a_b and cache_a/b would go into one folder: rename one, or leave one out'),
+	array('/mnt/disk1/backup' => 'cache_a/b and cache/a_b would go into one folder: rename one, or leave one out'), array('/mnt/disk1/backup' => '')),
+	array($red('cache/a_b'), $red('cache_a/b'), $red('tank/app')), 'the dialog of each that clashes says why no run copies it');
+$pool('props', array_merge($props, array("cache/a_b\treadonly\ton")));
+same(array('/mnt/disk1/backup' => 'cache/a_b is Read Only'), $red('cache/a_b'), 'one left out says that first');
+$pool('props', array_merge($props, array("cache_a/b\treadonly\ton")));
+$readOnly = $red('cache/a_b');
+$pool('props', $props);
+file_put_contents($root.'/proc/self/mounts', str_replace("cache_a/b $work/mnt/cache_a/b zfs rw 0 0\n", '', $mounts));
+$unmounted = $red('cache/a_b');
+file_put_contents($root.'/proc/self/mounts', $mounts);
+file_put_contents(zfsmScheduleFile(), json_encode(array(array('leave_out' => array('b')) + $every)));
+same(array_fill(0, 3, array('/mnt/disk1/backup' => '')), array($readOnly, $unmounted, $red('cache/a_b')), 'but not when the other is Read Only, not mounted, or left out by Leave Out');
+// A None into its folder: its run names nothing of that one.
+$roNone = array('id' => 'a2a2a2a2', 'dataset' => 'tank/ro', 'every' => 'none', 'folder' => 'none') + $base;
+same(array(1, array('ZFS Folder Copies warning: Folder copies of every dataset: 4 of 6 dataset(s) copied, 1 left out by Leave Out. Left out: tank/vol is a volume, which holds no files. '.$clash.'.')),
+	array($runOf(array_merge($records, array($roNone)), $every['id']), $told), 'one left out by its None is not named as Read Only');
+same(array(array('folder' => '/mnt/disk1/backup', 'left_out' => $roNone['id'], 'settings' => false, 'text' => 'Left out of Copy Every Dataset to a Folder into /mnt/disk1/backup',
+	'skipped' => 'tank/ro is Read Only')), zfsmScheduleDialogPreview('tank/ro', $cfg)['folders']['above'], 'but its dialog says why Put Back would not copy it');
 
 // A dataset's own into the folder whose copy gets the name of one at the top of a pool: that one is not copied, the own one is.
 $own = array('id' => 'b0b0b0b0', 'dataset' => 'cache_a/b') + $base;
@@ -114,9 +136,10 @@ $records = array($every, $deep, $system, $own);
 same(array(1, array('ZFS Folder Copies warning: Folder copies of every dataset: 4 of 5 dataset(s) copied, 1 left out by Leave Out. Left out: tank/ro is Read Only; tank/vol is a volume, which holds no files. '
 	.'cache/a_b was not copied, as the folder copy of cache_a/b goes into the same folder: rename one, or leave cache/a_b out.')), array($runOf($records, $every['id']), $told),
 	'one clashing with a dataset\'s own: not copied');
+same(array('/mnt/disk1/backup' => 'cache/a_b and the folder copy of cache_a/b would go into one folder: rename one, or leave cache/a_b out'), $red('cache/a_b'), 'and its dialog says why');
 same(array(0, 'cache_a/b', 1, 'cache_a/b'), array($runOf($records, $own['id']), $read($copy.'cache_a_b/x.txt'), $runOf($records, $every['id']), $read($copy.'cache_a_b/x.txt')),
 	'the own one is copied, and stays');
-same(array('cache/a_b' => 'cache/a_b was not copied, as the folder copy of cache_a/b/z goes into the same folder: rename one, or leave cache/a_b out'),
+same(array('cache/a_b' => array(array('cache/a_b'), 'cache_a/b/z')),
 	zfsmFolderClashes($every, array('cache/a_b', 'cache/appdata'), array($every, $deep, array('id' => 'b1b1b1b1', 'dataset' => 'cache_a/b/z') + $base)), 'and one whose own goes inside its copy');
 same(array(), zfsmFolderClashes($every, array('cache/a_b'), array($every, array('id' => 'b1b1b1b1', 'dataset' => 'cache_a/b', 'dest' => '/mnt/disk1/other') + $base)),
 	'but not one whose own goes into another folder');
@@ -165,6 +188,21 @@ same(array('Copy Every Dataset to a Folder' => 'its Leave Out (web) matched only
 	$said('tank/web', 'tank/www'), 'and Leave Out\'s line with it');
 same(array('Copy Every Dataset to a Folder' => 'its Leave Out (web) matches the new name, so it now leaves out tank/web'), $said('tank/www', 'tank/web'), 'and nothing of where it copies when Leave Out now leaves it out');
 same(array(), $said('tank/app/kid', 'tank/app/kid2'), 'nothing of one below the top of a pool');
+// A new name whose copy clashes: it says its next run copies none of it, and why.
+$said('cache/a_b', 'cache/ab');
+same(array('Copy Every Dataset to a Folder' => 'its next run copies none of cache/a_b, as cache/a_b and cache_a/b would go into one folder: rename one, or leave one out'),
+	$said('cache/ab', 'cache/a_b'), 'a rename into a clash');
+file_put_contents(zfsmScheduleFile(), json_encode(array($every, $system, $own)));
+$said('cache/a_b', 'cache/ab');
+same(array('Copy Every Dataset to a Folder' => 'its next run copies none of cache/a_b, as cache/a_b and the folder copy of cache_a/b would go into one folder: rename one, or leave cache/a_b out'),
+	$said('cache/ab', 'cache/a_b'), 'and into one with a dataset\'s own');
+file_put_contents(zfsmScheduleFile(), json_encode(array($every, $system)));
+// The mounts unread: none of the others counts as mounted, so no clash is said.
+rename($root.'/proc/self/mounts', $root.'/proc/self/mounts.off');
+$said('cache/a_b', 'cache/ab');
+$unread = $said('cache/ab', 'cache/a_b');
+rename($root.'/proc/self/mounts.off', $root.'/proc/self/mounts');
+same(array('Copy Every Dataset to a Folder' => 'copies into /mnt/disk1/backup/cache_a_b from its next run'), $unread, 'with the mounts unread, a rename says no clash');
 file_put_contents(zfsmScheduleFile(), json_encode(array($every, array('id' => 'a1a1a1a1', 'dataset' => 'tank/app') + $base)));
 same(array('the folder copies of tank/apps and below' => 'copies into /mnt/disk1/backup/tank_apps from its next run; the copy of the old name stays as it was until you remove it: '
 	.'/mnt/disk1/backup/tank_app'), $said('tank/app', 'tank/apps'), 'nor of one at the top with its own into the folder: that one says it');
