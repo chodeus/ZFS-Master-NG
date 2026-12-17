@@ -1,13 +1,12 @@
 // The Schedules dialog: its form, the rows each choice shows, and what it sends.
 
 // The Schedules dialog, from zfsmScheduleDialogPreview in include/ZFSMScheduleDialog.php: its warning, with Take Over when that lifts it, or why no run takes it; for its
-// snapshots and copies (preview.copies, here or on a server) Default (what it follows), None or its own; zfsmScheduleDialogSync shows those that fit.
-// Then its folder copies (preview.folders): each button's data-index is its place in own or above, which scheduleDataset acts on.
+// snapshots and copies (preview.copies, here or on a server) Default (what it follows), None or its own (zfsmScheduleDialogSync); its folder copies (folderCopyButtons).
 function zfsmScheduleDialogHtml(preview) {
 	const esc = zfsmEscape;
 	const say = text => '<p style="margin:.5em 0">'+text+'</p>';
 	const copies = preview.copies;
-	const choices = [['default', 'Default'], ['none', 'None'], ['hourly', 'Every hour'], ['days', 'On days of the week'], ['cron', 'Custom (cron)'], ['start', 'When the array starts'], ['called', 'When a script starts it']];
+	const choices = [['default', 'Default'], ['none', 'None'], ...zfsmRepeatChoicesThatRun()];
 	const skipped = preview.warning ? zfsmWarningHtml(preview.warning, 'zfsm-schedules-skipped')
 		+(preview.take_over ? '<p style="margin:.5em 0"><button type="button" id="zfsm-schedules-take-over">Take Over</button></p>' : '')
 		: preview.skipped ? '<p id="zfsm-schedules-skipped" style="margin:.5em 0"><b>'+esc(preview.skipped)+'.</b></p>' : '';
@@ -19,7 +18,7 @@ function zfsmScheduleDialogHtml(preview) {
 	const note = '<p id="zfsm-schedules-note-row" style="margin:.5em 0;display:none"><label style="display:block">Note:<input id="zfsm-schedules-note" type="text" maxlength="255" style="width:100%" placeholder="No note" value="'+esc(preview.note)+'" aria-describedby="zfsm-schedules-note-hint"></label>'
 		+zfsmHint('zfsm-schedules-note-hint', 'Each snapshot this schedule takes gets this note, shown in Snapshots Admin.', 'snapshot-notes')+'</p>';
 	const section = (name, html) => '<div role="group" aria-label="'+name+'" style="margin:0 0 1em">'+html+'</div>';
-	// A folder copy's line, red past it when its runs copy nothing of this dataset now, then its button, which names the line.
+	// A folder copy's line, red past it when its runs copy nothing of this dataset now, then its button, which the line describes; data-index: its place in its list.
 	const folder = (kind, label, copy, index) => '<p style="margin:.5em 0"><span id="zfsm-folder-'+kind+'-'+index+'">'+esc(copy.text)
 		+(copy.skipped ? '<span style="color:#e22828">. No run copies while '+esc(copy.skipped)+'</span>' : '')+'</span> <button type="button" class="zfsm-folder-'+kind+'" data-index="'+index+'" aria-describedby="zfsm-folder-'+kind+'-'+index+'">'+label+'</button></p>';
 	const folders = preview.folders.own.map((copy, index) => folder('edit', 'Edit', copy, index))
@@ -110,11 +109,10 @@ function zfsmScheduleDialogCarry(root, typed) {
 // The Folder Copy dialog: own (one of preview.folders.own) to edit, else a new one every day at 00:00; Folder, then Repeat's rows with no Keep,
 // as a mirror keeps no versions (zfsmRepeatSync with prefix zfsm-folder).
 function zfsmFolderCopyHtml(own) {
-	const choices = [['hourly', 'Every hour'], ['days', 'On days of the week'], ['cron', 'Custom (cron)'], ['start', 'When the array starts'], ['called', 'When a script starts it']];
 	return '<div style="text-align:left"><p style="margin:.5em 0"><label style="display:block">Folder:<input id="zfsm-folder-dest" type="text" maxlength="4095" style="width:100%" placeholder="/mnt/disk1/backup" value="'
 		+zfsmEscape(own ? own.folder : '')+'" aria-describedby="zfsm-folder-dest-hint"></label>'
 		+zfsmHint('zfsm-folder-dest-hint', 'A folder already there under /mnt, on a disk or pool: tank/data goes into &lt;folder&gt;/tank_data.', 'folder-copies')+'</p>'
-		+zfsmRepeatHtml('zfsm-folder', 'Repeat:', choices, own || {every: 'days'})+'</div>';
+		+zfsmRepeatHtml('zfsm-folder', 'Repeat:', zfsmRepeatChoicesThatRun(), own || {every: 'days'})+'</div>';
 }
 
 // What the Folder Copy dialog holds, as the schedulefolder route reads it: Folder as typed, and Repeat's rows.

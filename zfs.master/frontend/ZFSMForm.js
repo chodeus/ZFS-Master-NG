@@ -55,6 +55,11 @@ function zfsmKeepRowsHtml(prefix, keep, copyKeeps, copies, shown = true) {
 			+zfsmHint(prefix+'-copy-keeps-hint', 'Empty: the copy loses what Snapshots to keep removes here. Type all to keep every snapshot in it, or rules such as 30d 12m, which count every snapshot in it.', 'copy-keeps')+'</p>' : '');
 }
 
+// Repeat's choices that run, as [value, text], after a form's own first ones (Default and None, Once).
+function zfsmRepeatChoicesThatRun() {
+	return [['hourly', 'Every hour'], ['days', 'On days of the week'], ['cron', 'Custom (cron)'], ['start', 'When the array starts'], ['called', 'When a script starts it']];
+}
+
 // Repeat's choices that run: zfsmScheduleRepeats (ZFSMSchedule.php).
 function zfsmRepeats(every) {
 	return every === 'hourly' || every === 'days' || every === 'cron' || every === 'start' || every === 'called';
