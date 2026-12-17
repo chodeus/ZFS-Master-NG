@@ -1,6 +1,6 @@
 <?php
 // Folder copies (ZFSMFolder.php): what a folder is on (the kernel's mounts, a user share's settings), where its files and each folder copy
-// are, and where each dataset is mounted.
+// are, which of Copy Every Dataset to a Folder's would go into one, and where each dataset is mounted.
 
 // $dest as a run copies into it, by the kernel's $mounts (zfsmFolderMounts): array(its real path, '') or array(null, why not). On tmpfs
 // (/ and /mnt on Unraid) it would fill RAM.
@@ -71,12 +71,12 @@ function zfsmFolderShareArray($folder, $mounts) {
 	return $use !== 'only' && ($use === 'no' || ($cfg['shareCachePool2'] ?? '') === '');
 }
 
-// Of $copies (zfsmFolderCopies), those inside the dataset mounted at $mount, relative to it: its copy leaves them out, or each run would
-// copy the copies before it.
+// Of $copies (zfsmFolderCopies), those inside the dataset mounted at $mount, relative to it, '' for one at $mount: its copy leaves them out,
+// or each run would copy the copies before it.
 function zfsmFolderInside($copies, $mount) {
 	$base = rtrim($mount, '/').'/';
 	$inside = array();
-	foreach ($copies as $path) if (zfsmStartsWith($path, $base)) $inside[] = substr($path, strlen($base));
+	foreach ($copies as $path) if (zfsmStartsWith($path.'/', $base)) $inside[] = (string)substr($path, strlen($base));
 	return $inside;
 }
 
@@ -88,9 +88,40 @@ function zfsmFolderCopies($job, $folder, $jobs, $mounts) {
 	return array_values(array_unique($copies));
 }
 
-// Where $job's copy is with its folder at $folder: at each place of that (zfsmFolderPlaces).
+// Where $job's copy is with its folder at $folder: at each place of that (zfsmFolderPlaces). Copy Every Dataset to a Folder's is the folder:
+// no copy holds any of it, a copy left from an old name or of a pool not imported now included.
 function zfsmFolderTopPlaces($job, $folder, $mounts) {
-	return array_map(function($place) use ($job) { return $place.'/'.zfsmFolderName($job['dataset']); }, zfsmFolderPlaces($folder, $mounts));
+	return array_map(function($place) use ($job) { return $place.($job['dataset'] === '' ? '' : '/'.zfsmFolderName($job['dataset'])); }, zfsmFolderPlaces($folder, $mounts));
+}
+
+// Why Copy Every Dataset to a Folder copies none of each dataset at the top of a pool (zfsmFolderTopOf) of $todo whose copy goes where
+// another's does, or where or around a dataset's own folder copy in $jobs into its folder: each run would remove what the other copied.
+function zfsmFolderClashes($job, $todo, $jobs) {
+	if ($job['dataset'] !== '') return array();
+	$names = array();
+	foreach ($todo as $zdataset) $names[zfsmFolderName(zfsmFolderTopOf($job, $zdataset))][zfsmFolderTopOf($job, $zdataset)] = true;
+	$clashes = array();
+	foreach ($names as $name => $tops) {
+		$tops = array_keys($tops);
+		$both = implode(', ', array_slice($tops, 0, -1)).' and '.end($tops).' were not copied, as their copies would go into one folder: rename one, or leave one out';
+		foreach ($tops as $top) {
+			$clash = count($tops) > 1 ? $both : zfsmFolderOwnClash($job, $top, $name, $jobs);
+			if ($clash !== '') $clashes[$top] = $clash;
+		}
+	}
+	return $clashes;
+}
+
+// Why Copy Every Dataset to a Folder ($job) copies none of $top, whose copy is $name: a dataset's own folder copy into its folder, not
+// one below $top that takes its place there, goes there or inside it; '' when none does.
+function zfsmFolderOwnClash($job, $top, $name, $jobs) {
+	foreach (array_filter(zfsmFolderCopying($jobs), zfsmFolderInto($job['dest'])) as $own) {
+		$its = zfsmFolderName($own['dataset']);
+		if (($its === $name || zfsmStartsWith($its, $name.'/')) && !zfsmUnderAny($own['dataset'], array($top))) {
+			return $top.' was not copied, as the folder copy of '.$own['dataset'].' goes into the same folder: rename one, or leave '.$top.' out';
+		}
+	}
+	return '';
 }
 
 // The datasets the kernel has mounted, by name: where each is.

@@ -96,7 +96,7 @@ window.addEventListener('load', () => {
     copies: {every: 'default', time: '', days: [], keep: '', under: '', server: '', servers: [], inherited: 'the copies of ${deep} and below, under backup every hour at :40; it keeps all its snapshots', skipped: ''},
     folders: {own: [{every: 'days', time: '03:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', id: 'a1b2c3d4', folder: '/mnt/disk1/backup', text: 'Its own: a mirror in /mnt/disk1/backup/${deep.replaceAll('/', '_')} every day at 03:00',
       skipped: 'the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/disk1/backup'}],
-      above: [{folder: '/mnt/disk2/backup', left_out: '', text: 'Copied into /mnt/disk2/backup/${deep} every hour at :10, by the folder copy of tank', skipped: ''}]}}), showCancelButton: true, confirmButtonText: 'Save'});
+      above: [{folder: '/mnt/disk2/backup', left_out: '', settings: false, text: 'Copied into /mnt/disk2/backup/${deep} every hour at :10, by the folder copy of tank', skipped: ''}]}}), showCancelButton: true, confirmButtonText: 'Save'});
   zfsmScheduleDialogSync(Swal2.getPopup());
 });
 </script>`, `() => {

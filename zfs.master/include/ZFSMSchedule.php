@@ -226,7 +226,7 @@ function zfsmSchedulePatterned($job) {
 
 // What a schedule does, inside a sentence.
 function zfsmScheduleWhat($job) {
-	if (zfsmScheduleFolders($job)) return 'the folder copies of '.$job['dataset'].' and below';
+	if (zfsmScheduleFolders($job)) return $job['dataset'] === '' ? 'Copy Every Dataset to a Folder' : 'the folder copies of '.$job['dataset'].' and below';
 	if (zfsmScheduleCopiesUnder($job)) return $job['dataset'] === '' ? 'Replicate Every Dataset' : 'the copies of '.$job['dataset'].' and below';
 	if (!zfsmScheduleSnapshotsOnly($job)) return 'the copy to '.zfsmReplicaTargetWhere(array('server' => $job['server']), $job['dest']);
 	return $job['dataset'] === '' ? 'Snapshot Every Dataset' : 'the snapshot schedule of '.$job['dataset'];

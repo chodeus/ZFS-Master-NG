@@ -19,10 +19,12 @@ function zfsmScheduleDialogHtml(preview) {
 		+zfsmHint('zfsm-schedules-note-hint', 'Each snapshot this schedule takes gets this note, shown in Snapshots Admin.', 'snapshot-notes')+'</p>';
 	const section = (name, html) => '<div role="group" aria-label="'+name+'" style="margin:0 0 1em">'+html+'</div>';
 	// A folder copy's line, red past it when its runs copy nothing of this dataset now, then its button, which the line describes; data-index: its place in its list.
+	// One left out in Settings has no button.
 	const folder = (kind, label, copy, index) => '<p style="margin:.5em 0"><span id="zfsm-folder-'+kind+'-'+index+'">'+esc(copy.text)
-		+(copy.skipped ? '<span style="color:#e22828">. No run copies while '+esc(copy.skipped)+'</span>' : '')+'</span> <button type="button" class="zfsm-folder-'+kind+'" data-index="'+index+'" aria-describedby="zfsm-folder-'+kind+'-'+index+'">'+label+'</button></p>';
+		+(copy.skipped ? '<span style="color:#e22828">. No run copies while '+esc(copy.skipped)+'</span>' : '')+'</span>'
+		+(label ? ' <button type="button" class="zfsm-folder-'+kind+'" data-index="'+index+'" aria-describedby="zfsm-folder-'+kind+'-'+index+'">'+label+'</button>' : '')+'</p>';
 	const folders = preview.folders.own.map((copy, index) => folder('edit', 'Edit', copy, index))
-		.concat(preview.folders.above.map((copy, index) => copy.left_out ? folder('back', 'Put Back', copy, index) : folder('out', 'Leave Out', copy, index)));
+		.concat(preview.folders.above.map((copy, index) => copy.settings ? folder('set', '', copy, index) : copy.left_out ? folder('back', 'Put Back', copy, index) : folder('out', 'Leave Out', copy, index)));
 	const error = copies.servers_error ? 'zfsm-copies-server-error' : '';
 	const server = (copies.servers.length ? '<label style="display:block">Server:'+zfsmServerSelect('zfsm-copies-server', copies.servers, copies.server, error)+'</label>' : '')
 		+(error ? '<span id="'+error+'" style="display:block;color:#e22828">'+esc(copies.servers_error)+'</span>' : '');

@@ -92,7 +92,8 @@ $records = array($job, array('folder' => 'versions') + $job, array('dest' => '/b
 	array('dest' => 'mnt/disk1') + $job, array('server' => 'nas') + $job, array('keep' => 3) + $job, array('copy_keeps' => 2) + $job, array('every' => 'none') + $job,
 	array('dataset' => '') + $job, array('note' => 'n') + $job, array('remake' => true) + $job, array('dest' => "/mnt/disk1/a\nb") + $job,
 	$out = array('every' => 'none', 'folder' => 'none') + $job, array('folder' => 'none') + $job, array('dest' => '') + $out);
-same(array(true, false, false, false, false, false, false, false, false, false, false, false, false, false, true, false, false), array_map('zfsmScheduleValid', $records), 'which records are folder copies');
+// Its dataset '' is Copy Every Dataset to a Folder's (folder_every_test.php).
+same(array(true, false, false, false, false, false, false, false, false, false, true, false, false, false, true, false, false), array_map('zfsmScheduleValid', $records), 'which records are folder copies');
 same(array(false, false), array(zfsmScheduleCopyValid($job), zfsmScheduleCopyValid($out)), 'an older version reads each as a copy to a dataset that can\'t be, and runs none');
 $kind = zfsmScheduleKindOf($job);
 same(array(true, true, false, false, true), array($kind($job), $kind(array('id' => 'aaaa0001', 'dataset' => 'tank/app/kid') + $job), $kind(array('dest' => '/mnt/disk1/other') + $job),

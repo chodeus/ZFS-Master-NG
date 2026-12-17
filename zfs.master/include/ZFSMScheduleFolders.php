@@ -1,6 +1,7 @@
 <?php
 // Folder copies' records and their Save (Main, Schedules): a dataset's mirrors into folders, one per folder, or None in a folder, which
-// leaves it and those below out of that folder's copies from above. In each folder a dataset follows the nearest (zfsmFolderInto). Runs: ZFSMFolder.php.
+// leaves it and those below out of that folder's copies from above; and Copy Every Dataset to a Folder (dataset ''). In each folder a dataset
+// follows the nearest (zfsmFolderInto). Runs: ZFSMFolder.php.
 
 function zfsmScheduleFolders($job) {
 	return isset($job['folder']);
@@ -16,10 +17,12 @@ function zfsmFolderInto($dest) {
 	return function($job) use ($dest) { return zfsmScheduleFolders($job) && $job['dest'] === $dest; };
 }
 
-// A dataset's own mirror into a folder under /mnt that repeats, or its None there (folder 'none'); no Keep, Copy Keeps or copy's choices.
+// A dataset's own mirror into a folder under /mnt that repeats, or its None there (folder 'none'), or Copy Every Dataset to a Folder (dataset
+// '', a repeat); no Keep, Copy Keeps or copy's choices.
 function zfsmScheduleFolderValid($job) {
 	$every = $job['every'] ?? null;
-	return ($job['folder'] ?? null) === ($every === 'none' ? 'none' : 'mirror') && zfsmValidDatasetName($job['dataset'] ?? null) && ($job['server'] ?? null) === ''
+	$dataset = $job['dataset'] ?? null;
+	return ($job['folder'] ?? null) === ($every === 'none' ? 'none' : 'mirror') && (zfsmValidDatasetName($dataset) || ($dataset === '' && $every !== 'none')) && ($job['server'] ?? null) === ''
 		&& (zfsmScheduleRepeats($every) || $every === 'none') && zfsmFolderPathValid($job['dest'] ?? null) && ($job['keep'] ?? 0) === 0 && !isset($job['copy_keeps']);
 }
 
@@ -95,7 +98,7 @@ function zfsmScheduleFolderLeaveOut($zdataset, $folder, $cfg) {
 function zfsmScheduleFolderSaid($job, $jobs, $listed, $mounts, $now) {
 	list($pools, $unread) = zfsmScheduleCovered($listed, $job, $jobs);
 	$datasets = $pools ? array_merge(...array_values($pools)) : array();
-	$left = zfsmFolderLeft($job['dataset'], $datasets, zfsmScheduleListed($listed)[0], zfsmFolderMounted($mounts));
+	$left = zfsmFolderLeft($job, $datasets, zfsmScheduleListed($listed)[0], zfsmFolderMounted($mounts));
 	// Save refuses when its own dataset was not read (zfsmScheduleFolderNot), so there is always a count.
 	return 'Saved: a mirror of each of '.count(array_diff($datasets, array_keys($left))).' dataset(s) ('.$job['dataset'].' and below) in '.zfsmFolderTop($job).' '.zfsmScheduleWhenNext($job, $now)
 		.($left ? '; left out: '.zfsmKeepFirst($left) : '').($unread !== '' ? '; not every dataset could be read: '.$unread : '');
@@ -110,9 +113,10 @@ function zfsmFolderMeet($job, $jobs) {
 	$mine = zfsmFolderTopPlaces($job, zfsmStatePath($job['dest']), $mounts);
 	foreach (zfsmFolderCopying($jobs) as $other) {
 		$theirs = zfsmFolderTopPlaces($other, zfsmStatePath($other['dest']), $mounts);
-		if (array_intersect($mine, $theirs)) return zfsmScheduleWhat($other).' ('.zfsmScheduleWhen($other).') also copy into '.zfsmFolderTop($job).'; pick another Folder';
+		if (array_intersect($mine, $theirs)) return zfsmScheduleWhat($other).' ('.zfsmScheduleWhen($other).') also '.($other['dataset'] === '' ? 'copies' : 'copy').' into '.zfsmFolderTop($job).'; pick another Folder';
 		foreach (array(array($job, $mine, $other, $theirs), array($other, $theirs, $job, $mine)) as list($outer, $outs, $inner, $ins)) {
 			if (!zfsmFolderNested($outer, $outs, $inner, $ins)) continue;
+			if ($outer['dataset'] === '') return zfsmScheduleWhat($inner).' ('.zfsmScheduleWhen($inner).') copy into '.$inner['dest'].', inside the folder of '.zfsmScheduleWhat($outer).'; pick another Folder';
 			return zfsmFolderTop($inner).' is inside '.zfsmFolderTop($outer).', which '.zfsmScheduleWhat($outer).' ('.zfsmScheduleWhen($outer).') make match '.$outer['dataset']
 				.', so their runs would remove it; pick another Folder';
 		}
@@ -120,8 +124,10 @@ function zfsmFolderMeet($job, $jobs) {
 	return '';
 }
 
-// Whether $inner's copy, at one of $ins, is inside $outer's, at one of $outs, but not at the place there left to a dataset below with its own.
+// Whether $inner's copy, at one of $ins, is inside $outer's, at one of $outs, but not at the place there left to a dataset below with its own;
+// in the folder of Copy Every Dataset to a Folder, a copy into that folder takes the place of its dataset's (zfsmFolderOwnClash: or it clashes).
 function zfsmFolderNested($outer, $outs, $inner, $ins) {
+	if ($outer['dataset'] === '' && $inner['dest'] === $outer['dest']) return false;
 	$below = zfsmUnderAny($inner['dataset'], array($outer['dataset'])) ? substr($inner['dataset'], strlen($outer['dataset'])) : null;
 	foreach ($outs as $out) foreach ($ins as $in) if (zfsmStartsWith($in, $out.'/') && $in !== $out.$below) return true;
 	return false;
