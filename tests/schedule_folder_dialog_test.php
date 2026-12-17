@@ -260,22 +260,25 @@ same(array(true, 'Saved: a mirror of each of 2 dataset(s) in /mnt/disk1/every ev
 $saved = $everyOf();
 same(array(array('dataset' => '', 'dest' => '/mnt/disk1/every') + $daily + array('leave_out' => array('web', 'nope*'))), array(array_diff_key($saved[0], array('id' => 0))), 'its record');
 same(true, strpos((string)file_get_contents(zfsmScheduleCronFile()), 'run '.$saved[0]['id']) !== false, 'cron runs it');
-// Its Leave Outs in Main go with it to another Folder, but one out of a dataset's own copy there; one whose dataset the new folder has a record of goes.
+// Its Leave Outs in Main go with it to another Folder, but one out of a dataset's own copy there; one at or below a record in the new folder goes.
+$pool('datasets', array("tank\tfilesystem", "tank/app\tfilesystem", "tank/app/kid\tfilesystem", "tank/vol\tvolume", "tank/web\tfilesystem", "tank/web/log\tfilesystem", "tank_app\tfilesystem"));
 $noneIn = function($zdataset, $folder) {
 	return array_values(array_filter(zfsmScheduleRead()['valid'], function($job) use ($zdataset, $folder) { return $job['every'] === 'none' && $job['dataset'] === $zdataset && $job['dest'] === $folder; }));
 };
-$outs = array(array('tank/vol', '/mnt/disk1/every'), array('tank/web', '/mnt/disk1/every'), array('tank/web', '/mnt/disk1/backup'), array('tank/app/kid', '/mnt/disk1/every'));
-same(array(true, true, true, true, true), array_merge(array_map(function($out) use ($cfg) { return zfsmScheduleFolderLeaveOut($out[0], $out[1], $cfg)['saved']; }, $outs),
-	array($save('tank/app', '/mnt/disk1/every')['saved'])), 'Leave Outs in its folder and another, and a dataset\'s own copy into its folder');
+$outs = array(array('tank/vol', '/mnt/disk1/every'), array('tank/web', '/mnt/disk1/every'), array('tank/web/log', '/mnt/disk1/every'), array('tank/app/kid', '/mnt/disk1/every'));
+same(array(true, true, true, true, true, true), array_merge(array_map(function($out) use ($cfg) { return zfsmScheduleFolderLeaveOut($out[0], $out[1], $cfg)['saved']; }, $outs),
+	array($save('tank/app', '/mnt/disk1/every')['saved'], $save('tank/web', '/mnt/disk1/backup')['saved'])), 'Leave Outs in its folder, a dataset\'s own copy into it and one into another');
 $vol = $noneIn('tank/vol', '/mnt/disk1/every')[0]['id'];
 same(array(true, 'Saved: a mirror of each of 2 dataset(s) in /mnt/disk1/backup every hour at :MM'), $said($settings('/mnt/disk1/backup', 'hourly')), 'another Folder, and Leave Out emptied');
 $moved = $everyOf();
 same(array(1, $saved[0]['id'], '/mnt/disk1/backup', 'hourly', false), array(count($moved), $moved[0]['id'], $moved[0]['dest'], $moved[0]['every'], isset($moved[0]['leave_out'])), 'the one record moved, its id kept');
-same(array(array($vol), array(), 1, 1), array(array_column($noneIn('tank/vol', '/mnt/disk1/backup'), 'id'), $noneIn('tank/web', '/mnt/disk1/every'), count($noneIn('tank/web', '/mnt/disk1/backup')),
-	count($noneIn('tank/app/kid', '/mnt/disk1/every'))), 'a Leave Out moved with it, its id kept; one the new folder had already; one out of the own copy stays');
+$webOwn = zfsmScheduleOwn(zfsmScheduleRead()['valid'], 'tank/web', zfsmFolderInto('/mnt/disk1/backup'));
+same(array(array($vol), array(), array(), array(), array('days'), 1), array(array_column($noneIn('tank/vol', '/mnt/disk1/backup'), 'id'), $noneIn('tank/web', '/mnt/disk1/every'), $noneIn('tank/web', '/mnt/disk1/backup'),
+	array_merge($noneIn('tank/web/log', '/mnt/disk1/every'), $noneIn('tank/web/log', '/mnt/disk1/backup')), array_column($webOwn, 'every'), count($noneIn('tank/app/kid', '/mnt/disk1/every'))),
+	'a Leave Out moved with it, its id kept; those at or below an own copy in the new folder gone, that copy kept whole; one out of the own copy in the old one stays');
 same(array(true, array($vol), array($moved[0]['id'])), array($settings('/mnt/disk1/backup', 'hourly')['saved'], array_column($noneIn('tank/vol', '/mnt/disk1/backup'), 'id'), array_column($everyOf(), 'id')),
 	'saved again in the same Folder: each stays');
-foreach (array_merge($noneIn('tank/vol', '/mnt/disk1/backup'), $noneIn('tank/web', '/mnt/disk1/backup'), $noneIn('tank/app/kid', '/mnt/disk1/every'),
+foreach (array_merge($noneIn('tank/vol', '/mnt/disk1/backup'), array_values($webOwn), $noneIn('tank/app/kid', '/mnt/disk1/every'),
 	array_values(zfsmScheduleOwn(zfsmScheduleRead()['valid'], 'tank/app', zfsmFolderInto('/mnt/disk1/every')))) as $job) zfsmScheduleRemove($job['id'], $cfg);
 same(array($moved[0]['id']), array_column(zfsmScheduleRead()['valid'], 'id'), 'each removed again');
 // Two datasets whose copies get one name: not counted, and why; Leave Out of one copies the other.
@@ -306,6 +309,11 @@ same(array(array(false, 'Nothing was saved: the folder copies of tank/web and be
 same(array($moved[0]['id'] => '/mnt/disk1/backup'), array_column($everyOf(), 'dest', 'id'), 'and the record stays');
 // Off: the record goes, the copies of a dataset's own stay; Off with none is Off.
 $off = array(true, 'Copy Every Dataset to a Folder is off; the copies it made stay');
+$text = file_get_contents(zfsmScheduleFile());
+file_put_contents(zfsmScheduleFile(), '{');
+$unread = $settings('', 'off');
+file_put_contents(zfsmScheduleFile(), $text);
+same(array(false, '', zfsmScheduleUnreadable()), array($unread['saved'], $unread['said'], $unread['why']), 'Off, its schedules not read: nothing said but why');
 same(array($off, array(), 2, $off), array($said($settings('', 'off')), $everyOf(), count(zfsmScheduleRead()['valid']), $said($settings('/boot', 'off'))), 'Off');
 
 echo "schedule_folder_dialog_test passed\n";

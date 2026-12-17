@@ -96,27 +96,31 @@ function zfsmScheduleFolderLeaveOut($zdataset, $folder, $cfg) {
 // Saves Copy Every Dataset to a Folder (Settings) into $folder with $leave_out (zfsmLeaveOutParse's): the one saved before moves there and
 // keeps its id (a script's Script Line names it); 'off' removes it. Nothing is copied now. As zfsmScheduleChange answers, and 'said'.
 function zfsmScheduleFoldersSave($folder, $every, $time, $days, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT, $leave_out = array()) {
-	$remove = $every === 'off';
+	if ($every === 'off') return zfsmScheduleFoldersOff();
 	$job = zfsmScheduleLeaveOutSet(zfsmScheduleFolderRecord('', $every, $folder, $time, $days), $leave_out);
-	$mounts = $remove ? null : zfsmFolderMounts();
-	$why = $remove ? '' : zfsmScheduleFolderWrong($job);
-	if ($why === '' && !$remove) $why = zfsmFolderPlace($job['dest'], $mounts)[1];
+	$mounts = zfsmFolderMounts();
+	$why = zfsmScheduleFolderWrong($job);
+	if ($why === '') $why = zfsmFolderPlace($job['dest'], $mounts)[1];
 	if ($why !== '') return array('saved' => false, 'why' => 'Nothing was saved: '.$why, 'said' => '');
-	$listed = $remove ? null : zfsmScheduleCoverRead($cfg, $wait);
+	$listed = zfsmScheduleCoverRead($cfg, $wait);
 	$after = array();
-	$changed = zfsmScheduleSnapshotChange(function($all) use (&$job, $remove, $cfg) {
-		$was = zfsmScheduleFollowed('', $all, 'zfsmScheduleFolders');
-		if ($remove) return array_diff_key($all, $was === null ? array() : array($was['id'] => 0));
+	$changed = zfsmScheduleSnapshotChange(function($all) use (&$job, $cfg) {
 		// Into $job's folder, where zfsmScheduleSnapshotPlace finds it and its id.
-		if ($was !== null) $all = zfsmFolderEveryMove($all, $was, $job['dest']);
-		return zfsmScheduleSnapshotPut($all, $job, false, $cfg);
+		$was = zfsmScheduleFollowed('', $all, 'zfsmScheduleFolders');
+		return zfsmScheduleSnapshotPut($was === null ? $all : zfsmFolderEveryMove($all, $was, $job['dest']), $job, false, $cfg);
 	}, $after);
 	if (!$changed['saved']) return $changed + array('said' => '');
-	return $changed + array('said' => $remove ? 'Copy Every Dataset to a Folder is off; the copies it made stay' : zfsmScheduleFolderSaid($job, $after, $listed, $mounts, zfsmScheduleSavedNow($changed)));
+	return $changed + array('said' => zfsmScheduleFolderSaid($job, $after, $listed, $mounts, zfsmScheduleSavedNow($changed)));
+}
+
+// Copy Every Dataset to a Folder off: its record gone; the Nones in its folder stay for when it is on again there.
+function zfsmScheduleFoldersOff() {
+	$changed = zfsmScheduleSnapshotChange(function($all) { return array_diff_key($all, zfsmScheduleOwn($all, '', 'zfsmScheduleFolders')); });
+	return $changed + array('said' => $changed['saved'] ? 'Copy Every Dataset to a Folder is off; the copies it made stay' : '');
 }
 
 // $jobs with Copy Every Dataset to a Folder, $was, moved into $folder, and with it each None in its old folder that leaves a dataset out of it,
-// not out of a dataset's own copy there; one whose dataset has a record in $folder already goes, as that record decides there.
+// not out of a dataset's own copy there; one at or below a dataset with a record in $folder goes, as that record decides there.
 function zfsmFolderEveryMove($jobs, $was, $folder) {
 	if ($was['dest'] === $folder) return $jobs;
 	$from = zfsmFolderInto($was['dest']);
@@ -125,7 +129,7 @@ function zfsmFolderEveryMove($jobs, $was, $folder) {
 	// It and each None not under a dataset's own copy: those copies and their Nones stay.
 	foreach (array_filter($jobs, $from) as $id => $job) {
 		if (zfsmUnderAny($job['dataset'], $owns)) continue;
-		if (in_array($job['dataset'], $there, true)) unset($jobs[$id]);
+		if (zfsmUnderAny($job['dataset'], $there)) unset($jobs[$id]);
 		else $jobs[$id]['dest'] = $folder;
 	}
 	return $jobs;
