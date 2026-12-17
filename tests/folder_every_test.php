@@ -119,6 +119,8 @@ same(array(0, 'cache_a/b', 1, 'cache_a/b'), array($runOf($records, $own['id']), 
 	'the own one is copied, and stays');
 same(array('cache/a_b' => 'cache/a_b was not copied, as the folder copy of cache_a/b/z goes into the same folder: rename one, or leave cache/a_b out'),
 	zfsmFolderClashes($every, array('cache/a_b', 'cache/appdata'), array($every, $deep, array('id' => 'b1b1b1b1', 'dataset' => 'cache_a/b/z') + $base)), 'and one whose own goes inside its copy');
+same(array(), zfsmFolderClashes($every, array('cache/a_b'), array($every, array('id' => 'b1b1b1b1', 'dataset' => 'cache_a/b', 'dest' => '/mnt/disk1/other') + $base)),
+	'but not one whose own goes into another folder');
 exec('rm -rf '.escapeshellarg($copy.'cache_a_b'));
 
 // No dataset to copy: no problem, as for Snapshot Every Dataset.
@@ -126,19 +128,26 @@ $pool('datasets', array("tank\tfilesystem", "cache\tfilesystem"));
 same(array(0, array('ZFS Folder Copies skipped: Folder copies of every dataset not made: no pool has a dataset it copies.')), array($runOf(array($every), $every['id']), $told), 'nothing to copy');
 $pool('datasets', $datasets);
 
-// Its folder inside a dataset it copies: each run leaves the copies out of that dataset's copy, but not the folder's other files.
+// Its folder inside a dataset it copies: each run leaves the folder out of that dataset's copy, a copy left from before and the user's files there too.
 $inside = array('dest' => '/mnt/cache/appdata/bk', 'leave_out' => array('web', 'a_b', 'b')) + $every;
-mkdir($at['cache/appdata'].'/bk/tank', 0755, true);
+mkdir($at['cache/appdata'].'/bk/tank_gone', 0755, true);
 file_put_contents($at['cache/appdata'].'/bk/mine.txt', 'mine');
-// A folder of the user's with a pool's name: no copy is there.
-file_put_contents($at['cache/appdata'].'/bk/tank/t.txt', 'pool name');
+file_put_contents($at['cache/appdata'].'/bk/tank_gone/g.txt', 'gone');
 $bk = $at['cache/appdata'].'/bk/cache_appdata';
 $runs = array($runOf(array($inside), $inside['id']), $told, $runOf(array($inside), $inside['id']));
 same(array(0, array('ZFS Folder Copies normal: Folder copies of every dataset: 5 of 5 dataset(s) copied, 3 left out by Leave Out. Left out: tank/ro is Read Only; tank/vol is a volume, which holds no files.'), 0),
 	$runs, 'two runs into a folder inside a dataset they copy');
-same(array('changed', 'mine', 'pool name', false, false, 'cache/system'), array($read($bk.'/n.txt'), $read($bk.'/bk/mine.txt'), $read($bk.'/bk/tank/t.txt'), file_exists($bk.'/bk/cache_appdata'),
-	file_exists($bk.'/bk/tank_app'), $read($at['cache/appdata'].'/bk/cache_system/s.txt')), 'no copy holds the copies');
+same(array('changed', false, 'cache/system'), array($read($bk.'/n.txt'), file_exists($bk.'/bk'), $read($at['cache/appdata'].'/bk/cache_system/s.txt')), 'no copy holds the folder');
 exec('rm -rf '.escapeshellarg($at['cache/appdata'].'/bk'));
+// Its folder a dataset it copies: that dataset's copy holds none of it.
+$on = array('dest' => '/mnt/cache/system') + $inside;
+mkdir($at['cache/system'].'/tank_gone');
+file_put_contents($at['cache/system'].'/tank_gone/g.txt', 'gone');
+$sys = $at['cache/system'].'/cache_system';
+$runs = array($runOf(array($on), $on['id']), $told, $runOf(array($on), $on['id']));
+same(array(array(0, array('ZFS Folder Copies normal: Folder copies of every dataset: 5 of 5 dataset(s) copied, 3 left out by Leave Out. Left out: tank/ro is Read Only; tank/vol is a volume, which holds no files.'), 0),
+	array('.', '..'), 'tank/app'), array($runs, scandir($sys), $read($at['cache/system'].'/tank_app/a.txt')), 'two runs into a folder that is a dataset they copy');
+foreach (array('tank_gone', 'tank_app', 'cache_appdata', 'cache_system') as $made) exec('rm -rf '.escapeshellarg($at['cache/system'].'/'.$made));
 
 // A rename of a dataset at the top of a pool: where it copies now, and that the copy of the old name stays; with Leave Out's line when that
 // changes too. A rename below one at the top changes no place: the copy above follows it at its next run.
@@ -164,5 +173,14 @@ same(array('the folder copies of tank/apps and below' => 'copies into /mnt/disk1
 file_put_contents(zfsmScheduleFile(), json_encode(array($every, $deep)));
 same(array('the folder copies of cache/deep and below' => 'copies into /mnt/disk1/backup/cache_deep from its next run'), $said('cache/appdata/deep', 'cache/deep'),
 	'its own says where it goes, and not that its old copy stays');
+// The copy above copies nothing there: a None, or Leave Out, keeps the copy of the old name.
+mkdir($copy.'tank_apps/kid2', 0755, true);
+file_put_contents(zfsmScheduleFile(), json_encode(array(array('id' => 'f1f1f1f1', 'dataset' => 'tank/apps', 'every' => 'none', 'folder' => 'none') + $base, array('id' => 'f2f2f2f2', 'dataset' => 'tank/apps/kid2') + $base)));
+same(array('the folder copies of tank/apps/kid3 and below' => 'copies into /mnt/disk1/backup/tank_apps/kid3 from its next run; the copy of the old name stays as it was until you remove it: '
+	.'/mnt/disk1/backup/tank_apps/kid2'), $said('tank/apps/kid2', 'tank/apps/kid3'), 'one below a None says its old copy stays');
+mkdir($copy.'tank_apps/kid3');
+file_put_contents(zfsmScheduleFile(), json_encode(array(array('leave_out' => array('apps')) + $every, array('id' => 'f2f2f2f2', 'dataset' => 'tank/apps/kid3') + $base)));
+same(array('the folder copies of tank/apps/kid4 and below' => 'copies into /mnt/disk1/backup/tank_apps/kid4 from its next run; the copy of the old name stays as it was until you remove it: '
+	.'/mnt/disk1/backup/tank_apps/kid3'), $said('tank/apps/kid3', 'tank/apps/kid4'), 'and one below Leave Out');
 
 echo "folder_every_test passed\n";

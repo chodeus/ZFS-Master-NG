@@ -246,5 +246,7 @@ $around = array(false, 'Nothing was saved: /mnt/disk1/old/tank_web/x is inside /
 	.'so their runs would remove it; pick another Folder');
 same(array($around, substr($around[1], strlen('Nothing was saved: '))), array($why($save('tank/web', '/mnt/disk1/old')),
 	zfsmFolderMeet(array('dest' => '/mnt/disk1/old/tank_web/x') + $every, array(array('dest' => '/mnt/disk1/old') + $web))), 'its folder inside another\'s copy');
+same('Copy Every Dataset to a Folder (every day at 03:00) also copies into /mnt/disk1/every; pick another Folder',
+	zfsmFolderMeet(array('id' => 'b0b0b0b0', 'dataset' => 'every', 'dest' => '/mnt/disk1') + $web, array($every)), 'a pool\'s own copied into its folder');
 
 echo "schedule_folder_dialog_test passed\n";

@@ -113,7 +113,7 @@ function zfsmFolderMeet($job, $jobs) {
 	$mine = zfsmFolderTopPlaces($job, zfsmStatePath($job['dest']), $mounts);
 	foreach (zfsmFolderCopying($jobs) as $other) {
 		$theirs = zfsmFolderTopPlaces($other, zfsmStatePath($other['dest']), $mounts);
-		if (array_intersect($mine, $theirs)) return zfsmScheduleWhat($other).' ('.zfsmScheduleWhen($other).') also copy into '.zfsmFolderTop($job).'; pick another Folder';
+		if (array_intersect($mine, $theirs)) return zfsmScheduleWhat($other).' ('.zfsmScheduleWhen($other).') also '.($other['dataset'] === '' ? 'copies' : 'copy').' into '.zfsmFolderTop($job).'; pick another Folder';
 		foreach (array(array($job, $mine, $other, $theirs), array($other, $theirs, $job, $mine)) as list($outer, $outs, $inner, $ins)) {
 			if (!zfsmFolderNested($outer, $outs, $inner, $ins)) continue;
 			if ($outer['dataset'] === '') return zfsmScheduleWhat($inner).' ('.zfsmScheduleWhen($inner).') copy into '.$inner['dest'].', inside the folder of '.zfsmScheduleWhat($outer).'; pick another Folder';

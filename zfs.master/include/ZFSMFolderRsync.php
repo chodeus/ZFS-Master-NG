@@ -44,10 +44,10 @@ function zfsmFolderMake($folder, $to) {
 	return $there['dev'] === $base['dev'] ? '' : 'the folder of its copy is on another disk or pool than the folder';
 }
 
-// rsync -aHx --delete of $from into $to, its paths $skip left out and --delete kept off other filesystems; the bytes it has copied go
+// rsync -aHx --delete of $from into $to, its paths $skip left out ('': all of it) and --delete kept off other filesystems; the bytes it has copied go
 // to the row every 2 s, and an array stop (zfsmJobsStop) ends it. array(its exit code, its first line of errors).
 function zfsmFolderRsync($zdataset, $from, $to, $skip) {
-	$excludes = array_map(function($path) { return '--exclude=/'.zfsmFolderPattern($path); }, $skip);
+	$excludes = array_map(function($path) { return '--exclude=/'.($path === '' ? '*' : zfsmFolderPattern($path)); }, $skip);
 	$command = array_merge(array('rsync', '-aHx', '--delete', '--info=progress2'), $excludes, array($from.'/', $to.'/'));
 	$pipes = array();
 	$process = @proc_open($command, array(0 => array('file', '/dev/null', 'r'), 1 => array('pipe', 'w'), 2 => array('pipe', 'w')), $pipes, null, null, array('bypass_shell' => true));
