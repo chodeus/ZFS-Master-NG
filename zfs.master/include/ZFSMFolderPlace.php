@@ -94,9 +94,8 @@ function zfsmFolderTopPlaces($job, $folder, $mounts) {
 	return array_map(function($place) use ($job) { return $place.($job['dataset'] === '' ? '' : '/'.zfsmFolderName($job['dataset'])); }, zfsmFolderPlaces($folder, $mounts));
 }
 
-// Under Copy Every Dataset to a Folder, why its run copies none of the dataset at the top of a pool (zfsmFolderTopOf) of any in $todo, by that
-// name: the copy of another goes where its copy does, or a dataset's own folder copy in $jobs into its folder goes there or inside it. Each
-// run would remove what the other copied.
+// Why Copy Every Dataset to a Folder copies none of each dataset at the top of a pool (zfsmFolderTopOf) of $todo whose copy goes where
+// another's does, or where or around a dataset's own folder copy in $jobs into its folder: each run would remove what the other copied.
 function zfsmFolderClashes($job, $todo, $jobs) {
 	if ($job['dataset'] !== '') return array();
 	$names = array();
