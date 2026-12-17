@@ -50,7 +50,7 @@ function zfsmDiagNotCollected() {
 		'/etc/zfs/compatibility.d' => 'OpenZFS\'s own feature lists, the same on every server with that OpenZFS (zfs/versions.txt)',
 		'/boot/config/plugins/user.scripts' => 'User Scripts\' scripts and schedules, which Take Over reads for one that runs Sanoid or Syncoid: a script may hold a password',
 		'/tmp/user.scripts/schedule.json' => 'User Scripts\' running copy of its schedules, as above',
-		'/boot/config/shares/' => 'Unraid\'s share settings, in Unraid\'s own diagnostics: a folder copy reads its share\'s to know whether it may write an array disk (include/ZFSMFolder.php)',
+		'/boot/config/shares/' => 'Unraid\'s share settings, in Unraid\'s own diagnostics: a folder copy reads its share\'s to know whether it may write an array disk (include/ZFSMFolderPlace.php)',
 	);
 }
 
