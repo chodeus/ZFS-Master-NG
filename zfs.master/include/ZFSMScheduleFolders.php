@@ -105,13 +105,30 @@ function zfsmScheduleFoldersSave($folder, $every, $time, $days, $cfg, $wait = ZF
 	$listed = $remove ? null : zfsmScheduleCoverRead($cfg, $wait);
 	$after = array();
 	$changed = zfsmScheduleSnapshotChange(function($all) use (&$job, $remove, $cfg) {
-		// Into $job's folder, where zfsmScheduleSnapshotPlace finds it and its id.
 		$was = zfsmScheduleFollowed('', $all, 'zfsmScheduleFolders');
-		if ($was !== null) $all[$was['id']]['dest'] = $job['dest'];
-		return zfsmScheduleSnapshotPut($all, $job, $remove, $cfg);
+		if ($remove) return array_diff_key($all, $was === null ? array() : array($was['id'] => 0));
+		// Into $job's folder, where zfsmScheduleSnapshotPlace finds it and its id.
+		if ($was !== null) $all = zfsmFolderEveryMove($all, $was, $job['dest']);
+		return zfsmScheduleSnapshotPut($all, $job, false, $cfg);
 	}, $after);
 	if (!$changed['saved']) return $changed + array('said' => '');
 	return $changed + array('said' => $remove ? 'Copy Every Dataset to a Folder is off; the copies it made stay' : zfsmScheduleFolderSaid($job, $after, $listed, $mounts, zfsmScheduleSavedNow($changed)));
+}
+
+// $jobs with Copy Every Dataset to a Folder, $was, moved into $folder, and with it each None in its old folder that leaves a dataset out of it,
+// not out of a dataset's own copy there; one whose dataset has a record in $folder already goes, as that record decides there.
+function zfsmFolderEveryMove($jobs, $was, $folder) {
+	if ($was['dest'] === $folder) return $jobs;
+	$from = zfsmFolderInto($was['dest']);
+	$owns = array_column(array_filter(zfsmFolderCopying($jobs), function($job) use ($from) { return $from($job) && $job['dataset'] !== ''; }), 'dataset');
+	$there = array_column(array_filter($jobs, zfsmFolderInto($folder)), 'dataset');
+	// It and each None not under a dataset's own copy: those copies and their Nones stay.
+	foreach (array_filter($jobs, $from) as $id => $job) {
+		if (zfsmUnderAny($job['dataset'], $owns)) continue;
+		if (in_array($job['dataset'], $there, true)) unset($jobs[$id]);
+		else $jobs[$id]['dest'] = $folder;
+	}
+	return $jobs;
 }
 
 // Save's answer for $job, with $jobs as saved: how many datasets a run copies by its plan (zfsmFolderPlan) of $listed, why it leaves out or
