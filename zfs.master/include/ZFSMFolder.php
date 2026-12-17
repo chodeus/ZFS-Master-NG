@@ -1,6 +1,6 @@
 <?php
-// Folder copies (records: ZFSMScheduleFolders.php): where each copies (<folder>/<pool>_<dataset>) and their runs. What a folder is on:
-// ZFSMFolderPlace.php; one dataset's rsync: ZFSMFolderRsync.php.
+// Folder copies (records: ZFSMScheduleFolders.php): where each copies (<folder>/<pool>_<dataset>) and their runs. Where a folder and
+// its copies are: ZFSMFolderPlace.php; one dataset's rsync: ZFSMFolderRsync.php.
 
 define('ZFSM_FOLDER_TITLE', 'ZFS Folder Copies');
 // On each snapshot a run takes, its schedule's id: a run removes only its own.

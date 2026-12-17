@@ -1,5 +1,6 @@
 <?php
-// Folder copies (ZFSMFolder.php): what a folder is on, by the kernel's mounts, and where its files are behind a user share.
+// Folder copies (ZFSMFolder.php): what a folder is on (the kernel's mounts, a user share's settings), where its files and each folder copy
+// are, and where each dataset is mounted.
 
 // $dest as a run copies into it, by the kernel's $mounts (zfsmFolderMounts): array(its real path, '') or array(null, why not). On tmpfs
 // (/ and /mnt on Unraid) it would fill RAM.

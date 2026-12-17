@@ -276,7 +276,7 @@ $log_lines = array(
 	"Replication of tank/CanaryDs One to tank/CanaryCopy: Copy Keeps could not remove tank/CanaryCopy@CanaryCopyKept (cannot destroy 'tank/CanaryCopy@CanaryCopyKept': Input/output error). It stays, and the next run tries again",
 	'Replication of tank/CanaryDs One to tank/CanaryCopy: Keep could not read the snapshots of tank/CanaryDs One. Copy Keeps could not read the snapshots of tank/CanaryCopy',
 	"Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryCopy (changes since CanaryBase) failed: cut. The snapshot it carries on from could not be held: tank/CanaryDs One@CanarySnapA (cannot hold snapshot 'tank/CanaryDs One@CanarySnapA': permission denied). If Keep or a removal by hand takes it first, this copy cannot carry on.",
-	// Folder copies (ZFSMFolder.php): what a run left out and why, what it could not copy, a folder that is not there, a snapshot that stays.
+	// Folder copies (ZFSMFolder*.php): what a run left out and why, what it could not copy, a folder that is not there, a snapshot that stays.
 	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below: 2 of 3 dataset(s) copied. Left out: tank/CanaryDs One/CanaryFdVol is a volume, which holds no files; '
 		.'tank/CanaryDs One/CanaryFd Away is mounted outside tank/CanaryDs One, so its copy has no place; tank/CanaryDs One/CanaryFd None has no mountpoint. '
 		.'tank/CanaryDs One/CanaryFd Kid was not copied: its snapshot could not be read (is the dataset mounted?), so its copy was left as it was',

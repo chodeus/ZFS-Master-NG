@@ -1,5 +1,5 @@
 <?php
-// Folder copies (include/ZFSMFolder.php) through the real run, rsync and mounts; snapshots the fake zfs mounts (ZFSM_TEST_SNAPDIR).
+// Folder copies (include/ZFSMFolder*.php) through the real run, rsync and mounts; snapshots the fake zfs mounts (ZFSM_TEST_SNAPDIR).
 // Runs inside the private mount namespace of run_http_inventory_tests.sh, /proc/self/mounts faked under $GLOBALS['zfsm_root'].
 
 error_reporting(E_ALL);
