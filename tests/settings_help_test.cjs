@@ -56,7 +56,8 @@ assert.deepEqual(section.map(help => [labels.get(help)[0] ?? null, words(help)])
   ['Snapshot Every Dataset:', 'Snapshots every dataset in every'], ['Cron Line:', 'Five fields, as in the'], ['Snapshots To Keep:', 'A number keeps the newest'],
   ['Leave Out:', 'Datasets at the top of'], ['Note:', 'Each snapshot this schedule takes'], ['Replicate Every Dataset:', 'Copies every dataset in every'], ['Copy Under:', 'The dataset the copies go'],
   ['Cron Line:', 'Five fields, as in the'], ['Snapshots To Keep:', 'A number keeps the newest'], ['Copy Keeps:', 'What each copy keeps. Empty'],
-  ['Leave Out:', 'Datasets at the top of'], [null, 'Every schedule on this server.']], 'each Schedules help opens from its own setting');
+  ['Leave Out:', 'Datasets at the top of'], ['Copy Every Dataset to a Folder:', 'Copies the files of every'], ['Folder:', 'A folder already there under'],
+  ['Cron Line:', 'Five fields, as in the'], ['Leave Out:', 'Datasets at the top of'], [null, 'Every schedule on this server.']], 'each Schedules help opens from its own setting');
 assert.deepEqual([...helps.filter(help => help.textContent.trim().split(/\s+/).length > 40).map(words)], [], 'no help is over 40 words');
 
 // The page's own script on that render: each help hides with its row, even once Unraid's Help button has shown every help.
@@ -66,7 +67,7 @@ const style = window.document.createElement('style');
 style.textContent = fs.readFileSync(path.join(__dirname, '../zfs.master/styles/zfsm-forms.css'), 'utf8');
 window.document.head.appendChild(style);
 // What mk_option and zfsmReplicaServerOptions write, which this render leaves out.
-for (const id of ['zfsm-snapsched-every', 'zfsm-copysched-every']) $('#' + id).append(['off', 'hourly', 'days', 'cron', 'start'].map(value => `<option value="${value}">`).join(''));
+for (const id of ['zfsm-snapsched-every', 'zfsm-copysched-every', 'zfsm-foldersched-every']) $('#' + id).append(['off', 'hourly', 'days', 'cron', 'start'].map(value => `<option value="${value}">`).join(''));
 $('#zfsm-copysched-server').append('<option value=""></option><option value="nas"></option><option value="box" data-host></option>');
 const script = fs.readFileSync(page, 'utf8');
 const from = script.indexOf('// Replicate To Other Servers:');
@@ -80,15 +81,19 @@ const seen = () => section.map(help => window.getComputedStyle(help).display !==
 const pick = (id, value) => $('#' + id).val(value).trigger('change');
 pick('zfsm-snapsched-every', 'hourly');
 window.HelpButton();
-assert.deepEqual(seen(), [true, false, true, true, true, true, false, false, false, false, false, true],
-  'Help shows each shown row\'s help: Every hour leaves out Cron Line\'s, and Replicate Every Dataset at Off all but its own');
+assert.deepEqual(seen(), [true, false, true, true, true, true, false, false, false, false, false, true, false, false, false, true],
+  'Help shows each shown row\'s help: Every hour leaves out Cron Line\'s, and Replicate Every Dataset and Copy Every Dataset to a Folder at Off all but their own');
 pick('zfsm-snapsched-every', 'cron');
 pick('zfsm-copysched-every', 'days');
-assert.deepEqual(seen(), [true, true, true, true, true, true, true, false, true, true, true, true], 'Custom (cron) shows Cron Line\'s, and On days all but Cron Line\'s');
+assert.deepEqual(seen(), [true, true, true, true, true, true, true, false, true, true, true, true, false, false, false, true], 'Custom (cron) shows Cron Line\'s, and On days all but Cron Line\'s');
 pick('zfsm-copysched-server', 'nas');
-assert.deepEqual(seen(), [true, true, true, true, true, true, true, false, true, false, true, true], 'another server hides Copy Keeps\' with its row');
+assert.deepEqual(seen(), [true, true, true, true, true, true, true, false, true, false, true, true, false, false, false, true], 'another server hides Copy Keeps\' with its row');
 pick('zfsm-copysched-server', 'box');
-assert.deepEqual(seen(), [true, true, true, true, true, true, true, false, true, true, true, true], 'a ZFS host shows it again, as this server does');
+assert.deepEqual(seen(), [true, true, true, true, true, true, true, false, true, true, true, true, false, false, false, true], 'a ZFS host shows it again, as this server does');
+pick('zfsm-foldersched-every', 'hourly');
+assert.deepEqual(seen().slice(11), [true, true, false, true, true], 'Copy Every Dataset to a Folder at Every hour shows Folder\'s and Leave Out\'s');
+pick('zfsm-foldersched-every', 'cron');
+assert.deepEqual(seen().slice(11), [true, true, true, true, true], 'and at Custom (cron) Cron Line\'s too');
 window.HelpButton();
-assert.deepEqual(seen(), Array(12).fill(false), 'and Help again hides them all');
+assert.deepEqual(seen(), Array(16).fill(false), 'and Help again hides them all');
 console.log(`${helps.length - 1} Settings helps open from their own labels, the Schedules help from none, and each hides with its row, on jQuery ${$.fn.jquery}`);

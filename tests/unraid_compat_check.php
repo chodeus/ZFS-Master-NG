@@ -317,11 +317,12 @@ switch ($check) {
 		if (!$row_has('Snapshot Time', '<select name="snap_utc">')) { fwrite(STDERR, "settings page lost the Snapshot Time row\n"); exit(1); }
 		// Markdown leaves Keep Replicas' pattern whole.
 		if (!$row_has('Keep Replicas', 'name="replica_keep" maxlength="40" pattern="[ \\t,]*([0-9]+[hdwmyHDWMY]?([ \\t,]+[0-9]+[hdwmyHDWMY]?)*[ \\t,]*)?" value="" placeholder="all">')) { fwrite(STDERR, "settings page lost the Keep Replicas row or its pattern\n"); exit(1); }
-		foreach (array('Snapshot Every Dataset' => '<select id="zfsm-snapsched-every">', 'Snapshots To Keep' => 'id="zfsm-snapsched-keep"', 'Replicate Every Dataset' => '<select id="zfsm-copysched-every">', 'Copy Under' => 'id="zfsm-copysched-under"', 'Copy Keeps' => 'id="zfsm-copysched-copy-keeps"') as $label => $control) {
+		foreach (array('Snapshot Every Dataset' => '<select id="zfsm-snapsched-every">', 'Snapshots To Keep' => 'id="zfsm-snapsched-keep"', 'Replicate Every Dataset' => '<select id="zfsm-copysched-every">', 'Copy Under' => 'id="zfsm-copysched-under"', 'Copy Keeps' => 'id="zfsm-copysched-copy-keeps"',
+			'Copy Every Dataset to a Folder' => '<select id="zfsm-foldersched-every">', 'Folder' => '<input type="text" id="zfsm-foldersched-folder" maxlength="4095" placeholder="/mnt/disk1/backup" value="">') as $label => $control) {
 			if (!$row_has($label, $control)) { fwrite(STDERR, "settings page lost the $label row\n"); exit(1); }
 		}
 		// Each Every Dataset row's Days, all seven ticked while it is Off (zfsmScheduleShown), and an empty Cron Line.
-		foreach (array('zfsm-snapsched', 'zfsm-copysched') as $prefix) {
+		foreach (array('zfsm-snapsched', 'zfsm-copysched', 'zfsm-foldersched') as $prefix) {
 			if (!$row_has('Cron Line', '<input type="text" id="'.$prefix.'-cron" maxlength="255" placeholder="*/15 * * * *" value="">')) { fwrite(STDERR, "settings page lost the Cron Line of $prefix\n"); exit(1); }
 			if (!$row_has('Days', '<span id="'.$prefix.'-days" role="group" aria-label="Days">') || preg_match_all('#<input type="checkbox" class="'.$prefix.'-day" value="[0-6]" checked> (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)</label>#', $rendered) !== 7) {
 				fwrite(STDERR, "settings page lost the Days of $prefix, or a day is not ticked\n"); exit(1);
@@ -373,13 +374,13 @@ switch ($check) {
 		$schedules = '/boot/config/plugins/zfs.master/schedules.json';
 		$every = array('server' => '', 'every' => 'cron', 'minute' => 0, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0);
 		file_put_contents($schedules, json_encode(array(array('id' => '0a1b2c3d', 'dataset' => '', 'dest' => '', 'cron' => '*/15 * * * *') + $every,
-			array('id' => '1a1b2c3d', 'dataset' => '', 'dest' => 'backup/', 'cron' => '5 3 1 * *') + $every)));
+			array('id' => '1a1b2c3d', 'dataset' => '', 'dest' => 'backup/', 'cron' => '5 3 1 * *') + $every, array('id' => '2a1b2c3d', 'dataset' => '', 'dest' => '/mnt/disk1/backup', 'cron' => '0 4 * * *', 'folder' => 'mirror') + $every)));
 		try {
 			$html = run_page($docroot.'/plugins/zfs.master/ZFSMasterSettings.page', true);
 		} finally {
 			unlink($schedules);
 		}
-		foreach (array('zfsm-snapsched' => '*/15 * * * *', 'zfsm-copysched' => '5 3 1 * *') as $prefix => $line) {
+		foreach (array('zfsm-snapsched' => '*/15 * * * *', 'zfsm-copysched' => '5 3 1 * *', 'zfsm-foldersched' => '0 4 * * *') as $prefix => $line) {
 			$select = preg_match('#<select id="'.$prefix.'-every">.*?</select>#s', $html, $found) === 1 ? $found[0] : '';
 			if (strpos($select, "<option value='cron' selected>Custom (cron)</option>") === false || strpos($html, '<input type="text" id="'.$prefix.'-cron" maxlength="255" placeholder="*/15 * * * *" value="'.$line.'">') === false) {
 				fwrite(STDERR, "settings page does not show $prefix Custom (cron) as saved\n"); exit(1);
@@ -392,32 +393,37 @@ switch ($check) {
 		require_once $docroot.'/webGui/include/Helpers.php';
 		$schedules = '/boot/config/plugins/zfs.master/schedules.json';
 		$every = array('server' => '', 'every' => 'start', 'minute' => 0, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0);
-		file_put_contents($schedules, json_encode(array(array('id' => '0a1b2c3d', 'dataset' => '', 'dest' => '') + $every, array('id' => '1a1b2c3d', 'dataset' => '', 'dest' => 'backup/') + $every)));
+		file_put_contents($schedules, json_encode(array(array('id' => '0a1b2c3d', 'dataset' => '', 'dest' => '') + $every, array('id' => '1a1b2c3d', 'dataset' => '', 'dest' => 'backup/') + $every,
+			array('id' => '2a1b2c3d', 'dataset' => '', 'dest' => '/mnt/disk1/backup', 'folder' => 'mirror') + $every)));
 		try {
 			$html = run_page($docroot.'/plugins/zfs.master/ZFSMasterSettings.page', true);
 		} finally {
 			unlink($schedules);
 		}
-		foreach (array('zfsm-snapsched', 'zfsm-copysched') as $prefix) {
+		foreach (array('zfsm-snapsched', 'zfsm-copysched', 'zfsm-foldersched') as $prefix) {
 			$select = preg_match('#<select id="'.$prefix.'-every">.*?</select>#s', $html, $found) === 1 ? $found[0] : '';
 			if (strpos($select, "<option value='start' selected>When the array starts</option>") === false) { fwrite(STDERR, "settings page does not show $prefix When the array starts as saved\n"); exit(1); }
 		}
 		break;
 	case 'settings_leave_out':
-		// Each Every Dataset's Leave Out shows as saved, so its Save sends it back.
+		// Each Every Dataset's Leave Out, and Copy Every Dataset to a Folder's Folder, show as saved, so its Save sends them back.
 		$_SERVER['REQUEST_METHOD'] = 'GET';
 		require_once $docroot.'/webGui/include/Helpers.php';
 		$schedules = '/boot/config/plugins/zfs.master/schedules.json';
 		$every = array('server' => '', 'every' => 'hourly', 'hour' => 0, 'days' => range(0, 6), 'keep' => 0);
 		file_put_contents($schedules, json_encode(array(array('id' => '0a1b2c3d', 'dataset' => '', 'dest' => '', 'minute' => 5, 'leave_out' => array('appdata', 'backup_*')) + $every,
-			array('id' => '1a1b2c3d', 'dataset' => '', 'dest' => 'backup/', 'minute' => 10, 'leave_out' => array('media')) + $every)));
+			array('id' => '1a1b2c3d', 'dataset' => '', 'dest' => 'backup/', 'minute' => 10, 'leave_out' => array('media')) + $every,
+			array('id' => '2a1b2c3d', 'dataset' => '', 'dest' => '/mnt/disk1/Cold & "Storage"', 'minute' => 15, 'folder' => 'mirror', 'leave_out' => array('web')) + $every)));
 		try {
 			$html = run_page($docroot.'/plugins/zfs.master/ZFSMasterSettings.page', true);
 		} finally {
 			unlink($schedules);
 		}
-		foreach (array('zfsm-snapsched' => 'appdata, backup_*', 'zfsm-copysched' => 'media') as $prefix => $value) {
+		foreach (array('zfsm-snapsched' => 'appdata, backup_*', 'zfsm-copysched' => 'media', 'zfsm-foldersched' => 'web') as $prefix => $value) {
 			if (strpos($html, '<input type="text" id="'.$prefix.'-leave-out" placeholder="none" value="'.$value.'">') === false) { fwrite(STDERR, "settings page does not show $prefix Leave Out as saved\n"); exit(1); }
+		}
+		if (strpos($html, '<input type="text" id="zfsm-foldersched-folder" maxlength="4095" placeholder="/mnt/disk1/backup" value="/mnt/disk1/Cold &amp; &quot;Storage&quot;">') === false) {
+			fwrite(STDERR, "settings page does not show the Folder of Copy Every Dataset to a Folder as saved\n"); exit(1);
 		}
 		break;
 

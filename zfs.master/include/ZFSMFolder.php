@@ -91,12 +91,12 @@ function zfsmFolderMade($job, $jobs, $cfg, $wait) {
 	$places = zfsmFolderPlaces($folder, $mounts);
 	$copies = zfsmFolderCopies($job, $folder, $jobs, $mounts);
 	$mounted = zfsmFolderMounted($mounts);
-	list($left, $todo, $clashes) = zfsmFolderPlan($job, $jobs, $pools, $rows, $mounted);
+	list($left, $todo, $clashes, $copying) = zfsmFolderPlan($job, $jobs, $pools, $rows, $mounted);
 	$made = 0;
 	$problems = array_values(array_unique(array_map('zfsmFolderClashRan', array_keys($clashes), $clashes)));
 	$held = array();
 	list($running, $onArray) = array('', null);
-	foreach (array_filter($todo, function($zdataset) use ($job, $clashes) { return !isset($clashes[zfsmFolderTopOf($job, $zdataset)]); }) as $zdataset) {
+	foreach ($copying as $zdataset) {
 		if (zfsmJobStopping()) {
 			$problems[] = $zdataset.' and the datasets after it were not copied: '.ZFSM_JOBS_STOP_WHY;
 			break;
@@ -130,14 +130,15 @@ function zfsmFolderNone($job, $listed, $unread) {
 	return array($not.zfsmScheduleSnapshotNot($job['dataset'], $listed).'. '.$fix.' its schedule in Settings', true);
 }
 
-// What a run of $job does with $pools (zfsmScheduleCovered) of $rows: those left out and why (zfsmFolderLeft), those it copies, by name so a
-// dataset's parents come before it, and their clashes (zfsmFolderClashes).
+// What a run of $job does with $pools (zfsmScheduleCovered) of $rows: those left out and why (zfsmFolderLeft), those it would copy, by name so a
+// dataset's parents come before it, their clashes (zfsmFolderClashes), and of them those it copies: none whose copy is held by a clashing one.
 function zfsmFolderPlan($job, $jobs, $pools, $rows, $mounted) {
 	$datasets = $pools ? array_merge(...array_values($pools)) : array();
 	sort($datasets, SORT_STRING);
 	$left = zfsmFolderLeft($job, $jobs, $datasets, $rows, $mounted);
 	$todo = array_values(array_diff($datasets, array_keys($left)));
-	return array($left, $todo, zfsmFolderClashes($job, $todo, $jobs));
+	$clashes = zfsmFolderClashes($job, $todo, $jobs);
+	return array($left, $todo, $clashes, array_values(array_filter($todo, function($zdataset) use ($job, $clashes) { return !isset($clashes[zfsmFolderTopOf($job, $zdataset)]); })));
 }
 
 // Of $datasets, the run's of $job in $rows, each it leaves out, and each in its reach that every schedule skips: why, by name.

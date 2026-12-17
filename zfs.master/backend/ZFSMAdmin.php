@@ -310,6 +310,12 @@ try {
 			echo zfsmScheduleSavedJson(zfsmScheduleFolderLeaveOut(zfsmPostString('zdataset'), zfsmPostString('folder'), $zfsm_cfg), $zfsm_cfg);
 			break;
 
+		case 'schedulefolders':
+			// Settings' Copy Every Dataset to a Folder.
+			echo zfsmScheduleSavedJson(zfsmScheduleFoldersSave(zfsmPostString('folder'), zfsmPostString('every'), zfsmPostString('time'), zfsmPostString('days'), $zfsm_cfg,
+				ZFSM_SCHEDULE_COUNT_WAIT, zfsmPostLeaveOut()), $zfsm_cfg);
+			break;
+
 		case 'schedulecopies':
 			// Settings' Replicate Every Dataset.
 			echo zfsmScheduleSavedJson(zfsmScheduleCopiesSave(zfsmPostString('under'), zfsmPostString('every'), zfsmPostString('time'), zfsmPostString('days'), zfsmPostKeep(), $zfsm_cfg, zfsmPostCopyKeeps(),
