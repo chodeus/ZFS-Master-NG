@@ -8,9 +8,8 @@ define('ZFSM_PREVIEW_MARK', 'zfs.master:preview');
 define('ZFSM_PREVIEW_ROOT', '/mnt/zfsm-preview');
 define('ZFSM_PREVIEW_TRIES', 99);
 
-// The name of a preview of $snapshot beside its dataset (below a pool's own dataset), -2 and on past those $taken or whose path is (a
-// renamed preview keeps its mountpoint); null when all are. A colon in the snapshot's name (often a time) becomes a hyphen: the name is
-// its path, and Docker's -v splits at colons.
+// A preview's name beside its dataset (below a pool's own), -2 on past those $taken or whose path is in use; null when all are.
+// A colon in the snapshot's name becomes a hyphen: the name is its path, and Docker's -v splits at colons.
 function zfsmPreviewName($snapshot, $taken) {
 	list($zdataset, $name) = explode('@', $snapshot, 2);
 	$base = (strpos($zdataset, '/') === false ? $zdataset.'/'.$zdataset : $zdataset).'-preview-'.str_replace(':', '-', $name);
