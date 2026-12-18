@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Schedules: a copies run whose dataset below waits for Take Over now says so, and names the dataset to take over
+- Settings: Run Now and Script Line say where a folder copy or copies under a dataset go; Run Now no longer says Keep runs for a Mirror
+- Schedules: the notice that later problems only go to the log no longer says "at its times" for a schedule a script or the array starts
+
 ## 2026.12.18.1 (beta)
 
 - Take Over (moving from the Sanoid/Syncoid script): Save no longer refuses a schedule on a dataset the script's snapshots left out, and copies that changed are rolled back so they can move
