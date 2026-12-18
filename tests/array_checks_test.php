@@ -450,10 +450,14 @@ if ($pcntl) {
 	$save($job('ee000007', 'cache/data', 'backup/called', 'called'));
 	copy(zfsmScheduleFile(), '/boot/config/plugins/zfs.master/schedules.json');
 	file_put_contents($work.'/php.php', '<?php $GLOBALS["zfsm_php"] = '.var_export($work.'/php', true).';');
+	// Each call names its snapshot from its second: a second of its own, past the run before's snapshot of cache/data.
+	$next_second = function() { for ($at = time(); time() <= $at; ) usleep(50000); };
 	$reset();
+	$next_second();
 	$caller = proc_open(array($work.'/php', '-d', 'auto_prepend_file='.$work.'/php.php', '-q', $docroot.'/plugins/zfs.master/scripts/schedule.php', 'call', 'ee000007', '--wait'),
 		array(1 => array('pipe', 'w'), 2 => array('pipe', 'w')), $pipes);
 	$sending('backup/called');
+	same(1, count(preg_grep('/^receive .* backup\/called$/', $read('calls.log'))), 'its copy is sending when the array stops');
 	exec(escapeshellarg($work.'/php').' -q '.escapeshellarg($docroot.'/plugins/zfs.master/scripts/schedule.php').' stop', $out, $code);
 	$said = array(stream_get_contents($pipes[1]), stream_get_contents($pipes[2]));
 	same(array(0, 1, '', "Ended early, as the array is stopping: /var/log/zfs.master.log says what it did\n"), array_merge(array($code, proc_close($caller)), $said),
@@ -465,9 +469,11 @@ if ($pcntl) {
 	copy(zfsmScheduleFile(), '/boot/config/plugins/zfs.master/schedules.json');
 	$reset();
 	putenv('ZFSM_TEST_SNAP_HANG=cache/data');
+	$next_second();
 	$caller = proc_open(array($work.'/php', '-d', 'auto_prepend_file='.$work.'/php.php', '-q', $docroot.'/plugins/zfs.master/scripts/schedule.php', 'call', 'ee000008', '--wait'),
 		array(1 => array('pipe', 'w'), 2 => array('pipe', 'w')), $pipes);
 	for ($i = 0; $i < 200 && !preg_grep('/^snapshot .* cache\/data@\S+$/', $read('calls.log')); $i++) usleep(50000);
+	same(1, count(preg_grep('/^snapshot .* cache\/data@\S+$/', $read('calls.log'))), 'its snapshot is being taken when the array stops');
 	exec(escapeshellarg($work.'/php').' -q '.escapeshellarg($docroot.'/plugins/zfs.master/scripts/schedule.php').' stop', $out, $code);
 	putenv('ZFSM_TEST_SNAP_HANG');
 	$said = array(stream_get_contents($pipes[1]), stream_get_contents($pipes[2]));
