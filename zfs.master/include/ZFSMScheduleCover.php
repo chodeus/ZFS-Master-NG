@@ -4,7 +4,7 @@
 
 // When Take Over took a dataset over (include/ZFSMScheduleTakeOver.php): a time; mountpoint stays last, as it may hold a tab.
 define('ZFSM_TAKE_OVER_MARK', 'zfs.master:takeover');
-define('ZFSM_SCHEDULE_COVERED', array('list', '-H', '-o', 'name,readonly,'.ZFSM_TAKE_OVER_MARK.',mountpoint', '-t', 'filesystem,volume'));
+define('ZFSM_SCHEDULE_COVERED', array('list', '-H', '-o', 'name,readonly,'.ZFSM_TAKE_OVER_MARK.','.ZFSM_PREVIEW_MARK.',mountpoint', '-t', 'filesystem,volume'));
 // Names alone, sorted by name: zfs then lists snapshots without reading their properties, fast with thousands of them.
 define('ZFSM_SCHEDULE_SNAPSHOTS', array('list', '-H', '-o', 'name', '-s', 'name', '-t', 'snapshot'));
 // When the snapshots of datasets taken over were taken, read only for those with Sanoid's or Syncoid's (zfsmScheduleListed).
@@ -36,21 +36,24 @@ function zfsmScheduleCoverRead($cfg, $wait, $more = array(), $read = 'zfsmReadWi
 }
 
 // $listed (zfsmScheduleCoverRead) by dataset as array(readonly, mountpoint, has theirs: null unread, 'again' one after Take Over, 'unread' when
-// that is unread); lines that don't parse; those taken over with theirs, before that read. Under a Snapshots Prefix that starts as theirs, ours.
+// that is unread, whether it is a snapshot preview); lines that don't parse; those taken over with theirs, before that read. Under a Snapshots
+// Prefix that starts as theirs, ours.
 function zfsmScheduleListed($listed) {
-	$rows = $errors = $automatic = $marks = $newest = array();
+	$rows = $errors = $automatic = $marks = $newest = $previews = array();
 	$own = zfsmScheduleOwnPrefix($listed);
 	foreach (zfsmLines($listed['output'] ?? '') as $line) {
-		$parts = explode("\t", $line, 4);
+		$parts = explode("\t", $line, 5);
 		$of = (string)strstr($parts[0], '@', true);
 		if (zfsmScheduleCoveredLine($line)) {
-			$rows[$parts[0]] = array($parts[1], $parts[3]);
+			$rows[$parts[0]] = array($parts[1], $parts[4]);
 			$marks[$parts[0]] = $parts[2];
+			$previews[$parts[0]] = $parts[3] !== '-';
 		} elseif (zfsmValidSnapshotName($line)) $automatic[$of] = ($automatic[$of] ?? false) || zfsmScheduleTheirs($line, $of, $own);
 		elseif (zfsmScheduleSinceLine($line)) $newest[$of] = max($newest[$of] ?? 0, zfsmScheduleTheirs($parts[0], $of, $own) ? (int)$parts[1] : 0);
 		else $errors[] = $line;
 	}
 	list($rows, $marked) = zfsmScheduleListedTheirs($rows, $marks, $automatic, $newest, $listed);
+	foreach ($previews as $zdataset => $preview) $rows[$zdataset][3] = $preview;
 	// Both reads fail a dataset they can't open: say so once.
 	return array($rows, array_values(array_unique($errors)), $marked);
 }
@@ -74,10 +77,10 @@ function zfsmScheduleListedTheirs($rows, $marks, $automatic, $newest, $listed) {
 	return array($rows, array_key_exists('since', $listed) ? array() : $marked);
 }
 
-// Whether $line is one of ZFSM_SCHEDULE_COVERED's: a dataset and its three properties.
+// Whether $line is one of ZFSM_SCHEDULE_COVERED's: a dataset and its four properties.
 function zfsmScheduleCoveredLine($line) {
-	$parts = explode("\t", $line, 4);
-	return count($parts) === 4 && zfsmValidDatasetName($parts[0]);
+	$parts = explode("\t", $line, 5);
+	return count($parts) === 5 && zfsmValidDatasetName($parts[0]);
 }
 
 // Whether $line is one of ZFSM_SCHEDULE_SINCE's: a snapshot and when it was taken.
@@ -152,7 +155,8 @@ function zfsmScheduleTheirs($line, $of, $own) {
 function zfsmScheduleSkipReasons($row) {
 	// Syncoid sends every snapshot since its last by default (-I): ours would pile up in its copies, where Sanoid removes only its own.
 	// Theirs last: Take Over, under their warning, lifts only them (zfsmTakeOverLifts).
-	$all = array('read-only' => array('holds' => $row[0] === 'on', 'fact' => 'is Read Only', 'until' => 'is no longer Read Only'),
+	$all = array('snapshot-preview' => array('holds' => ($row[3] ?? false) === true, 'fact' => 'is a snapshot preview', 'until' => 'is no longer a snapshot preview'),
+		'read-only' => array('holds' => $row[0] === 'on', 'fact' => 'is Read Only', 'until' => 'is no longer Read Only'),
 		'mounted-legacy' => array('holds' => $row[1] === 'legacy', 'fact' => 'is mounted legacy', 'until' => 'is no longer mounted legacy'),
 		'sanoid-or-syncoid-snapshots' => array('holds' => $row[2] === true, 'fact' => 'has Sanoid or Syncoid snapshots', 'until' => 'no longer has Sanoid or Syncoid snapshots (or is taken over)'),
 		'sanoid-or-syncoid-snapshots-after-take-over' => array('holds' => $row[2] === 'again', 'fact' => 'has a Sanoid or Syncoid snapshot taken after Take Over', 'until' => 'is taken over again'),
@@ -352,7 +356,7 @@ function zfsmScheduleTaking($jobs, $zdataset, $below, $name) {
 		if (!zfsmScheduleRepeats($job['every']) || !zfsmSchedulePatterned($job)) return false;
 		if ($below && zfsmUnderAny($job['dataset'], array($zdataset))) return !zfsmScheduleCopiesUnder($job) || !zfsmScheduleCopiesInPool($job, $job['dataset']);
 		if (!zfsmScheduleCovers($job)) return $job['dataset'] === $zdataset;
-		return ($below && zfsmScheduleTakesBelow($job, $jobs, $zdataset)) || zfsmScheduleTakes($job, $jobs, $zdataset, array('off', '', false), $name);
+		return ($below && zfsmScheduleTakesBelow($job, $jobs, $zdataset)) || zfsmScheduleTakes($job, $jobs, $zdataset, array('off', '', false, false), $name);
 	});
 }
 

@@ -160,7 +160,7 @@ same(array('/mnt/disk1/backup' => ''), $sanoid, 'nor when every run leaves the o
 putenv('ZFSM_TEST_CALL_LOG='.$work.'/calls');
 $red('tank/app/kid');
 putenv('ZFSM_TEST_CALL_LOG');
-same(array('-d 1 tank/app/kid', '-r tank/app'), array_values(preg_replace('/^list -H -o name,readonly,zfs\.master:takeover,mountpoint -t filesystem,volume /', '',
+same(array('-d 1 tank/app/kid', '-r tank/app'), array_values(preg_replace('/^list -H -o name,readonly,zfs\.master:takeover,zfs\.master:preview,mountpoint -t filesystem,volume /', '',
 	preg_grep('/^list -H -o name,readonly,/', file($work.'/calls', FILE_IGNORE_NEW_LINES)))), 'its dialog reads only the pools of those it names');
 putenv('ZFSM_TEST_COVER_FAIL=tank/app');
 $topUnread = $red('tank/app/kid');
