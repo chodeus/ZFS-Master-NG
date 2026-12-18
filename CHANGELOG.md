@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.18.1 (beta)
 
 - Take Over (moving from the Sanoid/Syncoid script): Save no longer refuses a schedule on a dataset the script's snapshots left out, and copies that changed are rolled back so they can move
 - Take Over also moves the script's copies on a ZFS host, and says where copies go and which snapshot to roll back to
