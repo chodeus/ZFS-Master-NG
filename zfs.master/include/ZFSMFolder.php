@@ -114,7 +114,7 @@ function zfsmFolderMade($job, $jobs, $cfg, $wait, $now) {
 		if ($landed) $done[] = $zdataset;
 		if ($said !== '') $problems[] = $said;
 	}
-	list($notes, $failed, $none) = zfsmFolderVersionsClose($job, $versions, array_diff($copying, $done), $left);
+	list($notes, $failed, $none) = zfsmFolderVersionsClose($job, $versions, array_diff($copying, $done), $left, $rows, $mounted);
 	$problems = array_merge($problems, $failed);
 	$again = array_merge($held, $none);
 	$made = count($done);

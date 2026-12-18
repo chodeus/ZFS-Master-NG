@@ -154,7 +154,7 @@ same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/app and be
 foreach ($stuck as $version) exec('umount '.escapeshellarg($top.'/'.$version.'/x').' && rm -rf '.escapeshellarg($top.'/'.$version));
 
 // Versions to keep never removes the newest copy of a dataset a run left out (not mounted: its key not loaded), nor of the top's own files.
-$unmounted = function($line) use ($root, $mounts) { file_put_contents($root.'/proc/self/mounts', str_replace($line."\n", '', $mounts)); };
+$unmounted = function($line) use ($root, &$mounts) { file_put_contents($root.'/proc/self/mounts', str_replace($line."\n", '', $mounts)); };
 $unmounted("tank/app/kid $live/kid zfs rw 0 0");
 same(array(0, array('ZFS Folder Copies normal: Folder copies of tank/app and below: 1 of 1 dataset(s) copied. Left out: tank/app/kid is not mounted. Versions to keep removed 1 version(s) of tank/app.'),
 	array('2024-01-01_0000', $name(11), $name(13), 'notes.txt'), 'K'), array($run($t[13], array('keep' => 1)), $told, $in(), $read($top.'/'.$name(11).'/kid/k.txt')), 'one left out keeps its newest copy');
@@ -185,5 +185,40 @@ $mirror = array('folder' => 'mirror', 'dest' => '/mnt/disk2/b');
 same(array(0, 0, true), array($run($t[12], $mirror), $run($t[12], $mirror), is_dir($real.'/mnt/disk2/b/tank_app/2026-02-02_0000')), 'a mirror of a dataset holding one');
 rmdir($live.'/2026-02-02_0000');
 same(array(0, false), array($run($t[12], $mirror), is_dir($real.'/mnt/disk2/b/tank_app/2026-02-02_0000')), 'and of one removed from the dataset since');
+
+// A place a run makes to hold one below is no copy: with tank/app/kid left out and its tank/app/kid/grand copied, kid's last copy stays.
+$grand = $live.'/kid/grand';
+mkdir($grand);
+exec('mount -t tmpfs tmpfs '.escapeshellarg($grand));
+file_put_contents($grand.'/g.txt', 'G');
+$mounts .= "tank/app/kid/grand $grand zfs rw 0 0\n";
+file_put_contents($root.'/proc/self/mounts', $mounts);
+$datasets = array("tank\tfilesystem", "tank/app\tfilesystem", "tank/app/kid\tfilesystem", "tank/app/kid/grand\tfilesystem");
+$pool('datasets', $datasets);
+mkdir($real.'/mnt/disk2/c');
+$c = array('dest' => '/mnt/disk2/c');
+$at = function($path) use ($real) { return $real.'/mnt/disk2/c/tank_app/'.$path; };
+same(array(0, array('ZFS Folder Copies normal: Folder copies of tank/app and below: 3 of 3 dataset(s) copied.')), array($run($t[1], $c), $told), 'with one more below');
+$unmounted("tank/app/kid $live/kid zfs rw 0 0");
+same(array(0, array('ZFS Folder Copies normal: Folder copies of tank/app and below: 2 of 2 dataset(s) copied. Left out: tank/app/kid is not mounted.'), array($name(1), $name(2)), 'K', 'G'),
+	array($run($t[2], array('keep' => 1) + $c), $told, array_values(array_diff(scandir($at('')), array('.', '..'))), $read($at($name(1).'/kid/k.txt')), $read($at($name(2).'/kid/grand/g.txt'))),
+	'a place made for one below is no copy');
+file_put_contents($root.'/proc/self/mounts', $mounts);
+
+// A mirror of a dataset with one below named like a version: that place is its own, no version.
+$days = $work.'/mnt/tank/days';
+$day = '2025-01-01_0000';
+foreach (array($days, $days.'/'.$day) as $path) {
+	if (!is_dir($path)) mkdir($path, 0755, true);
+	exec('mount -t tmpfs tmpfs '.escapeshellarg($path));
+}
+file_put_contents($days.'/'.$day.'/f.txt', 'F');
+$mounts .= "tank/days $days zfs rw 0 0\ntank/days/$day $days/$day zfs rw 0 0\n";
+file_put_contents($root.'/proc/self/mounts', $mounts);
+$pool('datasets', array_merge($datasets, array("tank/days\tfilesystem", "tank/days/$day\tfilesystem")));
+mkdir($real.'/mnt/disk2/d');
+$d = array('dataset' => 'tank/days', 'dest' => '/mnt/disk2/d', 'folder' => 'mirror');
+$ok = array('ZFS Folder Copies normal: Folder copies of tank/days and below: 2 of 2 dataset(s) copied.');
+same(array(0, $ok, 0, $ok, 'F'), array($run($t[3], $d), $told, $run($t[4], $d), $told, $read($real.'/mnt/disk2/d/tank_days/'.$day.'/f.txt')), 'a mirror with one below named like a version');
 
 echo "folder_versions_test passed\n";
