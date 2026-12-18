@@ -196,14 +196,14 @@ function zfsmFolderPut($jobs, &$job, $cfg, $listed, $mounts) {
 }
 
 // Why Save refuses $job, a Mirror placed in $jobs: the place of a dataset its runs copy (zfsmFolderPlan of $listed) holds a dated version
-// that dataset lacks, so each run would copy none of it (zfsmFolderMirrorOf, as a run); '' when none.
+// that dataset lacks, or may, so each run would copy none of it (zfsmFolderMirrorOf, as a run); '' when none.
 function zfsmFolderMirrorNot($job, $jobs, $listed, $mounts) {
 	$folder = zfsmFolderPlace($job['dest'], $mounts)[0];
 	if ($job['folder'] !== 'mirror' || $folder === null) return '';
 	$rows = zfsmScheduleListed($listed)[0];
 	$refused = array();
 	foreach (zfsmFolderPlan($job, $jobs, zfsmScheduleCovered($listed, $job, $jobs)[0], $rows, zfsmFolderMounted($mounts))[3] as $zdataset) {
-		if (zfsmFolderMirrorOf($zdataset, $refused, zfsmFolderOf($job, $zdataset, $folder), $rows) === false) return zfsmFolderOf($job, $zdataset).' '.ZFSM_FOLDER_MIRROR_NOT;
+		if (zfsmFolderMirrorOf($zdataset, $refused, zfsmFolderOf($job, $zdataset, $folder), $rows) === false) return zfsmFolderOf($job, $zdataset).' '.$refused[$zdataset]['held'];
 	}
 	return '';
 }

@@ -189,6 +189,15 @@ $holding = 'posix_setgid(65534); posix_setuid(65534); require $argv[1]; echo jso
 exec(escapeshellarg(PHP_BINARY).' -n -r '.escapeshellarg($holding).' '.escapeshellarg(__DIR__.'/../zfs.master/include/ZFSMFolderVersions.php').' '.escapeshellarg($held), $kept, $code);
 exec('rm -rf '.escapeshellarg($held));
 same(array(0, array('["2025-01-02_0000"]')), array($code, $kept), 'a copy of one left out that can\'t be read: that version held');
+// A place a mirror can't read may hold a version, so it is refused; one not there yet holds none.
+$unread = sys_get_temp_dir().'/zfsm-unread-'.getmypid();
+mkdir($unread.'/place', 0700, true);
+chmod($unread, 0755);
+$mirror_held = 'posix_setgid(65534); posix_setuid(65534); require $argv[1]; echo json_encode(array(zfsmFolderMirrorHeld($argv[2]."/place", $argv[2]."/live"), '
+	.'zfsmFolderMirrorHeld($argv[2]."/none", $argv[2]."/live")));';
+exec(escapeshellarg(PHP_BINARY).' -n -r '.escapeshellarg($mirror_held).' '.escapeshellarg(__DIR__.'/../zfs.master/include/ZFSMFolderVersions.php').' '.escapeshellarg($unread), $refused, $code);
+exec('rm -rf '.escapeshellarg($unread));
+same(array(0, array('["could not be read, so it may hold dated versions a mirror would remove",""]')), array($code, $refused), 'a place a mirror can\'t read, and one not there');
 // One below no longer copied by choice (a None for it) is not left out by the run: its versions go as Keep says.
 $none = array('id' => '1e1e1e1e', 'dataset' => 'tank/app/kid', 'every' => 'none', 'folder' => 'none', 'keep' => 0) + $job;
 same(array(0, array('ZFS Folder Copies normal: Folder copies of tank/app and below: 1 of 1 dataset(s) copied. Versions to keep removed 2 version(s) of tank/app.'),
@@ -218,7 +227,11 @@ same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/app and be
 	'and of one removed from the dataset since');
 // The place of one below holding a dated version it lacks, such as its own Dated versions copy left when moved: it and below not copied.
 rmdir($real.'/mnt/disk2/b/tank_app/2026-02-02_0000');
-mkdir($real.'/mnt/disk2/b/tank_app/kid/2025-05-05_0000');
+mkdir($real.'/mnt/disk2/b/tank_app/kid/2025-05-05_0000.part');
+same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/app and below: 1 of 2 dataset(s) copied. tank/app/kid and below were not copied: its folder holds dated '
+	.'versions, which a mirror would remove: pick Dated versions, or another Folder.'), true), array($run($t[12], $mirror), $told, is_dir($real.'/mnt/disk2/b/tank_app/kid/2025-05-05_0000.part')),
+	'a mirror into the place of one below holding a version a run did not complete');
+rename($real.'/mnt/disk2/b/tank_app/kid/2025-05-05_0000.part', $real.'/mnt/disk2/b/tank_app/kid/2025-05-05_0000');
 same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/app and below: 1 of 2 dataset(s) copied. tank/app/kid and below were not copied: its folder holds dated '
 	.'versions, which a mirror would remove: pick Dated versions, or another Folder.'), true), array($run($t[12], $mirror), $told, is_dir($real.'/mnt/disk2/b/tank_app/kid/2025-05-05_0000')),
 	'a mirror into the place of one below holding dated versions');

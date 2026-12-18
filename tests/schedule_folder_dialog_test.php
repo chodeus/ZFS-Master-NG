@@ -365,6 +365,21 @@ same(array(true, 'Saved: dated versions of each of 2 dataset(s) in /mnt/disk1/ev
 mkdir($root.'/mnt/disk1/mir/tank_app/kid/2024-01-01_0000', 0755, true);
 same(array(array(false, 'Nothing was saved: /mnt/disk1/mir/tank_app/kid holds dated versions, which a mirror would remove: pick Dated versions, or another Folder'), true),
 	array($why($save('tank/app', '/mnt/disk1/mir')), rmdir($root.'/mnt/disk1/mir/tank_app/kid/2024-01-01_0000') && $save('tank/app', '/mnt/disk1/mir')['saved']), 'a Mirror into the place of one below holding dated versions');
+$mirror = array_values(array_filter(zfsmScheduleRead()['valid'], function($job) { return $job['dest'] === '/mnt/disk1/mir'; }))[0];
+mkdir($root.'/mnt/disk1/mir/tank_app/kid/2024-01-01_0000.part');
+same(array(false, 'Nothing was saved: /mnt/disk1/mir/tank_app/kid holds dated versions, which a mirror would remove: pick Dated versions, or another Folder'),
+	$why($save('tank/app', '/mnt/disk1/mir', 'days', $mirror['id'])), 'and one holding a version a run did not complete');
+rmdir($root.'/mnt/disk1/mir/tank_app/kid/2024-01-01_0000.part');
+// One that place can't be read: refused, read as nobody, as root reads any folder.
+chmod($work, 0755);
+chmod($root.'/mnt/disk1/mir/tank_app/kid', 0700);
+$not = 'posix_setgid(65534); posix_setuid(65534); require $argv[1]; list($job, $jobs, $listed, $mounts, $GLOBALS["zfsm_root"]) = json_decode($argv[2], true); '
+	.'echo zfsmFolderMirrorNot($job, $jobs, $listed, $mounts);';
+$args = json_encode(array($mirror, zfsmScheduleRead()['valid'], zfsmScheduleCoverRead($cfg, ZFSM_SCHEDULE_COVER_WAIT), zfsmFolderMounts(), $root));
+exec(escapeshellarg(PHP_BINARY).' -n -r '.escapeshellarg($not).' '.escapeshellarg(__DIR__.'/../zfs.master/backend/ZFSMOperations.php').' '.escapeshellarg($args), $refused, $code);
+chmod($root.'/mnt/disk1/mir/tank_app/kid', 0755);
+same(array(0, array('/mnt/disk1/mir/tank_app/kid could not be read, so it may hold dated versions a mirror would remove')), array($code, $refused),
+	'and one whose place can\'t be read');
 // The dialog: its own of each kind, Copy among Repeat's fields; Dated versions from above.
 $own = $folders('tank/web')['own'];
 same(array(array('/mnt/disk1/evm', 'versions', '', 'Its own: dated versions in /mnt/disk1/evm/tank_web every day at 03:00; it keeps all versions'),
