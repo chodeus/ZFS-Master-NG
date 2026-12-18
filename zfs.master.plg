@@ -19,6 +19,24 @@
 - Settings: Run Now and Script Line say where a folder copy or copies under a dataset go; Run Now no longer says Keep runs for a Mirror
 - Schedules: the notice that later problems only go to the log no longer says "at its times" for a schedule a script or the array starts
 
+###2026.12.19
+- Take Over moves a dataset from the Sanoid/Syncoid script to your schedules, which skip it until then
+- Take Over moves Syncoid's copies, here or on a ZFS host, to where scheduled copies go, so they carry on
+- Take Over adds the script's snapshots to Keep, so they go as they age
+- A schedule can start when a script asks (Repeat: When a script starts it); Settings shows the line to add
+- A Script Line ending in `--wait` returns once the run has ended, with its result
+- ZFS Hosts in Settings: other ZFS servers without ZFS Master NG, such as TrueNAS or Proxmox
+- Replicate, schedules and Replicate Every Dataset can send copies to a ZFS host, read-only and not mounted
+- On a ZFS host, renaming a dataset renames its scheduled copies, and Replace works there too
+- Folder Copies keep a dataset and those below it as plain files in a folder, as a mirror or dated versions
+- Copy Every Dataset to a Folder does the same for the top datasets of every pool
+- Run Now and Script Line say where the schedule's copies go
+- A snapshot's note goes with it to the copy Replicate makes
+- Lock and Unlock act on the dataset that holds the key; Lock no longer reports success while it stays loaded
+- Destroy no longer says clones made elsewhere are kept
+- On a pool with read errors, schedules say not every dataset could be read, instead of copying with no warning
+- Going back to an older version keeps script-started schedules and folder copies saved, but they don't run
+
 ###2026.12.18.1
 - Take Over (moving from the Sanoid/Syncoid script): Save no longer refuses a schedule on a dataset the script's snapshots left out, and copies that changed are rolled back so they can move
 - Take Over also moves the script's copies on a ZFS host, and says where copies go and which snapshot to roll back to
