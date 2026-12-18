@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-- Copies run: a Replicate repeat to the same copy keeps the Take Over name; a navigational comment on the dialogs' words (371a523)
-- Beta findings: a copies run names the dataset whose Take Over a child waits for; Run Now says where a copy goes and Keep only where there is one; the later-problems notice holds for schedules a script or the array starts (e217f12)
+- Schedules: a copies run whose dataset below waits for Take Over now says so, and names the dataset to take over
+- Settings: Run Now and Script Line say where a folder copy or copies under a dataset go; Run Now no longer says Keep runs for a Mirror
+- Schedules: the notice that later problems only go to the log no longer says "at its times" for a schedule a script or the array starts
 
 ## 2026.12.18.1 (beta)
 
