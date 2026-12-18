@@ -94,12 +94,15 @@ same(array('tank/data@b' => "tank/data-preview-b/kid/deep could not be set up: c
 putenv('ZFSM_TEST_CLONE_FAIL');
 same(array(), $previews(), 'nothing kept of a failed clone');
 // One whose read after a failed clone fails is tried too; gone, it is no failure.
-file_put_contents($work.'/pool/unread', 'tank/data-preview-b/kid/deep');
+putenv('ZFSM_TEST_LIST_FAIL=tank/data-preview-b/kid/deep');
 putenv('ZFSM_TEST_CLONE_FAIL=tank/data-preview-b/kid/deep');
+@unlink($work.'/calls.log');
 same(array('tank/data@b' => "tank/data-preview-b/kid/deep could not be set up: cannot create 'tank/data-preview-b/kid/deep': out of space. Nothing was kept"),
 	zfsmSnapshotPreview('tank/data@b', true, 1700000006)['failed'], 'a clone not there, though unread');
+same(array('destroy tank/data-preview-b/kid/deep', 'destroy tank/data-preview-b/kid', 'destroy tank/data-preview-b'), array_values(preg_grep('/^destroy /', $read('calls.log'))),
+	'its destroy tried, then the rest');
 putenv('ZFSM_TEST_CLONE_FAIL');
-unlink($work.'/pool/unread');
+putenv('ZFSM_TEST_LIST_FAIL');
 same(array(), $previews(), 'nothing kept of it');
 putenv('ZFSM_TEST_CLONE_UNMOUNTED=tank/data-preview-b/kid');
 same(array('tank/data@b' => "tank/data-preview-b/kid could not be mounted: cannot mount '/mnt/zfsm-preview/tank/data-preview-b/kid': directory is not empty; filesystem successfully created, but not mounted. Nothing was kept"),
