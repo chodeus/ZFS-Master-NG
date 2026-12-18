@@ -100,9 +100,8 @@ function zfsmScheduleFolderLeaveOut($zdataset, $folder, $cfg) {
 	return zfsmScheduleSnapshotChange(function($all) use (&$job, $cfg) { return zfsmScheduleSnapshotPut($all, $job, false, $cfg); }) + array('said' => '');
 }
 
-// Saves Copy Every Dataset to a Folder (Settings) into $folder ($copy, $keep: zfsmScheduleFolderRecord's) with $leave_out (zfsmLeaveOutParse's):
-// the one saved before moves there and keeps its id (a script's Script Line names it); 'off' removes it. Nothing is copied now. As
-// zfsmScheduleChange answers, and 'said'.
+// Saves Copy Every Dataset to a Folder (Settings) into $folder ($copy, $keep: zfsmScheduleFolderRecord's; $leave_out: zfsmLeaveOutParse's): the
+// one saved before moves there, keeping its id (a Script Line names it); 'off' removes it. Nothing is copied now. As zfsmScheduleChange answers, and 'said'.
 function zfsmScheduleFoldersSave($folder, $every, $time, $days, $copy, $keep, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT, $leave_out = array()) {
 	if ($every === 'off') return zfsmScheduleFoldersOff();
 	$job = zfsmScheduleLeaveOutSet(zfsmScheduleFolderRecord('', $every, $folder, $time, $days, $copy, $keep), $leave_out);
