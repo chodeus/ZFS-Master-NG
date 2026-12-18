@@ -163,6 +163,17 @@ same(array(0, array('ZFS Folder Copies normal: Folder copies of tank/app and bel
 	array('2024-01-01_0000', $name(13), $name(14), 'notes.txt'), 'C', array('kid')),
 	array($run($t[14], array('keep' => 1)), $told, $in(), $read($top.'/'.$name(13).'/c.txt'), array_values(array_diff(scandir($top.'/'.$name(14)), array('.', '..')))), 'and a top left out its own files');
 file_put_contents($root.'/proc/self/mounts', $mounts);
+// A version whose copy of one left out is there but can't be read may hold it, so it stays; read as nobody, as root reads any folder.
+$held = sys_get_temp_dir().'/zfsm-held-'.getmypid();
+mkdir($held.'/2025-01-01_0000/kid', 0755, true);
+file_put_contents($held.'/2025-01-01_0000/kid/k.txt', 'K');
+mkdir($held.'/2025-01-02_0000');
+mkdir($held.'/2025-01-02_0000/kid', 0700);
+$holding = 'posix_setgid(65534); posix_setuid(65534); require $argv[1]; echo json_encode(array_keys(zfsmFolderVersionsHolding($argv[2], array("2025-01-02_0000", "2025-01-01_0000"), '
+	.'array("kid" => array()))));';
+exec(escapeshellarg(PHP_BINARY).' -n -r '.escapeshellarg($holding).' '.escapeshellarg(__DIR__.'/../zfs.master/include/ZFSMFolderVersions.php').' '.escapeshellarg($held), $kept, $code);
+exec('rm -rf '.escapeshellarg($held));
+same(array(0, array('["2025-01-02_0000"]')), array($code, $kept), 'a copy of one left out that can\'t be read: that version held');
 // One below no longer copied by choice (a None for it) is not left out by the run: its versions go as Keep says.
 $none = array('id' => '1e1e1e1e', 'dataset' => 'tank/app/kid', 'every' => 'none', 'folder' => 'none', 'keep' => 0) + $job;
 same(array(0, array('ZFS Folder Copies normal: Folder copies of tank/app and below: 1 of 1 dataset(s) copied. Versions to keep removed 2 version(s) of tank/app.'),

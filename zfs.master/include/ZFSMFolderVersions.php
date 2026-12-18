@@ -73,12 +73,14 @@ function zfsmFolderVersionsPrune($zdataset, $top, $keep, $below, $out) {
 }
 
 // Of the versions in $top, newest first ($newest), the newest holding a copy of each dataset a run left out ($out, its place => the places
-// of those just below it, which a run makes for them): Keep never removes its last.
+// of those just below it, which a run makes for them), or whose place for it is there but can't be read: Keep never removes its last.
 function zfsmFolderVersionsHolding($top, $newest, $out) {
 	$held = array();
 	foreach ($out as $place => $below) {
 		foreach ($newest as $version) {
-			if (!array_diff(@scandir($top.'/'.$version.'/'.$place) ?: array(), array('.', '..'), $below)) continue;
+			$at = $top.'/'.$version.'/'.$place;
+			$names = @scandir($at);
+			if ($names === false ? !is_dir($at) : !array_diff($names, array('.', '..'), $below)) continue;
 			$held[$version] = true;
 			break;
 		}
