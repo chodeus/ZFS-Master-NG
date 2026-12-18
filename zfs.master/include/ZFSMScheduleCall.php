@@ -35,13 +35,15 @@ function zfsmScheduleCallRun($id, $now) {
 	list($started, $code, $printed) = zfsmRunJob('schedule.php', array('called', $id, (string)$now));
 	if (!$started) return array(zfsmScheduleNotLaunched($printed), null);
 	if ($code === 0) return array('', array(0, 'Ended: /var/log/zfs.master.log has its result, and Schedule Notifications in Settings says which are notified'));
-	return array('', array(1, $code === ZFSM_SCHEDULE_CALL_STOPPED ? 'Ended early, as the array is stopping: /var/log/zfs.master.log says what it did'
-		: 'Ended with a problem: /var/log/zfs.master.log says why'));
+	$said = array(ZFSM_SCHEDULE_CALL_STOPPED => 'Ended early, as the array is stopping: /var/log/zfs.master.log says what it did',
+		ZFSM_SCHEDULE_CALL_UNDONE => 'Ended, but not all of it was done: /var/log/zfs.master.log says why');
+	return array('', array(1, $said[$code] ?? 'Ended with a problem: /var/log/zfs.master.log says why'));
 }
 
-// A script's run that an array stop ended (zfsmJobStopping), whatever it returned (zfsmRunReplicate's 1, zfsmScheduleSnapshotTell's 0):
-// not done, for a call that waits.
+// A script's run that an array stop ended (zfsmJobStopping), whatever it returned (zfsmRunReplicate's 1, zfsmScheduleSnapshotTell's 0),
+// or that left work undone with no problem (zfsmJobLeftUndone): not done, for a call that waits.
 define('ZFSM_SCHEDULE_CALL_STOPPED', 3);
+define('ZFSM_SCHEDULE_CALL_UNDONE', 4);
 
 // A call of schedule $id that did not start, $why: logged, and told as a problem of its runs (zfsmScheduleNotifier); with no such
 // schedule, or schedules.json unread, told each time unless Schedule Notifications is Off.
@@ -56,9 +58,11 @@ function zfsmScheduleCallRefused($id, $why) {
 }
 
 // A script's run (scripts/schedule.php called, zfsmScheduleCall): cron's, told as Schedule Notifications says; its exit code is
-// ZFSM_SCHEDULE_CALL_STOPPED when an array stop ended it.
+// ZFSM_SCHEDULE_CALL_STOPPED when an array stop ended it, ZFSM_SCHEDULE_CALL_UNDONE when it left work undone with no problem.
 function zfsmScheduleRunByScript($id, $cfg, $now) {
 	zfsmLog('Schedule '.$id.': started by a script', LOG_NOTICE);
+	zfsmJobUndone(false);
 	$code = zfsmScheduleRun($id, $cfg, $now);
-	return zfsmJobStopping() ? ZFSM_SCHEDULE_CALL_STOPPED : $code;
+	if (zfsmJobStopping()) return ZFSM_SCHEDULE_CALL_STOPPED;
+	return $code === 0 && zfsmJobLeftUndone() ? ZFSM_SCHEDULE_CALL_UNDONE : $code;
 }

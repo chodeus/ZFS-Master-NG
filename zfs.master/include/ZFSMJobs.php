@@ -102,3 +102,13 @@ function zfsmJobStopNow() {
 	if (zfsmArrayWhyNot(zfsmArrayVar()) === ZFSM_ARRAY_NOT['Stopping']) $GLOBALS['zfsm_stopping'] = true;
 	return zfsmJobStopping();
 }
+
+// This run left work undone: a check on the array held a copy, or a result was told as skipped (zfsmScheduleNotifier). A call that
+// waits says so when the run had no problem (zfsmScheduleRunByScript); false clears it.
+function zfsmJobUndone($undone = true) {
+	$GLOBALS['zfsm_undone'] = $undone;
+}
+
+function zfsmJobLeftUndone() {
+	return ($GLOBALS['zfsm_undone'] ?? false) === true;
+}

@@ -46,6 +46,7 @@ function zfsmScheduleNotifier($id, $hand = false) {
 		// An array stop's run (zfsmJobsStop) logs its own result: none is told or counted.
 		if (zfsmJobStopping()) return;
 		if ($type === 'skipped') {
+			zfsmJobUndone();
 			if ($every) zfsnotify($title, $text, '', 'normal');
 			return;
 		}

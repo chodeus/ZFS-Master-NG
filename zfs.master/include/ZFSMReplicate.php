@@ -218,6 +218,7 @@ function zfsmReplicateNotStarted($run, $why, $first = array('', 'normal')) {
 function zfsmReplicateHeld($run, $check) {
 	$said = 'Replication of '.$run['dataset'].' to '.$run['to'].': snapshot taken, not sent while a '.$check.' runs; the first run after the check sends the changes';
 	zfsmLog($said, LOG_NOTICE);
+	zfsmJobUndone();
 	$run['notify']('ZFS Replication', zfsmSafeText($said), 'skipped');
 	return 0;
 }

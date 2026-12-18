@@ -330,8 +330,10 @@ $check = function($on) use ($root) { file_put_contents($root.'/var/local/emhttp/
 $check(true);
 $parity = 'Not copied while a Parity-Check runs, as each reads or writes an array disk; the first run after it copies them: ';
 $heldRun = 'ZFS Folder Copies skipped: Folder copies of tank/app and below: 0 of 2 dataset(s) copied. Left out: '.$away.'; tank/app/vol is a volume, which holds no files. '.$parity.'tank/app, tank/app/kid.';
-same(array(0, array($heldRun), array()), array($run(), $told, $ours()), 'a parity check holds copies into a folder on an array disk');
-same(array(0, array($head.'.')), array($run('/mnt/disk1/app/backup'), $told), 'not those into a folder on a pool');
+zfsmJobUndone(false);
+same(array(0, array($heldRun), array(), true), array($run(), $told, $ours(), zfsmJobLeftUndone()), 'a parity check holds copies into a folder on an array disk, left undone for a call that waits');
+zfsmJobUndone(false);
+same(array(0, array($head.'.'), false), array($run('/mnt/disk1/app/backup'), $told, zfsmJobLeftUndone()), 'not those into a folder on a pool');
 // A user share's: held when its folder is on an array disk now (a ZFS one mounts each share's dataset below /mnt/diskN), or when its
 // settings may put new files on one.
 mkdir($root.'/boot/config/shares', 0700, true);
