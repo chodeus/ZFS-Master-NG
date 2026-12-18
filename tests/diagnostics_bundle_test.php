@@ -79,6 +79,8 @@ $action = function($title, $subject, $failed = null) {
 };
 $note = function($subject, $said) { return zfsmActionLogLines('ZFS Dataset Rename', array('said' => array($subject => $said)))[0]; };
 // Replace's refusal of a copy that has the name a schedule gives one it makes now or later (zfsmReplicaPlanReplace, zfsmScheduleCopyText).
+// A Dated version's name (zfsmFolderVersionOpen), on 2026-01-$day at $hour:00.
+$version = function($day, $hour) { return date(ZFSM_FOLDER_VERSION_DATE, mktime($hour, 0, 0, 1, $day, 2026)); };
 $rp_line = function($id, $named) {
 	return 'Schedule '.$id.': Replication of tank/CanaryRpSrc to tank/CanaryRpTo not started: tank/CanaryRpTo@CanaryPrefix_1 is not on this dataset, so tank/CanaryRpTo '
 		.'can\'t be updated without destroying it; it has the name a schedule gives '.$named.', so it is not replaced: give this copy another name';
@@ -297,6 +299,25 @@ $log_lines = array(
 	'Schedule 0a1b2c61: Folder copies of every dataset: 1 of 2 dataset(s) copied. tank/CanaryEv_Bc d was not copied, as the folder copy of tank_CanaryEv/Bc d goes into the same folder: '
 		.'rename one, or leave tank/CanaryEv_Bc d out',
 	'Schedule 0a1b2c61: Folder copies of every dataset not made: no pool has a dataset it copies',
+	// Dated versions (ZFSMFolderVersions.php): one not made, not carried on or not named, Versions to keep and what rm said, the mirror guard.
+	'Schedule 0a1b2c62: Folder copies of tank/CanaryDs One and below: 1 of 2 dataset(s) copied. tank/CanaryDs One made no new version: one of '.$version(2, 3).' is there already',
+	'Schedule 0a1b2c62: Folder copies of tank/CanaryVr Top and below: 0 of 2 dataset(s) copied. tank/CanaryVr Top and below were not copied: the version a stopped run left could not be carried on',
+	'Schedule 0a1b2c62: Folder copies of tank/CanaryVr Top and below: 2 of 2 dataset(s) copied. Version '.$version(2, 3).' of tank/CanaryVr Top could not be named: the next run carries it on',
+	'Schedule 0a1b2c62: Folder copies of tank/CanaryVr Top and below: 2 of 2 dataset(s) copied. Versions to keep removed 2 version(s) of tank/CanaryVr Top; 3 more at the next runs. Version '.$version(1, 0)
+		." of tank/CanaryVr Top was not removed: rm: cannot remove '/mnt/disk1/Canary Backup/tank_CanaryVr Top/".$version(1, 0)."/CanaryVr Mnt': Device or resource busy",
+	// As rm of coreutils 9 says it; each line of the plugin's log ends at 500 characters (zfsmSafeText).
+	'Schedule 0a1b2c62: Folder copies of tank/CanaryVr Top and below: 2 of 2 dataset(s) copied. Version '.$version(1, 1)." of tank/CanaryVr Top was not removed: rm: skipping '/mnt/disk1/Canary Backup/"
+		.'tank_CanaryVr Top/'.$version(1, 1)."/CanaryVr Mnt', since it's on a different device; Version ".$version(1, 2)." of tank/CanaryVr Top was not removed: rm: skipping '/mnt/disk1/Canary Backup/"
+		.'tank_CanaryVr Top/'.$version(1, 2)."/CanaryVr Mnt', since it's on a different device",
+	'Schedule 0a1b2c62: Folder copies of tank/CanaryVr Top and below: 2 of 2 dataset(s) copied. Versions to keep removed 1 version(s) of tank/CanaryVr Top. Version '.$version(2, 3)
+		.' of tank/CanaryVr Top could not be named: the next run carries it on',
+	'Schedule 0a1b2c62: Folder copies of tank/CanaryVr Top and below: 2 of 2 dataset(s) copied. Versions to keep removed 1 version(s) of tank/CanaryVr Top',
+	'Schedule 0a1b2c62: Folder copies of tank/CanaryVr Top and below: 2 of 2 dataset(s) copied. Versions to keep removes 4 more at the next runs',
+	'Schedule 0a1b2c62: Folder copies of tank/CanaryVr Top and below: 1 of 2 dataset(s) copied. Versions to keep removed 1 version(s) of tank/CanaryVr Top. Not copied while a Parity-Check runs, '
+		.'as each reads or writes an array disk; the first run after it copies them: tank/CanaryVr Top/CanaryVr Held',
+	'Schedule 0a1b2c63: Folder copies of tank/CanaryVr Top and below: 0 of 2 dataset(s) copied. tank/CanaryVr Top and below were not copied: its folder holds dated versions, which a mirror would '
+		.'remove: pick Dated versions, or another Folder',
+	'Schedule 0a1b2c61: Folder copies of every dataset: 4 of 7 dataset(s) copied. Version '.$version(2, 3).' of tank/CanaryVr Top is not complete: the next run carries it on',
 	$note('Copy Every Dataset to a Folder', 'its Leave Out (CanaryLoEv) matched only the old name, so it no longer leaves out tank/CanaryLoEv Was; copies into /mnt/disk1/Canary Every/tank_CanaryLoEv Now from its next run'),
 	$note('Copy Every Dataset to a Folder', 'its next run copies none of tank/CanaryEv_Cd e, as tank/CanaryEv_Cd e and tank_CanaryEv/Cd e would go into one folder: rename one, or leave one out'),
 	$note('Copy Every Dataset to a Folder', 'its next run copies none of tank/CanaryEv_Ro g, as tank/CanaryEv_Ro g is Read Only'),
@@ -589,6 +610,27 @@ has($fe.': 3 of 5 dataset(s) copied, 1 left out by Leave Out. Left out: tank/'.$
 has($fe.': 1 of 2 dataset(s) copied. tank/'.$token('CanaryEv_Bc d').' was not copied, as the folder copy of '.$ev.'/'.$token('Bc d').' goes into the same folder: rename one, or leave tank/'
 	.$token('CanaryEv_Bc d')." out\n", $log, 'and one that clashes with a dataset\'s own');
 has($fe." not made: no pool has a dataset it copies\n", $log, 'and none to copy');
+// Dated versions: the plugin's words, and a version's name as the time it is, stay in clear around each name.
+$fv = 'Schedule '.zfsmDiagToken('0a1b2c62').': Folder copies of tank/';
+$vt = $token('CanaryVr Top');
+has($fv.$ds.' and below: 1 of 2 dataset(s) copied. tank/'.$ds." made no new version: one of 2026-01-02_0300 is there already\n", $log, 'a version a run did not make');
+has($fv.$vt.' and below: 0 of 2 dataset(s) copied. tank/'.$vt." and below were not copied: the version a stopped run left could not be carried on\n", $log, 'one a stopped run left');
+has($fv.$vt.' and below: 2 of 2 dataset(s) copied. Version 2026-01-02_0300 of tank/'.$vt." could not be named: the next run carries it on\n", $log, 'one not named');
+$at = '/mnt/disk1/'.$token('Canary Backup').'/'.$token('tank_CanaryVr Top').'/';
+has($fv.$vt.' and below: 2 of 2 dataset(s) copied. Versions to keep removed 2 version(s) of tank/'.$vt.'; 3 more at the next runs. Version 2026-01-01_0000 of tank/'.$vt.' was not removed: rm: cannot remove ?'
+	.$at.$token('2026-01-01_0000').'/'.$token('CanaryVr Mnt')."?: Device or resource busy\n", $log, 'Versions to keep, and why rm left one, as coreutils 8 says it');
+has($fv.$vt.' and below: 2 of 2 dataset(s) copied. Version 2026-01-01_0100 of tank/'.$vt.' was not removed: rm: skipping ?'.$at.$token('2026-01-01_0100').'/'.$token('CanaryVr Mnt').'?, since it?s on a different '
+	.'device; Version 2026-01-01_0200 of tank/'.$vt.' was not removed: rm: skipping ?'.$at.$token('2026-01-01_0200').'/'.$token('CanaryVr Mnt')."?, since it?s on a different device\n", $log,
+	'and two, as coreutils 9 says it');
+has($fv.$vt.' and below: 2 of 2 dataset(s) copied. Versions to keep removed 1 version(s) of tank/'.$vt.'. Version 2026-01-02_0300 of tank/'.$vt." could not be named: the next run carries it on\n", $log,
+	'a name before a full stop and a version\'s words');
+has($fv.$vt.' and below: 2 of 2 dataset(s) copied. Versions to keep removed 1 version(s) of tank/'.$vt."\n", $log, 'and at the line\'s end');
+has($fv.$vt." and below: 2 of 2 dataset(s) copied. Versions to keep removes 4 more at the next runs\n", $log, 'and with none removed');
+has($fv.$vt.' and below: 1 of 2 dataset(s) copied. Versions to keep removed 1 version(s) of tank/'.$vt.'. Not copied while a Parity-Check runs, as each reads or writes an array disk; the first run '
+	.'after it copies them: tank/'.$vt.'/'.$token('CanaryVr Held')."\n", $log, 'and before those a parity check held');
+has('Schedule '.zfsmDiagToken('0a1b2c63').': Folder copies of tank/'.$vt.' and below: 0 of 2 dataset(s) copied. tank/'.$vt.' and below were not copied: its folder holds dated versions, which a '
+	."mirror would remove: pick Dated versions, or another Folder\n", $log, 'a mirror the dated versions in its folder stopped');
+has($fe.': 4 of 7 dataset(s) copied. Version 2026-01-02_0300 of tank/'.$vt." is not complete: the next run carries it on\n", $log, 'a version a stopped run left');
 has('ZFS Dataset Rename: Copy Every Dataset to a Folder: its Leave Out ('.$token('CanaryLoEv').') matched only the old name, so it no longer leaves out tank/'.$token('CanaryLoEv Was')
 	.'; copies into /mnt/disk1/'.$token('Canary Every').'/'.$token('tank_CanaryLoEv Now')." from its next run\n", $log, 'and a rename\'s note with Leave Out\'s');
 $cd = 'tank/'.$token('CanaryEv_Cd e');
