@@ -333,6 +333,7 @@ same(array(array(false, 'Nothing was saved: under Versions to keep, give a numbe
 	array(false, 'Nothing was saved: Copy has no such choice now; reload the page and pick again'), true, 0),
 	array($why($dated('tank/web', '/mnt/disk1/ver', -1, $web['id'])), $why($dated('tank/web', '/mnt/disk1/ver', 0, $web['id'], 'link')), $dated('tank/app', '/mnt/disk1/ver', -1, '', 'mirror')['saved'],
 	$ownIn('tank/app', '/mnt/disk1/ver')['keep']), 'a Versions to keep or Copy it can\'t read refused; a mirror reads none');
+same(array(false, 'Nothing was saved: Copy has no such choice now; reload the page and pick again'), $why($dated('tank/web', '/mnt/disk1/ver', 0, $web['id'], 'none')), 'a None is no Copy');
 mkdir($root.'/mnt/disk1/ver/tank_web/2024-01-01_0000', 0755, true);
 same(array(array(false, 'Nothing was saved: /mnt/disk1/ver/tank_web holds dated versions, which a mirror would remove: pick Dated versions, or another Folder'), 'versions'),
 	array($why($dated('tank/web', '/mnt/disk1/ver', 0, $web['id'], 'mirror')), $ownIn('tank/web', '/mnt/disk1/ver')['folder']), 'Dated versions to Mirror refused, the record as it was');
@@ -360,9 +361,10 @@ mkdir($root.'/mnt/disk1/evm/tank_app/kid', 0755, true);
 file_put_contents($root.'/mnt/disk1/evm/tank_app/kid/k.txt', 'K');
 same(array(true, 'Saved: dated versions of each of 2 dataset(s) in /mnt/disk1/evm every day at 03:00; it keeps the newest 3 versions; the files already in /mnt/disk1/evm/tank_app '
 	.'stay beside the versions until you remove them'), $said($settings('/mnt/disk1/evm', 'days', array(), '0,1,2,3,4,5,6', 'versions', '3')), 'Dated versions in Settings');
-// Below a top, a folder named as a version is the mirror's own, as a run sees it.
+// The place of one below holding a dated version it lacks: refused as a run refuses it; saved once that is gone.
 mkdir($root.'/mnt/disk1/mir/tank_app/kid/2024-01-01_0000', 0755, true);
-same(true, $save('tank/app', '/mnt/disk1/mir')['saved'], 'a folder named as a version below the top: a mirror saved');
+same(array(array(false, 'Nothing was saved: /mnt/disk1/mir/tank_app/kid holds dated versions, which a mirror would remove: pick Dated versions, or another Folder'), true),
+	array($why($save('tank/app', '/mnt/disk1/mir')), rmdir($root.'/mnt/disk1/mir/tank_app/kid/2024-01-01_0000') && $save('tank/app', '/mnt/disk1/mir')['saved']), 'a Mirror into the place of one below holding dated versions');
 // The dialog: its own of each kind, Copy among Repeat's fields; Dated versions from above.
 $own = $folders('tank/web')['own'];
 same(array(array('/mnt/disk1/evm', 'versions', '', 'Its own: dated versions in /mnt/disk1/evm/tank_web every day at 03:00; it keeps all versions'),

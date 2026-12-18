@@ -42,7 +42,7 @@ function zfsmScheduleFolderRecord($zdataset, $every, $folder, $time, $days, $cop
 
 // What the user fixes for Save to make $job, a folder copy that repeats, as zfsmScheduleWrong says it, Versions to keep by its name.
 function zfsmScheduleFolderWrong($job) {
-	if (!in_array($job['folder'], array('mirror', 'versions', 'none'), true)) return 'Copy has no such choice now; reload the page and pick again';
+	if (!in_array($job['folder'], array('mirror', 'versions'), true)) return 'Copy has no such choice now; reload the page and pick again';
 	if (!zfsmFolderPathValid($job['dest'])) return 'under Folder, name a folder under /mnt, such as /mnt/disk1/backup';
 	$keep = zfsmKeepValid($job['keep']) ? '' : 'under Versions to keep, '.zfsmKeepFix();
 	return implode('; ', array_filter(array(zfsmScheduleWrong(array('keep' => 0) + $job), $keep)));
@@ -196,14 +196,15 @@ function zfsmFolderPut($jobs, &$job, $cfg, $listed, $mounts) {
 	return $not === '' ? $jobs : 'Nothing was saved: '.$not;
 }
 
-// Why Save refuses $job, a Mirror placed in $jobs: a top its runs copy (zfsmFolderPlan of $listed) holds a dated version its dataset lacks
-// (zfsmFolderMirrorHeld), so each run would copy none of it; '' when none.
+// Why Save refuses $job, a Mirror placed in $jobs: the place of a dataset its runs copy (zfsmFolderPlan of $listed) holds a dated version
+// that dataset lacks, so each run would copy none of it (zfsmFolderMirrorOf, as a run); '' when none.
 function zfsmFolderMirrorNot($job, $jobs, $listed, $mounts) {
 	$folder = zfsmFolderPlace($job['dest'], $mounts)[0];
 	if ($job['folder'] !== 'mirror' || $folder === null) return '';
 	$rows = zfsmScheduleListed($listed)[0];
-	foreach (zfsmFolderTops($job, zfsmFolderPlan($job, $jobs, zfsmScheduleCovered($listed, $job, $jobs)[0], $rows, zfsmFolderMounted($mounts))[3]) as $top) {
-		if (zfsmFolderMirrorHeld(zfsmFolderOf($job, $top, $folder), rtrim($rows[$top][1], '/'))) return zfsmFolderOf($job, $top).' '.ZFSM_FOLDER_MIRROR_NOT;
+	$refused = array();
+	foreach (zfsmFolderPlan($job, $jobs, zfsmScheduleCovered($listed, $job, $jobs)[0], $rows, zfsmFolderMounted($mounts))[3] as $zdataset) {
+		if (zfsmFolderMirrorOf($zdataset, $refused, zfsmFolderOf($job, $zdataset, $folder), $rows) === false) return zfsmFolderOf($job, $zdataset).' '.ZFSM_FOLDER_MIRROR_NOT;
 	}
 	return '';
 }

@@ -112,21 +112,23 @@ function zfsmFolderMirrorHeld($to, $mount) {
 }
 
 // The version a run of $job started at $now makes of the dataset at the top of $zdataset's copy in $folder, decided at its first dataset
-// in $versions (by top): zfsmFolderVersionStart's. Null for a mirror that copies; false when the run copies none of the top's datasets.
+// in $versions (by top): zfsmFolderVersionStart's, false when it copies none of the top's datasets. A mirror's: zfsmFolderMirrorOf's.
 function zfsmFolderVersionOf($job, $zdataset, &$versions, $folder, $rows, $mounted, $now) {
+	if ($job['folder'] !== 'versions') return zfsmFolderMirrorOf($zdataset, $versions, zfsmFolderOf($job, $zdataset, $folder), $rows);
 	$top = zfsmFolderTopOf($job, $zdataset);
-	if (!array_key_exists($top, $versions)) $versions[$top] = zfsmFolderVersionOpen($job, $zdataset, $top, $folder, $rows, $mounted, $now);
-	if ($versions[$top] === null) return null;
+	if (!array_key_exists($top, $versions)) {
+		$versions[$top] = zfsmFolderVersionStart($top, zfsmFolderOf($job, $top, $folder), date(ZFSM_FOLDER_VERSION_DATE, $now), zfsmFolderBelow($top, $rows, $mounted));
+	}
 	return $versions[$top]['part'] === null ? false : $versions[$top];
 }
 
-// zfsmFolderVersionOf's at $top's first dataset, $zdataset: a mirror's is null, or why it copies none when it copies the top (zfsmFolderMirrorHeld).
-function zfsmFolderVersionOpen($job, $zdataset, $top, $folder, $rows, $mounted, $now) {
-	$place = zfsmFolderOf($job, $top, $folder);
-	$below = zfsmFolderBelow($top, $rows, $mounted);
-	if ($job['folder'] === 'versions') return zfsmFolderVersionStart($top, $place, date(ZFSM_FOLDER_VERSION_DATE, $now), $below);
-	$why = $zdataset === $top && zfsmFolderMirrorHeld($place, rtrim($rows[$top][1], '/')) ? $top.' and below were not copied: its folder '.ZFSM_FOLDER_MIRROR_NOT : '';
-	return $why === '' ? null : array('part' => null, 'why' => $why, 'problem' => true);
+// A mirror's copy of $zdataset into $place: null, or false when its place or one above's holds a dated version its dataset lacks
+// (zfsmFolderMirrorHeld), which --delete would remove; why, in $versions by dataset. Parents come first (zfsmFolderPlan).
+function zfsmFolderMirrorOf($zdataset, &$versions, $place, $rows) {
+	if (zfsmUnderAny($zdataset, array_keys($versions))) return false;
+	if (!zfsmFolderMirrorHeld($place, rtrim($rows[$zdataset][1], '/'))) return null;
+	$versions[$zdataset] = array('part' => null, 'why' => $zdataset.' and below were not copied: its folder '.ZFSM_FOLDER_MIRROR_NOT, 'problem' => true);
+	return false;
 }
 
 // Each version a run of $job began, by top: named, then Versions to keep, when none of its datasets is $missed; else carried on next run.
