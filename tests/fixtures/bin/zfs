@@ -225,13 +225,14 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			case "$p" in "$last_arg"|"$last_arg"/*) printf 'cannot iterate filesystems: Input/output error\n' >&2 ;; esac
 			exit 0
 		fi
-		# The snapshots of a dataset and below with their hold counts; ZFSM_TEST_HELD_FAIL=1 fails the read.
-		if [ "$4" = name,userrefs ] && [ "$6" = snapshot ] && [ "$7" = -r ]; then
+		# The snapshots of a dataset and below with their hold counts (and clones, as Discard Preview reads them); ZFSM_TEST_HELD_FAIL=1 fails the read.
+		if { [ "$4" = name,userrefs ] || [ "$4" = name,userrefs,clones ]; } && [ "$6" = snapshot ] && [ "$7" = -r ]; then
 			[ "${ZFSM_TEST_HELD_FAIL:-0}" = 1 ] && { printf "cannot open '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
 			# ZFSM_TEST_HELD_PARTIAL=<dataset> leaves its snapshots out and exits 0, as zfs does past one it can't list.
 			p=${ZFSM_TEST_HELD_PARTIAL:-}
 			awk -F'\t' -v d="$last_arg" -v p="$p" '(index($1, d "@") == 1 || (index($1, d "/") == 1 && index($1, "@"))) && !(p != "" && index($1, p "@") == 1) { print $1 }' "$R/marks" | while IFS= read -r n; do
-				printf '%s\t%s\n' "$n" "$(awk -F'\t' -v n="$n" '$1 == n' "$R/holds" | wc -l | tr -d ' ')"
+				printf '%s\t%s' "$n" "$(awk -F'\t' -v n="$n" '$1 == n' "$R/holds" | wc -l | tr -d ' ')"
+				if [ "$4" = name,userrefs,clones ]; then printf '\t%s\n' "$(prop "$n" clones -)"; else printf '\n'; fi
 			done
 			case "$p" in "$last_arg"|"$last_arg"/*) printf 'cannot iterate filesystems: Input/output error\n' >&2 ;; esac
 			exit 0
@@ -313,6 +314,22 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		if [ "$4" = name,value ] && [ "$5" = mounted ]; then
 			[ "${ZFSM_TEST_PREVIEW_GET_FAIL:-0}" = mounted ] && { printf 'cannot get property: Input/output error\n' >&2; exit 1; }
 			shift 5; for d in "$@"; do printf '%s\t%s\n' "$d" "$(prop "$d" mounted no)"; done; exit 0; fi
+		# Discard Preview's read: -r name, property, value and source of it and below, origin a clone's own (else - -) and a user property
+		# inherited; ZFSM_TEST_PREVIEW_GET_FAIL=1 fails it, partial after its rows. And Promote's: value and source of one (=1 fails it too).
+		if [ "$3" = -r ] && [ "$7" = name,property,value,source ]; then
+			[ "${ZFSM_TEST_PREVIEW_GET_FAIL:-0}" = 1 ] && { printf "cannot get property for '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
+			awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1 { print $1 }' "$R/datasets" | while IFS= read -r n; do
+				for p in $(printf '%s' "$8" | tr , ' '); do
+					if [ "$p" = origin ]; then printf '%s\torigin\t%s\t-\n' "$n" "$(prop "$n" origin -)"; continue; fi
+					s=$(source_of "$n" "$p"); [ "$s" = default ] && s=-; printf '%s\t%s\t%s\t%s\n' "$n" "$p" "$(inherited "$n" "$p" -)" "$s"
+				done
+			done
+			[ "${ZFSM_TEST_PREVIEW_GET_FAIL:-0}" = partial ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; exit 1; }
+			exit 0
+		fi
+		if [ "$4" = value,source ]; then
+			[ "${ZFSM_TEST_PREVIEW_GET_FAIL:-0}" = 1 ] && { printf "cannot get property for '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
+			s=$(source_of "$last_arg" "$5"); [ "$s" = default ] && s=-; printf '%s\t%s\n' "$(inherited "$last_arg" "$5" -)" "$s"; exit 0; fi
 		# Snapshots Admin's notes read: name and value of each snapshot of it (-r: and below) that sets the property itself, as zfs's
 		# -s local,received gives them; ZFSM_TEST_NOTES is a file it prints instead, ZFSM_TEST_NOTES_FAIL=1 fails it.
 		if [ "$5" = local,received ]; then
@@ -652,8 +669,10 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		for s in "$@"; do awk -F'\t' -v n="$s" '$1 == n { print $1 "\t" $2 "\tSun Nov 15 10:00 2026" }' "$R/holds"; done
 		exit 0 ;;
 	destroy)
-		# ZFSM_TEST_DESTROY_FAIL names one whose destroy fails; a dataset that is not there fails as zfs's does.
+		# ZFSM_TEST_DESTROY_FAIL names one whose destroy fails, ZFSM_TEST_DESTROY_INUSE one whose unmount fails, as a dataset in use does;
+		# a dataset that is not there fails as zfs's does.
 		case "$last_arg" in *@*|*#*) ;; *) exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; } ;; esac
+		[ "${ZFSM_TEST_DESTROY_INUSE:-}" = "$last_arg" ] && { printf "cannot unmount '%s': pool or dataset is busy\n" "$(inherited "$last_arg" mountpoint "/mnt/$last_arg")" >&2; exit 1; }
 		held "$last_arg" '' && { printf 'cannot destroy snapshot %s: dataset is busy\n' "$last_arg" >&2; exit 1; }
 		c=$(prop "$last_arg" clones -)
 		[ "$c" != - ] && { printf "cannot destroy '%s': snapshot has dependent clones\nuse '-R' to destroy the following datasets:\n%s\n" "$last_arg" "$c" >&2; exit 1; }

@@ -1,6 +1,6 @@
 <?php
 // Snapshot Preview (include/ZFSMPreview.php): its clones, child datasets and undo, and the runs that skip a preview; through the real cover
-// read and the fake zfs's small pool (ZFSM_TEST_REPL_DIR).
+// read and the fake zfs's small pool (ZFSM_TEST_REPL_DIR). tests/discard_preview_test.php covers Discard Preview and Promote.
 
 error_reporting(E_ALL);
 set_error_handler(function($severity, $message, $file, $line) {
