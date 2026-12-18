@@ -318,7 +318,7 @@ file_put_contents(zfsmScheduleFile(), $text);
 same(array(false, '', zfsmScheduleUnreadable()), array($unread['saved'], $unread['said'], $unread['why']), 'Off, its schedules not read: nothing said but why');
 same(array($off, array(), 2, $off), array($said($settings('', 'off')), $everyOf(), count(zfsmScheduleRead()['valid']), $said($settings('/boot', 'off'))), 'Off');
 
-// Dated versions: Copy and Versions to keep saved and said, what Save refuses; a Mirror refused where its runs would refuse a top (Q3) by
+// Dated versions: Copy and Versions to keep saved and said, what Save refuses; a Mirror refused where its runs would refuse a dataset (Q3) by
 // their plan; what stays beside the versions said; the dialog's lines; another's copy inside its top.
 file_put_contents(zfsmScheduleFile(), '[]');
 $pool('datasets', array("tank\tfilesystem", "tank/app\tfilesystem", "tank/app/kid\tfilesystem", "tank/web\tfilesystem"));
