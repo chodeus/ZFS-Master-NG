@@ -135,7 +135,7 @@ $reset();
 same(0, $run(6), 'a run whose Keep fails still landed');
 putenv('ZFSM_TEST_DESTROY_FAIL');
 $kept = 'Keep could not remove backup/data@'.$n(4).' (cannot destroy \'backup/data@'.$n(4).'\': Input/output error), so its source stays too: tank/data@'.$n(4).'. They stay, and the next run tries again';
-same(array(array('warning: Replication of tank/data@'.$n(6).' to backup/data finished (changes since '.$n(5).'). '.zfsmSafeText($kept).'. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.'),
+same(array(array('warning: Replication of tank/data@'.$n(6).' to backup/data finished (changes since '.$n(5).'). '.zfsmSafeText($kept).'. Later problems of its runs are logged in /var/log/zfs.master.log, not notified, until a run works again; Run Now still notifies.'),
 	array($n(4), $n(5), $n(6)), 1), array($notified(), array_slice($short('tank/data'), -3), zfsmScheduleFailures($id)), 'says which stays and why; both stay; counted');
 same('warning: '.$wiki.'keep-could-not-remove-a-snapshot', $linked(), 'with its View link');
 same(1, substr_count($log(), zfsmSafeText('Replication of tank/data to backup/data: '.$kept)), 'and logs it');

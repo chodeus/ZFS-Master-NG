@@ -82,7 +82,7 @@ function zfsmScheduleProblem($id, $state, $level, $hand, $said) {
 function zfsmScheduleProblemSaid($level, $hand, $kept, $told) {
 	list($every, $quiet) = zfsmScheduleNotifyHow($level, $hand);
 	if ($quiet || (!$every && $kept && $told)) return null;
-	return $kept && !$told && $level === 'problems' ? ' Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.' : '';
+	return $kept && !$told && $level === 'problems' ? ' Later problems of its runs are logged in /var/log/zfs.master.log, not notified, until a run works again; Run Now still notifies.' : '';
 }
 
 // Of $datasets, each $listed (zfsmScheduleCoverRead) shows has the name of a run cron starts at $now again, as the clock went back.

@@ -164,7 +164,7 @@ exit($code);
 putenv('ZFSM_TEST_SERVE='.$work.'/old_serve.php');
 $reset();
 same(1, zfsmScheduleRun($id, $cfg, $t + 7200), 'a run to an older nas');
-same(array('warning: Scheduled copies not made: nas runs an older ZFS Master NG, which takes no copies under a dataset: update it there. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.'),
+same(array('warning: Scheduled copies not made: nas runs an older ZFS Master NG, which takes no copies under a dataset: update it there. Later problems of its runs are logged in /var/log/zfs.master.log, not notified, until a run works again; Run Now still notifies.'),
 	$read('notify-detail.log'), 'says to update it');
 same(array(), $calls('(snapshot|send|receive|create)'), 'and copies nothing');
 same(array(1, 1), array(count(array_keys($read('ssh.log'), 'login', true)), count(array_keys($read('ssh.log'), 'connection ends', true))), 'one connection, ended');
@@ -297,7 +297,7 @@ file_put_contents(zfsmScheduleFile(), json_encode(array_merge(array_values($stor
 $reset();
 same(1, zfsmScheduleRun($id, $cfg, $t + 25200), 'a run while it is due');
 same(array(array(), array()), array(preg_grep('~/fresh~', $area()), $calls('(create|receive)')), 'makes and copies nothing there');
-same(1, $logged('/ Schedule '.$id.': Scheduled copies under fresh on server nas: 0 of \d+ dataset\(s\) copied\. Not copied yet, because the copy of the dataset above each is missing /'), 'and says they wait');
+same(1, $logged('/ Schedule '.$id.': Scheduled copies under fresh on server nas: 0 of \d+ dataset\(s\) copied\. Not copied yet, because the copy of the dataset above each is missing \(tank\/new\/kid, tank\/zz3\)$/'), 'and says they wait, naming no Take Over: on a server none is waited for');
 
 // The Schedules dialog: tank/solo's own copies on nas. What is wrong is said by part, and nothing saved; Save asks nas nothing.
 $pool('datasets', array_merge($read('pool/datasets'), array("tank/solo\tfilesystem")));
@@ -336,7 +336,7 @@ putenv('ZFSM_TEST_SERVE='.$work.'/stopped_serve.php');
 @unlink(zfsmScheduleStateFile($id));
 $reset();
 same(array(1, 1), array(zfsmScheduleRun($id, $cfg, $t + 32400), zfsmScheduleRun($id, $cfg, $t + 36000)), 'two runs while nas\'s array is stopped');
-same(array('warning: Scheduled copies not made: The array on the receiving server is stopped. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.'),
+same(array('warning: Scheduled copies not made: The array on the receiving server is stopped. Later problems of its runs are logged in /var/log/zfs.master.log, not notified, until a run works again; Run Now still notifies.'),
 	$read('notify-detail.log'), 'said as nas says it, notified once');
 same(array(2, 1, array()), array(preg_match_all('/ Schedule '.$id.': Scheduled copies not made: The array on the receiving server is stopped$/m', (string)file_get_contents(zfsmLogFile())),
 	$logged('/ Schedule '.$id.': 2 run\(s\) in a row with a problem$/'), $calls('(snapshot|send|receive|create)')), 'both runs logged, the second counted, and nothing copied');
