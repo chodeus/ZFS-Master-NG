@@ -87,13 +87,13 @@ $ours = function() use ($lines) { return array_values(preg_grep('/@zfsm-folder-/
 $away = 'tank/app/away is mounted outside tank/app, so its copy has no place';
 $head = 'ZFS Folder Copies normal: Folder copies of tank/app and below: 2 of 2 dataset(s) copied. Left out: '.$away.'; tank/app/vol is a volume, which holds no files';
 
-// The record: a dataset's own mirror into a folder under /mnt that repeats, or its None there, nothing else a copy's schedule has.
+// The record: a dataset's own mirror (or dated versions: folder_versions_test.php) into a folder under /mnt that repeats, or its None there, nothing else a copy's schedule has.
 $records = array($job, array('folder' => 'versions') + $job, array('dest' => '/boot/backup') + $job, array('dest' => '/mnt/disk1/backup/') + $job, array('dest' => '/mnt/disk1/../x') + $job,
 	array('dest' => 'mnt/disk1') + $job, array('server' => 'nas') + $job, array('keep' => 3) + $job, array('copy_keeps' => 2) + $job, array('every' => 'none') + $job,
 	array('dataset' => '') + $job, array('note' => 'n') + $job, array('remake' => true) + $job, array('dest' => "/mnt/disk1/a\nb") + $job,
 	$out = array('every' => 'none', 'folder' => 'none') + $job, array('folder' => 'none') + $job, array('dest' => '') + $out);
 // Its dataset '' is Copy Every Dataset to a Folder's (folder_every_test.php).
-same(array(true, false, false, false, false, false, false, false, false, false, true, false, false, false, true, false, false), array_map('zfsmScheduleValid', $records), 'which records are folder copies');
+same(array(true, true, false, false, false, false, false, false, false, false, true, false, false, false, true, false, false), array_map('zfsmScheduleValid', $records), 'which records are folder copies');
 same(array(false, false), array(zfsmScheduleCopyValid($job), zfsmScheduleCopyValid($out)), 'an older version reads each as a copy to a dataset that can\'t be, and runs none');
 $kind = zfsmScheduleKindOf($job);
 same(array(true, true, false, false, true), array($kind($job), $kind(array('id' => 'aaaa0001', 'dataset' => 'tank/app/kid') + $job), $kind(array('dest' => '/mnt/disk1/other') + $job),

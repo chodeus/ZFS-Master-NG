@@ -1,5 +1,5 @@
 <?php
-// Folder copies' records and their Save (Main, Schedules): a dataset's mirrors into folders, one per folder, or None in a folder, which
+// Folder copies' records and their Save (Main, Schedules): a dataset's mirrors or dated versions into folders, one per folder, or None in a folder, which
 // leaves it and those below out of that folder's copies from above; and Copy Every Dataset to a Folder (dataset '', Settings). In each folder a dataset
 // follows the nearest (zfsmFolderInto). Runs: ZFSMFolder.php.
 
@@ -17,13 +17,16 @@ function zfsmFolderInto($dest) {
 	return function($job) use ($dest) { return zfsmScheduleFolders($job) && $job['dest'] === $dest; };
 }
 
-// A dataset's own mirror into a folder under /mnt that repeats, or its None there (folder 'none'), or Copy Every Dataset to a Folder (dataset
-// '', a repeat); no Keep, Copy Keeps or copy's choices.
+// A dataset's own mirror or dated versions (folder 'versions', Keep their Versions to keep) into a folder under /mnt that repeats, or its None
+// there (folder 'none'), or Copy Every Dataset to a Folder (dataset '', a repeat); no Copy Keeps or copy's choices.
 function zfsmScheduleFolderValid($job) {
 	$every = $job['every'] ?? null;
 	$dataset = $job['dataset'] ?? null;
-	return ($job['folder'] ?? null) === ($every === 'none' ? 'none' : 'mirror') && (zfsmValidDatasetName($dataset) || ($dataset === '' && $every !== 'none')) && ($job['server'] ?? null) === ''
-		&& (zfsmScheduleRepeats($every) || $every === 'none') && zfsmFolderPathValid($job['dest'] ?? null) && ($job['keep'] ?? 0) === 0 && !isset($job['copy_keeps']);
+	$copy = $job['folder'] ?? null;
+	// Versions to keep is checked as every Keep is (zfsmScheduleValid); a mirror keeps none.
+	$kept = $copy === 'versions' || ($job['keep'] ?? 0) === 0;
+	return in_array($copy, $every === 'none' ? array('none') : array('mirror', 'versions'), true) && (zfsmValidDatasetName($dataset) || ($dataset === '' && $every !== 'none'))
+		&& ($job['server'] ?? null) === '' && (zfsmScheduleRepeats($every) || $every === 'none') && zfsmFolderPathValid($job['dest'] ?? null) && $kept && !isset($job['copy_keeps']);
 }
 
 // A folder's full path under /mnt: no // . .. or control bytes, no / at the end. Elsewhere Unraid keeps RAM and the flash drive.

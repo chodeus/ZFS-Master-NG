@@ -14,6 +14,7 @@ require_once __DIR__.'/ZFSMScheduleFolders.php';
 require_once __DIR__.'/ZFSMFolder.php';
 require_once __DIR__.'/ZFSMFolderPlace.php';
 require_once __DIR__.'/ZFSMFolderRsync.php';
+require_once __DIR__.'/ZFSMFolderVersions.php';
 require_once __DIR__.'/ZFSMScheduleDialog.php';
 require_once __DIR__.'/ZFSMScheduleTakeOver.php';
 require_once __DIR__.'/ZFSMScheduleTakeOverCopies.php';

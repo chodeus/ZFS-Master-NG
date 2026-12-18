@@ -108,6 +108,15 @@ same(array(1, 'changed', 'cache/appdata/deep'), array($runOf($records, $every['i
 // Its own into another folder does not take it out of this one: both copy it.
 same(array(0, 'cache/system', 'cache/system'), array($runOf($records, $system['id']), $read($real.'/mnt/disk2/b/cache_system/s.txt'), $read($copy.'cache_system/s.txt')),
 	'one with its own into another folder is copied by both');
+// Dated versions: each dataset at the top of a pool gets its own, those below inside it.
+mkdir($root.'/mnt/disk2/v');
+same(array(1, array('ZFS Folder Copies warning: Folder copies of every dataset: 5 of 7 dataset(s) copied, 1 left out by Leave Out. Left out: tank/ro is Read Only; tank/vol is a volume, which holds no files. '
+	.$clash.'.')), array($runOf(array(array('dest' => '/mnt/disk2/v', 'folder' => 'versions') + $every, $deep, $system), $every['id']), $told), 'a run of dated versions');
+$version = function($top) use ($real) { $in = glob($real.'/mnt/disk2/v/'.$top.'/*'); return count($in) === 1 && preg_match(ZFSM_FOLDER_VERSION, basename($in[0])) === 1 ? $in[0] : ''; };
+same(array('tank/app', 'tank/app/kid', 'changed', 'changed too', 'cache/system'), array($read($version('tank_app').'/a.txt'), $read($version('tank_app').'/kid/k.txt'),
+	$read($version('cache_appdata').'/n.txt'), $read($version('cache_appdata').'/deep/d.txt'), $read($version('cache_system').'/s.txt')),
+	'each at the top of its pool in a version of its own, those below inside');
+file_put_contents(zfsmScheduleFile(), json_encode($records));
 // The dialog says why no run copies one that clashes, unless the other is one a run leaves out.
 $red = function($zdataset) use ($cfg) { return array_column(zfsmScheduleDialogPreview($zdataset, $cfg)['folders']['above'], 'skipped', 'folder'); };
 same(array(array('/mnt/disk1/backup' => 'cache/a_b and cache_a/b would go into one folder: rename one, or leave one out'),
