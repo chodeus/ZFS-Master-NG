@@ -101,31 +101,39 @@ function zfsmFolderLeftOf($job, $top, $left, $rows, $mounted) {
 	return $places;
 }
 
-// Why a mirror would not copy $zdataset (at $mount) into $to: that holds a dated version the dataset does not have, such as the
-// script's or a Dated versions copy's, which --delete would remove; '' when none.
-function zfsmFolderMirrorWhy($zdataset, $to, $mount) {
-	foreach (zfsmFolderVersions($to, array()) as $name) {
-		if (@lstat($mount.'/'.$name) === false) return $zdataset.' and below were not copied: its folder holds dated versions, which a mirror would remove: pick Dated versions, or another Folder';
+// After a place a mirror would not copy into (a run) or Save refuses (zfsmFolderMirrorHeld).
+define('ZFSM_FOLDER_MIRROR_NOT', 'holds dated versions, which a mirror would remove: pick Dated versions, or another Folder');
+define('ZFSM_FOLDER_MIRROR_UNREAD', 'could not be read, so it may hold dated versions a mirror would remove');
+
+// Why a mirror's --delete into $to could remove a dated version, complete or not (.part), the dataset mounted at $mount does not have,
+// such as the script's or a Dated versions copy's; '' when none. A $to that is there but can't be read may hold one.
+function zfsmFolderMirrorHeld($to, $mount) {
+	if (@scandir($to) === false) return is_dir($to) ? ZFSM_FOLDER_MIRROR_UNREAD : '';
+	foreach (array_merge(zfsmFolderVersions($to, array()), zfsmFolderVersions($to, array(), true)) as $name) {
+		if (@lstat($mount.'/'.$name) === false) return ZFSM_FOLDER_MIRROR_NOT;
 	}
 	return '';
 }
 
 // The version a run of $job started at $now makes of the dataset at the top of $zdataset's copy in $folder, decided at its first dataset
-// in $versions (by top): zfsmFolderVersionStart's. Null for a mirror that copies; false when the run copies none of the top's datasets.
+// in $versions (by top): zfsmFolderVersionStart's, false when it copies none of the top's datasets. A mirror's: zfsmFolderMirrorOf's.
 function zfsmFolderVersionOf($job, $zdataset, &$versions, $folder, $rows, $mounted, $now) {
+	if ($job['folder'] !== 'versions') return zfsmFolderMirrorOf($zdataset, $versions, zfsmFolderOf($job, $zdataset, $folder), $rows);
 	$top = zfsmFolderTopOf($job, $zdataset);
-	if (!array_key_exists($top, $versions)) $versions[$top] = zfsmFolderVersionOpen($job, $zdataset, $top, $folder, $rows, $mounted, $now);
-	if ($versions[$top] === null) return null;
+	if (!array_key_exists($top, $versions)) {
+		$versions[$top] = zfsmFolderVersionStart($top, zfsmFolderOf($job, $top, $folder), date(ZFSM_FOLDER_VERSION_DATE, $now), zfsmFolderBelow($top, $rows, $mounted));
+	}
 	return $versions[$top]['part'] === null ? false : $versions[$top];
 }
 
-// zfsmFolderVersionOf's at $top's first dataset, $zdataset: a mirror's is null, or why it copies none when it copies the top (zfsmFolderMirrorWhy).
-function zfsmFolderVersionOpen($job, $zdataset, $top, $folder, $rows, $mounted, $now) {
-	$place = zfsmFolderOf($job, $top, $folder);
-	$below = zfsmFolderBelow($top, $rows, $mounted);
-	if ($job['folder'] === 'versions') return zfsmFolderVersionStart($top, $place, date(ZFSM_FOLDER_VERSION_DATE, $now), $below);
-	$why = $zdataset === $top ? zfsmFolderMirrorWhy($top, $place, rtrim($rows[$top][1], '/')) : '';
-	return $why === '' ? null : array('part' => null, 'why' => $why, 'problem' => true);
+// A mirror's copy of $zdataset into $place: null, or false when its place or one above's may hold a dated version its dataset lacks
+// (zfsmFolderMirrorHeld, in $versions by dataset as held), which --delete would remove. Parents come first (zfsmFolderPlan).
+function zfsmFolderMirrorOf($zdataset, &$versions, $place, $rows) {
+	if (zfsmUnderAny($zdataset, array_keys($versions))) return false;
+	$held = zfsmFolderMirrorHeld($place, rtrim($rows[$zdataset][1], '/'));
+	if ($held === '') return null;
+	$versions[$zdataset] = array('part' => null, 'why' => $zdataset.' and below were not copied: its folder '.$held, 'problem' => true, 'held' => $held);
+	return false;
 }
 
 // Each version a run of $job began, by top: named, then Versions to keep, when none of its datasets is $missed; else carried on next run.

@@ -57,7 +57,8 @@ try {
   const repeats = [['Replicate', "zfsmReplicateHtml({snapshots: ['tank/data@a'], warning: {fact: 'tank/data is Read Only', impact: 'Scheduled snapshots and copies skip it', guide: 'read-only'}}, 'tank/data')", 'zfsm-replicate', 'zfsmReplicateRepeatSync'],
     ['Schedules', "zfsmScheduleDialogHtml({every: 'days', time: '05:00', days: [1], keep: '', note: 'Before the Nextcloud update', inherited: 'Snapshot Every Dataset, every hour at :30; it keeps all it takes', warning: {fact: 'tank/appdata has Sanoid or Syncoid snapshots', impact: 'Scheduled snapshots and copies skip it', guide: 'sanoid-or-syncoid-snapshots'}, copies: {every: 'days', time: '06:00', days: [1], keep: '', under: 'backup', server: 'nas', servers: ['nas'], inherited: 'Replicate Every Dataset, which is off: no scheduled copies', skipped: ''}, folders: {own: [], above: []}})", 'zfsm-schedules', 'zfsmScheduleDialogSync'],
     ['Schedules', "zfsmScheduleDialogHtml({every: 'days', time: '05:00', days: [1], keep: '', note: 'Before the Nextcloud update', inherited: 'Snapshot Every Dataset, every hour at :30; it keeps all it takes', warning: {fact: 'tank/appdata has Sanoid or Syncoid snapshots', impact: 'Scheduled snapshots and copies skip it', guide: 'sanoid-or-syncoid-snapshots'}, copies: {every: 'days', time: '06:00', days: [1], keep: '', under: 'backup', server: 'nas', servers: ['nas'], inherited: 'Replicate Every Dataset, which is off: no scheduled copies', skipped: ''}, folders: {own: [], above: []}})", 'zfsm-copies', 'zfsmScheduleDialogSync'],
-    ['Folder Copy', "zfsmFolderCopyHtml({every: 'days', time: '03:00', days: [1], keep: '', id: 'a1b2c3d4', folder: '/mnt/disk1/backup', text: '', skipped: ''})", 'zfsm-folder', "(popup => zfsmRepeatSync(popup, 'zfsm-folder'))", 'zfsm-folder-dest']];
+    ['Folder Copy', "zfsmFolderCopyHtml({every: 'days', time: '03:00', days: [1], keep: '7d', id: 'a1b2c3d4', folder: '/mnt/disk1/backup', copy: 'versions', text: '', skipped: ''})", 'zfsm-folder',
+      'zfsmFolderCopySync', 'zfsm-folder-dest']];
   for (const [dialog, html, prefix, sync, box = prefix + '-keep'] of repeats) for (const theme of ['black', 'white', 'azure', 'gray']) {
     const where = `${dialog} dialog (${prefix}), ${theme} theme`;
     const shown = render(where, 390, sheets(theme, 'main') + dialogs + forms, `<script>
@@ -94,7 +95,7 @@ window.addEventListener('load', () => {
 window.addEventListener('load', () => {
   zfsmFormDialog({title: 'Schedules', html: zfsmScheduleDialogHtml({every: 'default', time: '', days: [], keep: '', note: '', inherited: 'the snapshot schedule of ${deep}, every hour at :30; it keeps all it takes', skipped: '',
     copies: {every: 'default', time: '', days: [], keep: '', under: '', server: '', servers: [], inherited: 'the copies of ${deep} and below, under backup every hour at :40; it keeps all its snapshots', skipped: ''},
-    folders: {own: [{every: 'days', time: '03:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', id: 'a1b2c3d4', folder: '/mnt/disk1/backup', text: 'Its own: a mirror in /mnt/disk1/backup/${deep.replaceAll('/', '_')} every day at 03:00',
+    folders: {own: [{every: 'days', time: '03:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', id: 'a1b2c3d4', folder: '/mnt/disk1/backup', copy: 'mirror', text: 'Its own: a mirror in /mnt/disk1/backup/${deep.replaceAll('/', '_')} every day at 03:00',
       skipped: 'the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/disk1/backup'}],
       above: [{folder: '/mnt/disk2/backup', left_out: '', settings: false, text: 'Copied into /mnt/disk2/backup/${deep} every hour at :10, by the folder copy of tank', skipped: ''}]}}), showCancelButton: true, confirmButtonText: 'Save'});
   zfsmScheduleDialogSync(Swal2.getPopup());

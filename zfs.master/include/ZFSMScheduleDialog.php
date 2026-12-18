@@ -52,8 +52,9 @@ function zfsmScheduleDialogFolders($zdataset, $jobs, $row, $cfg, $wait) {
 	$mounts = $folders ? zfsmFolderMounts() : null;
 	foreach (zfsmScheduleOwn($jobs, $zdataset, 'zfsmScheduleFolders') as $job) {
 		if ($job['every'] === 'none') continue;
-		$own[$job['dest']] = zfsmScheduleDialogFields($job) + array('id' => $job['id'], 'folder' => $job['dest'], 'text' => 'Its own: a mirror in '.zfsmFolderTop($job).' '.zfsmScheduleWhen($job),
-			'skipped' => zfsmFolderNotTaken($job, $jobs, $zdataset, $row, $mounts, $cfg, $wait));
+		list($what, $keeps) = zfsmFolderKindWords($job);
+		$own[$job['dest']] = zfsmScheduleDialogFields($job) + array('id' => $job['id'], 'folder' => $job['dest'], 'copy' => $job['folder'],
+			'text' => 'Its own: '.$what.' in '.zfsmFolderTop($job).' '.zfsmScheduleWhen($job).$keeps, 'skipped' => zfsmFolderNotTaken($job, $jobs, $zdataset, $row, $mounts, $cfg, $wait));
 	}
 	ksort($own, SORT_STRING);
 	foreach ($folders as $dest) {
@@ -69,7 +70,7 @@ function zfsmScheduleDialogFolders($zdataset, $jobs, $row, $cfg, $wait) {
 		$set = $out ? '' : zfsmScheduleDefaultOutFollowed($from, $zdataset, 'not copied into '.$dest);
 		$above[] = $set !== '' ? array('folder' => $dest, 'left_out' => '', 'settings' => true, 'text' => $set, 'skipped' => '')
 			: array('folder' => $dest, 'left_out' => $out ? $near['id'] : '', 'settings' => false, 'text' => $out ? 'Left out of '.$by.' into '.$dest
-			: 'Copied into '.zfsmFolderOf($from, $zdataset).' '.zfsmScheduleWhen($from).', by '.$by, 'skipped' => zfsmFolderNotTaken($from, $others, $zdataset, $row, $mounts, $cfg, $wait));
+			: 'Copied into '.zfsmFolderInWords($from, $zdataset).' '.zfsmScheduleWhen($from).', by '.$by, 'skipped' => zfsmFolderNotTaken($from, $others, $zdataset, $row, $mounts, $cfg, $wait));
 	}
 	return array('own' => array_values($own), 'above' => $above);
 }

@@ -918,8 +918,8 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		confirmButtonText: 'Save',
 		denyButtonText: 'Remove',
 		didOpen: (popup) => {
-			popup.querySelector('#zfsm-folder-every').addEventListener('change', () => zfsmRepeatSync(popup, 'zfsm-folder'));
-			zfsmRepeatSync(popup, 'zfsm-folder');
+			popup.querySelectorAll('#zfsm-folder-every, #zfsm-folder-copy').forEach(field => field.addEventListener('change', () => zfsmFolderCopySync(popup)));
+			zfsmFolderCopySync(popup);
 		},
 		preConfirm: () => zfsmFolderCopyChoices(Swal2.getPopup())
 	}).then((result) => {

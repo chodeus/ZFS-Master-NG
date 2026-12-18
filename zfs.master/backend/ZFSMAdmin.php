@@ -300,9 +300,9 @@ try {
 			break;
 
 		case 'schedulefolder':
-			// Main's Schedules, Folder Copy: a dataset's folder copy, a new one or the one id names.
+			// Main's Schedules, Folder Copy: a dataset's folder copy, a new one or the one id names; copy: 'mirror' or 'versions', with keep.
 			echo zfsmScheduleSavedJson(zfsmScheduleFolderSave(zfsmPostString('zdataset'), zfsmPostString('id'), zfsmPostString('every'), zfsmPostString('folder'), zfsmPostString('time'),
-				zfsmPostString('days'), $zfsm_cfg), $zfsm_cfg);
+				zfsmPostString('days'), zfsmPostString('copy'), zfsmPostKeep(), $zfsm_cfg), $zfsm_cfg);
 			break;
 
 		case 'schedulefolderout':
@@ -312,8 +312,8 @@ try {
 
 		case 'schedulefolders':
 			// Settings' Copy Every Dataset to a Folder.
-			echo zfsmScheduleSavedJson(zfsmScheduleFoldersSave(zfsmPostString('folder'), zfsmPostString('every'), zfsmPostString('time'), zfsmPostString('days'), $zfsm_cfg,
-				ZFSM_SCHEDULE_COUNT_WAIT, zfsmPostLeaveOut()), $zfsm_cfg);
+			echo zfsmScheduleSavedJson(zfsmScheduleFoldersSave(zfsmPostString('folder'), zfsmPostString('every'), zfsmPostString('time'), zfsmPostString('days'), zfsmPostString('copy'),
+				zfsmPostKeep(), $zfsm_cfg, ZFSM_SCHEDULE_COUNT_WAIT, zfsmPostLeaveOut()), $zfsm_cfg);
 			break;
 
 		case 'schedulecopies':

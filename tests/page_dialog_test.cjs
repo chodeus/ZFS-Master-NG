@@ -818,20 +818,21 @@ async function confirm() {
     await schedules();
     assert.deepEqual(lines().slice(1), [['No folder copies.', ''], ['Add Folder Copy', '']], 'none: it says so, with Add');
     window.Swal2.close();
-    const own = {every: 'cron', time: '0 3 * * *', days: [0, 1, 2, 3, 4, 5, 6], keep: '', id: 'a1b2c3d4', folder: '/mnt/usb/<b>', text: 'Its own: a mirror in /mnt/usb/<b>/tank_data on 0 3 * * *',
+    const own = {every: 'cron', time: '0 3 * * *', days: [0, 1, 2, 3, 4, 5, 6], keep: '3', id: 'a1b2c3d4', folder: '/mnt/usb/<b>', copy: 'versions',
+      text: 'Its own: dated versions in /mnt/usb/<b>/tank_data on 0 3 * * *; it keeps the newest 3 versions',
       skipped: 'the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/usb/<b>'};
     schedulePreview = Object.assign(warned(false), {warning: null, folders: {own: [own], above: [
       {folder: '/mnt/disk1/backup', left_out: '', settings: false, text: 'Copied into /mnt/disk1/backup/tank/data every day at 03:00, by the folder copy of tank', skipped: ''},
       {folder: '/mnt/disk2/backup', left_out: 'e5f6a7b8', settings: false, text: 'Left out of the folder copy of tank into /mnt/disk2/backup', skipped: ''},
       {folder: '/mnt/disk3/every', left_out: '', settings: true, text: 'Copy Every Dataset to a Folder, which leaves this dataset out (Leave Out: data): not copied into /mnt/disk3/every', skipped: ''}]}});
     await schedules();
-    assert.deepEqual(lines(), [['Folder Copies:Each copies this dataset and those below into a folder, which each run makes match it. Guide', ''],
-      ['Its own: a mirror in /mnt/usb/<b>/tank_data on 0 3 * * *. No run copies while the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/usb/<b> Edit', 'rgb(226, 40, 40)'],
+    assert.deepEqual(lines(), [['Folder Copies:Each copies this dataset and those below into a folder, as a mirror or dated versions. Guide', ''],
+      ['Its own: dated versions in /mnt/usb/<b>/tank_data on 0 3 * * *; it keeps the newest 3 versions. No run copies while the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/usb/<b> Edit', 'rgb(226, 40, 40)'],
       ['Copied into /mnt/disk1/backup/tank/data every day at 03:00, by the folder copy of tank Leave Out', ''], ['Left out of the folder copy of tank into /mnt/disk2/backup Put Back', ''],
       ['Copy Every Dataset to a Folder, which leaves this dataset out (Leave Out: data): not copied into /mnt/disk3/every', ''], ['Add Folder Copy', '']],
       'each as text, the reason its runs copy nothing in red');
     const named = Array.from(group().querySelectorAll('button[aria-describedby]'), button => button.textContent + ': ' + window.document.getElementById(button.getAttribute('aria-describedby')).textContent.slice(0, 20));
-    assert.deepEqual([named, group().querySelectorAll('button').length], [['Edit: Its own: a mirror in', 'Leave Out: Copied into /mnt/dis', 'Put Back: Left out of the fold'], 4],
+    assert.deepEqual([named, group().querySelectorAll('button').length], [['Edit: Its own: dated versi', 'Leave Out: Copied into /mnt/dis', 'Put Back: Left out of the fold'], 4],
       'each button is named by its line; the one left out in Settings has none');
     // Add: typed in Schedules first, shown or not, stays through it.
     await pick('hourly');
@@ -846,18 +847,32 @@ async function confirm() {
     const deny = () => window.Swal2.getDenyButton();
     assert.deepEqual([window.Swal2.getTitle().textContent, dest().value, dest().placeholder, dest().labels[0].textContent, window.document.getElementById('zfsm-folder-dest-hint').textContent,
       Array.from(folderEvery().options, option => option.textContent), folderEvery().value, visible('zfsm-folder-days-row'), window.document.getElementById('zfsm-folder-time').value,
-      window.document.querySelectorAll('.zfsm-folder-day:checked').length, window.document.getElementById('zfsm-folder-keep'), deny().style.display !== 'none', posts],
+      window.document.querySelectorAll('.zfsm-folder-day:checked').length, visible('zfsm-folder-keep-row'), deny().style.display !== 'none', posts],
       ['Folder Copytank/data', '', '/mnt/disk1/backup', 'Folder:', 'A folder already there under /mnt, on a disk or pool: tank/data goes into <folder>/tank_data. Guide',
-        ['Every hour', 'On days of the week', 'Custom (cron)', 'When the array starts', 'When a script starts it'], 'days', true, '00:00', 7, null, false, []],
-      'Add Folder Copy: an empty Folder with its hint, every day at 00:00, no Keep and no Remove; nothing sent yet');
+        ['Every hour', 'On days of the week', 'Custom (cron)', 'When the array starts', 'When a script starts it'], 'days', true, '00:00', 7, false, false, []],
+      'Add Folder Copy: an empty Folder with its hint, every day at 00:00, no Versions to keep and no Remove; nothing sent yet');
+    const kind = () => window.document.getElementById('zfsm-folder-copy');
+    const keep = () => window.document.getElementById('zfsm-folder-keep');
+    const pickCopy = async value => { kind().value = value; kind().dispatchEvent(new window.Event('change')); await settle(); };
+    assert.deepEqual([Array.from(kind().options, option => option.textContent), kind().value, kind().labels[0].firstChild.textContent, window.document.getElementById(kind().getAttribute('aria-describedby')).textContent],
+      [['Mirror', 'Dated versions'], 'mirror', 'Copy:', 'Mirror: the folder matches the dataset. Dated versions: each run adds a folder named by this server\'s date and time, which shares unchanged files '
+        + 'with the one before. Guide'], 'Copy: a Mirror at first, with its hint');
+    await pickCopy('versions');
+    assert.deepEqual([visible('zfsm-folder-keep-row'), keep().value, keep().placeholder, keep().labels[0].textContent, window.document.getElementById(keep().getAttribute('aria-describedby')).textContent],
+      [true, '', 'all', 'Versions to keep:', 'As Snapshots to keep, counted by the date in each version\'s name. Empty keeps all. The newest always stays. Guide'], 'Dated versions shows Versions to keep');
+    keep().value = ' 7d ';
+    await pickCopy('mirror');
     await pickFolder('cron');
-    assert.deepEqual([visible('zfsm-folder-cron-row'), visible('zfsm-folder-days-row')], [true, false], 'Custom (cron) shows its Cron line, no Days');
+    assert.deepEqual([visible('zfsm-folder-cron-row'), visible('zfsm-folder-days-row'), visible('zfsm-folder-keep-row')], [true, false, false],
+      'Custom (cron) shows its Cron line, no Days; a Mirror, no Versions to keep');
     dest().value = '/mnt/disk1/Cold Storage ';
     window.document.getElementById('zfsm-folder-cron').value = '0 4 * * *';
     folderAnswer = JSON.stringify({said: 'Saved: a mirror of each of 1 dataset(s) (tank/data and below) in /mnt/disk1/Cold Storage /tank_data on <b>', schedules_html: '<span>x</span>'});
     await confirm();
-    assert.deepEqual([posts.at(-1), result()], [{cmd: 'schedulefolder', zdataset: 'tank/data', id: '', folder: '/mnt/disk1/Cold Storage ', every: 'cron', time: '0 4 * * *', days: '1,2,3,4,5,6,0'},
-      ['Folder Copy Result', false, 'Saved: a mirror of each of 1 dataset(s) (tank/data and below) in /mnt/disk1/Cold Storage /tank_data on <b>']], 'Save sends a new one, Folder as typed, and shows what was saved, as text');
+    assert.deepEqual([posts.at(-1), result()], [{cmd: 'schedulefolder', zdataset: 'tank/data', id: '', folder: '/mnt/disk1/Cold Storage ', copy: 'mirror', every: 'cron', time: '0 4 * * *',
+      days: '1,2,3,4,5,6,0', keep: ''},
+      ['Folder Copy Result', false, 'Saved: a mirror of each of 1 dataset(s) (tank/data and below) in /mnt/disk1/Cold Storage /tank_data on <b>']],
+      'Save sends a new one, Folder as typed, a Mirror with no Versions to keep, and shows what was saved, as text');
     posts.length = 0;
     window.Swal2.clickConfirm();
     await settle();
@@ -866,13 +881,14 @@ async function confirm() {
     // Edit: its own Folder and Repeat, Save sends its id; a refusal says why, then Schedules again.
     group().querySelector('.zfsm-folder-edit').click();
     await settle();
-    assert.deepEqual([dest().value, folderEvery().value, window.document.getElementById('zfsm-folder-cron').value, visible('zfsm-folder-cron-row'), deny().textContent, deny().style.display !== 'none'],
-      ['/mnt/usb/<b>', 'cron', '0 3 * * *', true, 'Remove', true], 'Edit opens with its Folder and Repeat, and Remove');
+    assert.deepEqual([dest().value, kind().value, folderEvery().value, window.document.getElementById('zfsm-folder-cron').value, visible('zfsm-folder-cron-row'), keep().value,
+      visible('zfsm-folder-keep-row'), deny().textContent, deny().style.display !== 'none'],
+      ['/mnt/usb/<b>', 'versions', 'cron', '0 3 * * *', true, '3', true, 'Remove', true], 'Edit opens with its Folder, Copy, Repeat and Versions to keep, and Remove');
     dest().value = 'backup';
     folderAnswer = JSON.stringify({error: 'Nothing was saved: under Folder, name a folder under /mnt, such as /mnt/disk1/backup'});
     await confirm();
-    assert.deepEqual([posts.at(-1).id, posts.at(-1).folder, result()], ['a1b2c3d4', 'backup', ['Folder Copy Result', true, 'Nothing was saved: under Folder, name a folder under /mnt, such as /mnt/disk1/backup']],
-      'Save sends its id; a refusal says why');
+    assert.deepEqual([posts.at(-1).id, posts.at(-1).folder, posts.at(-1).copy, posts.at(-1).keep, result()], ['a1b2c3d4', 'backup', 'versions', '3',
+      ['Folder Copy Result', true, 'Nothing was saved: under Folder, name a folder under /mnt, such as /mnt/disk1/backup']], 'Save sends its id and Versions to keep; a refusal says why');
     window.Swal2.clickConfirm();
     await settle();
     assert.deepEqual([posts.at(-1).cmd, field('keep').value], ['previewschedules', '5'], 'then Schedules again, as typed');
