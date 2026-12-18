@@ -188,7 +188,7 @@ function zfsmFolderNested($outer, $outs, $inner, $ins) {
 	return false;
 }
 
-// zfsmScheduleSnapshotPut of a folder copy, or why not: a Mirror whose runs would refuse a top they copy (zfsmFolderMirrorNot).
+// zfsmScheduleSnapshotPut of a folder copy, or why not: a Mirror whose runs would refuse a dataset they copy (zfsmFolderMirrorNot).
 function zfsmFolderPut($jobs, &$job, $cfg, $listed, $mounts) {
 	$jobs = zfsmScheduleSnapshotPut($jobs, $job, false, $cfg);
 	$not = is_array($jobs) ? zfsmFolderMirrorNot($job, $jobs, $listed, $mounts) : '';
