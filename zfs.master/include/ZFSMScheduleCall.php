@@ -57,9 +57,8 @@ function zfsmScheduleCallRefused($id, $why) {
 	elseif (!zfsmScheduleNotifyHow(zfsmScheduleNotifyLevel(), false)[1]) zfsnotify('ZFS Schedule', $said, '', 'warning');
 }
 
-// A script's run (scripts/schedule.php called, zfsmScheduleCall): cron's, told as Schedule Notifications says; its exit code is
-// ZFSM_SCHEDULE_CALL_STOPPED when an array stop ended it, 1 when it told a problem, ZFSM_SCHEDULE_CALL_UNDONE when it left work undone
-// with none.
+// A script's run (scripts/schedule.php called, zfsmScheduleCall): cron's, told as Schedule Notifications says; zfsmScheduleCallRun
+// reads its exit code.
 function zfsmScheduleRunByScript($id, $cfg, $now) {
 	zfsmLog('Schedule '.$id.': started by a script', LOG_NOTICE);
 	zfsmJobTold(null);
