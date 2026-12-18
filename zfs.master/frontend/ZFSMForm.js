@@ -1,4 +1,4 @@
-// What the Schedules and Replicate forms share, and Settings' Change Keep: the Server select, the Guide link, a warning, a hint, their wider dialog, Repeat's rows and Keep's.
+// What the Schedules, Folder Copy and Replicate forms share, and Settings' Change Keep: the Server select, the Guide link, a warning, a hint, their wider dialog, Repeat's rows and Keep's.
 
 // A Server select: This server, then each of servers (names), selected picked; error: the id of the line saying why the list is short.
 function zfsmServerSelect(id, servers, selected, error = '') {
@@ -23,14 +23,14 @@ function zfsmHint(id, text, section) {
 	return '<span id="'+id+'" style="display:block;font-size:.9em;opacity:.8;margin-top:.2em">'+text+' '+zfsmGuideLink(section)+'</span>';
 }
 
-// The Schedules and Replicate forms: wider than a message, for their fields and hints; a phone's screen still caps it.
+// The Schedules, Folder Copy and Replicate forms: wider than a message, for their fields and hints; a phone's screen still caps it.
 function zfsmFormDialog(options) {
 	return Swal2.fire(Object.assign({width: '44em'}, options));
 }
 
-// Repeat's select of choices ([value, text]), then after, then its rows (zfsmRepeatSync), ids starting with prefix, with copies Copy Keeps'
-// too; start: what they show first (zfsmScheduleDialogFields, a cron line as time; zfsmScheduleDialogCopies' copy_keeps), else the first choice at 00:00 daily.
-function zfsmRepeatHtml(prefix, label, choices, start = {}, copies = false, after = '') {
+// Repeat's select of choices ([value, text]), then after, then its rows (zfsmRepeatSync), ids starting with prefix; a form with Keep adds
+// zfsmKeepRowsHtml. start: what they show first (zfsmScheduleDialogFields, a cron line as time), else the first choice at 00:00 daily.
+function zfsmRepeatHtml(prefix, label, choices, start = {}, after = '') {
 	const esc = zfsmEscape;
 	const cron = start.every === 'cron';
 	const ticked = start.days || [0, 1, 2, 3, 4, 5, 6];
@@ -42,8 +42,7 @@ function zfsmRepeatHtml(prefix, label, choices, start = {}, copies = false, afte
 		+'<div id="'+prefix+'-days-row" role="group" aria-label="Days" style="margin:.5em 0;display:none">Days:<br>'+days+'</div>'
 		+'<p id="'+prefix+'-time-row" style="margin:.5em 0;display:none"><label style="display:block">Starts at (this server\'s time):<input id="'+prefix+'-time" type="time" value="'+esc(cron ? '00:00' : start.time || '00:00')+'" style="width:100%"></label></p>'
 		+'<p id="'+prefix+'-cron-row" style="margin:.5em 0;display:none"><label style="display:block">Cron line:<input id="'+prefix+'-cron" type="text" maxlength="255" style="width:100%" placeholder="*/15 * * * *" value="'+esc(cron ? start.time : '')+'" aria-describedby="'+prefix+'-cron-hint"></label>'
-		+zfsmHint(prefix+'-cron-hint', 'Minute, hour, day of the month, month and day of the week, as in the User Scripts plugin\'s Custom schedule: <code>*/15 * * * *</code> runs every 15 minutes.', 'custom-times')+'</p>'
-		+zfsmKeepRowsHtml(prefix, start.keep, start.copy_keeps, copies, false);
+		+zfsmHint(prefix+'-cron-hint', 'Minute, hour, day of the month, month and day of the week, as in the User Scripts plugin\'s Custom schedule: <code>*/15 * * * *</code> runs every 15 minutes.', 'custom-times')+'</p>';
 }
 
 // Snapshots to keep, then with copies Copy Keeps: Repeat's rows (zfsmRepeatSync shows them) and Settings' Change Keep.
@@ -56,32 +55,36 @@ function zfsmKeepRowsHtml(prefix, keep, copyKeeps, copies, shown = true) {
 			+zfsmHint(prefix+'-copy-keeps-hint', 'Empty: the copy loses what Snapshots to keep removes here. Type all to keep every snapshot in it, or rules such as 30d 12m, which count every snapshot in it.', 'copy-keeps')+'</p>' : '');
 }
 
+// Repeat's choices that run, as [value, text], after a form's own first ones (Default and None, Once).
+function zfsmRepeatChoicesThatRun() {
+	return [['hourly', 'Every hour'], ['days', 'On days of the week'], ['cron', 'Custom (cron)'], ['start', 'When the array starts'], ['called', 'When a script starts it']];
+}
+
 // Repeat's choices that run: zfsmScheduleRepeats (ZFSMSchedule.php).
 function zfsmRepeats(every) {
-	return every === 'hourly' || every === 'days' || every === 'cron' || every === 'start';
+	return every === 'hourly' || every === 'days' || every === 'cron' || every === 'start' || every === 'called';
 }
 
 // Shows the rows that fit Repeat's choice: Days and Starts at for days of the week, Cron line for Custom (cron), Snapshots to keep for
-// any repeat, and Copy Keeps with it while the copy is here (local). Its value.
+// any repeat, and Copy Keeps with it while this server keeps the copy (local: here or on a ZFS host); a row the form lacks is passed over. Its value.
 function zfsmRepeatSync(root, prefix, local = true) {
 	const every = root.querySelector('#'+prefix+'-every').value;
-	const show = (id, shown) => { root.querySelector('#'+prefix+id).style.display = shown ? '' : 'none'; };
+	const show = (id, shown) => { const row = root.querySelector('#'+prefix+id); if (row) row.style.display = shown ? '' : 'none'; };
 	const repeats = zfsmRepeats(every);
 	show('-cron-row', every === 'cron');
 	show('-keep-row', repeats);
+	show('-copy-keeps-row', local && repeats);
 	show('-days-row', every === 'days');
 	show('-time-row', every === 'days');
-	// Only Replicate and Replication have a Copy Keeps row.
-	const copy = root.querySelector('#'+prefix+'-copy-keeps-row');
-	if (copy) copy.style.display = local && repeats ? '' : 'none';
 	return every;
 }
 
-// What Repeat's rows hold, as the server reads them: a cron line as time; Copy Keeps only while it shows, else '' (none).
+// What Repeat's rows hold, as the server reads them: a cron line as time; Keep '' in a form without it, Copy Keeps only while it shows, else '' (none).
 function zfsmRepeatChoices(root, prefix) {
-	const copy = root.querySelector('#'+prefix+'-copy-keeps-row');
-	const every = root.querySelector('#'+prefix+'-every').value;
-	return {every: every, time: root.querySelector('#'+prefix+(every === 'cron' ? '-cron' : '-time')).value,
-		days: Array.from(root.querySelectorAll('.'+prefix+'-day:checked'), box => box.value).join(','), keep: root.querySelector('#'+prefix+'-keep').value.trim(),
-		copy_keeps: copy && copy.style.display !== 'none' ? root.querySelector('#'+prefix+'-copy-keeps').value.trim() : ''};
+	const field = id => root.querySelector('#'+prefix+id);
+	const copy = field('-copy-keeps-row');
+	const every = field('-every').value;
+	return {every: every, time: field(every === 'cron' ? '-cron' : '-time').value,
+		days: Array.from(root.querySelectorAll('.'+prefix+'-day:checked'), box => box.value).join(','), keep: field('-keep') ? field('-keep').value.trim() : '',
+		copy_keeps: copy && copy.style.display !== 'none' ? field('-copy-keeps').value.trim() : ''};
 }

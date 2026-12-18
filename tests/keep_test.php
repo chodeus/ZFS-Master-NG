@@ -135,7 +135,7 @@ $reset();
 same(0, $run(6), 'a run whose Keep fails still landed');
 putenv('ZFSM_TEST_DESTROY_FAIL');
 $kept = 'Keep could not remove backup/data@'.$n(4).' (cannot destroy \'backup/data@'.$n(4).'\': Input/output error), so its source stays too: tank/data@'.$n(4).'. They stay, and the next run tries again';
-same(array(array('warning: Replication of tank/data@'.$n(6).' to backup/data finished (changes since '.$n(5).'). '.zfsmSafeText($kept).'. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.'),
+same(array(array('warning: Replication of tank/data@'.$n(6).' to backup/data finished (changes since '.$n(5).'). '.zfsmSafeText($kept).'. Later problems of its runs are logged in /var/log/zfs.master.log, not notified, until a run works again; Run Now still notifies.'),
 	array($n(4), $n(5), $n(6)), 1), array($notified(), array_slice($short('tank/data'), -3), zfsmScheduleFailures($id)), 'says which stays and why; both stay; counted');
 same('warning: '.$wiki.'keep-could-not-remove-a-snapshot', $linked(), 'with its View link');
 same(1, substr_count($log(), zfsmSafeText('Replication of tank/data to backup/data: '.$kept)), 'and logs it');
@@ -268,7 +268,7 @@ same(array(0, array(), array('a')), array(zfsmRunReplicate('tank/data', 'a', 'ba
 $far = zfsmKeepTag('nas', 'copy');
 foreach (array('r1', 'r2') as $name) createDatasetSnapshot('tank/data', $name, 0, array(ZFSM_KEEP_TAG => $far));
 $reset();
-same(array('', array('destroy tank/data@r1'), array()), array(zfsmKeepPrune('tank/data', array('server' => 'nas', 'dest' => 'copy', 'snapshot' => 'tank/data@r2'), 1, $far), $destroys(), preg_grep('/ copy$/', $read('calls.log'))), 'to a server, only here, and the copy is not asked');
+same(array('', array('destroy tank/data@r1'), array()), array(zfsmKeepPrune('tank/data', array('server' => 'nas', 'dest' => 'copy', 'snapshot' => 'tank/data@r2'), 1, $far, null, array('server' => 'nas')), $destroys(), preg_grep('/ copy$/', $read('calls.log'))), 'to a server, only here, and the copy is not asked');
 // A run removes at most 50, oldest first, of those it can: the copy's held or cloned ones and their twins take no place.
 $many = zfsmKeepTag('', 'backup/many');
 $append('datasets', "tank/many\tfilesystem");
@@ -305,7 +305,7 @@ same(array('', array('c4', 'c5'), array('c1', 'c3', 'c4', 'c5'), 5), array(zfsmK
 	'the source keeps its newest 2 though the copy\'s c1 is held; the copy its newest 3 and the held one, the one made by hand counted');
 same(1, substr_count($log(), 'Removed backup/ck@hand (not among the newest 3 Copy Keeps keeps)'), 'each removal from the copy says why');
 $reset();
-same(array('', array()), array(zfsmKeepCopyPrune(array('server' => 'nas') + $plan, 1), $destroys()), 'never a copy on a server: a dataset here can have its name');
+same(array('', array()), array(zfsmKeepCopyPrune(array('server' => 'nas') + $plan, 1, array('server' => 'nas')), $destroys()), 'never a copy on a server: a dataset here can have its name');
 list($ca, $plan) = $pair('ca', 9400);
 $reset();
 same(array('', array('c4', 'c5'), array('hand', 'c1', 'c2', 'c3', 'c4', 'c5')), array(zfsmKeepPrune('tank/ca', $plan, 2, $ca, 0), $short('tank/ca'), $short('backup/ca')), 'all keeps every one in the copy');

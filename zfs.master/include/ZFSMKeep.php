@@ -35,36 +35,46 @@ function zfsmKeepHoldTag($tag) {
 }
 
 // $zdataset's snapshots, oldest first, with when each was taken, held, cloned and Keep's tag; null when they can't be read. A row
-// that doesn't parse is left out, so Keep neither removes nor counts it and keeps more, never fewer.
-function zfsmKeepSnapshots($zdataset) {
-	$by = zfsmKeepSnapshotsOf(array($zdataset));
+// that doesn't parse is left out, so Keep neither removes nor counts it and keeps more, never fewer. $target: where it lives.
+function zfsmKeepSnapshots($zdataset, $target = array('server' => '')) {
+	$by = zfsmKeepSnapshotsOf(array($zdataset), $target);
 	return is_string($by) ? null : $by[$zdataset];
 }
 
-// zfsmKeepSnapshots of each of $datasets, in one zfs list; why not when they can't be read.
-function zfsmKeepSnapshotsOf($datasets) {
+// zfsmKeepSnapshots of each of $datasets, in one zfs list where they live ($target: here or a ZFS host); why not when they can't be read.
+function zfsmKeepSnapshotsOf($datasets, $target = array('server' => '')) {
 	$extra = array('creation', 'userrefs', 'clones', ZFSM_KEEP_TAG);
 	$columns = implode(',', array_merge(array('name', 'guid', 'createtxg'), $extra));
-	$listed = runProcess('zfs', array_merge(array('list', '-H', '-p', '-d', '1', '-t', 'snapshot', '-o', $columns, '-s', 'createtxg'), $datasets));
-	if (($listed['code'] ?? 1) !== 0) return zfsmCommandError($listed, 'zfs list failed');
+	// A host's list past 16 MiB fails, so Keep keeps all.
+	$listed = zfsmReplicaTargetZfs($target, array_merge(array('list', '-H', '-p', '-d', '1', '-t', 'snapshot', '-o', $columns, '-s', 'createtxg'), $datasets), ZFSM_REPLICA_LIST_BYTES);
+	if (($listed['code'] ?? 1) !== 0) return zfsmKeepError($listed, 'zfs list failed');
 	$lines = array();
 	foreach (zfsmLines($listed['output']) as $line) $lines[(string)strstr($line, '@', true)][] = $line;
 	$by = array();
-	foreach ($datasets as $zdataset) $by[$zdataset] = array_values(array_filter(array_map('zfsmKeepRow', zfsmReplicaMarksIn($zdataset, implode("\n", $lines[$zdataset] ?? array()), $extra))));
+	foreach ($datasets as $zdataset) {
+		$rows = array_map(function($mark) use ($target) { return zfsmKeepRow($mark, $target); }, zfsmReplicaMarksIn($zdataset, implode("\n", $lines[$zdataset] ?? array()), $extra));
+		$by[$zdataset] = array_values(array_filter($rows));
+	}
 	return $by;
 }
 
-function zfsmKeepRow($mark) {
+// A snapshot's row, with where it lives ('on'), where zfsmKeepRemove destroys it.
+function zfsmKeepRow($mark, $target) {
 	if (!preg_match('/^[0-9]+$/D', $mark['userrefs']) || !preg_match('/^[0-9]+$/D', $mark['creation'])) return null;
 	return array('name' => $mark['name'], 'guid' => $mark['guid'], 'txg' => $mark['txg'], 'creation' => (int)$mark['creation'], 'held' => $mark['userrefs'] !== '0',
-		'cloned' => $mark['clones'] !== '' && $mark['clones'] !== '-', 'tag' => $mark[ZFSM_KEEP_TAG]);
+		'cloned' => $mark['clones'] !== '' && $mark['clones'] !== '-', 'tag' => $mark[ZFSM_KEEP_TAG], 'on' => $target);
+}
+
+// Why zfs failed, here (zfsmCommandError with $fallback) or on a ZFS host (zfsmReplicaAsk's error, which names ssh's own failures).
+function zfsmKeepError($answer, $fallback) {
+	return $answer['error'] ?? zfsmCommandError($answer, $fallback);
 }
 
 // The snapshots $tag marks ($tag null: every one) that $keep's rules don't keep (none without rules), oldest first, never one
 // held or cloned; null when they can't be read. The caller takes ZFSM_KEEP_PER_RUN of those it can remove.
-function zfsmKeepSurplus($zdataset, $keep, $tag) {
+function zfsmKeepSurplus($zdataset, $keep, $tag, $target = array('server' => '')) {
 	if (!zfsmKeepRules($keep)) return array();
-	$snapshots = zfsmKeepSnapshots($zdataset);
+	$snapshots = zfsmKeepSnapshots($zdataset, $target);
 	return $snapshots === null ? null : zfsmKeepPast($snapshots, $keep, $tag);
 }
 
@@ -93,39 +103,40 @@ function zfsmKeepKept($newest, $rules) {
 	return $kept;
 }
 
-// Destroys $snapshot only while it is still the one read ($guid), and logs it with $why: '' when it is gone, else why it stays.
-function zfsmKeepDestroy($snapshot, $guid, $why) {
+// Destroys $snapshot where it lives ($target) only while it is still the one read ($guid), and logs it with $why: '' when it is gone,
+// else why it stays.
+function zfsmKeepDestroy($snapshot, $guid, $why, $target = array('server' => '')) {
 	if (!zfsmValidSnapshotName($snapshot)) return 'it is no snapshot';
-	$now = runProcess('zfs', array('get', '-H', '-p', '-o', 'value', 'guid', $snapshot));
-	if (($now['code'] ?? 1) !== 0) return zfsmDatasetMissingSaid($now['output'] ?? '') ? '' : zfsmCommandError($now, 'its guid could not be read');
+	$now = zfsmReplicaTargetZfs($target, array('get', '-H', '-p', '-o', 'value', 'guid', $snapshot));
+	if (($now['code'] ?? 1) !== 0) return zfsmDatasetMissingSaid($now['output'] ?? '') ? '' : zfsmKeepError($now, 'its guid could not be read');
 	if (trim((string)$now['output']) !== $guid) return 'another snapshot has its name now';
-	$destroyed = runProcess('zfs', array('destroy', $snapshot));
-	if (($destroyed['code'] ?? 1) !== 0) return zfsmCommandError($destroyed, 'zfs destroy failed');
-	zfsmLog('Removed '.$snapshot.' ('.$why.')', LOG_NOTICE);
+	$destroyed = zfsmReplicaTargetZfs($target, array('destroy', $snapshot));
+	if (($destroyed['code'] ?? 1) !== 0) return zfsmKeepError($destroyed, 'zfs destroy failed');
+	zfsmLog('Removed '.zfsmReplicaTargetWhere($target, $snapshot).' ('.$why.')', LOG_NOTICE);
 	return '';
 }
 
-// The snapshots of $plan's copy by guid; none for a copy on another server, which keeps what that server decides; null when
+// The snapshots of $plan's copy on $target by guid; none for a trusted server's copy, which keeps what that server decides; null when
 // they can't be read.
-function zfsmKeepCopies($plan) {
-	if ($plan['server'] !== '') return array();
-	$listed = zfsmKeepSnapshots($plan['dest']);
+function zfsmKeepCopies($plan, $target) {
+	if (!zfsmReplicaTargetKept($target)) return array();
+	$listed = zfsmKeepSnapshots($plan['dest'], $target);
 	return $listed === null ? null : array_column($listed, null, 'guid');
 }
 
-// After a run to $plan's copy landed: Keep (zfsmKeepPruneSource), then Copy Keeps (zfsmKeepCopyPrune), each on its own. '' or what
-// stayed and why.
-function zfsmKeepPrune($zdataset, $plan, $keep, $tag, $copy_keeps = null) {
-	return implode('. ', array_filter(array(zfsmKeepPruneSource($zdataset, $plan, $keep, $tag, $copy_keeps === null), zfsmKeepCopyPrune($plan, $copy_keeps)), 'strlen'));
+// After a run to $plan's copy on $target landed: Keep (zfsmKeepPruneSource), then Copy Keeps (zfsmKeepCopyPrune), each on its own. ''
+// or what stayed and why.
+function zfsmKeepPrune($zdataset, $plan, $keep, $tag, $copy_keeps = null, $target = array('server' => '')) {
+	return implode('. ', array_filter(array(zfsmKeepPruneSource($zdataset, $plan, $keep, $tag, $copy_keeps === null, $target), zfsmKeepCopyPrune($plan, $copy_keeps, $target)), 'strlen'));
 }
 
-// $zdataset's snapshots $tag marks that $keep doesn't keep go; with $twins, a copy's here first (by guid), and a source stays while
-// its copy's is held, cloned or fails to go: Keep finds those only through it. '' or what stayed and why.
-function zfsmKeepPruneSource($zdataset, $plan, $keep, $tag, $twins) {
+// $zdataset's snapshots $tag marks that $keep doesn't keep go; with $twins, a copy's on $target first (by guid: here or on a ZFS host),
+// and a source stays while its copy's is held, cloned or fails to go: Keep finds those only through it. '' or what stayed and why.
+function zfsmKeepPruneSource($zdataset, $plan, $keep, $tag, $twins, $target) {
 	$surplus = zfsmKeepSurplus($zdataset, $keep, $tag);
 	if ($surplus === null) return 'Keep could not read the snapshots of '.$zdataset;
-	$copies = $surplus && $twins ? zfsmKeepCopies($plan) : array();
-	if ($copies === null) return 'Keep could not read the snapshots of '.$plan['dest'];
+	$copies = $surplus && $twins ? zfsmKeepCopies($plan, $target) : array();
+	if ($copies === null) return 'Keep could not read the snapshots of '.zfsmReplicaTargetWhere($target, $plan['dest']);
 	// Not the one this run sent (the next one sends the changes since), nor one whose twin on the copy is held or cloned.
 	$removable = array_filter($surplus, function($snapshot) use ($plan, $copies) {
 		$copy = $copies[$snapshot['guid']] ?? null;
@@ -134,20 +145,20 @@ function zfsmKeepPruneSource($zdataset, $plan, $keep, $tag, $twins) {
 	return zfsmKeepStayed('Keep', zfsmKeepRemove($removable, $copies, zfsmKeepWhy($keep, 'its schedule')), 'run');
 }
 
-// Copy Keeps ($copy_keeps; null: none, 0: all) of a copy here, as Keep Replicas keeps on a server that receives copies but sparing
-// the one this run sent. '' or what stayed and why.
-function zfsmKeepCopyPrune($plan, $copy_keeps) {
-	// Never a copy on a server: a dataset here can have its name.
-	if ($copy_keeps === null || $plan['server'] !== '') return '';
+// Copy Keeps ($copy_keeps; null: none, 0: all) of a copy here or on a ZFS host ($target), as Keep Replicas keeps on a server that
+// receives copies but sparing the one this run sent. '' or what stayed and why.
+function zfsmKeepCopyPrune($plan, $copy_keeps, $target) {
+	// Never a trusted server's copy: a dataset here can have its name.
+	if ($copy_keeps === null || !zfsmReplicaTargetKept($target)) return '';
 	// The one this run sent stays even below a newer one: the source's next runs send from it.
-	return zfsmKeepEvery($plan['dest'], $copy_keeps, 'Copy Keeps', 'run', $plan['dest'].strstr($plan['snapshot'], '@'));
+	return zfsmKeepEvery($plan['dest'], $copy_keeps, 'Copy Keeps', 'run', $plan['dest'].strstr($plan['snapshot'], '@'), $target);
 }
 
-// $zdataset's snapshots $keep doesn't keep go, every one counting, but $spare (a snapshot's name); $who keeps them. '' or what stayed
-// and why.
-function zfsmKeepEvery($zdataset, $keep, $who, $then, $spare = '') {
-	$surplus = zfsmKeepSurplus($zdataset, $keep, null);
-	if ($surplus === null) return $who.' could not read the snapshots of '.$zdataset;
+// $zdataset's snapshots on $target that $keep doesn't keep go, every one counting, but $spare (a snapshot's name); $who keeps them. ''
+// or what stayed and why.
+function zfsmKeepEvery($zdataset, $keep, $who, $then, $spare = '', $target = array('server' => '')) {
+	$surplus = zfsmKeepSurplus($zdataset, $keep, null, $target);
+	if ($surplus === null) return $who.' could not read the snapshots of '.zfsmReplicaTargetWhere($target, $zdataset);
 	$removable = array_filter($surplus, function($snapshot) use ($spare) { return $snapshot['name'] !== $spare; });
 	return zfsmKeepStayed($who, zfsmKeepRemove($removable, array(), zfsmKeepWhy($keep, $who)), $then);
 }
@@ -158,13 +169,13 @@ function zfsmKeepRemove($removable, $copies, $why) {
 	$stayed = array();
 	foreach (array_slice($removable, 0, ZFSM_KEEP_PER_RUN) as $snapshot) {
 		$copy = $copies[$snapshot['guid']] ?? null;
-		$failed = $copy === null ? '' : zfsmKeepDestroy($copy['name'], $copy['guid'], $why);
+		$failed = $copy === null ? '' : zfsmKeepDestroy($copy['name'], $copy['guid'], $why, $copy['on']);
 		if ($failed !== '') {
-			$stayed[] = $copy['name'].' ('.$failed.')'.ZFSM_KEEP_TWIN.$snapshot['name'];
+			$stayed[] = zfsmReplicaTargetWhere($copy['on'], $copy['name']).' ('.$failed.')'.ZFSM_KEEP_TWIN.$snapshot['name'];
 			continue;
 		}
-		$failed = zfsmKeepDestroy($snapshot['name'], $snapshot['guid'], $why);
-		if ($failed !== '') $stayed[] = $snapshot['name'].' ('.$failed.')';
+		$failed = zfsmKeepDestroy($snapshot['name'], $snapshot['guid'], $why, $snapshot['on']);
+		if ($failed !== '') $stayed[] = zfsmReplicaTargetWhere($snapshot['on'], $snapshot['name']).' ('.$failed.')';
 	}
 	return $stayed;
 }
@@ -248,10 +259,10 @@ function zfsmKeepStopped($zdataset, $tag, $token, $held) {
 	return $note === '' ? '' : ' '.$note.'.';
 }
 
-// After a run ends ($code 0: it landed), its Keep ($keep null: a run that is no schedule's) and Copy Keeps, logged and added to its
-// notification's $text and $type.
-function zfsmKeepAfter($code, $zdataset, $plan, $keep, $tag, $to, $text, $type, $copy_keeps = null) {
-	$kept = $code !== 0 || $keep === null ? '' : zfsmKeepPrune($zdataset, $plan, $keep, $tag, $copy_keeps);
+// After a run to $target ends ($code 0: it landed), its Keep ($keep null: a run that is no schedule's) and Copy Keeps, logged and added
+// to its notification's $text and $type.
+function zfsmKeepAfter($code, $zdataset, $plan, $keep, $tag, $to, $text, $type, $copy_keeps = null, $target = array('server' => '')) {
+	$kept = $code !== 0 || $keep === null ? '' : zfsmKeepPrune($zdataset, $plan, $keep, $tag, $copy_keeps, $target);
 	if ($kept === '') return array($text, $type);
 	zfsmLog('Replication of '.$zdataset.' to '.$to.': '.$kept);
 	return array(rtrim($text, '.').'. '.zfsmSafeText($kept).'.', 'warning');

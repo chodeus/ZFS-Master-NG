@@ -42,12 +42,31 @@ function zfsmJobUnlock($lock) {
 // Returns 'started' once it said so (it holds its lock by then, zfsmJobStarted), 'running' when another run holds the lock,
 // or 'failed' with the first of what it printed.
 function zfsmStartJob($script, $args, $lock_file) {
-	$path = ($GLOBALS['docroot'] ?? '/usr/local/emhttp').'/plugins/zfs.master/scripts/'.$script;
-	$php = $GLOBALS['zfsm_php'] ?? '/usr/bin/php';
-	$launch = runProcess('setsid', array_merge(array('-f', $php, '-q', $path), $args));
-	if (in_array('started', preg_split('/\R/', (string)($launch['output'] ?? '')), true)) return array('started', '');
+	$launch = runProcess('setsid', array_merge(array('-f'), zfsmJobCommand($script, $args)));
+	if (zfsmJobSaidStarted($launch)) return array('started', '');
 	if ($lock_file !== null && zfsmJobRunning($lock_file)) return array('running', '');
-	return array('failed', substr(zfsmOneLine($launch['output'] ?? ''), 0, 300));
+	return array('failed', zfsmJobPrinted($launch));
+}
+
+// Runs scripts/<script> as zfsmStartJob starts it, in a session of its own, so it outlives a caller that is stopped, and waits for its
+// end (setsid -w): array(whether it said it started, its exit code, the first of what it printed).
+function zfsmRunJob($script, $args) {
+	$run = runProcess('setsid', array_merge(array('-w'), zfsmJobCommand($script, $args)));
+	return array(zfsmJobSaidStarted($run), $run['code'], zfsmJobPrinted($run));
+}
+
+// PHP and its arguments to run scripts/<script> with $args.
+function zfsmJobCommand($script, $args) {
+	$path = ($GLOBALS['docroot'] ?? '/usr/local/emhttp').'/plugins/zfs.master/scripts/'.$script;
+	return array_merge(array($GLOBALS['zfsm_php'] ?? '/usr/bin/php', '-q', $path), $args);
+}
+
+function zfsmJobSaidStarted($launch) {
+	return in_array('started', preg_split('/\R/', (string)($launch['output'] ?? '')), true);
+}
+
+function zfsmJobPrinted($launch) {
+	return substr(zfsmOneLine($launch['output'] ?? ''), 0, 300);
 }
 
 // The job's side of zfsmStartJob: say "started", then let go of the pipe so the page is answered at once.
@@ -82,4 +101,14 @@ function zfsmJobStopping() {
 function zfsmJobStopNow() {
 	if (zfsmArrayWhyNot(zfsmArrayVar()) === ZFSM_ARRAY_NOT['Stopping']) $GLOBALS['zfsm_stopping'] = true;
 	return zfsmJobStopping();
+}
+
+// Each result this run told, by type (zfsmScheduleNotifier), and 'skipped' for each copy a check held, as a run that copied others is
+// told 'normal': a call that waits reads from them whether the run did all of its work (zfsmScheduleRunByScript). null clears them.
+function zfsmJobTold($type) {
+	$GLOBALS['zfsm_told'] = $type === null ? array() : array_merge($GLOBALS['zfsm_told'] ?? array(), array($type));
+}
+
+function zfsmJobToldTypes() {
+	return $GLOBALS['zfsm_told'] ?? array();
 }

@@ -191,6 +191,21 @@ same(0, zfsmScheduleRun('cc000001', $cfg, $held), 'a copy from an array disk dur
 same(array(1, array(), array(), array('disk1/data@'.$name($held)), false), array(zfsmScheduleFailures('cc000001'), $read('notify-detail.log'), $calls('send'), $snapshots('disk1/data'),
 	in_array('backup/d1data', $datasets(), true)), 'its snapshot taken, nothing sent or notified, its problem still counted');
 same(1, $logged('/ notice \[\d+\] Replication of disk1\/data to backup\/d1data: snapshot taken, not sent while a Parity-Check runs; the first run after the check sends the changes$/'), 'logged');
+// A script's call with --wait of such a copy, through the real script, which reads this test's root and pool (root.php).
+file_put_contents($work.'/root.php', '<?php $GLOBALS["zfsm_root"] = '.var_export($root, true).'; $GLOBALS["zfsm_php"] = '.var_export($work.'/php-root', true).';');
+file_put_contents($work.'/php-root', "#!/bin/sh\nexec ".escapeshellarg(PHP_BINARY).' -n -d '.escapeshellarg('auto_prepend_file='.$work.'/root.php')." \"\$@\"\n");
+chmod($work.'/php-root', 0755);
+$waited = function($id) use ($work) {
+	exec(escapeshellarg($work.'/php-root').' -q '.escapeshellarg(getenv('ZFSM_TEST_DOCROOT').'/plugins/zfs.master/scripts/schedule.php').' call '.$id.' --wait 2>&1', $said, $code);
+	return array($code, $said);
+};
+$undone = array(1, array('Ended, but not all of it was done: /var/log/zfs.master.log says why'));
+$save($job('cc000001', 'disk1/data', 'backup/d1data'), $job('cc000002', 'cache/data', 'disk2/cdata'), $job('cc000003', 'cache/other', 'backup/other'),
+	$job('cc000004', 'disk1/data', 'backup/d1called', 'called'));
+$reset();
+$before = count($snapshots('disk1/data'));
+same(array($undone, 1, array(), false), array($waited('cc000004'), count($snapshots('disk1/data')) - $before, $calls('send'), in_array('backup/d1called', $datasets(), true)),
+	'a call with --wait of a copy the check holds: not all of it done, exit 1; its snapshot taken, nothing sent');
 $var(array('mdResync' => '976762552', 'mdResyncAction' => 'check'));
 $reset();
 same(array(0, array(), array()), array(zfsmScheduleRun('cc000002', $cfg, $t += 600), $calls('send'), $read('notify-detail.log')), 'a copy to an array disk here during a Read-Check: held');
@@ -223,6 +238,21 @@ same(array(array('backup/cache', 'backup/cache/data', 'backup/cache/other'), arr
 same(array(0, array()), array(zfsmScheduleFailures('dd000001'), $read('notify-detail.log')), 'no problem, nothing notified');
 same(1, $logged('/ Schedule dd000001: Scheduled copies under backup: 2 of 4 dataset\(s\) copied\. Snapshot taken, not sent while a parity operation runs; the first run after the check sends the changes \(disk1\/data, disk1\/data\/kid\)$/'), 'its line says which wait');
 same(1, $logged('/ Replication of disk1\/data\/kid to backup\/disk1\/data\/kid: snapshot taken, not sent while a Data-Rebuild runs; /'), 'each one logged');
+// The same copies started by a script's call with --wait: cache's sent, disk1's held, so not all of it done.
+$save($job('dd000001', '', 'backup/', 'called'));
+$reset();
+$had = array(count($snapshots('backup/cache/data')), count($snapshots('backup/cache/other')));
+same(array($undone, array($had[0] + 1, $had[1] + 1), array()), array($waited('dd000001'), array(count($snapshots('backup/cache/data')), count($snapshots('backup/cache/other'))),
+	array_values(preg_grep('~^backup/disk1~', $datasets()))), 'a call with --wait of copies under a dataset, some held: not all of it done, exit 1; the rest sent');
+putenv('ZFSM_TEST_SEND_FAIL=1');
+same(1, zfsmScheduleRunByScript('dd000001', $cfg, $t += 600), 'one with a problem besides the held: the problem, as cron\'s');
+putenv('ZFSM_TEST_SEND_FAIL');
+// A run its notifier tells as skipped, here snapshots of a pool not imported: not all of it done, as a call that waits reads it.
+$save($job('dd000006', 'gone/data', '', 'called'), $job('cc000003', 'cache/other', 'backup/other', 'called'));
+$reset();
+same(array(ZFSM_SCHEDULE_CALL_UNDONE, 1), array(zfsmScheduleRunByScript('dd000006', $cfg, $t += 600),
+	$logged('/ Schedule dd000006: Scheduled snapshots of gone\/data not taken: its pool is not imported$/')), 'a script\'s run told as skipped, its pool not imported');
+same(0, zfsmScheduleRunByScript('cc000003', $cfg, $t += 600), 'and one that did it all, as cron\'s');
 // Into an array disk: all of them wait; a run that only waited clears no problem.
 $save($job('dd000002', '', 'disk2/'));
 $failed('dd000002', 1);
@@ -236,6 +266,13 @@ $var(array('mdResync' => '0', 'mdResyncPos' => '1200', 'mdResyncAction' => 'reco
 $reset();
 same(0, zfsmScheduleRun('dd000001', $cfg, $t += 600), 'the next run, paused');
 same(1, $logged('/ Schedule dd000001: Scheduled copies under backup: 4 of 4 dataset\(s\) copied$/'), 'copies all four');
+$fresh();
+// A copy sent whose bookmark could not be made, told as a problem: a call with --wait says so, though the copy is there.
+$save($job('cc000005', 'cache/other', 'backup/marked', 'called'));
+putenv('ZFSM_TEST_BOOKMARK_FAIL=1');
+same(array(array(1, array('Ended with a problem: /var/log/zfs.master.log says why')), 1, 1), array($waited('cc000005'), count($snapshots('backup/marked')),
+	$logged('/ Replication of cache\/other@\S+ to backup\/marked finished \(in full\)\. The bookmark for the next run could not be made: /')), 'a call with --wait of a copy whose bookmark could not be made: a problem, exit 1; the copy there');
+putenv('ZFSM_TEST_BOOKMARK_FAIL');
 $fresh();
 // The check ends as disk1/data's snapshot is taken: that copy keeps the answer its run read, and its child waits with it.
 $save($job('dd000003', '', 'backup/'));
@@ -280,7 +317,7 @@ putenv('ZFSM_TEST_SNAP_RACE_INI='.$ini);
 $reset();
 $valid = zfsmScheduleRead()['valid'];
 $n = $name($t += 600);
-same(array(array(1, 3, array(), array(), array('disk1/data', 'disk1/data/kid')), array(false, false)),
+same(array(array(1, 3, array(), array(), array('disk1/data', 'disk1/data/kid'), array()), array(false, false)),
 	array(zfsmScheduleCopiesEach(zfsmReplicaTargetOpen(''), $valid['dd000005'], $valid, $cfg, array('disk1/data', 'cache/data', 'disk1/data/kid'), zfsmScheduleCoverRead($cfg, ZFSM_SCHEDULE_COVER_WAIT), $n, 0),
 	array(is_file($ini.'.next'), is_file($ini.'.later'))), 'a check that starts and ends between two copies: cache/data copied, both of disk1\'s held');
 same(array(), array_values(preg_grep('~^send .* disk1/~', $read('calls.log'))), 'none of disk1\'s sent');
@@ -406,14 +443,16 @@ $fresh();
 $scripts = array(
 	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/schedule.php', 'run', '0a1b2c3d'),
 	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/schedule.php', 'now', '0a1b2c3d', '1800000000'),
+	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/schedule.php', 'called', '0a1b2c3d', '1800000000'),
 	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/replicate.php', 'tank/data', 'b', 'backup/data'),
 	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/replica-serve.php', 'nas'),
 	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/schedule.php', 'stop'),
 	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/schedule.php', 'heal'),
+	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/schedule.php', 'call', '0a1b2c3d'),
 	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/rewrite.php', 'tank/data'),
 	array('php-fpm: pool www'),
 );
-same(array(1, 1, 1, 1, 0, 0, 0, 0), array_map(function($words) { return preg_match(ZFSM_JOBS_STOPPED, implode("\0", $words)."\0"); }, $scripts), 'the runs an array stop ends, by their command line');
+same(array(1, 1, 1, 1, 1, 0, 0, 0, 0, 0), array_map(function($words) { return preg_match(ZFSM_JOBS_STOPPED, implode("\0", $words)."\0"); }, $scripts), 'the runs an array stop ends, by their command line');
 same(array(0, 0), array(zfsmJobsStop(1), $logged('/ Array stop: /')), 'none running: nothing to do');
 // Only a zfs stuck on a disk outlives SIGKILL, so its line is checked here alone.
 same('Array stop: 2 process(es) of ZFS Master NG runs had not ended after 20 seconds, so they were killed; 1 was still ending 5 seconds later and may keep a pool from being released', zfsmJobsKilledSaid(2, 1, 20), 'one the kill has not ended yet is told');
@@ -444,6 +483,39 @@ if ($pcntl) {
 	exec(escapeshellarg($work.'/php').' -q '.escapeshellarg($docroot.'/plugins/zfs.master/scripts/schedule.php').' stop', $out, $code);
 	same(array(0, false, array()), array($code, zfsmJobRunning(zfsmJobLockFile('cache/data', 'replicate')), $read('notify-detail.log')), 'schedule.php stop ends a scheduled run, nothing notified');
 	same(1, preg_match('/ notice \[\d+\] Replication of cache\/data@\S+ to backup\/sched \(in full\) stopped: the array is stopping\. The next run carries on from where it stopped\.$/m', $job_log()), 'the scheduled run logged why');
+	// A script's call with --wait whose run the stop ends: said and exited as ended early, not as done. The caller's PHP starts the run.
+	$save($job('ee000007', 'cache/data', 'backup/called', 'called'));
+	copy(zfsmScheduleFile(), '/boot/config/plugins/zfs.master/schedules.json');
+	file_put_contents($work.'/php.php', '<?php $GLOBALS["zfsm_php"] = '.var_export($work.'/php', true).';');
+	// Each call names its snapshot from its second: a second of its own, past the run before's snapshot of cache/data.
+	$next_second = function() { for ($at = time(); time() <= $at; ) usleep(50000); };
+	$reset();
+	$next_second();
+	$caller = proc_open(array($work.'/php', '-d', 'auto_prepend_file='.$work.'/php.php', '-q', $docroot.'/plugins/zfs.master/scripts/schedule.php', 'call', 'ee000007', '--wait'),
+		array(1 => array('pipe', 'w'), 2 => array('pipe', 'w')), $pipes);
+	$sending('backup/called');
+	same(1, count(preg_grep('/^receive .* backup\/called$/', $read('calls.log'))), 'its copy is sending when the array stops');
+	exec(escapeshellarg($work.'/php').' -q '.escapeshellarg($docroot.'/plugins/zfs.master/scripts/schedule.php').' stop', $out, $code);
+	$said = array(stream_get_contents($pipes[1]), stream_get_contents($pipes[2]));
+	same(array(0, 1, '', "Ended early, as the array is stopping: /var/log/zfs.master.log says what it did\n"), array_merge(array($code, proc_close($caller)), $said),
+		'a call with --wait whose copy the stop ends exits 1 and says so');
+	same(array(1, array()), array(preg_match('/ notice \[\d+\] Replication of cache\/data@\S+ to backup\/called \(in full\) stopped: the array is stopping\./m', $job_log()),
+		$read('notify-detail.log')), 'its run logged why, nothing notified');
+	// A Snapshots run the stop ends returns 0 as cron's (zfsmScheduleSnapshotTell): the call still says it ended early.
+	$save($job('ee000008', 'cache/data', '', 'called'));
+	copy(zfsmScheduleFile(), '/boot/config/plugins/zfs.master/schedules.json');
+	$reset();
+	putenv('ZFSM_TEST_SNAP_HANG=cache/data');
+	$next_second();
+	$caller = proc_open(array($work.'/php', '-d', 'auto_prepend_file='.$work.'/php.php', '-q', $docroot.'/plugins/zfs.master/scripts/schedule.php', 'call', 'ee000008', '--wait'),
+		array(1 => array('pipe', 'w'), 2 => array('pipe', 'w')), $pipes);
+	for ($i = 0; $i < 200 && !preg_grep('/^snapshot .* cache\/data@\S+$/', $read('calls.log')); $i++) usleep(50000);
+	same(1, count(preg_grep('/^snapshot .* cache\/data@\S+$/', $read('calls.log'))), 'its snapshot is being taken when the array stops');
+	exec(escapeshellarg($work.'/php').' -q '.escapeshellarg($docroot.'/plugins/zfs.master/scripts/schedule.php').' stop', $out, $code);
+	putenv('ZFSM_TEST_SNAP_HANG');
+	$said = array(stream_get_contents($pipes[1]), stream_get_contents($pipes[2]));
+	same(array(0, 1, '', "Ended early, as the array is stopping: /var/log/zfs.master.log says what it did\n", array()),
+		array_merge(array($code, proc_close($caller)), $said, array($read('notify-detail.log'))), 'a call with --wait whose snapshots the stop ends exits 1 and says so, nothing notified');
 	// A default snapshot run the stop reaches in its first pool: what that pool took and could not take is still logged.
 	$was = array_map(function($file) use ($read) { return $read('pool/'.$file); }, array('datasets' => 'datasets', 'marks' => 'marks', 'props' => 'props', 'holds' => 'holds'));
 	$fresh();

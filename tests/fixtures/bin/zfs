@@ -14,6 +14,12 @@ for arg in "$@"; do last_arg="$arg"; done
 
 # Every call, for a test that counts how many reads a page makes.
 if [ -n "${ZFSM_TEST_CALL_LOG:-}" ]; then printf '%s\n' "$*" >> "$ZFSM_TEST_CALL_LOG"; fi
+# ZFSM_TEST_LIMIT_LOG: every call and its time limit, as timeout (the parent of one run under a limit) was given it; none when run straight.
+if [ -n "${ZFSM_TEST_LIMIT_LOG:-}" ]; then
+	limit=none
+	[ "$(cat "/proc/$PPID/comm" 2>/dev/null)" = timeout ] && limit=$(tr '\0' '\n' < "/proc/$PPID/cmdline" | sed -n 4p)
+	printf '%s\t%s\n' "$*" "$limit" >> "$ZFSM_TEST_LIMIT_LOG"
+fi
 # ZFSM_TEST_DESTROY_PROBE: a lock file; each destroy (not a dry run) adds to its .seen whether a process held it then.
 if [ "$1" = destroy ] && [ -n "${ZFSM_TEST_DESTROY_PROBE:-}" ] && ! contains_arg -n "$@"; then
 	flock -n -E 75 "$ZFSM_TEST_DESTROY_PROBE" true; case $? in 0) w=free ;; 75) w=held ;; *) w=unprobed ;; esac
@@ -49,34 +55,87 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 	cprop() { e=$(prop "$1" encryption off); case "$2:$e" in encryption:*) echo "$e" ;; keystatus:off) echo - ;; *) prop "$(prop "$1" encryptionroot "$1")" keystatus available ;; esac; }
 	case "$1" in
 	list)
-		# A snapshot schedule's dataset read (include/ZFSMScheduleCover.php): readonly, mountpoint set or inherited, else off, /mnt/<name> (a volume -);
-		# -d 1 <name>: it and its children. ZFSM_TEST_COVER_FAIL: 1 fails it, hang waits 30 s, a dataset's name fails that one, then exit 1.
-		if contains_arg 'name,readonly,mountpoint' "$@"; then
+		# Schedules' dataset read (include/ZFSMScheduleCover.php): readonly, Take Over's mark, mountpoint (else off, -, /mnt/<name>, a volume -); -d 1:
+		# it and its children; -r: each named and below, as zfs goes on past one that is gone. ZFSM_TEST_COVER_FAIL: 1 fails it, hang waits 30 s, a dataset's name fails that one and exits 1.
+		# ZFSM_TEST_COVER_PARTIAL=<dataset> leaves it out and exits 0, as zfs does past one it can't list.
+		if contains_arg 'name,readonly,zfs.master:takeover,mountpoint' "$@"; then
 			[ "${ZFSM_TEST_COVER_FAIL:-0}" = 1 ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; exit 1; }
 			[ "${ZFSM_TEST_COVER_FAIL:-0}" = hang ] && { sleep 30; exit 1; }
-			code=0; under=''; deep=0
-			contains_arg '-d' "$@" && under=$last_arg
-			contains_arg '-r' "$@" && { under=$last_arg; deep=1; }
-			if [ -n "$under" ] && ! exists "$under"; then printf "cannot open '%s': dataset does not exist\n" "$under" >&2; exit 1; fi
+			code=0; deep=0
+			if contains_arg '-r' "$@"; then deep=1; while [ "$1" != -r ]; do shift; done; shift
+			elif contains_arg '-d' "$@"; then set -- "$last_arg"
+			else set -- ''; fi
+			for under in "$@"; do
+			if [ -n "$under" ] && ! exists "$under"; then printf "cannot open '%s': dataset does not exist\n" "$under" >&2; code=1; continue; fi
 			while IFS="$(printf '\t')" read -r n ty; do
 				if [ -n "$under" ]; then case "$n" in "$under") ;; "$under"/*/*) [ "$deep" = 1 ] || continue ;; "$under"/*) ;; *) continue ;; esac; fi
 				[ "$n" = "${ZFSM_TEST_COVER_FAIL:-}" ] && { printf "cannot open '%s': Input/output error\n" "$n" >&2; code=1; continue; }
+				[ "$n" = "${ZFSM_TEST_COVER_PARTIAL:-}" ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; continue; }
 				if [ "$ty" = volume ]; then mp=-; else mp=$(inherited "$n" mountpoint "/mnt/$n"); fi
-				printf '%s\t%s\t%s\n' "$n" "$(inherited "$n" readonly off)" "$mp"
+				printf '%s\t%s\t%s\t%s\n' "$n" "$(inherited "$n" readonly off)" "$(inherited "$n" zfs.master:takeover -)" "$mp"
 			done < "$R/datasets"
+			done
 			exit $code
 		fi
-		# And its read of snapshot names alone, sorted; with -d 1 <name> only that one's, with -r <name> its and below. ZFSM_TEST_NAMES_FAIL=1
-		# fails it, and ZFSM_TEST_COVER_FAIL's dataset fails here too, as zfs does.
-		if [ "$4" = name ] && [ "$5" = -s ] && [ "$8" = snapshot ]; then
+		# And when the snapshots of those taken over were taken (-p), each dataset's after -d 1: its creation prop, else its txg.
+		# ZFSM_TEST_SINCE_FAIL=1 fails it; a dataset's name fails that one and lists the rest, as zfs goes on past one it can't open.
+		# ZFSM_TEST_SINCE_PARTIAL=<dataset> leaves its snapshots out and exits 0, as zfs does when it can't list them.
+		if contains_arg 'name,creation' "$@" && contains_arg -p "$@"; then
+			[ "${ZFSM_TEST_SINCE_FAIL:-0}" = 1 ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; exit 1; }
+			shift 9
+			code=0
+			for d in "$@"; do
+				exists "$d" || { printf "cannot open '%s': dataset does not exist\n" "$d" >&2; code=1; continue; }
+				[ "$d" = "${ZFSM_TEST_SINCE_FAIL:-}" ] && { printf "cannot open '%s': Input/output error\n" "$d" >&2; code=1; continue; }
+				[ "$d" = "${ZFSM_TEST_SINCE_PARTIAL:-}" ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; continue; }
+				awk -F'\t' -v d="$d@" 'index($1, d) == 1 { print $1 "\t" $3 }' "$R/marks" | while IFS="$(printf '\t')" read -r n t; do printf '%s\t%s\n' "$n" "$(prop "$n" creation "$t")"; done
+			done
+			exit $code
+		fi
+		# And its read of snapshot names alone, sorted, bookmark names too when -t names them; with -d 1 <name> only that one's, with -r each
+		# named one's and below, as zfs goes on past one that is gone. ZFSM_TEST_NAMES_FAIL=1 fails it, and ZFSM_TEST_COVER_FAIL's dataset fails here too, as zfs does.
+		# ZFSM_TEST_NAMES_PARTIAL=<start> leaves out the names that start so and exits 0, as zfs does past snapshots it can't list.
+		if [ "$4" = name ] && [ "$5" = -s ] && { [ "$8" = snapshot ] || [ "$8" = snapshot,bookmark ]; }; then
 			[ "${ZFSM_TEST_NAMES_FAIL:-0}" = 1 ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; exit 1; }
-			under=''; deep=0; contains_arg '-d' "$@" && under=$last_arg
-			contains_arg '-r' "$@" && { under=$last_arg; deep=1; }
+			b=0; [ "$8" = snapshot ] || b=1
+			code=0; deep=0
+			if contains_arg '-r' "$@"; then deep=1; while [ "$1" != -r ]; do shift; done; shift
+			elif contains_arg '-d' "$@"; then set -- "$last_arg"
+			else set -- ''; fi
+			for under in "$@"; do
+			[ "$deep" = 0 ] || exists "$under" || { printf "cannot open '%s': dataset does not exist\n" "$under" >&2; code=1; continue; }
 			f=${ZFSM_TEST_COVER_FAIL:-}; case $f in 1|hang) f='' ;; esac
 			if [ -n "$under" ] && [ "$under" != "$f" ]; then case "$deep:$f" in 1:"$under"/*) ;; *) f='' ;; esac; fi
-			awk -F'\t' -v d="$under" -v r="$deep" -v f="$f" '((d == "" && index($1, "@")) || (d != "" && (index($1, d "@") == 1 || (r && index($1, d "/") == 1 && index($1, "@"))))) && index($1, f "@") != 1 { print $1 }' "$R/marks" | LC_ALL=C sort
-			[ -z "$f" ] || { printf "cannot open '%s': Input/output error\n" "$f" >&2; exit 1; }
-			exit 0
+			awk -F'\t' -v d="$under" -v r="$deep" -v f="$f" -v b="$b" 'function of(n, p) { return index(n, p "@") == 1 || (b && index(n, p "#") == 1) } function mark(n) { return index(n, "@") || (b && index(n, "#")) }
+				((d == "" && mark($1)) || (d != "" && (of($1, d) || (r && index($1, d "/") == 1 && mark($1))))) && !(f != "" && of($1, f)) { print $1 }' "$R/marks" | LC_ALL=C sort |
+				awk -v p="${ZFSM_TEST_NAMES_PARTIAL:-}" 'p == "" || index($0, p) != 1'
+			[ -z "$f" ] || { printf "cannot open '%s': Input/output error\n" "$f" >&2; code=1; }
+			done
+			[ -z "${ZFSM_TEST_NAMES_PARTIAL:-}" ] || printf 'cannot iterate filesystems: Input/output error\n' >&2
+			exit $code
+		fi
+		# Take Over's read of the datasets a Syncoid snapshot's name pairs (include/ZFSMScheduleTakeOverCopies.php): each, its snapshots and those
+		# directly below it, its bookmarks too when -t names them; createtxg, creation and readonly props, else 1, 1600000000 and off, a mark's txg, creation and -.
+		if contains_arg 'name,guid,createtxg,creation,readonly' "$@"; then
+			# ZFSM_TEST_GUIDS_FAIL: 1 fails it, a dataset's name fails that one and exits 0, as zfs goes on past one it can't list.
+			[ "${ZFSM_TEST_GUIDS_FAIL:-0}" = 1 ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; exit 1; }
+			# ZFSM_TEST_MARK_RACE: that snapshot destroyed between this read and the next, as the owner could.
+			if [ -n "${ZFSM_TEST_MARK_RACE:-}" ]; then
+				[ -e "$R/guids.race" ] && awk -F'\t' -v m="$ZFSM_TEST_MARK_RACE" '$1 != m' "$R/marks" > "$R/marks.race" && mv "$R/marks.race" "$R/marks"
+				: > "$R/guids.race"
+			fi
+			types=$7
+			shift 9
+			code=0
+			for d in "$@"; do
+				exists "$d" || { printf "cannot open '%s': dataset does not exist\n" "$d" >&2; code=1; continue; }
+				[ "$d" = "${ZFSM_TEST_GUIDS_FAIL:-}" ] && { printf "cannot open '%s': Input/output error\n" "$d" >&2; continue; }
+				awk -F'\t' -v d="$d" '$1 == d || (index($1, d "/") == 1 && index(substr($1, length(d) + 2), "/") == 0) { print $1 }' "$R/datasets" | while IFS= read -r n; do
+					printf '%s\t%s\t%s\t%s\t%s\n' "$n" "$(guid_of "$n")" "$(prop "$n" createtxg 1)" "$(prop "$n" creation 1600000000)" "$(inherited "$n" readonly off)"
+				done
+				awk -F'\t' -v d="$d" -v t="$types" 'index($1, d "@") == 1 || (index(t, "bookmark") && index($1, d "#") == 1) { print $1 "\t" $2 "\t" $3 }' "$R/marks" | while IFS="$(printf '\t')" read -r n g t; do printf '%s\t%s\t%s\t%s\t-\n' "$n" "$g" "$t" "$(prop "$n" creation "$t")"; done
+			done
+			exit $code
 		fi
 		# Retention's read (include/ZFSMKeep.php) of each dataset after the options, as zfs does: one that can't be read fails the
 		# command, the others still listed. ZFSM_TEST_KEEP_LIST_FAIL names a dataset whose read fails. creation: its prop, else its txg.
@@ -102,7 +161,10 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			awk -F'\t' -v d="$last_arg" -v t="$types" '(index(t, "snapshot") && index($1, d "@") == 1) || (index(t, "bookmark") && index($1, d "#") == 1)' "$R/marks"
 			exit 0
 		fi
+		# Whether a name is there (a ZFS host's exists); ZFSM_TEST_EXISTS_TIMEOUT names one whose read exits as timeout(1) does when it stops one.
 		if [ "$2" = -H ] && [ "$3" = -o ] && [ "$4" = name,type ]; then
+			[ "${ZFSM_TEST_EXISTS_TIMEOUT:-}" = "$last_arg" ] && exit 124
+			case "$(cat "$R/unread" 2>/dev/null)" in "$last_arg:124") exit 124 ;; "$last_arg") printf "cannot open '%s': Input/output error\n" "$last_arg" >&2; exit 1 ;; esac
 			[ "${ZFSM_TEST_LIST_FAIL:-}" = "$last_arg" ] && { printf "cannot open '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
 			exists "$last_arg" && { awk -F'\t' -v n="$last_arg" '$1 == n { print $1 "\t" $2 }' "$R/datasets"; exit 0; }
 			printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1
@@ -116,40 +178,102 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			done
 			exit 0
 		fi
+		# Take Over's read of a copy and below it (include/ZFSMScheduleTakeOverMoves.php): written (props, else 0), encryption, its key's dataset (- when off),
+		# mounted (else no) and mountpoint, set or inherited (else /mnt/<name>); a volume -, -. ZFSM_TEST_STATE_FAIL names one it can't list, and exits 0, as zfs does.
+		if contains_arg name,type,written,encryption,encryptionroot,mounted,mountpoint "$@"; then
+			exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
+			# ZFSM_TEST_STATE_RACE: one made below it, mounted, between this read and the next, as another tool's run could.
+			if [ -n "${ZFSM_TEST_STATE_RACE:-}" ]; then
+				[ -e "$R/state.race" ] && ! exists "$ZFSM_TEST_STATE_RACE" && { printf '%s\tfilesystem\n' "$ZFSM_TEST_STATE_RACE" >> "$R/datasets"; set_prop "$ZFSM_TEST_STATE_RACE" mounted yes; }
+				: > "$R/state.race"
+			fi
+			# ZFSM_TEST_STATE_FAIL_LATER: as ZFSM_TEST_STATE_FAIL, from the second of these reads on.
+			fail=${ZFSM_TEST_STATE_FAIL:-}
+			if [ -n "${ZFSM_TEST_STATE_FAIL_LATER:-}" ]; then
+				[ -e "$R/state.later" ] && fail=$ZFSM_TEST_STATE_FAIL_LATER
+				: > "$R/state.later"
+			fi
+			# =hang: the read waits 30 s, as on a pool that stopped answering.
+			[ "$fail" = hang ] && exec sleep 30
+			awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1' "$R/datasets" | while IFS="$(printf '\t')" read -r n t; do
+				[ "$n" = "$fail" ] && { printf "cannot open '%s': Input/output error\n" "$n" >&2; continue; }
+				e=$(cprop "$n" encryption); k=-; [ "$e" = off ] || k=$(prop "$n" encryptionroot "$n")
+				m=-; mp=-; [ "$t" = volume ] || { m=$(prop "$n" mounted no); mp=$(inherited "$n" mountpoint "/mnt/$n"); }
+				printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$n" "$t" "$(prop "$n" written 0)" "$e" "$k" "$m" "$mp"
+			done
+			exit 0
+		fi
 		# The bookmarks of a dataset and below; ZFSM_TEST_BOOKMARKS_FAIL=1 fails the read.
 		if [ "$4" = name,guid ] && [ "$6" = bookmark ] && [ "$7" = -r ]; then
 			[ "${ZFSM_TEST_BOOKMARKS_FAIL:-0}" = 1 ] && { printf "cannot open '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
-			awk -F'\t' -v d="$last_arg" 'index($1, d "#") == 1 || (index($1, d "/") == 1 && index($1, "#")) { print $1 "\t" $2 }' "$R/marks"
+			# ZFSM_TEST_BOOKMARKS_PARTIAL=<dataset> leaves its bookmarks out and exits 0, as zfs does past one it can't list.
+			p=${ZFSM_TEST_BOOKMARKS_PARTIAL:-}
+			awk -F'\t' -v d="$last_arg" -v p="$p" '(index($1, d "#") == 1 || (index($1, d "/") == 1 && index($1, "#"))) && !(p != "" && index($1, p "#") == 1) { print $1 "\t" $2 }' "$R/marks"
+			case "$p" in "$last_arg"|"$last_arg"/*) printf 'cannot iterate filesystems: Input/output error\n' >&2 ;; esac
 			exit 0
 		fi
 		# The snapshots of a dataset and below with their hold counts; ZFSM_TEST_HELD_FAIL=1 fails the read.
 		if [ "$4" = name,userrefs ] && [ "$6" = snapshot ] && [ "$7" = -r ]; then
 			[ "${ZFSM_TEST_HELD_FAIL:-0}" = 1 ] && { printf "cannot open '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
-			awk -F'\t' -v d="$last_arg" 'index($1, d "@") == 1 || (index($1, d "/") == 1 && index($1, "@")) { print $1 }' "$R/marks" | while IFS= read -r n; do
+			# ZFSM_TEST_HELD_PARTIAL=<dataset> leaves its snapshots out and exits 0, as zfs does past one it can't list.
+			p=${ZFSM_TEST_HELD_PARTIAL:-}
+			awk -F'\t' -v d="$last_arg" -v p="$p" '(index($1, d "@") == 1 || (index($1, d "/") == 1 && index($1, "@"))) && !(p != "" && index($1, p "@") == 1) { print $1 }' "$R/marks" | while IFS= read -r n; do
 				printf '%s\t%s\n' "$n" "$(awk -F'\t' -v n="$n" '$1 == n' "$R/holds" | wc -l | tr -d ' ')"
 			done
+			case "$p" in "$last_arg"|"$last_arg"/*) printf 'cannot iterate filesystems: Input/output error\n' >&2 ;; esac
 			exit 0
 		fi
 		# A rename's read of a dataset and those below it: guid (as get reads it), mountpoint (as the schedule's dataset read);
-		# ZFSM_TEST_TREE_FAIL=1 fails it.
+		# ZFSM_TEST_TREE_FAIL=1 fails it, ZFSM_TEST_LIST_HANG names one whose read waits 30 s, ZFSM_TEST_TREE_PARTIAL one it leaves out, exiting 0
+		# as zfs does past one it can't list.
 		if [ "$4" = name,guid,mountpoint ] && [ "$6" = filesystem,volume ] && [ "$7" = -r ]; then
+			[ "${ZFSM_TEST_LIST_HANG:-}" = "$last_arg" ] && exec sleep 30
 			[ "${ZFSM_TEST_TREE_FAIL:-0}" = 1 ] && { printf "cannot open '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
 			exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
-			awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1' "$R/datasets" | while IFS="$(printf '\t')" read -r n ty; do
+			awk -F'\t' -v d="$last_arg" -v p="${ZFSM_TEST_TREE_PARTIAL:-}" '($1 == d || index($1, d "/") == 1) && $1 != p' "$R/datasets" | while IFS="$(printf '\t')" read -r n ty; do
 				if [ "$ty" = volume ]; then mp=-; else mp=$(inherited "$n" mountpoint "/mnt/$n"); fi
 				printf '%s\t%s\t%s\n' "$n" "$(guid_of "$n")" "$mp"
 			done
+			case "${ZFSM_TEST_TREE_PARTIAL:-}" in "$last_arg"|"$last_arg"/*) printf 'cannot iterate filesystems: Input/output error\n' >&2 ;; esac
 			exit 0
 		fi
-		# A name's read; ZFSM_TEST_LIST_FAIL names one whose read fails.
+		# The busy explainer's read of a dataset's mountpoints (include/ZFSMImpact.php zfsmDatasetPaths), when no ZFSM_TEST_USERS_* knob answers it.
+		if [ "$7" = name,mountpoint ] && [ "$3" = -r ] && [ -z "${ZFSM_TEST_USERS_MOUNT:-}" ] && [ "${ZFSM_TEST_USERS_LIST_FAIL:-0}" != 1 ]; then
+			awk -F'\t' -v d="$last_arg" '($1 == d || index($1, d "/") == 1) && $2 == "filesystem" { print $1 }' "$R/datasets" | while IFS= read -r n; do
+				printf '%s\t%s\n' "$n" "$(inherited "$n" mountpoint "/mnt/$n")"
+			done
+			exit 0
+		fi
+		# Lock's and Unlock's read of a pool's filesystems: encryptionroot (- when unencrypted, else set or its own name), canmount (else on),
+		# mounted (else no), keystatus, mountpoint. ZFSM_TEST_BELOW_FAIL: quiet fails it saying nothing, a dataset's name fails that one and
+		# exits 0, as zfs goes on past it; ZFSM_TEST_BELOW_FAIL_LATER: the same from the second of these reads on.
+		if [ "$4" = name,encryptionroot,canmount,mounted,keystatus,mountpoint ] && [ "$7" = -r ]; then
+			fail=${ZFSM_TEST_BELOW_FAIL:-}
+			if [ -n "${ZFSM_TEST_BELOW_FAIL_LATER:-}" ]; then
+				[ -e "$R/below.later" ] && fail=$ZFSM_TEST_BELOW_FAIL_LATER
+				: > "$R/below.later"
+			fi
+			[ "$fail" = quiet ] && exit 1
+			awk -F'\t' -v d="$last_arg" '($1 == d || index($1, d "/") == 1) && $2 == "filesystem" { print $1 }' "$R/datasets" | while IFS= read -r n; do
+				[ "$n" = "$fail" ] && { printf "cannot open '%s': Input/output error\n" "$n" >&2; continue; }
+				k=-; [ "$(cprop "$n" encryption)" = off ] || k=$(prop "$n" encryptionroot "$n")
+				printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$n" "$k" "$(prop "$n" canmount on)" "$(prop "$n" mounted no)" "$(cprop "$n" keystatus)" "$(inherited "$n" mountpoint "/mnt/$n")"
+			done
+			exit 0
+		fi
+		# A name's read; ZFSM_TEST_LIST_FAIL names one whose read fails, ZFSM_TEST_LIST_HANG one whose read waits 30 s,
+		# ZFSM_TEST_TYPED_HANG one whose read by type (-t, as a level above a copy is read) waits 30 s.
 		if [ "$2" = -H ] && [ "$3" = -o ] && [ "$4" = name ]; then
+			[ "${ZFSM_TEST_LIST_HANG:-}" = "$last_arg" ] && exec sleep 30
+			[ "${ZFSM_TEST_TYPED_HANG:-}" = "$last_arg" ] && [ "$5" = -t ] && exec sleep 30
 			[ "${ZFSM_TEST_LIST_FAIL:-}" = "$last_arg" ] && { printf "cannot open '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
 			{ exists "$last_arg" || [ -n "$(mark "$last_arg" 2)" ]; } && { echo "$last_arg"; exit 0; }
 			printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1
 		fi ;;
 	get)
-		# A snapshot's guid or property; ZFSM_TEST_GUID_SWAP names one that is now another snapshot of that name.
+		# A snapshot's guid or property; ZFSM_TEST_GUID_SWAP names one that is now another snapshot of that name, ZFSM_TEST_SNAP_GET_FAIL one whose read fails.
 		case "$last_arg" in *@*)
+			[ "${ZFSM_TEST_SNAP_GET_FAIL:-}" = "$last_arg" ] && { printf "cannot get property for '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
 			g=$(mark "$last_arg" 2)
 			[ -n "$g" ] || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
 			[ "${ZFSM_TEST_GUID_SWAP:-}" = "$last_arg" ] && g=999
@@ -185,7 +309,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 				d=${d%/*}
 			done
 		fi
-		if [ "$5" = property,value ]; then for p in $(printf '%s' "$6" | tr , ' '); do printf '%s\t%s\n' "$p" "$(prop "$last_arg" "$p" -)"; done; exit 0; fi
+		# Each one's value where it is set, else inherited from above, as zfs gives it; a default is - (zfs prints the value).
+		if [ "$5" = property,value ]; then for p in $(printf '%s' "$6" | tr , ' '); do printf '%s\t%s\n' "$p" "$(inherited "$last_arg" "$p" -)"; done; exit 0; fi
 		# A copy's encryption read (zfsmReplicaCryptArgs): a user property inherits, and is - - where none above sets it.
 		if [ "$5" = property,value,source ]; then
 			[ "${ZFSM_TEST_CRYPT_FAIL:-}" = "$last_arg" ] && { printf "cannot get property for '%s': permission denied\n" "$last_arg" >&2; exit 1; }
@@ -201,6 +326,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		type) awk -F'\t' -v n="$last_arg" '$1 == n { print $2 }' "$R/datasets" ;;
 		guid) guid_of "$last_arg" ;;
 		keystatus) cprop "$last_arg" keystatus ;;
+		# As zfs gives it: - when unencrypted, else its key's dataset (encryptionroot, else its own name).
+		encryptionroot) if [ "$(cprop "$last_arg" encryption)" = off ]; then echo -; else prop "$last_arg" encryptionroot "$last_arg"; fi ;;
 		encryption)
 			[ "${ZFSM_TEST_CRYPT_FAIL:-}" = "$last_arg" ] && { printf "cannot get property for '%s': permission denied\n" "$last_arg" >&2; exit 1; }
 			prop "$last_arg" encryption off ;;
@@ -242,7 +369,9 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		[ "${ZFSM_TEST_SEND_FAIL_PART:-0}" = 1 ] && { begin "$raw"; printf 'ZFSMSTREAM\t%s\t%s\t%s\t%s\n' "$snap" "$base" "$guid" "$raw"; printf "warning: cannot send '%s': Input/output error\n" "$snap" >&2; exit 1; }
 		printf '00:00:01\t500\t%s\n' "$snap" >&2
 		begin "$raw"
-		printf 'ZFSMSTREAM\t%s\t%s\t%s\t%s\t%s\n' "$snap" "$base" "$guid" "$raw" "$(prop "$snap" creation "$(mark "$snap" 3)")"
+		# With the source's type and the base's guid, so a receive into another pool (a ZFS host's, ZFSM_TEST_REPL_DIR there) has them; a raw one still reads the source's encryption from its own.
+		printf 'ZFSMSTREAM\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$snap" "$base" "$guid" "$raw" "$(prop "$snap" creation "$(mark "$snap" 3)")" \
+			"$(awk -F'\t' -v n="${snap%@*}" '$1 == n { print $2 }' "$R/datasets")" "$(case "$base" in -|RESUME) ;; *) mark "$base" 2 ;; esac)"
 		# ZFSM_TEST_SEND_HANG: the stream stops part-way until a signal ends the send (1), or only a kill does (stubborn).
 		[ "${ZFSM_TEST_SEND_HANG:-0}" = stubborn ] && trap '' TERM USR1
 		[ "${ZFSM_TEST_SEND_HANG:-0}" = 0 ] || exec sleep 30
@@ -279,10 +408,16 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			[ "$(prop "$dest" zfsm_test_first -)" = decrypted ] && { printf "cannot receive incremental stream: IV set guid mismatch. See the 'zfs receive' man page section\n discussing the limitations of raw encrypted send streams.\n" >&2; exit 1; }
 		fi
 		if [ "$raw" = 0 ] && [ "$(cprop "$into" keystatus)" = unavailable ]; then printf 'cannot receive %s stream: inherited key must be loaded\n' "$([ "$new" = 1 ] && echo 'new filesystem' || echo incremental)" >&2; exit 1; fi
-		if [ "$base" != - ] && [ "$base" != RESUME ] && [ "$(newest "$dest")" != "$(mark "$base" 2)" ]; then
+		based=$(printf '%s' "$header" | cut -f8); [ -n "$based" ] || based=$(mark "$base" 2)
+		if [ "$base" != - ] && [ "$base" != RESUME ] && [ "$(newest "$dest")" != "$based" ]; then
 			printf 'cannot receive incremental stream: most recent snapshot of %s does not match incremental source\n' "$dest" >&2; exit 1
 		fi
-		exists "$dest" || printf '%s\t%s\n' "$dest" "$(awk -F'\t' -v n="${snap%@*}" '$1 == n { print $2 }' "$R/datasets")" >> "$R/datasets"
+		# Nor, without -F, into one written to since its newest snapshot, but for the intent log block a rollback leaves (dsl_dataset_modified_since_snap).
+		if [ "$base" != - ] && [ "$base" != RESUME ] && [ "$force" = 0 ] && [ "$(prop "$dest" written 0)" != "$(prop "$dest" zfsm_test_zil 0)" ]; then
+			printf 'cannot receive incremental stream: destination %s has been modified\nsince most recent snapshot\n' "$dest" >&2; exit 1
+		fi
+		type=$(printf '%s' "$header" | cut -f7); [ -n "$type" ] || type=$(awk -F'\t' -v n="${snap%@*}" '$1 == n { print $2 }' "$R/datasets")
+		exists "$dest" || printf '%s\t%s\n' "$dest" "$type" >> "$R/datasets"
 		# A raw copy is its own encryption root, its key not loaded; a decrypted one takes its parent's key.
 		if [ "$new" = 1 ] && [ "$raw" = 1 ]; then set_prop "$dest" encryption "$(cprop "${snap%@*}" encryption)"; set_prop "$dest" keystatus unavailable
 		elif [ "$new" = 1 ] && [ "$(cprop "$into" encryption)" != off ]; then
@@ -303,9 +438,73 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		set_prop "$dest" zfsm_test_onto -
 		exit 0 ;;
 	set)
-		{ exists "$last_arg" || [ -n "$(mark "$last_arg" 1)" ]; } || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
-		[ "${ZFSM_TEST_SET_FAIL:-0}" = 1 ] && { printf "cannot set property for '%s': permission denied\n" "$last_arg" >&2; exit 1; }
-		set_prop "$last_arg" "${2%%=*}" "${2#*=}"
+		# Each dataset after the properties, as zfs sets each it can. ZFSM_TEST_SET_FAIL: 1 fails the command, a dataset's name that one;
+		# ZFSM_TEST_SET_FAIL_PROP, a property's name, each command that sets it.
+		shift; n=0
+		[ -n "${ZFSM_TEST_SET_FAIL_PROP:-}" ] && case " $* " in *" $ZFSM_TEST_SET_FAIL_PROP="*) printf "cannot set property for '%s': permission denied\n" "$last_arg" >&2; exit 1 ;; esac
+		for a in "$@"; do case "$a" in *=*) n=$((n + 1)) ;; *) break ;; esac; done
+		code=0; i=0
+		for d in "$@"; do
+			i=$((i + 1)); [ "$i" -le "$n" ] && continue
+			{ exists "$d" || [ -n "$(mark "$d" 1)" ]; } || { printf "cannot open '%s': dataset does not exist\n" "$d" >&2; code=1; continue; }
+			[ "${ZFSM_TEST_SET_FAIL:-0}" = 1 ] && { printf "cannot set property for '%s': permission denied\n" "$d" >&2; exit 1; }
+			[ "${ZFSM_TEST_SET_FAIL:-0}" = "$d" ] && { printf "cannot set property for '%s': permission denied\n" "$d" >&2; code=1; continue; }
+			j=0; for p in "$@"; do j=$((j + 1)); [ "$j" -gt "$n" ] && break; set_prop "$d" "${p%%=*}" "${p#*=}"; done
+		done
+		exit $code ;;
+	rollback)
+		# Without -r, as Take Over runs it: refused while the dataset has a newer snapshot or bookmark (by createtxg), as zfs refuses it; then written
+		# is 0, or ZFSM_TEST_ROLLBACK_WRITTEN (the block zfs rewrites when the snapshot holds intent log data). ZFSM_TEST_ROLLBACK_FAIL names one that fails.
+		d=${last_arg%%@*}; t=$(mark "$last_arg" 3)
+		[ -n "$t" ] || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
+		newer=$(awk -F'\t' -v d="$d" -v t="$t" '(index($1, d "@") == 1 || index($1, d "#") == 1) && $3 + 0 > t + 0 { print $1 }' "$R/marks")
+		[ -n "$newer" ] && { printf "cannot rollback to '%s': more recent snapshots or bookmarks exist\nuse '-r' to force deletion of the following snapshots and bookmarks:\n%s\n" "$last_arg" "$newer" >&2; exit 1; }
+		[ "${ZFSM_TEST_ROLLBACK_FAIL:-}" = "$d" ] && { printf "cannot rollback '%s': dataset is busy\n" "$d" >&2; exit 1; }
+		set_prop "$d" written "${ZFSM_TEST_ROLLBACK_WRITTEN:-0}"; set_prop "$d" zfsm_test_zil "${ZFSM_TEST_ROLLBACK_WRITTEN:-0}"
+		exit 0 ;;
+	unmount)
+		# mounted=no for it and those below it but legacy ones, as zfs unmounts them; refused when it is legacy or not mounted.
+		# ZFSM_TEST_UNMOUNT_FAIL names one that is busy.
+		exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
+		[ "$(inherited "$last_arg" mountpoint /)" = legacy ] && { printf "cannot unmount '%s': legacy mountpoint\nuse umount(8) to unmount this filesystem\n" "$last_arg" >&2; exit 1; }
+		[ "$(prop "$last_arg" mounted no)" = yes ] || { printf "cannot unmount '%s': not currently mounted\n" "$last_arg" >&2; exit 1; }
+		[ "${ZFSM_TEST_UNMOUNT_FAIL:-}" = "$last_arg" ] && { printf "cannot unmount '/mnt/%s': pool or dataset is busy\n" "$last_arg" >&2; exit 1; }
+		awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1 { print $1 }' "$R/datasets" | while IFS= read -r n; do
+			[ "$(prop "$n" mounted no)" = yes ] && [ "$(inherited "$n" mountpoint /)" != legacy ] && set_prop "$n" mounted no
+		done
+		# ZFSM_TEST_UNMOUNT_FLUSH names one whose unmount flushes 4 KiB more written to it.
+		[ "${ZFSM_TEST_UNMOUNT_FLUSH:-}" = "$last_arg" ] && set_prop "$last_arg" written $(( $(prop "$last_arg" written 0) + 4096 ))
+		exit 0 ;;
+	mount)
+		# Only the one named, as zfs mounts it. ZFSM_TEST_MOUNT_FAIL names one whose mount fails.
+		exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
+		[ "$(cprop "$last_arg" keystatus)" = unavailable ] && { printf "cannot mount '%s': encryption key not loaded\n" "$last_arg" >&2; exit 1; }
+		[ "$(prop "$last_arg" mounted no)" = yes ] && { printf "cannot mount '%s': filesystem already mounted\n" "$last_arg" >&2; exit 1; }
+		[ "$(prop "$last_arg" canmount on)" = off ] && { printf "cannot mount '%s': 'canmount' property is set to 'off'\n" "$last_arg" >&2; exit 1; }
+		case $(inherited "$last_arg" mountpoint "/mnt/$last_arg") in none) printf "cannot mount '%s': no mountpoint set\n" "$last_arg" >&2; exit 1 ;;
+			legacy) printf "cannot mount '%s': legacy mountpoint\nuse mount(8) to mount this filesystem\n" "$last_arg" >&2; exit 1 ;; esac
+		[ "${ZFSM_TEST_MOUNT_FAIL:-}" = "$last_arg" ] && { printf "cannot mount '/mnt/%s': directory is not empty\n" "$last_arg" >&2; exit 1; }
+		set_prop "$last_arg" mounted yes
+		exit 0 ;;
+	load-key)
+		# Only an encryption root's key, as zfs loads it (keystatus on the root); ZFSM_TEST_KEY_FAIL=1 takes the passphrase as wrong.
+		exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
+		r=$(prop "$last_arg" encryptionroot "$last_arg")
+		[ "$r" = "$last_arg" ] || { printf "Key load error: Keys must be loaded for encryption root of '%s' (%s).\n" "$last_arg" "$r" >&2; exit 1; }
+		read -r _ || :
+		[ "${ZFSM_TEST_KEY_FAIL:-0}" = 1 ] && { printf "Key load error: Incorrect key provided for '%s'.\n" "$last_arg" >&2; exit 1; }
+		set_prop "$last_arg" keystatus available
+		exit 0 ;;
+	unload-key)
+		# -r, as Lock runs it: each encryption root at it and below; zfs passes over the rest, saying nothing, and exits 0, and refuses a key
+		# while a dataset using it, anywhere in the pool, is mounted.
+		awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1 { print $1 }' "$R/datasets" > "$R/unload.list"
+		while IFS= read -r n; do
+			{ [ "$(cprop "$n" encryption)" != off ] && [ "$(prop "$n" encryptionroot "$n")" = "$n" ]; } || continue
+			b=$(cut -f1 "$R/datasets" | while IFS= read -r u; do [ "$(prop "$u" encryptionroot "$u")" = "$n" ] && [ "$(prop "$u" mounted no)" = yes ] && echo "$u"; done)
+			[ -n "$b" ] && { printf "Key unload error: '%s' is busy.\n" "$n" >&2; exit 1; }
+			set_prop "$n" keystatus unavailable
+		done < "$R/unload.list"
 		exit 0 ;;
 	inherit)
 		{ exists "$last_arg" || [ -n "$(mark "$last_arg" 1)" ]; } || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
@@ -314,7 +513,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		exit 0 ;;
 	rename)
 		# Moves it and all below it, with snapshots, bookmarks, properties and holds. ZFSM_TEST_RENAME_FAIL names one busy (a pattern), ZFSM_TEST_RENAME_UNMOUNTED
-		# one that moves then fails to mount; ZFSM_TEST_LOCK_PROBE is a lock file whose state at each rename (held or free) goes to probe.log.
+		# one that moves then fails to mount, after which ZFSM_TEST_RENAME_UNREAD=<name>[:124] fails that name's read (or stops it, as timeout(1)
+		# does); ZFSM_TEST_LOCK_PROBE is a lock file whose state at each rename (held or free) goes to probe.log.
 		[ -z "${ZFSM_TEST_LOCK_PROBE:-}" ] || "$ZFSM_TEST_PHP" -r 'echo flock(fopen(getenv("ZFSM_TEST_LOCK_PROBE"), "c"), LOCK_EX | LOCK_NB) ? "free\n" : "held\n";' >> "$R/probe.log"
 		eval "from=\${$(($# - 1))}"
 		exists "$from" || { printf "cannot open '%s': dataset does not exist\n" "$from" >&2; exit 1; }
@@ -329,7 +529,11 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		for f in datasets marks props holds; do
 			awk -F'\t' -v OFS='\t' -v a="$from" -v b="$last_arg" '{ n = length(a); c = substr($1, n + 1, 1); if (substr($1, 1, n) == a && (c == "" || c == "/" || c == "@" || c == "#")) $1 = b substr($1, n + 1); print }' "$R/$f" > "$R/$f.new" && mv "$R/$f.new" "$R/$f"
 		done
+		[ "${ZFSM_TEST_RENAME_UNMOUNTED:-}" = "$from" ] && [ -n "${ZFSM_TEST_RENAME_UNREAD:-}" ] && printf '%s\n' "$ZFSM_TEST_RENAME_UNREAD" > "$R/unread"
 		[ "${ZFSM_TEST_RENAME_UNMOUNTED:-}" = "$from" ] && { printf "cannot mount '/mnt/%s': mountpoint is not a directory\n" "$last_arg" >&2; exit 1; }
+		# ZFSM_TEST_MOUNTS: a fake mount table whose lines of it and below take the new name, as zfs mounts them again; their paths stay the test's.
+		[ -f "${ZFSM_TEST_MOUNTS:-}" ] && awk -v a="$from" -v b="$last_arg" '{ n = length(a); c = substr($1, n + 1, 1); if (substr($1, 1, n) == a && (c == "" || c == "/")) $1 = b substr($1, n + 1); print }' \
+			"$ZFSM_TEST_MOUNTS" > "$ZFSM_TEST_MOUNTS.new" && mv "$ZFSM_TEST_MOUNTS.new" "$ZFSM_TEST_MOUNTS"
 		exit 0 ;;
 	bookmark)
 		guid=$(mark "$2" 2); txg=$(mark "$2" 3)
@@ -374,6 +578,13 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		done
 		# ZFSM_TEST_SNAP_HANG names a dataset whose snapshot, once taken, ends 2 s later whatever SIGUSR1 comes: under way as a stop lands.
 		for a in "$@"; do [ "${a%@*}" = "${ZFSM_TEST_SNAP_HANG:-}" ] && { trap '' USR1; sleep 2; }; done
+		# ZFSM_TEST_SNAPDIR=1: each snapshot readable in .zfs/snapshot of its dataset's mountpoint, a tmpfs holding its files as they are now,
+		# but those of the datasets mounted inside it and .zfs; nomount:<dataset>: an empty folder there, as a snapshot that did not mount.
+		[ -n "${ZFSM_TEST_SNAPDIR:-}" ] && for a in "$@"; do case "$a" in -o|*=*) continue ;; *@*) ;; *) continue ;; esac
+			mp=$(inherited "${a%@*}" mountpoint "/mnt/${a%@*}"); d="$mp/.zfs/snapshot/${a#*@}"; mkdir -p "$d"
+			[ "$ZFSM_TEST_SNAPDIR" = "nomount:${a%@*}" ] && continue
+			mount -t tmpfs tmpfs "$d" && cp -ax "$mp/." "$d/" && rm -rf "$d/.zfs"
+		done
 		exit 0 ;;
 	hold)
 		[ -n "$(mark "$3" 2)" ] || { printf "cannot hold snapshot '%s': dataset does not exist\n" "$3" >&2; exit 1; }
@@ -400,6 +611,9 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		[ "$c" != - ] && { printf "cannot destroy '%s': snapshot has dependent clones\nuse '-R' to destroy the following datasets:\n%s\n" "$last_arg" "$c" >&2; exit 1; }
 		[ "${ZFSM_TEST_DESTROY_FAIL:-}" = "$last_arg" ] && { printf "cannot destroy '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
 		awk -F'\t' -v n="$last_arg" '$1 != n' "$R/marks" > "$R/marks.new" && mv "$R/marks.new" "$R/marks"
+		# A snapshot's properties go with it.
+		case "$last_arg" in *@*) awk -F'\t' -v n="$last_arg" '$1 != n' "$R/props" > "$R/props.new" && mv "$R/props.new" "$R/props"
+			[ -n "${ZFSM_TEST_SNAPDIR:-}" ] && { d="$(inherited "${last_arg%@*}" mountpoint "/mnt/${last_arg%@*}")/.zfs/snapshot/${last_arg#*@}"; umount "$d" 2>/dev/null; rmdir "$d" 2>/dev/null; } ;; esac
 		# A dataset goes with its snapshots, bookmarks and properties, and with -r the datasets below it; without -r, as ZFS does,
 		# a snapshot of it or a dataset below it refuses it.
 		case "$last_arg" in *@*|*#*) exit 0 ;; esac

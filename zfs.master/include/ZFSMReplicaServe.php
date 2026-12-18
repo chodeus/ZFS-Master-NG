@@ -7,10 +7,11 @@ function zfsmReplicaAreaProps() {
 	return array('mountpoint' => 'none', 'volmode' => 'none', 'setuid' => 'off', 'devices' => 'off', 'exec' => 'off');
 }
 
-// A request is "zfsm-replica 1 <verb> [<dataset as lowercase hex>]": hex, so a name never meets a shell or a split.
+// A request is "zfsm-replica 1 <verb> [<dataset as lowercase hex>]", note's "<snapshot> <note>": hex, so a name never meets a shell or a split.
 // receive: -x keeps the stream from setting the area's properties or shares; holder: no -p, so only where its parent exists.
-function zfsmReplicaVerbArgs($verb, $name) {
+function zfsmReplicaVerbArgs($verb, $name, $note = '') {
 	switch ($verb) {
+		case 'note': return zfsmReplicaNoteArgs($name, $note);
 		case 'exists': return array('list', '-H', '-o', 'name,type', $name);
 		case 'snapshots': return array('list', '-H', '-p', '-d', '1', '-t', 'snapshot', '-o', 'name,guid,createtxg', '-s', 'createtxg', $name);
 		case 'token': return array('get', '-H', '-p', '-o', 'value', 'receive_resume_token', $name);
@@ -80,17 +81,31 @@ define('ZFSM_REPLICA_UNACCEPTED', 'This server does not accept replicas from thi
 // What a request may run: array('verb', 'name', 'args'), or array('error' => why it is refused).
 function zfsmReplicaServeCheck($request, $area) {
 	if ($area === null) return array('error' => ZFSM_REPLICA_UNACCEPTED);
-	if (!is_string($request) || !preg_match('/^zfsm-replica 1 (hello|exists|snapshots|token|holder|crypt|receive|receive-zstd)(?: ([0-9a-f]{2,510}))?$/D', $request, $match)) {
-		return array('error' => 'Not a replication request');
-	}
+	if (!is_string($request)) return array('error' => 'Not a replication request');
+	// note's second value is the note's text: 255 characters of up to 4 bytes each (zfsmSnapshotNoteWhy).
+	if (preg_match('/^zfsm-replica 1 note ([0-9a-f]{2,510}) ([0-9a-f]{2,2040})$/D', $request, $match)) return zfsmReplicaServeNote(zfsmReplicaHex($match[1]), zfsmReplicaHex($match[2]), $area);
+	if (!preg_match('/^zfsm-replica 1 (hello|exists|snapshots|token|holder|crypt|receive|receive-zstd)(?: ([0-9a-f]{2,510}))?$/D', $request, $match)) return array('error' => 'Not a replication request');
 	$verb = $match[1];
 	$hex = $match[2] ?? '';
 	if ($verb === 'hello') return $hex === '' ? array('verb' => 'hello', 'name' => $area, 'args' => null) : array('error' => 'Not a replication request');
-	$name = strlen($hex) % 2 === 0 ? hex2bin($hex) : false;
+	$name = zfsmReplicaHex($hex);
 	if (!is_string($name) || !zfsmValidDatasetName($name)) return array('error' => 'Not a dataset name');
 	// Only exists and crypt may ask about the area itself, as the parent of a first copy.
 	if (!zfsmStartsWith($name, $area.'/') && !(in_array($verb, array('exists', 'crypt'), true) && $name === $area)) return array('error' => $name.' is not inside '.$area);
 	return array('verb' => $verb, 'name' => $name, 'args' => zfsmReplicaVerbArgs($verb, $name));
+}
+
+// A request's lowercase hex as the text it stands for; false for an odd length.
+function zfsmReplicaHex($hex) {
+	return strlen($hex) % 2 === 0 ? hex2bin($hex) : false;
+}
+
+// zfsmReplicaServeCheck of a note request, its values decoded: a copy's snapshot inside $area, and a note zfsmSnapshotNoteWhy takes, trimmed.
+function zfsmReplicaServeNote($name, $note, $area) {
+	if (!is_string($name) || !zfsmValidSnapshotName($name)) return array('error' => 'Not a snapshot name');
+	if (!zfsmStartsWith($name, $area.'/')) return array('error' => $name.' is not inside '.$area);
+	$why = !is_string($note) || $note !== trim($note) ? 'Not a note' : zfsmSnapshotNoteWhy($note);
+	return $why === '' ? array('verb' => 'note', 'name' => $name, 'args' => zfsmReplicaVerbArgs('note', $name, $note)) : array('error' => $why);
 }
 
 // '' once the area is ready for copies: hello makes it when missing; any request is refused once one of its properties changed.
@@ -154,7 +169,7 @@ function zfsmReplicaReceiveSlot($area) {
 function zfsmReplicaRefuse($why, $request, $from, $io) {
 	// Refused because the array is stopping: a notice, as a receive the stop ends (zfsmServeReplica).
 	$stopping = $why === zfsmReplicaServeArrayNot(ZFSM_ARRAY_NOT['Stopping']);
-	zfsmLog('Replication request from '.$from.' refused: '.$why.' ('.substr((string)$request, 0, 120).')', $stopping ? LOG_NOTICE : LOG_ERR);
+	zfsmLog('Replication request from '.$from.' refused: '.$why.' ('.substr(zfsmNoteLeftOut((string)$request), 0, 120).')', $stopping ? LOG_NOTICE : LOG_ERR);
 	fwrite($io[2], $why."\n");
 	return 1;
 }
@@ -195,12 +210,12 @@ function zfsmReplicaUnzip($io) {
 	return is_resource($process) ? array($process, $pipes[1]) : 'Unable to start zstd';
 }
 
-// exists, snapshots, token, holder or crypt. A sender asks exists of the area itself, as no version before zstd does (zfsmReplicaTargetCan):
-// the answer adds whether this one reads zstd, and that it makes holders and reads encryption.
+// exists, snapshots, token, holder, crypt or note. A sender asks exists of the area itself, as no version before zstd does (zfsmReplicaTargetCan):
+// the answer adds whether this one reads zstd, and that it makes holders, reads encryption and takes notes from Replicate.
 function zfsmReplicaServeAsk($checked, $area, $io) {
 	$code = zfsmReplicaRun($checked['args'], $io);
 	if ($code !== 0 || $checked['verb'] !== 'exists' || $checked['name'] !== $area) return $code;
-	fwrite($io[1], (zfsmReplicaUnzipCommand() !== null ? "zstd\n" : '')."holder\ncrypt\n");
+	fwrite($io[1], (zfsmReplicaUnzipCommand() !== null ? "zstd\n" : '')."holder\ncrypt\nnote\n");
 	return $code;
 }
 

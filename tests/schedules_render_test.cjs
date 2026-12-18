@@ -1,4 +1,4 @@
-// Settings' Schedules list as zfsmSchedulesHtml makes it, and the Change Keep and Run Now dialogs it opens, in every Unraid theme at phone and desktop width.
+// Settings' Schedules list as zfsmSchedulesHtml makes it, and the Change Keep, Run Now and Script Line dialogs it opens, in every Unraid theme at phone and desktop width.
 // Usage: schedules_render_test.cjs <webgui-tree>; php on PATH, CHROME to override the browser.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -22,7 +22,7 @@ assert.ok(from > 0 && !script.includes('<?'), 'the Settings script is in ZFSMast
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'zfsm-schedules-'));
 let checked = 0;
 try {
-  // Snapshot and Replicate Every Dataset, a dataset's copy with notes, Change Keep and a warning, a cron line and a None, with long names.
+  // Snapshot, Replicate and Copy Every Dataset, a dataset's copy with notes, Change Keep and a warning, a cron line, a None and a folder's None, with long names.
   const root = path.join(work, 'root');
   const jobs = path.join(work, 'jobs');
   fs.mkdirSync(path.join(root, 'boot/config/plugins/zfs.master'), {recursive: true});
@@ -31,16 +31,23 @@ try {
   fs.writeFileSync(path.join(root, 'boot/config/plugins/zfs.master/schedules.json'), JSON.stringify([
     {...every, id: '1a2b3c4d', dataset: '', dest: '', server: '', every: 'hourly', minute: 27, keep: 2, leave_out: ['appdata', 'domains', 'isos', 'system', 'backup_*', 'media-library', 'downloads-incoming']},
     {...every, id: '2b3c4d5e', dataset: '', dest: 'replicas/', server: 'nas', every: 'days', minute: 30, hour: 3, days: [1, 3, 5], keep: '24 7d 4w 12m'},
-    {...every, id: '3c4d5e6f', dataset: 'cache/appdata/a-long-dataset-name', dest: 'backup/replicas/cache/appdata/a-long-dataset-name', server: '', every: 'days', hour: 4, keep: '7d',
+    {...every, id: '3c4d5e6f', dataset: 'cache/appdata/a-long-dataset-name', dest: 'backup/replicas/cache/appdata/a-long-dataset-name', server: '', every: 'called', keep: '7d',
       copy_keeps: '30d 12m', remake: true, replace: true},
     {...every, id: '4d5e6f70', dataset: 'cache/domains', dest: '', server: '', every: 'cron', cron: '30 */6 * * 1-5', keep: 4},
-    {...every, id: '5e6f7081', dataset: 'cache/isos', dest: '', server: '', every: 'none', keep: 0}]));
+    {...every, id: '5e6f7081', dataset: 'cache/isos', dest: '', server: '', every: 'none', keep: 0},
+    {...every, id: '6f708192', dataset: 'cache/system', dest: '/mnt/disk1/backups/a-long-folder-name', server: '', every: 'none', keep: 0, folder: 'none'},
+    {...every, id: '708192a3', dataset: '', dest: '/mnt/disk1/backups/a-long-folder-name', server: '', every: 'days', hour: 3, keep: 0, folder: 'mirror', leave_out: ['appdata', 'backup_*']}]));
   fs.writeFileSync(path.join(jobs, 'schedule/3c4d5e6f.json'), JSON.stringify({failures: 3, told: true}));
   const table = execFileSync('php', ['-n', '-d', 'display_errors=stderr', '-r', 'function publish($c, $m) {} require $argv[1]; $GLOBALS["zfsm_root"] = $argv[2]; echo zfsmSchedulesHtml(array());',
     path.join(plugin, 'backend/ZFSMOperations.php'), root], {encoding: 'utf8', env: {...process.env, ZFSM_TEST_JOB_DIR: jobs}});
-  assert.equal((table.match(/<tbody/g) || []).length, 5, 'a tbody for each schedule');
+  assert.equal((table.match(/<tbody/g) || []).length, 7, 'a tbody for each schedule');
+  assert.match(table, /<span class="zfsm-sched-what">Folder copies<\/span><\/td><td>Every dataset<div class="zfsm-sched-note">Leaves out appdata, backup_\*<\/div><\/td><td>\/<wbr>mnt\/<wbr>disk1\/<wbr>backups\/<wbr>a-long-folder-name<\/td><td>every day at 03:00<\/td><td><div>Mirror<\/div><\/td>/,
+    'Copy Every Dataset to a Folder: every dataset, its Leave Out, its folder, when, a mirror');
+  assert.match(table, /<span class="zfsm-sched-what">No folder copies<\/span><\/td><td>cache\/<wbr>system and below<\/td><td>\/<wbr>mnt\/<wbr>disk1\/<wbr>backups\/<wbr>a-long-folder-name<\/td><td><\/td><td><\/td>/,
+    'a folder\'s None: the folder it is left out of, no time, no Keep');
   assert.match(table, /<tr><td colspan="6"[^>]*>3 run\(s\) in a row with a problem/, 'and the copy\'s warning on a line across');
-  assert.deepEqual(table.match(/(?<=value="Run Now" data-id=")\w+/g), ['1a2b3c4d', '2b3c4d5e', '3c4d5e6f', '4d5e6f70'], 'Run Now on each schedule that repeats, a cron line\'s too, and not on the None');
+  assert.deepEqual(table.match(/(?<=value="Run Now" data-id=")\w+/g), ['1a2b3c4d', '708192a3', '2b3c4d5e', '3c4d5e6f', '4d5e6f70'], 'Run Now on each schedule that repeats, a cron line\'s too, and not on the None');
+  assert.deepEqual(table.match(/(?<=schedule\.php call )\w+(?=" onclick="zfsmScheduleLineDialog)/g), ['3c4d5e6f'], 'Script Line only on the one a script starts');
 
   for (const theme of ['black', 'white', 'azure', 'gray']) for (const width of [500, 1280]) {
     const styles = path.join(dynamix, 'styles');
@@ -66,10 +73,12 @@ window.addEventListener('load', () => {
   const rows = [...document.querySelectorAll('.zfsm-sched-table tbody > tr:first-child')];
   const scroll = document.querySelector('.zfsm-table-scroll');
   const lines = element => Math.round(element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight));
-  const buttons = [...rows[2].querySelectorAll('input[type=button]')];
+  // The dataset's copy, with Change Keep, Script Line and a warning.
+  const copy = document.querySelector('input[data-id="3c4d5e6f"]').closest('tr');
+  const buttons = [...copy.querySelectorAll('input[type=button]')];
   const list = {page: document.documentElement.scrollWidth - document.documentElement.clientWidth, scroll: scroll.scrollWidth - scroll.clientWidth,
     keep: lines(rows[0].cells[4].firstElementChild), buttons: buttons.map(button => Math.round(button.getBoundingClientRect().top)),
-    dash: getComputedStyle(rows[0].cells[2], '::before').content, warning: Math.round(document.querySelector('td[colspan="6"]').getBoundingClientRect().width - rows[2].getBoundingClientRect().width)};
+    dash: getComputedStyle(rows[0].cells[2], '::before').content, warning: Math.round(document.querySelector('td[colspan="6"]').getBoundingClientRect().width - copy.getBoundingClientRect().width)};
   buttons.find(button => button.value === 'Change Keep').click();
   setTimeout(() => {
     const size = selector => Math.round(1000 * parseFloat(getComputedStyle(document.querySelector(selector)).fontSize) / parseFloat(getComputedStyle(document.documentElement).fontSize)) / 1000;
@@ -82,8 +91,16 @@ window.addEventListener('load', () => {
       const box = Swal2.getPopup().getBoundingClientRect();
       const run = {title: Swal2.getTitle().textContent, button: Swal2.getConfirmButton().textContent, inside: box.left >= 0 && box.right <= document.documentElement.clientWidth,
         wide: Swal2.getHtmlContainer().scrollWidth - Swal2.getHtmlContainer().clientWidth};
-      const out = document.createElement('pre'); out.id = 'zfsm-result'; out.textContent = JSON.stringify({list, dialog, run});
-      document.documentElement.appendChild(out);
+      Swal2.close();
+      buttons.find(button => button.value === 'Script Line').click();
+      setTimeout(() => {
+        const box = Swal2.getPopup().getBoundingClientRect();
+        const field = document.getElementById('zfsm-schedule-line').getBoundingClientRect();
+        const line = {title: Swal2.getTitle().textContent, inside: box.left >= 0 && box.right <= document.documentElement.clientWidth,
+          wide: Swal2.getHtmlContainer().scrollWidth - Swal2.getHtmlContainer().clientWidth, field: field.right <= Swal2.getHtmlContainer().getBoundingClientRect().right};
+        const out = document.createElement('pre'); out.id = 'zfsm-result'; out.textContent = JSON.stringify({list, dialog, run, line});
+        document.documentElement.appendChild(out);
+      }, 50);
     }, 50);
   }, 50);
 });
@@ -93,12 +110,12 @@ window.addEventListener('load', () => {
     const match = dom.match(/<pre id="zfsm-result">([^<]+)<\/pre>/);
     const at = `${theme} at ${width}`;
     assert.ok(match, `${at}: the list or its dialog did not render`);
-    const {list, dialog, run} = JSON.parse(match[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
+    const {list, dialog, run, line} = JSON.parse(match[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'));
     assert.ok(list.page <= 0, `${at}: the list widens the page by ${list.page}px`);
     // A phone scrolls the table on its own (.zfsm-table-scroll); a desktop has room for it all.
     if (width === 1280) assert.equal(list.keep, 1, `${at}: the newest 2 takes ${list.keep} lines`);
     if (width === 1280) assert.ok(list.scroll <= 0, `${at}: the table is ${list.scroll}px wider than the section`);
-    assert.deepEqual([list.buttons.length, new Set(list.buttons).size], [3, 1], `${at}: Run Now, Change Keep and Remove are not side by side: ${list.buttons}`);
+    assert.deepEqual([list.buttons.length, new Set(list.buttons).size], [4, 1], `${at}: Run Now, Script Line, Change Keep and Remove are not side by side: ${list.buttons}`);
     assert.equal(list.dash, '"–"', `${at}: an empty cell shows ${list.dash}, not a dash`);
     assert.ok(Math.abs(list.warning) <= 1, `${at}: the warning is ${list.warning}px off its row's width`);
     // The library sizes its text 1.125 times the popup's, a hint is .9 of that: 15.2px and 13.7px on Unraid's 10px root.
@@ -106,9 +123,10 @@ window.addEventListener('load', () => {
       `${at}: Change Keep's dialog, or its text sizes (in rem): ${JSON.stringify(dialog)}`);
     assert.ok(dialog.inside && dialog.wide <= 0, `${at}: the dialog is outside the page, or its fields ${dialog.wide}px wider than it`);
     assert.deepEqual([run.title, run.button, run.inside, run.wide <= 0], ['Run Nowcache/appdata/a-long-dataset-name', 'Run Now', true, true], `${at}: Run Now's dialog: ${JSON.stringify(run)}`);
+    assert.deepEqual([line.title, line.inside, line.wide <= 0, line.field], ['Script Linecache/appdata/a-long-dataset-name', true, true, true], `${at}: Script Line's dialog: ${JSON.stringify(line)}`);
     checked++;
   }
 } finally {
   fs.rmSync(work, {recursive: true, force: true});
 }
-console.log(`the Schedules list, Change Keep and Run Now fit ${checked} renders in 4 themes, phone and desktop`);
+console.log(`the Schedules list, Change Keep, Run Now and Script Line fit ${checked} renders in 4 themes, phone and desktop`);

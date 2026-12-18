@@ -14,6 +14,11 @@ function zfsmDigits($value, $digits, $default) {
 	return is_string($value) && preg_match('/^[0-9]{1,'.$digits.'}$/D', $value) === 1 ? (int)$value : $default;
 }
 
+// Whether Destructive Mode is on in $config (loadConfig's), which the actions the README lists need.
+function zfsmDestructiveMode($config) {
+	return (int)($config['destructive_mode'] ?? 0) === 1;
+}
+
 // A general setting as saved, or $default when it isn't there or equals (==) one of the $blank values.
 function zfsmSettingText($general, $key, $default, $blank = array('')) {
 	if (!isset($general[$key])) return $default;
@@ -317,6 +322,23 @@ function zfsmPopupStylesheets($docroot) {
 	$theme = preg_match('/^[a-z]+$/', (string)($display['theme'] ?? '')) === 1 ? $display['theme'] : 'black';
 	$sheets = array('/webGui/styles/default-color-palette.css', '/webGui/styles/default-base.css', '/webGui/styles/themes/'.$theme.'.css');
 	return array_values(array_filter($sheets, function($sheet) use ($docroot) { return is_file($docroot.$sheet); }));
+}
+
+// What a read of a whole file gives ($read is file_get_contents, md5_file or parse_ini_file); false when the file can't be opened,
+// and when its read failed part-way: PHP then answers with the part it had.
+function zfsmReadWhole($read, ...$args) {
+	error_clear_last();
+	$got = @$read(...$args);
+	return error_get_last() === null ? $got : false;
+}
+
+// Whether $path is surely gone: the nearest folder above it that can be listed lacks it, or the folder on the way to it.
+// One a failed stat hides is not gone.
+function zfsmPathGone($path) {
+	$parent = dirname($path);
+	if ($parent === $path) return false;
+	$names = @scandir($parent);
+	return $names === false ? zfsmPathGone($parent) : !in_array(basename($path), $names, true);
 }
 
 // Every HTML escape and JSON encode goes through these (tests/encoding_test.php): a non-UTF-8 byte becomes U+FFFD.

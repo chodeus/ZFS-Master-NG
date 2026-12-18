@@ -41,6 +41,11 @@ function zfsmArrayDisk($zdataset) {
 // The check that holds a scheduled copy of $zdataset to $zdest ($server: '' here) now: one that runs while the copy reads an array
 // disk, or writes one here; else ''. $running: one that held a copy earlier in the same run, and so holds this one.
 function zfsmArrayHold($zdataset, $zdest, $server, $running = '') {
-	if (!zfsmArrayDisk($zdataset) && ($server !== '' || !zfsmArrayDisk($zdest))) return '';
-	return $running !== '' ? $running : zfsmArrayCheck(zfsmArrayVar());
+	return zfsmArrayHoldOn(function() use ($zdataset, $zdest, $server) { return zfsmArrayDisk($zdataset) || ($server === '' && zfsmArrayDisk($zdest)); }, $running);
+}
+
+// zfsmArrayHold for a copy that $on() says reads or writes an array disk, asked only while a check runs.
+function zfsmArrayHoldOn($on, $running = '') {
+	$check = $running !== '' ? $running : zfsmArrayCheck(zfsmArrayVar());
+	return $check !== '' && $on() ? $check : '';
 }

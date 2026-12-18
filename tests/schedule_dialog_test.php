@@ -59,7 +59,7 @@ $copies = function($zdataset) use ($cfg) { return zfsmScheduleDialogPreview($zda
 $fields = function($every, $time = '00:00', $days = null, $keep = '', $copy_keeps = '') { return array('every' => $every, 'time' => $time, 'days' => $days ?? range(0, 6), 'keep' => $keep, 'copy_keeps' => $copy_keeps); };
 
 // The dialog's start: Replication follows Replicate Every Dataset, off at first.
-same($fields('default') + array('under' => '', 'server' => '', 'servers' => array(), 'inherited' => 'Replicate Every Dataset, which is off: no scheduled copies', 'skipped' => ''), $copies('tank/data'), 'nothing to follow');
+same($fields('default') + array('under' => '', 'server' => '', 'servers' => array(), 'hosts' => array(), 'inherited' => 'Replicate Every Dataset, which is off: no scheduled copies', 'skipped' => ''), $copies('tank/data'), 'nothing to follow');
 same(true, zfsmScheduleCopiesSave('backup', 'hourly', '', '', 0, $cfg)['saved'], 'Replicate Every Dataset saved');
 $m = array_values($stored())[0]['minute'];
 $minute = sprintf(':%02d', $m);
@@ -67,7 +67,7 @@ $minute = sprintf(':%02d', $m);
 $clash = sprintf('05:%02d', $m);
 $free = sprintf('05:%02d', ($m + 10) % 60);
 $every = 'Replicate Every Dataset, under backup every hour at '.$minute.'; it keeps all its snapshots';
-same($fields('default') + array('under' => 'backup', 'server' => '', 'servers' => array(), 'inherited' => $every, 'skipped' => ''), $copies('tank/data'), 'Default shows what it follows, and Copy Under starts at its');
+same($fields('default') + array('under' => 'backup', 'server' => '', 'servers' => array(), 'hosts' => array(), 'inherited' => $every, 'skipped' => ''), $copies('tank/data'), 'Default shows what it follows, and Copy Under starts at its');
 same(array('backup is in pool backup, where its copy would go', ''), array($copies('backup')['skipped'], $copies('tank/docker/0a1b')['skipped']),
 	'why what it follows leaves it out, past what Snapshots says');
 
@@ -96,7 +96,7 @@ $at = sprintf(':%02d', $own[1]['minute']);
 same(array('saved' => true, 'why' => '', 'said' => 'Saved: a snapshot of each of 2 dataset(s) (tank/data and below) every Monday at '.$free.'; it keeps the newest 1 scheduled snapshots of each dataset. '
 	.'Saved: a copy of each of 2 dataset(s) (tank/data and below) under usb every hour at '.$at.'; it keeps the newest 2 of the snapshots of each dataset it copies'), $saved, 'each part said');
 same(array(1, array()), array(count($read('cron.log')), preg_grep('/^(snapshot|send|receive|create) /', $read('calls.log'))), 'one crontab rebuild, nothing taken or copied');
-same($fields('hourly', '00:00', null, '2') + array('under' => 'usb', 'server' => '', 'servers' => array(), 'inherited' => $every, 'skipped' => ''), $copies('tank/data'), 'the dialog starts at its own');
+same($fields('hourly', '00:00', null, '2') + array('under' => 'usb', 'server' => '', 'servers' => array(), 'hosts' => array(), 'inherited' => $every, 'skipped' => ''), $copies('tank/data'), 'the dialog starts at its own');
 same(array('default', 'usb', 'the copies of tank/data and below, under usb every hour at '.$at.'; it keeps the newest 2 of the snapshots of each dataset it copies'),
 	array($copies('tank/data/sub')['every'], $copies('tank/data/sub')['under'], $copies('tank/data/sub')['inherited']), 'the one below follows it');
 same(array(array('Snapshots', 'tank/data and below', '', 'every Monday at '.$free, 'the newest 1', '[Run Now] [Remove]'), array('Copies', 'tank/data and below', 'under usb', 'every hour at '.$at, 'the newest 2', '[Run Now] [Remove]')),
@@ -139,10 +139,16 @@ $marks = $read('pool/marks');
 $pool('marks', array_merge($marks, array("tank/data@autosnap_2027-01-15_00:00:00_daily\t9101\t900")));
 $late[] = $save('tank/data', $part('days', $free, '1', 1), $part('none', '', '', 0, 'usb'))['saved'];
 $late[] = array_column(array_filter($stored(), function($job) { return $job['dataset'] === 'tank/data' && $job['dest'] !== ''; }), 'every');
-$late[] = $save('tank/data', $part('days', $free, '1', 2), $part('none', '', '', 0, 'usb'))['why'];
+$changed = $save('tank/data', $part('days', $free, '1', 2), $part('none', '', '', 0, 'usb'));
+$late_props = $read('pool/props');
+$pool('props', array_merge($late_props, array("tank/data\treadonly\ton")));
+$late[] = $save('tank/data', $part('days', $free, '1', 3), $part('none', '', '', 0, 'usb'))['why'];
+$pool('props', $late_props);
 $pool('marks', $marks);
-same(array(true, true, array('none'), 'Nothing was saved: Snapshots: tank/data has Sanoid or Syncoid snapshots. Scheduled snapshots and copies skip it'), $late,
-	'with Sanoid snapshots on it since, Replication None saves; changed snapshots are refused');
+$waits = '. Runs skip tank/data until you take it over. Open its Schedules again and press Take Over';
+same(array(true, true, array('none'), true, '', $waits, 'Nothing was saved: Snapshots: tank/data is Read Only. Scheduled snapshots and copies skip it'),
+	array_merge(array_slice($late, 0, 3), array($changed['saved'], $changed['why'], substr($changed['said'], -strlen($waits)), $late[3])),
+	'with Sanoid snapshots on it since, Replication None saves; changed snapshots save too, saying runs skip it until Take Over; also Read Only, they are refused');
 // Copy Keeps goes with the copies: saved, said and shown when the dialog opens again; None saves none.
 $own = function() use ($stored) { return array_values(array_filter($stored(), function($job) { return $job['dataset'] === 'tank/data' && $job['dest'] !== ''; })); };
 $kept = $save('tank/data', $part('days', $free, '1', 1), $part('hourly', '', '', 2, 'usb', '30d'));
@@ -454,12 +460,12 @@ same(array(array($copy('tank/nest') => 'left where it is, as a schedule sends co
 	'a copy another Copy Under is in stays; one only its own repeat goes to moves');
 same(array('tank/nest4', 'backup/tank/nest4'), array(array_column($stored(), 'dataset', 'id')['3e5a7c9b'], array_column($stored(), 'dest', 'id')['3e5a7c9b']), 'and that repeat sends to it there');
 // Only the renamed dataset's repeats that send into the copy follow it; one that could not follow says where it still sends.
-$repeat = function($id, $dataset, $dest) use ($m) { return array($id => array('id' => $id, 'dataset' => $dataset, 'dest' => $dest, 'server' => '', 'every' => 'days') + zfsmScheduleAt('days', sprintf('04:%02d', $m), '2') + array('keep' => 0)); };
-zfsmScheduleChange(function($jobs) use ($repeat) { return $jobs + $repeat('3e5a7c9c', 'tank/nest3b', 'backup/tank/nest4/b') + $repeat('3e5a7c9d', 'tank/nest4', 'backup/nest4'); });
-$dests = function() use ($stored) { return array_intersect_key(array_column($stored(), 'dest', 'id'), array_flip(array('3e5a7c9b', '3e5a7c9c', '3e5a7c9d'))); };
+$repeat = function($id, $dataset, $dest, $server = '') use ($m) { return array($id => array('id' => $id, 'dataset' => $dataset, 'dest' => $dest, 'server' => $server, 'every' => 'days') + zfsmScheduleAt('days', sprintf('04:%02d', $m), '2') + array('keep' => 0)); };
+zfsmScheduleChange(function($jobs) use ($repeat) { return $jobs + $repeat('3e5a7c9c', 'tank/nest3b', 'backup/tank/nest4/b') + $repeat('3e5a7c9d', 'tank/nest4', 'backup/nest4') + $repeat('3e5a7c9a', 'tank/nest4', 'backup/tank/nest4', 'box'); });
+$dests = function() use ($stored) { return array_intersect_key(array_column($stored(), 'dest', 'id'), array_flip(array('3e5a7c9a', '3e5a7c9b', '3e5a7c9c', '3e5a7c9d'))); };
 $held = zfsmScheduleRead()['valid'];
-same(array('', array('3e5a7c9b' => 'backup/tank/nest5', '3e5a7c9c' => 'backup/tank/nest4/b', '3e5a7c9d' => 'backup/nest4')),
-	array(zfsmScheduleCopiesRepeatsFollow('tank/nest4', 'backup/tank/nest4', 'backup/tank/nest5', $held), $dests()), 'one of another dataset, or sending elsewhere, stays');
+same(array('', array('3e5a7c9b' => 'backup/tank/nest5', '3e5a7c9c' => 'backup/tank/nest4/b', '3e5a7c9d' => 'backup/nest4', '3e5a7c9a' => 'backup/tank/nest4')),
+	array(zfsmScheduleCopiesRepeatsFollow('tank/nest4', 'backup/tank/nest4', 'backup/tank/nest5', $held), $dests()), 'one of another dataset, sending elsewhere, or to that name on a ZFS host, stays');
 same(zfsmScheduleRead()['valid'], $held, 'and the schedules it was given are as saved');
 $lock = zfsmJobLock(zfsmJobDir('schedule').'/settings.lock', false);
 same('the repeats set in Replicate that send into it still send to backup/tank/nest5 (Another change to the schedules is being saved; try again): set them again under Actions, Replicate',
@@ -508,12 +514,49 @@ putenv('ZFSM_TEST_LIST_FAIL=backup/tank/up');
 same(array($copy('tank/u') => 'not renamed with it: the datasets above its new name could not be read. It stays under its old name, so the next copy of the renamed dataset is a full one'),
 	renameDataset('tank/u', 'tank/up/u', 0, $cfg)['failed'], 'one whose new parent could not be read');
 putenv('ZFSM_TEST_LIST_FAIL');
+// A copy a schedule is set for, or one below it, as a copy sent on elsewhere: it stays, as that schedule would name a dataset gone.
+$add(array('tank/cc', 'backup/tank/cc', 'backup/tank/cc/in'));
+$copied('tank/cc', 83);
+zfsmScheduleChange(function($jobs) use ($repeat) { return $jobs + $repeat('3e5a7ca1', 'backup/tank/cc/in', 'offsite/cc'); });
+same(array(array($copy('tank/cc') => 'left where it is, as a schedule is set for it or one below it (the copy to offsite/cc), so the next copy of the renamed dataset is a full one'), true),
+	array(renameDataset('tank/cc', 'tank/cc2', 0, $cfg)['failed'], in_array('backup/tank/cc/in', $datasets(), true)), 'a copy a schedule is set for stays');
+zfsmScheduleRemove('3e5a7ca1', $cfg);
+// Its replication lock is held while it is renamed, so no Replicate of it runs then; while one runs, it stays.
+$add(array('tank/rl', 'backup/tank/rl'));
+$copied('tank/rl', 84);
+$pool('probe.log', array());
+putenv('ZFSM_TEST_LOCK_PROBE='.zfsmJobLockFile('backup/tank/rl', 'replicate'));
+same(array(), renameDataset('tank/rl', 'tank/rl2', 0, $cfg)['failed'], 'a copy that moves');
+putenv('ZFSM_TEST_LOCK_PROBE');
+same(array(array('free', 'held'), true), array($read('pool/probe.log'), in_array('backup/tank/rl2', $datasets(), true)), 'its lock is held at its own rename, not before');
+$replicating = zfsmJobLock(zfsmJobLockFile('backup/tank/rl2', 'replicate'), false);
+same(array($copy('tank/rl2') => 'not renamed with it, as a replication of backup/tank/rl2 is running. It stays under its old name, so the next copy of the renamed dataset is a full one'),
+	renameDataset('tank/rl2', 'tank/rl3', 0, $cfg)['failed'], 'one a Replicate of it runs for stays');
+zfsmJobUnlock($replicating);
+renameDataset('tank/rl3', 'tank/rl2', 0, $cfg);
+// zfs list exits 0 past one it can't list, printing why: that read is no list.
+$listedPart = function($knob, $value, $from, $to) use ($cfg) { putenv("$knob=$value"); $failed = renameDataset($from, $to, 0, $cfg)['failed']; putenv($knob); return $failed; };
+$iterate = 'cannot iterate filesystems: Input/output error';
+same(array($copy('tank/rl2') => 'not renamed with it, as the datasets at and below backup/tank/rl2 could not be read: '.$iterate.'. It stays under its old name, so the next copy of the renamed dataset is a full one'),
+	$listedPart('ZFSM_TEST_TREE_PARTIAL', 'backup/tank/rl2', 'tank/rl2', 'tank/rl3'), 'a copy whose datasets zfs could not all list stays');
+renameDataset('tank/rl3', 'tank/rl2', 0, $cfg);
+same(array(array($copy('tank/rl2') => 'renamed with it, but its bookmarks could not be read: '.$iterate), array($copy('tank/rl3') => 'renamed with it, but its holds could not be read: '.$iterate)),
+	array($listedPart('ZFSM_TEST_BOOKMARKS_PARTIAL', 'tank/rl3', 'tank/rl2', 'tank/rl3'), $listedPart('ZFSM_TEST_HELD_PARTIAL', 'tank/rl4', 'tank/rl3', 'tank/rl4')), 'bookmarks or holds zfs could not all list are said');
+// A copy not there yet, as a first run was stopped: the repeat into it follows, and so does that run's hold.
+$add(array('tank/nt'));
+$pool('marks', array_merge($read('pool/marks'), array("tank/nt@s\t85\t500")));
+$pool('holds', array("tank/nt@s\t".zfsmKeepHoldTag(zfsmKeepTag('', 'backup/tank/nt/in'))));
+zfsmScheduleChange(function($jobs) use ($repeat) { return $jobs + $repeat('3e5a7ca2', 'tank/nt', 'backup/tank/nt/in'); });
+same(array(array(), array("tank/nt2@s\t".zfsmKeepHoldTag(zfsmKeepTag('', 'backup/tank/nt2/in'))), 'backup/tank/nt2/in'),
+	array(renameDataset('tank/nt', 'tank/nt2', 0, $cfg)['failed'], $read('pool/holds'), zfsmScheduleRead()['valid']['3e5a7ca2']['dest']), 'a stopped first run\'s hold follows the repeat');
+zfsmScheduleRemove('3e5a7ca2', $cfg);
+$pool('holds', array());
 // A new name that leaves the copy of it or one below it no room for the bookmark a copy keeps: nothing is renamed. One with no room
 // already may still be renamed.
 $long = 'tank/'.str_repeat('l', 80);
 $kid = str_repeat('m', 64);
 $add(array('tank/k', 'tank/k/'.$kid, $long));
-same(array(array('succeeded' => array(), 'failed' => array('tank/kk' => 'Nothing was renamed: the names of tank/kk/'.$kid.' and its copy would be too long for the bookmark a copy keeps; pick a shorter name')), true),
+same(array(array('succeeded' => array(), 'failed' => array('tank/kk' => 'Nothing was renamed: the names of tank/kk/'.$kid.' and its copy backup/tank/kk/'.$kid.' would be too long for the bookmark a copy keeps; pick a shorter name')), true),
 	array(renameDataset('tank/k', 'tank/kk', 0, $cfg), in_array('tank/k/'.$kid, $datasets(), true)), 'a new name that leaves no room for a copy\'s bookmark');
 same(array($long.'2' => 0), renameDataset($long, $long.'2', 0, $cfg)['succeeded'], 'one with no room already');
 $add(array('backup/z'));
@@ -529,7 +572,7 @@ foreach (array('tank/sz', 'tank/ro', 'tank/lg') as $zdataset) $renamed += rename
 putenv('ZFSM_TEST_COVER_FAIL=tank/un');
 $unread = renameDataset('tank/un', $longer('tank/un'), 0, $cfg)['failed'];
 putenv('ZFSM_TEST_COVER_FAIL');
-same(array(array($longer('tank/sz') => 0, $longer('tank/ro') => 0, $longer('tank/lg') => 0), array($longer('tank/un') => 'Nothing was renamed: the names of '.$longer('tank/un').' and its copy would be too long for the bookmark a copy keeps; pick a shorter name')),
+same(array(array($longer('tank/sz') => 0, $longer('tank/ro') => 0, $longer('tank/lg') => 0), array($longer('tank/un') => 'Nothing was renamed: the names of '.$longer('tank/un').' and its copy backup/'.$longer('tank/un').' would be too long for the bookmark a copy keeps; pick a shorter name')),
 	array($renamed, $unread), 'one a run leaves out may take a long name; one not read may not');
 // One that inherits a read-only or legacy mount from above it is checked under its new parent; one that sets its own is not.
 $add(array('tank/rp', 'tank/rp/c', 'tank/lp', 'tank/lp/c', 'tank/rq', 'tank/rq/c'));
@@ -539,7 +582,7 @@ foreach (array('tank/rp/c' => 'tank/rpc', 'tank/lp/c' => 'tank/lpc', 'tank/rq/c'
 	$answer = renameDataset($zdataset, $longer($to), 0, $cfg);
 	$moved += $answer['failed'] + $answer['succeeded'];
 }
-$too = function($zdataset) { return 'Nothing was renamed: the names of '.$zdataset.' and its copy would be too long for the bookmark a copy keeps; pick a shorter name'; };
+$too = function($zdataset, $copy = null) { return 'Nothing was renamed: the names of '.$zdataset.' and its copy '.($copy ?? 'backup/'.$zdataset).' would be too long for the bookmark a copy keeps; pick a shorter name'; };
 same(array($longer('tank/rpc') => $too($longer('tank/rpc')), $longer('tank/lpc') => $too($longer('tank/lpc')), $longer('tank/rqc') => 0), $moved,
 	'one moved out from under a read-only or legacy parent is checked; one read-only itself is not');
 // Under a legacy or read-only parent, or inheriting that from a dataset that moves with it, no run copies it; with the parent or the
@@ -561,10 +604,26 @@ $far = 'backup/'.str_repeat('c', 20);
 $kin = str_repeat('n', 50);
 $add(array($far, 'tank/j', 'tank/j/'.$kin));
 same(true, $save('tank/j', $part('default'), $part('days', '05:00', '1', 0, $far))['saved'], 'own copies under a long name');
-same(array(array('tank/jj' => 'Nothing was renamed: the names of tank/jj/'.$kin.' and its copy would be too long for the bookmark a copy keeps; pick a shorter name'), true),
+same(array(array('tank/jj' => 'Nothing was renamed: the names of tank/jj/'.$kin.' and its copy '.$far.'/tank/jj/'.$kin.' would be too long for the bookmark a copy keeps; pick a shorter name'), true),
 	array(renameDataset('tank/j', 'tank/jj', 0, $cfg)['failed'], $save('tank/j', $part('default'), $part('default'))['saved']), 'the room under its own Copy Under');
 same(array(true, array('tank/k'.str_repeat('x', 10) => 0)), array($save('tank/k', $part('default'), $part('none'))['saved'], renameDataset('tank/k', 'tank/k'.str_repeat('x', 10), 0, $cfg)['succeeded']),
 	'none needed where no copy is made');
+// A repeat set in Replicate of it or one below it needs room too, at its dest as it follows the copy it sends into, unless no schedule
+// copies the renamed dataset there any more. One with no room already may still be renamed.
+$rfar = 'backup/'.str_repeat('d', 100);
+$rnear = 'backup/tank/rb/'.str_repeat('e', 90);
+$add(array('tank/ra', 'tank/ra/c', 'tank/rb', 'tank/rb/c', 'tank/rd'));
+same(array(true, true), array($save('tank/ra', $part('default'), $part('none'))['saved'], zfsmScheduleChange(function($jobs) use ($repeat, $rfar, $rnear) {
+	return $jobs + $repeat('5a1b2c01', 'tank/ra/c', $rfar) + $repeat('5a1b2c02', 'tank/rb/c', $rnear) + $repeat('5a1b2c03', 'tank/rd', 'backup/'.str_repeat('f', 110));
+})['saved']), 'no copies under a dataset for tank/ra; repeats of tank/ra/c, tank/rb/c into its copy, and tank/rd');
+same(array(array('tank/ra-longer' => $too('tank/ra-longer/c', $rfar)), true), array(renameDataset('tank/ra', 'tank/ra-longer', 0, $cfg)['failed'], in_array('tank/ra/c', $datasets(), true)),
+	'a repeat of one below it');
+same(array('tank/rb-more' => $too('tank/rb-more/c', 'backup/tank/rb-more/'.str_repeat('e', 90))), renameDataset('tank/rb', 'tank/rb-more', 0, $cfg)['failed'], 'a repeat at its dest once it follows');
+same(array(array('succeeded' => array('tank/ra/rbxy' => 0), 'failed' => array()), $rnear), array(renameDataset('tank/rb', 'tank/ra/rbxy', 0, $cfg), array_column($stored(), 'dest', 'id')['5a1b2c02']),
+	'one whose copy no schedule makes once renamed, so the repeat keeps its dest');
+same(array('tank/rd2' => 0), renameDataset('tank/rd', 'tank/rd2', 0, $cfg)['succeeded'], 'a repeat with no room already');
+same(array(true, true), array(zfsmScheduleChange(function($jobs) { return array_diff_key($jobs, array_flip(array('5a1b2c01', '5a1b2c02', '5a1b2c03'))); })['saved'],
+	$save('tank/ra', $part('default'), $part('default'))['saved']), 'those repeats and the copies schedule removed');
 // A replication of it or one below it running: nothing is renamed, and the locks it took are let go.
 $add(array('tank/lk', 'tank/lk/kid'));
 $lock = zfsmJobLock(zfsmJobLockFile('tank/lk/kid', 'replicate'), false);
@@ -610,7 +669,7 @@ file_put_contents($work.'/plain', '');
 putenv('ZFSM_TEST_JOB_DIR='.$work.'/plain');
 $unopened = renameDataset('tank/lk', 'tank/lk2', 0, $cfg)['failed'];
 putenv('ZFSM_TEST_JOB_DIR='.$work.'/state');
-same(array(array('tank/lk2' => 'Nothing was renamed: the datasets at and below it could not be read: cannot open \'tank/lk\': Input/output error'),
+same(array(array('tank/lk2' => 'Nothing was renamed: the datasets at and below tank/lk could not be read: cannot open \'tank/lk\': Input/output error'),
 	array('tank/lk2' => 'Nothing was renamed: the replication lock of tank/lk could not be opened'), true), array($unread, $unopened, in_array('tank/lk/kid', $datasets(), true)),
 	'nor when they could not be read or locked');
 // One whose own Replication is None: nothing copies it there, so its copy stays.
@@ -625,7 +684,7 @@ $pool('props', array_merge($read('pool/props'), array("backup/tank/p\tzfs.master
 same(array(true, true), array($save('tank/p', $part('default'), $part('none'))['saved'], $save('tank/p/kid', $part('default'), $part('hourly', '', '', 0, 'backup'))['saved']), 'None above, its own below');
 $logged = count($read('calls.log'));
 same(array('succeeded' => array('tank/p2' => 0), 'failed' => array()), renameDataset('tank/p', 'tank/p2', 0, $cfg), 'a rename of the one above');
-same(array(), preg_grep('/^list -H -o name,readonly,mountpoint -t filesystem,volume -r /', array_slice($read('calls.log'), $logged)), 'whose names fit: the datasets below it are not listed');
+same(array(), preg_grep('/^list -H -o name,readonly,zfs.master:takeover,mountpoint -t filesystem,volume -r /', array_slice($read('calls.log'), $logged)), 'whose names fit: the datasets below it are not listed');
 same(array('backup/tank/p2', 'backup/tank/p2/kid'), array_values(preg_grep('~^backup/tank/p~', $datasets())), 'its copy and the one below follow it');
 // Its schedules not moved, as another change holds them: its copies follow as they would have, ready for its schedules set again.
 $lock = zfsmJobLock(zfsmJobDir('schedule').'/settings.lock', false);

@@ -118,7 +118,7 @@ $own = array('id' => '0b1c2d3e') + zfsmScheduleCopiesRecord('tank', 'hourly', 'u
 same(array('tank' => array('tank', 'tank/data', 'tank/docker', 'tank/san/kid', 'tank/vm')), zfsmScheduleCovered($listed(), $own, array($every, $own))[0],
 	'a pool\'s own dataset with copies of its own is copied, and those below it');
 $not = function($zdataset, $jobs = array(), $row = array('off', '/mnt/x', false)) use ($every, $name) { return zfsmScheduleCopiesNot($every, $jobs, $zdataset, $row, $name(1800000000)); };
-same(array('backup/old is in pool backup, where its copy would go', 'tank/data has a schedule of its own for that copy', '', 'the snapshot names of tank/data could not be read, so it may be left to Sanoid or Syncoid'),
+same(array('backup/old is in pool backup, where its copy would go', 'tank/data has a schedule of its own for that copy', '', 'the snapshots of tank/data could not be read, so it may be left to Sanoid or Syncoid'),
 	array($not('backup/old'), $not('tank/data', array(array('dest' => 'backup/tank/data') + $copy)), $not('tank/data'), $not('tank/data', array(), array('off', '/mnt/tank/data', null))), 'why one is left out');
 // The bookmark that keeps a copy incremental names the dataset and its copy (zfsmReplicaBookmarkFits): under backup, 71 fit.
 same(array('', 'the names of tank/'.str_repeat('a', 67).' and its copy are too long for the bookmark a copy keeps'), array($not('tank/'.str_repeat('a', 66)), $not('tank/'.str_repeat('a', 67))), 'one too long');
@@ -444,6 +444,15 @@ same(1, preg_match('/^warning: Scheduled copies not made: the snapshot names cou
 $timed = zfsmScheduleCoverRead($cfg, 5, array(), function($wait, $command, $args) { return in_array('snapshot', $args, true) ? array('code' => null, 'output' => 'zfs did not answer in 5 seconds') : zfsmReadWithin($wait, $command, $args); });
 same(array(array(), null), array(zfsmScheduleCovered($timed, $every, array($every))[0], zfsmScheduleListed($timed)[0]['tank'][2]), 'none copied after a names read that timed out');
 same(array('Scheduled copies not made: the snapshot names could not be read: zfs did not answer in 5 seconds', true), zfsmScheduleCopiesNone($every, $timed, array(), zfsmScheduleCovered($timed, $every, array($every))[1]), 'saying why, not that the datasets were unread');
+// zfs goes on past snapshots it can't list and exits 0: tank/san, Sanoid's, is still not copied, nor any other.
+$fresh();
+$reset();
+@unlink(zfsmScheduleStateFile($id));
+putenv('ZFSM_TEST_NAMES_PARTIAL=tank/san@');
+same(1, zfsmScheduleRun($id, $cfg, $t + 20400), 'a run past a names error at exit 0');
+putenv('ZFSM_TEST_NAMES_PARTIAL');
+same(array(array('backup', 'backup/old'), array()), array(array_values(preg_grep('~^backup~', $datasets())), preg_grep('/^(snapshot|send|create) /', $read('calls.log'))), 'nothing taken or copied there either');
+same(1, preg_match('/^warning: Scheduled copies not made: the snapshot names could not be read: cannot iterate filesystems: Input\/output error/', $read('notify-detail.log')[0] ?? ''), 'saying why');
 
 // Copy Under gone: none made; a later problem, so only logged.
 $pool('datasets', array_values(array_filter($read('pool/datasets'), function($line) { return strpos($line, 'backup') !== 0; })));
@@ -482,8 +491,8 @@ same(array(0, 0, array('backup/tank', 'backup/tank/data', 'backup/tank/data/sub'
 	array(zfsmScheduleRun($id, $cfg, $t + 36000), zfsmScheduleRun('cccc0000', $cfg, $t + 36060), array_values(preg_grep('~^backup/~', $datasets())), array_values(preg_grep('/^create /', $read('calls.log')))),
 	'its copy of tank/data, then the copy below, and no holder but tank\'s');
 
-// Nor above one where the snapshot names were read only in part: tank/data, which has none, may be due, so the copy waits; tank, a
-// pool's own, gets its holder.
+// An error that names one dataset (tank/bad) blames that one alone: tank/data, which has no snapshots, is read, so it and the one
+// below are copied; the run says what failed.
 $pool('datasets', array("tank\tfilesystem", "tank/bad\tfilesystem", "tank/data\tfilesystem", "tank/data/sub\tfilesystem", "backup\tfilesystem"));
 $pool('marks', array("tank/data/sub@a\t5001\t9001"));
 file_put_contents(zfsmScheduleFile(), json_encode(array(array('keep' => 1) + $every)));
@@ -492,9 +501,10 @@ $reset();
 putenv('ZFSM_TEST_COVER_FAIL=tank/bad');
 $part_read = zfsmScheduleRun($id, $cfg, $t + 39600);
 putenv('ZFSM_TEST_COVER_FAIL');
-same(array(1, array('backup/tank'), array("create -o canmount=off -o readonly=on -o zfs.master:holder=on backup/tank")), array($part_read, array_values(preg_grep('~^backup/~', $datasets())), array_values(preg_grep('/^create /', $read('calls.log')))),
-	'no holder where the names were read in part');
-same(1, preg_match('/Not copied yet, because the copy of the dataset above each is missing \(tank\/data\/sub\)/', $read('notify-detail.log')[0] ?? ''), 'it waits');
+same(array(1, array('backup/tank', 'backup/tank/data', 'backup/tank/data/sub'), array("create -o canmount=off -o readonly=on -o zfs.master:holder=on backup/tank")),
+	array($part_read, array_values(preg_grep('~^backup/~', $datasets())), array_values(preg_grep('/^create /', $read('calls.log')))), 'those the error does not name are copied');
+same(1, preg_match('/^warning: Scheduled copies under backup: 2 of 2 dataset\(s\) copied\. Not every dataset could be read: cannot open .tank\/bad.: Input\/output error\./', $read('notify-detail.log')[0] ?? ''),
+	'and the run says what failed');
 
 // Nor where Replicate Every Dataset copies it since the run read the schedules: tank/data's Replication None removed, the copy waits.
 $pool('datasets', array("tank\tfilesystem", "tank/data\tfilesystem", "tank/data/sub\tfilesystem", "backup\tfilesystem", "backup/tank\tfilesystem"));
@@ -572,7 +582,7 @@ $pool('datasets', array_merge($made, array("tank/bad\tfilesystem")));
 $reset();
 @unlink(zfsmScheduleStateFile($id));
 putenv('ZFSM_TEST_COVER_FAIL=tank/bad');
-same(array(1, array('warning: Scheduled copies under backup: 0 of 0 dataset(s) copied. Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank/data). Not every dataset could be read: cannot open ?tank/bad?: Input/output error. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.')),
+same(array(1, array('warning: Scheduled copies under backup: 0 of 0 dataset(s) copied. Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank/data). Not every dataset could be read: cannot open ?tank/bad?: Input/output error. Later problems of its runs are logged in /var/log/zfs.master.log, not notified, until a run works again; Run Now still notifies.')),
 	array(zfsmScheduleRun($id, $local, 1806769801), $read('notify-detail.log')), 'one cron starts then with tank/bad unreadable warns');
 putenv('ZFSM_TEST_COVER_FAIL');
 $pool('datasets', array_merge($made, array("tank/new\tfilesystem")));
@@ -589,9 +599,26 @@ $pool('marks', array());
 @unlink(zfsmScheduleStateFile($id));
 $reset();
 putenv('ZFSM_TEST_LIST_FAIL=tank/gone');
-same(array(1, array('warning: Scheduled copies under backup: 0 of 1 dataset(s) copied. whether tank/gone is still there could not be read, so it was not copied. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.'), array('tank', 'tank/gone', 'backup')),
+same(array(1, array('warning: Scheduled copies under backup: 0 of 1 dataset(s) copied. whether tank/gone is still there could not be read, so it was not copied. Later problems of its runs are logged in /var/log/zfs.master.log, not notified, until a run works again; Run Now still notifies.'), array('tank', 'tank/gone', 'backup')),
 	array(zfsmScheduleRun($id, $cfg, 1806780000), $read('notify-detail.log'), $datasets()), 'a run that can\'t read whether a dataset is there does not copy it');
 putenv('ZFSM_TEST_LIST_FAIL');
 same('warning: '.$wiki.'scheduled-copies', $linked(), 'with its View link');
+
+// A dataset's own copies, of one Sanoid snapshots: the one below waits for its copy after Take Over, and the run says so.
+$fresh();
+$san = array('id' => 'dddd0000', 'dataset' => 'tank/san', 'minute' => 0) + $every;
+file_put_contents(zfsmScheduleFile(), json_encode(array($san)));
+@unlink(zfsmScheduleStateFile('dddd0000'));
+$reset();
+same(array(1, 'warning: Scheduled copies under backup: 0 of 1 dataset(s) copied. Not copied yet, because the copy of the dataset above each is missing (tank/san/kid); waiting for Take Over: tank/san'),
+	array(zfsmScheduleRun('dddd0000', $cfg, 1806783600), explode('. Later problems', $read('notify-detail.log')[0] ?? '')[0]), 'the run names the dataset whose Take Over the one below waits for');
+// A Replicate repeat of tank/san to the same copy: it still names tank/san.
+$repeat = array('id' => 'dddd0001', 'dataset' => 'tank/san', 'dest' => 'backup/tank/san', 'server' => '', 'every' => 'hourly', 'minute' => 15, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0);
+file_put_contents(zfsmScheduleFile(), json_encode(array($san, $repeat)));
+same(array('dddd0000', 'dddd0001'), array_keys(zfsmScheduleRead()['valid']), 'both saved');
+@unlink(zfsmScheduleStateFile('dddd0000'));
+$reset();
+same(array(1, 'warning: Scheduled copies under backup: 0 of 1 dataset(s) copied. Not copied yet, because the copy of the dataset above each is missing (tank/san/kid); waiting for Take Over: tank/san'),
+	array(zfsmScheduleRun('dddd0000', $cfg, 1806787200), explode('. Later problems', $read('notify-detail.log')[0] ?? '')[0]), 'and with a repeat to the same copy');
 
 echo "schedule copies tests passed\n";

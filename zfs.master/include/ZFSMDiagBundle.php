@@ -41,7 +41,7 @@ function zfsmDiagAnonymizeDir($dir) {
 	$files = zfsmDiagFilesUnder($dir);
 	if ($files === null) return false;
 	foreach ($files as $file) {
-		$text = zfsmDiagWhole('file_get_contents', $dir.'/'.$file);
+		$text = zfsmReadWhole('file_get_contents', $dir.'/'.$file);
 		if ($text === false) return false;
 		$running = in_array($file, zfsmDiagRunningText(), true);
 		$json = substr($file, -9) === '.json.txt';

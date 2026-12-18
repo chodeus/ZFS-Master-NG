@@ -2,10 +2,17 @@
 // A schedule's Copy Keeps (ZFSMKeepRules.php reads it, zfsmKeepCopyPrune applies it), and Settings' Change Keep of a repeat set in
 // Replicate, which changes its Keep and Copy Keeps in place.
 
-// Copy Keeps: none (its copy keeps what its source keeps), or a Keep of a copy here a schedule makes: a copy's, or copies under one.
+// Whether this server may keep $job's copy by its Copy Keeps, by its record: one here, or a dest with a '/', a ZFS host's full name or copies
+// under a dataset, which Save tells from a trusted server's by the lists (zfsmScheduleCopyKeepsWrong); a run keeps only a host's (zfsmKeepCopyPrune).
+function zfsmScheduleCopyKept($job) {
+	return $job['server'] === '' || strpos((string)$job['dest'], '/') !== false;
+}
+
+// Copy Keeps: none (its copy keeps what its source keeps), or a Keep of a copy a schedule makes that this server keeps
+// (zfsmScheduleCopyKept): a copy's, or copies under one.
 function zfsmScheduleCopyKeepsValid($job) {
 	$copy_keeps = $job['copy_keeps'] ?? null;
-	return $copy_keeps === null || ($job['server'] === '' && !zfsmScheduleSnapshotsOnly($job) && zfsmScheduleRepeats($job['every']) && zfsmKeepValid($copy_keeps));
+	return $copy_keeps === null || (zfsmScheduleCopyKept($job) && !zfsmScheduleSnapshotsOnly($job) && zfsmScheduleRepeats($job['every']) && zfsmKeepValid($copy_keeps));
 }
 
 // $job with $copy_keeps (zfsmCopyKeepsParse's) in place of any it had, saved only when there is one.
@@ -64,8 +71,10 @@ function zfsmScheduleCopyKeepsText($job) {
 // What the user fixes in $job's Copy Keeps, as zfsmScheduleWrong says it; '' when nothing.
 function zfsmScheduleCopyKeepsWrong($job) {
 	$copy_keeps = $job['copy_keeps'] ?? null;
-	if ($copy_keeps === null || (zfsmKeepValid($copy_keeps) && $job['server'] === '')) return '';
-	return $job['server'] !== '' ? 'leave Copy Keeps empty: what a copy on another server keeps, its Keep Replicas decides'
+	if ($copy_keeps === null) return '';
+	if (zfsmScheduleCopiesUnder($job) && $job['server'] !== '' && zfsmScheduleCopiesHost($job) === false) return 'leave Copy Keeps empty: what a copy on a server with ZFS Master NG keeps, its Keep Replicas decides';
+	if (zfsmKeepValid($copy_keeps) && zfsmScheduleCopyKept($job)) return '';
+	return !zfsmScheduleCopyKept($job) ? 'leave Copy Keeps empty for a server with ZFS Master NG, whose Keep Replicas decides what its copy keeps; a copy on a ZFS host takes a full name, such as pool/data'
 		: 'under Copy Keeps, give all to keep every snapshot, or '.zfsmKeepFix('keep what its source keeps');
 }
 
@@ -86,10 +95,10 @@ function zfsmScheduleKeepChange($id, $keep, $copy_keeps) {
 }
 
 // Change Keep in the row of a repeat set in Replicate in Settings' list (zfsmScheduleRowHtml), with what its dialog shows: the copy $to,
-// $when, Snapshots To Keep, and Copy Keeps for a copy here; '' for the rest.
+// $when, Snapshots To Keep, and Copy Keeps for a copy this server keeps (zfsmScheduleCopyKept); '' for the rest.
 function zfsmScheduleKeepButton($job, $to, $when) {
 	if (zfsmScheduleCovers($job)) return '';
 	$data = array('id' => $job['id'], 'dataset' => $job['dataset'], 'to' => $to, 'when' => $when, 'keep' => zfsmKeepField($job['keep']));
-	if ($job['server'] === '') $data['copy-keeps'] = zfsmCopyKeepsField($job['copy_keeps'] ?? null);
+	if (zfsmScheduleCopyKept($job)) $data['copy-keeps'] = zfsmCopyKeepsField($job['copy_keeps'] ?? null);
 	return '<input type="button" value="Change Keep"'.zfsmHtmlData($data).' onclick="zfsmScheduleKeepDialog(this)">';
 }

@@ -18,11 +18,12 @@ define('ZFSM_DIAG_KEEP', '(?<=: |\. )(?:Keep|Copy Keeps) could not |(?<=\. )(?:I
 // A copy's words after its name when a check on the array holds it (zfsmReplicateHeld).
 define('ZFSM_DIAG_HELD', '(?<=: )snapshot taken(?:, not sent while |$)');
 // Schedules' runs: why one leaves a dataset out (zfsmScheduleSkipped; read-only in older logs), when it no longer does (zfsmScheduleSkippedUntil)
-// or can't read it, and whose datasets it took; copies under a dataset (ZFSMScheduleCopies.php): how many a run copied, a holder it could not make, one in a copy's place.
-define('ZFSM_DIAG_SCHEDULE', 'the same snapshot name as this |not taken: |is (?:gone|still there could not be read|Read Only|read-only|mounted legacy)(?:\\. |$)|has Sanoid or Syncoid snapshots(?:\\. | *$)|could not be read(?:: |$)|and below(?:$| the same snapshot name as )|\\d+ of \\d+ dataset$|could not be made: |only holds the copies |is an empty dataset that holds |holds a (?:part-received|stopped) replication |below it is mounted(?:, |$)|is no longer (?:Read Only|mounted legacy)(?: and | *$)|no longer has Sanoid or Syncoid snapshots(?: and |$)');
+// or can't read it, and whose datasets it took; Take Over's log lines, its moves and Keep tags too; copies under a dataset (ZFSMScheduleCopies.php): how many a run copied, a holder it could not make, one in a copy's place; folder copies (ZFSMFolder.php, ZFSMFolderRsync.php, ZFSMFolderVersions.php), two whose copies clash among them (zfsmFolderClashRan, zfsmFolderClashSaid).
+define('ZFSM_DIAG_SCHEDULE', 'the same snapshot name as this |not taken: |is (?:gone|still there could not be read|Read Only|read-only|mounted legacy)(?:\\. |$)|has (?:Sanoid or Syncoid snapshots|a Sanoid or Syncoid snapshot taken after Take Over)(?:\\. | *$)|was taken over *$|could not be read(?:: |$)|and below(?:$|: | not made: | the same snapshot name as | were not copied: )|\\d+ of \\d+ dataset$|could not be (?:made|named): |only holds the copies |is an empty dataset that holds |holds a (?:part-received|stopped) replication |below it is mounted(?:, |$)|is no longer (?:Read Only|mounted legacy)(?: and | *$)|no longer has Sanoid or Syncoid snapshots(?: and | *$)|is taken over again$|can be read again *$|taken over from Sanoid and Syncoid *$|could not (?:all )?be taken over: |was not taken over: |could not be set Read Only: |could not join Keep: |taken over$|is a volume$|has no mountpoint(?:\\. |$)|is mounted outside |is not mounted$|was not (?:copied(?:(?: all through)?: |$)|removed: )|made no new version: |is not complete: |(?<=\\. )(?:Version \\d{4}-|Not copied while a )|and (?=.+ (?:were not copied$|would go into one folder: ))|were not copied$|would go into one folder: |goes into the same folder: |out$|was copied$|(?<=@zfsm-folder-[0-9a-f]{8}: )|and the datasets after it were not copied: ');
 define('ZFSM_DIAG_AFTER', ZFSM_DIAG_DONE.'|'.ZFSM_DIAG_FAILED.'|'.ZFSM_DIAG_KEEP.'|'.ZFSM_DIAG_HELD.'|'.ZFSM_DIAG_SCHEDULE.'|is not inside |is not on this dataset$|(?:to [^/\s]+(?: [^/\s]+)*? )?on server |\((?:in full|changes since|carried on)|\| ');
-// And after a folder's path: an action's result (zfsmActionLogLines), Convert's fallback to rsync and a nested mount's refusal (backend/ZFSMOperations.php).
-define('ZFSM_DIAG_FOLDER_AFTER', ' succeeded$| failed(?:: |, so rsync copies it: )|; unmount or move it first$');
+// And after a folder's path: an action's result (zfsmActionLogLines), Convert's fallback to rsync and a nested mount's refusal (backend/ZFSMOperations.php),
+// a rename's notes on folder copies (zfsmFolderMoved), rm's skip of a mount in a Dated version (zfsmFolderVersionsPrune).
+define('ZFSM_DIAG_FOLDER_AFTER', '[?\'], since it[?\']s on a different device(?:; |$)| succeeded$| failed(?:: |, so rsync copies it: )|; unmount or move it first$| from its next run(?:; |$)|; (?:copies into|its folder is) ');
 
 // A run's map: its salt, each name's token, each token's shape, and what the collectors told it of this server.
 function zfsmDiagNamesStart() {
@@ -88,7 +89,9 @@ function zfsmDiagLearnPools($log, $debug) {
 		preg_match_all('~ on server \K[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}?(?=[.:,;]?(?:\s|$))~', $line, $servers);
 		// And a key line made before a rename names this server's old name (zfsmReplicaConnect).
 		preg_match_all('~The key line on \S+ is for \K[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}?(?=, but this server is )~', $line, $old);
-		array_map('zfsmDiagKnowWord', array_merge($servers[0], $old[0]));
+		// A ZFS host's user, as its lines name it (include/ZFSMReplicaHost.php): one removed from hosts.json since is known by that.
+		preg_match_all('~(?:The login shell of |zfs version (?:failed )?as |SSH authorized keys of |zfs allow )\K[A-Za-z_][A-Za-z0-9_.-]{0,31}(?= )~', $line, $users);
+		array_map('zfsmDiagKnowWord', array_merge($servers[0], $old[0], array_diff($users[0], array('root'))));
 	}
 	preg_match_all('~ exit 0 in [0-9.]+ s: (?:zfs|zpool) \K.*$~m', $debug, $commands);
 	preg_match_all('~(?<!\S)[A-Za-z][A-Za-z0-9_.:-]*(?=/[A-Za-z0-9])~', implode("\n", $commands[0]), $named);
@@ -239,8 +242,10 @@ function zfsmDiagAnonPath($text, $at, $ends = "\t\n") {
 		// zfs and the plugin write a dataset's snapshots as one list, tank/data@a,b,c.
 		while (strpos(substr($run, 0, $length), '@') !== false && preg_match('~\G,[A-Za-z0-9_.:%-]~', $run, $more, 0, $length) === 1) $length += 1 + strspn($run, $chars, $length + 1);
 		$run = substr($run, 0, $length);
+		// One in quotes, as zfs and Take Over write it (the plugin's log writes a quote as ?), runs whole to where the name's characters end.
+		$quoted = $at > 0 && in_array($text[$at - 1], array("'", '?'), true);
 		// Punctuation and spaces that end a sentence, not a name.
-		$name = rtrim(substr($run, 0, zfsmDiagNameEnd($run)), '.: ');
+		$name = $quoted ? $run : rtrim(substr($run, 0, zfsmDiagNameEnd($run)), '.: ');
 		if (strlen($name) < strlen($kept[0])) $name = $kept[0];
 		// One of this run's own files, where a pool is named as their folder is.
 		if (isset($names['files'][$name])) return array($name, $at + strlen($name));
@@ -259,7 +264,7 @@ function zfsmDiagOwnName($path) {
 		zfsmJobDir('') => $jobs,
 		zfsmStatePath('/var/run/zfs.master.') => '(?:lock|alerts\.json(?:\.lock)?|'.$jobs.')',
 		zfsmStatePath(rtrim('/var/log/packages/zfs.master-*', '*')) => '\d[\d.]*-[a-z0-9_]+-\d\w*',
-		zfsmStatePath('/boot/config/plugins/zfs.master') => '/(?:zfs\.master\.cfg|alerts\.cron|schedules\.(?:json|cron)|zfs\.master-\d[\w.-]*\.t[gx]z|ssh(?:/(?:id_ed25519(?:\.pub)?|remotes\.json|new-[0-9a-f]{8}(?:\.pub)?))?)');
+		zfsmStatePath('/boot/config/plugins/zfs.master') => '/(?:zfs\.master\.cfg|alerts\.cron|schedules\.(?:json|cron)|zfs\.master-\d[\w.-]*\.t[gx]z|ssh(?:/(?:id_ed25519(?:\.pub)?|(?:remotes|hosts)\.json|new-[0-9a-f]{8}(?:\.pub)?))?)');
 	foreach ($names as $prefix => $name) {
 		if (preg_match('~^'.preg_quote($prefix, '~').$name.'$~D', $path) === 1) return true;
 	}
@@ -290,7 +295,7 @@ function zfsmDiagSystemKnown() {
 	foreach ($files as $file) $web[] = 'plugins/zfs.master/'.$file;
 	$paths = array('/dev/null', '/proc/self/mounts', '/proc/self/mountinfo', '/proc/self/ns/mnt', '/proc/locks', '/proc/uptime', '/sys/module/zfs/version',
 		'/sys/module/zfs/parameters/zfs_bclone_enabled', '/usr/share/zfs/compatibility.d', '/dev/disk/by-id', '/dev/disk/by-uuid', '/dev/disk/by-partuuid', '/dev/disk/by-path', '/dev/mapper',
-		'/usr/local/sbin/update_cron');
+		'/usr/local/sbin/update_cron', '/usr/local/emhttp/plugins/user.scripts');
 	foreach ($web as $file) array_push($paths, '/usr/local/emhttp/'.$file, '/'.$file);
 	foreach (array('/usr/local/sbin', '/usr/sbin', '/sbin', '/usr/local/bin', '/usr/bin', '/bin') as $folder) {
 		foreach (array('zfs', 'zpool', 'php', 'timeout', 'rsync', 'ssh', 'zip', 'cp', 'rm', 'rmdir', 'setsid', 'ps', 'sh', 'bash') as $program) $paths[] = $folder.'/'.$program;
@@ -306,8 +311,8 @@ function zfsmDiagNameTokens($rest) {
 	return preg_replace_callback('~[^/@#,]+~', function($part) { return $part[0] === '.' || $part[0] === '..' ? $part[0] : zfsmDiagToken($part[0]); }, $rest);
 }
 
-// Where a dataset's name ends in $run: after a known name with spaces; else at the first space that one of the plugin's own words,
-// another path or a user@host follows; else at the run's end, because a name can hold spaces and the words after it may be part of it.
+// Where a dataset's name ends in $run: after a known name with spaces; else at the first space before the plugin's own words or another
+// path; else at the run's end, as a name can hold spaces. No user@host: a snapshot of a name with spaces reads so.
 function zfsmDiagNameEnd($run) {
 	$names = &$GLOBALS['zfsm_diag_names'];
 	$first = strstr($run, ' ', true);
@@ -319,7 +324,7 @@ function zfsmDiagNameEnd($run) {
 		$next = (string)substr($run, strlen($known), 1);
 		if (strlen($known) > $from && strncmp($run, $known, strlen($known)) === 0 && ($next === '' || strpos(' /@#,', $next) !== false)) $from = strlen($known);
 	}
-	$after = '~\G (?:'.ZFSM_DIAG_AFTER.'|(?:(?:to|into|from) )?(?:/[^/\s]|(?:'.$names['pool'].'|'.$names['root'].')[/@#]|[\w.+-]+@[\w-])| *$)~';
+	$after = '~\G (?:'.ZFSM_DIAG_AFTER.'|(?:(?:to|into|from) )?(?:/[^/\s]|(?:'.$names['pool'].'|'.$names['root'].')[/@#])| *$)~';
 	for ($space = strpos($run, ' ', $from); $space !== false; $space = strpos($run, ' ', $space + 1)) {
 		if (preg_match($after, $run, $unused, 0, $space) === 1) return $space;
 	}
