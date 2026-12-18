@@ -35,9 +35,8 @@ function zfsmScheduleCoverRead($cfg, $wait, $more = array(), $read = 'zfsmReadWi
 		'since_unread' => zfsmScheduleUnreadOf($since, 'zfsmScheduleSinceLine', $marked)) + $listed;
 }
 
-// $listed (zfsmScheduleCoverRead) by dataset as array(readonly, mountpoint, has theirs: null unread, 'again' one after Take Over, 'unread' when
-// that is unread, whether it is a snapshot preview); lines that don't parse; those taken over with theirs, before that read. Under a Snapshots
-// Prefix that starts as theirs, ours.
+// $listed (zfsmScheduleCoverRead) by dataset as array(readonly, mountpoint, theirs: null unread, 'again' after Take Over, 'unread' then, a preview);
+// lines that don't parse; those taken over with theirs, before that read. Under a Snapshots Prefix that starts as theirs, ours.
 function zfsmScheduleListed($listed) {
 	$rows = $errors = $automatic = $marks = $newest = $previews = array();
 	$own = zfsmScheduleOwnPrefix($listed);

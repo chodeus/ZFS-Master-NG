@@ -55,9 +55,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 	cprop() { e=$(prop "$1" encryption off); case "$2:$e" in encryption:*) echo "$e" ;; keystatus:off) echo - ;; *) prop "$(prop "$1" encryptionroot "$1")" keystatus available ;; esac; }
 	case "$1" in
 	list)
-		# Schedules' dataset read (include/ZFSMScheduleCover.php): readonly, Take Over's and Preview's marks, mountpoint (else off, -, -, /mnt/<name>, a volume -); -d 1:
-		# it and its children; -r: each named and below, as zfs goes on past one that is gone. ZFSM_TEST_COVER_FAIL: 1 fails it, hang waits 30 s, a dataset's name fails that one and exits 1.
-		# ZFSM_TEST_COVER_PARTIAL=<dataset> leaves it out and exits 0, as zfs does past one it can't list.
+		# Schedules' dataset read (ZFSMScheduleCover.php; -r goes on past one gone, as zfs does). ZFSM_TEST_COVER_FAIL: 1 fails it, hang waits 30 s, a dataset's
+		# name fails that one and exits 1; ZFSM_TEST_COVER_PARTIAL=<dataset> leaves it out and exits 0, as zfs does past one it can't list.
 		if contains_arg 'name,readonly,zfs.master:takeover,zfs.master:preview,mountpoint' "$@"; then
 			[ "${ZFSM_TEST_COVER_FAIL:-0}" = 1 ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; exit 1; }
 			[ "${ZFSM_TEST_COVER_FAIL:-0}" = hang ] && { sleep 30; exit 1; }
@@ -577,9 +576,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		printf '%s\t%s\t%s\n' "$3" "$guid" "$txg" >> "$R/marks"
 		exit 0 ;;
 	clone)
-		# -o props at creation, origin and the snapshot's clones as zfs keeps them, then mounted; ZFSM_TEST_CLONE_UNMOUNTED names one whose mount
-		# fails, which zfs clone says and still exits 0 (zfs_main.c zfs_do_clone), 1 before OpenZFS 2.4 (ZFSM_TEST_CLONE_OLD=1); ZFSM_TEST_CLONE_FAIL
-		# names one zfs can't make.
+		# ZFSM_TEST_CLONE_UNMOUNTED names one whose mount fails: zfs clone says so and exits 0 (zfs_main.c zfs_do_clone), 1 before OpenZFS 2.4
+		# (ZFSM_TEST_CLONE_OLD=1). ZFSM_TEST_CLONE_FAIL names one zfs can't make.
 		eval "snap=\${$(($# - 1))}"
 		[ -n "$(mark "$snap" 2)" ] || { printf "cannot open '%s': dataset does not exist\n" "$snap" >&2; exit 1; }
 		exists "$last_arg" && { printf "cannot create '%s': dataset already exists\n" "$last_arg" >&2; exit 1; }
