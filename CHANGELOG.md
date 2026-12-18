@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.19.1 (beta)
 
 - Schedules: a copies run whose dataset below waits for Take Over now says so, and names the dataset to take over
 - Settings: Run Now and Script Line say where a folder copy or copies under a dataset go; Run Now no longer says Keep runs for a Mirror

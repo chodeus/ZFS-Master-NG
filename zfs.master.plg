@@ -6,13 +6,18 @@
 <!ENTITY launch "Settings/ZFSMasterSettings">
 <!ENTITY plugdir "/usr/local/emhttp/plugins/&name;">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/beta/&name;.plg">
-<!ENTITY version "2026.12.18.1">
-<!ENTITY md5 "bdbc800ac5b359b28f4b646469213743">
+<!ENTITY version "2026.12.19.1">
+<!ENTITY md5 "d13043cc5bfdf89da7f0e12e31ca2fec">
 <!ENTITY pkgname "&name;-&version;-x86_64-1">
 ]>
 
 <PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" support="https://forums.unraid.net/topic/122261-plugin-zfs-master/" icon="database" min="6.9.2">
 <CHANGES>
+
+###2026.12.19.1
+- Schedules: a copies run whose dataset below waits for Take Over now says so, and names the dataset to take over
+- Settings: Run Now and Script Line say where a folder copy or copies under a dataset go; Run Now no longer says Keep runs for a Mirror
+- Schedules: the notice that later problems only go to the log no longer says "at its times" for a schedule a script or the array starts
 
 ###2026.12.18.1
 - Take Over (moving from the Sanoid/Syncoid script): Save no longer refuses a schedule on a dataset the script's snapshots left out, and copies that changed are rolled back so they can move
