@@ -2,10 +2,8 @@
 
 ## Unreleased
 
-- Take Over: Save in Schedules no longer refuses Snapshots or Replication on a dataset left out only for its Sanoid or Syncoid snapshots
-- Take Over rolls back a Syncoid copy that changed after its newest snapshot, as Syncoid's next run would, so it can move; the review names each one
-- Take Over says where scheduled copies go on another server; when a copy must be rolled back first, it names the snapshot where it can
-- Take Over moves the script's copies on a ZFS host too, so the first scheduled copy sends only the changes; on a ZFS Master NG server, still by hand
+- Take Over (moving from the Sanoid/Syncoid script): Save no longer refuses a schedule on a dataset the script's snapshots left out, and copies that changed are rolled back so they can move
+- Take Over also moves the script's copies on a ZFS host, and says where copies go and which snapshot to roll back to
 - Schedules: a new Repeat, When a script starts it, runs a schedule when another script asks; its row in Settings has a Script Line button with the line
 - Schedules: a Script Line with `--wait` at the end returns once the run has ended, with its result, so a script can stop containers around it
 - Replication: Settings adds ZFS Hosts, other ZFS servers without ZFS Master NG (TrueNAS, Proxmox, Linux); Test reads how zfs runs there
