@@ -115,6 +115,21 @@ same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/app and be
 	array($run($t[6]), $told), 'a stopped run\'s version that can\'t be carried on');
 exec('rm -rf '.escapeshellarg($top.'/'.$name(6).'.part').' '.escapeshellarg($top.'/2099-01-01_0000.part'));
 same(array(0, array($head.'.'), array($name(1), $name(2), $name(4), $name(7))), array($run($t[7]), $told, $in()), 'and the one that couldn\'t be named is carried on');
+// rsync's 23 or 24 (some file did not land) leaves the version .part for the next run, as a stop does: Versions to keep removes no
+// older copy of a file it lacks.
+mkdir($work.'/shim');
+file_put_contents($work.'/shim/rsync', "#!/bin/sh\n".escapeshellarg(exec('command -v rsync'))." \"\$@\"\necho 'rsync: [sender] send_files failed to open \"x\": Permission denied (13)' >&2\nexit 23\n");
+chmod($work.'/shim/rsync', 0755);
+$path = getenv('PATH');
+putenv('PATH='.$work.'/shim:'.$path);
+$part = array(date('Y-m-d_Hi', $t[7] + 60), date('Y-m-d_Hi', $t[7] + 120));
+$some = ' was copied, but not every file: rsync: [sender] send_files failed to open ?x?: Permission denied (13)';
+same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/app and below: 2 of 2 dataset(s) copied. Version '.$part[0].' of tank/app is not complete: the next run carries it on. '
+	.'tank/app'.$some.'; tank/app/kid'.$some.'.'), array($name(1), $name(2), $name(4), $name(7), $part[0].'.part')), array($run($t[7] + 60, array('keep' => 1)), $told, $in()),
+	'a run rsync copied only some files of');
+putenv('PATH='.$path);
+same(array(0, array($head.'.'), array($name(1), $name(2), $name(4), $name(7), $part[1]), 'K'), array($run($t[7] + 120), $told, $in(), $read($top.'/'.$part[1].'/kid/k.txt')), 'carried on');
+exec('rm -rf '.escapeshellarg($top.'/'.$part[1]));
 
 // Versions to keep: the newest it keeps stay, oldest go first, at most 10 a run, none once the array stops; what is not a version
 // stays, a link named as one too.
