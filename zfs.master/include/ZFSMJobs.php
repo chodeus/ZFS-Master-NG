@@ -103,12 +103,12 @@ function zfsmJobStopNow() {
 	return zfsmJobStopping();
 }
 
-// This run left work undone: a check on the array held a copy, or a result was told as skipped (zfsmScheduleNotifier). A call that
-// waits says so when the run had no problem (zfsmScheduleRunByScript); false clears it.
-function zfsmJobUndone($undone = true) {
-	$GLOBALS['zfsm_undone'] = $undone;
+// Each result this run told, by type (zfsmScheduleNotifier), and 'skipped' for each copy a check held, as a run that copied others is
+// told 'normal': a call that waits reads from them whether the run did all of its work (zfsmScheduleRunByScript). null clears them.
+function zfsmJobTold($type) {
+	$GLOBALS['zfsm_told'] = $type === null ? array() : array_merge($GLOBALS['zfsm_told'] ?? array(), array($type));
 }
 
-function zfsmJobLeftUndone() {
-	return ($GLOBALS['zfsm_undone'] ?? false) === true;
+function zfsmJobToldTypes() {
+	return $GLOBALS['zfsm_told'] ?? array();
 }

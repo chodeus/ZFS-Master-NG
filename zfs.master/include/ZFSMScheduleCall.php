@@ -41,7 +41,7 @@ function zfsmScheduleCallRun($id, $now) {
 }
 
 // A script's run that an array stop ended (zfsmJobStopping), whatever it returned (zfsmRunReplicate's 1, zfsmScheduleSnapshotTell's 0),
-// or that left work undone with no problem (zfsmJobLeftUndone): not done, for a call that waits.
+// or that left work undone with no problem (zfsmJobToldTypes): not done, for a call that waits.
 define('ZFSM_SCHEDULE_CALL_STOPPED', 3);
 define('ZFSM_SCHEDULE_CALL_UNDONE', 4);
 
@@ -58,11 +58,15 @@ function zfsmScheduleCallRefused($id, $why) {
 }
 
 // A script's run (scripts/schedule.php called, zfsmScheduleCall): cron's, told as Schedule Notifications says; its exit code is
-// ZFSM_SCHEDULE_CALL_STOPPED when an array stop ended it, ZFSM_SCHEDULE_CALL_UNDONE when it left work undone with no problem.
+// ZFSM_SCHEDULE_CALL_STOPPED when an array stop ended it, 1 when it told a problem, ZFSM_SCHEDULE_CALL_UNDONE when it left work undone
+// with none.
 function zfsmScheduleRunByScript($id, $cfg, $now) {
 	zfsmLog('Schedule '.$id.': started by a script', LOG_NOTICE);
-	zfsmJobUndone(false);
+	zfsmJobTold(null);
 	$code = zfsmScheduleRun($id, $cfg, $now);
 	if (zfsmJobStopping()) return ZFSM_SCHEDULE_CALL_STOPPED;
-	return $code === 0 && zfsmJobLeftUndone() ? ZFSM_SCHEDULE_CALL_UNDONE : $code;
+	if ($code !== 0) return $code;
+	$told = zfsmJobToldTypes();
+	if (array_diff($told, array('normal', 'skipped'))) return 1;
+	return in_array('skipped', $told, true) ? ZFSM_SCHEDULE_CALL_UNDONE : 0;
 }

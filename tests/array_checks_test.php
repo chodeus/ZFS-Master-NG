@@ -267,6 +267,13 @@ $reset();
 same(0, zfsmScheduleRun('dd000001', $cfg, $t += 600), 'the next run, paused');
 same(1, $logged('/ Schedule dd000001: Scheduled copies under backup: 4 of 4 dataset\(s\) copied$/'), 'copies all four');
 $fresh();
+// A copy sent whose bookmark could not be made, told as a problem: a call with --wait says so, though the copy is there.
+$save($job('cc000005', 'cache/other', 'backup/marked', 'called'));
+putenv('ZFSM_TEST_BOOKMARK_FAIL=1');
+same(array(array(1, array('Ended with a problem: /var/log/zfs.master.log says why')), 1, 1), array($waited('cc000005'), count($snapshots('backup/marked')),
+	$logged('/ Replication of cache\/other@\S+ to backup\/marked finished \(in full\)\. The bookmark for the next run could not be made: /')), 'a call with --wait of a copy whose bookmark could not be made: a problem, exit 1; the copy there');
+putenv('ZFSM_TEST_BOOKMARK_FAIL');
+$fresh();
 // The check ends as disk1/data's snapshot is taken: that copy keeps the answer its run read, and its child waits with it.
 $save($job('dd000003', '', 'backup/'));
 $var(array('fsState' => 'Started'));
