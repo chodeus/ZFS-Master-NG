@@ -96,9 +96,8 @@ same("cannot unmount '$kid': pool or dataset is busy. Using it now: process slee
 putenv('ZFSM_TEST_DESTROY_INUSE');
 proc_terminate($sleeper);
 proc_close($sleeper);
-// The folders zfs would remove with the mount, so the next preview takes this name again.
+// The child's folder, which zfs removes with it as its mountpoint is inherited; the top's is Discard's to remove.
 rmdir($kid);
-rmdir(dirname($kid));
 same(array('tank/data-preview-b', 'tank/data-preview-b/kid'), $previews(), 'its snapshot went first; the rest stays a preview');
 // A destroy that fails stops there, and says how to finish.
 runProcess('zfs', array('snapshot', 'tank/data-preview-b@two'));
@@ -110,6 +109,7 @@ same(array('destroy tank/data-preview-b@two', 'destroy tank/data-preview-b/kid',
 	'each alone, a dataset\'s snapshots and the deepest first, no -r');
 file_put_contents(zfsmScheduleFile(), json_encode(array($schedule('0a0a0a0a', 'tank/data-preview-b'), $schedule('0b0b0b0b', 'tank/data-preview-b/kid'), $schedule('0c0c0c0c', 'tank/plain'))));
 same('discarded', $refused('tank/data-preview-b'), 'Discard again finishes it');
+same(false, is_dir(dirname($kid)), 'with the folder zfs keeps of the mountpoint set on it, so the next preview takes this name again');
 same(array('tank/plain'), array_column(zfsmTestStored(), 'dataset'), 'and the schedules of the set go with it');
 same(array(), $previews(), 'nothing of the set left');
 
