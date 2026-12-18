@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Copies run: a Replicate repeat to the same copy keeps the Take Over name; a navigational comment on the dialogs' words (371a523)
+- Beta findings: a copies run names the dataset whose Take Over a child waits for; Run Now says where a copy goes and Keep only where there is one; the later-problems notice holds for schedules a script or the array starts (e217f12)
+
 ## 2026.12.18.1 (beta)
 
 - Take Over (moving from the Sanoid/Syncoid script): Save no longer refuses a schedule on a dataset the script's snapshots left out, and copies that changed are rolled back so they can move
