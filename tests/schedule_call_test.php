@@ -178,9 +178,14 @@ same(array(1, true, array(), 0), array(count($taken), ($taken[0] ?? '') >= date(
 $reset();
 $from = $mark();
 $before = count($names('backup/data'));
+// Its copy waits 2 s for another run of tank/data: past the call's own 1-second hold, so a call that did not wait returns first.
+$replicating = zfsmJobLockFile('tank/data', 'replicate');
+exec('flock '.escapeshellarg($replicating).' sleep 2 > /dev/null 2>&1 &');
+same(true, $until(function() use ($replicating) { return zfsmJobRunning($replicating); }), 'tank/data\'s copy lock held for 2 s');
 same(array(0, array('Ended: /var/log/zfs.master.log has its result, and Schedule Notifications in Settings says which are notified'), array()), $script('call', '0c0c0c0c', '--wait'),
 	'a call with --wait');
-same(array(1, false), array(count($names('backup/data')) - $before, zfsmJobRunning(zfsmScheduleLockFile('0c0c0c0c'))), 'its run ended with the copy sent before it returned');
+same(array(1, false, false), array(count($names('backup/data')) - $before, zfsmJobRunning(zfsmScheduleLockFile('0c0c0c0c')), zfsmJobRunning($replicating)),
+	'its run ended with the copy sent before it returned, after the other run of tank/data');
 same(1, count(preg_grep('/ notice \[\d+\] Schedule 0c0c0c0c: started by a script$/', $logged($from))), 'the log says a script started it');
 $datasets = file_get_contents($work.'/pool/datasets');
 $pool('datasets', array("tank\tfilesystem", "tank/data\tfilesystem", "tank/other\tfilesystem"));
