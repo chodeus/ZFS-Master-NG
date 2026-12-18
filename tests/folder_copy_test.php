@@ -105,8 +105,12 @@ same(array(false, false, '', array()), array(zfsmScheduleShare($job, $snapshots,
 	array_keys(zfsmScheduleTaking(array($job['id'] => $job), 'tank/app', true, 'x'))), 'it shares no snapshot name');
 same('<tbody><tr><td><span class="zfsm-sched-what">Folder copies</span></td><td>tank/<wbr>app and below</td><td>/<wbr>mnt/<wbr>disk1/<wbr>backup/<wbr>tank_app</td>'
 	.'<td>every hour at :00</td><td><div>Mirror</div></td><td class="zfsm-sched-buttons"><input type="button" value="Run Now" data-id="0f0f0f0f" data-dataset="tank/app and below" '
-	.'data-what="The folder copies of tank/app and below, every hour at :00" onclick="zfsmScheduleRunDialog(this)"> <input type="button" value="Remove" onclick="zfsmScheduleRemove(\'0f0f0f0f\')"></td></tr></tbody>',
+	.'data-what="The folder copies of tank/app and below into /mnt/disk1/backup/tank_app, every hour at :00" onclick="zfsmScheduleRunDialog(this)"> <input type="button" value="Remove" onclick="zfsmScheduleRemove(\'0f0f0f0f\')"></td></tr></tbody>',
 	zfsmScheduleRowHtml($job, array($job), $cfg), 'its row in Settings, with no Change Keep');
+// Dated versions have a Keep, which Run Now says it runs.
+$dated = array('folder' => 'versions', 'keep' => 3) + $job;
+same(1, substr_count(zfsmScheduleRowHtml($dated, array($dated), $cfg), ' data-what="The folder copies of tank/app and below into /mnt/disk1/backup/tank_app, every hour at :00"'
+	.' data-with-keep="1" onclick="zfsmScheduleRunDialog(this)">'), 'Run Now of dated versions runs Keep too');
 same('<tbody class="zfsm-sched-off"><tr><td><span class="zfsm-sched-what">No folder copies</span></td><td>tank/<wbr>app and below</td><td>/<wbr>mnt/<wbr>disk1/<wbr>backup</td>'
 	.'<td></td><td></td><td class="zfsm-sched-buttons"><input type="button" value="Remove" onclick="zfsmScheduleRemove(\'0f0f0f0f\')"></td></tr></tbody>',
 	zfsmScheduleRowHtml($out, array($out), $cfg), 'and of its None there');

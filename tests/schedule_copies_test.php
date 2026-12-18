@@ -582,7 +582,7 @@ $pool('datasets', array_merge($made, array("tank/bad\tfilesystem")));
 $reset();
 @unlink(zfsmScheduleStateFile($id));
 putenv('ZFSM_TEST_COVER_FAIL=tank/bad');
-same(array(1, array('warning: Scheduled copies under backup: 0 of 0 dataset(s) copied. Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank/data). Not every dataset could be read: cannot open ?tank/bad?: Input/output error. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.')),
+same(array(1, array('warning: Scheduled copies under backup: 0 of 0 dataset(s) copied. Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank/data). Not every dataset could be read: cannot open ?tank/bad?: Input/output error. Later problems of its runs are logged in /var/log/zfs.master.log, not notified, until a run works again; Run Now still notifies.')),
 	array(zfsmScheduleRun($id, $local, 1806769801), $read('notify-detail.log')), 'one cron starts then with tank/bad unreadable warns');
 putenv('ZFSM_TEST_COVER_FAIL');
 $pool('datasets', array_merge($made, array("tank/new\tfilesystem")));
@@ -599,9 +599,18 @@ $pool('marks', array());
 @unlink(zfsmScheduleStateFile($id));
 $reset();
 putenv('ZFSM_TEST_LIST_FAIL=tank/gone');
-same(array(1, array('warning: Scheduled copies under backup: 0 of 1 dataset(s) copied. whether tank/gone is still there could not be read, so it was not copied. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.'), array('tank', 'tank/gone', 'backup')),
+same(array(1, array('warning: Scheduled copies under backup: 0 of 1 dataset(s) copied. whether tank/gone is still there could not be read, so it was not copied. Later problems of its runs are logged in /var/log/zfs.master.log, not notified, until a run works again; Run Now still notifies.'), array('tank', 'tank/gone', 'backup')),
 	array(zfsmScheduleRun($id, $cfg, 1806780000), $read('notify-detail.log'), $datasets()), 'a run that can\'t read whether a dataset is there does not copy it');
 putenv('ZFSM_TEST_LIST_FAIL');
 same('warning: '.$wiki.'scheduled-copies', $linked(), 'with its View link');
+
+// A dataset's own copies, of one Sanoid snapshots: the one below waits for its copy after Take Over, and the run says so.
+$fresh();
+$san = array('id' => 'dddd0000', 'dataset' => 'tank/san', 'minute' => 0) + $every;
+file_put_contents(zfsmScheduleFile(), json_encode(array($san)));
+@unlink(zfsmScheduleStateFile('dddd0000'));
+$reset();
+same(array(1, 'warning: Scheduled copies under backup: 0 of 1 dataset(s) copied. Not copied yet, because the copy of the dataset above each is missing (tank/san/kid); waiting for Take Over: tank/san'),
+	array(zfsmScheduleRun('dddd0000', $cfg, 1806783600), explode('. Later problems', $read('notify-detail.log')[0] ?? '')[0]), 'the run names the dataset whose Take Over the one below waits for');
 
 echo "schedule copies tests passed\n";

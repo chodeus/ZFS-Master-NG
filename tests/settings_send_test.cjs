@@ -579,7 +579,7 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
   // Run Now from the buttons Settings' list makes (zfsmScheduleRunButton): it asks first, saying what it runs; Cancel sends nothing; Run Now
   // sends the id with the list's buttons off until the answer, which shows under the list, why not in red. Focus stays on the button.
   const runButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {} require $argv[1]; $job = json_decode($argv[2], true);'
-    + ' echo zfsmScheduleRunButton($job, "tank/<b>data", "every hour at :05 <i>"), zfsmScheduleKeepButton($job, "backup/data", "every hour at :05");',
+    + ' echo zfsmScheduleRunButton($job, "tank/<b>data", "backup/data", "every hour at :05 <i>"), zfsmScheduleKeepButton($job, "backup/data", "every hour at :05");',
     path.join(__dirname, '../zfs.master/backend/ZFSMOperations.php'), JSON.stringify({id: '0a1b2c3d', dataset: 'tank/data', dest: 'backup/data', server: '', every: 'hourly', minute: 5, hour: 0,
       days: [0, 1, 2, 3, 4, 5, 6], keep: '7d', copy_keeps: ''})], {encoding: 'utf8'});
   const runRow = '<table><tbody><tr><td>' + runButtons + '</td></tr></tbody></table>';
@@ -621,8 +621,19 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
   window.zfsmScheduleRemove('0a1b2c3d');
   posts.pop().done({error: 'No such schedule'});
   assert.deepEqual(status(), ['No such schedule', 'rgb(226, 40, 40)'], 'and a refusal of Remove is red too');
+  // A mirror has no Keep: its dialog doesn't say Keep runs, and names the folder it copies into.
+  const mirrorButton = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {} require $argv[1]; echo zfsmScheduleRunButton(json_decode($argv[2], true), "tank/data and below", "/mnt/user/backup", "every day at 00:00");',
+    path.join(__dirname, '../zfs.master/backend/ZFSMOperations.php'), JSON.stringify({id: '0a1b2c3e', dataset: 'tank/data', dest: '/mnt/user/backup', folder: 'mirror', server: '', every: 'daily',
+      minute: 0, hour: 0, days: [0, 1, 2, 3, 4, 5, 6], keep: 0})], {encoding: 'utf8'});
+  $('#zfsm-schedules').html('<table><tbody><tr><td>' + mirrorButton + '</td></tr></tbody></table>');
+  window.zfsmScheduleRunDialog($('#zfsm-schedules input[value="Run Now"]').get(0));
+  await settle();
+  assert.equal(popup().querySelector('.swal2-html-container p').textContent,
+    'The folder copies of tank/data and below into /mnt/user/backup, every day at 00:00. It runs once now, as it does when it runs.', 'a mirror\'s Run Now says no Keep');
+  window.Swal2.clickCancel();
+  await settle();
   // Script Line (zfsmScheduleLineButton): the line, selected to copy, in a dialog that sends nothing; Done gives focus back to the button.
-  const lineButton = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {} require $argv[1]; echo zfsmScheduleLineButton(json_decode($argv[2], true), "tank/<b>data", "when a script starts it");',
+  const lineButton = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {} require $argv[1]; echo zfsmScheduleLineButton(json_decode($argv[2], true), "tank/<b>data", "backup/data", "when a script starts it");',
     path.join(__dirname, '../zfs.master/backend/ZFSMOperations.php'), JSON.stringify({id: '0a1b2c3d', dataset: 'tank/data', dest: 'backup/data', server: '', every: 'called', minute: 0, hour: 0,
       days: [0, 1, 2, 3, 4, 5, 6], keep: 0})], {encoding: 'utf8'});
   $('#zfsm-schedules').html('<table><tbody><tr><td>' + lineButton + '</td></tr></tbody></table>');

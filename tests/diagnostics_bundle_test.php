@@ -228,6 +228,7 @@ $log_lines = array(
 	// Leave Out's count after how many a run took or copied, before the names.
 	"Schedule 0a1b2c3f: Scheduled snapshots of 3 of 5 dataset(s) taken, 2 left out by Leave Out. Could not take tank/CanaryLeaveSnap@CanaryPrefix_1 (cannot create snapshot 'tank/CanaryLeaveSnap@CanaryPrefix_1': out of space)",
 	'Schedule 0a1b2c40: Scheduled copies under tank/CanaryUnder: 1 of 8 dataset(s) copied, 2 left out by Leave Out. Not copied yet, because the copy of the dataset above each is missing (tank/CanaryLeaveWait)',
+	'Schedule 0a1b2c40: Scheduled copies under tank/CanaryUnder: 0 of 2 dataset(s) copied. Not copied yet, because the copy of the dataset above each is missing (tank/CanarySan Top/kid, tank/CanarySanB/kid); waiting for Take Over: tank/CanarySan Top, tank/CanarySanB',
 	'Replication of tank/CanaryCpSrc to tank/CanaryUnder/tank/CanaryCpSrc not started: tank/CanaryUnder/tank/CanaryCpSrc only holds the copies of datasets below this one, made while it was not copied; its own copy cannot go there without destroying them',
 	// A dataset gone, or not read, before its copy; a holder an encrypted copy can't go onto; a stopped run whose bookmark would be too long.
 	'Schedule 0a1b2c40: Scheduled copies under tank/CanaryUnder: 1 of 8 dataset(s) copied. tank/CanaryLost is gone, so it was not copied',
@@ -670,6 +671,8 @@ has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of
 	."The dataset to hold the copies below $hold could not be made: cannot create ?$hold?: out of space\n", $log, 'a run of copies under a dataset: each name a token, the plugin\'s words in clear');
 has("Schedule ".zfsmDiagToken('0a1b2c3f').": Scheduled snapshots of 3 of 5 dataset(s) taken, 2 left out by Leave Out. Could not take tank/".$token('CanaryLeaveSnap')."@$snap (cannot create snapshot ?tank/".$token('CanaryLeaveSnap')."@$snap?: out of space)\n",
 	$log, 'Leave Out\'s count in a snapshot run\'s line');
+has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 0 of 2 dataset(s) copied. Not copied yet, because the copy of the dataset above each is missing (tank/".$token('CanarySan Top').'/'.$token('kid')
+	.', tank/'.$token('CanarySanB').'/'.$token('kid').'); waiting for Take Over: tank/'.$token('CanarySan Top').', tank/'.$token('CanarySanB')."\n", $log, 'a copies run names the datasets whose Take Over others wait for: each a token');
 has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 8 dataset(s) copied, 2 left out by Leave Out. Not copied yet, because the copy of the dataset above each is missing (tank/".$token('CanaryLeaveWait').")\n",
 	$log, 'and in a run of copies\' line');
 has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 8 dataset(s) copied. Snapshot taken, not sent while a parity operation runs; the first run after the check sends the changes (tank/".$token('CanaryWaitA').', tank/'.$token('CanaryWait B').")\n", $log, 'copies under it a check held');
