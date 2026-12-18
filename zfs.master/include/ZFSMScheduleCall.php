@@ -6,23 +6,35 @@ function zfsmScheduleCalledClash($job, $cfg, $now) {
 	return $job['every'] === 'called' && !zfsmNewSnapshotNameHasSeconds($cfg, $now) ? 'a script starts this schedule only when Snapshots Pattern has seconds' : '';
 }
 
-// scripts/schedule.php call: another script's start of schedule $id at $now (zfsmScheduleStartNow); array(exit code, what to print).
-function zfsmScheduleCall($id, $cfg, $now) {
-	$why = zfsmScheduleStartNow($id, $cfg, $now, 'called', $clashed);
+// scripts/schedule.php call: another script's start of schedule $id at $now (zfsmScheduleStartNow), or with $wait its run waited for
+// (zfsmScheduleCallRun); array(exit code, what to print).
+function zfsmScheduleCall($id, $cfg, $now, $wait = false) {
+	$start = $wait ? 'zfsmScheduleStartWhyNot' : 'zfsmScheduleStartNow';
+	$why = $start($id, $cfg, $now, 'called', $clashed);
 	// A script can't try again as a name clash asks: this waits and tries once more.
 	if ($clashed) {
 		sleep(ZFSM_SCHEDULE_AGAIN);
 		$now = time();
-		$why = zfsmScheduleStartNow($id, $cfg, $now, 'called');
+		$why = $start($id, $cfg, $now, 'called');
 	}
+	list($why, $answer) = $why === '' && $wait ? zfsmScheduleCallRun($id, $now) : array($why, array(0, ZFSM_SCHEDULE_BY['called']['said']));
 	if ($why !== '') {
 		zfsmScheduleCallRefused($id, $why);
 		return array(1, 'Not started: '.$why);
 	}
-	// Returns in the next second, so the next schedule a script starts gets another snapshot name: this run holds its lock only later.
+	// Returns in the next second, so the next schedule a script starts gets another snapshot name, whether or not this run holds its lock yet.
 	$left = $now + 1 - microtime(true);
 	if ($left > 0) usleep((int)ceil($left * 1000000));
-	return array(0, ZFSM_SCHEDULE_BY['called']['said']);
+	return $answer;
+}
+
+// The run a call with --wait starts: scripts/schedule.php called, as zfsmScheduleStartNow starts it, but in the calling script's session,
+// and waited for. array(why it did not start, else ''; array(exit code, what to print)).
+function zfsmScheduleCallRun($id, $now) {
+	list($started, $code, $printed) = zfsmRunJob('schedule.php', array('called', $id, (string)$now));
+	if (!$started) return array(zfsmScheduleNotLaunched($printed), null);
+	return array('', $code === 0 ? array(0, 'Ended: /var/log/zfs.master.log has its result, and Schedule Notifications in Settings says which are notified')
+		: array(1, 'Ended with a problem: /var/log/zfs.master.log says why'));
 }
 
 // A call of schedule $id that did not start, $why: logged, and told as a problem of its runs (zfsmScheduleNotifier); with no such

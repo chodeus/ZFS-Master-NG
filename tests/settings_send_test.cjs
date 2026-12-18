@@ -635,9 +635,11 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
   const line = popup().querySelector('#zfsm-schedule-line');
   const lineText = '/usr/local/emhttp/plugins/zfs.master/scripts/schedule.php call 0a1b2c3d';
   assert.deepEqual([popup().querySelector('.swal2-title').innerHTML, popup().querySelector('.swal2-html-container p').textContent, line.value, line.readOnly,
-    window.document.activeElement === line, [line.selectionStart, line.selectionEnd], window.Swal2.getConfirmButton().textContent, window.Swal2.getCancelButton().style.display],
+    window.document.activeElement === line, [line.selectionStart, line.selectionEnd], window.Swal2.getConfirmButton().textContent, window.Swal2.getCancelButton().style.display,
+    popup().querySelector('#zfsm-schedule-line-hint').textContent, popup().querySelector('#zfsm-schedule-line-hint a').href],
     ['<strong>Script Line<br>tank/&lt;b&gt;data</strong>', 'The copy to backup/data, when a script starts it. Put this line in a script, such as Appdata Backup\'s post-run script, to start this schedule:',
-      lineText, true, true, [0, lineText.length], 'Done', 'none'], 'it shows the line, read only, focused and selected to copy');
+      lineText, true, true, [0, lineText.length], 'Done', 'none', 'Add --wait at the end to return once the run has ended, such as to stop containers around it. Guide',
+      'https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#when-a-script-starts-it'], 'it shows the line, read only, focused and selected to copy, and how to wait for the run');
   window.Swal2.clickConfirm();
   await settle();
   assert.deepEqual([shown(), posts.length, window.document.activeElement === scriptLine], [false, sentBefore, true], 'Done sends nothing and gives focus back to Script Line');

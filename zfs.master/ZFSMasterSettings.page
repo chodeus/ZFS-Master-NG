@@ -672,7 +672,8 @@ function zfsmScheduleLineDialog(button) {
 	zfsmFormDialog({
 		title: '<strong>Script Line<br>' + esc(data.dataset) + '</strong>',
 		html: '<p style="margin:.2em 0 .8em">' + esc(data.what) + '. Put this line in a script, such as Appdata Backup\'s post-run script, to start this schedule:</p>'
-			+ '<input type="text" id="zfsm-schedule-line" readonly style="width:100%;box-sizing:border-box" aria-label="Script Line" value="' + esc(data.line) + '">',
+			+ '<input type="text" id="zfsm-schedule-line" readonly style="width:100%;box-sizing:border-box" aria-label="Script Line" value="' + esc(data.line) + '">'
+			+ zfsmHint('zfsm-schedule-line-hint', 'Add --wait at the end to return once the run has ended, such as to stop containers around it.', 'when-a-script-starts-it'),
 		didOpen: function(popup) { var line = popup.querySelector('#zfsm-schedule-line'); line.focus(); line.select(); },
 		confirmButtonText: 'Done'
 	}).then(function() { button.focus(); });
