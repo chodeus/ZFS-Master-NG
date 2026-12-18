@@ -42,8 +42,8 @@ $pool('marks', array());
 $pool('holds', array());
 
 $cfg = array('snap_prefix' => 'auto-', 'snap_pattern' => 'YmdHis', 'snap_utc' => 1);
-$save = function($zdataset, $folder, $every = 'days', $id = '', $days = '0,1,2,3,4,5,6', $c = null) use ($cfg) {
-	return zfsmScheduleFolderSave($zdataset, $id, $every, $folder, '03:00', $days, $c ?? $cfg);
+$save = function($zdataset, $folder, $every = 'days', $id = '', $days = '0,1,2,3,4,5,6', $c = null, $copy = 'mirror', $keep = 0) use ($cfg) {
+	return zfsmScheduleFolderSave($zdataset, $id, $every, $folder, '03:00', $days, $copy, $keep, $c ?? $cfg);
 };
 $why = function($answer) { return array($answer['saved'], preg_replace('/ at :[0-5][0-9]/', ' at :MM', $answer['why'])); };
 $said = function($answer) { return array($answer['saved'], preg_replace('/ at :[0-5][0-9]/', ' at :MM', $answer['said'])); };
@@ -137,7 +137,7 @@ same(true, $save('tank/web', '/mnt/disk1/other', 'days', '', '0,1,2,3,4,5,6', ar
 // The dialog: its own, and each from above, by folder.
 $kid = array_values(zfsmScheduleOwn(zfsmScheduleRead()['valid'], 'tank/app/kid', 'zfsmScheduleFolders'))[0];
 same(array('own' => array(array('every' => 'days', 'time' => '03:00', 'days' => range(0, 6), 'keep' => '', 'id' => $kid['id'],
-	'folder' => '/mnt/disk1/third', 'text' => 'Its own: a mirror in /mnt/disk1/third/tank_app/kid every day at 03:00', 'skipped' => '')),
+	'folder' => '/mnt/disk1/third', 'copy' => 'mirror', 'text' => 'Its own: a mirror in /mnt/disk1/third/tank_app/kid every day at 03:00', 'skipped' => '')),
 	'above' => array(array('folder' => '/mnt/disk1/other', 'left_out' => '', 'settings' => false, 'text' => 'Copied into /mnt/disk1/other/tank_app/kid every hour at :'.sprintf('%02d', $second['minute']).', by the folder copy of tank/app', 'skipped' => ''))),
 	$folders('tank/app/kid'), 'what the dialog lists');
 // Leave Out: a None into that folder alone; Put Back removes it.
@@ -253,7 +253,9 @@ same('Copy Every Dataset to a Folder (every day at 03:00) also copies into /mnt/
 file_put_contents(zfsmScheduleFile(), '[]');
 $pool('datasets', array("tank\tfilesystem", "tank/app\tfilesystem", "tank/app/kid\tfilesystem", "tank/vol\tvolume", "tank/web\tfilesystem", "tank_app\tfilesystem"));
 $pool('props', array());
-$settings = function($folder, $every = 'days', $leave = array(), $days = '0,1,2,3,4,5,6') use ($cfg) { return zfsmScheduleFoldersSave($folder, $every, '03:00', $days, $cfg, 5, $leave); };
+$settings = function($folder, $every = 'days', $leave = array(), $days = '0,1,2,3,4,5,6', $copy = 'mirror', $keep = 0) use ($cfg) {
+	return zfsmScheduleFoldersSave($folder, $every, '03:00', $days, $copy, $keep, $cfg, 5, $leave);
+};
 $everyOf = function() { return array_values(array_filter(zfsmScheduleRead()['valid'], function($job) { return zfsmScheduleFolders($job) && $job['dataset'] === ''; })); };
 same(array(true, 'Saved: a mirror of each of 2 dataset(s) in /mnt/disk1/every every day at 03:00; left out: tank/vol is a volume, which holds no files. Leave Out leaves out 1 dataset(s); nothing matches nope*'),
 	$said($settings('/mnt/disk1/every', 'days', array('web', 'nope*'))), 'saved, with what its runs copy and what Leave Out leaves out');
@@ -315,5 +317,64 @@ $unread = $settings('', 'off');
 file_put_contents(zfsmScheduleFile(), $text);
 same(array(false, '', zfsmScheduleUnreadable()), array($unread['saved'], $unread['said'], $unread['why']), 'Off, its schedules not read: nothing said but why');
 same(array($off, array(), 2, $off), array($said($settings('', 'off')), $everyOf(), count(zfsmScheduleRead()['valid']), $said($settings('/boot', 'off'))), 'Off');
+
+// Dated versions: Copy and Versions to keep saved and said, what Save refuses; a Mirror refused where its runs would refuse a top (Q3) by
+// their plan; what stays beside the versions said; the dialog's lines; another's copy inside its top.
+file_put_contents(zfsmScheduleFile(), '[]');
+$pool('datasets', array("tank\tfilesystem", "tank/app\tfilesystem", "tank/app/kid\tfilesystem", "tank/web\tfilesystem"));
+foreach (array('ver', 'evm') as $folder) mkdir($root.'/mnt/disk1/'.$folder);
+$dated = function($zdataset, $folder, $keep = 0, $id = '', $copy = 'versions') use ($save) { return $save($zdataset, $folder, 'days', $id, '0,1,2,3,4,5,6', null, $copy, $keep); };
+$ownIn = function($zdataset, $folder) { return array_values(zfsmScheduleOwn(zfsmScheduleRead()['valid'], $zdataset, zfsmFolderInto($folder)))[0] ?? null; };
+same(array(true, 'Saved: dated versions of each of 1 dataset(s) (tank/web and below) in /mnt/disk1/ver/tank_web every day at 03:00; it keeps 7 daily and 4 weekly versions'),
+	$said($dated('tank/web', '/mnt/disk1/ver', '7d 4w')), 'Dated versions saved, and what it keeps');
+$web = $ownIn('tank/web', '/mnt/disk1/ver');
+same(array('dataset' => 'tank/web', 'dest' => '/mnt/disk1/ver') + array_replace($daily, array('keep' => '7d 4w', 'folder' => 'versions')), array_diff_key($web, array('id' => 0)), 'its record');
+same(array(array(false, 'Nothing was saved: under Versions to keep, give a number up to 9999, periods such as 7d 4w 12m (h, d, w, m or y, each once), both, or nothing to keep all'),
+	array(false, 'Nothing was saved: Copy has no such choice now; reload the page and pick again'), true, 0),
+	array($why($dated('tank/web', '/mnt/disk1/ver', -1, $web['id'])), $why($dated('tank/web', '/mnt/disk1/ver', 0, $web['id'], 'link')), $dated('tank/app', '/mnt/disk1/ver', -1, '', 'mirror')['saved'],
+	$ownIn('tank/app', '/mnt/disk1/ver')['keep']), 'a Versions to keep or Copy it can\'t read refused; a mirror reads none');
+mkdir($root.'/mnt/disk1/ver/tank_web/2024-01-01_0000', 0755, true);
+same(array(array(false, 'Nothing was saved: /mnt/disk1/ver/tank_web holds dated versions, which a mirror would remove: pick Dated versions, or another Folder'), 'versions'),
+	array($why($dated('tank/web', '/mnt/disk1/ver', 0, $web['id'], 'mirror')), $ownIn('tank/web', '/mnt/disk1/ver')['folder']), 'Dated versions to Mirror refused, the record as it was');
+// Mirror to Dated versions: a mirror's file stays beside the versions; a stopped run's version and the place of one below with its own copy there don't.
+same(true, $save('tank/app/kid', '/mnt/disk1/ver')['saved'], 'one below with its own copy there');
+foreach (array('kid', '2024-02-02_0000', '2024-03-03_0000.part') as $place) mkdir($root.'/mnt/disk1/ver/tank_app/'.$place, 0755, true);
+file_put_contents($root.'/mnt/disk1/ver/tank_app/a.txt', 'A');
+$app = $ownIn('tank/app', '/mnt/disk1/ver');
+$kept = 'Saved: dated versions of each of 1 dataset(s) (tank/app and below) in /mnt/disk1/ver/tank_app every day at 03:00; it keeps all versions';
+same(array(true, $kept.'; the files already in /mnt/disk1/ver/tank_app stay beside the versions until you remove them'), $said($dated('tank/app', '/mnt/disk1/ver', 0, $app['id'])),
+	'Mirror to Dated versions with a mirror\'s file there');
+unlink($root.'/mnt/disk1/ver/tank_app/a.txt');
+same(array(true, $kept), $said($dated('tank/app', '/mnt/disk1/ver', 0, $app['id'])), 'with only versions and the place of one below there');
+mkdir($root.'/mnt/disk1/ver/tank_app/w');
+same(array(false, 'Nothing was saved: /mnt/disk1/ver/tank_app/w/tank_web is inside /mnt/disk1/ver/tank_app, which holds the dated versions of tank/app (every day at 03:00); pick another Folder'),
+	$why($save('tank/web', '/mnt/disk1/ver/tank_app/w')), 'a copy inside the top of dated versions');
+// Copy Every Dataset to a Folder: a Mirror into a top holding versions refused; one a dataset's own Dated versions there takes is not its top.
+mkdir($root.'/mnt/disk1/evm/tank_web/2024-01-01_0000', 0755, true);
+same(array(false, 'Nothing was saved: /mnt/disk1/evm/tank_web holds dated versions, which a mirror would remove: pick Dated versions, or another Folder'), $why($settings('/mnt/disk1/evm')),
+	'a Mirror into a top holding versions');
+same(array(true, array(true, 'Saved: a mirror of each of 2 dataset(s) in /mnt/disk1/evm every day at 03:00')), array($dated('tank/web', '/mnt/disk1/evm')['saved'], $said($settings('/mnt/disk1/evm'))),
+	'that dataset\'s own Dated versions there takes its place: the mirror saved');
+// Its top's place of one below whose own copy goes into another folder is what a mirror left there; only tops are named.
+mkdir($root.'/mnt/disk1/evm/tank_app/kid', 0755, true);
+file_put_contents($root.'/mnt/disk1/evm/tank_app/kid/k.txt', 'K');
+same(array(true, 'Saved: dated versions of each of 2 dataset(s) in /mnt/disk1/evm every day at 03:00; it keeps the newest 3 versions; the files already in /mnt/disk1/evm/tank_app '
+	.'stay beside the versions until you remove them'), $said($settings('/mnt/disk1/evm', 'days', array(), '0,1,2,3,4,5,6', 'versions', '3')), 'Dated versions in Settings');
+// Below a top, a folder named as a version is the mirror's own, as a run sees it.
+mkdir($root.'/mnt/disk1/mir/tank_app/kid/2024-01-01_0000', 0755, true);
+same(true, $save('tank/app', '/mnt/disk1/mir')['saved'], 'a folder named as a version below the top: a mirror saved');
+// The dialog: its own of each kind, Copy among Repeat's fields; Dated versions from above.
+$own = $folders('tank/web')['own'];
+same(array(array('/mnt/disk1/evm', 'versions', '', 'Its own: dated versions in /mnt/disk1/evm/tank_web every day at 03:00; it keeps all versions'),
+	array('/mnt/disk1/ver', 'versions', '7d 4w', 'Its own: dated versions in /mnt/disk1/ver/tank_web every day at 03:00; it keeps 7 daily and 4 weekly versions')),
+	array_map(null, array_column($own, 'folder'), array_column($own, 'copy'), array_column($own, 'keep'), array_column($own, 'text')), 'its own, with Copy and Versions to keep');
+same(array('Copied into the dated versions in /mnt/disk1/evm/tank_app every day at 03:00, by Copy Every Dataset to a Folder',
+	'Copied into /mnt/disk1/mir/tank_app/kid every day at 03:00, by the folder copy of tank/app'), array_column($folders('tank/app/kid')['above'], 'text'), 'one below, copied into each version or a mirror');
+// The place of one two below with its own copy there is not beside the versions: its folder at the top holds it.
+file_put_contents($root.'/proc/self/mounts', $mounts."tank/app/kid/deep /mnt/tank/app/kid/deep zfs rw 0 0\n");
+$pool('datasets', array("tank\tfilesystem", "tank/app\tfilesystem", "tank/app/kid\tfilesystem", "tank/app/kid/deep\tfilesystem", "tank/web\tfilesystem"));
+mkdir($root.'/mnt/disk1/dv/tank_app/kid/deep', 0755, true);
+same(array(true, true, 'Saved: dated versions of each of 2 dataset(s) (tank/app and below) in /mnt/disk1/dv/tank_app every day at 03:00; it keeps all versions'),
+	array_merge(array($save('tank/app/kid/deep', '/mnt/disk1/dv')['saved']), $said($dated('tank/app', '/mnt/disk1/dv'))), 'with the place of one two below there');
 
 echo "schedule_folder_dialog_test passed\n";

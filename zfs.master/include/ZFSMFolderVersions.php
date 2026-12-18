@@ -101,13 +101,14 @@ function zfsmFolderLeftOf($job, $top, $left, $rows, $mounted) {
 	return $places;
 }
 
-// Why a mirror would not copy $zdataset (at $mount) into $to: that holds a dated version the dataset does not have, such as the
-// script's or a Dated versions copy's, which --delete would remove; '' when none.
-function zfsmFolderMirrorWhy($zdataset, $to, $mount) {
-	foreach (zfsmFolderVersions($to, array()) as $name) {
-		if (@lstat($mount.'/'.$name) === false) return $zdataset.' and below were not copied: its folder holds dated versions, which a mirror would remove: pick Dated versions, or another Folder';
-	}
-	return '';
+// After a place a mirror would not copy into (a run) or Save refuses (zfsmFolderMirrorHeld).
+define('ZFSM_FOLDER_MIRROR_NOT', 'holds dated versions, which a mirror would remove: pick Dated versions, or another Folder');
+
+// Whether $to holds a dated version the dataset mounted at $mount does not have, such as the script's or a Dated versions copy's,
+// which a mirror's --delete would remove.
+function zfsmFolderMirrorHeld($to, $mount) {
+	foreach (zfsmFolderVersions($to, array()) as $name) if (@lstat($mount.'/'.$name) === false) return true;
+	return false;
 }
 
 // The version a run of $job started at $now makes of the dataset at the top of $zdataset's copy in $folder, decided at its first dataset
@@ -119,12 +120,12 @@ function zfsmFolderVersionOf($job, $zdataset, &$versions, $folder, $rows, $mount
 	return $versions[$top]['part'] === null ? false : $versions[$top];
 }
 
-// zfsmFolderVersionOf's at $top's first dataset, $zdataset: a mirror's is null, or why it copies none when it copies the top (zfsmFolderMirrorWhy).
+// zfsmFolderVersionOf's at $top's first dataset, $zdataset: a mirror's is null, or why it copies none when it copies the top (zfsmFolderMirrorHeld).
 function zfsmFolderVersionOpen($job, $zdataset, $top, $folder, $rows, $mounted, $now) {
 	$place = zfsmFolderOf($job, $top, $folder);
 	$below = zfsmFolderBelow($top, $rows, $mounted);
 	if ($job['folder'] === 'versions') return zfsmFolderVersionStart($top, $place, date(ZFSM_FOLDER_VERSION_DATE, $now), $below);
-	$why = $zdataset === $top ? zfsmFolderMirrorWhy($top, $place, rtrim($rows[$top][1], '/')) : '';
+	$why = $zdataset === $top && zfsmFolderMirrorHeld($place, rtrim($rows[$top][1], '/')) ? $top.' and below were not copied: its folder '.ZFSM_FOLDER_MIRROR_NOT : '';
 	return $why === '' ? null : array('part' => null, 'why' => $why, 'problem' => true);
 }
 

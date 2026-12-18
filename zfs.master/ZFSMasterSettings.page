@@ -398,7 +398,7 @@ _(Copy Every Dataset to a Folder)_:
   </select>
 
 :zc_settings_foldersched_plug:
-> Copies the files of every dataset in every pool into a folder, which each run makes match: `cache/appdata` goes into `<folder>/cache_appdata`. A dataset's own folder copy into that folder takes its place. [Folder copies](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#copy-every-dataset-to-a-folder)
+> Copies the files of every dataset in every pool into a folder, as a mirror or dated versions: `cache/appdata` goes into `<folder>/cache_appdata`. A dataset's own folder copy into that folder takes its place. [Folder copies](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#copy-every-dataset-to-a-folder)
 :end
 
 _(Folder)_:
@@ -406,6 +406,16 @@ _(Folder)_:
 
 :zc_settings_foldersched_folder_plug:
 > A folder already there under /mnt, on a disk or pool.
+:end
+
+_(Copy)_:
+: <select id="zfsm-foldersched-copy">
+	<?=mk_option($zfsm_foldersched['folder'] ?? 'mirror', 'mirror', _('Mirror'))?>
+	<?=mk_option($zfsm_foldersched['folder'] ?? 'mirror', 'versions', _('Dated versions'))?>
+  </select>
+
+:zc_settings_foldersched_copy_plug:
+> **Mirror**: the folder matches the dataset. **Dated versions**: each run adds a folder named by this server's date and time, which shares unchanged files with the one before. [Folder copies](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#folder-copies)
 :end
 
 _(Days)_:
@@ -419,6 +429,13 @@ _(Cron Line)_:
 
 :zc_settings_foldersched_cron_plug:
 > Five fields, as in the User Scripts plugin's Custom schedule, such as `0 3 * * *` for 03:00 each day. [Custom times](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#custom-times)
+:end
+
+_(Versions To Keep)_:
+: <input type="text" id="zfsm-foldersched-keep" maxlength="40" placeholder="all" value="<?=zfsmHtml(zfsmKeepField($zfsm_foldersched['keep']))?>">
+
+:zc_settings_foldersched_keep_plug:
+> As **Snapshots To Keep**, counted by the date in each version's name. Empty keeps all. The newest always stays. [Dated versions](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#dated-versions)
 :end
 
 _(Leave Out)_:
@@ -672,7 +689,10 @@ function zfsmEverySync(prefix) {
 	show('#' + prefix + '-days', every === 'days');
 	show('#' + prefix + '-time', every === 'days');
 	show('#' + prefix + '-cron', every === 'cron');
-	show('#' + prefix + '-keep', every !== 'off');
+	// Copy Every Dataset to a Folder keeps versions only as Dated versions.
+	var copy = $('#' + prefix + '-copy');
+	show('#' + prefix + '-copy', every !== 'off');
+	show('#' + prefix + '-keep', every !== 'off' && (!copy.length || copy.val() === 'versions'));
 	show('#' + prefix + '-leave-out', every !== 'off');
 	show('#' + prefix + '-note', every !== 'off');
 	show('#' + prefix + '-copy-keeps', every !== 'off' && zfsmEveryKept(prefix));
@@ -694,7 +714,9 @@ function zfsmEverySave(prefix, cmd) {
 	var days = $('.' + prefix + '-day:checked').map(function() { return this.value; }).get().join(',');
 	var every = $('#' + prefix + '-every').val();
 	var post = {cmd: cmd, every: every, time: $('#' + prefix + (every === 'cron' ? '-cron' : '-time')).val(), days: days};
-	// Only the rows this schedule has: Copy Every Dataset to a Folder has no Keep.
+	// Only the rows this schedule has: Copy Every Dataset to a Folder has Copy, and keeps none as a mirror (the server reads no Keep then).
+	var copy = $('#' + prefix + '-copy');
+	if (copy.length) post.copy = copy.val();
 	var keep = $('#' + prefix + '-keep');
 	if (keep.length) post.keep = keep.val();
 	var under = $('#' + prefix + '-under');
@@ -715,7 +737,7 @@ function zfsmEverySave(prefix, cmd) {
 	});
 }
 ['zfsm-snapsched', 'zfsm-copysched', 'zfsm-foldersched'].forEach(function(prefix) {
-	$('#' + prefix + '-every, #' + prefix + '-server').on('change', function() { zfsmEverySync(prefix); });
+	$('#' + prefix + '-every, #' + prefix + '-server, #' + prefix + '-copy').on('change', function() { zfsmEverySync(prefix); });
 	zfsmEverySync(prefix);
 });
 function zfsmSendTest(name, id, list) {

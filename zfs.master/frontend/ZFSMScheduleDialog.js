@@ -38,7 +38,7 @@ function zfsmScheduleDialogHtml(preview) {
 		+section('Snapshots', zfsmRepeatHtml('zfsm-schedules', '<b>Snapshots:</b>', choices, preview)+zfsmKeepRowsHtml('zfsm-schedules', preview.keep, '', false, false)+note+choice('schedules', 'no scheduled snapshots of this dataset, or of those below it that follow it.', preview.inherited))
 		+section('Replication', zfsmRepeatHtml('zfsm-copies', '<b>Replication:</b>', choices, copies, where)+zfsmKeepRowsHtml('zfsm-copies', copies.keep, copies.copy_keeps, true, false)
 			+choice('copies', 'no scheduled copies of this dataset, or of those below it that follow it.', copies.inherited)+unsent)
-		+section('Folder Copies', '<p style="margin:.5em 0"><b>Folder Copies:</b>'+zfsmHint('zfsm-folders-hint', 'Each copies this dataset and those below into a folder, which each run makes match it.', 'folder-copies')+'</p>'
+		+section('Folder Copies', '<p style="margin:.5em 0"><b>Folder Copies:</b>'+zfsmHint('zfsm-folders-hint', 'Each copies this dataset and those below into a folder, as a mirror or dated versions.', 'folder-copies')+'</p>'
 			+(folders.join('') || say('No folder copies.'))+'<p style="margin:.5em 0"><button type="button" id="zfsm-folder-add">Add Folder Copy</button></p>')
 		+say('Datasets below this one follow its choice, unless they have their own. Read-only datasets, those mounted legacy and those with Sanoid or Syncoid snapshots are left out, the last until you take them over. '+zfsmGuideLink('datasets-left-out'))+'</div>';
 }
@@ -108,17 +108,31 @@ function zfsmScheduleDialogCarry(root, typed) {
 	}
 }
 
-// The Folder Copy dialog: own (one of preview.folders.own) to edit, else a new one every day at 00:00; Folder, then Repeat's rows with no Keep,
-// as a mirror keeps no versions (zfsmRepeatSync with prefix zfsm-folder).
+// The Folder Copy dialog: own (one of preview.folders.own) to edit, else a new mirror every day at 00:00; Folder, Copy, then Repeat's rows
+// and Versions to keep (zfsmFolderCopySync).
 function zfsmFolderCopyHtml(own) {
+	const copy = own ? own.copy : 'mirror';
+	const kinds = [['mirror', 'Mirror'], ['versions', 'Dated versions']].map(([value, text]) => '<option value="'+value+'"'+(value === copy ? ' selected' : '')+'>'+text+'</option>').join('');
 	return '<div style="text-align:left"><p style="margin:.5em 0"><label style="display:block">Folder:<input id="zfsm-folder-dest" type="text" maxlength="4095" style="width:100%" placeholder="/mnt/disk1/backup" value="'
 		+zfsmEscape(own ? own.folder : '')+'" aria-describedby="zfsm-folder-dest-hint"></label>'
 		+zfsmHint('zfsm-folder-dest-hint', 'A folder already there under /mnt, on a disk or pool: tank/data goes into &lt;folder&gt;/tank_data.', 'folder-copies')+'</p>'
-		+zfsmRepeatHtml('zfsm-folder', 'Repeat:', zfsmRepeatChoicesThatRun(), own || {every: 'days'})+'</div>';
+		+'<p style="margin:.5em 0"><label style="display:block">Copy:<select id="zfsm-folder-copy" style="width:100%" aria-describedby="zfsm-folder-copy-hint">'+kinds+'</select></label>'
+		+zfsmHint('zfsm-folder-copy-hint', 'Mirror: the folder matches the dataset. Dated versions: each run adds a folder named by this server\'s date and time, which shares unchanged files with the one before.', 'folder-copies')+'</p>'
+		+zfsmRepeatHtml('zfsm-folder', 'Repeat:', zfsmRepeatChoicesThatRun(), own || {every: 'days'})
+		+'<p id="zfsm-folder-keep-row" style="margin:.5em 0;display:none"><label style="display:block">Versions to keep:<input id="zfsm-folder-keep" type="text" maxlength="40" style="width:100%" placeholder="all" value="'
+		+zfsmEscape(own ? own.keep : '')+'" aria-describedby="zfsm-folder-keep-hint"></label>'
+		+zfsmHint('zfsm-folder-keep-hint', 'As Snapshots to keep, counted by the date in each version\'s name. Empty keeps all. The newest always stays.', 'dated-versions')+'</p></div>';
 }
 
-// What the Folder Copy dialog holds, as the schedulefolder route reads it: Folder as typed, and Repeat's rows.
+// Shows the Folder Copy dialog's rows that fit Repeat (zfsmRepeatSync), and Versions to keep only for Dated versions.
+function zfsmFolderCopySync(root) {
+	zfsmRepeatSync(root, 'zfsm-folder');
+	root.querySelector('#zfsm-folder-keep-row').style.display = root.querySelector('#zfsm-folder-copy').value === 'versions' ? '' : 'none';
+}
+
+// What the Folder Copy dialog holds, as the schedulefolder route reads it: Folder as typed, Copy, Repeat's rows and, for Dated versions, Versions to keep.
 function zfsmFolderCopyChoices(root) {
 	const repeat = zfsmRepeatChoices(root, 'zfsm-folder');
-	return {folder: root.querySelector('#zfsm-folder-dest').value, every: repeat.every, time: repeat.time, days: repeat.days};
+	const copy = root.querySelector('#zfsm-folder-copy').value;
+	return {folder: root.querySelector('#zfsm-folder-dest').value, copy: copy, every: repeat.every, time: repeat.time, days: repeat.days, keep: copy === 'versions' ? repeat.keep : ''};
 }

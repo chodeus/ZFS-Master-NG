@@ -318,8 +318,14 @@ switch ($check) {
 		// Markdown leaves Keep Replicas' pattern whole.
 		if (!$row_has('Keep Replicas', 'name="replica_keep" maxlength="40" pattern="[ \\t,]*([0-9]+[hdwmyHDWMY]?([ \\t,]+[0-9]+[hdwmyHDWMY]?)*[ \\t,]*)?" value="" placeholder="all">')) { fwrite(STDERR, "settings page lost the Keep Replicas row or its pattern\n"); exit(1); }
 		foreach (array('Snapshot Every Dataset' => '<select id="zfsm-snapsched-every">', 'Snapshots To Keep' => 'id="zfsm-snapsched-keep"', 'Replicate Every Dataset' => '<select id="zfsm-copysched-every">', 'Copy Under' => 'id="zfsm-copysched-under"', 'Copy Keeps' => 'id="zfsm-copysched-copy-keeps"',
-			'Copy Every Dataset to a Folder' => '<select id="zfsm-foldersched-every">', 'Folder' => '<input type="text" id="zfsm-foldersched-folder" maxlength="4095" placeholder="/mnt/disk1/backup" value="">') as $label => $control) {
+			'Copy Every Dataset to a Folder' => '<select id="zfsm-foldersched-every">', 'Folder' => '<input type="text" id="zfsm-foldersched-folder" maxlength="4095" placeholder="/mnt/disk1/backup" value="">',
+			'Copy' => '<select id="zfsm-foldersched-copy">',
+			'Versions To Keep' => '<input type="text" id="zfsm-foldersched-keep" maxlength="40" placeholder="all" value="">') as $label => $control) {
 			if (!$row_has($label, $control)) { fwrite(STDERR, "settings page lost the $label row\n"); exit(1); }
+		}
+		// Copy Every Dataset to a Folder is a Mirror while it is Off.
+		if (preg_match('#<select id="zfsm-foldersched-copy">\s*<option value=\'mirror\' selected>Mirror</option>\s*<option value=\'versions\'>Dated versions</option>\s*</select>#', $rendered) !== 1) {
+			fwrite(STDERR, "settings page lost Copy's Mirror and Dated versions, or Mirror is not picked\n"); exit(1);
 		}
 		// Each Every Dataset row's Days, all seven ticked while it is Off (zfsmScheduleShown), and an empty Cron Line.
 		foreach (array('zfsm-snapsched', 'zfsm-copysched', 'zfsm-foldersched') as $prefix) {
@@ -368,17 +374,21 @@ switch ($check) {
 		break;
 
 	case 'settings_cron':
-		// Each Every Dataset's Custom (cron) shows as saved, with its Cron Line, so its Save sends it back.
+		// Each Every Dataset's Custom (cron) shows as saved, with its Cron Line, so its Save sends it back; Copy Every Dataset to a Folder's Dated versions too.
 		$_SERVER['REQUEST_METHOD'] = 'GET';
 		require_once $docroot.'/webGui/include/Helpers.php';
 		$schedules = '/boot/config/plugins/zfs.master/schedules.json';
 		$every = array('server' => '', 'every' => 'cron', 'minute' => 0, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0);
 		file_put_contents($schedules, json_encode(array(array('id' => '0a1b2c3d', 'dataset' => '', 'dest' => '', 'cron' => '*/15 * * * *') + $every,
-			array('id' => '1a1b2c3d', 'dataset' => '', 'dest' => 'backup/', 'cron' => '5 3 1 * *') + $every, array('id' => '2a1b2c3d', 'dataset' => '', 'dest' => '/mnt/disk1/backup', 'cron' => '0 4 * * *', 'folder' => 'mirror') + $every)));
+			array('id' => '1a1b2c3d', 'dataset' => '', 'dest' => 'backup/', 'cron' => '5 3 1 * *') + $every, array('id' => '2a1b2c3d', 'dataset' => '', 'dest' => '/mnt/disk1/backup', 'cron' => '0 4 * * *', 'folder' => 'versions',
+			'keep' => '7d 4w') + $every)));
 		try {
 			$html = run_page($docroot.'/plugins/zfs.master/ZFSMasterSettings.page', true);
 		} finally {
 			unlink($schedules);
+		}
+		if (strpos($html, "<option value='versions' selected>Dated versions</option>") === false || strpos($html, '<input type="text" id="zfsm-foldersched-keep" maxlength="40" placeholder="all" value="7d 4w">') === false) {
+			fwrite(STDERR, "settings page does not show Copy Every Dataset to a Folder's Dated versions and Versions To Keep as saved\n"); exit(1);
 		}
 		foreach (array('zfsm-snapsched' => '*/15 * * * *', 'zfsm-copysched' => '5 3 1 * *', 'zfsm-foldersched' => '0 4 * * *') as $prefix => $line) {
 			$select = preg_match('#<select id="'.$prefix.'-every">.*?</select>#s', $html, $found) === 1 ? $found[0] : '';
