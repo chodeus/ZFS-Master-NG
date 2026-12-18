@@ -8,6 +8,7 @@ set_error_handler(function($severity, $message, $file, $line) {
 });
 
 require_once __DIR__.'/../zfs.master/include/ZFSMHelpers.php';
+require_once __DIR__.'/../zfs.master/include/ZFSMReplicaTarget.php';
 
 function same($expected, $actual, $message) {
 	if ($expected === $actual) return;
@@ -87,6 +88,10 @@ same(17, count(file($debug_log)), 'the setting is read once for each run');
 // A long result is cut so the command still fits the line.
 zfsmDebugCommand('zfs', array('destroy', 'tank/end'), 'failed: '.str_repeat('m', 600), microtime(true));
 same(1, preg_match('/ failed: m{100,} in \d+\.\d{3} s: zfs destroy tank\/end$/D', file($debug_log, FILE_IGNORE_NEW_LINES)[17]), 'a long failure keeps the command it is about');
+// A note request to another server (zfsmReplicaTargetNote) carries the note as hex: its snapshot stays, its note is left out.
+list($lines) = $debug_lines('1', function() { runProcess('echo', array('-l', 'root', '--', 'nas', zfsmReplicaRequest('note', 'backup/data@a', "CanaryNote\nline two"))); });
+same(array(1, false), array(preg_match('/ s: echo -l root -- nas zfsm-replica 1 note '.bin2hex('backup/data@a').' \(note left out\)$/D', $lines[0]), strpos(implode('', $lines), bin2hex('CanaryNote'))), 'a note request keeps its snapshot and leaves its note out: '.$lines[0]);
+file_put_contents($root.'/boot/config/plugins/zfs.master/zfs.master.cfg', "[general]\ndebug_log=\"0\"\n");
 // The setting is read from the saved file alone: Unraid would merge a default.cfg first, and the plugin ships none.
 same(false, file_exists(__DIR__.'/../zfs.master/default.cfg'), 'the plugin ships no default.cfg, so the saved file is the whole setting');
 unset($GLOBALS['zfsm_debug']);

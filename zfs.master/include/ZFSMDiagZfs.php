@@ -229,7 +229,7 @@ function zfsmDiagFreeRow($head, $value, $source) {
 // The table's fields end at a space, and it writes a space inside one as \040: here a tab ends each field and the space is itself,
 // so a name is whole in its field.
 function zfsmDiagMounts($ctx) {
-	$list = zfsmDiagWhole('file_get_contents', zfsmStatePath('/proc/self/mountinfo'));
+	$list = zfsmReadWhole('file_get_contents', zfsmStatePath('/proc/self/mountinfo'));
 	$mounts = array();
 	foreach (zfsmLines($list) as $line) {
 		if (preg_match('/ - zfs (\S+)/', $line, $source) !== 1) continue;

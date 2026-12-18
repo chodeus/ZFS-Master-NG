@@ -22,10 +22,15 @@ function zfsmDebug($message) {
 function zfsmDebugCommand($command, $args, $result, $began) {
 	$seconds = number_format(microtime(true) - $began, 3, '.', '');
 	if (!zfsmDebugOn()) return;
-	// Only a note's own argument goes here; zfsmCommandShown still hides them all when another one needs it.
-	$args = array_map(function($arg) { return strpos((string)$arg, 'zfs.master:note=') === 0 ? 'zfs.master:note (left out)' : $arg; }, (array)$args);
+	// Only a note's own argument goes here, or a note request's note; zfsmCommandShown still hides them all when another one needs it.
+	$args = array_map(function($arg) { return strpos((string)$arg, 'zfs.master:note=') === 0 ? 'zfs.master:note (left out)' : zfsmNoteLeftOut((string)$arg); }, (array)$args);
 	$line = substr($result, 0, 200).' in '.$seconds.' s: '.zfsmCommandShown(basename((string)$command).' '.implode(' ', $args));
 	zfsmLogKeep(zfsmSafeText($line), LOG_DEBUG, zfsmDebugFile());
+}
+
+// $text with the note of a note request to another server's checker (zfsmReplicaRequest) left out, its snapshot kept.
+function zfsmNoteLeftOut($text) {
+	return preg_replace('/(\bzfsm-replica 1 note \S*) \S.*/s', '$1 (note left out)', $text);
 }
 
 // A command line as the plugin shows it: rsync's arguments, and those of any command that loads a key, names where one is kept

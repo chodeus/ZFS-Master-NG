@@ -80,7 +80,7 @@ function zfsmWithReadLimit($read) {
 }
 
 function zfsmRequireDestructiveMode($config, $subject) {
-	return (int)($config['destructive_mode'] ?? 0) === 1 ? null : zfsmFailure($subject, 'Destructive Mode is disabled in ZFS Master NG settings');
+	return zfsmDestructiveMode($config) ? null : zfsmFailure($subject, 'Destructive Mode is disabled in ZFS Master NG settings');
 }
 
 try {
@@ -177,7 +177,7 @@ try {
 
 		case 'replicakey':
 			$made = zfsmReplicaKeyMake();
-			echo zfsmJson(isset($made['error']) ? $made : array('key_html' => zfsmReplicaKeyHtml(), 'servers_html' => zfsmReplicaRemotesHtml(zfsmReplicaRemotes())));
+			echo zfsmJson(isset($made['error']) ? $made : array('key_html' => zfsmReplicaKeyHtml()) + zfsmReplicaListsHtml());
 			break;
 
 		case 'replicascan':
@@ -188,16 +188,20 @@ try {
 
 		case 'replicaadd':
 		case 'replicaremove':
-			$why = $command === 'replicaadd'
-				? zfsmReplicaRemoteAdd(zfsmPostString('name'), zfsmPostString('host'), zfsmPostDigits('port', 5, 0), zfsmPostString('key'), zfsmPostString('fingerprint'))
-				: zfsmReplicaRemoteRemove(zfsmPostString('name'));
+			$list = zfsmPostString('list');
+			$name = zfsmPostString('name');
+			if (!isset(ZFSM_REPLICA_LISTS[$list])) $why = ZFSM_REPLICA_NO_LIST;
+			elseif ($command === 'replicaremove') $why = zfsmReplicaRemoteRemove($name, $list);
+			elseif ($list === 'hosts') $why = zfsmReplicaHostAdd($name, zfsmPostString('host'), zfsmPostDigits('port', 5, 0), zfsmPostString('user'), zfsmPostString('key'), zfsmPostString('fingerprint'));
+			else $why = zfsmReplicaRemoteAdd($name, zfsmPostString('host'), zfsmPostDigits('port', 5, 0), zfsmPostString('key'), zfsmPostString('fingerprint'));
 			// Server's options keep what the page has chosen.
-			echo zfsmJson($why !== '' ? array('error' => $why) : array('servers_html' => zfsmReplicaRemotesHtml(zfsmReplicaRemotes()), 'server_options' => zfsmReplicaServerOptions(zfsmPostString('server'))));
+			echo zfsmJson($why !== '' ? array('error' => $why) : zfsmReplicaListsHtml() + array('server_options' => zfsmReplicaServerOptions(zfsmPostString('server'))));
 			break;
 
 		case 'replicatest':
-			$remote = zfsmReplicaRemote(zfsmPostString('name'));
-			echo zfsmJson(is_string($remote) ? array('error' => $remote) : zfsmWithReadLimit(function() use ($remote) { return zfsmReplicaHello($remote); }));
+			$list = zfsmPostString('list');
+			$remote = isset(ZFSM_REPLICA_LISTS[$list]) ? zfsmReplicaRemote(zfsmPostString('name'), $list) : ZFSM_REPLICA_NO_LIST;
+			echo zfsmJson(is_string($remote) ? array('error' => $remote) : zfsmWithReadLimit(function() use ($remote) { return zfsmReplicaTestSaid($remote); }));
 			break;
 
 		case 'adddirectortlisting':
@@ -274,6 +278,14 @@ try {
 			echo zfsmJson(zfsmScheduleDialogPreview(zfsmPostString('zdataset'), $zfsm_cfg), JSON_UNESCAPED_SLASHES);
 			break;
 
+		case 'previewtakeover':
+			echo zfsmJson(zfsmTakeOverPreview(zfsmPostString('zdataset'), $zfsm_cfg), JSON_UNESCAPED_SLASHES);
+			break;
+
+		case 'takeover':
+			echo zfsmJson(zfsmTakeOver(zfsmPostString('zdataset'), zfsmPostString('plan'), $zfsm_cfg), JSON_UNESCAPED_SLASHES);
+			break;
+
 		case 'schedulesnapshots':
 			// zdataset: '' (Settings) for the default.
 			echo zfsmScheduleSavedJson(zfsmScheduleSnapshotSave(zfsmPostString('zdataset'), zfsmPostString('every'), zfsmPostString('time'), zfsmPostString('days'), zfsmPostKeep(), $zfsm_cfg,
@@ -285,6 +297,23 @@ try {
 			echo zfsmScheduleSavedJson(zfsmScheduleDialogSave(zfsmPostString('zdataset'),
 				array('every' => zfsmPostString('every'), 'time' => zfsmPostString('time'), 'days' => zfsmPostString('days'), 'keep' => zfsmPostKeep(), 'note' => zfsmPostString('note')),
 				array('every' => zfsmPostString('copy_every'), 'time' => zfsmPostString('copy_time'), 'days' => zfsmPostString('copy_days'), 'keep' => zfsmPostKeep('copy_keep'), 'copy_keeps' => zfsmPostCopyKeeps(), 'under' => zfsmPostString('under'), 'server' => zfsmPostString('server')), $zfsm_cfg), $zfsm_cfg);
+			break;
+
+		case 'schedulefolder':
+			// Main's Schedules, Folder Copy: a dataset's folder copy, a new one or the one id names; copy: 'mirror' or 'versions', with keep.
+			echo zfsmScheduleSavedJson(zfsmScheduleFolderSave(zfsmPostString('zdataset'), zfsmPostString('id'), zfsmPostString('every'), zfsmPostString('folder'), zfsmPostString('time'),
+				zfsmPostString('days'), zfsmPostString('copy'), zfsmPostKeep(), $zfsm_cfg), $zfsm_cfg);
+			break;
+
+		case 'schedulefolderout':
+			// Main's Schedules, Leave Out: a dataset and those below out of the folder copies from above into one folder. Put Back is scheduleremove.
+			echo zfsmScheduleSavedJson(zfsmScheduleFolderLeaveOut(zfsmPostString('zdataset'), zfsmPostString('folder'), $zfsm_cfg), $zfsm_cfg);
+			break;
+
+		case 'schedulefolders':
+			// Settings' Copy Every Dataset to a Folder.
+			echo zfsmScheduleSavedJson(zfsmScheduleFoldersSave(zfsmPostString('folder'), zfsmPostString('every'), zfsmPostString('time'), zfsmPostString('days'), zfsmPostString('copy'),
+				zfsmPostKeep(), $zfsm_cfg, ZFSM_SCHEDULE_COUNT_WAIT, zfsmPostLeaveOut()), $zfsm_cfg);
 			break;
 
 		case 'schedulecopies':

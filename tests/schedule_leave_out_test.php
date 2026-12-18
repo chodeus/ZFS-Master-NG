@@ -144,7 +144,11 @@ same(array(1, 1), array($logged('/ Schedule '.$id.': Scheduled snapshots of 4 of
 	$logged('/ Schedule '.$copies['id'].': Scheduled copies under backup: 4 of 4 dataset\(s\) copied, 5 left out by Leave Out$/')), 'counted: only those it would take');
 
 // A rename the Leave Out of a default it follows matches on one side only says so; one below a dataset at the top, or with its own, doesn't.
-$renamed = function($from, $to) use ($cfg) { return renameDataset($from, $to, 0, $cfg)['failed']; };
+$renamed = function($from, $to) use ($cfg) {
+	$answer = renameDataset($from, $to, 0, $cfg);
+	same(array(), $answer['failed'], 'nothing failed renaming '.$from);
+	return $answer['said'] ?? array();
+};
 same(array('Snapshot Every Dataset' => 'its Leave Out (appdata) matched only the old name, so it no longer leaves out cache/apps',
 	'Replicate Every Dataset' => 'its Leave Out (appdata) matched only the old name, so it no longer leaves out cache/apps'), $renamed('cache/appdata', 'cache/apps'), 'renamed out of Leave Out');
 same(array('Snapshot Every Dataset' => 'its Leave Out (backup_*) matches the new name, so it now leaves out cache/backup_vm',

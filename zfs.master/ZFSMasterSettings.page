@@ -18,6 +18,7 @@ $zfsm_keep_warning = zfsmKeepReplicaWarning((string)($zfsm_saved['general']['rep
 $zfsm_name_warning = zfsmNewSnapshotNamesWhy($zfsm_cfg, time(), true);
 $zfsm_snapsched = zfsmScheduleShown();
 $zfsm_copysched = zfsmScheduleShown('zfsmScheduleCopiesUnder');
+$zfsm_foldersched = zfsmScheduleShown('zfsmScheduleFolders');
 $zfsm_version = zfsmPluginVersion("/var/log/plugins/$plugin.plg");
 
 ?>
@@ -252,11 +253,18 @@ _(Servers)_:
 > The servers this one may send copies to. Under each is the line to paste into that server's **Users**, **root**, **SSH authorized keys**. **Test** checks that server, and makes this server's dataset there if it is missing. [Servers](https://github.com/chodeus/ZFS-Master-NG/wiki/Settings#servers)
 :end
 
+_(ZFS Hosts)_:
+: <span id="zfsm-send-hosts"><?=zfsmReplicaRemotesHtml(zfsmReplicaRemotes('hosts'), 'hosts')?></span> <span id="zfsm-send-hosts-status" style="color:#e22828"></span>
+
+:zc_settings_send_hosts_plug:
+> Other ZFS servers to send copies to, without ZFS Master NG there. Under each is the line for its user's SSH authorized keys; it can run any command there. [ZFS Hosts](https://github.com/chodeus/ZFS-Master-NG/wiki/Settings#zfs-hosts)
+:end
+
 _(Add A Server)_:
-: <input type="text" id="zfsm-send-name" placeholder="name" aria-label="Name" style="width:8em"> <input type="text" id="zfsm-send-host" placeholder="IP address" aria-label="IP address"> <input type="text" id="zfsm-send-port" value="22" aria-label="SSH port" style="width:4em"> <input type="button" value="Read Host Key" onclick="zfsmSendScan()"> <span id="zfsm-send-found" aria-live="polite"></span>
+: <select id="zfsm-send-list" aria-label="Kind"><option value="remotes">ZFS Master NG server</option><option value="hosts">ZFS host</option></select> <input type="text" id="zfsm-send-name" placeholder="name" aria-label="Name" style="width:8em"> <input type="text" id="zfsm-send-host" placeholder="IP address" aria-label="IP address"> <input type="text" id="zfsm-send-port" value="22" aria-label="SSH port" style="width:4em"> <input type="text" id="zfsm-send-user" value="root" placeholder="user" aria-label="User to log in as" style="width:6em" hidden> <input type="button" value="Read Host Key" onclick="zfsmSendScan()"> <span id="zfsm-send-found" aria-live="polite"></span>
 
 :zc_settings_send_add_plug:
-> Its name, IP address and SSH port, then **Read Host Key**. Add it only if the key matches **This Server's Host Key** on that server.
+> Its name, IP address, SSH port and, on a ZFS host, the user to log in as; then **Read Host Key**. Add it only if the key matches **This Server's Host Key** on that server, or the host's own.
 :end
 
 </details>
@@ -271,6 +279,7 @@ _(Snapshot Every Dataset)_:
 	<?=mk_option($zfsm_snapsched['every'], 'days', _('On days of the week'))?>
 	<?=mk_option($zfsm_snapsched['every'], 'cron', _('Custom (cron)'))?>
 	<?=mk_option($zfsm_snapsched['every'], 'start', _('When the array starts'))?>
+	<?=mk_option($zfsm_snapsched['every'], 'called', _('When a script starts it'))?>
   </select>
 
 :zc_settings_snapsched_plug:
@@ -321,6 +330,7 @@ _(Replicate Every Dataset)_:
 	<?=mk_option($zfsm_copysched['every'], 'days', _('On days of the week'))?>
 	<?=mk_option($zfsm_copysched['every'], 'cron', _('Custom (cron)'))?>
 	<?=mk_option($zfsm_copysched['every'], 'start', _('When the array starts'))?>
+	<?=mk_option($zfsm_copysched['every'], 'called', _('When a script starts it'))?>
   </select>
 
 :zc_settings_copysched_plug:
@@ -337,7 +347,7 @@ _(Copy Under)_:
 : <input type="text" id="zfsm-copysched-under" maxlength="255" placeholder="backup" value="<?=zfsmHtml(rtrim($zfsm_copysched['dest'], '/'))?>">
 
 :zc_settings_copysched_under_plug:
-> The dataset the copies go under: with `backup`, `cache/appdata` goes to `backup/cache/appdata`. On this server, make it first, in another pool.
+> The dataset the copies go under: with `backup`, `cache/appdata` goes to `backup/cache/appdata`. Make it first: on this server in another pool, or on the ZFS host. A server with ZFS Master NG makes its own.
 :end
 
 _(Days)_:
@@ -377,13 +387,74 @@ _(Leave Out)_:
 &nbsp;
 : <input type="button" id="zfsm-copysched-save" value="_(Save)_" onclick="zfsmEverySave('zfsm-copysched', 'schedulecopies')"> <span id="zfsm-copysched-status" aria-live="polite"></span>
 
+_(Copy Every Dataset to a Folder)_:
+: <select id="zfsm-foldersched-every">
+	<?=mk_option($zfsm_foldersched['every'], 'off', _('Off'))?>
+	<?=mk_option($zfsm_foldersched['every'], 'hourly', _('Every hour'))?>
+	<?=mk_option($zfsm_foldersched['every'], 'days', _('On days of the week'))?>
+	<?=mk_option($zfsm_foldersched['every'], 'cron', _('Custom (cron)'))?>
+	<?=mk_option($zfsm_foldersched['every'], 'start', _('When the array starts'))?>
+	<?=mk_option($zfsm_foldersched['every'], 'called', _('When a script starts it'))?>
+  </select>
+
+:zc_settings_foldersched_plug:
+> Copies the files of every dataset in every pool into a folder, as a mirror or dated versions: `cache/appdata` goes into `<folder>/cache_appdata`. A dataset's own folder copy into that folder takes its place. [Folder copies](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#copy-every-dataset-to-a-folder)
+:end
+
+_(Folder)_:
+: <input type="text" id="zfsm-foldersched-folder" maxlength="4095" placeholder="/mnt/disk1/backup" value="<?=zfsmHtml($zfsm_foldersched['dest'])?>">
+
+:zc_settings_foldersched_folder_plug:
+> A folder already there under /mnt, on a disk or pool.
+:end
+
+_(Copy)_:
+: <select id="zfsm-foldersched-copy">
+	<?=mk_option($zfsm_foldersched['folder'] ?? 'mirror', 'mirror', _('Mirror'))?>
+	<?=mk_option($zfsm_foldersched['folder'] ?? 'mirror', 'versions', _('Dated versions'))?>
+  </select>
+
+:zc_settings_foldersched_copy_plug:
+> **Mirror**: the folder matches the dataset. **Dated versions**: each run adds a folder named by this server's date and time, which shares unchanged files with the one before. [Folder copies](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#folder-copies)
+:end
+
+_(Days)_:
+: <?=zfsmScheduleDaysHtml('zfsm-foldersched', $zfsm_foldersched['days'])?>
+
+_(Starts At)_:
+: <input type="time" id="zfsm-foldersched-time" value="<?=sprintf('%02d:%02d', $zfsm_foldersched['hour'], $zfsm_foldersched['minute'])?>">
+
+_(Cron Line)_:
+: <input type="text" id="zfsm-foldersched-cron" maxlength="255" placeholder="*/15 * * * *" value="<?=zfsmHtml($zfsm_foldersched['cron'] ?? '')?>">
+
+:zc_settings_foldersched_cron_plug:
+> Five fields, as in the User Scripts plugin's Custom schedule, such as `0 3 * * *` for 03:00 each day. [Custom times](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#custom-times)
+:end
+
+_(Versions To Keep)_:
+: <input type="text" id="zfsm-foldersched-keep" maxlength="40" placeholder="all" value="<?=zfsmHtml(zfsmKeepField($zfsm_foldersched['keep']))?>">
+
+:zc_settings_foldersched_keep_plug:
+> As **Snapshots To Keep**, counted by the date in each version's name. Empty keeps all. The newest always stays. [Dated versions](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#dated-versions)
+:end
+
+_(Leave Out)_:
+: <input type="text" id="zfsm-foldersched-leave-out" placeholder="none" value="<?=zfsmHtml(zfsmLeaveOutField($zfsm_foldersched))?>">
+
+:zc_settings_foldersched_leave_out_plug:
+> Datasets at the top of a pool to skip, split by commas, such as `appdata, backup_*`. [Leave Out](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#leave-out)
+:end
+
+&nbsp;
+: <input type="button" id="zfsm-foldersched-save" value="_(Save)_" onclick="zfsmEverySave('zfsm-foldersched', 'schedulefolders')"> <span id="zfsm-foldersched-status" aria-live="polite"></span>
+
 <div class="zfsm-sched-block"><div id="zfsm-schedules"><?=zfsmSchedulesHtml($zfsm_cfg)?></div><div id="zfsm-schedules-status" aria-live="polite"></div></div>
 
 <!-- Unraid opens a help from the last label of the list before it: this empty list leaves the Schedules help to the Help button. -->
 <dl style="display:none"></dl>
 
 :zc_settings_schedules_plug:
-> Every schedule on this server. **Run Now** runs a schedule once, now, as at its times. **Change Keep** changes what a repeat keeps. **Remove** removes a repeat, or sets a dataset's own schedule back to Default. [Replicate repeats](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#replicate-repeats) [Array checks](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#array-checks)
+> Every schedule on this server. **Run Now** runs a schedule once, now. **Change Keep** changes what a repeat keeps. **Remove** removes a repeat, or sets a dataset's own schedule back to Default. [Replicate repeats](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#replicate-repeats) [Array checks](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#array-checks)
 :end
 
 </details>
@@ -472,17 +543,21 @@ function zfsmSendKey() {
 		if (answer.error) return button.prop('disabled', false);
 		$('#zfsm-send-key').html(answer.key_html);
 		$('#zfsm-send-servers').html(answer.servers_html);
+		$('#zfsm-send-hosts').html(answer.hosts_html);
 	});
 }
-// After an Add or Remove: the list, and Server's options (all but This server), which keep what it has chosen.
+// After an Add or Remove: both lists, and Server's options (all but This server), which keep what it has chosen; synced, as its
+// choice may be a ZFS host no longer, or now (Copy Keeps).
 function zfsmSendServersShown(answer) {
 	$('#zfsm-send-servers').html(answer.servers_html);
+	$('#zfsm-send-hosts').html(answer.hosts_html);
 	var server = $('#zfsm-copysched-server');
 	server.children().slice(1).remove();
 	server.append(answer.server_options);
+	zfsmEverySync('zfsm-copysched');
 }
 function zfsmSendScan() {
-	var asked = {host: $('#zfsm-send-host').val(), port: $('#zfsm-send-port').val()};
+	var asked = {list: $('#zfsm-send-list').val(), host: $('#zfsm-send-host').val(), port: $('#zfsm-send-port').val()};
 	var found = $('#zfsm-send-found').css('color', '').text('Reading…');
 	var ask = ++zfsm_send_asked;
 	zfsm_send_found = null;
@@ -493,11 +568,14 @@ function zfsmSendScan() {
 		zfsm_send_found = $.extend(asked, {key: answer.key, fingerprint: answer.fingerprint});
 		var add = $('<input type="button" value="Add" disabled>').on('click', zfsmSendAdd);
 		var match = $('<input type="checkbox">').on('change', function() { add.prop('disabled', !this.checked); });
-		found.empty().append(document.createTextNode('Host key '+answer.fingerprint+' '), $('<label>').append(match, ' matches that server\'s Settings'), ' ', add);
+		var where = asked.list === 'hosts' ? ' matches the host\'s own key' : ' matches that server\'s Settings';
+		found.empty().append(document.createTextNode('Host key '+answer.fingerprint+' '), $('<label>').append(match, where), ' ', add);
 	});
 }
-// A changed address or port needs its own host key read again.
-$('#zfsm-send-host, #zfsm-send-port').on('input', function() { zfsm_send_asked++; zfsm_send_found = null; $('#zfsm-send-found').empty(); });
+// A changed address, port or kind needs its own host key read again; only a ZFS host has a user.
+function zfsmSendForget() { zfsm_send_asked++; zfsm_send_found = null; $('#zfsm-send-found').empty(); }
+$('#zfsm-send-host, #zfsm-send-port').on('input', zfsmSendForget);
+$('#zfsm-send-list').on('change', function() { zfsmSendForget(); $('#zfsm-send-user').prop('hidden', this.value !== 'hosts'); }).trigger('change');
 function zfsmSendAdd() {
 	if (!zfsm_send_found) return;
 	var ask = zfsm_send_asked;
@@ -505,7 +583,7 @@ function zfsmSendAdd() {
 	found.children('.zfsm-send-refused').remove();
 	// Off while it runs: a second click would answer "already a server here" for an Add that worked.
 	var controls = found.find('input').prop('disabled', true);
-	zfsmSendPost($.extend({cmd: 'replicaadd', name: $('#zfsm-send-name').val(), server: $('#zfsm-copysched-server').val()}, zfsm_send_found), function(answer) {
+	zfsmSendPost($.extend({cmd: 'replicaadd', name: $('#zfsm-send-name').val(), user: $('#zfsm-send-user').val(), server: $('#zfsm-copysched-server').val()}, zfsm_send_found), function(answer) {
 		if (!answer.error) zfsmSendServersShown(answer);
 		// A host key read since keeps its fields and its Add.
 		if (ask !== zfsm_send_asked) return;
@@ -519,15 +597,15 @@ function zfsmSendAdd() {
 		$('#zfsm-send-name, #zfsm-send-host').val('');
 	});
 }
-function zfsmSendRemove(name) {
-	zfsmSendPost({cmd: 'replicaremove', name: name, server: $('#zfsm-copysched-server').val()}, function(answer) {
-		$('#zfsm-send-servers-status').text(answer.error || '');
+function zfsmSendRemove(name, list) {
+	zfsmSendPost({cmd: 'replicaremove', name: name, list: list, server: $('#zfsm-copysched-server').val()}, function(answer) {
+		$('#zfsm-send-' + (list === 'hosts' ? 'hosts' : 'servers') + '-status').text(answer.error || '');
 		if (!answer.error) zfsmSendServersShown(answer);
 	});
 }
 // Every Dataset's Saves, Run Now, Remove and Change Keep, one at a time, as an answer can redraw the list: all their buttons are off until it lands.
 function zfsmSchedulesSend(data, done) {
-	var pressed = document.activeElement, buttons = $('#zfsm-snapsched-save, #zfsm-copysched-save, #zfsm-schedules input[type=button]').prop('disabled', true);
+	var pressed = document.activeElement, buttons = $('#zfsm-snapsched-save, #zfsm-copysched-save, #zfsm-foldersched-save, #zfsm-schedules input[type=button]').prop('disabled', true);
 	zfsmSendPost(data, function(answer) {
 		buttons.prop('disabled', false);
 		if (answer.schedules_html !== undefined) $('#zfsm-schedules').html(answer.schedules_html);
@@ -546,7 +624,7 @@ function zfsmScheduleRemove(id) {
 		if (at >= 0 && document.activeElement === document.body) rows().eq(Math.min(at, rows().length - 1)).find('input[type=button]').last().trigger('focus');
 	});
 }
-// Change Keep of a repeat set in Replicate, from its button's data (zfsmScheduleKeepButton); one on another server has no Copy Keeps.
+// Change Keep of a repeat set in Replicate, from its button's data (zfsmScheduleKeepButton); one on a trusted server has no Copy Keeps.
 // Open until its answer lands; a refusal shows in it, with what was typed; one saved whose crontab was not rebuilt says so under the list.
 function zfsmScheduleKeepDialog(button) {
 	var data = button.dataset, esc = zfsmEscape, copies = 'copyKeeps' in data;
@@ -580,7 +658,7 @@ function zfsmScheduleRunDialog(button) {
 	var data = button.dataset, esc = zfsmEscape;
 	zfsmFormDialog({
 		title: '<strong>Run Now<br>' + esc(data.dataset) + '</strong>',
-		html: '<p style="margin:.2em 0 .8em">' + esc(data.what) + '. It runs once now, as it does when it runs, Keep included.</p>',
+		html: '<p style="margin:.2em 0 .8em">' + esc(data.what) + '. It runs once now, as it does when it runs' + (data.withKeep ? ', Keep included' : '') + '.</p>',
 		showCancelButton: true, confirmButtonText: 'Run Now'
 	}).then(function(result) {
 		// Focus first: if turning the buttons off takes it, zfsmSchedulesSend gives it back after the answer.
@@ -588,11 +666,23 @@ function zfsmScheduleRunDialog(button) {
 		if (result.isConfirmed) zfsmSchedulesSend({cmd: 'schedulerun', id: data.id}, zfsmSchedulesStatus);
 	});
 }
+// Script Line, from its button's data (zfsmScheduleLineButton): the line a script runs to start the schedule, selected to copy.
+function zfsmScheduleLineDialog(button) {
+	var data = button.dataset, esc = zfsmEscape;
+	zfsmFormDialog({
+		title: '<strong>Script Line<br>' + esc(data.dataset) + '</strong>',
+		html: '<p style="margin:.2em 0 .8em">' + esc(data.what) + '. Put this line in a script, such as Appdata Backup\'s post-run script, to start this schedule:</p>'
+			+ '<input type="text" id="zfsm-schedule-line" readonly style="width:100%;box-sizing:border-box" aria-label="Script Line" value="' + esc(data.line) + '">'
+			+ zfsmHint('zfsm-schedule-line-hint', 'Add --wait at the end to return once the run has ended, such as to stop containers around it.', 'when-a-script-starts-it'),
+		didOpen: function(popup) { var line = popup.querySelector('#zfsm-schedule-line'); line.focus(); line.select(); },
+		confirmButtonText: 'Done'
+	}).then(function() { button.focus(); });
+}
 function zfsmSchedulesStatus(answer) {
 	$('#zfsm-schedules-status').text(answer.error || answer.said || '').css('color', answer.error ? '#e22828' : '');
 }
-// Snapshot and Replicate Every Dataset, by their rows' id prefix: Days and Starts At for days of the week, Cron Line for Custom (cron),
-// the rest for any repeat.
+// Snapshot and Replicate Every Dataset and Copy Every Dataset to a Folder, by their rows' id prefix: Days and Starts At for days of the week,
+// Cron Line for Custom (cron), the rest for any repeat.
 function zfsmEverySync(prefix) {
 	var every = $('#' + prefix + '-every').val();
 	// Not .toggle(): jQuery 2 (Unraid 6.9) writes display:block over the theme's own display.
@@ -600,29 +690,45 @@ function zfsmEverySync(prefix) {
 	show('#' + prefix + '-days', every === 'days');
 	show('#' + prefix + '-time', every === 'days');
 	show('#' + prefix + '-cron', every === 'cron');
-	show('#' + prefix + '-keep', every !== 'off');
+	// Copy Every Dataset to a Folder keeps versions only as Dated versions.
+	var copy = $('#' + prefix + '-copy');
+	show('#' + prefix + '-copy', every !== 'off');
+	show('#' + prefix + '-keep', every !== 'off' && (!copy.length || copy.val() === 'versions'));
 	show('#' + prefix + '-leave-out', every !== 'off');
 	show('#' + prefix + '-note', every !== 'off');
-	show('#' + prefix + '-copy-keeps', every !== 'off' && !$('#' + prefix + '-server').val());
+	show('#' + prefix + '-copy-keeps', every !== 'off' && zfsmEveryKept(prefix));
 	show('#' + prefix + '-server', every !== 'off');
 	show('#' + prefix + '-under', every !== 'off');
+	show('#' + prefix + '-folder', every !== 'off');
 	// A help goes with the row Unraid binds it to, the last of the list before it; a class, as Help's .show() writes display (zfsm-forms.css).
 	$('#' + prefix + '-every').closest('details').find('blockquote.inline_help').each(function() {
 		$(this).toggleClass('zfsm-row-off', $(this).prevAll('dl').first().children('dd').last().css('display') === 'none');
 	});
 }
+// Whether Copy Keeps is this server's to keep: copies here, or on a ZFS host (zfsmReplicaServerOptions marks its option).
+function zfsmEveryKept(prefix) {
+	var server = $('#' + prefix + '-server');
+	return !server.val() || server.find('option:selected').is('[data-host]');
+}
 function zfsmEverySave(prefix, cmd) {
 	var status = $('#' + prefix + '-status').css('color', '').text('Saving…');
 	var days = $('.' + prefix + '-day:checked').map(function() { return this.value; }).get().join(',');
 	var every = $('#' + prefix + '-every').val();
-	var post = {cmd: cmd, every: every, time: $('#' + prefix + (every === 'cron' ? '-cron' : '-time')).val(), days: days, keep: $('#' + prefix + '-keep').val()};
+	var post = {cmd: cmd, every: every, time: $('#' + prefix + (every === 'cron' ? '-cron' : '-time')).val(), days: days};
+	// Only the rows this schedule has: Copy Every Dataset to a Folder has Copy too; the server drops a mirror's Keep.
+	var copy = $('#' + prefix + '-copy');
+	if (copy.length) post.copy = copy.val();
+	var keep = $('#' + prefix + '-keep');
+	if (keep.length) post.keep = keep.val();
 	var under = $('#' + prefix + '-under');
 	if (under.length) post.under = under.val();
+	var folder = $('#' + prefix + '-folder');
+	if (folder.length) post.folder = folder.val();
 	var server = $('#' + prefix + '-server');
 	if (server.length) post.server = server.val();
-	// Hidden for a server, which has none: what is left in it is not sent.
+	// Hidden for a server with ZFS Master NG, which has none: what is left in it is not sent.
 	var copy = $('#' + prefix + '-copy-keeps');
-	if (copy.length) post.copy_keeps = post.server ? '' : copy.val();
+	if (copy.length) post.copy_keeps = zfsmEveryKept(prefix) ? copy.val() : '';
 	var leave = $('#' + prefix + '-leave-out');
 	if (leave.length) post.leave_out = leave.val();
 	var note = $('#' + prefix + '-note');
@@ -631,15 +737,15 @@ function zfsmEverySave(prefix, cmd) {
 		status.css('color', answer.error ? '#e22828' : '').text([answer.said, answer.error].filter(Boolean).join('. '));
 	});
 }
-['zfsm-snapsched', 'zfsm-copysched'].forEach(function(prefix) {
-	$('#' + prefix + '-every, #' + prefix + '-server').on('change', function() { zfsmEverySync(prefix); });
+['zfsm-snapsched', 'zfsm-copysched', 'zfsm-foldersched'].forEach(function(prefix) {
+	$('#' + prefix + '-every, #' + prefix + '-server, #' + prefix + '-copy').on('change', function() { zfsmEverySync(prefix); });
 	zfsmEverySync(prefix);
 });
-function zfsmSendTest(name, id) {
+function zfsmSendTest(name, id, list) {
 	var status = $(document.getElementById(id)).css('color', '').text('Asking…');
-	zfsmSendPost({cmd: 'replicatest', name: name}, function(answer) {
+	zfsmSendPost({cmd: 'replicatest', name: name, list: list}, function(answer) {
 		if (answer.error) return status.css('color', '#e22828').text(answer.error);
-		status.text('Ready: copies go into '+answer.area);
+		status.text(answer.said);
 	});
 }
 // Accept Replicas Into, checked on load too (no change event) so the saved value shows its warning; an answer for a value changed since is dropped.

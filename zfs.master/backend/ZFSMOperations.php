@@ -11,11 +11,14 @@ require_once __ROOT__."/include/ZFSMSnapshotNotes.php";
 require_once __ROOT__."/include/ZFSMAlerts.php";
 require_once __ROOT__."/include/ZFSMJobs.php";
 require_once __ROOT__."/include/ZFSMRewrite.php";
+require_once __ROOT__."/include/ZFSMKeys.php";
 require_once __ROOT__."/include/ZFSMReplicaPlan.php";
 require_once __ROOT__."/include/ZFSMReplicate.php";
 require_once __ROOT__."/include/ZFSMKeep.php";
 require_once __ROOT__."/include/ZFSMReplicaServe.php";
 require_once __ROOT__."/include/ZFSMReplicaRemote.php";
+require_once __ROOT__."/include/ZFSMReplicaLists.php";
+require_once __ROOT__."/include/ZFSMReplicaHost.php";
 require_once __ROOT__."/include/ZFSMReplicaTarget.php";
 require_once __ROOT__."/include/ZFSMSchedule.php";
 require_once __ROOT__."/include/ZFSMFeatures.php";
@@ -41,6 +44,10 @@ function zfsmValidSnapshotName($name) {
 	return zfsmValidDatasetName($dataset) && zfsmValidSnapshotPart($snapshot, $dataset);
 }
 
+function zfsmValidBookmarkName($name) {
+	return is_string($name) && substr_count($name, '#') === 1 && zfsmValidSnapshotName(str_replace('#', '@', $name));
+}
+
 function zfsmDatasetExists($name, $types = 'filesystem,volume') {
 	if (!zfsmValidDatasetName($name)) return false;
 	$result = runProcess('zfs', array('list', '-H', '-o', 'name', '-t', $types, $name));
@@ -60,9 +67,13 @@ function zfsmDatasetGone($name) {
 	return zfsmDatasetMissing($name) === true && zfsmDatasetMissing(strtok($name, '/')) === false;
 }
 
-// After zfs rename failed: whether it moved $from to $to all the same, as 2.0 and 2.1 fail one they can't mount or share there.
-function zfsmRenameLanded($from, $to) {
-	return zfsmDatasetGone($from) && zfsmDatasetMissing($to) === false;
+// After zfs rename failed: whether it moved $from to $to all the same, as 2.0 and 2.1 fail one they can't mount or share there; null when
+// that can't be told. $missing reads a name as zfsmDatasetMissing does: here, or where a copy lives.
+function zfsmRenameLanded($from, $to, $missing = 'zfsmDatasetMissing') {
+	$gone = $missing($from);
+	if ($gone !== true) return $gone === false ? false : null;
+	// zfs says the same of one in a pool not imported now.
+	return $missing(strtok($from, '/')) === false && $missing($to) === false ? true : null;
 }
 
 // Whether a failed zfs command's output says its dataset does not exist. Only the closing diagnostic counts: a name may itself contain the words.
@@ -663,20 +674,6 @@ function setDatasetProperty($zdataset, $property, $value) {
 	if (!zfsmDatasetExists($zdataset) || !in_array($property, zfsmAllowedDatasetProperties(), true) || !zfsmSafePropertyValue($property, (string)$value)) return zfsmFailure($property, 'Invalid dataset, property, or value');
 	$result = $value === 'inherit' ? runProcess('zfs', array('inherit', $property, $zdataset)) : runProcess('zfs', array('set', $property.'='.$value, $zdataset));
 	return commandAnswer($property, $result);
-}
-
-function lockDataset($zdataset) {
-	if (!zfsmDatasetExists($zdataset, 'filesystem')) return zfsmFailure($zdataset, 'Dataset does not exist');
-	$unmount = runProcess('zfs', array('unmount', '-f', $zdataset));
-	if (($unmount['code'] ?? 1) !== 0) return commandAnswer($zdataset, $unmount);
-	return commandAnswer($zdataset, runProcess('zfs', array('unload-key', '-r', $zdataset)));
-}
-
-function unlockDataset($zdataset, $passphrase) {
-	if (!zfsmDatasetExists($zdataset, 'filesystem') || !is_string($passphrase) || $passphrase === '') return zfsmFailure($zdataset, 'Invalid dataset or empty passphrase');
-	$load = runProcess('zfs', array('load-key', $zdataset), $passphrase."\n");
-	if (($load['code'] ?? 1) !== 0) return commandAnswer($zdataset, $load);
-	return commandAnswer($zdataset, runProcess('zfs', array('mount', $zdataset)));
 }
 
 function promoteDataset($zdataset, $zforce = 0) {

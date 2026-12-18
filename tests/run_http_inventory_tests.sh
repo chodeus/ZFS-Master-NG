@@ -50,7 +50,9 @@ done
 "$zfsm_php" -n "$zfsm_repo/tests/diagnostics_bundle_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/diagnostics_page_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/rewrite_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/dataset_key_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/replicate_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/replicate_host_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_times_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_downgrade_test.php"
@@ -58,8 +60,12 @@ done
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_copies_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_leave_out_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_run_now_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/schedule_call_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_copies_server_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_dialog_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/schedule_folder_dialog_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/take_over_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/take_over_host_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/array_checks_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_notify_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/notify_guide_test.php"
@@ -73,6 +79,9 @@ umount /usr/local/sbin
 "$zfsm_php" -n "$zfsm_repo/tests/replica_remote_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/pool_features_test.php"
 sh "$zfsm_repo/tests/directory_real_fs_test.sh" "$zfsm_php" "$zfsm_repo"
+"$zfsm_php" -n "$zfsm_repo/tests/folder_copy_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/folder_every_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/folder_versions_test.php"
 # Every route admin_route_test.php has, so none is left out of a list kept by hand.
 routes=$("$zfsm_php" -n "$zfsm_repo/tests/admin_route_test.php" --list)
 [ -n "$routes" ] || { echo 'FAILED: admin_route_test.php --list names no route' >&2; exit 1; }

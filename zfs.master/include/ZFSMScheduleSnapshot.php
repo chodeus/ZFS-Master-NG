@@ -28,13 +28,15 @@ function zfsmScheduleNoteWrong($job) {
 	return $why === '' ? '' : 'under Note, '.$why;
 }
 
-// Whether $job covers datasets below its own: a snapshot schedule or copies under a dataset, not one copy's.
+// Whether $job covers datasets below its own: a snapshot schedule, copies under a dataset or folder copies, not one copy's.
 function zfsmScheduleCovers($job) {
-	return zfsmScheduleSnapshotsOnly($job) || zfsmScheduleCopiesUnder($job);
+	return zfsmScheduleSnapshotsOnly($job) || zfsmScheduleCopiesUnder($job) || zfsmScheduleFolders($job);
 }
 
-// The test of the kind of $job, one that covers (zfsmScheduleCovers): each dataset follows one of each kind.
+// The test of the kind of $job, one that covers (zfsmScheduleCovers): each dataset follows one of each kind, the folder copies into each folder one.
+// Folder copies' is a closure: never compare two kinds with ===.
 function zfsmScheduleKindOf($job) {
+	if (zfsmScheduleFolders($job)) return zfsmFolderInto($job['dest']);
 	return zfsmScheduleCopiesUnder($job) ? 'zfsmScheduleCopiesUnder' : 'zfsmScheduleSnapshotsOnly';
 }
 
@@ -148,7 +150,7 @@ function zfsmScheduleOwnMove($from, $to) {
 }
 
 // Once zfs renamed $from to $to, or destroyed it ($to ''), as $answer says: its own schedules follow (zfsmScheduleOwnMove), and on a
-// rename a clash they meet ($cfg names the snapshots) and its copies (zfsmScheduleCopiesMove). $answer gains each that did not, and Leave Out's change.
+// rename a clash they meet ($cfg names the snapshots) and its copies (zfsmScheduleCopiesMove). $answer gains each that did not, and under said Leave Out's change and where folder copies now go.
 function zfsmScheduleOwnFollow($answer, $from, $to, $cfg = array()) {
 	// zfs renames a dataset to its own name by doing nothing.
 	if ($from === $to || ($answer['failed'] && !($to !== '' && zfsmRenameLanded($from, $to)))) return $answer;
@@ -166,7 +168,11 @@ function zfsmScheduleOwnFollow($answer, $from, $to, $cfg = array()) {
 	$copies = zfsmScheduleCopiesMove($from, $to, $moved['before'], $after, $cfg);
 	$clash = $moved['saved'] ? zfsmScheduleNewClash($moved['before'], $after, $cfg) : '';
 	if ($clash !== '') $answer['failed']['Schedules of '.$to] = 'moved with it, but '.$clash;
-	foreach (zfsmScheduleLeaveOutMoved($moved['before'], $after, $from, $to) as $what => $said) $answer['failed'][$what] = $said;
+	foreach (zfsmScheduleLeaveOutMoved($moved['before'], $after, $from, $to) as $what => $said) $answer['said'][$what] = $said;
+	// Copy Every Dataset to a Folder may have a line of Leave Out's (zfsmScheduleLeaveOutMoved) too, and one when no schedule moved.
+	if ($moved['saved'] || $moved['why'] === '') foreach (zfsmFolderMoved($moved['before'], $after, $from, $to, $cfg) as $what => $said) {
+		$answer['said'][$what] = isset($answer['said'][$what]) ? $answer['said'][$what].'; '.$said : $said;
+	}
 	foreach ($copies as $copy => $why) $answer['failed']['Copy '.$copy] = $why;
 	return $answer;
 }
@@ -175,7 +181,7 @@ function zfsmScheduleOwnFollow($answer, $from, $to, $cfg = array()) {
 function zfsmScheduleSnapshotPut($jobs, &$job, $remove, $cfg) {
 	$jobs = zfsmScheduleSnapshotPlace($jobs, $job, $remove);
 	$why = $remove ? '' : zfsmScheduleSnapshotCheck($jobs, $job, $cfg);
-	if ($why === '' && !$remove && zfsmScheduleRepeats($job['every'])) $why = zfsmNewSnapshotNamesWhy($cfg, time());
+	if ($why === '' && !$remove && zfsmScheduleRepeats($job['every']) && zfsmSchedulePatterned($job)) $why = zfsmNewSnapshotNamesWhy($cfg, time());
 	return $why === '' ? $jobs : 'Nothing was saved: '.$why;
 }
 
@@ -346,13 +352,14 @@ function zfsmScheduleSnapshotSelf($job, $listed) {
 }
 
 // A run that took nothing: why, and whether that is a problem. The default with nothing to take is no problem; a dataset's own
-// schedule whose dataset no run can take asks for it to go.
+// schedule whose dataset no run can take asks for it to go, or for Take Over when that lifts what leaves it out.
 function zfsmScheduleSnapshotNone($job, $listed, $unread) {
 	if ($unread !== '') return array('Scheduled snapshots not taken: the datasets could not be read: '.$unread, true);
 	if ($job['dataset'] === '') return array('Scheduled snapshots not taken: no pool has a dataset it takes', null);
 	// A stopped array exports its pools: no problem, as for the default.
 	if (!isset(zfsmScheduleListed($listed)[0][explode('/', $job['dataset'])[0]])) return array('Scheduled snapshots of '.$job['dataset'].' not taken: its pool is not imported', null);
-	return array('Scheduled snapshots of '.$job['dataset'].' not taken: '.zfsmScheduleSnapshotNot($job['dataset'], $listed).'. Remove its schedule in Settings', true);
+	$fix = zfsmTakeOverLiftsListed($job['dataset'], $listed) ? 'Take it over in its Schedules, or remove' : 'Remove';
+	return array('Scheduled snapshots of '.$job['dataset'].' not taken: '.zfsmScheduleSnapshotNot($job['dataset'], $listed).'. '.$fix.' its schedule in Settings', true);
 }
 
 // Logs a run's $text and has $notify tell it under $title; 1 for a problem. A null $problem (each caller says when) is told as 'skipped':

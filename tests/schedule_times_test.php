@@ -115,6 +115,8 @@ $hourly = function($minute) { return array('every' => 'hourly', 'minute' => $min
 $days = function($hour, $days) { return array('every' => 'days', 'minute' => 0, 'hour' => $hour, 'days' => $days); };
 $start = array('every' => 'start', 'minute' => 0, 'hour' => 0, 'days' => range(0, 6));
 same(array(array(), array(), array(), array(), array()), zfsmScheduleSets($start), 'when the array starts has no times');
+$called = array('every' => 'called', 'minute' => 0, 'hour' => 0, 'days' => range(0, 6));
+same(array(array(), array(), array(), array(), array()), zfsmScheduleSets($called), 'nor when a script starts it');
 foreach (array(
 	array(true, $cron('0 0 * * 1'), $cron('0 0 * * 1,3'), 'two lines that share a weekday'),
 	array(false, $cron('0 0 * * 1'), $cron('0 0 * * 2'), 'two lines on other weekdays'),
@@ -135,6 +137,9 @@ foreach (array(
 	array(true, $start, $start, 'two when the array starts'),
 	array(false, $start, $hourly(0), 'when the array starts and every hour'),
 	array(false, $start, $cron('* * * * *'), 'when the array starts and every minute'),
+	array(false, $called, $called, 'two a script starts: it starts each in its own second (zfsmScheduleCall)'),
+	array(false, $called, $start, 'one a script starts and one when the array starts'),
+	array(false, $called, $cron('* * * * *'), 'one a script starts and every minute'),
 ) as list($meet, $a, $b, $what)) same(array($meet, $meet), array(zfsmScheduleSameTime($a, $b), zfsmScheduleSameTime($b, $a)), 'same time: '.$what);
 
 echo "schedule times tests passed\n";

@@ -1,4 +1,4 @@
-// The Settings page's replication script (Snapshot Every Dataset, Replicate To, and the Accept Replicas Into, Keep Replicas and Snapshots Pattern checks) on this Unraid version's jQuery: what it does with each answer ZFSMAdmin.php can give;
+// The Settings page's replication script (Snapshot and Replicate Every Dataset, Copy Every Dataset to a Folder, Replicate To, and the Accept Replicas Into, Keep Replicas and Snapshots Pattern checks) on this Unraid version's jQuery: what it does with each answer ZFSMAdmin.php can give;
 // and what Keep Replicas' field lets Apply send.
 // Usage: settings_send_test.cjs <webgui-tree>
 const assert = require('node:assert/strict');
@@ -18,7 +18,9 @@ assert.equal(code.includes('<?'), false, 'no PHP in the Replicate To script');
 
 const {window} = new JSDOM('<!doctype html><body><span id="zfsm-send-key"></span><span id="zfsm-send-key-status"></span>'
   + '<span id="zfsm-send-servers"><span id="zfsm-send-6e6173"></span></span><span id="zfsm-send-servers-status"></span>'
-  + '<input id="zfsm-send-name"><input id="zfsm-send-host"><input id="zfsm-send-port" value="22"><span id="zfsm-send-found"></span>'
+  + '<span id="zfsm-send-hosts"><span id="zfsm-send-626f78"></span></span><span id="zfsm-send-hosts-status"></span>'
+  + '<select id="zfsm-send-list"><option value="remotes">ZFS Master NG server</option><option value="hosts">ZFS host</option></select>'
+  + '<input id="zfsm-send-name"><input id="zfsm-send-host"><input id="zfsm-send-port" value="22"><input id="zfsm-send-user" value="root" hidden><span id="zfsm-send-found"></span>'
   + '<input name="replica_accept"><span id="zfsm-replica-accept-warning"></span><form><input name="replica_keep"><input type="hidden" name="replica_keep_rules" value="24 7d 4w"><span id="zfsm-replica-keep-warning"></span></form>'
   + '<input name="snap_prefix" value="auto-"><input name="snap_pattern"><span id="zfsm-snap-name-warning"></span><select name="snap_utc"><option value="0">Local</option><option value="1" selected>UTC</option></select>'
   + '<dl><dt>Snapshot Every Dataset:</dt><dd><select id="zfsm-snapsched-every"><option value="off" selected>Off</option><option value="hourly">Every hour</option><option value="days">On days</option><option value="cron">Custom (cron)</option><option value="start">When the array starts</option></select></dd>'
@@ -32,7 +34,14 @@ const {window} = new JSDOM('<!doctype html><body><span id="zfsm-send-key"></span
   + '<dt>Days:</dt><dd><span id="zfsm-copysched-days"><input type="checkbox" class="zfsm-copysched-day" value="3" checked><input type="checkbox" class="zfsm-copysched-day" value="5"></span></dd>'
   + '<dt>Starts At:</dt><dd><input id="zfsm-copysched-time" value="02:30"></dd><dt>Cron Line:</dt><dd><input id="zfsm-copysched-cron" value=""></dd><dt>Snapshots To Keep:</dt><dd><input id="zfsm-copysched-keep" value="7d"></dd>'
   + '<dt>Copy Keeps:</dt><dd><input id="zfsm-copysched-copy-keeps" value=" 30D "></dd><dt>Leave Out:</dt><dd><input id="zfsm-copysched-leave-out" value=" appdata, backup_* "></dd>'
-  + '<dt>&nbsp;</dt><dd><input type="button" id="zfsm-copysched-save"> <span id="zfsm-copysched-status"></span></dd></dl>'
+  + '<dt>&nbsp;</dt><dd><input type="button" id="zfsm-copysched-save"> <span id="zfsm-copysched-status"></span></dd>'
+  + '<dt>Copy Every Dataset to a Folder:</dt><dd><select id="zfsm-foldersched-every"><option value="off" selected>Off</option><option value="hourly">Every hour</option><option value="days">On days</option><option value="cron">Custom (cron)</option></select></dd>'
+  + '<dt>Folder:</dt><dd><input id="zfsm-foldersched-folder" value="/mnt/disk1/Cold Storage "></dd>'
+  + '<dt>Copy:</dt><dd><select id="zfsm-foldersched-copy"><option value="mirror" selected>Mirror</option><option value="versions">Dated versions</option></select></dd>'
+  + '<dt>Days:</dt><dd><span id="zfsm-foldersched-days"><input type="checkbox" class="zfsm-foldersched-day" value="2" checked><input type="checkbox" class="zfsm-foldersched-day" value="4" checked>'
+  + '<input type="checkbox" class="zfsm-foldersched-day" value="6"></span></dd><dt>Starts At:</dt><dd><input id="zfsm-foldersched-time" value="05:15"></dd><dt>Cron Line:</dt><dd><input id="zfsm-foldersched-cron" value=""></dd>'
+  + '<dt>Versions To Keep:</dt><dd><input id="zfsm-foldersched-keep" value=" 7d "></dd><dt>Leave Out:</dt><dd><input id="zfsm-foldersched-leave-out" value=" appdata "></dd>'
+  + '<dt>&nbsp;</dt><dd><input type="button" id="zfsm-foldersched-save"> <span id="zfsm-foldersched-status"></span></dd></dl>'
   + '<span id="zfsm-schedules"><span>tank/data to backup/data</span></span><span id="zfsm-schedules-status"></span></body>',
   {url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true});
 window.eval(fs.readFileSync(jquery, 'utf8'));
@@ -53,12 +62,14 @@ posts.pop().done({error: 'Could not make the key folder'});
 assert.deepEqual([$('#zfsm-send-key input').prop('disabled'), text('zfsm-send-key-status')], [false, 'Could not make the key folder'], 'and back on after a failure, saying why');
 
 // ZFSMAdmin.php's catch-all answers {succeeded: {}, failed: {request: why}}, with no error field.
-window.zfsmSendTest('nas', 'zfsm-send-6e6173');
+window.zfsmSendTest('nas', 'zfsm-send-6e6173', 'remotes');
 assert.equal(text('zfsm-send-6e6173'), 'Asking…');
 posts.pop().done({succeeded: {}, failed: {request: 'ssh timed out'}});
 assert.equal(text('zfsm-send-6e6173'), 'ssh timed out', 'a backend failure shows as one, not as ready');
-window.zfsmSendTest('nas', 'zfsm-send-6e6173');
-posts.pop().done({area: 'backup/My Replicas/tower'});
+window.zfsmSendTest('nas', 'zfsm-send-6e6173', 'remotes');
+const tested = posts.pop();
+assert.deepEqual({...tested.data}, {cmd: 'replicatest', name: 'nas', list: 'remotes'}, 'Test names the list the server is in');
+tested.done({said: 'Ready: copies go into backup/My Replicas/tower'});
 assert.equal(text('zfsm-send-6e6173'), 'Ready: copies go into backup/My Replicas/tower');
 
 // Add waits for the match box, then sends the address, port and key read, with the fingerprint shown.
@@ -67,7 +78,7 @@ $('#zfsm-send-host').val('10.0.20.11');
 $('#zfsm-send-port').val('2222');
 window.zfsmSendScan();
 const scan = posts.pop();
-assert.deepEqual([scan.data.cmd, scan.data.host, scan.data.port], ['replicascan', '10.0.20.11', '2222']);
+assert.deepEqual([scan.data.cmd, scan.data.host, scan.data.port, $('#zfsm-send-user').prop('hidden')], ['replicascan', '10.0.20.11', '2222', true], 'a server has no user to give');
 scan.done({key: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:abc'});
 const add = $('#zfsm-send-found input[type=button]');
 assert.equal(add.prop('disabled'), true, 'Add waits for the match box');
@@ -76,7 +87,7 @@ add.trigger('click');
 assert.deepEqual([add.prop('disabled'), $('#zfsm-send-found input[type=checkbox]').prop('disabled')], [true, true], 'Add and its box are off while it runs');
 // Copied out of jsdom's realm: strict deepEqual compares prototypes too.
 const refused = posts.pop();
-assert.deepEqual({...refused.data}, {cmd: 'replicaadd', name: 'nas', server: '', host: '10.0.20.11', port: '2222', key: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:abc'});
+assert.deepEqual({...refused.data}, {cmd: 'replicaadd', name: 'nas', user: 'root', server: '', list: 'remotes', host: '10.0.20.11', port: '2222', key: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:abc'});
 
 // A refused Add says why beside the host key read and keeps its Add: a name put right goes without another read.
 refused.done({error: 'nas is already a server here; remove it first to change it'});
@@ -87,8 +98,8 @@ $('#zfsm-send-name').val('nas2');
 add.trigger('click');
 assert.equal(text('zfsm-send-found').includes('already a server'), false, 'the reason goes when Add runs again');
 const again = posts.pop();
-assert.deepEqual({...again.data}, {cmd: 'replicaadd', name: 'nas2', server: '', host: '10.0.20.11', port: '2222', key: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:abc'}, 'the same host key goes with the new name');
-again.done({servers_html: '<span>nas2</span>', server_options: '<option value="nas">nas</option><option value="nas2">nas2</option>'});
+assert.deepEqual({...again.data}, {cmd: 'replicaadd', name: 'nas2', user: 'root', server: '', list: 'remotes', host: '10.0.20.11', port: '2222', key: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:abc'}, 'the same host key goes with the new name');
+again.done({servers_html: '<span>nas2</span>', hosts_html: 'None yet', server_options: '<option value="nas">nas</option><option value="nas2">nas2</option>'});
 assert.deepEqual([text('zfsm-send-found'), $('#zfsm-send-name').val(), $('#zfsm-send-host').val(), text('zfsm-send-servers')], ['', '', '', 'nas2'], 'an Add that worked lists the server and clears the read and its fields');
 const serverChoice = () => [[...$('#zfsm-copysched-server option').map((i, option) => option.value + ':' + option.textContent)], $('#zfsm-copysched-server').val()];
 assert.deepEqual(serverChoice(), [[':This server', 'nas:nas', 'nas2:nas2'], ''], 'and Server offers it, This server still chosen');
@@ -117,19 +128,59 @@ const late = posts.pop();
 $('#zfsm-send-host').val('10.0.20.12').trigger('input');
 window.zfsmSendScan();
 posts.pop().done({key: 'ssh-ed25519 BBBB', fingerprint: 'SHA256:def'});
-late.done({servers_html: '<span>nas</span>', server_options: '<option value="nas">nas</option><option value="nas2">nas2</option>'});
+late.done({servers_html: '<span>nas</span>', hosts_html: 'None yet', server_options: '<option value="nas">nas</option><option value="nas2">nas2</option>'});
 assert.deepEqual([$('#zfsm-send-found input[type=button]').length, $('#zfsm-send-host').val(), text('zfsm-send-servers')], [1, '10.0.20.12', 'nas'], 'the newer read keeps its Add and address');
 
 // A Remove sends what Server has chosen, and its answer redraws Server's options with that choice kept.
 $('#zfsm-copysched-server').val('nas2');
-window.zfsmSendRemove('nas');
+window.zfsmSendRemove('nas', 'remotes');
 const removed = posts.pop();
-assert.deepEqual({...removed.data}, {cmd: 'replicaremove', name: 'nas', server: 'nas2'});
-removed.done({servers_html: '<span>nas2</span>', server_options: '<option value="nas2" selected>nas2</option>'});
+assert.deepEqual({...removed.data}, {cmd: 'replicaremove', name: 'nas', list: 'remotes', server: 'nas2'});
+removed.done({servers_html: '<span>nas2</span>', hosts_html: 'None yet', server_options: '<option value="nas2" selected>nas2</option>'});
 assert.deepEqual([text('zfsm-send-servers'), serverChoice()], ['nas2', [[':This server', 'nas2:nas2'], 'nas2']], 'the removed server goes from Server, and nas2 stays chosen');
-window.zfsmSendRemove('nas2');
+window.zfsmSendRemove('nas2', 'remotes');
 posts.pop().done({error: 'Could not save /boot/config/plugins/zfs.master/ssh/remotes.json'});
 assert.deepEqual([text('zfsm-send-servers-status'), serverChoice()], ['Could not save /boot/config/plugins/zfs.master/ssh/remotes.json', [[':This server', 'nas2:nas2'], 'nas2']], 'a refused Remove leaves Server as it was');
+// A ZFS host chosen in Server, then removed: Server keeps it, a host no longer, and Copy Keeps goes, as Save sends none for it.
+const keepsShown = () => window.document.getElementById('zfsm-copysched-copy-keeps').closest('dd').style.display;
+$('#zfsm-copysched-server').append('<option value="box" data-host>box</option>').val('box').trigger('change');
+assert.equal(keepsShown(), '', 'a ZFS host chosen shows Copy Keeps');
+window.zfsmSendRemove('box', 'hosts');
+posts.pop().done({servers_html: '<span>nas2</span>', hosts_html: 'None yet', server_options: '<option value="nas2">nas2</option><option value="box" selected>box</option>'});
+assert.deepEqual([serverChoice()[1], keepsShown()], ['box', 'none'], 'its Remove keeps box chosen and hides Copy Keeps');
+$('#zfsm-copysched-server').html('<option value="" selected>This server</option><option value="nas">nas</option>');
+
+// A ZFS host: its user shows, a kind changed after a read needs the host key read again, and Add, Test and Remove name the hosts list.
+$('#zfsm-send-name').val('box');
+$('#zfsm-send-host').val('10.0.20.21').trigger('input');
+window.zfsmSendScan();
+posts.pop().done({key: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:abc'});
+$('#zfsm-send-list').val('hosts').trigger('change');
+assert.deepEqual([$('#zfsm-send-found').children().length, $('#zfsm-send-user').prop('hidden')], [0, false], 'choosing ZFS host drops the server\'s read and shows the user');
+$('#zfsm-send-user').val('backup');
+window.zfsmSendScan();
+const hostScan = posts.pop();
+assert.equal(hostScan.data.list, 'hosts');
+hostScan.done({key: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:abc'});
+assert.match(text('zfsm-send-found'), /^Host key SHA256:abc  matches the host's own key $/, 'the host\'s key is compared with its own');
+$('#zfsm-send-found input[type=checkbox]').prop('checked', true).trigger('change');
+$('#zfsm-send-found input[type=button]').trigger('click');
+const hostAdd = posts.pop();
+assert.deepEqual({...hostAdd.data}, {cmd: 'replicaadd', name: 'box', user: 'backup', server: '', list: 'hosts', host: '10.0.20.21', port: '2222', key: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:abc'}, 'Add sends the host\'s user');
+hostAdd.done({servers_html: '<span>nas</span>', hosts_html: '<span>box</span>', server_options: '<option value="nas">nas</option>'});
+assert.deepEqual([text('zfsm-send-hosts'), text('zfsm-send-servers'), text('zfsm-send-found')], ['box', 'nas', ''], 'both lists redraw');
+$('#zfsm-send-hosts').html('<span id="zfsm-send-626f78"></span>');
+window.zfsmSendTest('box', 'zfsm-send-626f78', 'hosts');
+const hostTest = posts.pop();
+assert.deepEqual({...hostTest.data}, {cmd: 'replicatest', name: 'box', list: 'hosts'});
+hostTest.done({said: 'Ready: OpenZFS 2.2.6, as backup through sudo'});
+assert.equal(text('zfsm-send-626f78'), 'Ready: OpenZFS 2.2.6, as backup through sudo', 'a host\'s Test says how zfs runs there');
+window.zfsmSendRemove('box', 'hosts');
+const hostRemove = posts.pop();
+assert.equal(hostRemove.data.list, 'hosts');
+hostRemove.done({error: 'Could not save /boot/config/plugins/zfs.master/ssh/hosts.json'});
+assert.deepEqual([text('zfsm-send-hosts-status'), text('zfsm-send-servers-status')], ['Could not save /boot/config/plugins/zfs.master/ssh/hosts.json', 'Could not save /boot/config/plugins/zfs.master/ssh/remotes.json'], 'a refused Remove of a host says why beside the hosts');
+$('#zfsm-send-list').val('remotes').trigger('change');
 $('#zfsm-copysched-server').html('<option value="" selected>This server</option><option value="nas">nas</option>');
 
 // Accept Replicas Into: empty asks nothing; each answer shows what is wrong with the dataset typed.
@@ -364,6 +415,12 @@ assert.deepEqual(copyShown(), ['', '', '', '', '', 'none', '', 'none'], 'a serve
 window.zfsmEverySave('zfsm-copysched', 'schedulecopies');
 assert.deepEqual({...posts.pop().data}, {cmd: 'schedulecopies', every: 'days', time: '02:30', days: '3', keep: '7d', under: 'backup', server: 'nas', copy_keeps: '', leave_out: ' appdata, backup_* '},
   'Save sends the server, Leave Out and no Copy Keeps');
+// A ZFS host, its option marked as zfsmReplicaServerOptions marks it: Copy Keeps shows and is sent, as this server keeps that copy.
+$('#zfsm-copysched-server').append('<option value="box" data-host>box</option>').val('box').trigger('change');
+assert.deepEqual(copyShown()[5], '', 'a ZFS host shows Copy Keeps');
+window.zfsmEverySave('zfsm-copysched', 'schedulecopies');
+const toHost = {...posts.pop().data};
+assert.deepEqual([toHost.server, toHost.copy_keeps], ['box', ' 30D '], 'and its Save sends it');
 $('#zfsm-copysched-server').val('').trigger('change');
 assert.deepEqual(copyShown()[5], '', 'This server shows it again');
 $('#zfsm-copysched-every').val('cron').trigger('change');
@@ -380,6 +437,44 @@ assert.equal(onStart.data.every, 'start', 'and its Save sends it');
 // Its answer turns the Saves back on, which Change Keep's tests below expect.
 onStart.done({said: 'Saved'});
 
+// Copy Every Dataset to a Folder: Folder, Copy and Leave Out with any repeat, Versions To Keep for Dated versions; Save sends the Folder as typed,
+// Copy and Versions To Keep, its answer its own.
+const folderShown = () => ['zfsm-foldersched-folder', 'zfsm-foldersched-copy', 'zfsm-foldersched-days', 'zfsm-foldersched-time', 'zfsm-foldersched-cron', 'zfsm-foldersched-keep',
+  'zfsm-foldersched-leave-out'].map(id => window.document.getElementById(id).closest('dd').style.display);
+assert.deepEqual(folderShown(), ['none', 'none', 'none', 'none', 'none', 'none', 'none'], 'Off on load shows none of its other rows');
+$('#zfsm-foldersched-every').val('hourly').trigger('change');
+assert.deepEqual(folderShown(), ['', '', 'none', 'none', 'none', 'none', ''], 'Every hour shows Folder, Copy and Leave Out; a Mirror, no Versions To Keep');
+$('#zfsm-foldersched-copy').val('versions').trigger('change');
+assert.deepEqual(folderShown(), ['', '', 'none', 'none', 'none', '', ''], 'Dated versions shows Versions To Keep');
+$('#zfsm-foldersched-every').val('days').trigger('change');
+assert.deepEqual(folderShown(), ['', '', '', '', 'none', '', ''], 'On days shows Days and Starts At too');
+window.zfsmEverySave('zfsm-foldersched', 'schedulefolders');
+const folders = posts.pop();
+assert.deepEqual({...folders.data}, {cmd: 'schedulefolders', every: 'days', time: '05:15', days: '2,4', copy: 'versions', keep: ' 7d ', folder: '/mnt/disk1/Cold Storage ', leave_out: ' appdata '},
+  'its Save sends Folder, Copy, Versions To Keep and Leave Out');
+assert.deepEqual([$('#zfsm-foldersched-save').prop('disabled'), $('#zfsm-snapsched-save').prop('disabled'), $('#zfsm-copysched-save').prop('disabled'), text('zfsm-foldersched-status'), text('zfsm-copysched-status')],
+  [true, true, true, 'Saving…', 'Saved'], 'every Save is off while it saves, and its answer goes under its own');
+folders.done({said: 'Saved: a mirror of each of 3 dataset(s) in /mnt/disk1/Cold Storage  every Tuesday and Thursday at 05:15', schedules_html: 'v'});
+assert.deepEqual([$('#zfsm-foldersched-save').prop('disabled'), $('#zfsm-copysched-save').prop('disabled'), text('zfsm-foldersched-status'), text('zfsm-schedules')],
+  [false, false, 'Saved: a mirror of each of 3 dataset(s) in /mnt/disk1/Cold Storage  every Tuesday and Thursday at 05:15', 'v'], 'saved: says what, and the list shows it');
+window.zfsmEverySave('zfsm-snapsched', 'schedulesnapshots');
+assert.equal($('#zfsm-foldersched-save').prop('disabled'), true, 'another Save turns it off too');
+posts.pop().done({said: 'Saved'});
+$('#zfsm-foldersched-copy').val('mirror').trigger('change');
+$('#zfsm-foldersched-every').val('cron').trigger('change');
+$('#zfsm-foldersched-cron').val('0 4 * * *');
+assert.deepEqual(folderShown(), ['', '', 'none', 'none', '', 'none', ''], 'Custom (cron) shows Cron Line in place of Days and Starts At; a Mirror again, no Versions To Keep');
+window.zfsmEverySave('zfsm-foldersched', 'schedulefolders');
+assert.deepEqual([posts.at(-1).data.time, posts.at(-1).data.copy], ['0 4 * * *', 'mirror'], 'and its Save sends the Cron Line as the time, and Mirror');
+posts.pop().done({error: 'Nothing was saved: under Folder, name a folder under /mnt, such as /mnt/disk1/backup'});
+assert.deepEqual([text('zfsm-foldersched-status'), window.document.getElementById('zfsm-foldersched-status').style.color], ['Nothing was saved: under Folder, name a folder under /mnt, such as /mnt/disk1/backup', 'rgb(226, 40, 40)'],
+  'a refusal says why in red');
+$('#zfsm-foldersched-every').val('off').trigger('change');
+assert.deepEqual(folderShown(), ['none', 'none', 'none', 'none', 'none', 'none', 'none'], 'Off hides them again');
+window.zfsmEverySave('zfsm-foldersched', 'schedulefolders');
+assert.equal(posts.at(-1).data.every, 'off', 'and its Save sends Off');
+posts.pop().done({said: 'Copy Every Dataset to a Folder is off; the copies it made stay'});
+
 
 // Change Keep from the buttons Settings' list makes (zfsmScheduleKeepButton): what it opens with and sends, a refusal in it as text, a save,
 // the crontab line under the list, focus after it closes, Esc, a click outside and Cancel before and while it saves, a copy on a server, and Cancel.
@@ -390,7 +485,7 @@ assert.deepEqual(pageLoads.filter(file => dialogFiles.includes(file)), dialogFil
 window.scrollTo = () => {};
 for (const file of dialogFiles) window.eval(fs.readFileSync(path.join(__dirname, '../zfs.master', file), 'utf8'));
 const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {} require $argv[1]; $job = json_decode($argv[2], true);'
-  + ' echo zfsmScheduleKeepButton($job, "backup/data", "every hour at :05"), zfsmScheduleKeepButton(array("id" => "0b0b0b0b", "server" => "nas", "keep" => 3) + $job, "data on server nas", "when the array starts");',
+  + ' echo zfsmScheduleKeepButton($job, "backup/data", "every hour at :05"), zfsmScheduleKeepButton(array("id" => "0b0b0b0b", "server" => "nas", "dest" => "data", "keep" => 3) + $job, "data on server nas", "when the array starts");',
   path.join(__dirname, '../zfs.master/backend/ZFSMOperations.php'), JSON.stringify({id: '0a1b2c3d', dataset: 'tank/data', dest: 'backup/data', server: '', every: 'hourly', minute: 5, hour: 0,
     days: [0, 1, 2, 3, 4, 5, 6], keep: '7d', copy_keeps: '30d 12m'})], {encoding: 'utf8'});
 (async () => {
@@ -484,7 +579,7 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
   // Run Now from the buttons Settings' list makes (zfsmScheduleRunButton): it asks first, saying what it runs; Cancel sends nothing; Run Now
   // sends the id with the list's buttons off until the answer, which shows under the list, why not in red. Focus stays on the button.
   const runButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {} require $argv[1]; $job = json_decode($argv[2], true);'
-    + ' echo zfsmScheduleRunButton($job, "tank/<b>data", "every hour at :05 <i>"), zfsmScheduleKeepButton($job, "backup/data", "every hour at :05");',
+    + ' echo zfsmScheduleRunButton($job, "tank/<b>data", "backup/data", "every hour at :05 <i>"), zfsmScheduleKeepButton($job, "backup/data", "every hour at :05");',
     path.join(__dirname, '../zfs.master/backend/ZFSMOperations.php'), JSON.stringify({id: '0a1b2c3d', dataset: 'tank/data', dest: 'backup/data', server: '', every: 'hourly', minute: 5, hour: 0,
       days: [0, 1, 2, 3, 4, 5, 6], keep: '7d', copy_keeps: ''})], {encoding: 'utf8'});
   const runRow = '<table><tbody><tr><td>' + runButtons + '</td></tr></tbody></table>';
@@ -526,6 +621,39 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
   window.zfsmScheduleRemove('0a1b2c3d');
   posts.pop().done({error: 'No such schedule'});
   assert.deepEqual(status(), ['No such schedule', 'rgb(226, 40, 40)'], 'and a refusal of Remove is red too');
+  // A mirror has no Keep: its dialog doesn't say Keep runs, and names the folder it copies into.
+  const mirrorButton = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {} require $argv[1]; echo zfsmScheduleRunButton(json_decode($argv[2], true), "tank/data and below", "/mnt/user/backup", "every day at 00:00");',
+    path.join(__dirname, '../zfs.master/backend/ZFSMOperations.php'), JSON.stringify({id: '0a1b2c3e', dataset: 'tank/data', dest: '/mnt/user/backup', folder: 'mirror', server: '', every: 'daily',
+      minute: 0, hour: 0, days: [0, 1, 2, 3, 4, 5, 6], keep: 0})], {encoding: 'utf8'});
+  $('#zfsm-schedules').html('<table><tbody><tr><td>' + mirrorButton + '</td></tr></tbody></table>');
+  window.zfsmScheduleRunDialog($('#zfsm-schedules input[value="Run Now"]').get(0));
+  await settle();
+  assert.equal(popup().querySelector('.swal2-html-container p').textContent,
+    'The folder copies of tank/data and below into /mnt/user/backup, every day at 00:00. It runs once now, as it does when it runs.', 'a mirror\'s Run Now says no Keep');
+  window.Swal2.clickCancel();
+  await settle();
+  // Script Line (zfsmScheduleLineButton): the line, selected to copy, in a dialog that sends nothing; Done gives focus back to the button.
+  const lineButton = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {} require $argv[1]; echo zfsmScheduleLineButton(json_decode($argv[2], true), "tank/<b>data", "backup/data", "when a script starts it");',
+    path.join(__dirname, '../zfs.master/backend/ZFSMOperations.php'), JSON.stringify({id: '0a1b2c3d', dataset: 'tank/data', dest: 'backup/data', server: '', every: 'called', minute: 0, hour: 0,
+      days: [0, 1, 2, 3, 4, 5, 6], keep: 0})], {encoding: 'utf8'});
+  $('#zfsm-schedules').html('<table><tbody><tr><td>' + lineButton + '</td></tr></tbody></table>');
+  const scriptLine = $('#zfsm-schedules input[value="Script Line"]').get(0);
+  assert.equal(scriptLine.getAttribute('onclick'), 'zfsmScheduleLineDialog(this)');
+  const sentBefore = posts.length;
+  scriptLine.focus();
+  window.zfsmScheduleLineDialog(scriptLine);
+  await settle();
+  const line = popup().querySelector('#zfsm-schedule-line');
+  const lineText = '/usr/local/emhttp/plugins/zfs.master/scripts/schedule.php call 0a1b2c3d';
+  assert.deepEqual([popup().querySelector('.swal2-title').innerHTML, popup().querySelector('.swal2-html-container p').textContent, line.value, line.readOnly,
+    window.document.activeElement === line, [line.selectionStart, line.selectionEnd], window.Swal2.getConfirmButton().textContent, window.Swal2.getCancelButton().style.display,
+    popup().querySelector('#zfsm-schedule-line-hint').textContent, popup().querySelector('#zfsm-schedule-line-hint a').href],
+    ['<strong>Script Line<br>tank/&lt;b&gt;data</strong>', 'The copy to backup/data, when a script starts it. Put this line in a script, such as Appdata Backup\'s post-run script, to start this schedule:',
+      lineText, true, true, [0, lineText.length], 'Done', 'none', 'Add --wait at the end to return once the run has ended, such as to stop containers around it. Guide',
+      'https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#when-a-script-starts-it'], 'it shows the line, read only, focused and selected to copy, and how to wait for the run');
+  window.Swal2.clickConfirm();
+  await settle();
+  assert.deepEqual([shown(), posts.length, window.document.activeElement === scriptLine], [false, sentBefore, true], 'Done sends nothing and gives focus back to Script Line');
   // Run Now has its row's id too: after a save focus still goes to the row's Change Keep.
   await open(0);
   const focused = [], note = event => focused.push(event.target.value);

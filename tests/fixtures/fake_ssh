@@ -1,6 +1,6 @@
 #!/bin/sh
 # ssh for the tests that send to another server: it logs and checks what it was given, then runs the checker as sshd's forced
-# command would (fake_ssh_serve.php). A file at ControlPath stands for the connection: a login makes it, -O exit ends it.
+# command would (fake_ssh_serve.php), or a ZFS host's line in sh. A file at ControlPath stands for the connection: a login makes it, -O exit ends it.
 printf '%s\n' "ssh $*" >> "$ZFSM_TEST_SSH_LOG"
 key=''; known=''; control=''; stop=''; prev=''
 for a in "$@"; do
@@ -29,4 +29,15 @@ case "${ZFSM_TEST_SSH_DROP:-}:$last" in ?*:'zfsm-replica 1 receive '*|?*:'zfsm-r
 # A request (ZFSM_TEST_SSH_LOST: its verb) that ends there, its exit status lost as the connection drops just after.
 case "${ZFSM_TEST_SSH_LOST:-}:$last" in ?*:"zfsm-replica 1 ${ZFSM_TEST_SSH_LOST:-}"*) SSH_ORIGINAL_COMMAND=$last SSH_CLIENT="10.0.20.5 50000 22" "$ZFSM_TEST_PHP" -n "$ZFSM_TEST_SERVE"; exit 255 ;; esac
 [ -n "${ZFSM_TEST_SSH_FLOOD:-}" ] && { head -c "$ZFSM_TEST_SSH_FLOOD" /dev/zero | tr "\000" x; exit 0; }
+# A ZFS host: the user's shell runs the line on the host's own tools (ZFSM_TEST_HOST_BIN); ZFSM_TEST_HOST_SAYS stands for a shell that is no sh.
+if [ -n "${ZFSM_TEST_HOST_BIN:-}" ]; then
+	[ -n "${ZFSM_TEST_HOST_SAYS:-}" ] && { printf '%s\n' "$ZFSM_TEST_HOST_SAYS" >&2; exit 1; }
+	# ZFSM_TEST_HOST_DROP: the connection drops after the answer's first line; nothing after it arrives, errors included.
+	[ -n "${ZFSM_TEST_HOST_DROP:-}" ] && { PATH="$ZFSM_TEST_HOST_BIN:$PATH" sh -c "$last" 2>&1 | head -n 1; exit 255; }
+	# ZFSM_TEST_HOST_DROP_AT: a line holding that text drops after its answer's first 20 bytes.
+	[ -n "${ZFSM_TEST_HOST_DROP_AT:-}" ] && case "$last" in *"$ZFSM_TEST_HOST_DROP_AT"*) PATH="$ZFSM_TEST_HOST_BIN:$PATH" sh -c "$last" 2>&1 | head -c 20; exit 255 ;; esac
+	# ZFSM_TEST_HOST_RC: a line the shell's startup files print before the command runs.
+	[ -n "${ZFSM_TEST_HOST_RC:-}" ] && printf '%s\n' "$ZFSM_TEST_HOST_RC"
+	PATH="$ZFSM_TEST_HOST_BIN:$PATH" exec sh -c "$last"
+fi
 SSH_ORIGINAL_COMMAND=$last SSH_CLIENT="10.0.20.5 50000 22" exec "$ZFSM_TEST_PHP" -n "$ZFSM_TEST_SERVE"

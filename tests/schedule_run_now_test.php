@@ -73,7 +73,10 @@ same(0, zfsmRunReplicate('tank/data', 'a', 'backup/data'), 'the copy, made once 
 // Settings: Run Now in a row that repeats, with what its dialog says; none in a None row.
 $html = zfsmSchedulesHtml($cfg);
 same(array(1, array(array('No snapshots', 'tank/data and below', '', '', '', '[Remove]'))), array(substr_count($html, '<input type="button" value="Run Now" data-id="0c0c0c0c" data-dataset="tank/data"'
-	.' data-what="The copy to backup/data, every hour at :30" onclick="zfsmScheduleRunDialog(this)">'), zfsmTestScheduleRowsOf($html, 'tank/data and below')), 'Run Now in the copy\'s row; none in the None row: '.$html);
+	.' data-what="The copy to backup/data, every hour at :30" data-with-keep="1" onclick="zfsmScheduleRunDialog(this)">'), zfsmTestScheduleRowsOf($html, 'tank/data and below')), 'Run Now in the copy\'s row; none in the None row: '.$html);
+// Copies under a dataset: Run Now's dialog names it.
+$under = array('id' => '0e0e0e0e', 'dataset' => 'tank/data', 'dest' => 'backup/', 'server' => '', 'every' => 'hourly', 'minute' => 30, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0);
+same(1, substr_count(zfsmScheduleRowHtml($under, array($under), $cfg), ' data-what="The copies of tank/data and below under backup, every hour at :30" data-with-keep="1"'), 'Run Now of copies under a dataset names it');
 same(' data-id="a&quot;b" data-what="&lt;i&gt; &amp; &#039;"', zfsmHtmlData(array('id' => 'a"b', 'what' => '<i> & \'')), 'each value of a button\'s data is escaped');
 
 // Refusals, in the order it checks: none starts a run. A press at 10:00, half an hour from the copy's runs.
@@ -128,6 +131,8 @@ $by_hour = array('snap_pattern' => 'Y-m-d-H') + $cfg;
 same(1, preg_match('/^Snapshots Pattern could give the run at Mon 1 Jun 10:30 of /', zfsmScheduleNameClash(array($copy), $by_hour, $at)), 'a cron run that takes the name too is found before the lock is probed');
 zfsmJobUnlock($held);
 same('', zfsmScheduleNameClash(array($copy), $hours, $calm + 620), 'nor once that run has ended');
+same(array(1, ''), array(preg_match('/^Snapshots Pattern could give the run at Mon 1 Jun 10:30 of /', zfsmScheduleNameClash(array($copy), $by_hour, $at + 3 * ZFSM_SCHEDULE_COVER_WAIT + 29)),
+	zfsmScheduleNameClash(array($copy), $by_hour, $at + 3 * ZFSM_SCHEDULE_COVER_WAIT + 31)), 'a cron run not yet locked is found through its three reads of zfs, not past them');
 // With no seconds a name holds its minute or more: the wait it says is a minute only when a minute on clears it.
 $minutes = array('snap_pattern' => 'Y-m-d-Hi') + $cfg;
 $by_minute = 'Snapshots Pattern could give the run at Mon 1 Jun 10:30 of the copy to backup/data the same snapshot name as this snapshot. ';
@@ -164,7 +169,7 @@ $drop('backup/data');
 $copy_gone = 'warning: Replication of tank/data to backup/data not started: backup/data is gone, though this dataset made a copy there before; this schedule sends only changes, so replicate it once by hand to make a new copy';
 same(array(1, 1, 1), array(zfsmScheduleRunByHand('0c0c0c0c', $cfg, time() + 3600), zfsmScheduleRun('0c0c0c0c', $cfg, time() + 7200), zfsmScheduleRunByHand('0c0c0c0c', $cfg, time() + 10800)),
 	'by hand, by cron, by hand: each a problem');
-same(array(array($copy_gone.'. Later problems of its runs at its times are logged in /var/log/zfs.master.log, not notified, until a run works again.', $copy_gone), 3),
+same(array(array($copy_gone.'. Later problems of its runs are logged in /var/log/zfs.master.log, not notified, until a run works again; Run Now still notifies.', $copy_gone), 3),
 	array($read('notify-detail.log'), zfsmScheduleFailures('0c0c0c0c')), 'both runs by hand notify, cron\'s does not, and all three count');
 same(0, zfsmRunReplicate('tank/data', 'a', 'backup/data'), 'the copy, made again by hand');
 $reset();
@@ -270,7 +275,7 @@ $script = function($args) use ($docroot) {
 	exec(escapeshellarg(PHP_BINARY).' -n '.escapeshellarg($docroot.'/plugins/zfs.master/scripts/schedule.php').' now '.$args.' 2>&1', $said, $code);
 	return array($code, $said);
 };
-$usage = array(2, array('Usage: schedule.php run <schedule id> | schedule.php now <schedule id> <time> | schedule.php start | schedule.php stop | schedule.php heal'));
+$usage = array(2, array('Usage: schedule.php run <schedule id> | schedule.php now <schedule id> <time> | schedule.php call <schedule id> [--wait] | schedule.php called <schedule id> <time> | schedule.php start | schedule.php stop | schedule.php heal'));
 same(array($usage, $usage, $usage), array($script('../x 1780300800'), $script('0c0c0c0c'), $script('0c0c0c0c -5')), 'now with no id, no time or a time that is not one is refused');
 
 echo "schedule run now tests passed\n";
