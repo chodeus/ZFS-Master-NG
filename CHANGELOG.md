@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- Take Over (moving from the Sanoid/Syncoid script): Save no longer refuses a schedule on a dataset the script's snapshots left out, and copies that changed are rolled back so they can move
+- Take Over also moves the script's copies on a ZFS host, and says where copies go and which snapshot to roll back to
+- Schedules: a new Repeat, When a script starts it, runs a schedule when another script asks; its row in Settings has a Script Line button with the line
+- Schedules: a Script Line with `--wait` at the end returns once the run has ended, with its result, so a script can stop containers around it
+- Replication: Settings adds ZFS Hosts, other ZFS servers without ZFS Master NG (TrueNAS, Proxmox, Linux); Test reads how zfs runs there
+- Replication: Replicate sends a copy to a ZFS host Once or on repeat, read-only and not mounted there; Snapshots to keep and Copy Keeps work there too
+- Replication: when the ZFS host's user may not set read-only or not mounted, the notification says what to run on the host
+- Replication: Schedules and Replicate Every Dataset send copies under a dataset on a ZFS host; make it there first, and name it in full in Copy Under
+- Replication: on a ZFS host, renaming a dataset renames its copies under Copy Under, and Replace works for a copy that no longer matches
+- Schedules: Folder Copies keeps a dataset and those below it as plain files in a folder on a disk or pool, from a snapshot each run takes and removes
+- Settings: Copy Every Dataset to a Folder does the same for each dataset at the top of every pool, into one folder
+- Folder copies: Copy: Dated versions adds a folder each run, named by date and time, sharing unchanged files with the one before; Versions to keep removes old ones
+- Going back to an older version: When a script starts it schedules and folder copies stay saved but don't run, and a Script Line does nothing
+
 ## 2026.12.11.1 (beta)
 
 - Take Over in Schedules: a dataset left out for its Sanoid or Syncoid snapshots can join your schedules
