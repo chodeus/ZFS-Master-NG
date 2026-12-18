@@ -11,7 +11,11 @@ set_error_handler(function($severity, $message, $file, $line) {
 require __DIR__.'/fixtures/fake_bin_guard.php';
 zfsmTestScratch('/tmp');
 
+// 'zfsm_on' runs at an op of a dataset, as Unraid's nchan gets it.
 function publish($channel, $message) {
+	$data = json_decode($message, true);
+	$at = $data['op'].' '.$data['data']['dataset'];
+	if (isset($GLOBALS['zfsm_on'][$at])) $GLOBALS['zfsm_on'][$at]();
 }
 require_once __DIR__.'/../zfs.master/backend/ZFSMOperations.php';
 
@@ -67,10 +71,10 @@ $base = array_diff_key($every, array('leave_out' => 0));
 $deep = array('id' => 'd0d0d0d0', 'dataset' => 'cache/appdata/deep') + $base;
 $system = array('id' => 'c0c0c0c0', 'dataset' => 'cache/system', 'dest' => '/mnt/disk2/b') + $base;
 $told = array();
-$runOf = function($records, $id) use ($cfg, &$told) {
+$runOf = function($records, $id, $now = null) use ($cfg, &$told) {
 	file_put_contents(zfsmScheduleFile(), json_encode($records));
 	$told = array();
-	return zfsmScheduleRun($id, $cfg, time(), 0, function($title, $text, $type) use (&$told) { $told[] = $title.' '.$type.': '.$text; });
+	return zfsmScheduleRun($id, $cfg, $now ?? time(), 0, function($title, $text, $type) use (&$told) { $told[] = $title.' '.$type.': '.$text; });
 };
 $copy = $real.'/mnt/disk1/backup/';
 $read = function($path) { return is_file($path) ? file_get_contents($path) : null; };
@@ -116,6 +120,17 @@ $version = function($top) use ($real) { $in = glob($real.'/mnt/disk2/v/'.$top.'/
 same(array('tank/app', 'tank/app/kid', 'changed', 'changed too', 'cache/system'), array($read($version('tank_app').'/a.txt'), $read($version('tank_app').'/kid/k.txt'),
 	$read($version('cache_appdata').'/n.txt'), $read($version('cache_appdata').'/deep/d.txt'), $read($version('cache_system').'/s.txt')),
 	'each at the top of its pool in a version of its own, those below inside');
+// A run stopped after tank/app: its top's version waits for tank/app/kid, the others are done.
+$GLOBALS['zfsm_on'] = array('replicate_stop tank/app' => function() { $GLOBALS['zfsm_stopping'] = true; });
+$when = time() + 120;
+$rc = $runOf(array(array('dest' => '/mnt/disk2/v', 'folder' => 'versions') + $every, $deep, $system), $every['id'], $when);
+$GLOBALS['zfsm_on'] = array();
+$GLOBALS['zfsm_stopping'] = false;
+$in = function($top) use ($real) { $names = array_map('basename', glob($real.'/mnt/disk2/v/'.$top.'/*')); return array(count($names), end($names)); };
+$name = date('Y-m-d_Hi', $when);
+same(array(0, array('ZFS Folder Copies skipped: Folder copies of every dataset: 4 of 7 dataset(s) copied, 1 left out by Leave Out. Left out: tank/ro is Read Only; tank/vol is a volume, which holds no files. '
+	.'Version '.$name.' of tank/app is not complete: the next run carries it on. '.$clash.'; tank/app/kid and the datasets after it were not copied: the array is stopping.'),
+	array(2, $name), array(2, $name), array(2, $name.'.part')), array($rc, $told, $in('cache_appdata'), $in('cache_system'), $in('tank_app')), 'one top waits for its own only');
 file_put_contents(zfsmScheduleFile(), json_encode($records));
 // The dialog says why no run copies one that clashes, unless the other is one a run leaves out.
 $red = function($zdataset) use ($cfg) { return array_column(zfsmScheduleDialogPreview($zdataset, $cfg)['folders']['above'], 'skipped', 'folder'); };

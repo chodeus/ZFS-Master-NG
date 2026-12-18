@@ -111,7 +111,7 @@ same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/app and be
 unlink($top.'/'.$name(5));
 mkdir($top.'/'.$name(6).'.part/x', 0755, true);
 mkdir($top.'/2099-01-01_0000.part');
-same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/app and below: 0 of 2 dataset(s) copied. tank/app was not copied: the version a stopped run left could not be carried on.')),
+same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/app and below: 0 of 2 dataset(s) copied. tank/app and below were not copied: the version a stopped run left could not be carried on.')),
 	array($run($t[6]), $told), 'a stopped run\'s version that can\'t be carried on');
 exec('rm -rf '.escapeshellarg($top.'/'.$name(6).'.part').' '.escapeshellarg($top.'/2099-01-01_0000.part'));
 same(array(0, array($head.'.'), array($name(1), $name(2), $name(4), $name(7))), array($run($t[7]), $told, $in()), 'and the one that couldn\'t be named is carried on');
@@ -134,19 +134,30 @@ same(array(0, array($head.'. Versions to keep removed 7 version(s) of tank/app.'
 same(array(array('2024-01-01_0000', $name(9), $name(10), 'notes.txt'), 'O'), array($in(), $read($work.'/outside/o.txt')), 'the newest 2 stay, and what is no version');
 // A place of a dataset below with its own copy there is no version, whatever its name.
 same(array($name(9)), zfsmFolderVersions($top, array($name(10))), 'a place below');
-// One rm can't remove (a mount inside, which --one-file-system leaves) stays, and those after it wait for the next run; the run says why.
+// One rm can't remove (a mount inside, which --one-file-system leaves) stays, and the run says why; those after it still go.
 mkdir($top.'/2025-02-01_0000/x', 0755, true);
 exec('mount -t tmpfs tmpfs '.escapeshellarg($top.'/2025-02-01_0000/x'));
-same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/app and below: 2 of 2 dataset(s) copied. Version 2025-02-01_0000 of tank/app was not removed: rm: skipping ?'.$top.'/2025-02-01_0000/x?, '
-	.'since it?s on a different device.')), array($run($t[11], array('keep' => 2)), $told), 'a version rm can\'t remove');
+// rm's own words differ by coreutils (Unraid 6.9.2's 8.32: Device or resource busy).
+$rc = $run($t[11], array('keep' => 2));
+same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/app and below: 2 of 2 dataset(s) copied. Versions to keep removed 1 version(s) of tank/app; 1 more at the next runs. '
+	.'Version 2025-02-01_0000 of tank/app was not removed: rm: ?'.$top.'/2025-02-01_0000/x?.'), array('2024-01-01_0000', '2025-02-01_0000', $name(10), $name(11), 'notes.txt')),
+	array($rc, preg_replace('/: rm: [^?]*(\?[^?]*\?).*$/', ': rm: $1.', $told), $in()), 'a version rm can\'t remove');
 exec('umount '.escapeshellarg($top.'/2025-02-01_0000/x').' && rm -rf '.escapeshellarg($top.'/2025-02-01_0000'));
 
-// A mirror never removes dated versions its dataset does not have, such as the script's; one of the dataset's own name is copied.
-same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/app and below: 1 of 2 dataset(s) copied. tank/app was not copied: its folder holds dated versions, '
-	.'which a mirror would remove: pick Dated versions, or another Folder.'), array('2024-01-01_0000', $name(9), $name(10), $name(11), 'kid', 'notes.txt')),
+// A mirror copies none of a dataset into a folder of dated versions that holds nothing the dataset has, such as the script's; a copy
+// of the dataset's own is mirrored, dated folders it has or had too.
+same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/app and below: 0 of 2 dataset(s) copied. tank/app and below were not copied: its folder holds dated versions, '
+	.'which a mirror would remove: pick Dated versions, or another Folder.'), array('2024-01-01_0000', $name(10), $name(11), 'notes.txt')),
 	array($run($t[12], array('folder' => 'mirror')), $told, $in()), 'a mirror into dated versions');
+// With tank/app not mounted, its datasets below go into their places all the same: a mirror of each removes nothing beside it.
+file_put_contents($root.'/proc/self/mounts', str_replace("tank/app $live zfs rw 0 0\n", '', $mounts));
+same(array(0, array('ZFS Folder Copies normal: Folder copies of tank/app and below: 1 of 1 dataset(s) copied. Left out: tank/app is not mounted.'),
+	array('2024-01-01_0000', $name(10), $name(11), 'kid', 'notes.txt'), 'K'), array($run($t[12], array('folder' => 'mirror')), $told, $in(), $read($top.'/kid/k.txt')), 'a top not mounted');
+file_put_contents($root.'/proc/self/mounts', $mounts);
 mkdir($live.'/2026-02-02_0000');
 $mirror = array('folder' => 'mirror', 'dest' => '/mnt/disk2/b');
 same(array(0, 0, true), array($run($t[12], $mirror), $run($t[12], $mirror), is_dir($real.'/mnt/disk2/b/tank_app/2026-02-02_0000')), 'a mirror of a dataset holding one');
+rmdir($live.'/2026-02-02_0000');
+same(array(0, false), array($run($t[12], $mirror), is_dir($real.'/mnt/disk2/b/tank_app/2026-02-02_0000')), 'and of one removed from the dataset since');
 
 echo "folder_versions_test passed\n";
