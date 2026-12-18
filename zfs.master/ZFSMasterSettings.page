@@ -714,7 +714,7 @@ function zfsmEverySave(prefix, cmd) {
 	var days = $('.' + prefix + '-day:checked').map(function() { return this.value; }).get().join(',');
 	var every = $('#' + prefix + '-every').val();
 	var post = {cmd: cmd, every: every, time: $('#' + prefix + (every === 'cron' ? '-cron' : '-time')).val(), days: days};
-	// Only the rows this schedule has: Copy Every Dataset to a Folder has Copy, and keeps none as a mirror (the server reads no Keep then).
+	// Only the rows this schedule has: Copy Every Dataset to a Folder has Copy too; the server drops a mirror's Keep.
 	var copy = $('#' + prefix + '-copy');
 	if (copy.length) post.copy = copy.val();
 	var keep = $('#' + prefix + '-keep');
