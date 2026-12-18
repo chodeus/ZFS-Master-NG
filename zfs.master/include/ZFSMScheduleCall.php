@@ -28,8 +28,8 @@ function zfsmScheduleCall($id, $cfg, $now, $wait = false) {
 	return $answer;
 }
 
-// The run a call with --wait starts: scripts/schedule.php called, as zfsmScheduleStartNow starts it, but in the calling script's session,
-// and waited for. array(why it did not start, else ''; array(exit code, what to print)).
+// The run a call with --wait starts: scripts/schedule.php called, as zfsmScheduleStartNow starts it, and waited for (zfsmRunJob).
+// array(why it did not start, else ''; array(exit code, what to print)).
 function zfsmScheduleCallRun($id, $now) {
 	list($started, $code, $printed) = zfsmRunJob('schedule.php', array('called', $id, (string)$now));
 	if (!$started) return array(zfsmScheduleNotLaunched($printed), null);

@@ -48,11 +48,10 @@ function zfsmStartJob($script, $args, $lock_file) {
 	return array('failed', zfsmJobPrinted($launch));
 }
 
-// Runs scripts/<script> as zfsmStartJob starts it, but in this script's session, and waits for its end: array(whether it said it
-// started, its exit code, the first of what it printed).
+// Runs scripts/<script> as zfsmStartJob starts it, in a session of its own, so it outlives a caller that is stopped, and waits for its
+// end (setsid -w): array(whether it said it started, its exit code, the first of what it printed).
 function zfsmRunJob($script, $args) {
-	$command = zfsmJobCommand($script, $args);
-	$run = runProcess(array_shift($command), $command);
+	$run = runProcess('setsid', array_merge(array('-w'), zfsmJobCommand($script, $args)));
 	return array(zfsmJobSaidStarted($run), $run['code'], zfsmJobPrinted($run));
 }
 

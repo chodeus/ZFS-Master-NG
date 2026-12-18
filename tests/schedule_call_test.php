@@ -202,13 +202,27 @@ same(array(0, 'Ended: /var/log/zfs.master.log has its result, and Schedule Notif
 same(array(true, 1, false), array(time() >= $now + ZFSM_SCHEDULE_AGAIN, count($names('backup/data')) - $before, zfsmJobRunning(zfsmScheduleLockFile('0c0c0c0c'))),
 	'its run after the wait, ended with the copy sent');
 $ended('0e0e0e0e');
+// A run with --wait outlives a caller stopped mid-run, as by User Scripts' Abort or a dropped SSH session: it has a session of its own.
+$replicating = zfsmJobLockFile('tank/data', 'replicate');
+exec('flock '.escapeshellarg($replicating).' sleep 3 > /dev/null 2>&1 &');
+same(true, $until(function() use ($replicating) { return zfsmJobRunning($replicating); }), 'tank/data\'s copy lock held');
+$before = count($names('backup/data'));
+$from = $mark();
+$caller = proc_open(array('setsid', PHP_BINARY, '-n', '-d', 'auto_prepend_file='.$work.'/php.php', $docroot.'/plugins/zfs.master/scripts/schedule.php', 'call', '0c0c0c0c', '--wait'),
+	array(1 => array('file', '/dev/null', 'w'), 2 => array('file', '/dev/null', 'w')), $pipes);
+$group = proc_get_status($caller)['pid'];
+same(true, $until(function() { return zfsmJobRunning(zfsmScheduleLockFile('0c0c0c0c')); }), 'its run waits for that lock');
+posix_kill(-$group, 15);
+proc_close($caller);
+for ($waited = 0; $waited < 30 && zfsmJobRunning(zfsmScheduleLockFile('0c0c0c0c')); $waited++) sleep(1);
+same(array(1, 0), array(count($names('backup/data')) - $before, zfsmScheduleFailures('0c0c0c0c')), 'its copy sent after its caller was stopped, and it worked: '.implode(' | ', $logged($from)));
 // A run that could not be started is told as a call refused, with what it printed.
 $GLOBALS['zfsm_php'] = $work.'/no-php';
 $from = $mark();
 $failed = zfsmScheduleFailures('0c0c0c0c');
 list($code, $said) = zfsmScheduleCall('0c0c0c0c', $cfg, time(), true);
 $GLOBALS['zfsm_php'] = PHP_BINARY;
-same(array(1, 'Not started: schedule.php could not be started (Unable to start no-php)', 1, $failed + 1),
+same(array(1, 'Not started: schedule.php could not be started (setsid: failed to execute '.$work.'/no-php: No such file or directory)', 1, $failed + 1),
 	array($code, $said, count(preg_grep('/ Schedule 0c0c0c0c not started by a script: schedule\.php could not be started /', $logged($from))), zfsmScheduleFailures('0c0c0c0c')),
 	'a run that could not be started: logged and counted as a problem of its runs');
 
