@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+- Take Over in Schedules: a dataset left out for its Sanoid or Syncoid snapshots can join your schedules
+- Take Over finds the copies Syncoid made on this server and moves them to where scheduled copies go, so they carry on from where Syncoid left off
+- Take Over: the Sanoid and Syncoid snapshots already there join Keep, so they go as they age; Syncoid's newest for each copy gets a bookmark, so a copy on another server can still take only the changes
+- A snapshot's note goes with it to the copy Replicate makes
+- Lock and Unlock act on the dataset that holds the key, and name it; Lock no longer reports success while the key stays loaded
+- Destroy no longer says clones made elsewhere are kept
+- On a pool with read errors, schedules say not every dataset could be read, instead of copying with no warning
+- Take Over (moving from the Sanoid/Syncoid script): Save no longer refuses a schedule on a dataset the script's snapshots left out, and copies that changed are rolled back so they can move
+- Take Over also moves the script's copies on a ZFS host, and says where copies go and which snapshot to roll back to
+- Schedules: a new Repeat, When a script starts it, runs a schedule when another script asks; its row in Settings has a Script Line button with the line
+- Schedules: a Script Line with `--wait` at the end returns once the run has ended, with its result, so a script can stop containers around it
+- Replication: Settings adds ZFS Hosts, other ZFS servers without ZFS Master NG (TrueNAS, Proxmox, Linux); Test reads how zfs runs there
+- Replication: Replicate sends a copy to a ZFS host Once or on repeat, read-only and not mounted there; Snapshots to keep and Copy Keeps work there too
+- Replication: when the ZFS host's user may not set read-only or not mounted, the notification says what to run on the host
+- Replication: Schedules and Replicate Every Dataset send copies under a dataset on a ZFS host; make it there first, and name it in full in Copy Under
+- Replication: on a ZFS host, renaming a dataset renames its copies under Copy Under, and Replace works for a copy that no longer matches
+- Schedules: Folder Copies keeps a dataset and those below it as plain files in a folder on a disk or pool, from a snapshot each run takes and removes
+- Settings: Copy Every Dataset to a Folder does the same for each dataset at the top of every pool, into one folder
+- Folder copies: Copy: Dated versions adds a folder each run, named by date and time, sharing unchanged files with the one before; Versions to keep removes old ones
+- Going back to an older version: When a script starts it schedules and folder copies stay saved but don't run, and a Script Line does nothing
+- Schedules: a copies run whose dataset below waits for Take Over now says so, and names the dataset to take over
+- Settings: Run Now and Script Line say where a folder copy or copies under a dataset go; Run Now no longer says Keep runs for a Mirror
+- Schedules: the notice that later problems only go to the log no longer says "at its times" for a schedule a script or the array starts
+
 ## 2026.12.19.1 (beta)
 
 - Schedules: a copies run whose dataset below waits for Take Over now says so, and names the dataset to take over
