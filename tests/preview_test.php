@@ -67,9 +67,11 @@ same(true, in_array('tank/clone', zfsmScheduleCovered($listed, $every, array($ev
 same(array(false, true), array(zfsmTakeOverLifts('tank/x', array('off', '/mnt/tank/x', true, true)), zfsmTakeOverLifts('tank/x', array('off', '/mnt/tank/x', true, false))),
 	'Take Over lifts Sanoid\'s snapshots, never a preview');
 
-// What Preview made can go again: the undo's removal, deepest first.
+// What Preview made can go again: the undo's removal, deepest first. The folder zfs's mount made for one stands in for it.
+mkdir(ZFSM_PREVIEW_ROOT.'/tank/data-preview-b', 0700, true);
 same(array('stopped' => null, 'why' => ''), zfsmPreviewRemove($previews()), 'every preview removed');
 same(array(), $previews(), 'nothing of them left');
+same(false, is_dir(ZFSM_PREVIEW_ROOT.'/tank/data-preview-b'), 'nor the folder zfs leaves of a mountpoint set on it, so its name is free again');
 same('tank/clone', zfsmTestProp($work, 'tank/data@b', 'clones'), 'their origin no longer lists them');
 
 // Child datasets: each below with the snapshot whose datasets above it are in; the rest named.

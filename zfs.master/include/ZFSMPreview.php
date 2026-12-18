@@ -164,6 +164,8 @@ function zfsmPreviewRemove($names) {
 	foreach ($names as $name) {
 		$result = runProcess('zfs', array('destroy', $name));
 		if (($result['code'] ?? 1) !== 0 && !zfsmDatasetMissingSaid($result['output'] ?? '')) return array('stopped' => $name, 'why' => zfsmCommandError($result, 'zfs destroy failed'));
+		// zfs keeps the folder of a mountpoint set on the dataset itself (the top's): left, the next preview's name would move on to -2.
+		@rmdir(zfsmPreviewMountpoint($name));
 	}
 	return array('stopped' => null, 'why' => '');
 }
