@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.19
 
 - Take Over moves a dataset from the Sanoid/Syncoid script to your schedules, which skip it until then
 - Take Over moves Syncoid's copies, here or on a ZFS host, to where scheduled copies go, so they carry on
