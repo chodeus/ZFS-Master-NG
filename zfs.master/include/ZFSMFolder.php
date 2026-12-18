@@ -73,14 +73,14 @@ function zfsmFolderHead($job) {
 
 // Cron's run of a folder copy: each dataset it covers, parents first; one notification. 0, or 1 after a problem.
 function zfsmScheduleFolderRun($job, $jobs, $cfg, $now, $notify, $wait = ZFSM_SCHEDULE_WAIT) {
-	return zfsmScheduleLockedRun($job, ZFSM_FOLDER_TITLE, zfsmFolderHead($job).' not made: ', $notify, function() use ($job, $jobs, $cfg, $wait, $notify) {
-		list($text, $problem) = zfsmFolderMade($job, $jobs, $cfg, $wait);
+	return zfsmScheduleLockedRun($job, ZFSM_FOLDER_TITLE, zfsmFolderHead($job).' not made: ', $notify, function() use ($job, $jobs, $cfg, $wait, $notify, $now) {
+		list($text, $problem) = zfsmFolderMade($job, $jobs, $cfg, $wait, $now);
 		return zfsmScheduleSnapshotTell($job, $text, $problem, $notify, ZFSM_FOLDER_TITLE);
 	}, ZFSM_SCHEDULE_COPIES_GRACE, $now);
 }
 
-// What a run copied, and whether it had a problem. Its waits for a replication of a dataset share $wait.
-function zfsmFolderMade($job, $jobs, $cfg, $wait) {
+// What a run started at $now copied, and whether it had a problem. Its waits for a replication of a dataset share $wait.
+function zfsmFolderMade($job, $jobs, $cfg, $wait, $now) {
 	$mounts = zfsmFolderMounts();
 	list($folder, $why) = zfsmFolderPlace($job['dest'], $mounts);
 	if ($folder === null) return array(zfsmFolderHead($job).' not made: '.$why, true);
@@ -94,13 +94,15 @@ function zfsmFolderMade($job, $jobs, $cfg, $wait) {
 	list($left, $todo, $clashes, $copying) = zfsmFolderPlan($job, $jobs, $pools, $rows, $mounted);
 	$made = 0;
 	$problems = array_values(array_unique(array_map('zfsmFolderClashRan', array_keys($clashes), $clashes)));
-	$held = array();
+	$done = $wholes = $held = $versions = array();
 	list($running, $onArray) = array('', null);
 	foreach ($copying as $zdataset) {
 		if (zfsmJobStopping()) {
 			$problems[] = $zdataset.' and the datasets after it were not copied: '.ZFSM_JOBS_STOP_WHY;
 			break;
 		}
+		$version = zfsmFolderVersionOf($job, $zdataset, $versions, $folder, $rows, $mounted, $now);
+		if ($version === false) continue;
 		// Where the folder is, read only while a check runs (zfsmArrayHoldOn), and once a run.
 		$check = zfsmArrayHoldOn(function() use ($zdataset, $folder, $places, $mounts, &$onArray) { return zfsmArrayDisk($zdataset) || ($onArray = $onArray ?? zfsmFolderOnArray($folder, $places, $mounts)); }, $running);
 		if ($check !== '') {
@@ -108,15 +110,27 @@ function zfsmFolderMade($job, $jobs, $cfg, $wait) {
 			$held[] = $zdataset;
 			continue;
 		}
-		list($landed, $said) = zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $copies, $wait);
-		$made += $landed ? 1 : 0;
+		list($landed, $said, $whole) = zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $copies, $wait, $version);
+		if ($landed) $done[] = $zdataset;
+		if ($whole) $wholes[] = $zdataset;
 		if ($said !== '') $problems[] = $said;
 	}
-	// The names held last: in diagnostics a name runs to the end of its line (ZFSM_DIAG_AFTER).
-	return array(zfsmFolderHead($job).': '.$made.' of '.count($todo).' dataset(s) copied'.zfsmScheduleLeaveOutRan($listed, $job, $jobs).($left ? '. Left out: '.zfsmKeepFirst($left) : '')
-		.($unread !== '' ? '. Not every dataset could be read: '.$unread : '').($problems ? '. '.zfsmKeepFirst($problems) : '')
-		.($held ? '. Not copied while a '.$running.' runs, as each reads or writes an array disk; the first run after it copies them: '.zfsmKeepFirst($held, ', ') : ''),
-		zfsmScheduleTakenBeforeProblem($held, $made, $problems || $unread !== '' || ($made === 0 && !$held)));
+	// A version some file did not land in stays .part (Q2): Keep must not remove an older copy of that file.
+	list($notes, $failed, $none) = zfsmFolderVersionsClose($job, $versions, array_diff($copying, $wholes), $left, $rows, $mounted);
+	$problems = array_merge($problems, $failed);
+	$again = array_merge($held, $none);
+	$made = count($done);
+	return array(zfsmFolderMadeSaid($job, $made.' of '.count($todo), zfsmScheduleLeaveOutRan($listed, $job, $jobs), $left, $unread, $notes, $problems, $held, $running),
+		zfsmScheduleTakenBeforeProblem($again, $made, $problems || $unread !== '' || ($made === 0 && !$again)));
+}
+
+// A run's line (zfsmFolderMade's): how many it copied, those Leave Out left out ($ran: zfsmScheduleLeaveOutRan's) and the run did ($left),
+// the datasets not read, what its versions did ($notes), the first problems, those held while a $running runs.
+function zfsmFolderMadeSaid($job, $made, $ran, $left, $unread, $notes, $problems, $held, $running) {
+	return zfsmFolderHead($job).': '.$made.' dataset(s) copied'.$ran.($left ? '. Left out: '.zfsmKeepFirst($left) : '')
+		.($unread !== '' ? '. Not every dataset could be read: '.$unread : '').($notes ? '. '.zfsmKeepFirst($notes) : '').($problems ? '. '.zfsmKeepFirst($problems) : '')
+		// The names held last: in diagnostics a name runs to the end of its line (ZFSM_DIAG_AFTER).
+		.($held ? '. Not copied while a '.$running.' runs, as each reads or writes an array disk; the first run after it copies them: '.zfsmKeepFirst($held, ', ') : '');
 }
 
 // A run with no dataset to copy: why, and whether that is a problem; a pool not imported (an array stopped) is none, as is no dataset for
@@ -239,28 +253,37 @@ function zfsmFolderDrop($snapshot, $id) {
 	return ($gone['code'] ?? 1) === 0 ? '' : 'its snapshot could not be destroyed: '.zfsmCommandError($gone, 'zfs destroy failed');
 }
 
-// One dataset's copy, listed in $rows, into its place in the run's copy in $folder ($copies: zfsmFolderCopies) under its
-// replication lock: array(whether it landed, what went wrong or ''). $wait: what the run has left to wait for other replications.
-function zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $copies, &$wait) {
+// One dataset's copy into its place in the run's copy in $folder, or in its $version (zfsmFolderVersionOf's), under its replication
+// lock: array(whether it landed, what went wrong or '', whether every file did). $wait: what the run has left to wait for other replications.
+function zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $copies, &$wait, $version = null) {
 	$file = zfsmJobLockFile($zdataset, 'replicate');
 	$lock = $file === null ? null : zfsmReplicateLock($file, array('wait' => $wait, 'waited' => function($seconds) use (&$wait) { $wait = max(0, $wait - $seconds); }));
-	if (!is_resource($lock)) return array(false, $zdataset.' was not copied: '.($lock === false ? 'another replication of it was still running' : 'its lock could not be opened'));
+	if (!is_resource($lock)) return array(false, $zdataset.' was not copied: '.($lock === false ? 'another replication of it was still running' : 'its lock could not be opened'), false);
 	try {
 		$name = ZFSM_FOLDER_SNAPSHOT.$job['id'];
 		$snapshot = $zdataset.'@'.$name;
 		$why = zfsmFolderDrop($snapshot, $job['id']);
-		if ($why !== '') return array(false, $zdataset.' was not copied: '.$why);
+		if ($why !== '') return array(false, $zdataset.' was not copied: '.$why, false);
 		$taken = runProcess('zfs', array('snapshot', '-o', ZFSM_FOLDER_TAG.'='.$job['id'], $snapshot));
-		if (($taken['code'] ?? 1) !== 0) return array(false, $zdataset.' was not copied: its snapshot could not be taken: '.zfsmCommandError($taken, 'zfs snapshot failed'));
+		if (($taken['code'] ?? 1) !== 0) return array(false, $zdataset.' was not copied: its snapshot could not be taken: '.zfsmCommandError($taken, 'zfs snapshot failed'), false);
 		$mount = $rows[$zdataset][1];
 		$from = rtrim($mount, '/').'/.zfs/snapshot/'.$name;
 		$below = zfsmFolderBelow($zdataset, $rows, $mounted);
 		$to = zfsmFolderOf($job, $zdataset, $folder);
-		list($landed, $said) = zfsmFolderSend($zdataset, $mount, $from, $folder, $to, array_merge($below, zfsmFolderInside($copies, $mount)));
-		if ($landed && $said === '') $said = zfsmFolderHeld($zdataset, $from, $below);
+		$link = null;
+		if ($version !== null) {
+			// Its place in the version, and in the one before.
+			$at = (string)substr($to, strlen($version['top']));
+			$to = $version['part'].$at;
+			$link = $version['base'] === null ? null : $version['base'].$at;
+		}
+		list($landed, $said) = zfsmFolderSend($zdataset, $mount, $from, $folder, $to, array_merge($below, zfsmFolderInside($copies, $mount)), $link);
+		// zfsmFolderSend says why only when some file did not land.
+		$whole = $landed && $said === '';
+		if ($whole) $said = zfsmFolderHeld($zdataset, $from, $below);
 		$dropped = zfsmFolderDrop($snapshot, $job['id']);
-		if ($dropped === '') return array($landed, $said);
-		return array($landed, $said !== '' ? $said.'. '.ucfirst($dropped) : $zdataset.' was copied, but '.$dropped);
+		if ($dropped === '') return array($landed, $said, $whole);
+		return array($landed, $said !== '' ? $said.'. '.ucfirst($dropped) : $zdataset.' was copied, but '.$dropped, $whole);
 	} finally {
 		zfsmJobUnlock($lock);
 	}

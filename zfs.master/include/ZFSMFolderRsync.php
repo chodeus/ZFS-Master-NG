@@ -1,9 +1,9 @@
 <?php
 // Folder copies (ZFSMFolder.php): one dataset's copy from its snapshot by rsync, and the folders it goes into made.
 
-// rsync of the snapshot of $zdataset at $from, less its paths $skip, into $to, made inside $folder if missing: array(whether it landed,
-// what went wrong or ''). A snapshot not mounted at $from would read as an empty folder, and --delete would then empty the copy.
-function zfsmFolderSend($zdataset, $mount, $from, $folder, $to, $skip) {
+// rsync of $zdataset's snapshot at $from, less $skip, into $to (made in $folder), sharing files with $link: array(whether it landed, what
+// went wrong or ''). A snapshot not mounted at $from would read as an empty folder, and --delete would then empty the copy.
+function zfsmFolderSend($zdataset, $mount, $from, $folder, $to, $skip, $link = null) {
 	clearstatcache();
 	$live = @stat($mount);
 	$snap = @stat($from.'/.');
@@ -12,7 +12,7 @@ function zfsmFolderSend($zdataset, $mount, $from, $folder, $to, $skip) {
 	if ($why !== '') return array(false, $zdataset.' was not copied: '.$why);
 	zfsmCopyProgress('replicate_start', array('dataset' => $zdataset, 'total' => null));
 	try {
-		list($code, $error) = zfsmFolderRsync($zdataset, $from, $to, $skip);
+		list($code, $error) = zfsmFolderRsync($zdataset, $from, $to, $skip, $link);
 	} finally {
 		zfsmCopyProgress('replicate_stop', array('dataset' => $zdataset));
 	}
@@ -44,11 +44,11 @@ function zfsmFolderMake($folder, $to) {
 	return $there['dev'] === $base['dev'] ? '' : 'the folder of its copy is on another disk or pool than the folder';
 }
 
-// rsync -aHx --delete of $from into $to, its paths $skip left out ('': all of it) and --delete kept off other filesystems; the bytes it has copied go
-// to the row every 2 s, and an array stop (zfsmJobsStop) ends it. array(its exit code, its first line of errors).
-function zfsmFolderRsync($zdataset, $from, $to, $skip) {
+// rsync -aHx --delete of $from into $to, less $skip ('': all), a file as in $link a hard link to it; its bytes go to the row every 2 s,
+// an array stop (zfsmJobsStop) ends it. array(its exit code, its first line of errors).
+function zfsmFolderRsync($zdataset, $from, $to, $skip, $link = null) {
 	$excludes = array_map(function($path) { return '--exclude=/'.($path === '' ? '*' : zfsmFolderPattern($path)); }, $skip);
-	$command = array_merge(array('rsync', '-aHx', '--delete', '--info=progress2'), $excludes, array($from.'/', $to.'/'));
+	$command = array_merge(array('rsync', '-aHx', '--delete', '--info=progress2'), $link === null ? array() : array('--link-dest='.$link), $excludes, array($from.'/', $to.'/'));
 	$pipes = array();
 	$process = @proc_open($command, array(0 => array('file', '/dev/null', 'r'), 1 => array('pipe', 'w'), 2 => array('pipe', 'w')), $pipes, null, null, array('bypass_shell' => true));
 	if (!is_resource($process)) return array(-1, 'rsync could not be started');
