@@ -23,9 +23,8 @@ function zfsmFolderVersions($top, $below, $part = false) {
 	return $versions;
 }
 
-// Where a run makes $zdataset's version $name in $top, by key: its name, $below, its folder (part, null when it makes none), the newest
-// version it shares files with (base) or null, why it makes none or '', whether that is a problem. One a stopped run left is carried on
-// under $name; two runs in one minute make one.
+// Where a run makes $zdataset's version $name in $top: its folder (part, null for none), the newest version before (base), why none, and
+// whether that is a problem. One a stopped run left is carried on under $name; two runs in one minute make one.
 function zfsmFolderVersionStart($zdataset, $top, $name, $below) {
 	$version = array('top' => $top, 'name' => $name, 'below' => $below, 'part' => null, 'base' => null, 'why' => '', 'problem' => false);
 	$versions = zfsmFolderVersions($top, $below);
@@ -127,9 +126,8 @@ function zfsmFolderVersionOpen($job, $zdataset, $top, $folder, $rows, $mounted, 
 	return $why === '' ? null : array('part' => null, 'why' => $why, 'problem' => true);
 }
 
-// The end of each version a run of $job began ($versions, by top): one none of whose datasets is $missed (did not land) is named and
-// Versions to keep runs ($left: zfsmFolderLeft's, of $rows and $mounted); another is carried on next run. array(what they say, their
-// problems, the tops it made none of, no problem).
+// Each version a run of $job began, by top: named, then Versions to keep, when none of its datasets is $missed; else carried on next run.
+// array(what they say, their problems, the tops it made none of, no problem). $left: zfsmFolderLeft's, of $rows and $mounted.
 function zfsmFolderVersionsClose($job, $versions, $missed, $left, $rows, $mounted) {
 	$notes = $problems = $none = array();
 	foreach (array_filter($versions) as $top => $version) {

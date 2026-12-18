@@ -251,9 +251,8 @@ function zfsmFolderDrop($snapshot, $id) {
 	return ($gone['code'] ?? 1) === 0 ? '' : 'its snapshot could not be destroyed: '.zfsmCommandError($gone, 'zfs destroy failed');
 }
 
-// One dataset's copy, listed in $rows, into its place in the run's copy in $folder ($copies: zfsmFolderCopies), or in its $version
-// (zfsmFolderVersionOf's), under its replication lock: array(whether it landed, what went wrong or ''). $wait: what the run has left to
-// wait for other replications.
+// One dataset's copy into its place in the run's copy in $folder, or in its $version (zfsmFolderVersionOf's), under its replication
+// lock: array(whether it landed, what went wrong or ''). $wait: what the run has left to wait for other replications.
 function zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $copies, &$wait, $version = null) {
 	$file = zfsmJobLockFile($zdataset, 'replicate');
 	$lock = $file === null ? null : zfsmReplicateLock($file, array('wait' => $wait, 'waited' => function($seconds) use (&$wait) { $wait = max(0, $wait - $seconds); }));
