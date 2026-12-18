@@ -362,7 +362,7 @@ function zfsmScheduleCopiesComing($job, $jobs, $listed) {
 		if (zfsmTakeOverAwaited($zdataset, $row, $by)) $coming[zfsmScheduleCopiesDest($by, $zdataset)] = $zdataset;
 		elseif (zfsmScheduleLeftOut($by, $jobs, $zdataset, $row, $listed['name']) === '') $coming[zfsmScheduleCopiesDest($by, $zdataset)] = true;
 	}
-	foreach (zfsmScheduleCopiesRepeatsTo($jobs) as $zdest => $from) $coming[$zdest] = true;
+	foreach (zfsmScheduleCopiesRepeatsTo($jobs) as $zdest => $from) $coming[$zdest] = $coming[$zdest] ?? true;
 	return $coming;
 }
 

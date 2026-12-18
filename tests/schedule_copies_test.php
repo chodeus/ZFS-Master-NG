@@ -612,5 +612,13 @@ file_put_contents(zfsmScheduleFile(), json_encode(array($san)));
 $reset();
 same(array(1, 'warning: Scheduled copies under backup: 0 of 1 dataset(s) copied. Not copied yet, because the copy of the dataset above each is missing (tank/san/kid); waiting for Take Over: tank/san'),
 	array(zfsmScheduleRun('dddd0000', $cfg, 1806783600), explode('. Later problems', $read('notify-detail.log')[0] ?? '')[0]), 'the run names the dataset whose Take Over the one below waits for');
+// A Replicate repeat of tank/san to the same copy: it still names tank/san.
+$repeat = array('id' => 'dddd0001', 'dataset' => 'tank/san', 'dest' => 'backup/tank/san', 'server' => '', 'every' => 'hourly', 'minute' => 15, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0);
+file_put_contents(zfsmScheduleFile(), json_encode(array($san, $repeat)));
+same(array('dddd0000', 'dddd0001'), array_keys(zfsmScheduleRead()['valid']), 'both saved');
+@unlink(zfsmScheduleStateFile('dddd0000'));
+$reset();
+same(array(1, 'warning: Scheduled copies under backup: 0 of 1 dataset(s) copied. Not copied yet, because the copy of the dataset above each is missing (tank/san/kid); waiting for Take Over: tank/san'),
+	array(zfsmScheduleRun('dddd0000', $cfg, 1806787200), explode('. Later problems', $read('notify-detail.log')[0] ?? '')[0]), 'and with a repeat to the same copy');
 
 echo "schedule copies tests passed\n";

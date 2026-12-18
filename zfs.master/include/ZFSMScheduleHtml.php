@@ -51,8 +51,7 @@ function zfsmHtmlData($data) {
 	return $attributes;
 }
 
-// What the dialogs of Run Now and Script Line say $job is: its name, where its copies go ($to: the row's Copy To) unless the name says,
-// and $when; so two copies of one dataset differ.
+// Names where copies go ($to: the row's Copy To): two copies of one dataset must not read the same.
 function zfsmScheduleRunWhat($job, $to, $when) {
 	$where = zfsmScheduleFolders($job) ? ' into '.$to : (zfsmScheduleCopiesUnder($job) ? ' '.$to : '');
 	return ucfirst(zfsmScheduleWhat($job)).$where.', '.$when;
