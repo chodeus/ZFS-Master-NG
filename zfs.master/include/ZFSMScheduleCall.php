@@ -22,7 +22,8 @@ function zfsmScheduleCall($id, $cfg, $now, $wait = false) {
 		zfsmScheduleCallRefused($id, $why);
 		return array(1, 'Not started: '.$why);
 	}
-	// Returns in the next second, so the next schedule a script starts gets another snapshot name, whether or not this run holds its lock yet.
+	// Returns no sooner than the next second, so the next schedule a script starts gets another snapshot name, whether or not this run holds
+	// its lock yet.
 	$left = $now + 1 - microtime(true);
 	if ($left > 0) usleep((int)ceil($left * 1000000));
 	return $answer;
@@ -33,9 +34,14 @@ function zfsmScheduleCall($id, $cfg, $now, $wait = false) {
 function zfsmScheduleCallRun($id, $now) {
 	list($started, $code, $printed) = zfsmRunJob('schedule.php', array('called', $id, (string)$now));
 	if (!$started) return array(zfsmScheduleNotLaunched($printed), null);
-	return array('', $code === 0 ? array(0, 'Ended: /var/log/zfs.master.log has its result, and Schedule Notifications in Settings says which are notified')
-		: array(1, 'Ended with a problem: /var/log/zfs.master.log says why'));
+	if ($code === 0) return array('', array(0, 'Ended: /var/log/zfs.master.log has its result, and Schedule Notifications in Settings says which are notified'));
+	return array('', array(1, $code === ZFSM_SCHEDULE_CALL_STOPPED ? 'Ended early, as the array is stopping: /var/log/zfs.master.log says what it did'
+		: 'Ended with a problem: /var/log/zfs.master.log says why'));
 }
+
+// A script's run that an array stop ended (zfsmJobStopping), whatever it returned (zfsmRunReplicate's 1, zfsmScheduleSnapshotTell's 0):
+// not done, for a call that waits.
+define('ZFSM_SCHEDULE_CALL_STOPPED', 3);
 
 // A call of schedule $id that did not start, $why: logged, and told as a problem of its runs (zfsmScheduleNotifier); with no such
 // schedule, or schedules.json unread, told each time unless Schedule Notifications is Off.
@@ -49,8 +55,10 @@ function zfsmScheduleCallRefused($id, $why) {
 	elseif (!zfsmScheduleNotifyHow(zfsmScheduleNotifyLevel(), false)[1]) zfsnotify('ZFS Schedule', $said, '', 'warning');
 }
 
-// A script's run (scripts/schedule.php called, zfsmScheduleCall): cron's, told as Schedule Notifications says.
+// A script's run (scripts/schedule.php called, zfsmScheduleCall): cron's, told as Schedule Notifications says; its exit code is
+// ZFSM_SCHEDULE_CALL_STOPPED when an array stop ended it.
 function zfsmScheduleRunByScript($id, $cfg, $now) {
 	zfsmLog('Schedule '.$id.': started by a script', LOG_NOTICE);
-	return zfsmScheduleRun($id, $cfg, $now);
+	$code = zfsmScheduleRun($id, $cfg, $now);
+	return zfsmJobStopping() ? ZFSM_SCHEDULE_CALL_STOPPED : $code;
 }

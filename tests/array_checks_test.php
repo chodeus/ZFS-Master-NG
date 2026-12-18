@@ -446,6 +446,33 @@ if ($pcntl) {
 	exec(escapeshellarg($work.'/php').' -q '.escapeshellarg($docroot.'/plugins/zfs.master/scripts/schedule.php').' stop', $out, $code);
 	same(array(0, false, array()), array($code, zfsmJobRunning(zfsmJobLockFile('cache/data', 'replicate')), $read('notify-detail.log')), 'schedule.php stop ends a scheduled run, nothing notified');
 	same(1, preg_match('/ notice \[\d+\] Replication of cache\/data@\S+ to backup\/sched \(in full\) stopped: the array is stopping\. The next run carries on from where it stopped\.$/m', $job_log()), 'the scheduled run logged why');
+	// A script's call with --wait whose run the stop ends: said and exited as ended early, not as done. The caller's PHP starts the run.
+	$save($job('ee000007', 'cache/data', 'backup/called', 'called'));
+	copy(zfsmScheduleFile(), '/boot/config/plugins/zfs.master/schedules.json');
+	file_put_contents($work.'/php.php', '<?php $GLOBALS["zfsm_php"] = '.var_export($work.'/php', true).';');
+	$reset();
+	$caller = proc_open(array($work.'/php', '-d', 'auto_prepend_file='.$work.'/php.php', '-q', $docroot.'/plugins/zfs.master/scripts/schedule.php', 'call', 'ee000007', '--wait'),
+		array(1 => array('pipe', 'w'), 2 => array('pipe', 'w')), $pipes);
+	$sending('backup/called');
+	exec(escapeshellarg($work.'/php').' -q '.escapeshellarg($docroot.'/plugins/zfs.master/scripts/schedule.php').' stop', $out, $code);
+	$said = array(stream_get_contents($pipes[1]), stream_get_contents($pipes[2]));
+	same(array(0, 1, '', "Ended early, as the array is stopping: /var/log/zfs.master.log says what it did\n"), array_merge(array($code, proc_close($caller)), $said),
+		'a call with --wait whose copy the stop ends exits 1 and says so');
+	same(array(1, array()), array(preg_match('/ notice \[\d+\] Replication of cache\/data@\S+ to backup\/called \(in full\) stopped: the array is stopping\./m', $job_log()),
+		$read('notify-detail.log')), 'its run logged why, nothing notified');
+	// A Snapshots run the stop ends returns 0 as cron's (zfsmScheduleSnapshotTell): the call still says it ended early.
+	$save($job('ee000008', 'cache/data', '', 'called'));
+	copy(zfsmScheduleFile(), '/boot/config/plugins/zfs.master/schedules.json');
+	$reset();
+	putenv('ZFSM_TEST_SNAP_HANG=cache/data');
+	$caller = proc_open(array($work.'/php', '-d', 'auto_prepend_file='.$work.'/php.php', '-q', $docroot.'/plugins/zfs.master/scripts/schedule.php', 'call', 'ee000008', '--wait'),
+		array(1 => array('pipe', 'w'), 2 => array('pipe', 'w')), $pipes);
+	for ($i = 0; $i < 200 && !preg_grep('/^snapshot .* cache\/data@\S+$/', $read('calls.log')); $i++) usleep(50000);
+	exec(escapeshellarg($work.'/php').' -q '.escapeshellarg($docroot.'/plugins/zfs.master/scripts/schedule.php').' stop', $out, $code);
+	putenv('ZFSM_TEST_SNAP_HANG');
+	$said = array(stream_get_contents($pipes[1]), stream_get_contents($pipes[2]));
+	same(array(0, 1, '', "Ended early, as the array is stopping: /var/log/zfs.master.log says what it did\n", array()),
+		array_merge(array($code, proc_close($caller)), $said, array($read('notify-detail.log'))), 'a call with --wait whose snapshots the stop ends exits 1 and says so, nothing notified');
 	// A default snapshot run the stop reaches in its first pool: what that pool took and could not take is still logged.
 	$was = array_map(function($file) use ($read) { return $read('pool/'.$file); }, array('datasets' => 'datasets', 'marks' => 'marks', 'props' => 'props', 'holds' => 'holds'));
 	$fresh();
