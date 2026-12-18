@@ -121,7 +121,7 @@ same(1, substr_count(zfsmSchedulesHtml(array('snap_pattern' => 'Y-m-d-Hi') + $cf
 	'Settings says it on that row');
 usleep(300000);
 same(array(), array_values(preg_grep('/^(?:send|snapshot) /', $read('calls.log'))), 'none of them took a snapshot or sent one');
-$usage = 'Usage: schedule.php run <schedule id> | schedule.php now <schedule id> <time> | schedule.php call <schedule id> | schedule.php called <schedule id> <time> | schedule.php start | schedule.php stop | schedule.php heal';
+$usage = 'Usage: schedule.php run <schedule id> | schedule.php now <schedule id> <time> | schedule.php call <schedule id> [--wait] | schedule.php called <schedule id> <time> | schedule.php start | schedule.php stop | schedule.php heal';
 same(array(array(2, array(), array($usage)), array(2, array(), array($usage)), array(2, array(), array($usage))), array($script('call'), $script('call', '0c0c0c0c', 'x'), $script('called', '0c0c0c0c')),
 	'call with no id or more than one, and called with no time, are refused as usage');
 
@@ -173,5 +173,62 @@ usleep(300000);
 $taken = array_values(array_map(function($line) { return substr($line, strrpos($line, '@') + 1); }, preg_grep('/^snapshot .*tank\/data@/', $read('calls.log'))));
 same(array(1, true, array(), 0), array(count($taken), ($taken[0] ?? '') >= date('Y-m-d-His', $now + ZFSM_SCHEDULE_AGAIN), $read('notify.log'), zfsmScheduleFailures('0c0c0c0c')),
 	'one snapshot, named after the wait, nothing told, no problem: '.implode(' | ', $taken));
+
+// With --wait: the call returns once its run has ended, the copy sent by then, with the run's result; refused as without it.
+$reset();
+$from = $mark();
+$before = count($names('backup/data'));
+// Its copy waits 2 s for another run of tank/data: past the call's own 1-second hold, so a call that did not wait returns first.
+$replicating = zfsmJobLockFile('tank/data', 'replicate');
+exec('flock '.escapeshellarg($replicating).' sleep 2 > /dev/null 2>&1 &');
+same(true, $until(function() use ($replicating) { return zfsmJobRunning($replicating); }), 'tank/data\'s copy lock held for 2 s');
+same(array(0, array('Ended: /var/log/zfs.master.log has its result, and Schedule Notifications in Settings says which are notified'), array()), $script('call', '0c0c0c0c', '--wait'),
+	'a call with --wait');
+same(array(1, false, false), array(count($names('backup/data')) - $before, zfsmJobRunning(zfsmScheduleLockFile('0c0c0c0c')), zfsmJobRunning($replicating)),
+	'its run ended with the copy sent before it returned, after the other run of tank/data');
+same(1, count(preg_grep('/ notice \[\d+\] Schedule 0c0c0c0c: started by a script$/', $logged($from))), 'the log says a script started it');
+$datasets = file_get_contents($work.'/pool/datasets');
+$pool('datasets', array("tank\tfilesystem", "tank/data\tfilesystem", "tank/other\tfilesystem"));
+same(array(1, array(), array('Ended with a problem: /var/log/zfs.master.log says why')), $script('call', '0c0c0c0c', '--wait'), 'a run with a problem, its pool to send to gone');
+file_put_contents($work.'/pool/datasets', $datasets);
+same(array(1, array(), array('Not started: this schedule is None now')), $script('call', '0d0d0d0d', '--wait'), 'a None one with --wait');
+same(array(array(2, array(), array($usage)), array(2, array(), array($usage))), array($script('call', '0c0c0c0c', '--wait', 'x'), $script('call', '0c0c0c0c', '--now')),
+	'more after --wait, or another word in its place, is usage');
+// A run of the snapshots still going, named in this second (held by another process, as the waited run may wait for it): --wait waits
+// ZFSM_SCHEDULE_AGAIN seconds and tries once more, as without it, and returns once that run has ended.
+$lock = zfsmScheduleLockFile('0e0e0e0e');
+exec('flock '.escapeshellarg($lock).' sleep '.(ZFSM_SCHEDULE_AGAIN + 2).' > /dev/null 2>&1 &');
+same(true, $until(function() use ($lock) { return zfsmJobRunning($lock); }), 'the snapshots\' lock held');
+$now = time();
+touch($lock, $now);
+$before = count($names('backup/data'));
+same(array(0, 'Ended: /var/log/zfs.master.log has its result, and Schedule Notifications in Settings says which are notified'), zfsmScheduleCall('0c0c0c0c', $cfg, $now, true),
+	'a call with --wait that meets a name in use');
+same(array(true, 1, false), array(time() >= $now + ZFSM_SCHEDULE_AGAIN, count($names('backup/data')) - $before, zfsmJobRunning(zfsmScheduleLockFile('0c0c0c0c'))),
+	'its run after the wait, ended with the copy sent');
+$ended('0e0e0e0e');
+// A run with --wait outlives a caller stopped mid-run, as by User Scripts' Abort or a dropped SSH session: it has a session of its own.
+$replicating = zfsmJobLockFile('tank/data', 'replicate');
+exec('flock '.escapeshellarg($replicating).' sleep 3 > /dev/null 2>&1 &');
+same(true, $until(function() use ($replicating) { return zfsmJobRunning($replicating); }), 'tank/data\'s copy lock held');
+$before = count($names('backup/data'));
+$from = $mark();
+$caller = proc_open(array('setsid', PHP_BINARY, '-n', '-d', 'auto_prepend_file='.$work.'/php.php', $docroot.'/plugins/zfs.master/scripts/schedule.php', 'call', '0c0c0c0c', '--wait'),
+	array(1 => array('file', '/dev/null', 'w'), 2 => array('file', '/dev/null', 'w')), $pipes);
+$group = proc_get_status($caller)['pid'];
+same(true, $until(function() { return zfsmJobRunning(zfsmScheduleLockFile('0c0c0c0c')); }), 'its run waits for that lock');
+posix_kill(-$group, 15);
+proc_close($caller);
+for ($waited = 0; $waited < 30 && zfsmJobRunning(zfsmScheduleLockFile('0c0c0c0c')); $waited++) sleep(1);
+same(array(1, 0), array(count($names('backup/data')) - $before, zfsmScheduleFailures('0c0c0c0c')), 'its copy sent after its caller was stopped, and it worked: '.implode(' | ', $logged($from)));
+// A run that could not be started is told as a call refused, with what it printed.
+$GLOBALS['zfsm_php'] = $work.'/no-php';
+$from = $mark();
+$failed = zfsmScheduleFailures('0c0c0c0c');
+list($code, $said) = zfsmScheduleCall('0c0c0c0c', $cfg, time(), true);
+$GLOBALS['zfsm_php'] = PHP_BINARY;
+same(array(1, 'Not started: schedule.php could not be started (setsid: failed to execute '.$work.'/no-php: No such file or directory)', 1, $failed + 1),
+	array($code, $said, count(preg_grep('/ Schedule 0c0c0c0c not started by a script: schedule\.php could not be started /', $logged($from))), zfsmScheduleFailures('0c0c0c0c')),
+	'a run that could not be started: logged and counted as a problem of its runs');
 
 echo "schedule call tests passed\n";

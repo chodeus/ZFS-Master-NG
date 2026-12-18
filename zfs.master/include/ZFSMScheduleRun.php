@@ -45,6 +45,7 @@ function zfsmScheduleNotifier($id, $hand = false) {
 	return function($title, $text, $type, $news = false) use ($id, $level, $hand, $every, $quiet) {
 		// An array stop's run (zfsmJobsStop) logs its own result: none is told or counted.
 		if (zfsmJobStopping()) return;
+		zfsmJobTold($type);
 		if ($type === 'skipped') {
 			if ($every) zfsnotify($title, $text, '', 'normal');
 			return;
@@ -184,8 +185,21 @@ function zfsmScheduleRunNow($id, $cfg, $now) {
 }
 
 // Starts schedule $id's run (scripts/schedule.php $by, a key of ZFSM_SCHEDULE_BY) in a session of its own, named from $now; '' once it
-// started, else why not. $clashed: why not is a name clash (zfsmScheduleNameClash), gone ZFSM_SCHEDULE_AGAIN seconds on.
+// started, else why not (zfsmScheduleStartWhyNot).
 function zfsmScheduleStartNow($id, $cfg, $now, $by, &$clashed = false) {
+	$why = zfsmScheduleStartWhyNot($id, $cfg, $now, $by, $clashed);
+	if ($why !== '') return $why;
+	list($state, $printed) = zfsmStartJob('schedule.php', array($by, $id, (string)$now), null);
+	return $state === 'started' ? '' : zfsmScheduleNotLaunched($printed);
+}
+
+function zfsmScheduleNotLaunched($printed) {
+	return 'schedule.php could not be started'.($printed !== '' ? ' ('.$printed.')' : '');
+}
+
+// Why schedule $id's run, named from $now, can't start now (zfsmScheduleStartNow); '' when it can. $clashed: why not is a name clash
+// (zfsmScheduleNameClash), gone ZFSM_SCHEDULE_AGAIN seconds on.
+function zfsmScheduleStartWhyNot($id, $cfg, $now, $by, &$clashed = false) {
 	$gone = ZFSM_SCHEDULE_BY[$by]['gone'];
 	if (!zfsmScheduleId($id)) return $gone;
 	$read = zfsmScheduleRead();
@@ -203,9 +217,7 @@ function zfsmScheduleStartNow($id, $cfg, $now, $by, &$clashed = false) {
 	$clashed = $clash !== '';
 	if ($clashed) return $clash;
 	// Last: a cron run of it that meets the probe waits up to a second for it (zfsmScheduleLockedRun), and one starting now is refused above.
-	if (zfsmJobRunning(zfsmScheduleLockFile($id))) return 'a run of this schedule is still going';
-	list($state, $printed) = zfsmStartJob('schedule.php', array($by, $id, (string)$now), null);
-	return $state === 'started' ? '' : 'schedule.php could not be started'.($printed !== '' ? ' ('.$printed.')' : '');
+	return zfsmJobRunning(zfsmScheduleLockFile($id)) ? 'a run of this schedule is still going' : '';
 }
 
 // The seconds a name clash's Try again asks for: past the 8 a cron run names its snapshot in (zfsmScheduleNameTaker).

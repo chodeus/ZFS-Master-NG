@@ -108,6 +108,7 @@ function zfsmFolderMade($job, $jobs, $cfg, $wait, $now) {
 		if ($check !== '') {
 			$running = $check;
 			$held[] = $zdataset;
+			zfsmJobTold('skipped');
 			continue;
 		}
 		list($landed, $said, $whole) = zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $copies, $wait, $version);
