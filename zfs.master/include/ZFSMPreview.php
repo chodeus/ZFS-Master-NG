@@ -1,7 +1,6 @@
 <?php
 // Snapshot previews: a writable clone of a snapshot, with its child datasets' when asked, mounted under ZFSM_PREVIEW_ROOT, outside the
-// shares. Runs skip one (zfsmScheduleSkipReasons); Discard Preview removes it, Keep as Dataset makes it a regular dataset. Switch builds on the set,
-// its undo and the own-set check.
+// shares. Runs skip one (zfsmScheduleSkipReasons); Discard Preview removes it and Keep as Dataset makes it a regular dataset.
 
 // When Preview made the dataset: a time, set on each clone of the set, so a dataset made by hand below one only inherits it.
 define('ZFSM_PREVIEW_MARK', 'zfs.master:preview');
