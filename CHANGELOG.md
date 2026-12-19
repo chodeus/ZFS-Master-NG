@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- fix(preview): Keep refuses a preview inside another; Main offers it on the top one only
+- refactor(preview): one owner for the mark set here
+- feat(preview): Keep as Dataset makes a snapshot preview a regular dataset; Promote asks first
+
 ## 2026.12.19.2 (beta)
 
 - Snapshots Admin: Preview opens a snapshot as a writable copy under `/mnt/zfsm-preview`, outside your shares, to look through, copy files from or point a container at. Include child datasets previews the datasets below it at the same snapshot
