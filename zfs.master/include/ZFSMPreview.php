@@ -1,6 +1,6 @@
 <?php
 // Snapshot previews: a writable clone of a snapshot, with its child datasets' when asked, mounted under ZFSM_PREVIEW_ROOT, outside the
-// shares. Runs skip one (zfsmScheduleSkipReasons). Keep and Switch build on the set and its undo.
+// shares. Runs skip one (zfsmScheduleSkipReasons); Discard Preview removes it. Keep and Switch build on the set, its undo and the own-set check.
 
 // When Preview made the dataset: a time, set on each clone of the set, so a dataset made by hand below one only inherits it.
 define('ZFSM_PREVIEW_MARK', 'zfs.master:preview');
@@ -157,8 +157,8 @@ function zfsmPreviewUndo($made, $why) {
 	return $why.'. '.$removed['stopped'].' could not be removed ('.$removed['why'].'): Discard Preview on Main removes it';
 }
 
-// Destroys $names deepest first, each alone (no -r), until one fails: 'stopped' names it (null when none did), 'why' says why. One gone
-// already is no failure.
+// Destroys $names deepest first (a dataset's snapshots before it), each alone (no -r), until one fails: 'stopped' names it (null when
+// none did), 'why' says why. One gone already is no failure.
 function zfsmPreviewRemove($names) {
 	rsort($names, SORT_STRING);
 	foreach ($names as $name) {
@@ -170,6 +170,51 @@ function zfsmPreviewRemove($names) {
 	return array('stopped' => null, 'why' => '');
 }
 
+// 'names': $zdataset, the datasets below it and their snapshots, when each dataset is a clone marked here (a preview's own) and no snapshot
+// is held or cloned; else 'error'.
+function zfsmPreviewOwnSet($zdataset) {
+	if (!zfsmValidDatasetName($zdataset)) return array('error' => 'Invalid dataset name');
+	$read = runProcess('zfs', array('get', '-H', '-r', '-t', 'filesystem,volume', '-o', 'name,property,value,source', 'origin,'.ZFSM_PREVIEW_MARK, $zdataset));
+	$valid = function($line) {
+		$parts = explode("\t", $line);
+		return count($parts) === 4 && zfsmValidDatasetName($parts[0]);
+	};
+	$props = array();
+	foreach (array_filter(zfsmLines($read['output'] ?? ''), $valid) as $line) {
+		$parts = explode("\t", $line);
+		$props[$parts[0]][$parts[1]] = array($parts[2], $parts[3]);
+	}
+	// A read cut short is no set: what it missed would stay.
+	$why = zfsmListUnread($read, $valid);
+	if ($why !== '' || !isset($props[$zdataset])) return array('error' => zfsmPreviewUnread($zdataset, $read, $why));
+	foreach ($props as $name => $prop) {
+		if (($prop[ZFSM_PREVIEW_MARK][1] ?? '') === 'local' && ($prop['origin'][0] ?? '-') !== '-') continue;
+		return array('error' => $name === $zdataset ? $zdataset.' is not a snapshot preview' : $name.' is below it, and Preview did not make it. Destroy removes them all');
+	}
+	$snapshots = zfsmPreviewSnapshots($zdataset);
+	if ($snapshots['error'] !== '') return $snapshots;
+	return array('error' => '', 'names' => array_merge(array_keys($props), $snapshots['names']));
+}
+
+// 'names': the snapshots in $zdataset and below (a recursive Take Snapshot makes them), when none is held or has a clone; else 'error'.
+function zfsmPreviewSnapshots($zdataset) {
+	$read = runProcess('zfs', array('list', '-H', '-o', 'name,userrefs,clones', '-t', 'snapshot', '-r', $zdataset));
+	$valid = function($line) {
+		$parts = explode("\t", $line);
+		return count($parts) === 3 && zfsmValidSnapshotName($parts[0]);
+	};
+	$why = zfsmListUnread($read, $valid);
+	if ($why !== '') return array('error' => 'The snapshots of '.$zdataset.' could not be read: '.$why);
+	$names = array();
+	foreach (zfsmLines($read['output'] ?? '') as $line) {
+		list($name, $holds, $clones) = explode("\t", $line);
+		if ($holds !== '0') return array('error' => $name.' is held, so it can\'t be removed');
+		if ($clones !== '' && $clones !== '-') return array('error' => $name.' has a clone, '.$clones.': discard or destroy that first');
+		$names[] = $name;
+	}
+	return array('error' => '', 'names' => $names);
+}
+
 // Snapshot Preview: zfsmPreviewSet of $snapshot made at $now; the answer has its 'path' and the child datasets 'left' out.
 function zfsmSnapshotPreview($snapshot, $children, $now) {
 	$set = zfsmPreviewSet($snapshot, $children);
@@ -179,6 +224,26 @@ function zfsmSnapshotPreview($snapshot, $children, $now) {
 	$clone = $set['clones'][0][1];
 	$path = zfsmPreviewMountpoint($clone);
 	return array('succeeded' => array($clone => 'Preview ready at '.$path.'. Discard it from Main when you are done.'), 'failed' => array(), 'path' => $path, 'left' => $set['left']);
+}
+
+// Discard Preview: $zdataset's own set (zfsmPreviewOwnSet) destroyed, and its schedules with it, as Destroy's go; zfs refuses a dataset in
+// use, which is then named.
+function zfsmDiscardPreview($zdataset) {
+	$set = zfsmPreviewOwnSet($zdataset);
+	if ($set['error'] !== '') return zfsmFailure($zdataset, 'Nothing was discarded: '.$set['error']);
+	$removed = zfsmPreviewRemove($set['names']);
+	if ($removed['stopped'] === null) return zfsmScheduleOwnFollow(array('succeeded' => array($zdataset => 0), 'failed' => array()), $zdataset, '');
+	$answer = zfsmExplainBusy(zfsmFailure($removed['stopped'], $removed['why']), $removed['stopped']);
+	$answer['failed'][$removed['stopped']] .= '. Discard Preview again removes what is left';
+	return $answer;
+}
+
+// Why $zdataset can't be promoted: Preview made it; '' when it can be.
+function zfsmPreviewPromoteWhy($zdataset) {
+	$read = runProcess('zfs', array('get', '-H', '-o', 'value,source', ZFSM_PREVIEW_MARK, $zdataset));
+	if (($read['code'] ?? 1) !== 0) return zfsmPreviewUnread($zdataset, $read, zfsmCommandError($read, 'zfs get failed'));
+	$parts = explode("\t", trim($read['output'] ?? ''));
+	return ($parts[1] ?? '') === 'local' ? $zdataset.' is a snapshot preview: promoting it would move the older snapshots of its origin into it' : '';
 }
 
 ?>
