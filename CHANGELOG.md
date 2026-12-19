@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.19.2 (beta)
 
 - Snapshots Admin: Preview opens a snapshot as a writable copy under `/mnt/zfsm-preview`, outside your shares, to look through, copy files from or point a container at. Include child datasets previews the datasets below it at the same snapshot
 - The Preview result gives the preview's path, with Copy and Browse, and lists the child datasets left out, with why
