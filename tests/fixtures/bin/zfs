@@ -803,9 +803,20 @@ fi
 
 if [ "$1" = "list" ] && contains_arg 'filesystem,volume' "$@" && contains_arg '-r' "$@"; then
 	[ "${ZFSM_TEST_CHILD_LIST_FAIL:-0}" = 1 ] && { printf 'simulated child list failure\n' >&2; exit 1; }
-	printf 'tank\tfilesystem\t100\t900\t80\toff\t-\t/mnt/tank\tlz4\t1.00x\t20\tnone\t131072\ton\tsa\tall\toff\tsensitive\tstandard\t1700000000\t-\t-\n'
-	printf 'tank/data\tfilesystem\t60\t900\t50\toff\t-\t/mnt/tank/data\tzstd\t1.25x\t10\tnone\t131072\ton\tsa\tall\toff\tsensitive\tstandard\t1700000100\t-\t-\n'
-	printf 'tank/vol\tvolume\t40\t900\t30\toff\t-\t-\tlz4\t1.10x\t10\t-\t-\t-\t-\tall\toff\t-\tstandard\t1700000200\t-\t16384\n'
+	# ZFSM_TEST_PREVIEW_MARK: tank/data's zfs.master:preview, as Preview sets it on a clone, and tank's too when tank/data inherits it
+	# (ZFSM_TEST_PREVIEW_SOURCE=inherited); else - as on every dataset here.
+	top=-; [ "${ZFSM_TEST_PREVIEW_SOURCE:-}" = inherited ] && top=$ZFSM_TEST_PREVIEW_MARK
+	printf 'tank\tfilesystem\t100\t900\t80\toff\t-\t/mnt/tank\tlz4\t1.00x\t20\tnone\t131072\ton\tsa\tall\toff\tsensitive\tstandard\t1700000000\t-\t-\t%s\n' "$top"
+	printf 'tank/data\tfilesystem\t60\t900\t50\toff\t-\t/mnt/tank/data\tzstd\t1.25x\t10\tnone\t131072\ton\tsa\tall\toff\tsensitive\tstandard\t1700000100\t%s\t-\t%s\n' "${ZFSM_TEST_PREVIEW_MARK:+tank@root}" "${ZFSM_TEST_PREVIEW_MARK:--}"
+	printf 'tank/vol\tvolume\t40\t900\t30\toff\t-\t-\tlz4\t1.10x\t10\t-\t-\t-\t-\tall\toff\t-\tstandard\t1700000200\t-\t16384\t-\n'
+	exit 0
+fi
+
+# The inventory's read of where the marked datasets' mark comes from: tank/data's from tank when ZFSM_TEST_PREVIEW_SOURCE is inherited, the
+# read fails when it is fail; else local.
+if [ "$1" = "get" ] && [ "$4" = name,source ] && [ "$5" = zfs.master:preview ]; then
+	[ "${ZFSM_TEST_PREVIEW_SOURCE:-}" = fail ] && { printf "cannot get property for '%s': Input/output error\n" "$6" >&2; exit 1; }
+	shift 5; for d in "$@"; do if [ "${ZFSM_TEST_PREVIEW_SOURCE:-}" = inherited ] && [ "$d" != tank ]; then printf '%s\tinherited from tank\n' "$d"; else printf '%s\tlocal\n' "$d"; fi; done
 	exit 0
 fi
 
@@ -816,6 +827,8 @@ if [ "$1" = "list" ] && contains_arg 'snapshot' "$@" && contains_arg '-r' "$@"; 
 	fi
 	[ "$last_arg" = tank ] && printf 'tank@root\t1\t80\t1\toff\t0\t1700000300\n'
 	case "$last_arg" in tank|tank/data) printf 'tank/data@daily\t2\t50\t2\toff\t%s\t1700000400\n' "${ZFSM_TEST_HOLDS:-0}" ;; esac
+	# ZFSM_TEST_VOLUME_SNAPSHOT=1: the volume has one too.
+	[ "$last_arg" = tank ] && [ "${ZFSM_TEST_VOLUME_SNAPSHOT:-0}" = 1 ] && printf 'tank/vol@daily\t3\t30\t3\toff\t0\t1700000500\n'
 	exit 0
 fi
 
@@ -888,7 +901,10 @@ if [ "$1" = "get" ] && { contains_arg 'name,property,value,source' "$@" || conta
 		printf "cannot get property for 'tank/data/CanaryGone': Input/output error\n" >&2
 		exit 1
 	fi
-	printf 'tank\torg.example:role\tstorage\tlocal\ntank/data\torg.example:role\tmedia\tlocal\n' | if contains_arg 'name,property' "$@"; then cut -f1,2; else cat; fi
+	{ printf 'tank\torg.example:role\tstorage\tlocal\ntank/data\torg.example:role\tmedia\tlocal\n'
+	# The preview mark as the inventory's list gives it (ZFSM_TEST_PREVIEW_MARK), with its source.
+	if [ "${ZFSM_TEST_PREVIEW_SOURCE:-}" = inherited ]; then printf 'tank\tzfs.master:preview\t%s\tlocal\ntank/data\tzfs.master:preview\t%s\tinherited from tank\n' "$ZFSM_TEST_PREVIEW_MARK" "$ZFSM_TEST_PREVIEW_MARK"
+	elif [ -n "${ZFSM_TEST_PREVIEW_MARK:-}" ]; then printf 'tank/data\tzfs.master:preview\t%s\tlocal\n' "$ZFSM_TEST_PREVIEW_MARK"; fi; } | if contains_arg 'name,property' "$@"; then cut -f1,2; else cat; fi
 	exit 0
 fi
 
@@ -928,6 +944,12 @@ if [ "$1" = "get" ] && contains_arg 'mounted,mountpoint' "$@"; then
 		if [ -n "${ZFSM_TEST_MOUNT_ROOT:-}" ]; then mp="$ZFSM_TEST_MOUNT_ROOT/$ds"; else mp="${ZFSM_TEST_DATASET_MOUNT:-/mnt/tank/data}"; fi
 		printf '%s\tmounted\t%s\n%s\tmountpoint\t%s\n' "$ds" "${ZFSM_TEST_MOUNTED:-yes}" "$ds" "$mp"
 	done
+	exit 0
+fi
+
+# The fixture's volume: its type, else - (as zfs gives mounted, which a volume does not have).
+if [ "$1" = "get" ] && [ "$last_arg" = tank/vol ]; then
+	if contains_arg type "$@"; then echo volume; else echo -; fi
 	exit 0
 fi
 

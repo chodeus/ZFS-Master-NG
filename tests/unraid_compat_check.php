@@ -503,10 +503,11 @@ switch ($check) {
 		if (strpos($html, 'id="zfsm-hide-auto"') !== false) { fwrite(STDERR, "snapshot popup offers to hide automatic snapshots it does not have\n"); exit(1); }
 		if (strpos($html, '<a title="Browse files in this snapshot" href="/Main/Browse?dir=%2Fmnt%2Ftank%2Fdata%2F.zfs%2Fsnapshot%2Fdaily" target="_blank" rel="noopener">') === false) { fwrite(STDERR, "snapshot row does not open the snapshot in the file browser\n"); exit(1); }
 		if (strpos($html, 'onclick="diffSnapshot(') === false || strpos($html, 'ZFSMSnapshotDiff.js') === false) { fwrite(STDERR, "snapshot row does not offer its changes\n"); exit(1); }
+		if (strpos($html, '<a title="Preview: a copy you can look through or try, then discard" role="button" tabindex="0" onclick="previewSnapshot(&quot;tank\\/data@daily&quot;, false)"><i class="fa fa-eye"></i></a>') === false) { fwrite(STDERR, "a filesystem's snapshot does not offer Preview, or offers a child datasets box it has none for\n"); exit(1); }
 		// An <a> without href never takes keyboard focus, so each click-only icon is a button.
 		preg_match_all('#<a [^>]*onclick=[^>]*>#', $html, $icons);
-		if (count($icons[0]) !== 6) { fwrite(STDERR, 'the snapshot row has '.count($icons[0])." click-only icons, not the fixture's 6\n"); exit(1); }
-		if (count(preg_grep('#role="button" tabindex="0"#', $icons[0])) !== 6) { fwrite(STDERR, "a snapshot row icon cannot take keyboard focus\n"); exit(1); }
+		if (count($icons[0]) !== 7) { fwrite(STDERR, 'the snapshot row has '.count($icons[0])." click-only icons, not the fixture's 7\n"); exit(1); }
+		if (count(preg_grep('#role="button" tabindex="0"#', $icons[0])) !== 7) { fwrite(STDERR, "a snapshot row icon cannot take keyboard focus\n"); exit(1); }
 		if (strpos($html, 'id="zfsm-children"') !== false) { fwrite(STDERR, "snapshot popup offers child datasets the dataset does not have\n"); exit(1); }
 		popup_styles($html, $docroot);
 		break;
@@ -597,6 +598,31 @@ switch ($check) {
 		if (strpos($html, 'tank/data@daily') === false) { fwrite(STDERR, "snapshot popup did not list the snapshot\n"); exit(1); }
 		if (strpos($html, 'Browse files in this snapshot') !== false || strpos($html, 'onclick="diffSnapshot(') !== false) { fwrite(STDERR, "unread mount details still offered browse or changes\n"); exit(1); }
 		if (strpos($html, 'id="zfsm-access-unread"') === false) { fwrite(STDERR, "unread mount details hid the icons without saying why\n"); exit(1); }
+		// Whether it is a volume is unread too: Preview stays, and zfs refuses a volume.
+		if (strpos($html, 'onclick="previewSnapshot(&quot;tank\\/data@daily&quot;, '.($children ? 'true' : 'false').')"') === false) { fwrite(STDERR, "unread mount details hid Preview, or its child datasets box\n"); exit(1); }
+		break;
+
+	// A volume has nothing to browse, diff or preview, and nothing unread (zfs gives its mounted as -): opened alone or below a parent.
+	case 'snapshot_popup_volume':
+	case 'snapshot_popup_children_volume':
+		$children = $check === 'snapshot_popup_children_volume';
+		@mkdir('/mnt/tank/.zfs/snapshot', 0755, true);
+		@mkdir('/mnt/tank/data/.zfs/snapshot', 0755, true);
+		putenv('ZFSM_TEST_MOUNT_ROOT=/mnt');
+		putenv('ZFSM_TEST_VOLUME_SNAPSHOT=1');
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		$_GET = $children ? array('zpool' => 'tank', 'zdataset' => 'tank', 'children' => '1') : array('zpool' => 'tank', 'zdataset' => 'tank/vol');
+		ob_start();
+		require $docroot.'/plugins/zfs.master/frontend/ZFSMAdminDatasetSnaps.php';
+		$html = ob_get_clean();
+		if (strpos($html, 'value="tank/vol@daily"') === false) { fwrite(STDERR, "snapshot popup did not list the volume's snapshot\n"); exit(1); }
+		if (strpos($html, 'id="zfsm-access-unread"') !== false) { fwrite(STDERR, "a volume's mount details are said to be unread\n"); exit(1); }
+		if (strpos($html, 'previewSnapshot(&quot;tank\\/vol@daily&quot;') !== false || strpos($html, 'diffSnapshot(&quot;tank\\/vol@daily&quot;') !== false) { fwrite(STDERR, "a volume's snapshot offers Preview or its changes\n"); exit(1); }
+		if (!$children) break;
+		// tank has tank/data below it to include; tank/data has none.
+		foreach (array('tank@root' => 'true', 'tank\\/data@daily' => 'false') as $name => $below) {
+			if (strpos($html, 'onclick="previewSnapshot(&quot;'.$name.'&quot;, '.$below.')"') === false) { fwrite(STDERR, "$name does not offer Preview with its child datasets box $below\n"); exit(1); }
+		}
 		break;
 
 	// Both icons need the dataset mounted with a .zfs folder; Unraid's file browser also needs /mnt or /boot.
