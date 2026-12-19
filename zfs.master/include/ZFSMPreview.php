@@ -246,4 +246,16 @@ function zfsmPreviewPromoteWhy($zdataset) {
 	return ($parts[1] ?? '') === 'local' ? $zdataset.' is a snapshot preview: promoting it would move the older snapshots of its origin into it' : '';
 }
 
+// Drops the mark from each row of $datasets (name => row) that only inherits it, as a clone made by hand in a preview does: zfs list
+// can't tell. One the read doesn't answer for keeps it; Discard and Promote read the mark's source again.
+function zfsmPreviewOwnMarks(&$datasets) {
+	$marked = array_keys(array_filter($datasets, function($row) { return isset($row[ZFSM_PREVIEW_MARK]); }));
+	if (!$marked) return;
+	$read = runProcess('zfs', array_merge(array('get', '-H', '-o', 'name,source', ZFSM_PREVIEW_MARK), $marked));
+	foreach (zfsmLines($read['output'] ?? '') as $line) {
+		$parts = explode("\t", $line);
+		if (count($parts) === 2 && isset($datasets[$parts[0]]) && $parts[1] !== 'local') unset($datasets[$parts[0]][ZFSM_PREVIEW_MARK]);
+	}
+}
+
 ?>

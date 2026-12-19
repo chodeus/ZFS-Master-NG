@@ -560,7 +560,7 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
     context.attach('#' + id, opts);
   }
 
-  // preview: zfs.master:preview as zfs lists it, so also inherited below a preview; Discard Preview checks it is the dataset's own.
+  // preview: zfs.master:preview, cleared where zfsmPreviewOwnMarks reads it as inherited; Discard Preview checks it again.
   function addDatasetContext(zpool, zdataset, snapscount, id, destructive_mode, encryption, origin, datasetType, childSnapscount, preview = '') {
 	var opts = [];
 	var edit_opts = [];

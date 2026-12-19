@@ -11,7 +11,11 @@ $mode = $argv[1] ?? 'full';
 putenv('ZFSM_TEST_LAZY='.($mode === 'lazy' ? '1' : '0'));
 if ($mode === 'pool_failure') putenv('ZFSM_TEST_POOL_FAIL=1');
 if ($mode === 'snapshot_failure') putenv('ZFSM_TEST_SNAPSHOT_FAIL=1');
-if ($mode === 'preview') putenv('ZFSM_TEST_PREVIEW_MARK=1766000000');
+if (strpos($mode, 'preview') === 0) putenv('ZFSM_TEST_PREVIEW_MARK=1766000000');
+if ($mode === 'preview_inherited') putenv('ZFSM_TEST_PREVIEW_SOURCE=inherited');
+if ($mode === 'preview_unread') putenv('ZFSM_TEST_PREVIEW_SOURCE=fail');
+$calls = tempnam(sys_get_temp_dir(), 'zfsm-calls');
+putenv('ZFSM_TEST_CALL_LOG='.$calls);
 $_POST = array('cmd' => 'inventory');
 if ($mode === 'pool') $_POST = array('cmd' => 'inventorysnapshots', 'pool' => 'tank');
 if ($mode === 'invalid') $_POST = array('cmd' => 'inventorysnapshots', 'pool' => '../tank');
@@ -37,9 +41,13 @@ if (in_array($mode, array('invalid', 'missing', 'gone', 'pool_failure', 'refresh
     check(count($answer['data']['pools']) === 1, 'Wrong pool count');
     $tree = $answer['data']['datasets']['tank'];
     check(isset($tree['child']['tank/data'], $tree['child']['tank/vol']), 'Dataset hierarchy missing');
-    // Main offers Discard Preview and hides Promote by the mark Preview sets; zfs's - for the rest leaves it out.
+    // Main offers Discard Preview and hides Promote by the mark Preview set on the dataset; one inherited, or zfs's -, leaves it out.
     $marks = array_map(function($dataset) { return $dataset['zfs.master:preview'] ?? null; }, array($tree, $tree['child']['tank/data'], $tree['child']['tank/vol']));
-    check($marks === array(null, $mode === 'preview' ? '1766000000' : null, null), 'Preview mark not passed through as zfs gave it: '.json_encode($marks));
+    $own = in_array($mode, array('preview', 'preview_unread'), true);
+    check($marks === array(null, $own ? '1766000000' : null, null), 'Preview mark not as Preview set it: '.json_encode($marks));
+    // Its source is read only for the marked, so a pool with no preview pays nothing.
+    $sources = array_values(preg_grep('/ name,source /', file($calls, FILE_IGNORE_NEW_LINES)));
+    check($sources === (strpos($mode, 'preview') === 0 ? array('get -H -o name,source zfs.master:preview tank/data') : array()), 'Mark source read: '.json_encode($sources));
     if ($mode === 'lazy') {
         check($answer['op'] === 'getDatasets', 'Expected dataset-first response');
         check($answer['data']['pools']['tank']['Snapshots'] === null, 'Pending snapshots must not be reported as zero');

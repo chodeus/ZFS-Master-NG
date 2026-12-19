@@ -293,6 +293,7 @@ function zfsmLoadPoolTree($pool, $include_snapshots, $exclusion_pattern, $extend
 
 	$datasets = zfsmIncludedDatasets(zfsmParseTable($result['output'], $columns), $exclusion_pattern);
 	if (!isset($datasets[$pool])) return zfsmEmptyDatasetTree($pool, 'Pool root dataset was not returned by zfs list');
+	zfsmPreviewOwnMarks($datasets);
 	if ((int)$extended === 1) zfsmLoadUserProperties($pool, $datasets);
 
 	$total_snapshots = $include_snapshots ? zfsmAttachSnapshots($pool, $datasets) : 0;

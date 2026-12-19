@@ -349,8 +349,8 @@ async function confirm() {
     return Array.from(menu, option => option.text).filter(text => ['Discard Preview', 'Promote Dataset', 'Destroy'].includes(text));
   };
   assert.deepEqual(rowMenu({origin: 'tank/data@a', 'zfs.master:preview': '1766000000'}), ['Discard Preview'], 'a preview offers Discard Preview, not Promote');
-  assert.deepEqual(rowMenu({origin: 'tank/data@a'}), ['Promote Dataset'], 'a plain clone keeps Promote');
-  assert.deepEqual(rowMenu({'zfs.master:preview': '1766000000'}), [], 'one made by hand below a preview inherits the mark, but is no clone: neither');
+  assert.deepEqual(rowMenu({origin: 'tank/data@a'}), ['Promote Dataset'], 'a plain clone keeps Promote, as does one made by hand in a preview: the inventory drops its inherited mark');
+  assert.deepEqual(rowMenu({'zfs.master:preview': '1766000000'}), [], 'the mark without an origin: neither');
   window.eval(handlers('function discardPreview(', 'function promoteDataset('));
   const formatAt = page.indexOf('function formatAnswer(');
   window.eval(page.slice(formatAt, page.indexOf('\n  }\n', formatAt) + 4));

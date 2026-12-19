@@ -810,6 +810,13 @@ if [ "$1" = "list" ] && contains_arg 'filesystem,volume' "$@" && contains_arg '-
 	exit 0
 fi
 
+# The inventory's read of where the marked datasets' mark comes from: ZFSM_TEST_PREVIEW_SOURCE inherited from above, or fail; else local.
+if [ "$1" = "get" ] && [ "$4" = name,source ] && [ "$5" = zfs.master:preview ]; then
+	[ "${ZFSM_TEST_PREVIEW_SOURCE:-}" = fail ] && { printf "cannot get property for '%s': Input/output error\n" "$6" >&2; exit 1; }
+	shift 5; for d in "$@"; do if [ "${ZFSM_TEST_PREVIEW_SOURCE:-}" = inherited ]; then printf '%s\tinherited from tank\n' "$d"; else printf '%s\tlocal\n' "$d"; fi; done
+	exit 0
+fi
+
 if [ "$1" = "list" ] && contains_arg 'snapshot' "$@" && contains_arg '-r' "$@"; then
 	if [ "${ZFSM_TEST_SNAPSHOT_FAIL:-0}" = 1 ]; then
 		printf 'simulated snapshot query failure\n' >&2
