@@ -218,6 +218,7 @@ same(array(array("/mnt/cache/da\rta", "/mnt/user/da\rta"), array("/da\rta")), zf
 env(array('ZFSM_TEST_USERS_MOUNT' => ''));
 same(array(array('name' => 'tank/a', 'mountpoint' => "/mnt/a\rb"), array('name' => 'tank/c', 'mountpoint' => "/mnt/c\r")), zfsmParseTable("tank/a\t/mnt/a\rb\ntank/c\t/mnt/c\r\n", array('name', 'mountpoint')), 'a carriage return stays in its row, as a value\'s last byte too');
 same(array('/data', '/data/tv'), zfsmShareViews(array('/mnt/cache/data', '/mnt/cache/data/tv', '/mnt/cache', '/elsewhere/data')), 'share views: a pool root is no share');
+same(array(), zfsmShareViews(array('/mnt/zfsm-preview/tank/data-preview-b', '/mnt/zfsm-preview/tank/data-preview-b/kid')), 'a snapshot preview\'s folder is no share');
 same('a?b?; c?d', zfsmSafeText("a<b>\nc'd"), 'unsafe characters, and a new line becomes a separator');
 same(500, strlen(zfsmSafeText(str_repeat('x', 900))), 'length cap');
 same(array('T: tank succeeded', 'T: tank/x failed: nope', 'T: tank/y failed: see the dialog', 'T: tank/z: moved'),
@@ -271,18 +272,19 @@ env(array('ZFSM_TEST_DESTROY_BUSY' => '0', 'ZFSM_TEST_USERS_MOUNT' => ''));
 $other = zfsmExplainBusy(array('succeeded' => array(), 'failed' => array('x' => 'permission denied')), 'tank/data');
 same('permission denied', $other['failed']['x'], 'other failures are left alone');
 
-// A process that exits between its two /proc reads must not hide the rest of its namespace.
+// A process that exits between its two /proc reads must not hide the rest of its namespace. Fake pids above Linux's pid_max (4194304), so
+// none is this PHP's own (zfsmDatasetUsers skips getmypid()).
 $proc = sys_get_temp_dir().'/zfsm-proc-'.getmypid();
-foreach (array('999990', '999991') as $fake_pid) {
+foreach (array('4194400', '4194401') as $fake_pid) {
 	mkdir($proc.'/'.$fake_pid.'/ns', 0777, true);
 	symlink('mnt:[4026999999]', $proc.'/'.$fake_pid.'/ns/mnt');
 	file_put_contents($proc.'/'.$fake_pid.'/comm', "app\n");
 }
-file_put_contents($proc.'/999991/mountinfo', "36 25 0:32 / /mnt/tank/data rw,relatime - zfs tank/data rw\n");
-same(array('process app (pid 999991) has it mounted'), zfsmDatasetUsers('tank/data', $proc), 'the next process in a namespace answers for one that exited');
+file_put_contents($proc.'/4194401/mountinfo', "36 25 0:32 / /mnt/tank/data rw,relatime - zfs tank/data rw\n");
+same(array('process app (pid 4194401) has it mounted'), zfsmDatasetUsers('tank/data', $proc), 'the next process in a namespace answers for one that exited');
 // A failed mountpoint list is not an empty one.
 env(array('ZFSM_TEST_USERS_LIST_FAIL' => '1'));
-same(array('(zfs could not list its mountpoints, so open files were not checked)', 'process app (pid 999991) has it mounted'), zfsmDatasetUsers('tank/data', $proc), 'a failed mountpoint list says so');
+same(array('(zfs could not list its mountpoints, so open files were not checked)', 'process app (pid 4194401) has it mounted'), zfsmDatasetUsers('tank/data', $proc), 'a failed mountpoint list says so');
 env(array('ZFSM_TEST_DESTROY_BUSY' => '1'));
 $unlisted = zfsmExplainBusy(destroyDataset('tank/data', 0), 'tank/data');
 same(false, strpos(reset($unlisted['failed']), 'No process'), 'a failed list must not report that nobody uses it: '.json_encode($unlisted));
