@@ -423,7 +423,8 @@ function usageCell(text, percent, free, display) {
 	return '<div class="usage-disk"><span style="width:'+width+'%" class="'+usage_color(width, free, display)+'"></span><span>'+text+'</span></div>';
 }
 
-function generateDatasetRow(zpool, zdataset, parent, show_status, destructive_mode, snap_max_days_alert, display) {
+// in_preview: a dataset above it is a snapshot preview, so its menu leaves Keep as Dataset to that one.
+function generateDatasetRow(zpool, zdataset, parent, show_status, destructive_mode, snap_max_days_alert, display, in_preview = false) {
 	var tr = '<tr id="'+datasetRowId(zdataset['name'])+'" class="zdataset-'+escapeHtml(zpool)+' '+escapeHtml(parent)+'" style="display: '+(show_status ? 'table-row' : 'none')+'">';
 	tr += rowLeadCell(zdataset['mountpoint']);
 
@@ -435,7 +436,7 @@ function generateDatasetRow(zpool, zdataset, parent, show_status, destructive_mo
 		+detailsLink('Details of '+zdataset['name'], '<i class="fa fa-hdd-o icon" style="color:'+icon_color+'"></i>', implodeWithKeys('<br>', properties))
 		+datasetBadges(zdataset)
 		+escapeHtml(zdataset['name'].substring(zdataset['name'].lastIndexOf("/") + 1));
-	tr += nameCell(label, '<button type="button" id="'+id+'" onclick="addDatasetContext('+safeJsArg(zpool)+', '+safeJsArg(zdataset['name'])+', '+snap_count+', '+safeJsArg(id)+', '+destructive_mode+', '+safeJsArg(zdataset['keystatus'])+', '+safeJsArg(zdataset['origin'] ?? '')+', '+safeJsArg(zdataset['type'] ?? 'filesystem')+', '+childSnapshotCount(zdataset)+', '+safeJsArg(zdataset['zfs.master:preview'] ?? '')+');" class="zfs_compact">Actions</button>');
+	tr += nameCell(label, '<button type="button" id="'+id+'" onclick="addDatasetContext('+safeJsArg(zpool)+', '+safeJsArg(zdataset['name'])+', '+snap_count+', '+safeJsArg(id)+', '+destructive_mode+', '+safeJsArg(zdataset['keystatus'])+', '+safeJsArg(zdataset['origin'] ?? '')+', '+safeJsArg(zdataset['type'] ?? 'filesystem')+', '+childSnapshotCount(zdataset)+', '+safeJsArg(zdataset['zfs.master:preview'] ?? '')+', '+(in_preview ? 1 : 0)+');" class="zfs_compact">Actions</button>');
 
 	tr += '<td class="zfsm-mount">'+(zdataset['mountpoint'] != "none" ? escapeHtml(zdataset['mountpoint']) : '')+'</td>';
 	tr += '<td class="zfsm-refer">'+zfsmSize(zdataset['referenced'])+'</td>';
@@ -449,15 +450,16 @@ function generateDatasetRow(zpool, zdataset, parent, show_status, destructive_mo
 	return tr+'</tr>';
 }
 
-function generateDatasetArrayRows(zpool, dataset, parent, show_status, destructive_mode, snap_max_days_alert, display) {
+function generateDatasetArrayRows(zpool, dataset, parent, show_status, destructive_mode, snap_max_days_alert, display, in_preview = false) {
 	var tr = '';
 	if (!dataset || dataset['_error']) return tr;
-	tr += generateDatasetRow(zpool, dataset, parent, show_status, destructive_mode, snap_max_days_alert, display);
+	tr += generateDatasetRow(zpool, dataset, parent, show_status, destructive_mode, snap_max_days_alert, display, in_preview);
 	if (hasDirectories(dataset)) {
 		tr += generateDatasetDirectoryRows(zpool, dataset, parent+' '+datasetChildClass(dataset['name']), show_status, destructive_mode);
 	}
 	Object.values(dataset.child || {}).forEach((child) => {
-		tr += generateDatasetArrayRows(zpool, child, parent+' '+datasetChildClass(dataset['name']), show_status, destructive_mode, snap_max_days_alert, display);
+		tr += generateDatasetArrayRows(zpool, child, parent+' '+datasetChildClass(dataset['name']), show_status, destructive_mode, snap_max_days_alert, display,
+			in_preview || Boolean(dataset['zfs.master:preview']));
 	});
 
 	return tr;

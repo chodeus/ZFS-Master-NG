@@ -1,6 +1,6 @@
 <?php
 // Snapshot previews: a writable clone of a snapshot, with its child datasets' when asked, mounted under ZFSM_PREVIEW_ROOT, outside the
-// shares. Runs skip one (zfsmScheduleSkipReasons); Discard Preview removes it. Keep and Switch build on the set, its undo and the own-set check.
+// shares. Runs skip one (zfsmScheduleSkipReasons); Discard Preview removes it and Keep as Dataset makes it a regular dataset.
 
 // When Preview made the dataset: a time, set on each clone of the set, so a dataset made by hand below one only inherits it.
 define('ZFSM_PREVIEW_MARK', 'zfs.master:preview');
@@ -170,11 +170,10 @@ function zfsmPreviewRemove($names) {
 	return array('stopped' => null, 'why' => '');
 }
 
-// 'names': $zdataset, the datasets below it and their snapshots, when each dataset is a clone marked here (a preview's own) and no snapshot
-// is held or cloned; else 'error'.
-function zfsmPreviewOwnSet($zdataset) {
+// 'props': $zdataset and each dataset below it, name => property => array(value, source), of origin, mountpoint and the mark; else 'error'.
+function zfsmPreviewProps($zdataset) {
 	if (!zfsmValidDatasetName($zdataset)) return array('error' => 'Invalid dataset name');
-	$read = runProcess('zfs', array('get', '-H', '-r', '-t', 'filesystem,volume', '-o', 'name,property,value,source', 'origin,'.ZFSM_PREVIEW_MARK, $zdataset));
+	$read = runProcess('zfs', array('get', '-H', '-r', '-t', 'filesystem,volume', '-o', 'name,property,value,source', 'origin,mountpoint,'.ZFSM_PREVIEW_MARK, $zdataset));
 	$valid = function($line) {
 		$parts = explode("\t", $line);
 		return count($parts) === 4 && zfsmValidDatasetName($parts[0]);
@@ -187,13 +186,31 @@ function zfsmPreviewOwnSet($zdataset) {
 	// A read cut short is no set: what it missed would stay.
 	$why = zfsmListUnread($read, $valid);
 	if ($why !== '' || !isset($props[$zdataset])) return array('error' => zfsmPreviewUnread($zdataset, $read, $why));
-	foreach ($props as $name => $prop) {
-		if (($prop[ZFSM_PREVIEW_MARK][1] ?? '') === 'local' && ($prop['origin'][0] ?? '-') !== '-') continue;
+	return array('error' => '', 'props' => $props);
+}
+
+// Whether a dataset's $prop (zfsmPreviewProps') has the mark set on it, not inherited.
+function zfsmPreviewMarkedHere($prop) {
+	return ($prop[ZFSM_PREVIEW_MARK][1] ?? '') === 'local';
+}
+
+// Whether a dataset's $prop (zfsmPreviewProps') is a clone Preview made: marked here, and a clone.
+function zfsmPreviewIsOwn($prop) {
+	return zfsmPreviewMarkedHere($prop) && ($prop['origin'][0] ?? '-') !== '-';
+}
+
+// 'names': $zdataset, the datasets below it and their snapshots, when each dataset is a clone marked here (a preview's own) and no snapshot
+// is held or cloned; else 'error'.
+function zfsmPreviewOwnSet($zdataset) {
+	$read = zfsmPreviewProps($zdataset);
+	if ($read['error'] !== '') return $read;
+	foreach ($read['props'] as $name => $prop) {
+		if (zfsmPreviewIsOwn($prop)) continue;
 		return array('error' => $name === $zdataset ? $zdataset.' is not a snapshot preview' : $name.' is below it, and Preview did not make it. Destroy removes them all');
 	}
 	$snapshots = zfsmPreviewSnapshots($zdataset);
 	if ($snapshots['error'] !== '') return $snapshots;
-	return array('error' => '', 'names' => array_merge(array_keys($props), $snapshots['names']));
+	return array('error' => '', 'names' => array_merge(array_keys($read['props']), $snapshots['names']));
 }
 
 // 'names': the snapshots in $zdataset and below (a recursive Take Snapshot makes them), when none is held or has a clone; else 'error'.
@@ -238,12 +255,40 @@ function zfsmDiscardPreview($zdataset) {
 	return $answer;
 }
 
+// Keep as Dataset: the mark off $zdataset, a preview, and each below it that has its own, deepest first, so runs take them; mounts, origins
+// and snapshots stay. One that fails stops the rest with the top still marked, so Keep as Dataset again finishes it.
+function zfsmKeepPreview($zdataset) {
+	$read = zfsmPreviewProps($zdataset);
+	if ($read['error'] !== '') return zfsmFailure($zdataset, 'Nothing was kept: '.$read['error']);
+	$top = $read['props'][$zdataset];
+	if (!zfsmPreviewIsOwn($top)) return zfsmFailure($zdataset, 'Nothing was kept: '.$zdataset.' is not a snapshot preview');
+	// Inside another preview it would only inherit that one's mark, and the runs would still skip it.
+	$above = zfsmPreviewMarkOf(substr($zdataset, 0, strrpos($zdataset, '/')));
+	if ($above['error'] !== '') return zfsmFailure($zdataset, 'Nothing was kept: '.$above['error']);
+	if ($above['value'] !== '-') return zfsmFailure($zdataset, 'Nothing was kept: '.$zdataset.' is inside a snapshot preview. Keep as Dataset on the preview at the top keeps it with the rest');
+	$marked = array_keys(array_filter($read['props'], 'zfsmPreviewMarkedHere'));
+	rsort($marked, SORT_STRING);
+	foreach ($marked as $name) {
+		$result = runProcess('zfs', array('inherit', ZFSM_PREVIEW_MARK, $name));
+		if (($result['code'] ?? 1) !== 0) return zfsmFailure($name, zfsmCommandError($result, 'zfs inherit failed').'. Keep as Dataset again finishes it');
+	}
+	return array('succeeded' => array($zdataset => 'Kept as a regular dataset; its mountpoint stays '.($top['mountpoint'][0] ?? '-').'. Schedules and Replicate no longer leave it out. '
+		.'Snapshots to keep can\'t remove the snapshot it was made from, '.$top['origin'][0].', while it is there.'), 'failed' => array());
+}
+
+// $zdataset's mark: its 'value' ('-' when none) and 'source'; else 'error'.
+function zfsmPreviewMarkOf($zdataset) {
+	$read = runProcess('zfs', array('get', '-H', '-o', 'value,source', ZFSM_PREVIEW_MARK, $zdataset));
+	if (($read['code'] ?? 1) !== 0) return array('error' => zfsmPreviewUnread($zdataset, $read, zfsmCommandError($read, 'zfs get failed')));
+	$parts = explode("\t", trim($read['output'] ?? ''));
+	return array('error' => '', 'value' => $parts[0], 'source' => $parts[1] ?? '');
+}
+
 // Why $zdataset can't be promoted: Preview made it; '' when it can be.
 function zfsmPreviewPromoteWhy($zdataset) {
-	$read = runProcess('zfs', array('get', '-H', '-o', 'value,source', ZFSM_PREVIEW_MARK, $zdataset));
-	if (($read['code'] ?? 1) !== 0) return zfsmPreviewUnread($zdataset, $read, zfsmCommandError($read, 'zfs get failed'));
-	$parts = explode("\t", trim($read['output'] ?? ''));
-	return ($parts[1] ?? '') === 'local' ? $zdataset.' is a snapshot preview: promoting it would move the older snapshots of its origin into it' : '';
+	$mark = zfsmPreviewMarkOf($zdataset);
+	if ($mark['error'] !== '') return $mark['error'];
+	return $mark['source'] === 'local' ? $zdataset.' is a snapshot preview: promoting it would move the older snapshots of its origin into it' : '';
 }
 
 // Drops the mark from each row of $datasets (name => row) that only inherits it, as a clone made by hand in a preview does: zfs list

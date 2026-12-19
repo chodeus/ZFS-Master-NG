@@ -560,8 +560,9 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
     context.attach('#' + id, opts);
   }
 
-  // preview: zfs.master:preview, cleared where zfsmPreviewOwnMarks reads it as inherited; Discard Preview checks it again.
-  function addDatasetContext(zpool, zdataset, snapscount, id, destructive_mode, encryption, origin, datasetType, childSnapscount, preview = '') {
+  // preview: zfs.master:preview, cleared where zfsmPreviewOwnMarks reads it as inherited; Discard Preview checks it again. in_preview: a
+  // dataset above it has it (generateDatasetArrayRows).
+  function addDatasetContext(zpool, zdataset, snapscount, id, destructive_mode, encryption, origin, datasetType, childSnapscount, preview = '', in_preview = 0) {
 	var opts = [];
 	var edit_opts = [];
 
@@ -694,7 +695,8 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		});
 	}
 
-	// Promote would move the origin's older snapshots into a preview; Discard removes only Preview's own set and its snapshots, so needs no Destructive Mode.
+	// Promote would move the origin's older snapshots into a preview; Discard removes only Preview's own set and its snapshots, and Keep removes
+	// nothing, so neither needs Destructive Mode.
 	if (origin && preview) {
 		opts.push({
 			text: _('Discard Preview'),
@@ -704,13 +706,22 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 				discardPreview(zdataset);
 			},
 		});
+		// Inside another preview Keep would leave it that one's mark (zfsmKeepPreview refuses): the top one keeps them all.
+		if (!in_preview) opts.push({
+			text: _('Keep as Dataset'),
+			icon: 'fa-check',
+			action: function(e) {
+				e.preventDefault();
+				keepPreview(zdataset, origin);
+			},
+		});
 	} else if (origin) {
 		opts.push({
 			text: _('Promote Dataset'),
 			icon: 'fa-upload',
 			action: function(e) {
 				e.preventDefault();
-				promoteDataset(zdataset);
+				promoteDataset(zdataset, origin);
 			},
 		});
 	}
@@ -1123,13 +1134,36 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 	  });
   }
 
-  function promoteDataset(zdataset) {
-	  $.post('<?=$urlzmadmin?>',{cmd: 'promotedataset', zdataset: zdataset},function(data) {
-		Swal2.fire({
-			title: 'Promote Result',
-			icon: 'info',
-			html: formatAnswer(parseJSONResponse(data))
-		});
+  function keepPreview(zdataset, origin) {
+	  Swal2.fire({
+		  title: '<strong>Keep as Dataset<br>'+escapeHtml(zdataset)+'</strong>',
+		  icon: 'warning',
+		  html: 'This makes the preview and everything below it regular datasets, mounted where they are now. Schedules and Replicate no longer leave them out, and a first copy of them sends all of their data. '
+			+'Snapshots to keep can\'t remove '+escapeHtml(origin)+' while this dataset is there.',
+		  confirmButtonText: 'Keep',
+		  showCancelButton: true
+	  }).then((result) => {
+		  if (!result.isConfirmed) return;
+		  $.post('<?=$urlzmadmin?>', {cmd: 'keeppreview', zdataset: zdataset}, function(data) {
+			  Swal2.fire({title: 'Keep Result', icon: 'info', html: formatAnswer(parseJSONResponse(data))});
+		  });
+	  });
+  }
+
+  // zfs-promote(8): the origin snapshot and those before it move to the clone, and the origin's dataset becomes its clone.
+  function promoteDataset(zdataset, origin) {
+	  var source = origin.split('@')[0];
+	  Swal2.fire({
+		  title: '<strong>Promote Dataset<br>'+escapeHtml(zdataset)+'</strong>',
+		  icon: 'warning',
+		  html: 'This moves '+escapeHtml(origin)+', and every snapshot of '+escapeHtml(source)+' older than it, to '+escapeHtml(zdataset)+', and makes '+escapeHtml(source)+' a clone of it.',
+		  confirmButtonText: 'Promote',
+		  showCancelButton: true
+	  }).then((result) => {
+		  if (!result.isConfirmed) return;
+		  $.post('<?=$urlzmadmin?>', {cmd: 'promotedataset', zdataset: zdataset}, function(data) {
+			  Swal2.fire({title: 'Promote Result', icon: 'info', html: formatAnswer(parseJSONResponse(data))});
+		  });
 	  });
   }
 
