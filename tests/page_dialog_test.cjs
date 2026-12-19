@@ -355,6 +355,18 @@ async function confirm() {
   assert.deepEqual(rowMenu({origin: 'tank/data@a', 'zfs.master:preview': '1766000000'}), ['Discard Preview', 'Keep as Dataset'], 'a preview offers Discard Preview and Keep as Dataset, not Promote');
   assert.deepEqual(rowMenu({origin: 'tank/data@a'}), ['Promote Dataset'], 'a plain clone keeps Promote, as does one made by hand in a preview: the inventory drops its inherited mark');
   assert.deepEqual(rowMenu({'zfs.master:preview': '1766000000'}), [], 'the mark without an origin: neither');
+  // Through Main's own row tree: a child preview made with it offers Discard Preview but leaves Keep as Dataset to the top one, as does
+  // anything deeper; one made by hand below (its inherited mark dropped by the inventory) offers neither.
+  const ds = (name, extra) => ({name, type: 'filesystem', creation: 1, used: 1, available: 1, referenced: 1, mountpoint: '/mnt/zfsm-preview/' + name, keystatus: 'none', child: {}, snapshots: [], directories: [], ...extra});
+  const marked = origin => ({'zfs.master:preview': '1766000000', origin});
+  const tree = window.document.createElement('tbody');
+  tree.innerHTML = window.generateDatasetArrayRows('tank', ds('tank/data-preview-a', {...marked('tank/data@a'), child: {kid: ds('tank/data-preview-a/kid', {...marked('tank/data/kid@a'),
+    child: {mine: ds('tank/data-preview-a/kid/mine', {child: {deep: ds('tank/data-preview-a/kid/mine/deep', marked('tank/data/kid/mine@a'))}})}})}}), 'zdataset-tank', true, 0, 30, {text: 1});
+  const menus = Array.from(tree.querySelectorAll('button[onclick^="addDatasetContext"]'), button => {
+    window.eval(button.getAttribute('onclick'));
+    return Array.from(menu, option => option.text).filter(text => ['Discard Preview', 'Keep as Dataset', 'Promote Dataset'].includes(text));
+  });
+  assert.deepEqual(menus, [['Discard Preview', 'Keep as Dataset'], ['Discard Preview'], [], ['Discard Preview']], 'Keep as Dataset only on the top preview of a tree');
   window.eval(handlers('function discardPreview(', 'function renameDataset('));
   const formatAt = page.indexOf('function formatAnswer(');
   window.eval(page.slice(formatAt, page.indexOf('\n  }\n', formatAt) + 4));

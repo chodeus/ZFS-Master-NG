@@ -155,7 +155,12 @@ putenv('ZFSM_TEST_PREVIEW_GET_FAIL=1');
 same("Nothing was kept: tank/data-preview-b-2 could not be read: cannot get property for 'tank/data-preview-b-2': Input/output error", $kept('tank/data-preview-b-2'), 'an unread set keeps nothing');
 putenv('ZFSM_TEST_PREVIEW_GET_FAIL=partial');
 same('Nothing was kept: tank/data-preview-b-2 could not be read: cannot iterate filesystems: Input/output error', $kept('tank/data-preview-b-2'), 'nor one read cut short');
+putenv('ZFSM_TEST_PREVIEW_GET_FAIL=mark');
+same("Nothing was kept: tank could not be read: cannot get property for 'tank': Input/output error", $kept('tank/data-preview-b-2'), 'nor one whose mark above is unread');
 putenv('ZFSM_TEST_PREVIEW_GET_FAIL');
+// Inside another preview it would inherit that one's mark: the runs would still skip it, and Discard of the top would refuse it.
+same('Nothing was kept: tank/data-preview-b-2/kid is inside a snapshot preview. Keep as Dataset on the preview at the top keeps it with the rest', $kept('tank/data-preview-b-2/kid'),
+	'a preview inside another keeps nothing');
 putenv('ZFSM_TEST_INHERIT_FAIL=tank/data-preview-b-2/kid');
 same(array('tank/data-preview-b-2/kid' => "cannot inherit zfs.master:preview for 'tank/data-preview-b-2/kid': permission denied. Keep as Dataset again finishes it"),
 	zfsmKeepPreview('tank/data-preview-b-2')['failed'], 'a failed one is named, with how to finish');

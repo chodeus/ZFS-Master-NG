@@ -560,8 +560,9 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
     context.attach('#' + id, opts);
   }
 
-  // preview: zfs.master:preview, cleared where zfsmPreviewOwnMarks reads it as inherited; Discard Preview checks it again.
-  function addDatasetContext(zpool, zdataset, snapscount, id, destructive_mode, encryption, origin, datasetType, childSnapscount, preview = '') {
+  // preview: zfs.master:preview, cleared where zfsmPreviewOwnMarks reads it as inherited; Discard Preview checks it again. in_preview: a
+  // dataset above it has it (generateDatasetArrayRows).
+  function addDatasetContext(zpool, zdataset, snapscount, id, destructive_mode, encryption, origin, datasetType, childSnapscount, preview = '', in_preview = 0) {
 	var opts = [];
 	var edit_opts = [];
 
@@ -705,7 +706,8 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 				discardPreview(zdataset);
 			},
 		});
-		opts.push({
+		// Inside another preview Keep would leave it that one's mark (zfsmKeepPreview refuses): the top one keeps them all.
+		if (!in_preview) opts.push({
 			text: _('Keep as Dataset'),
 			icon: 'fa-check',
 			action: function(e) {
