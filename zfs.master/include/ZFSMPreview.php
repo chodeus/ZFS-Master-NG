@@ -190,9 +190,14 @@ function zfsmPreviewProps($zdataset) {
 	return array('error' => '', 'props' => $props);
 }
 
-// Whether a dataset's $prop (zfsmPreviewProps') is a clone Preview made: the mark set on it, not inherited.
+// Whether a dataset's $prop (zfsmPreviewProps') has the mark set on it, not inherited.
+function zfsmPreviewMarkedHere($prop) {
+	return ($prop[ZFSM_PREVIEW_MARK][1] ?? '') === 'local';
+}
+
+// Whether a dataset's $prop (zfsmPreviewProps') is a clone Preview made: marked here, and a clone.
 function zfsmPreviewIsOwn($prop) {
-	return ($prop[ZFSM_PREVIEW_MARK][1] ?? '') === 'local' && ($prop['origin'][0] ?? '-') !== '-';
+	return zfsmPreviewMarkedHere($prop) && ($prop['origin'][0] ?? '-') !== '-';
 }
 
 // 'names': $zdataset, the datasets below it and their snapshots, when each dataset is a clone marked here (a preview's own) and no snapshot
@@ -258,7 +263,7 @@ function zfsmKeepPreview($zdataset) {
 	if ($read['error'] !== '') return zfsmFailure($zdataset, 'Nothing was kept: '.$read['error']);
 	$top = $read['props'][$zdataset];
 	if (!zfsmPreviewIsOwn($top)) return zfsmFailure($zdataset, 'Nothing was kept: '.$zdataset.' is not a snapshot preview');
-	$marked = array_keys(array_filter($read['props'], function($prop) { return ($prop[ZFSM_PREVIEW_MARK][1] ?? '') === 'local'; }));
+	$marked = array_keys(array_filter($read['props'], 'zfsmPreviewMarkedHere'));
 	rsort($marked, SORT_STRING);
 	foreach ($marked as $name) {
 		$result = runProcess('zfs', array('inherit', ZFSM_PREVIEW_MARK, $name));
