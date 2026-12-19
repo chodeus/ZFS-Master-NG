@@ -26,7 +26,7 @@ function zfsmTakeOverAwaited($zdataset, $row, $job) {
 
 // $row (zfsmScheduleListed's) as it lists once taken over: theirs no longer count.
 function zfsmTakeOverRow($row) {
-	return array($row[0], $row[1], false);
+	return array_replace($row, array(2 => false));
 }
 
 // Take Over's review of $zdataset (zfsmTakeOverCopies, zfsmTakeOverKeep, zfsmTakeOverMoving), its moves by server ('moving'), with 'plan', a digest of

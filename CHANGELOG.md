@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026.12.19.2 (beta)
+
+- Snapshots Admin: Preview opens a snapshot as a writable copy under `/mnt/zfsm-preview`, outside your shares, to look through, copy files from or point a container at. Include child datasets previews the datasets below it at the same snapshot
+- The Preview result gives the preview's path, with Copy and Browse, and lists the child datasets left out, with why
+- Main: Discard Preview, in a preview's Actions, removes it and the previews of its child datasets made with it, with their snapshots. It needs no Destructive Mode, and names any container or process still using it
+- Schedules and Replicate repeats skip a preview and the datasets inside one; Promote is refused on a preview
+- Snapshots Admin on a volume no longer says its mount details could not be read
+- Going back to an older version: discard previews first, as its runs don't skip them
+
 ## 2026.12.19
 
 - Take Over moves a dataset from the Sanoid/Syncoid script to your schedules, which skip it until then

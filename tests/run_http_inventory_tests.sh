@@ -12,6 +12,9 @@ mount -t tmpfs tmpfs /tmp
 # impact_test.php writes under /mnt/user, which on an Unraid host holds the user shares.
 mkdir -p /mnt/user
 mount -t tmpfs tmpfs /mnt/user
+# preview_test.php and discard_preview_test.php make folders under /mnt/zfsm-preview, where on an Unraid host snapshot previews mount.
+mkdir -p /mnt/zfsm-preview
+mount -t tmpfs tmpfs /mnt/zfsm-preview
 # Every zfsmLog call, and each script a test starts, appends to /var/log/zfs.master.log: never the host's.
 mount -t tmpfs tmpfs /var/log
 # install_lock_test.php removes the install lock in /var/run and puts a folder in its place: never the host's.
@@ -30,7 +33,7 @@ cp "$zfsm_repo/tests/fixtures/bin/zfs" "$zfsm_repo/tests/fixtures/bin/zpool" /tm
 chmod +x /tmp/zfsm-bin/zfs /tmp/zfsm-bin/zpool
 export ZFSM_TEST_DOCROOT=/tmp/zfsm-http-test ZFSM_TEST_BIN_DIR=/tmp/zfsm-bin
 touch /tmp/publishPaused
-for mode in full lazy pool invalid missing gone pool_failure snapshot_failure refresh_paused; do
+for mode in full lazy pool invalid missing gone pool_failure snapshot_failure refresh_paused preview preview_inherited preview_inherited_plain preview_unread; do
     "$zfsm_php" -n "$zfsm_repo/tests/inventory_route_test.php" "$mode"
 done
 "$zfsm_php" -n "$zfsm_repo/tests/inventory_timeout_test.php"
@@ -65,6 +68,8 @@ done
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_dialog_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_folder_dialog_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/take_over_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/preview_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/discard_preview_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/take_over_host_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/array_checks_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_notify_test.php"

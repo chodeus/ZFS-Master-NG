@@ -409,9 +409,9 @@ same(array(
 ), $previews, 'the dialog\'s start');
 same(array('Invalid dataset name'), array_values($preview('tank/bad name!')['failed']), 'a name that is none');
 // Each warning's section of the wiki's Warnings page, as GitHub names its heading: change the page and this together.
-same(array('read-only', 'mounted-legacy', 'sanoid-or-syncoid-snapshots', 'sanoid-or-syncoid-snapshots-after-take-over', 'snapshots-unread-after-take-over', null), array_map(function($row) { return zfsmScheduleSkippedWarning('tank/x', $row)['guide'] ?? null; },
-	array(array('on', 'legacy', true), array('off', 'legacy', true), array('off', '/mnt/tank/x', true), array('off', '/mnt/tank/x', 'again'), array('off', '/mnt/tank/x', 'unread'), array('off', '/mnt/tank/x', null))),
-	'Read Only first, then legacy, then Sanoid\'s, before or after Take Over, or unread after it; none for one a run takes');
+same(array('snapshot-preview', 'read-only', 'mounted-legacy', 'sanoid-or-syncoid-snapshots', 'sanoid-or-syncoid-snapshots-after-take-over', 'snapshots-unread-after-take-over', null), array_map(function($row) { return zfsmScheduleSkippedWarning('tank/x', $row)['guide'] ?? null; },
+	array(array('on', 'legacy', true, true), array('on', 'legacy', true), array('off', 'legacy', true), array('off', '/mnt/tank/x', true), array('off', '/mnt/tank/x', 'again'), array('off', '/mnt/tank/x', 'unread'), array('off', '/mnt/tank/x', null))),
+	'a snapshot preview first, then Read Only, legacy, Sanoid\'s, before or after Take Over, or unread after it; none for one a run takes');
 
 // A copy of a dataset can't start with a snapshot schedule of it or of one above it; None, other datasets' and Snapshot Every Dataset's
 // on a pool's own dataset, which it leaves out, don't count.
@@ -553,7 +553,7 @@ $previews = array_map($preview, array('tank/sanoid', 'tank/sanoid/kid', 'tank/go
 same(array(array(array('fact' => 'tank/sanoid has Sanoid or Syncoid snapshots', 'impact' => 'Scheduled snapshots and copies skip it', 'guide' => 'sanoid-or-syncoid-snapshots'), null, null),
 	array('', '', 'tank/gone could not be read: cannot open \'tank/gone\': dataset does not exist')), array(array_column($previews, 'warning'), array_column($previews, 'skipped')),
 	'the dialog warns of one no run takes, and says why of one gone');
-$reads = function($dataset) { return array('list -H -o name,readonly,zfs.master:takeover,mountpoint -t filesystem,volume -d 1 '.$dataset, 'list -H -o name -s name -t snapshot -d 1 '.$dataset); };
+$reads = function($dataset) { return array('list -H -o name,readonly,zfs.master:takeover,zfs.master:preview,mountpoint -t filesystem,volume -d 1 '.$dataset, 'list -H -o name -s name -t snapshot -d 1 '.$dataset); };
 same(array_merge($reads('tank/sanoid'), $reads('tank/sanoid/kid'), array($reads('tank/gone')[0])), $read('calls.log'), 'from reads of it and those just below, its names alone, and no read of names for one gone');
 putenv('ZFSM_TEST_COVER_FAIL=tank/sanoid');
 same('tank/sanoid could not be read: cannot open \'tank/sanoid\': Input/output error', $preview('tank/sanoid')['skipped'], 'one it can\'t read, with one below it can, says only why');

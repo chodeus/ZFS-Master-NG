@@ -373,6 +373,15 @@ try {
 			zfsmReturnAnswer(releaseDatasetSnapshot(zfsmPostString('snapshot')), 'ZFS Snapshot Release', 'Snapshot reference removed successfully', 'Unable to remove reference');
 			break;
 
+		case 'previewsnapshot':
+			$children = zfsmPostYes('children', 'Include child datasets');
+			zfsmReturnAnswer(is_string($children) ? zfsmFailure(zfsmPostString('snapshot'), $children) : zfsmSnapshotPreview(zfsmPostString('snapshot'), $children, time()), 'ZFS Snapshot Preview', 'Preview ready', 'Unable to preview snapshot');
+			break;
+
+		case 'discardpreview':
+			zfsmReturnAnswer(zfsmDiscardPreview(zfsmPostString('zdataset')), 'ZFS Discard Preview', 'Preview discarded', 'Unable to discard preview');
+			break;
+
 		case 'clonesnapshot':
 			zfsmReturnAnswer(cloneDatasetSnapshot(zfsmPostString('snapshot'), zfsmPostString('clone')), 'ZFS Snapshot Clone', 'Snapshot cloned successfully', 'Unable to clone snapshot');
 			break;

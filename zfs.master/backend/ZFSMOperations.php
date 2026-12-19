@@ -88,7 +88,7 @@ function zfsmSnapshotExists($name) {
 }
 
 function zfsmDatasetColumns() {
-	return array('name', 'type', 'used', 'available', 'referenced', 'encryption', 'keystatus', 'mountpoint', 'compression', 'compressratio', 'usedbysnapshots', 'quota', 'recordsize', 'atime', 'xattr', 'primarycache', 'readonly', 'casesensitivity', 'sync', 'creation', 'origin', 'volblocksize');
+	return array('name', 'type', 'used', 'available', 'referenced', 'encryption', 'keystatus', 'mountpoint', 'compression', 'compressratio', 'usedbysnapshots', 'quota', 'recordsize', 'atime', 'xattr', 'primarycache', 'readonly', 'casesensitivity', 'sync', 'creation', 'origin', 'volblocksize', ZFSM_PREVIEW_MARK);
 }
 
 function zfsmSnapshotColumns() {
@@ -294,6 +294,8 @@ function zfsmLoadPoolTree($pool, $include_snapshots, $exclusion_pattern, $extend
 	$datasets = zfsmIncludedDatasets(zfsmParseTable($result['output'], $columns), $exclusion_pattern);
 	if (!isset($datasets[$pool])) return zfsmEmptyDatasetTree($pool, 'Pool root dataset was not returned by zfs list');
 	if ((int)$extended === 1) zfsmLoadUserProperties($pool, $datasets);
+	// After the user properties, which bring an inherited mark back.
+	zfsmPreviewOwnMarks($datasets);
 
 	$total_snapshots = $include_snapshots ? zfsmAttachSnapshots($pool, $datasets) : 0;
 	$tree = zfsmBuildDatasetNode($pool, $datasets, zfsmDatasetChildren($datasets, $pool));
@@ -678,6 +680,8 @@ function setDatasetProperty($zdataset, $property, $value) {
 
 function promoteDataset($zdataset, $zforce = 0) {
 	if (!zfsmDatasetExists($zdataset)) return zfsmFailure($zdataset, 'Dataset does not exist');
+	$why = zfsmPreviewPromoteWhy($zdataset);
+	if ($why !== '') return zfsmFailure($zdataset, 'Nothing was promoted: '.$why);
 	return commandAnswer($zdataset, runProcess('zfs', array('promote', $zdataset)));
 }
 
