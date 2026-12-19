@@ -560,7 +560,8 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
     context.attach('#' + id, opts);
   }
 
-  function addDatasetContext(zpool, zdataset, snapscount, id, destructive_mode, encryption, origin, datasetType, childSnapscount) {
+  // preview: zfs.master:preview as zfs lists it, so also inherited below a preview; Discard Preview checks it is the dataset's own.
+  function addDatasetContext(zpool, zdataset, snapscount, id, destructive_mode, encryption, origin, datasetType, childSnapscount, preview = '') {
 	var opts = [];
 	var edit_opts = [];
 
@@ -693,7 +694,17 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		});
 	}
 
-	if (origin) {
+	// Promote would move the origin's older snapshots into a preview; Discard removes only Preview's own set and its snapshots, so needs no Destructive Mode.
+	if (origin && preview) {
+		opts.push({
+			text: _('Discard Preview'),
+			icon: 'fa-eye-slash',
+			action: function(e) {
+				e.preventDefault();
+				discardPreview(zdataset);
+			},
+		});
+	} else if (origin) {
 		opts.push({
 			text: _('Promote Dataset'),
 			icon: 'fa-upload',
@@ -1094,6 +1105,21 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 			icon: 'info',
 			html: formatAnswer(parseJSONResponse(data))
 		});
+	  });
+  }
+
+  function discardPreview(zdataset) {
+	  Swal2.fire({
+		  title: '<strong>Discard Preview<br>'+escapeHtml(zdataset)+'</strong>',
+		  icon: 'warning',
+		  html: 'This removes the preview, the previews of its child datasets made with it, and their snapshots. Anything changed in the preview is lost.',
+		  confirmButtonText: 'Discard',
+		  showCancelButton: true
+	  }).then((result) => {
+		  if (!result.isConfirmed) return;
+		  $.post('<?=$urlzmadmin?>', {cmd: 'discardpreview', zdataset: zdataset}, function(data) {
+			  Swal2.fire({title: 'Discard Result', icon: 'info', html: formatAnswer(parseJSONResponse(data))});
+		  });
 	  });
   }
 

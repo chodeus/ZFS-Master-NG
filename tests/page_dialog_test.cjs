@@ -45,6 +45,7 @@ let scheduleAnswer = null;
 let takeOverPreview = {};
 let takeOverAnswer = {};
 let folderAnswer = null;
+let discardAnswer = null;
 // Answers held back to arrive late, as a slow plan would.
 const lateAnswers = [];
 let holdReplicate = false;
@@ -59,6 +60,7 @@ window.$.post = (url, data, done) => {
   if (data.cmd === 'previewtakeover') done(JSON.stringify(takeOverPreview));
   if (data.cmd === 'takeover') done(JSON.stringify(takeOverAnswer));
   if (['schedulefolder', 'schedulefolderout', 'scheduleremove'].includes(data.cmd) && folderAnswer !== null) done(folderAnswer);
+  if (data.cmd === 'discardpreview' && discardAnswer !== null) done(discardAnswer);
   const reply = window.$.Deferred();
   replies.push(reply);
   return reply.promise();
@@ -339,6 +341,35 @@ async function confirm() {
   snapshotsAdmin(0, 3).action({preventDefault() {}});
   snapshotsAdmin(2, 3).action({preventDefault() {}});
   assert.deepEqual(opened, ['/zfsm-snaps?zpool=tank&zdataset=tank&children=1', '/zfsm-snaps?zpool=tank&zdataset=tank'], 'only snapshots under it: the list opens with the child datasets');
+  // A row's Actions, as Main draws it: a preview (marked and a clone) offers Discard Preview outside Destructive Mode, and no Promote.
+  const rowMenu = extra => {
+    const body = window.document.createElement('tbody');
+    body.innerHTML = window.generateDatasetRow('tank', {name: 'tank/data-preview-a', type: 'filesystem', creation: 1, used: 1, available: 1, referenced: 1, mountpoint: '/mnt/zfsm-preview/tank/data-preview-a', keystatus: 'none', child: {}, snapshots: [], directories: [], ...extra}, 'zdataset-tank', true, 0, 30, {text: 1});
+    window.eval(body.querySelector('button').getAttribute('onclick'));
+    return Array.from(menu, option => option.text).filter(text => ['Discard Preview', 'Promote Dataset', 'Destroy'].includes(text));
+  };
+  assert.deepEqual(rowMenu({origin: 'tank/data@a', 'zfs.master:preview': '1766000000'}), ['Discard Preview'], 'a preview offers Discard Preview, not Promote');
+  assert.deepEqual(rowMenu({origin: 'tank/data@a'}), ['Promote Dataset'], 'a plain clone keeps Promote');
+  assert.deepEqual(rowMenu({'zfs.master:preview': '1766000000'}), [], 'one made by hand below a preview inherits the mark, but is no clone: neither');
+  window.eval(handlers('function discardPreview(', 'function promoteDataset('));
+  const formatAt = page.indexOf('function formatAnswer(');
+  window.eval(page.slice(formatAt, page.indexOf('\n  }\n', formatAt) + 4));
+  // Its confirm says what goes and that changes in it are lost; Cancel sends nothing, Discard sends the dataset and shows the answer.
+  const discards = () => posts.filter(post => post.cmd === 'discardpreview');
+  const said = () => window.document.querySelector('.swal2-html-container').textContent;
+  window.discardPreview('tank/data-preview-a');
+  await settle();
+  assert.deepEqual([window.document.querySelector('.swal2-title').textContent, said()], ['Discard Previewtank/data-preview-a', 'This removes the preview, the previews of its child datasets made with it, and their snapshots. Anything changed in the preview is lost.'], 'the confirm names the preview and what is lost');
+  window.Swal2.clickCancel();
+  await settle();
+  assert.equal(discards().length, 0, 'Cancel discards nothing');
+  discardAnswer = JSON.stringify({succeeded: {'tank/data-preview-a': 'Success'}, failed: []});
+  window.discardPreview('tank/data-preview-a');
+  await settle();
+  await confirm();
+  assert.deepEqual([discards(), window.document.querySelector('.swal2-title').textContent, said()], [[{cmd: 'discardpreview', zdataset: 'tank/data-preview-a'}], 'Discard Result', '\u2003\u2003tank/data-preview-a: Success'], 'Discard sends the dataset and shows the answer');
+  window.Swal2.close();
+  await settle();
   // Pool Info opens the pool it was asked for, its name encoded in the address.
   window.eval(handlers('function poolInfo(', 'function addDirectoryContext('));
   const boxes = [];
