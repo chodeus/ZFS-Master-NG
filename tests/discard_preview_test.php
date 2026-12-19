@@ -54,15 +54,15 @@ same(array('tank/clone' => "Nothing was promoted: tank/clone could not be read: 
 	'an unread mark is no plain clone');
 putenv('ZFSM_TEST_PREVIEW_GET_FAIL');
 
-// Discard: only a preview's own set, without snapshots, once nothing uses it; each alone, deepest first.
+// Discard: only a preview's own set and its snapshots, once nothing uses them; each alone, deepest first.
 same(array('tank/data-preview-b' => 0), zfsmDiscardPreview('tank/data-preview-b')['succeeded'], 'Discard removes a preview');
 same(array(), $previews(), 'and nothing of it is left');
-same('tank/clone', zfsmTestProp($work, 'tank/data@b', 'clones'), 'its origin no longer lists it, so the snapshot can go');
+same('tank/clone', zfsmTestProp($work, 'tank/data@b', 'clones'), 'its origin lists only the clone made by hand now');
 same(array('Nothing was discarded: tank/clone is not a snapshot preview', 'Nothing was discarded: tank/plain is not a snapshot preview', 'Nothing was discarded: tank/gone is gone',
 	'Nothing was discarded: Invalid dataset name'), array($refused('tank/clone'), $refused('tank/plain'), $refused('tank/gone'), $refused('tank/bad name!')),
 	'a plain clone, a dataset, one gone and a name that is none stay');
 same(array('tank/data-preview-b'), $made(true), 'a preview with its child');
-// Something of its own below, or a snapshot, keeps the set; Destroy is the way then.
+// Something of its own below keeps the set; Destroy is the way then.
 runProcess('zfs', array('create', 'tank/data-preview-b/kid/mine'));
 same('Nothing was discarded: tank/data-preview-b/kid/mine is below it, and Preview did not make it. Destroy removes them all', $refused('tank/data-preview-b'), 'a dataset made in a preview');
 runProcess('zfs', array('destroy', 'tank/data-preview-b/kid/mine'));
