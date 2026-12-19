@@ -2,17 +2,12 @@
 
 ## Unreleased
 
-- Comments: the cover read's and the fake zfs's within two lines (afd0db1)
-- Snapshot Preview tests: a destroy of a dataset that is gone fails as zfs's does, and the undo goes on past it (21a6991)
-- Snapshot Preview: removing a preview removes the folder zfs leaves at its mountpoint (3aedfeb)
-- Snapshot Preview: a two-line comment on the preview's name (86a9164)
-- Snapshot Preview backend: a writable clone of a snapshot and its child datasets, which runs skip (3803b47)
-- Discard Preview test comments: its snapshots go with it; the origin keeps the hand clone (75ef136)
-- Discard Preview test: Discard removes the folder of the preview's own mountpoint (8fb08ff)
-- Discard Preview: removes a snapshot preview's own set; Promote refuses a preview (b2a87dc)
-- Inventory: drop an inherited preview mark after Load ZnapZend Data's user properties, which brought it back (aec4af9)
-- Main: Discard Preview only on a dataset Preview made; a clone made by hand in a preview keeps Promote (a9c8105)
-- Snapshot Preview UI: Preview in Snapshots Admin, Discard Preview on Main; a volume's snapshots no longer say their mount details are unread (9cdbb40)
+- Snapshots Admin: Preview opens a snapshot as a writable copy under `/mnt/zfsm-preview`, outside your shares, to look through, copy files from or point a container at. Include child datasets previews the datasets below it at the same snapshot
+- The Preview result gives the preview's path, with Copy and Browse, and lists the child datasets left out, with why
+- Main: Discard Preview, in a preview's Actions, removes it and the previews of its child datasets made with it, with their snapshots. It needs no Destructive Mode, and names any container or process still using it
+- Schedules and Replicate repeats skip a preview and the datasets inside one; Promote is refused on a preview
+- Snapshots Admin on a volume no longer says its mount details could not be read
+- Going back to an older version: discard previews first, as its runs don't skip them
 
 ## 2026.12.19.1 (beta)
 
