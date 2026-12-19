@@ -382,6 +382,10 @@ try {
 			zfsmReturnAnswer(zfsmDiscardPreview(zfsmPostString('zdataset')), 'ZFS Discard Preview', 'Preview discarded', 'Unable to discard preview');
 			break;
 
+		case 'keeppreview':
+			zfsmReturnAnswer(zfsmKeepPreview(zfsmPostString('zdataset')), 'ZFS Keep Preview', 'Preview kept as a dataset', 'Unable to keep preview');
+			break;
+
 		case 'clonesnapshot':
 			zfsmReturnAnswer(cloneDatasetSnapshot(zfsmPostString('snapshot'), zfsmPostString('clone')), 'ZFS Snapshot Clone', 'Snapshot cloned successfully', 'Unable to clone snapshot');
 			break;

@@ -1,6 +1,6 @@
 <?php
-// Discard Preview and Promote's refusal on snapshot previews (include/ZFSMPreview.php), made by Preview on the fake zfs's small pool
-// (ZFSM_TEST_REPL_DIR); tests/preview_test.php covers Preview itself.
+// Discard Preview, Keep as Dataset and Promote's refusal on snapshot previews (include/ZFSMPreview.php), made by Preview on the fake zfs's
+// small pool (ZFSM_TEST_REPL_DIR); tests/preview_test.php covers Preview itself.
 
 error_reporting(E_ALL);
 set_error_handler(function($severity, $message, $file, $line) {
@@ -126,6 +126,44 @@ same('discarded', $refused('tank/data-preview-b'), 'and Discard removes it');
 // A mark set by hand on a dataset that is no clone: never discarded.
 runProcess('zfs', array('set', 'zfs.master:preview=1', 'tank/plain'));
 same('Nothing was discarded: tank/plain is not a snapshot preview', $refused('tank/plain'), 'a dataset of its own with the mark');
+
+// Keep as Dataset: the mark off the preview and each below it with its own, deepest first and the top last; it stays mounted where it is,
+// a clone of its snapshot, and the runs take it and what is below it.
+$kept = function($zdataset) { $answer = zfsmKeepPreview($zdataset); return $answer['succeeded'] ? current($answer['succeeded']) : current($answer['failed']); };
+$runsSay = function($zdataset) { return zfsmScheduleSnapshotNot($zdataset, zfsmScheduleCoverRead(array('snap_prefix' => '', 'snap_pattern' => 'YmdHis'), 10)); };
+same(array('tank/data-preview-b'), $made(true), 'a preview with its child, to keep');
+runProcess('zfs', array('create', 'tank/data-preview-b/kid/mine'));
+same('tank/data-preview-b/kid/mine is a snapshot preview. Scheduled snapshots and copies skip it', $runsSay('tank/data-preview-b/kid/mine'), 'one made by hand in it is skipped too, by the mark it inherits');
+@unlink($work.'/calls.log');
+same('Kept as a regular dataset; its mountpoint stays /mnt/zfsm-preview/tank/data-preview-b. Schedules and Replicate no longer leave it out. '
+	.'Snapshots to keep can\'t remove the snapshot it was made from, tank/data@b, while it is there.', $kept('tank/data-preview-b'), 'Keep says where it stays and which snapshot stays');
+same(array('inherit zfs.master:preview tank/data-preview-b/kid', 'inherit zfs.master:preview tank/data-preview-b'), array_values(preg_grep('/^inherit /', $read('calls.log'))),
+	'each that has its own mark, the deepest first');
+same(array('-', '-', '/mnt/zfsm-preview/tank/data-preview-b', 'tank/data@b'), array(zfsmTestProp($work, 'tank/data-preview-b', 'zfs.master:preview'),
+	zfsmTestProp($work, 'tank/data-preview-b/kid', 'zfs.master:preview'), zfsmTestProp($work, 'tank/data-preview-b', 'mountpoint'), zfsmTestProp($work, 'tank/data-preview-b', 'origin')),
+	'no mark left; its mountpoint and origin stay');
+same(array('', '', ''), array($runsSay('tank/data-preview-b'), $runsSay('tank/data-preview-b/kid'), $runsSay('tank/data-preview-b/kid/mine')), 'the runs take it and all below it');
+same(array('Nothing was discarded: tank/data-preview-b is not a snapshot preview', '', 'Nothing was kept: tank/data-preview-b is not a snapshot preview'),
+	array($refused('tank/data-preview-b'), zfsmPreviewPromoteWhy('tank/data-preview-b'), $kept('tank/data-preview-b')), 'kept, it is no preview: no Discard, Promote can, no second Keep');
+same(array('Nothing was kept: tank/clone is not a snapshot preview', 'Nothing was kept: tank/plain is not a snapshot preview', 'Nothing was kept: tank/gone is gone',
+	'Nothing was kept: Invalid dataset name'), array($kept('tank/clone'), $kept('tank/plain'), $kept('tank/gone'), $kept('tank/bad name!')),
+	'a plain clone, a dataset with the mark set by hand, one gone and a name that is none');
+same('1', zfsmTestProp($work, 'tank/plain', 'zfs.master:preview'), 'and the refused keep their mark');
+// One that fails stops there, the top still marked, so its menu still offers Keep; Keep again finishes it.
+same(array('tank/data-preview-b-2'), $made(true), 'another preview with its child');
+putenv('ZFSM_TEST_PREVIEW_GET_FAIL=1');
+same("Nothing was kept: tank/data-preview-b-2 could not be read: cannot get property for 'tank/data-preview-b-2': Input/output error", $kept('tank/data-preview-b-2'), 'an unread set keeps nothing');
+putenv('ZFSM_TEST_PREVIEW_GET_FAIL=partial');
+same('Nothing was kept: tank/data-preview-b-2 could not be read: cannot iterate filesystems: Input/output error', $kept('tank/data-preview-b-2'), 'nor one read cut short');
+putenv('ZFSM_TEST_PREVIEW_GET_FAIL');
+putenv('ZFSM_TEST_INHERIT_FAIL=tank/data-preview-b-2/kid');
+same(array('tank/data-preview-b-2/kid' => "cannot inherit zfs.master:preview for 'tank/data-preview-b-2/kid': permission denied. Keep as Dataset again finishes it"),
+	zfsmKeepPreview('tank/data-preview-b-2')['failed'], 'a failed one is named, with how to finish');
+putenv('ZFSM_TEST_INHERIT_FAIL');
+same(array('1700000000', '1700000000'), array(zfsmTestProp($work, 'tank/data-preview-b-2', 'zfs.master:preview'), zfsmTestProp($work, 'tank/data-preview-b-2/kid', 'zfs.master:preview')),
+	'and nothing after it lost its mark');
+same(true, strpos($kept('tank/data-preview-b-2'), 'Kept as a regular dataset') === 0, 'Keep again finishes it');
+same(array('-', '-'), array(zfsmTestProp($work, 'tank/data-preview-b-2', 'zfs.master:preview'), zfsmTestProp($work, 'tank/data-preview-b-2/kid', 'zfs.master:preview')), 'no mark left');
 
 echo "discard preview tests passed\n";
 
