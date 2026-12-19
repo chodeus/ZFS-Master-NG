@@ -12,6 +12,9 @@ mount -t tmpfs tmpfs /tmp
 # impact_test.php writes under /mnt/user, which on an Unraid host holds the user shares.
 mkdir -p /mnt/user
 mount -t tmpfs tmpfs /mnt/user
+# preview_test.php makes a folder under /mnt/zfsm-preview, where on an Unraid host snapshot previews mount.
+mkdir -p /mnt/zfsm-preview
+mount -t tmpfs tmpfs /mnt/zfsm-preview
 # Every zfsmLog call, and each script a test starts, appends to /var/log/zfs.master.log: never the host's.
 mount -t tmpfs tmpfs /var/log
 # install_lock_test.php removes the install lock in /var/run and puts a folder in its place: never the host's.
@@ -65,6 +68,7 @@ done
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_dialog_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_folder_dialog_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/take_over_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/preview_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/take_over_host_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/array_checks_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_notify_test.php"

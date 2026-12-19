@@ -170,6 +170,7 @@ $log_lines = array(
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwnRo not taken: '.zfsmScheduleSkipped('tank/CanaryOwnRo', array('on', '/mnt/tank/CanaryOwnRo', false)).'. Remove its schedule in Settings',
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwnGone not taken: tank/CanaryOwnGone is gone. Remove its schedule in Settings',
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwnLeg not taken: '.zfsmScheduleSkipped('tank/CanaryOwnLeg', array('off', 'legacy', false)).'. Remove its schedule in Settings',
+	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwnPv not taken: '.zfsmScheduleSkipped('tank/CanaryOwnPv', array('off', '/mnt/zfsm-preview/tank/CanaryOwnPv', false, true)).'. Remove its schedule in Settings',
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwnSan not taken: '.zfsmScheduleSkipped('tank/CanaryOwnSan', array('off', '/mnt/tank/CanaryOwnSan', true)).'. Take it over in its Schedules, or remove its schedule in Settings',
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwn Again not taken: '.zfsmScheduleSkipped('tank/CanaryOwn Again', array('off', '/mnt/tank/CanaryOwn Again', 'again')).'. Take it over in its Schedules, or remove its schedule in Settings',
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwn Unread not taken: '.zfsmScheduleSkipped('tank/CanaryOwn Unread', array('off', '/mnt/tank/CanaryOwn Unread', 'unread')).'. Remove its schedule in Settings',
@@ -253,6 +254,7 @@ $log_lines = array(
 		.'you remove it: /mnt/user/CanaryFm Share/tank_CanaryFm Was; its folder is not there now, so it copies nothing until you set its folder again: /mnt/user/CanaryFm Gone Dir'),
 	$rp_line('0a1b2c44', 'the copy of tank/CanaryRp Ro, once tank/CanaryRp Ro is no longer Read Only'),
 	$rp_line('0a1b2c45', 'the copy of tank/CanaryRp Leg, once tank/CanaryRp Leg is no longer mounted legacy'),
+	$rp_line('0a1b2c52', 'the copy of tank/CanaryRp Pv, once tank/CanaryRp Pv is no longer a snapshot preview'),
 	$rp_line('0a1b2c46', 'the copy of tank/CanaryRp San, once tank/CanaryRp San no longer has Sanoid or Syncoid snapshots'),
 	$rp_line('0a1b2c47', 'the copy of tank/CanaryRpLo, once Leave Out (CanaryLoName) no longer leaves it out'),
 	$rp_line('0a1b2c48', 'the dataset that holds the copies of the datasets in tank'),
@@ -512,6 +514,7 @@ has($own.'of tank/'.$token('CanaryOwnRo').' not taken: tank/'.$token('CanaryOwnR
 	$log, 'and why it took none');
 has($own.'of tank/'.$token('CanaryOwnGone').' not taken: tank/'.$token('CanaryOwnGone')." is gone. Remove its schedule in Settings\n", $log, 'of one gone');
 has($own.'of tank/'.$token('CanaryOwnLeg').' not taken: tank/'.$token('CanaryOwnLeg')." is mounted legacy. Scheduled snapshots and copies skip it. Remove its schedule in Settings\n", $log, 'of one mounted legacy');
+has($own.'of tank/'.$token('CanaryOwnPv').' not taken: tank/'.$token('CanaryOwnPv')." is a snapshot preview. Scheduled snapshots and copies skip it. Remove its schedule in Settings\n", $log, 'of a snapshot preview');
 has($own.'of tank/'.$token('CanaryOwnSan').' not taken: tank/'.$token('CanaryOwnSan')." has Sanoid or Syncoid snapshots. Scheduled snapshots and copies skip it. Take it over in its Schedules, or remove its schedule in Settings\n", $log, 'of one with Sanoid\'s snapshots');
 has($own.'of 1 of 1 dataset(s) (tank/'.$token('CanaryOwnSelf').' and below) taken. Not taken: tank/'.$token('CanaryOwnSelf')." has Sanoid or Syncoid snapshots. Scheduled snapshots and copies skip it\n",
 	$log, 'and one that took those below but not its own');
@@ -697,6 +700,7 @@ $rp_seen = function($id, $named) use ($token, $snap) {
 };
 foreach (array(array('0a1b2c44', 'the copy of tank/'.$token('CanaryRp Ro').', once tank/'.$token('CanaryRp Ro').' is no longer Read Only'),
 	array('0a1b2c45', 'the copy of tank/'.$token('CanaryRp Leg').', once tank/'.$token('CanaryRp Leg').' is no longer mounted legacy'),
+	array('0a1b2c52', 'the copy of tank/'.$token('CanaryRp Pv').', once tank/'.$token('CanaryRp Pv').' is no longer a snapshot preview'),
 	array('0a1b2c46', 'the copy of tank/'.$token('CanaryRp San').', once tank/'.$token('CanaryRp San').' no longer has Sanoid or Syncoid snapshots'),
 	array('0a1b2c47', 'the copy of tank/'.$token('CanaryRpLo').', once Leave Out ('.$token('CanaryLoName').') no longer leaves it out'),
 	array('0a1b2c48', 'the dataset that holds the copies of the datasets in tank'),

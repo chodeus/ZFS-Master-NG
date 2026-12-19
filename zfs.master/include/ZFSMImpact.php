@@ -219,10 +219,10 @@ function zfsmMountinfoHasShare($mountinfo, $shares) {
 	return false;
 }
 
-// /mnt/<pool>/<share> as Unraid's user shares see it: '/<share>'.
+// /mnt/<pool>/<share> as Unraid's user shares see it: '/<share>'. A snapshot preview's folder is none.
 function zfsmShareViews($paths) {
 	$shares = array();
-	foreach ($paths as $path) if (preg_match('~^/mnt/[^/]+(/.+)$~', $path, $match) === 1) $shares[] = $match[1];
+	foreach ($paths as $path) if (!zfsmUnderAny($path, array(ZFSM_PREVIEW_ROOT)) && preg_match('~^/mnt/[^/]+(/.+)$~', $path, $match) === 1) $shares[] = $match[1];
 	return $shares;
 }
 
