@@ -18,6 +18,7 @@ function zfsmImpactHtml(preview, heading) {
 	const items = preview.objects || preview.newer || [];
 	if (items.length) html += list(items);
 	if (preview.automatic > 0) html += warn(esc(preview.automatic)+' of these '+(preview.automatic === 1 ? 'was' : 'were')+' made by Sanoid or Syncoid. Replication may need them.');
+	if (preview.copy_base) html += warn(esc(preview.copy_base)+' is the newest snapshot of this Read Only dataset. If the dataset is a copy, the next copy into it builds on this snapshot and usually fails without it.');
 	if (preview.clones && preview.clones.length) html += warn('These clones depend on it. Promote or remove them first:')+list(preview.clones);
 	if (preview.held && preview.held.length) html += warn('These snapshots have a hold. Release them first:')+list(preview.held);
 	return html;

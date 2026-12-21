@@ -348,11 +348,9 @@ function zfsmReplicateSent($plan, $zdataset, $snapshot, $take, $target, $tag, $s
 		$stopping = zfsmJobStopping();
 		$why = $stopping ? ZFSM_JOBS_STOP_WHY : rtrim($result['errors'] !== '' ? $result['errors'] : 'exit code '.$result['code'], '.');
 		list($token) = zfsmReplicaTargetToken($target, $plan['dest']);
-		$then = $token === '' ? '.' : ($stopping && $scheduled ? '. The next run carries on from where it stopped.' : '. Replicate it again to carry on from where it stopped.');
-		if ($token === null) $then = '. Whether it can carry on from where it stopped could not be read.'.($take ? ' The snapshot it took stays for the next try.' : '');
 		// Only a copy read as holding no token, after a failure the other end saw, frees the snapshot this run took.
 		$lost = $result['lost'] ?? false;
-		if ($take && $token === '' && $lost) $then = '; the copy there may hold it already, so the snapshot it took is kept.';
+		$then = zfsmReplicateFailedThen($why, $token, $take, $lost, $stopping, $scheduled);
 		// Before the snapshot it took goes, which its hold would refuse.
 		$unheld = zfsmKeepStopped($zdataset, $tag, $token, $held);
 		if ($take && $token === '' && !$lost) runProcess('zfs', array('destroy', $zdataset.'@'.$snapshot));
@@ -365,4 +363,15 @@ function zfsmReplicateSent($plan, $zdataset, $snapshot, $take, $target, $tag, $s
 	$note = implode('. ', array_filter(array($unmarked, zfsmReplicaTargetHeld($target, $plan), $plan['holder'] ? zfsmReplicaHolderClear($target, $plan['dest']) : '', zfsmReplicaNoteCarry($target, $plan, $zdataset, $notes), zfsmKeepRelease($zdataset, $tag)), 'strlen'));
 	zfsmLog('Replication of '.$what.' finished'.$how.'.'.($note !== '' ? ' '.$note.'.' : ''), LOG_NOTICE);
 	return array(0, 'Replication of '.$what.' finished'.$how.'.'.($note !== '' ? ' '.zfsmSafeText($note.'.') : ''), $note === '' ? 'normal' : 'warning');
+}
+
+// What a failed send's notification says after why ($why): whether it carries on from where it stopped ($token, zfsmReplicaTargetToken's)
+// and keeps the snapshot it took ($take), or what to do about a copy that changed after its newest snapshot (wiki Warnings).
+function zfsmReplicateFailedThen($why, $token, $take, $lost, $stopping, $scheduled) {
+	if ($token === null) return '. Whether it can carry on from where it stopped could not be read.'.($take ? ' The snapshot it took stays for the next try.' : '');
+	if ($token !== '') return $stopping && $scheduled ? '. The next run carries on from where it stopped.' : '. Replicate it again to carry on from where it stopped.';
+	if ($take && $lost) return '; the copy there may hold it already, so the snapshot it took is kept.';
+	if (preg_match('/^cannot receive incremental stream: destination .+ has been modified$/', $why) !== 1) return '.';
+	return '. The copy changed after its newest snapshot, usually because a newer one was deleted from it. Roll the copy back to its newest snapshot'
+		.($scheduled ? ', and the next run sends the changes.' : ', then replicate again.');
 }

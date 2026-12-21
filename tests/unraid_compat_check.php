@@ -512,6 +512,22 @@ switch ($check) {
 		popup_styles($html, $docroot);
 		break;
 
+	// The newest snapshot of a Read Only dataset is marked (zfsmCopyBases), no other: the fixture's dataset is Read Only here, its
+	// Sanoid snapshot the newest.
+	case 'snapshot_popup_newest':
+		putenv('ZFSM_TEST_READONLY=on');
+		putenv('ZFSM_TEST_SNAPSHOT_AUTO=1');
+		putenv('ZFSM_TEST_NEWER=autosnap_2023-11-14_22:15:00_hourly');
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		$_GET = array('zpool' => 'tank', 'zdataset' => 'tank/data');
+		ob_start();
+		require $docroot.'/plugins/zfs.master/frontend/ZFSMAdminDatasetSnaps.php';
+		$html = ob_get_clean();
+		$auto = 'autosnap_2023-11-14_22:15:00_hourly';
+		if (strpos($html, '<td class="zfsm-snap-name" title="tank/data@'.$auto.'" data-text="'.$auto.'">'.$auto.'<span class="zfsm-badge" title="The newest snapshot of this Read Only dataset. If the dataset is a copy, the next copy into it builds on this snapshot.">newest</span></td>') === false) { fwrite(STDERR, "the newest snapshot of a Read Only dataset is not marked\n"); exit(1); }
+		if (strpos($html, '<td class="zfsm-snap-name" title="tank/data@daily" data-text="daily">daily</td>') === false) { fwrite(STDERR, "an older snapshot of a Read Only dataset is marked\n"); exit(1); }
+		break;
+
 	// A note as the page prints it in the row, its Note cell and its Note action; one that could not be read turns notes off and says so.
 	case 'snapshot_popup_notes':
 	case 'snapshot_popup_notes_unread':

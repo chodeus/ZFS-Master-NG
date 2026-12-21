@@ -112,8 +112,35 @@ function zfsmPreviewFinish($preview, $target, $mode, $objects, $dataset) {
 	return $preview;
 }
 
+// The newest snapshot of each Read Only dataset, by dataset: if it is a copy, the next copy into it builds on that one (wiki Warnings,
+// the copy changed after its newest snapshot). $children: those below too, else its own. null when that can't be read.
+function zfsmCopyBases($zdataset, $children) {
+	$result = runProcess('zfs', array_merge(array('list', '-H', '-p', '-o', 'name,readonly,createtxg', '-t', 'filesystem,volume,snapshot'), $children ? array('-r') : array('-d', '1'), array($zdataset)));
+	if (($result['code'] ?? 1) !== 0) return null;
+	$readonly = $newest = array();
+	foreach (zfsmLines($result['output'] ?? '') as $row) {
+		$parts = explode("\t", $row);
+		if (count($parts) !== 3) continue;
+		$dataset = explode('@', $parts[0], 2)[0];
+		if ($dataset === $parts[0]) $readonly[$dataset] = $parts[1] === 'on';
+		elseif (!isset($newest[$dataset]) || zfsmTxgIsNewer($parts[2], $newest[$dataset][1])) $newest[$dataset] = array($parts[0], $parts[2]);
+	}
+	$bases = array();
+	foreach ($newest as $dataset => $snapshot) if ($readonly[$dataset] ?? false) $bases[$dataset] = $snapshot[0];
+	return $bases;
+}
+
+// $preview of deleting snapshots of $dataset with 'copy_base', the one of them a copy may build on (zfsmCopyBases); its error set when unread.
+function zfsmPreviewCopyBase($preview, $dataset) {
+	if ($preview['error'] !== '') return $preview;
+	$bases = zfsmCopyBases($dataset, false);
+	if ($bases === null) return array_merge($preview, array('error' => 'Unable to check whether this is the newest snapshot of a copy', 'can_proceed' => false, 'token' => ''));
+	$preview['copy_base'] = in_array($bases[$dataset] ?? '', $preview['objects'], true) ? $bases[$dataset] : '';
+	return $preview;
+}
+
 function zfsmDestroyPreview($target, $recursive) {
-	$preview = array('objects' => array(), 'reclaim' => null, 'clones' => array(), 'held' => array(), 'automatic' => 0, 'boot_pool' => '', 'error' => '', 'can_proceed' => false, 'token' => '');
+	$preview = array('objects' => array(), 'reclaim' => null, 'clones' => array(), 'held' => array(), 'automatic' => 0, 'boot_pool' => '', 'copy_base' => '', 'error' => '', 'can_proceed' => false, 'token' => '');
 	$preview['error'] = zfsmDestroyTargetRefusal($target);
 	if ($preview['error'] !== '') return $preview;
 	$force = (string)$recursive === '1';
@@ -132,7 +159,8 @@ function zfsmDestroyPreview($target, $recursive) {
 	}
 	if ($preview['reclaim'] === null) $preview['reclaim'] = zfsmDatasetUsed($target);
 	// A leaf lists the same with or without force, but force also unmounts: the mode is part of what was reviewed.
-	return zfsmPreviewFinish($preview, $target, $force ? 'force' : 'plain', $preview['objects'], explode('@', $target, 2)[0]);
+	$preview = zfsmPreviewFinish($preview, $target, $force ? 'force' : 'plain', $preview['objects'], explode('@', $target, 2)[0]);
+	return strpos($target, '@') === false ? $preview : zfsmPreviewCopyBase($preview, explode('@', $target, 2)[0]);
 }
 
 // createtxg is 64-bit, so compare it as a decimal string.

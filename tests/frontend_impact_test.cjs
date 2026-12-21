@@ -23,6 +23,10 @@ assert.match(html({objects: ['a', 'b'], clones: [], held: [], automatic: 2}, 'h'
 assert.match(html({newer: ['a'], clones: [], automatic: 1}, 'h'), /1 of these was made by Sanoid or Syncoid/, 'rollback too, in the singular');
 assert.doesNotMatch(html({objects: ['a'], clones: [], held: [], automatic: 0}, 'h'), /Sanoid/, 'none counted, no line');
 assert.doesNotMatch(html({error: 'nope', boot_pool: 'flash', automatic: 3}, 'h'), /boots from|Sanoid/, 'an error shows only itself');
+// The newest snapshot of a Read Only dataset (zfsmCopyBases): what a copy loses without it, the name escaped.
+assert.match(html({objects: ['backup/a@x', 'backup/<b>@y'], clones: [], held: [], copy_base: 'backup/<b>@y'}, 'h'),
+  /<\/ul><p style="color:#e22828;margin:\.5em 0">backup\/&lt;b&gt;@y is the newest snapshot of this Read Only dataset\. If the dataset is a copy, the next copy into it builds on this snapshot and usually fails without it\.<\/p>$/);
+assert.doesNotMatch(html({objects: ['backup/a@x'], clones: [], held: [], copy_base: ''}, 'h'), /newest/, 'none, no line');
 
 const many = html({objects: Array.from({length: 60}, (_, n) => `tank@${n}`), clones: [], held: []}, 'h');
 assert.equal((many.match(/<li/g) || []).length, 51, 'a long list is capped');

@@ -19,6 +19,7 @@ define('ZFSM_NOTIFY_GUIDES', array(
 	'/^Scheduled copies under [^\n]*? dataset\(s\) copied(?:, \d+ left out by Leave Out)?\. /m' => 'scheduled-copies',
 	'/ could not be read as a list of schedules\. No schedule runs /' => 'the-schedules-file-cant-be-read',
 	'/ is an empty dataset that holds the copies below it\. /' => 'an-empty-dataset-holds-the-copies-below-it',
+	'/ has been modified\. The copy changed after its newest snapshot/' => 'the-copy-changed-after-its-newest-snapshot',
 	// Replicate's refusals that its dialog guides (zfsmReplicaRefusal); replicate_test checks each against its guide.
 	'/This server has no key yet, or its RAM copy could not be made/' => 'no-key-or-the-key-could-not-be-used',
 	'/This server does not accept replicas from this key/' => 'copies-not-accepted',

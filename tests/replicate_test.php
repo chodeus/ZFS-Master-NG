@@ -316,6 +316,29 @@ same('warning: '.$wiki.'no-bookmark-for-the-next-run', $linked(), 'with its View
 same(1, substr_count((string)@file_get_contents(zfsmLogFile()), 'Replication of tank/data@b to backup/data finished (in full). The bookmark for the next run could not be made: zfs bookmark failed (exit 1). The next run needs the snapshot of this run to send only the changes.'."\n"),
 	'as does the log');
 
+// A copy whose newest snapshot was deleted there: Snapshots Admin marks that snapshot and Delete's review says so (zfsmCopyBases); the
+// next run fails and says what to do (Warnings), by hand or scheduled; once the copy is back at its newest snapshot left, a run lands.
+$fresh();
+same(array(0, 0), array(zfsmRunReplicate('tank/data', 'a', 'backup/data'), zfsmRunReplicate('tank/data', 'b', 'backup/data')), 'a copy and its changes');
+runProcess('zfs', array('snapshot', 'tank/data@c'));
+same(array(array('backup/data' => 'backup/data@b'), array('backup/data' => 'backup/data@b'), array()), array(zfsmCopyBases('backup/data', false), zfsmCopyBases('backup', true), zfsmCopyBases('tank/data', false)),
+	'the Read Only copy has its newest snapshot marked, read alone or from the pool down; the dataset, not Read Only, has none');
+$deleting = zfsmDestroyPreview('backup/data@b', 0);
+same(array('', 'backup/data@b', true), array(zfsmDestroyPreview('backup/data@a', 0)['copy_base'], $deleting['copy_base'], $deleting['can_proceed']), 'only a review that deletes the newest names it, and may go ahead');
+same(false, empty(zfsmDeleteSnapshotsReviewed('backup/data@b', 0, $deleting['token'])['succeeded']), 'deleted');
+$reset();
+same(1, zfsmRunReplicate('tank/data', 'c', 'backup/data'), 'the next run fails');
+same(array('warning: Replication of tank/data@c to backup/data failed: cannot receive incremental stream: destination backup/data has been modified. The copy changed after its newest snapshot, usually because a newer one was deleted from it. Roll the copy back to its newest snapshot, then replicate again.'),
+	$read('notify-detail.log'), 'and says what to do');
+same('warning: '.$wiki.'the-copy-changed-after-its-newest-snapshot', $linked(), 'with its View link');
+$told = array();
+same(1, zfsmRunReplicate('tank/data', 'c', 'backup/data', null, false, '', array('notify' => function($title, $text, $type) use (&$told) { $told[] = $type.': '.$text; })), 'a scheduled run fails too');
+same(array('warning: Replication of tank/data@c to backup/data failed: cannot receive incremental stream: destination backup/data has been modified. The copy changed after its newest snapshot, usually because a newer one was deleted from it. Roll the copy back to its newest snapshot, and the next run sends the changes.'),
+	$told, 'and says its next run sends the changes');
+same(false, empty(rollbackDatasetSnapshot('backup/data@a')['succeeded']), 'the copy rolled back to its newest snapshot left');
+same(0, zfsmRunReplicate('tank/data', 'c', 'backup/data'), 'and the next run lands');
+same(array('backup/data@a', 'backup/data@c'), $names('backup/data', 'snapshot'), 'with the changes since that snapshot');
+
 // When one side fails the other does too; the notification gives the side that failed first.
 $fresh();
 putenv('ZFSM_TEST_SEND_FAIL=1');
