@@ -513,8 +513,11 @@ switch ($check) {
 		break;
 
 	// The newest snapshot of a Read Only dataset is marked (zfsmCopyBases), no other: the fixture's dataset is Read Only here, its
-	// Sanoid snapshot the newest.
+	// Sanoid snapshot the newest. One that could not be read marks none and says so.
 	case 'snapshot_popup_newest':
+	case 'snapshot_popup_newest_unread':
+		$unread = $check === 'snapshot_popup_newest_unread';
+		if ($unread) putenv('ZFSM_TEST_COPY_READ_FAIL=1');
 		putenv('ZFSM_TEST_READONLY=on');
 		putenv('ZFSM_TEST_SNAPSHOT_AUTO=1');
 		putenv('ZFSM_TEST_NEWER=autosnap_2023-11-14_22:15:00_hourly');
@@ -524,6 +527,12 @@ switch ($check) {
 		require $docroot.'/plugins/zfs.master/frontend/ZFSMAdminDatasetSnaps.php';
 		$html = ob_get_clean();
 		$auto = 'autosnap_2023-11-14_22:15:00_hourly';
+		$said = strpos($html, '<span id="zfsm-newest-unread" class="zfsm-status zfsm-error">Newest marks are off: they could not be read.</span>') !== false;
+		if ($unread) {
+			if (!$said || strpos($html, 'zfsm-badge" title="The newest') !== false || strpos($html, 'tank/data@'.$auto) === false) { fwrite(STDERR, "newest marks that could not be read are not said to be off, or one is marked\n"); exit(1); }
+			break;
+		}
+		if ($said) { fwrite(STDERR, "newest marks that were read are said to be off\n"); exit(1); }
 		if (strpos($html, '<td class="zfsm-snap-name" title="tank/data@'.$auto.'" data-text="'.$auto.'">'.$auto.'<span class="zfsm-badge" title="The newest snapshot of this Read Only dataset. If the dataset is a copy, the next copy into it builds on this snapshot.">newest</span></td>') === false) { fwrite(STDERR, "the newest snapshot of a Read Only dataset is not marked\n"); exit(1); }
 		if (strpos($html, '<td class="zfsm-snap-name" title="tank/data@daily" data-text="daily">daily</td>') === false) { fwrite(STDERR, "an older snapshot of a Read Only dataset is marked\n"); exit(1); }
 		break;

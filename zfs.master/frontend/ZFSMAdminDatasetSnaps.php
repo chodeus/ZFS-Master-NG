@@ -27,7 +27,7 @@ list($snapshot_result, $children_found, $snapshot_access, $snapshot_notes, $copy
 		return $with_children ? zfsmSnapshotAccessTree($zdataset) : zfsmSnapshotAccess($zpool, $zdataset);
 	}, null);
 	$notes = !$result['snapshots'] ? array() : $timed(function() use ($zdataset, $with_children) { return zfsmSnapshotNotes($zdataset, $with_children); }, null);
-	// Unread (null), no snapshot is marked newest: Delete's review reads it again, and refuses while it can't.
+	// Unread (null): no snapshot is marked newest and the page says so (zfsm-newest-unread); Delete's review reads it again, and refuses while it can't.
 	$bases = !$result['snapshots'] ? array() : $timed(function() use ($zdataset, $with_children) { return zfsmCopyBases($zdataset, $with_children); }, null);
 	return array($result, $children, $access, $notes, $bases);
 });
@@ -130,6 +130,7 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
 		<span id="zfsm-snap-shown" class="zfsm-status"></span>
 		<?php if ($access_unread): ?><span id="zfsm-access-unread" class="zfsm-status zfsm-error">Browse and changes are off: the mount details could not be read.</span><?php endif; ?>
 		<?php if ($snapshots && $notes_unread): ?><span id="zfsm-notes-unread" class="zfsm-status zfsm-error">Notes are off: they could not be read.</span><?php endif; ?>
+		<?php if ($snapshots && $copy_bases === null): ?><span id="zfsm-newest-unread" class="zfsm-status zfsm-error">Newest marks are off: they could not be read.</span><?php endif; ?>
 	</div>
 	<?php endif; ?>
 	<div class="zfsm-table-scroll">
