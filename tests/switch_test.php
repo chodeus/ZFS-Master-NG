@@ -324,4 +324,15 @@ same(array('tank - - - no', 'tank/data - to - yes', "$aside tank/data@b away $pa
 	'tank/data#b', "$aside/kid@c", "$aside@c", 'tank/data/kid/deep@b', 'tank/data/kid@b', 'tank/data/layer@b', 'tank/data/nob@c', 'tank/data/shut@b', 'tank/data@a', 'tank/data@b',
 	'zstd'), array_merge($state(), array(getDatasetProperty('tank', 'tank/data', 'compression'))), 'the pool once switched');
 
+// One zfs set does not mount (canmount=noauto): the end mounts the aside where the answer says it is, or the switch is undone.
+foreach (array('' => array('succeeded' => array('tank/data@b' => $switched), 'failed' => array()), "ZFSM_TEST_MOUNT_FAIL=$aside" => array('succeeded' => array(),
+	'failed' => array('tank/data@b' => "$aside could not be mounted: cannot mount '/mnt/$aside': directory is not empty. Nothing was switched"))) as $env => $answer) {
+	$fresh();
+	$set('tank/data', 'canmount', 'noauto');
+	if ($env !== '') putenv($env);
+	same($answer, zfsmSwitchRun('tank/data@b', $token, $now), 'canmount noauto: '.($env !== '' ? 'its aside not mounted, undone' : 'switched'));
+	if ($env !== '') putenv(strstr($env, '=', true));
+	same($env !== '' ? $start : "$aside tank/data@b away $path yes", $env !== '' ? $state() : $state()[2], 'and the pool');
+}
+
 echo "switch tests passed\n";

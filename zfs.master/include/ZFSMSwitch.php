@@ -91,7 +91,8 @@ function zfsmSwitchSteps($snapshot, $plan) {
 		$why = zfsmSwitchStep($step, $done);
 		if ($why !== '') return zfsmSwitchUndo($done, $why, $plan);
 	}
-	$why = zfsmSwitchMount($plan['mounted']);
+	// The aside's too, where the answer says it is: zfs set mounts only canmount=on, and from OpenZFS 2.2 exits 0 when that mount fails.
+	$why = zfsmSwitchMount(array_merge($plan['mounted'], array_map($moved, array_values(array_intersect($plan['switched'], $plan['mounted'])))));
 	return $why === '' ? '' : zfsmSwitchUndo($done, $why, $plan);
 }
 
