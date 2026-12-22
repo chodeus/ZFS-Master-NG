@@ -166,6 +166,24 @@ same(array('tank/aside' => 'Nothing was promoted: tank/aside could not be read: 
 putenv('ZFSM_TEST_PREVIEW_GET_FAIL');
 $set('tank/aside', ZFSM_SWITCH_MARK, 'to');
 same('', zfsmSwitchPromoteWhy('tank/aside'), 'a switched one can be');
+// And a clone of a snapshot of a switched one or of an aside: its promote would move the snapshots up to it, so the aside's origin, into it.
+$held = 'Nothing was promoted: tank/aside is a clone of tank/data@c, and tank/data is part of a switch to an older snapshot: promoting it would move snapshots the switch needs into it. Switch back first';
+$set('tank/data', ZFSM_SWITCH_MARK, 'to');
+same(array('tank/aside' => $held), promoteDataset('tank/aside')['failed'], 'a clone of a switched one');
+same('', zfsmSwitchPromoteWhy('tank/aside/inner'), 'not one inside that clone, which is none');
+$set('tank/data', ZFSM_SWITCH_MARK, 'away');
+same(array('tank/aside' => $held), promoteDataset('tank/aside')['failed'], 'a clone of an aside');
+same(array(), preg_grep('/^promote /', $read('calls.log')), 'neither promoted');
+$unread = function($what) { return "Nothing was promoted: tank/$what could not be read: cannot get property for 'tank/$what': Input/output error"; };
+putenv('ZFSM_TEST_PREVIEW_GET_FAIL=origin');
+same(array('tank/aside' => $unread('aside')), promoteDataset('tank/aside')['failed'], 'its origin unread');
+putenv('ZFSM_TEST_PREVIEW_GET_FAIL=tank/data');
+same(array('tank/aside' => $unread('data')), promoteDataset('tank/aside')['failed'], 'its origin\'s mark unread');
+putenv('ZFSM_TEST_PREVIEW_GET_FAIL');
+$unset('tank/data', ZFSM_SWITCH_MARK);
+$set('tank', ZFSM_SWITCH_MARK, 'to');
+same('', zfsmSwitchPromoteWhy('tank/aside'), 'one that only inherits the mark, below a switched one, has none to lose');
+$unset('tank', ZFSM_SWITCH_MARK);
 
 // Runs: a snapshot schedule skips an aside and all in it, and takes a switched dataset.
 $cfg = array('snap_prefix' => 'auto-', 'snap_pattern' => 'YmdHis', 'snap_utc' => 1);

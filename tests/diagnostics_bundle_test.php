@@ -115,6 +115,7 @@ $log_lines = array(
 	// Promote's refusals (zfsmPreviewPromoteWhy, zfsmSwitchPromoteWhy), naming the dataset again.
 	$action('ZFS Dataset Promote', 'tank/CanaryPro Pv', 'Nothing was promoted: tank/CanaryPro Pv is a snapshot preview: promoting it would move the older snapshots of its origin into it'),
 	$action('ZFS Dataset Promote', 'tank/CanaryPro Sw', 'Nothing was promoted: tank/CanaryPro Sw is set aside by a switch to an older snapshot: promoting it would take the older snapshots back from the dataset switched'),
+	$action('ZFS Dataset Promote', 'tank/CanaryPro Cl', 'Nothing was promoted: tank/CanaryPro Cl is a clone of tank/CanaryPro Src@CanaryPro Snap, and tank/CanaryPro Src is part of a switch to an older snapshot: promoting it would move snapshots the switch needs into it. Switch back first'),
 	// Switch's refusals, failures and undo (zfsmSwitchRun), naming the dataset, one below it and the aside.
 	...array_map(function($said) use ($action) { return $action('ZFS Snapshot Switch', 'tank/CanarySw One@CanarySwSnap', $said); }, ZFSM_TEST_SWITCH_SAID),
 	// A folder's name holding what ends a dataset's in a log line.
@@ -515,6 +516,8 @@ has('ZFS Dataset Promote: tank/'.$token('CanaryPro Pv').' failed: Nothing was pr
 	." is a snapshot preview: promoting it would move the older snapshots of its origin into it\n", $log, 'Promote\'s refusal of a preview keeps its why');
 has('ZFS Dataset Promote: tank/'.$token('CanaryPro Sw').' failed: Nothing was promoted: tank/'.$token('CanaryPro Sw')
 	." is set aside by a switch to an older snapshot: promoting it would take the older snapshots back from the dataset switched\n", $log, 'and of a switch\'s aside');
+has('ZFS Dataset Promote: tank/'.$token('CanaryPro Cl').' failed: Nothing was promoted: tank/'.$token('CanaryPro Cl').' is a clone of tank/'.$token('CanaryPro Src').'@'.$token('CanaryPro Snap')
+	.', and tank/'.$token('CanaryPro Src')." is part of a switch to an older snapshot: promoting it would move snapshots the switch needs into it. Switch back first\n", $log, 'and of a clone of a snapshot a switch holds');
 $switch = array("'" => '?', 'CanarySw One' => $token('CanarySw One'), 'CanarySw Kid' => $token('CanarySw Kid'), 'CanarySwSnap' => $token('CanarySwSnap'),
 	'CanarySw One-switched-2026-12-22' => $token('CanarySw One-switched-2026-12-22'));
 foreach (ZFSM_TEST_SWITCH_SAID as $said) has(strtr("ZFS Snapshot Switch: tank/CanarySw One@CanarySwSnap failed: $said\n", $switch), $log, 'Switch\'s words stay: '.$said);

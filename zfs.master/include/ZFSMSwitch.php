@@ -302,11 +302,19 @@ function zfsmSwitchWaitsWith($waiting, $switched) {
 	return array_values(array_filter($waiting, function($zdataset) use ($switched) { return zfsmUnderAny($zdataset, $switched); }));
 }
 
-// Why $zdataset can't be promoted: it is the aside of a switch, or inside one, whose older snapshots the switched dataset holds; '' when it can.
+// Why $zdataset can't be promoted: it is the aside of a switch, or inside one, whose older snapshots the switched dataset holds, or a clone of a
+// snapshot of either or of a switched one, whose snapshots up to it promote would move; '' when it can.
 function zfsmSwitchPromoteWhy($zdataset) {
 	$mark = zfsmPreviewMarkOf($zdataset, ZFSM_SWITCH_MARK);
 	if ($mark['error'] !== '') return $mark['error'];
-	return $mark['value'] === 'away' ? $zdataset.' is set aside by a switch to an older snapshot: promoting it would take the older snapshots back from the dataset switched' : '';
+	if ($mark['value'] === 'away') return $zdataset.' is set aside by a switch to an older snapshot: promoting it would take the older snapshots back from the dataset switched';
+	$origin = zfsmPreviewMarkOf($zdataset, 'origin');
+	if ($origin['error'] !== '' || !zfsmValidSnapshotName($origin['value'])) return $origin['error'];
+	$from = explode('@', $origin['value'], 2)[0];
+	$held = zfsmPreviewMarkOf($from, ZFSM_SWITCH_MARK);
+	if ($held['error'] !== '') return $held['error'];
+	if ($held['value'] !== 'away' && array($held['value'], $held['source']) !== array('to', 'local')) return '';
+	return $zdataset.' is a clone of '.$origin['value'].', and '.$from.' is part of a switch to an older snapshot: promoting it would move snapshots the switch needs into it. Switch back first';
 }
 
 ?>

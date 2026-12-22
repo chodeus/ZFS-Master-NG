@@ -84,9 +84,8 @@ function zfsmSwitchBackMarked($prop) {
 	return ($prop[ZFSM_SWITCH_MARK] ?? null) === array('to', 'local');
 }
 
-// Of the switch of $zdataset, with $now and $away the zfsmPreviewProps of it and of $aside: 'switched', each marked (zfsmSwitchBackMarked) whose
-// place in the aside holds a clone of it, parents first; 'across', each right below one switched that is not; 'unmark', each marked that is not switched,
-// its part of the aside gone from it; 'mountpoints', each switched one's set on itself, array(now, aside's), else null.
+// Of $zdataset's switch, $now and $away the zfsmPreviewProps of it and $aside: 'switched', each marked whose place in the aside holds a clone of it, parents first;
+// 'across', each right below one switched that is not; 'unmark', the other marked ones; 'mountpoints', of each switched, array(now, aside's), null if not its own.
 function zfsmSwitchBackSets($zdataset, $aside, $now, $away) {
 	$own = function($prop) { return ($prop['mountpoint'][1] ?? '') === 'local' ? $prop['mountpoint'][0] : null; };
 	$mountpoints = array();
