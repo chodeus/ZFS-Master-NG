@@ -121,7 +121,8 @@ same(array('succeeded' => array('tank/vault' => 0, 'tank/rawclone' => 0) + $moun
 	'Unlock passes over one already mounted, and mounts the clone made elsewhere of its key');
 
 // A key's dataset with no mountpoint: Lock unmounts those below mounted elsewhere and Unlock mounts them again, as zfs refuses to unmount or
-// mount the dataset itself. One there using a key still locked waits for it.
+// mount the dataset itself. One there using a key still locked waits for it. A fresh pool: the one passed over above is under vault's mount now.
+$fresh();
 same(array('succeeded' => array('tank/box' => 0), 'failed' => array()), lockDataset('tank/box'), 'Lock of a key\'s dataset with no mountpoint works');
 same(array('tank/box' => 'unavailable', 'tank/box/media' => 'unavailable'), $state('keystatus', array('tank/box', 'tank/box/media')), 'Lock of a key\'s dataset with no mountpoint unloads its key');
 same(array('tank/box' => 'no', 'tank/box/media' => 'no', 'tank/box/vclone' => 'no'), $state('mounted', array('tank/box', 'tank/box/media', 'tank/box/vclone')),

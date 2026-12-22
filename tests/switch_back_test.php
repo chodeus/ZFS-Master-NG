@@ -355,6 +355,22 @@ same(array(array(), str_replace(' none no', ' legacy no', $none), array()), arra
 same(array(), zfsmDiscardPreview($preview)['failed'], 'that preview discarded');
 $unset('tank/data/kid/deep', 'mountpoint');
 same($start, $state(), 'and the pool as before the switch');
+// One with its own path below one whose mountpoint is none: its part in the preview gets its path below the preview, not none by inheriting.
+$set('tank/data/kid', 'mountpoint', 'none');
+$set('tank/data/kid/deep', 'mountpoint', '/mnt/deepplace');
+$under = str_replace(array('tank/data/kid - - - /mnt/kidplace yes', 'tank/data/kid/deep - - - - yes', "$preview/kid tank/data/kid@b - $later - yes", "$preview/kid/deep tank/data/kid/deep@b - $later - yes"),
+	array('tank/data/kid - - - none no', 'tank/data/kid/deep - - - /mnt/deepplace yes', "$preview/kid tank/data/kid@b - $later none no", "$preview/kid/deep tank/data/kid/deep@b - $later $at/kid/deep yes"), $expected);
+foreach (array('' => '', 'ZFSM_TEST_REMOUNT_OLD=1' => ', on OpenZFS 2.1') as $env => $on) {
+	if ($env !== '') putenv($env);
+	same(array(), zfsmSwitchRun('tank/data@b', zfsmSwitchPlan('tank/data@b', $now)['token'], $now)['failed'], "below one with none: switched$on");
+	same(array(array(), $under, array()), array($back()['failed'], $state(), array_values(preg_grep('/\tzfsm_test_hidden\tyes$/', $read('pool/props')))),
+		"one with its own path below one with none: switched back, its preview part mounted below the preview$on, none hidden");
+	if ($env !== '') putenv(strstr($env, '=', true));
+	same(array(), zfsmDiscardPreview($preview)['failed'], 'that preview discarded');
+}
+$set('tank/data/kid', 'mountpoint', '/mnt/kidplace');
+$unset('tank/data/kid/deep', 'mountpoint');
+same($start, $state(), 'and the pool as before the switch again');
 // While switched: one made below the dataset and one below a switched one go back with it, a snapshot taken stays with the preview, a mountpoint
 // set is the one it gets back; the folder zfs made in the aside's files for one switched with its own mountpoint goes, now the dataset's.
 same(array(), zfsmSwitchRun('tank/data@b', zfsmSwitchPlan('tank/data@b', $now)['token'], $now)['failed'], 'switched again');

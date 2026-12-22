@@ -80,10 +80,14 @@ function zfsmSwitchBackStepList($plan, $now) {
 	foreach ($plan['switched'] as $child) $steps[] = array(array('promote', zfsmSwitchMoved($plan, $child)), array('promote', $child));
 	// Set while it has the dataset's name, as zfsmSwitchStepList sets the aside's: one with its own mountpoint takes the preview's below it, but one
 	// with none or legacy keeps it: inherited, zfs would mount it (cl_waslegacy), on OpenZFS 2.1 before the preview, which would hide it.
+	$kept = array();
 	foreach ($plan['mountpoints'] as $child => list($own)) {
 		$undo = $own === null ? array('inherit', 'mountpoint', $child) : array('set', 'mountpoint='.$own, $child);
 		if ($child === $zdataset) $steps[] = array(array('set', 'mountpoint='.zfsmPreviewMountpoint($preview), $child), $undo, true);
-		elseif (!in_array($own, array(null, 'none', 'legacy'), true)) $steps[] = array(array('inherit', 'mountpoint', $child), $undo, true);
+		elseif (in_array($own, array('none', 'legacy'), true)) $kept[] = $child;
+		// Below one kept so, inherit would give it none or legacy: its path below the preview is set.
+		elseif ($own !== null) $steps[] = array(zfsmUnderAny($child, $kept) ? array('set', 'mountpoint='.zfsmPreviewMountpoint(zfsmSwitchBackPreviewed($plan, $child)), $child)
+			: array('inherit', 'mountpoint', $child), $undo, true);
 	}
 	$steps[] = array(array('rename', '-u', $zdataset, $preview), array('rename', '-u', $preview, $zdataset));
 	foreach ($plan['switched'] as $child) {
