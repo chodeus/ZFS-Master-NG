@@ -91,7 +91,7 @@ function zfsmSwitchStepList($snapshot, $plan, $input) {
 	$steps = array_map(function($child) { return array(array('unmount', $child), null); }, $down);
 	foreach ($plan['switched'] as $child) {
 		$own = $plan['props'][$child]['mountpoint'] ?? null;
-		// One whose mountpoint is none keeps it, aside too: set, zfs would mount it (cl_waslegacy) and Switch back could not mount it again.
+		// One whose mountpoint is none keeps it, aside too: set, zfs would mount what was never mounted (cl_waslegacy), on OpenZFS 2.1 before the aside.
 		if (($child !== $zdataset && $own === null) || $own === 'none') continue;
 		// From OpenZFS 2.2 zfs set mounts it there, canmount on (libzfs_changelist.c changelist_postfix); 2.1 only one mounted or shared. set -u is 2.2's.
 		$steps[] = array(array('set', 'mountpoint='.zfsmPreviewMountpoint($moved($child)), $child), $own === null ? array('inherit', 'mountpoint', $child) : array('set', 'mountpoint='.$own, $child), true);
