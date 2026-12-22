@@ -132,6 +132,14 @@ function zfsmSwitchHeld($datasets, $rows) {
 	return array($held, $unread, $sources['why']);
 }
 
+// Of $waiting, copies whose parent's copy is missing, those below one of $switched (zfsmSwitchHeld): that copy is made once it is switched back.
+function zfsmSwitchWaitsWith($waiting, $switched) {
+	return array_values(array_filter($waiting, function($zdataset) use ($switched) {
+		foreach ($switched as $held) if (strpos($zdataset, $held.'/') === 0) return true;
+		return false;
+	}));
+}
+
 // Why $zdataset can't be promoted: it is the aside of a switch, or inside one, whose older snapshots the switched dataset holds; '' when it can.
 function zfsmSwitchPromoteWhy($zdataset) {
 	$mark = zfsmPreviewMarkOf($zdataset, ZFSM_SWITCH_MARK);

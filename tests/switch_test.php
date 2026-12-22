@@ -187,6 +187,20 @@ same(array(0, $copied, array('normal: '.$copied.'.'), 4), $ran('0b1c2d3e', $t + 
 $copies = array_values(preg_grep('~^backup/~', array_map(function($line) { return explode("\t", $line)[0]; }, $read('pool/datasets'))));
 sort($copies, SORT_STRING);
 same(array('backup/tank', 'backup/tank/data', 'backup/tank/data/kid', 'backup/tank/data/nob', 'backup/tank/data/nob/later', 'backup/tank/data/nob/under'), $copies, 'the copy of the one made since made');
+// Under a Copy Under that never copied the switched one, those below it have no place yet: they wait with it, as no problem; one waiting below
+// another, whose mark's source was not read, waits as a problem.
+$under = array('id' => '0b1c2d3e', 'dataset' => 'tank/data') + $every;
+file_put_contents(zfsmScheduleFile(), json_encode(array(array('dest' => 'fresh/') + $under)));
+$add('datasets', array("fresh\tfilesystem", "tank/data/kid/sub\tfilesystem"));
+$set('tank/data/kid', ZFSM_SWITCH_MARK, 'to');
+putenv('ZFSM_TEST_SWITCH_SOURCE_FAIL=tank/data/kid');
+$with = 'Scheduled copies under fresh: 1 of 2 dataset(s) copied. Not copied while part of a switch to an older snapshot, until each is switched back (tank/data/nob, tank/data/nob/later, tank/data/nob/under)'
+	.'. Not copied yet, because the copy of the dataset above each is missing (tank/data/kid/sub). Not every dataset could be read: whether each of (tank/data/kid) is part of a switch to an older snapshot: cannot get property for ?tank/data/kid?: Input/output error';
+same(array(1, $with, array('warning: '.$with.'.'), 1), $ran('0b1c2d3e', $t + 4500), 'those below the switched one, under a new Copy Under');
+putenv('ZFSM_TEST_SWITCH_SOURCE_FAIL');
+$unset('tank/data/kid', ZFSM_SWITCH_MARK);
+$pool('datasets', array_values(preg_grep('~^tank/data/kid/sub\t~', $read('pool/datasets'), PREG_GREP_INVERT)));
+file_put_contents(zfsmScheduleFile(), json_encode(array(array('dest' => 'backup/') + $under)));
 // Where each mark comes from unread: those marked wait, said as not read.
 putenv('ZFSM_TEST_SWITCH_SOURCE_FAIL=1');
 $unsure = 'Scheduled copies under backup: 2 of 2 dataset(s) copied. Not every dataset could be read: whether each of (tank/data/nob, tank/data/nob/later, tank/data/nob/under) is part of a switch to an older snapshot: cannot iterate filesystems: Input/output error';
