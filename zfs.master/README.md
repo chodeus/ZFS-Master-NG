@@ -1,4 +1,4 @@
-#### ZFS Master NG for Unraid
+#### ZFS Master NG
 
 See and manage your ZFS pools, datasets and snapshots from the **Main** tab: pool health, dataset properties, snapshots, encryption and directory conversion.
 

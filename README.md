@@ -1,4 +1,4 @@
-# <img src="zfs.master/images/zfs.master.png" width="32" height="32" alt=""> ZFS Master NG for Unraid
+# <img src="zfs.master/images/zfs.master.png" width="32" height="32" alt=""> ZFS Master NG
 
 See and manage your ZFS pools, datasets and snapshots from Unraid's **Main** tab.
 
