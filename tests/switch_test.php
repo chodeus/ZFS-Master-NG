@@ -108,7 +108,15 @@ same('tank could not be read: cannot open \'tank\': Input/output error', $refuse
 unlink($work.'/pool/unread');
 $long = 'tank/data/kid/'.str_repeat('x', 236);
 $add('datasets', array("$long\tfilesystem"));
-same("What tank/data holds now would move to tank/data-switched-$day-2, and the longest name below it would be longer than the 255 characters ZFS allows", $refused('tank/data@b'), 'a name too long once moved');
+$too = "What tank/data holds now would move to tank/data-switched-$day-2, and the longest name in it, of a dataset or a snapshot, would be longer than the 255 characters ZFS allows";
+same($too, $refused('tank/data@b'), 'a name too long once moved');
+$pool('datasets', array_values(preg_grep('/^tank\/data\/kid\/x/', $read('pool/datasets'), PREG_GREP_INVERT)));
+$add('marks', array('tank/data/kid@'.str_repeat('s', 233)."\t16\t16"));
+same($too, $refused('tank/data@b'), 'a snapshot\'s name too long once moved, as zfs rename checks them');
+$pool('marks', array_values(preg_grep('/^tank\/data\/kid@s/', $read('pool/marks'), PREG_GREP_INVERT)));
+putenv('ZFSM_TEST_NAMES_FAIL=1');
+same('The snapshots of tank/data could not be read: cannot iterate filesystems: Input/output error', $refused('tank/data@b'), 'its snapshots unread');
+putenv('ZFSM_TEST_NAMES_FAIL');
 $add('datasets', array_map(function($try) use ($day) { return "tank/data-switched-$day-$try\tfilesystem"; }, range(2, ZFSM_PREVIEW_TRIES)));
 same("Every name from tank/data-switched-$day to -99 is taken", $refused('tank/data@b'), 'every name taken');
 $pool('datasets', array_values(preg_grep('/^tank\/data(-switched-'.$day.'-|\/kid\/x)/', $read('pool/datasets'), PREG_GREP_INVERT)));

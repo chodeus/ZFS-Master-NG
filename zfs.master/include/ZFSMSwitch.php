@@ -69,15 +69,19 @@ function zfsmSwitchMarkWhy($zdataset, $rows) {
 }
 
 // 'name': where what $zdataset (and $tree, it and each below it) holds now moves, beside it and named for $now's day (zfsmPreviewFirstFree);
-// 'error' when none is free, or the longest name would not fit ZFS's 255 characters.
+// 'error' when none is free, or a name in it would not fit ZFS's 255: a rename checks its snapshots' too (dsl_dir.c dsl_valid_rename).
 function zfsmSwitchAside($zdataset, $tree, $now) {
 	$taken = zfsmPreviewTaken(substr($zdataset, 0, strrpos($zdataset, '/')));
 	if (isset($taken['error'])) return $taken;
 	$base = $zdataset.'-switched-'.date('Y-m-d', $now);
 	$aside = zfsmPreviewFirstFree($base, $taken['names']);
 	if ($aside === null) return array('error' => 'Every name from '.$base.' to -'.ZFSM_PREVIEW_TRIES.' is taken');
-	if (max(array_map('strlen', $tree)) - strlen($zdataset) + strlen($aside) <= 255) return array('name' => $aside);
-	return array('error' => 'What '.$zdataset.' holds now would move to '.$aside.', and the longest name below it would be longer than the 255 characters ZFS allows');
+	$read = runProcess('zfs', array_merge(ZFSM_SCHEDULE_SNAPSHOTS, array('-r', $zdataset)));
+	$why = zfsmListUnread($read, 'zfsmValidSnapshotName');
+	if ($why !== '') return array('error' => 'The snapshots of '.$zdataset.' could not be read: '.$why);
+	$longest = max(array_map('strlen', array_merge($tree, zfsmLines($read['output'] ?? ''))));
+	if ($longest - strlen($zdataset) + strlen($aside) <= 255) return array('name' => $aside);
+	return array('error' => 'What '.$zdataset.' holds now would move to '.$aside.', and the longest name in it, of a dataset or a snapshot, would be longer than the 255 characters ZFS allows');
 }
 
 // 'props': each of $switched (in $zdataset) by name, its local and received properties (zfs get -p), which a clone does not get from its
