@@ -54,14 +54,20 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 	source_of() { s=$(setter "$1" "$2"); if [ -z "$s" ]; then echo default; elif [ "$s" = "$1" ]; then echo local; else echo "inherited from $s"; fi; }
 	# $1's encryption (off unless set) or keystatus as zfs gets it: its key's (encryptionroot, else its own), else available; - when off.
 	cprop() { e=$(prop "$1" encryption off); case "$2:$e" in encryption:*) echo "$e" ;; keystatus:off) echo - ;; *) prop "$(prop "$1" encryptionroot "$1")" keystatus available ;; esac; }
-	# As zfs set or inherit of a mountpoint mounts (libzfs_changelist.c changelist_postfix): $1 and each below taking its mountpoint, canmount on, its key and a path;
-	# ZFSM_TEST_REMOUNT_OLD=1, only one mounted before (OpenZFS 2.1, unshared). Its mounts never fail here: 2.2 ignores a failed one, and 2.1 mounts none unmounted.
-	remount() {
-		awk -F'\t' -v d="$1" '($1 == d || index($1, d "/") == 1) && $2 == "filesystem" { print $1 }' "$R/datasets" | while IFS= read -r n; do
-			{ [ "$(setter "$n" mountpoint)" = "$(setter "$1" mountpoint)" ] && [ "$(prop "$n" canmount on)" = on ] && [ "$(cprop "$n" keystatus)" != unavailable ]; } || continue
+	# Each mounted one in a folder below path $1 is hidden under the mount just made there, as the kernel stacks mounts (zfs mounts over a folder, overlay);
+	# not those below $2 taking their mountpoint from $3, which zfs unmounted first and mounts after (libzfs_changelist.c changelist_prefix).
+	hide() { awk -F'\t' '$2 == "mounted" && $3 == "yes" { print $1 }' "$R/props" | while IFS= read -r n; do
+		case $n in "$2"|"$2"/*) [ "$(setter "$n" mountpoint)" = "$3" ] && continue ;; esac
+		case $(inherited "$n" mountpoint "/mnt/$n") in "$1"/*) set_prop "$n" zfsm_test_hidden yes ;; esac
+	done; }
+	# As zfs set or inherit of a mountpoint mounts (libzfs_changelist.c changelist_postfix): $1 and each below taking its mountpoint, canmount on, its key and a path,
+	# parents first; ZFSM_TEST_REMOUNT_OLD=1, only one mounted before (OpenZFS 2.1, unshared). Its mounts never fail here: 2.2 ignores a failed one, and 2.1 mounts none unmounted.
+	remount() { s=$(setter "$1" mountpoint)
+		awk -F'\t' -v d="$1" '($1 == d || index($1, d "/") == 1) && $2 == "filesystem" { print $1 }' "$R/datasets" | sort | while IFS= read -r n; do
+			{ [ "$(setter "$n" mountpoint)" = "$s" ] && [ "$(prop "$n" canmount on)" = on ] && [ "$(cprop "$n" keystatus)" != unavailable ]; } || continue
 			[ "${ZFSM_TEST_REMOUNT_OLD:-0}" = 1 ] && [ "$(prop "$n" mounted no)" != yes ] && continue
 			m=$(inherited "$n" mountpoint "/mnt/$n"); case $m in legacy|none) continue ;; esac
-			set_prop "$n" mounted yes
+			set_prop "$n" mounted yes; [ "$(prop "$n" zfsm_test_hidden no)" = no ] || set_prop "$n" zfsm_test_hidden no; hide "$m" "$1" "$s"
 		done; }
 	case "$1" in
 	list)
@@ -576,8 +582,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		set_prop "$d" written "${ZFSM_TEST_ROLLBACK_WRITTEN:-0}"; set_prop "$d" zfsm_test_zil "${ZFSM_TEST_ROLLBACK_WRITTEN:-0}"
 		exit 0 ;;
 	unmount)
-		# mounted=no for it and those below it but legacy ones, as zfs unmounts them; refused when it is legacy or not mounted.
-		# ZFSM_TEST_UNMOUNT_FAIL names one that is busy.
+		# mounted=no for it and those below it taking its mountpoint, as zfs unmounts them (zfs_unmountall's changelist); refused when it is legacy or not
+		# mounted, or busy: another mounted in a folder below its path, not hidden. ZFSM_TEST_UNMOUNT_FAIL names one that is busy.
 		exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
 		[ "$(inherited "$last_arg" mountpoint /)" = legacy ] && { printf "cannot unmount '%s': legacy mountpoint\nuse umount(8) to unmount this filesystem\n" "$last_arg" >&2; exit 1; }
 		[ "$(prop "$last_arg" mounted no)" = yes ] || { printf "cannot unmount '%s': not currently mounted\n" "$last_arg" >&2; exit 1; }
@@ -585,8 +591,14 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		# A hidden one's path is the mount above it now, so umount2 fails there.
 		m=$(inherited "$last_arg" mountpoint "/mnt/$last_arg")
 		[ "$(prop "$last_arg" zfsm_test_hidden no)" = yes ] && { printf "cannot unmount '%s': unmount failed\n" "$m" >&2; exit 1; }
+		s=$(setter "$last_arg" mountpoint)
+		awk -F'\t' '$2 == "mounted" && $3 == "yes" { print $1 }' "$R/props" | while IFS= read -r n; do
+			case $n in "$last_arg"|"$last_arg"/*) [ "$(setter "$n" mountpoint)" = "$s" ] && continue ;; esac
+			[ "$(prop "$n" zfsm_test_hidden no)" = yes ] && continue
+			case $(inherited "$n" mountpoint "/mnt/$n") in "$m"/*) echo "$n" ;; esac
+		done | grep -q . && { printf "cannot unmount '%s': pool or dataset is busy\n" "$m" >&2; exit 1; }
 		awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1 { print $1 }' "$R/datasets" | while IFS= read -r n; do
-			[ "$(prop "$n" mounted no)" = yes ] && [ "$(inherited "$n" mountpoint /)" != legacy ] && set_prop "$n" mounted no
+			[ "$(prop "$n" mounted no)" = yes ] && [ "$(setter "$n" mountpoint)" = "$s" ] && set_prop "$n" mounted no
 		done
 		# Those it hid show again.
 		awk -F'\t' '$2 == "zfsm_test_hidden" && $3 == "yes" { print $1 }' "$R/props" | while IFS= read -r n; do
@@ -605,11 +617,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			legacy) printf "cannot mount '%s': legacy mountpoint\nuse mount(8) to mount this filesystem\n" "$last_arg" >&2; exit 1 ;; esac
 		[ "${ZFSM_TEST_MOUNT_FAIL:-}" = "$last_arg" ] && { printf "cannot mount '/mnt/%s': directory is not empty\n" "$last_arg" >&2; exit 1; }
 		set_prop "$last_arg" mounted yes
-		# One mounted already in a folder below its path is hidden under it, as the kernel stacks mounts (zfs mounts over a folder, overlay).
-		m=$(inherited "$last_arg" mountpoint "/mnt/$last_arg")
-		awk -F'\t' '$2 == "mounted" && $3 == "yes" { print $1 }' "$R/props" | while IFS= read -r n; do
-			case $(inherited "$n" mountpoint "/mnt/$n") in "$m"/*) set_prop "$n" zfsm_test_hidden yes ;; esac
-		done
+		hide "$(inherited "$last_arg" mountpoint "/mnt/$last_arg")" "" -
 		exit 0 ;;
 	load-key)
 		# Only an encryption root's key, as zfs loads it (keystatus on the root), from stdin when its keylocation is prompt (unset: prompt);

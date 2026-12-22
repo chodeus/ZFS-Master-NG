@@ -178,7 +178,7 @@ $moved = zfsmSwitchBackPlan($aside);
 same(array('', 'tank/data@b2', 'tank/data-preview-b2', $plan['switched'], $plan['across']), array($moved['error'], $moved['snapshot'] ?? '', $moved['preview'] ?? '',
 	$moved['switched'] ?? array(), $moved['across'] ?? array()), 'the snapshot switched to renamed, on the dataset only: each still goes back');
 $restore();
-$what = function($origin, $moved, $rename) { return "What $origin held before its switch is in $moved, and their names no longer match: rename $origin to $rename first"; };
+$what = function($origin, $moved, $rename) { return "What $origin held before its switch is in $moved, and their names no longer match: first rename $origin to $rename"; };
 runProcess('zfs', array('rename', 'tank/data/kid', 'tank/data/kid2'));
 same($what('tank/data/kid2', "$aside/kid", "tank/data/kid, or $aside/kid to $aside/kid2"), $refused($aside), 'one switched renamed while switched');
 $restore();
@@ -284,6 +284,18 @@ foreach (array(
 	same(array(array($aside => $why.'. Nothing was switched back'), $switched, false, array()), array($answer['failed'], $state(), is_dir($at),
 		array_values(preg_grep('/\tzfsm_test_hidden\tyes$/', $read('pool/props')))), $what.': undone, none hidden under another\'s mount');
 }
+// kid's own path in the dataset's: the preview's mountpoints undone, newest first, mount kid before the dataset.
+$set('tank/data/kid', 'mountpoint', '/mnt/tank/data/kidplace');
+$under = $state();
+foreach (array(
+	array('ZFSM_TEST_INHERIT_FAIL=tank/data/kid', "cannot inherit mountpoint for 'tank/data/kid': permission denied", 'the preview\'s mountpoint below it'),
+	array('ZFSM_TEST_RENAME_FAIL=tank/data', "cannot rename 'tank/data': dataset is busy$nobody", 'the rename to the preview'),
+) as list($env, $why, $what)) {
+	same(array(array($aside => $why.'. Nothing was switched back'), $under, array()), array($back($env)['failed'], $state(),
+		array_values(preg_grep('/\tzfsm_test_hidden\tyes$/', $read('pool/props')))), $what.', kid\'s path in the dataset\'s: undone, none hidden');
+}
+$set('tank/data/kid', 'mountpoint', '/mnt/kidplace');
+same($switched, $state(), 'kid\'s own path as it was');
 $failed = $back('ZFSM_TEST_INHERIT_FAIL=tank/data')['failed'];
 same(array($aside => "cannot inherit zfs.master:switch for 'tank/data': permission denied. Undoing it stopped at tank/data (zfs inherit: cannot inherit mountpoint for 'tank/data': "
 	.'permission denied), and what the switch back did before that is not undone'), $failed, 'an undo that fails, named');
@@ -346,7 +358,7 @@ $restore();
 // aside's go, deepest first, and none in the files of a parent not mounted.
 foreach (array($aside, "$aside/kid") as $name) $set($name, 'canmount', 'noauto');
 $set("$aside/kid/deep", 'mountpoint', "$path/kid/deep");
-runProcess('zfs', array('unmount', $aside));
+foreach (array("$aside/kid/deep", "$aside/kid", $aside) as $name) runProcess('zfs', array('unmount', $name));
 runProcess('zfs', array('mount', "$aside/kid/deep"));
 $set('tank/data', 'mountpoint', $work.'/mnt2');
 mkdir("$path/kid/deep", 0700, true);

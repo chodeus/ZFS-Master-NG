@@ -209,7 +209,7 @@ function zfsmSwitchBackPairWhy($zdataset, $aside, $switched, $now, $away) {
 		if (isset($theirs['error'])) return $theirs['error'];
 		if (!zfsmSwitchBackMarked($theirs)) continue;
 		$or = isset($now[$origin]) ? ', or '.$moved.' to '.$aside.substr($origin, strlen($zdataset)) : '';
-		return 'What '.$origin.' held before its switch is in '.$moved.', and their names no longer match: rename '.$origin.' to '.$zdataset.substr($moved, strlen($aside)).$or.' first';
+		return 'What '.$origin.' held before its switch is in '.$moved.', and their names no longer match: first rename '.$origin.' to '.$zdataset.substr($moved, strlen($aside)).$or;
 	}
 	return '';
 }

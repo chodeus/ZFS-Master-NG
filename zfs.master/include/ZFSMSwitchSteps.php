@@ -34,6 +34,7 @@ function zfsmSwitchUndo($done, $why, $undo) {
 	$why = rtrim($why, '.');
 	foreach (array_reverse($done) as $command) {
 		$result = runProcess('zfs', $command);
+		if (($result['code'] ?? 1) === 0) list($command, $result) = zfsmSwitchUnmountAgain($command);
 		if (($result['code'] ?? 1) === 0 || zfsmDatasetMissingSaid($result['output'] ?? '')) continue;
 		return $why.'. Undoing it stopped at '.zfsmSwitchStepDataset($command).' (zfs '.$command[0].': '.zfsmCommandError($result, 'failed').'), and what the switch'.$undo['back'].' did before that is not undone';
 	}
@@ -41,6 +42,17 @@ function zfsmSwitchUndo($done, $why, $undo) {
 	foreach ($undo['folders'] as $folder) @rmdir($folder);
 	$left = zfsmSwitchMount($undo['mounted']);
 	return $why.'. Nothing was switched'.$undo['back'].($left !== '' ? ', but '.$left : '');
+}
+
+// $command, an undo that ran, and its result; when it set or inherited a mountpoint zfs mounted (from OpenZFS 2.2; 2.1 one mounted before), its unmount's:
+// undone newest first, a child mounts before its parent and would be hidden. zfsmSwitchUndo then mounts those mounted before the run, parents first.
+function zfsmSwitchUnmountAgain($command) {
+	$name = end($command);
+	$ran = array($command, array('code' => 0));
+	if (!in_array($command[0], array('set', 'inherit'), true) || strtok($command[1], '=') !== 'mountpoint') return $ran;
+	// One whose mount can't be read stays as zfs left it: the undos after it matter more.
+	list($unmounted, $why) = zfsmPreviewUnmounted(array($name));
+	return $why !== '' || $unmounted ? $ran : array(array('unmount', $name), runProcess('zfs', array('unmount', $name)));
 }
 
 // Mounts each of $names (parents first) that is not mounted: '' when then each is, else why not. One mounted already below one that is not
