@@ -55,14 +55,14 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 	# $1's encryption (off unless set) or keystatus as zfs gets it: its key's (encryptionroot, else its own), else available; - when off.
 	cprop() { e=$(prop "$1" encryption off); case "$2:$e" in encryption:*) echo "$e" ;; keystatus:off) echo - ;; *) prop "$(prop "$1" encryptionroot "$1")" keystatus available ;; esac; }
 	# As zfs set or inherit of a mountpoint mounts (libzfs_changelist.c changelist_postfix): $1 and each below taking its mountpoint, canmount on, its key and a path;
-	# ZFSM_TEST_REMOUNT_OLD=1, only one mounted before (OpenZFS 2.1, unshared). ZFSM_TEST_REMOUNT_FAIL: a path whose mounts fail, which fails the command as 2.1 does.
-	remount() { : > "$R/remount.fail"
+	# ZFSM_TEST_REMOUNT_OLD=1, only one mounted before (OpenZFS 2.1, unshared). Its mounts never fail here: 2.2 ignores a failed one, and 2.1 mounts none unmounted.
+	remount() {
 		awk -F'\t' -v d="$1" '($1 == d || index($1, d "/") == 1) && $2 == "filesystem" { print $1 }' "$R/datasets" | while IFS= read -r n; do
 			{ [ "$(setter "$n" mountpoint)" = "$(setter "$1" mountpoint)" ] && [ "$(prop "$n" canmount on)" = on ] && [ "$(cprop "$n" keystatus)" != unavailable ]; } || continue
 			[ "${ZFSM_TEST_REMOUNT_OLD:-0}" = 1 ] && [ "$(prop "$n" mounted no)" != yes ] && continue
 			m=$(inherited "$n" mountpoint "/mnt/$n"); case $m in legacy|none) continue ;; esac
-			case "${ZFSM_TEST_REMOUNT_FAIL:-}:$m" in ?*:"${ZFSM_TEST_REMOUNT_FAIL:-}"*) printf "cannot mount '%s': directory is not empty\n" "$m" >&2; echo 1 > "$R/remount.fail" ;; *) set_prop "$n" mounted yes ;; esac
-		done; ! [ -s "$R/remount.fail" ]; }
+			set_prop "$n" mounted yes
+		done; }
 	case "$1" in
 	list)
 		# Destroy's read of each one's origin (zfsmClonesOf): it and those below it in the pool. ZFSM_TEST_ORIGIN_FAIL=1 fails it.
@@ -560,7 +560,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			[ "${ZFSM_TEST_SET_FAIL:-0}" = 1 ] && { printf "cannot set property for '%s': permission denied\n" "$d" >&2; exit 1; }
 			[ "${ZFSM_TEST_SET_FAIL:-0}" = "$d" ] && { printf "cannot set property for '%s': permission denied\n" "$d" >&2; code=1; continue; }
 			j=0; for p in "$@"; do j=$((j + 1)); [ "$j" -gt "$n" ] && break; set_prop "$d" "${p%%=*}" "${p#*=}"; done
-			case " $* " in *" mountpoint="*) remount "$d" || code=1 ;; esac
+			case " $* " in *" mountpoint="*) remount "$d" ;; esac
 			# ZFSM_TEST_MKDIR: a path a mountpoint set to it makes, as its mount's mkdirp does (libzfs_mount.c).
 			[ -n "${ZFSM_TEST_MKDIR:-}" ] && case " $* " in *" mountpoint=$ZFSM_TEST_MKDIR "*) mkdir -p "$ZFSM_TEST_MKDIR" ;; esac
 		done

@@ -305,8 +305,7 @@ zfsmJobUnlock($loose);
 $nobody = '. No process using it could be found; a reboot may clear a stale mount';
 foreach (array(
 	array('ZFSM_TEST_UNMOUNT_FAIL=tank/data/kid', "cannot unmount '/mnt/tank/data/kid': pool or dataset is busy$nobody", 'one busy'),
-	array('ZFSM_TEST_REMOUNT_FAIL='.ZFSM_PREVIEW_ROOT, "cannot mount '$path': directory is not empty; cannot mount '$path/nob': directory is not empty; cannot mount '$path/nob/under': directory is not empty",
-		'the aside\'s mountpoint set, its mount failing, zfs exiting 1'),
+	array('ZFSM_TEST_SET_FAIL=tank/data', "cannot set property for 'tank/data': permission denied", 'the aside\'s mountpoint'),
 	array('ZFSM_TEST_RENAME_FAIL=tank/data', "cannot rename 'tank/data': dataset is busy$nobody", 'the rename aside'),
 	array('ZFSM_TEST_SET_FAIL_PROP='.ZFSM_SWITCH_MARK, "cannot set property for '$aside': permission denied", 'the aside\'s mark'),
 	array('ZFSM_TEST_CLONE_FAIL=tank/data/kid', "cannot create 'tank/data/kid': out of space", 'a clone'),
