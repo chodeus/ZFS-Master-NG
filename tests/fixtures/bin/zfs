@@ -193,14 +193,15 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			[ -n "${ZFSM_TEST_TREE_PARTIAL:-}" ] && printf 'cannot iterate filesystems: Input/output error\n' >&2
 			exit 0
 		fi
-		# Switch's read (include/ZFSMSwitch.php): it and each below, name, type, keystatus, readonly, both marks, mounted (no unless set) and
-		# mountpoint (a volume's - and -); ZFSM_TEST_TREE_PARTIAL and unread as Preview's read above.
-		if [ "$7" = name,type,keystatus,readonly,zfs.master:preview,zfs.master:switch,mounted,mountpoint ]; then
+		# Switch's read (include/ZFSMSwitch.php): it and each below, name, type, keystatus, readonly, both marks, mounted (no unless set),
+		# encryptionroot (- when not encrypted) and mountpoint (a volume's - and -); ZFSM_TEST_TREE_PARTIAL and unread as Preview's read above.
+		if [ "$7" = name,type,keystatus,readonly,zfs.master:preview,zfs.master:switch,mounted,encryptionroot,mountpoint ]; then
 			[ "$(cat "$R/unread" 2>/dev/null)" = "$last_arg" ] && { printf "cannot open '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
 			exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
 			awk -F'\t' -v n="$last_arg" -v p="${ZFSM_TEST_TREE_PARTIAL:-}" '($1 == n || index($1, n "/") == 1) && $1 != p { print $1 "\t" $2 }' "$R/datasets" | while IFS="$(printf '\t')" read -r d ty; do
 				if [ "$ty" = volume ]; then mp=-; mo=-; else mp=$(inherited "$d" mountpoint "/mnt/$d"); mo=$(prop "$d" mounted no); fi
-				printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$d" "$ty" "$(cprop "$d" keystatus)" "$(inherited "$d" readonly off)" "$(inherited "$d" zfs.master:preview -)" "$(inherited "$d" zfs.master:switch -)" "$mo" "$mp"
+				er=-; [ "$(cprop "$d" encryption)" = off ] || er=$(prop "$d" encryptionroot "$d")
+				printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$d" "$ty" "$(cprop "$d" keystatus)" "$(inherited "$d" readonly off)" "$(inherited "$d" zfs.master:preview -)" "$(inherited "$d" zfs.master:switch -)" "$mo" "$er" "$mp"
 			done
 			[ -n "${ZFSM_TEST_TREE_PARTIAL:-}" ] && printf 'cannot iterate filesystems: Input/output error\n' >&2
 			exit 0
@@ -588,12 +589,17 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		set_prop "$last_arg" mounted yes
 		exit 0 ;;
 	load-key)
-		# Only an encryption root's key, as zfs loads it (keystatus on the root); ZFSM_TEST_KEY_FAIL=1 takes the passphrase as wrong.
+		# Only an encryption root's key, as zfs loads it (keystatus on the root), from stdin when its keylocation is prompt (unset: prompt);
+		# -n only checks it. ZFSM_TEST_PASSPHRASE is the only one it takes; ZFSM_TEST_KEY_FAIL=1 takes each as wrong, =load only when it loads.
 		exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
 		r=$(prop "$last_arg" encryptionroot "$last_arg")
 		[ "$r" = "$last_arg" ] || { printf "Key load error: Keys must be loaded for encryption root of '%s' (%s).\n" "$last_arg" "$r" >&2; exit 1; }
-		read -r _ || :
-		[ "${ZFSM_TEST_KEY_FAIL:-0}" = 1 ] && { printf "Key load error: Incorrect key provided for '%s'.\n" "$last_arg" >&2; exit 1; }
+		pw=; read -r pw || :; asks=0; [ "$(prop "$last_arg" keylocation prompt)" = prompt ] && asks=1
+		[ "$asks" = 1 ] && [ -z "$pw" ] && { printf "Key load error: Failed to get passphrase for '%s'.\n" "$last_arg" >&2; exit 1; }
+		wrong=0; [ "$asks" = 1 ] && [ -n "${ZFSM_TEST_PASSPHRASE:-}" ] && [ "$pw" != "$ZFSM_TEST_PASSPHRASE" ] && wrong=1
+		case "${ZFSM_TEST_KEY_FAIL:-0}" in 1) wrong=1 ;; load) contains_arg -n "$@" || wrong=1 ;; esac
+		[ "$wrong" = 1 ] && { printf "Key load error: Incorrect key provided for '%s'.\n" "$last_arg" >&2; exit 1; }
+		contains_arg -n "$@" && exit 0
 		set_prop "$last_arg" keystatus available
 		exit 0 ;;
 	unload-key)
@@ -632,6 +638,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		for f in datasets marks props holds; do
 			awk -F'\t' -v OFS='\t' -v a="$from" -v b="$last_arg" '{ n = length(a); c = substr($1, n + 1, 1); if (substr($1, 1, n) == a && (c == "" || c == "/" || c == "@" || c == "#")) $1 = b substr($1, n + 1); print }' "$R/$f" > "$R/$f.new" && mv "$R/$f.new" "$R/$f"
 		done
+		# An encryption root is a dataset, not a name: those using one moved keep it, by its new name.
+		awk -F'\t' -v OFS='\t' -v a="$from" -v b="$last_arg" '$2 == "encryptionroot" { n = length(a); c = substr($3, n + 1, 1); if (substr($3, 1, n) == a && (c == "" || c == "/")) $3 = b substr($3, n + 1) } { print }' "$R/props" > "$R/props.new" && mv "$R/props.new" "$R/props"
 		[ "${ZFSM_TEST_RENAME_UNMOUNTED:-}" = "$from" ] && [ -n "${ZFSM_TEST_RENAME_UNREAD:-}" ] && printf '%s\n' "$ZFSM_TEST_RENAME_UNREAD" > "$R/unread"
 		[ "${ZFSM_TEST_RENAME_UNMOUNTED:-}" = "$from" ] && { printf "cannot mount '/mnt/%s': mountpoint is not a directory\n" "$last_arg" >&2; exit 1; }
 		# ZFSM_TEST_MOUNTS: a fake mount table whose lines of it and below take the new name, as zfs mounts them again; their paths stay the test's.
@@ -657,6 +665,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		printf '%s\tfilesystem\n' "$last_arg" >> "$R/datasets"
 		prev=''; for a in "$@"; do [ "$prev" = -o ] && set_prop "$last_arg" "${a%%=*}" "${a#*=}"; prev=$a; done
 		set_prop "$last_arg" origin "$snap"
+		# Encrypted as its origin, by its key (zfs_crypto_clone_check).
+		e=$(prop "${snap%@*}" encryption off); [ "$e" = off ] || { set_prop "$last_arg" encryption "$e"; set_prop "$last_arg" encryptionroot "$(prop "${snap%@*}" encryptionroot "${snap%@*}")"; }
 		c=$(prop "$snap" clones -); if [ "$c" = - ]; then set_prop "$snap" clones "$last_arg"; else set_prop "$snap" clones "$c,$last_arg"; fi
 		[ "${ZFSM_TEST_CLONE_UNMOUNTED:-}" = "$last_arg" ] && { printf "cannot mount '%s': directory is not empty\nfilesystem successfully created, but not mounted\n" "$(inherited "$last_arg" mountpoint "/mnt/$last_arg")" >&2; exit "${ZFSM_TEST_CLONE_OLD:-0}"; }
 		set_prop "$last_arg" mounted yes
@@ -677,6 +687,16 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		awk -F'\t' -v c="$last_arg" '!($1 == c && $2 == "origin")' "$R/props" > "$R/props.new" && mv "$R/props.new" "$R/props"
 		s="$last_arg@${o#*@}"; set_prop "$od" origin "$s"
 		c=$(prop "$s" clones - | tr , '\n' | grep -vxF -e "$last_arg" -e - | paste -sd, -); set_prop "$s" clones "${c:+$c,}$od"
+		# An encryption root's root and keylocation go to the clone, its key unloaded there (dsl_crypt.c dsl_dataset_promote_crypt_sync); the
+		# origin keeps its own keystatus, as zfs keeps its loaded key by the old root, so a promote back finds it loaded.
+		if [ "$(prop "$od" encryption off)" != off ] && [ "$(prop "$od" encryptionroot "$od")" = "$od" ]; then
+			set_prop "$od" keystatus "$(cprop "$od" keystatus)"
+			awk -F'\t' -v OFS='\t' -v d="$od" -v c="$last_arg" '$2 == "encryptionroot" && $3 == d { $3 = c } { print }' "$R/props" > "$R/props.new" && mv "$R/props.new" "$R/props"
+			set_prop "$od" encryptionroot "$last_arg"; set_prop "$last_arg" encryptionroot "$last_arg"
+			set_prop "$last_arg" keylocation "$(prop "$od" keylocation prompt)"
+			awk -F'\t' -v n="$od" '!($1 == n && $2 == "keylocation")' "$R/props" > "$R/props.new" && mv "$R/props.new" "$R/props"
+			[ -n "$(prop "$last_arg" keystatus)" ] || set_prop "$last_arg" keystatus unavailable
+		fi
 		exit 0 ;;
 	create)
 		# ZFSM_TEST_CREATE_RACE names one another run makes first, between this one's read and its create.

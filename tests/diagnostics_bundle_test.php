@@ -83,7 +83,7 @@ define('ZFSM_TEST_SWITCH_SAID', array_merge(array_map(function($said) { return '
 	'tank/CanarySw One is in use, and a switch unmounts it and each below it. Using it now: (stopped looking after 3 seconds, there may be more). Stop them first',
 	'Every name from tank/CanarySw One-switched-2026-12-22 to -99 is taken',
 	'What tank/CanarySw One holds now would move to tank/CanarySw One-switched-2026-12-22, and the longest name in it, of a dataset or a snapshot, would be longer than the 255 characters ZFS allows',
-	'a replication of tank/CanarySw One/CanarySw Kid is running', 'the replication lock of tank/CanarySw One/CanarySw Kid could not be opened')), array(
+	'tank/CanarySw One is an encryption root, and a switch must load its key again: enter its passphrase', 'a replication of tank/CanarySw One/CanarySw Kid is running', 'the replication lock of tank/CanarySw One/CanarySw Kid could not be opened')), array(
 	"cannot promote 'tank/CanarySw One/CanarySw Kid': permission denied. Undoing it stopped at tank/CanarySw One (zfs destroy: cannot destroy 'tank/CanarySw One': Input/output error), and what the switch did before that is not undone",
 	"tank/CanarySw One/CanarySw Kid could not be mounted: cannot mount '/mnt/tank/CanarySw One/CanarySw Kid': directory is not empty. Nothing was switched, but tank/CanarySw One/CanarySw Kid could not be mounted")));
 $action = function($title, $subject, $failed = null) {

@@ -385,7 +385,7 @@ try {
 
 		case 'switchsnapshot':
 			$snapshot = zfsmPostString('snapshot');
-			zfsmReturnAnswer(zfsmExplainBusy(zfsmSwitchRun($snapshot, zfsmPostString('token'), time()), explode('@', $snapshot, 2)[0]), 'ZFS Snapshot Switch', 'Switched to the snapshot', 'Unable to switch to the snapshot');
+			zfsmReturnAnswer(zfsmExplainBusy(zfsmSwitchRun($snapshot, zfsmPostString('token'), time(), zfsmPostString('passphrase')), explode('@', $snapshot, 2)[0]), 'ZFS Snapshot Switch', 'Switched to the snapshot', 'Unable to switch to the snapshot');
 			break;
 
 		case 'discardpreview':
