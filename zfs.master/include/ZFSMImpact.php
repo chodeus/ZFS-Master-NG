@@ -141,7 +141,8 @@ function zfsmPreviewCopyBase($preview, $dataset) {
 
 function zfsmDestroyPreview($target, $recursive) {
 	$preview = array('objects' => array(), 'reclaim' => null, 'clones' => array(), 'held' => array(), 'automatic' => 0, 'boot_pool' => '', 'copy_base' => '', 'error' => '', 'can_proceed' => false, 'token' => '');
-	$preview['error'] = zfsmDestroyTargetRefusal($target);
+	// A snapshot needs none: its review stops at its clones (zfsmPreviewFinish), and the aside is a clone of the one a switch went to.
+	$preview['error'] = zfsmDestroyTargetRefusal($target) ?: (strpos($target, '@') === false ? zfsmSwitchDestroyWhy($target) : '');
 	if ($preview['error'] !== '') return $preview;
 	$force = (string)$recursive === '1';
 	$args = array('destroy', '-n', '-v', '-p');

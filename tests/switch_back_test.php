@@ -197,6 +197,31 @@ same("tank/data could not be read: cannot get property for 'tank/data': Input/ou
 putenv('ZFSM_TEST_PREVIEW_GET_FAIL');
 same('', $refused($aside), 'and as it was');
 
+// Destroy refuses what Switch back needs, before its dry run: the dataset switched and one switched below it, the aside and one inside it, one
+// holding the aside; its confirm too, zfs only read. One that only inherits the mark, moved across or made while switched, goes.
+$first = function($name) { return "$name is part of a switch to an older snapshot: Switch back first"; };
+@unlink($work.'/calls.log');
+same(array($first('tank/data'), $first('tank/data/kid/deep'), $first($aside), $first("$aside/kid"), array('tank/data' => $first('tank/data'))),
+	array(zfsmDestroyPreview('tank/data', 1)['error'], zfsmDestroyPreview('tank/data/kid/deep', 0)['error'], zfsmDestroyPreview($aside, 1)['error'],
+		zfsmDestroyPreview("$aside/kid", 0)['error'], zfsmDestroyReviewed('tank/data', 1, 'any')['failed']), 'the dataset switched, one below it, the aside, one inside it, and a confirm');
+same(array(), array_values(preg_grep('/^(?!get )/', $read('calls.log'))), 'zfs only read the marks');
+runProcess('zfs', array('create', 'tank/box'));
+runProcess('zfs', array('rename', $aside, 'tank/box/aside'));
+same('tank/box/aside, below tank/box, is part of a switch to an older snapshot: Switch back first', zfsmDestroyPreview('tank/box', 1)['error'], 'one holding the aside');
+$restore();
+putenv('ZFSM_TEST_PREVIEW_GET_FAIL=tank/data/nob');
+same("tank/data/nob could not be read: cannot get property for 'tank/data/nob': Input/output error", zfsmDestroyPreview('tank/data/nob', 1)['error'], 'the marks unread: refused');
+putenv('ZFSM_TEST_PREVIEW_GET_FAIL');
+runProcess('zfs', array('create', 'tank/data/new'));
+$across = zfsmDestroyPreview('tank/data/nob', 1);
+$new = zfsmDestroyPreview('tank/data/new', 0);
+same(array('', true, '', true), array($across['error'], $across['can_proceed'], $new['error'], $new['can_proceed']), 'one moved across with one below it, and one made while switched, can go');
+same(array(array('tank/data/new'), array()), array(array_keys(zfsmDestroyReviewed('tank/data/new', 0, $new['token'])['succeeded']), preg_grep('/^tank\/data\/new\t/', $read('pool/datasets'))), 'and goes');
+// The snapshot switched to: its review stops at its clone, the aside.
+$snapshot = zfsmDestroyPreview('tank/data@b', 0);
+same(array('', array("$aside (from tank/data@b)"), false), array($snapshot['error'], $snapshot['clones'], $snapshot['can_proceed']), 'the snapshot switched to');
+$restore();
+
 // An encryption root: zfs asks for its key, or reads it from its keylocation, which the switch's promote handed to it; one whose root is above
 // it has no key to load.
 $add('props', array("tank/data\tencryption\taes-256-gcm", "tank/data\tkeylocation\tprompt"));
