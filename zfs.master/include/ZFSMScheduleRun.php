@@ -143,8 +143,8 @@ function zfsmScheduleRun($id, $cfg, $now, $wait = ZFSM_SCHEDULE_WAIT, $notify = 
 		$repeat = zfsmScheduleRepeatRead($job['dataset'], $cfg, ZFSM_SCHEDULE_COVER_WAIT);
 		$not = $repeat['warning'] !== null ? zfsmScheduleSkippedText($repeat['warning']).'. Remove its schedule in Settings' : $repeat['unread'];
 		if ($not !== null) return zfsmScheduleSnapshotTell($job, $what.' not started: '.$not, true, $notify, 'ZFS Replication');
-		$waits = zfsmSwitchCopyWaits($job['dataset'], $repeat['row'] ?? array());
-		if ($waits !== '') return zfsmScheduleSnapshotTell($job, $what.' not started: '.$waits, null, $notify, 'ZFS Replication');
+		list($waits, $problem) = zfsmSwitchCopyWaits($job['dataset'], $repeat['row'] ?? array());
+		if ($waits !== '') return zfsmScheduleSnapshotTell($job, $what.' not started: '.$waits, $problem, $notify, 'ZFS Replication');
 		return zfsmScheduleLockedRun($job, 'ZFS Replication', $what.' not started: ', $notify, function() use ($job, $cfg, $now, $notify, $wait) {
 			return zfsmRunReplicate($job['dataset'], zfsmNewSnapshotName($cfg, $now), $job['dest'], null, true, $job['server'], array('notify' => $notify, 'wait' => $wait, 'gone' => 'remove its schedule in Settings', 'copy_keeps' => $job['copy_keeps'] ?? null, 'remake' => ($job['remake'] ?? false) === true), $job['keep'],
 				array('decrypt' => ($job['decrypted'] ?? false) === true, 'replace' => ($job['replace'] ?? false) === true));

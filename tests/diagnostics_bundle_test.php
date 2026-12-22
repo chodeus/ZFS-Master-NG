@@ -228,7 +228,8 @@ $log_lines = array(
 	'Schedule 0a1b2c42: Replication of tank/CanaryRepUn to tank/CanaryRepTo not started: '.zfsmScheduleSnapshotNot('tank/CanaryRepUn', array('code' => 1, 'output' => "cannot open 'tank/CanaryRepUn': Input/output error")),
 	'Schedule 0a1b2c43: Replication of tank/CanaryRepNm to tank/CanaryRepTo not started: '.zfsmScheduleNamesUnreadText('tank/CanaryRepNm'),
 	// One a switch holds: a repeat's, and those under a dataset.
-	'Schedule 0a1b2c41: Replication of tank/CanaryRep Sw to tank/CanaryRepTo not started: '.zfsmSwitchCopyWaits('tank/CanaryRep Sw', array('off', '/mnt/tank/CanaryRep Sw', false, false, 'to')),
+	'Schedule 0a1b2c41: Replication of tank/CanaryRep Sw to tank/CanaryRepTo not started: tank/CanaryRep Sw is part of a switch to an older snapshot, so its ZFS copies wait until it is switched back',
+	'Schedule 0a1b2c41: Replication of tank/CanaryRep Sw to tank/CanaryRepTo not started: whether tank/CanaryRep Sw is part of a switch to an older snapshot could not be read: cannot get property: Input/output error',
 	'Schedule 0a1b2c40: '.zfsmScheduleCopiesSaid('tank/CanaryUnder', '1 of 1', '', array(), array(), array(), array(), array(), '', array(), array('tank/CanarySw A', 'tank/CanarySwB')),
 	// Replicate Every Dataset: how many it copied, those waiting for the copy above them, a holder it could not make, one in a copy's place.
 	'Schedule 0a1b2c40: Scheduled copies under tank/CanaryUnder: 1 of 8 dataset(s) copied. Not copied yet, because the copy of the dataset above each is missing (tank/CanaryWaitA, tank/CanaryWait B, tank/CanaryWaitC, and 2 more). '
@@ -681,6 +682,8 @@ has('Schedule '.zfsmDiagToken('0a1b2c43').': Replication of tank/'.$token('Canar
 	.$token('CanaryRepNm')." could not be read, so it may be left to Sanoid or Syncoid\n", $log, 'and one whose snapshot names could not be read');
 has('Schedule '.zfsmDiagToken('0a1b2c41').': Replication of tank/'.$token('CanaryRep Sw').' to tank/'.$token('CanaryRepTo').' not started: tank/'.$token('CanaryRep Sw')
 	." is part of a switch to an older snapshot, so its ZFS copies wait until it is switched back\n", $log, 'a repeat a switch holds');
+has('Schedule '.zfsmDiagToken('0a1b2c41').': Replication of tank/'.$token('CanaryRep Sw').' to tank/'.$token('CanaryRepTo').' not started: whether tank/'.$token('CanaryRep Sw')
+	." is part of a switch to an older snapshot could not be read: cannot get property: Input/output error\n", $log, 'and one whose mark could not be read');
 $under = 'tank/'.$token('CanaryUnder');
 // Below Copy Under a copy's path names its pool again, as a dataset there: a token too.
 $cp = $under.'/'.zfsmDiagToken('tank').'/'.$token('CanaryCpSrc');
