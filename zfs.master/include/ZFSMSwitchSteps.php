@@ -43,17 +43,24 @@ function zfsmSwitchUndo($done, $why, $undo) {
 	return $why.'. Nothing was switched'.$undo['back'].($left !== '' ? ', but '.$left : '');
 }
 
-// Mounts each of $names (parents first) that is not mounted: '' when then each is, else why not.
+// Mounts each of $names (parents first) that is not mounted: '' when then each is, else why not. One mounted already below one that is not
+// (from OpenZFS 2.2 zfs set and inherit mount it) is unmounted first, deepest first: mounted after it, the one above would hide it.
 function zfsmSwitchMount($names) {
 	list($unmounted, $why) = zfsmPreviewUnmounted($names);
-	$said = $left = array();
-	if ($why === '') {
-		foreach ($unmounted as $name) {
-			$result = runProcess('zfs', array('mount', $name));
-			if (($result['code'] ?? 1) !== 0) $said[$name] = zfsmCommandError($result, 'zfs mount failed');
-		}
-		list($left, $why) = zfsmPreviewUnmounted($unmounted);
+	if ($why !== '') return 'whether each is mounted could not be read: '.$why;
+	$early = array_values(array_filter(array_diff($names, $unmounted), function($name) use ($unmounted) { return zfsmUnderAny($name, $unmounted); }));
+	rsort($early, SORT_STRING);
+	foreach ($early as $name) {
+		$result = runProcess('zfs', array('unmount', $name));
+		if (($result['code'] ?? 1) !== 0) return $name.' could not be unmounted: '.zfsmCommandError($result, 'zfs unmount failed');
 	}
+	$unmounted = array_values(array_intersect($names, array_merge($unmounted, $early)));
+	$said = array();
+	foreach ($unmounted as $name) {
+		$result = runProcess('zfs', array('mount', $name));
+		if (($result['code'] ?? 1) !== 0) $said[$name] = zfsmCommandError($result, 'zfs mount failed');
+	}
+	list($left, $why) = zfsmPreviewUnmounted($unmounted);
 	if ($why !== '') return 'whether each is mounted could not be read: '.$why;
 	return $left ? $left[0].' could not be mounted'.(isset($said[$left[0]]) ? ': '.$said[$left[0]] : '') : '';
 }

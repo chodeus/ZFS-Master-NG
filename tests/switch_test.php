@@ -375,15 +375,22 @@ same(array(array('tank/data@b' => "cannot promote 'tank/data/kid': permission de
 putenv('ZFSM_TEST_PROMOTE_FAIL');
 putenv('ZFSM_TEST_REMOUNT_OLD');
 
-// One zfs set does not mount (canmount=noauto): the end mounts the aside where the answer says it is, or the switch is undone.
-foreach (array('' => array('succeeded' => array('tank/data@b' => $switched), 'failed' => array()), "ZFSM_TEST_MOUNT_FAIL=$aside" => array('succeeded' => array(),
-	'failed' => array('tank/data@b' => "$aside could not be mounted: cannot mount '/mnt/$aside': directory is not empty. Nothing was switched"))) as $env => $answer) {
+// One zfs set does not mount (canmount=noauto): the end mounts the aside where the answer says it is, or the switch is undone. zfs set mounted
+// the aside's kid before the aside, so it is unmounted first: mounted after it, the aside would hide it (the fake stacks mounts as the kernel does).
+foreach (array(
+	array('', array('tank/data@b' => $switched), 'switched'),
+	array("ZFSM_TEST_MOUNT_FAIL=$aside", "$aside could not be mounted: cannot mount '/mnt/$aside': directory is not empty", 'its aside not mounted, undone'),
+	array("ZFSM_TEST_UNMOUNT_FAIL=$aside/kid", "$aside/kid could not be unmounted: cannot unmount '/mnt/$aside/kid': pool or dataset is busy", 'its kid not unmounted, undone'),
+) as list($env, $said, $what)) {
 	$fresh();
 	$set('tank/data', 'canmount', 'noauto');
 	if ($env !== '') putenv($env);
-	same($answer, zfsmSwitchRun('tank/data@b', $token, $now), 'canmount noauto: '.($env !== '' ? 'its aside not mounted, undone' : 'switched'));
+	$answer = zfsmSwitchRun('tank/data@b', $token, $now);
 	if ($env !== '') putenv(strstr($env, '=', true));
+	same(is_array($said) ? array('succeeded' => $said, 'failed' => array()) : array('succeeded' => array(), 'failed' => array('tank/data@b' => $said.'. Nothing was switched')),
+		$answer, 'canmount noauto: '.$what);
 	same($env !== '' ? $start : "$aside tank/data@b away $path yes", $env !== '' ? $state() : $state()[2], 'and the pool');
+	same(array(), array_values(preg_grep('/\tzfsm_test_hidden\tyes$/', $read('pool/props'))), 'and none hidden under another\'s mount');
 }
 
 // One not mounted, as canmount is off: the switch neither mounts it nor its aside, and so names no path for it.

@@ -281,7 +281,8 @@ foreach (array(
 		'one that can\'t be mounted at the end, on OpenZFS 2.1'),
 ) as list($env, $why, $what)) {
 	$answer = $back($env);
-	same(array(array($aside => $why.'. Nothing was switched back'), $switched, false), array($answer['failed'], $state(), is_dir($at)), $what.': undone');
+	same(array(array($aside => $why.'. Nothing was switched back'), $switched, false, array()), array($answer['failed'], $state(), is_dir($at),
+		array_values(preg_grep('/\tzfsm_test_hidden\tyes$/', $read('pool/props')))), $what.': undone, none hidden under another\'s mount');
 }
 $failed = $back('ZFSM_TEST_INHERIT_FAIL=tank/data')['failed'];
 same(array($aside => "cannot inherit zfs.master:switch for 'tank/data': permission denied. Undoing it stopped at tank/data (zfs inherit: cannot inherit mountpoint for 'tank/data': "

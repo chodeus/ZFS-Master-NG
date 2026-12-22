@@ -104,7 +104,8 @@ define('ZFSM_TEST_SWITCH_BACK_SAID', array_merge(array_map(function($said) { ret
 	"cannot promote 'tank/CanarySb Aside/CanarySb Kid': permission denied. Undoing it stopped at tank/CanarySb One (zfs inherit: cannot inherit mountpoint for "
 		."'tank/CanarySb One': permission denied), and what the switch back did before that is not undone",
 	"tank/CanarySb One-preview-CanarySbSnap/CanarySb Kid could not be mounted: cannot mount '/mnt/zfsm-preview/tank/CanarySb One-preview-CanarySbSnap/CanarySb Kid': directory "
-		."is not empty. Nothing was switched back, but tank/CanarySb One/CanarySb Kid could not be mounted")));
+		."is not empty. Nothing was switched back, but tank/CanarySb One/CanarySb Kid could not be mounted",
+	"tank/CanarySb One/CanarySb Kid could not be unmounted: cannot unmount '/mnt/tank/CanarySb One/CanarySb Kid': pool or dataset is busy. Nothing was switched back")));
 $action = function($title, $subject, $failed = null) {
 	return zfsmActionLogLines($title, $failed === null ? array('succeeded' => array($subject => 0)) : array('failed' => array($subject => $failed)))[0];
 };
