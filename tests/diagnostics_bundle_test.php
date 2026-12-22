@@ -74,6 +74,18 @@ $send_key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICanarySendKeyCanarySendKeyCana
 $remote_key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICanaryHostKeyCanaryHostKeyCanaryHostKeyCana';
 // The lines the plugin writes, in its own formats: the action lines through zfsmActionLogLines, the job lines of
 // include/ZFSMRewrite.php, ZFSMReplicate.php and ZFSMReplicaServe.php, the refusals of ZFSMReplicaPlan.php and ZFSMImpact.php's busy text.
+// Switch's texts, as zfsmSwitchRun gives them, each spaced name in it unknown to the collectors.
+define('ZFSM_TEST_SWITCH_SAID', array_merge(array_map(function($said) { return 'Nothing was switched: '.$said; }, array(
+	'tank/CanarySw One is a volume; Rollback takes a volume back', 'tank/CanarySw One is locked. Unlock it first',
+	'tank/CanarySw One is Read Only, as each copy is, and only a writable dataset can be switched', 'tank/CanarySw One is a snapshot preview, or inside one: Keep as Dataset first',
+	'The mountpoint of tank/CanarySw One is none, and only a dataset ZFS mounts can be switched', 'The mountpoint of tank/CanarySw One is legacy, and only a dataset ZFS mounts can be switched',
+	'tank/CanarySw One is part of a switch to an older snapshot: Switch back first', 'tank/CanarySw One/CanarySw Kid, below tank/CanarySw One, is part of a switch to an older snapshot: Switch back first',
+	'tank/CanarySw One is in use, and a switch unmounts it and each below it. Using it now: (stopped looking after 3 seconds, there may be more). Stop them first',
+	'Every name from tank/CanarySw One-switched-2026-12-22 to -99 is taken',
+	'What tank/CanarySw One holds now would move to tank/CanarySw One-switched-2026-12-22, and the longest name in it, of a dataset or a snapshot, would be longer than the 255 characters ZFS allows',
+	'a replication of tank/CanarySw One/CanarySw Kid is running', 'the replication lock of tank/CanarySw One/CanarySw Kid could not be opened')), array(
+	"cannot promote 'tank/CanarySw One/CanarySw Kid': permission denied. Undoing it stopped at tank/CanarySw One (zfs destroy: cannot destroy 'tank/CanarySw One': Input/output error), and what the switch did before that is not undone",
+	"tank/CanarySw One/CanarySw Kid could not be mounted: cannot mount '/mnt/tank/CanarySw One/CanarySw Kid': directory is not empty. Nothing was switched, but tank/CanarySw One/CanarySw Kid could not be mounted")));
 $action = function($title, $subject, $failed = null) {
 	return zfsmActionLogLines($title, $failed === null ? array('succeeded' => array($subject => 0)) : array('failed' => array($subject => $failed)))[0];
 };
@@ -101,6 +113,8 @@ $log_lines = array(
 	// Promote's refusals (zfsmPreviewPromoteWhy, zfsmSwitchPromoteWhy), naming the dataset again.
 	$action('ZFS Dataset Promote', 'tank/CanaryPro Pv', 'Nothing was promoted: tank/CanaryPro Pv is a snapshot preview: promoting it would move the older snapshots of its origin into it'),
 	$action('ZFS Dataset Promote', 'tank/CanaryPro Sw', 'Nothing was promoted: tank/CanaryPro Sw is set aside by a switch to an older snapshot: promoting it would take the older snapshots back from the dataset switched'),
+	// Switch's refusals, failures and undo (zfsmSwitchRun), naming the dataset, one below it and the aside.
+	...array_map(function($said) use ($action) { return $action('ZFS Snapshot Switch', 'tank/CanarySw One@CanarySwSnap', $said); }, ZFSM_TEST_SWITCH_SAID),
 	// A folder's name holding what ends a dataset's in a log line.
 	'Convert: cloning /mnt/tank/CanaryDs One/Canary Mix | Live (in full) failed, so rsync copies it: cp failed',
 	'Replication from 2001:db8::77 into tank/CanaryDs One/canarysender/CanaryIn received',
@@ -499,6 +513,9 @@ has('ZFS Dataset Promote: tank/'.$token('CanaryPro Pv').' failed: Nothing was pr
 	." is a snapshot preview: promoting it would move the older snapshots of its origin into it\n", $log, 'Promote\'s refusal of a preview keeps its why');
 has('ZFS Dataset Promote: tank/'.$token('CanaryPro Sw').' failed: Nothing was promoted: tank/'.$token('CanaryPro Sw')
 	." is set aside by a switch to an older snapshot: promoting it would take the older snapshots back from the dataset switched\n", $log, 'and of a switch\'s aside');
+$switch = array("'" => '?', 'CanarySw One' => $token('CanarySw One'), 'CanarySw Kid' => $token('CanarySw Kid'), 'CanarySwSnap' => $token('CanarySwSnap'),
+	'CanarySw One-switched-2026-12-22' => $token('CanarySw One-switched-2026-12-22'));
+foreach (ZFSM_TEST_SWITCH_SAID as $said) has(strtr("ZFS Snapshot Switch: tank/CanarySw One@CanarySwSnap failed: $said\n", $switch), $log, 'Switch\'s words stay: '.$said);
 has('Convert: cloning /mnt/tank/'.$ds.'/'.$token('Canary Mix | Live (in full)')." failed, so rsync copies it: cp failed\n", $log, 'a folder\'s name keeps the words that would end a dataset\'s');
 // Keep's words after a name stay: what it removed and why, what stayed and why; a name holding Keep's own words stays one token.
 $copy = 'tank/'.zfsmDiagToken('CanaryCopy');

@@ -144,13 +144,19 @@ function zfsmPreviewMake($clones, $now) {
 		if (($result['code'] ?? 1) !== 0) return zfsmPreviewUndo(zfsmPreviewMadeAnyway($made, $pair[1], $result), $pair[1].' could not be set up: '.zfsmCommandError($result, 'zfs clone failed'));
 		$made[$pair[1]] = zfsmOneLine($result['output'] ?? '');
 	}
-	$read = runProcess('zfs', array_merge(array('get', '-H', '-o', 'name,value', 'mounted'), array_keys($made)));
+	list($unmounted, $why) = zfsmPreviewUnmounted(array_keys($made));
+	if ($why !== '') return zfsmPreviewUndo($made, 'Whether the preview is mounted could not be read: '.$why);
+	if (!$unmounted) return '';
+	$said = $made[$unmounted[0]];
+	return zfsmPreviewUndo($made, $unmounted[0].' could not be mounted'.($said !== '' ? ': '.$said : ''));
+}
+
+// Of $names, those zfs says are not mounted, in their order; and why that could not be read, '' when it could.
+function zfsmPreviewUnmounted($names) {
+	if (!$names) return array(array(), '');
+	$read = runProcess('zfs', array_merge(array('get', '-H', '-o', 'name,value', 'mounted'), $names));
 	$mounted = zfsmPreviewListed($read, 2);
-	if ($mounted['why'] !== '') return zfsmPreviewUndo($made, 'Whether the preview is mounted could not be read: '.$mounted['why']);
-	foreach ($made as $clone => $said) {
-		if (($mounted['rows'][$clone][0] ?? '') !== 'yes') return zfsmPreviewUndo($made, $clone.' could not be mounted'.($said !== '' ? ': '.$said : ''));
-	}
-	return '';
+	return array(array_values(array_filter($names, function($name) use ($mounted) { return ($mounted['rows'][$name][0] ?? '') !== 'yes'; })), $mounted['why']);
 }
 
 // $made, with $clone too unless zfs says it is not there: a zfs clone that failed may have made it.

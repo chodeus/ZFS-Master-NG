@@ -383,6 +383,11 @@ try {
 			zfsmReturnAnswer(is_string($children) ? zfsmFailure(zfsmPostString('snapshot'), $children) : zfsmSnapshotPreview(zfsmPostString('snapshot'), $children, time()), 'ZFS Snapshot Preview', 'Preview ready', 'Unable to preview snapshot');
 			break;
 
+		case 'switchsnapshot':
+			$snapshot = zfsmPostString('snapshot');
+			zfsmReturnAnswer(zfsmExplainBusy(zfsmSwitchRun($snapshot, zfsmPostString('token'), time()), explode('@', $snapshot, 2)[0]), 'ZFS Snapshot Switch', 'Switched to the snapshot', 'Unable to switch to the snapshot');
+			break;
+
 		case 'discardpreview':
 			zfsmReturnAnswer(zfsmDiscardPreview(zfsmPostString('zdataset')), 'ZFS Discard Preview', 'Preview discarded', 'Unable to discard preview');
 			break;

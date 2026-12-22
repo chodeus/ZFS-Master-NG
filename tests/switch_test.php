@@ -1,6 +1,6 @@
 <?php
-// Switch to a snapshot (include/ZFSMSwitch.php): its plan and review, Promote's refusal of an aside, and the runs that skip an aside and hold
-// a switched dataset's ZFS copies; through the real cover read, runs and route functions and the fake zfs's small pool (ZFSM_TEST_REPL_DIR).
+// Switch to a snapshot (include/ZFSMSwitch.php): its plan, review and run, Promote's refusal of an aside, and the runs that skip an aside and
+// hold a switched dataset's ZFS copies; through the real cover read, runs and route functions and the fake zfs's small pool (ZFSM_TEST_REPL_DIR).
 
 error_reporting(E_ALL);
 set_error_handler(function($severity, $message, $file, $line) {
@@ -45,20 +45,21 @@ $pool('marks', array("tank@b\t1\t1", "tank/data@b\t2\t2", "tank/data/kid@b\t3\t3
 	"tank/data/shut@b\t7\t7", "tank/data/layer@b\t8\t8", "tank/vol@b\t9\t9", "tank/locked@b\t10\t10", "tank/ro@b\t11\t11", "tank/leg@b\t12\t12", "tank/none@b\t13\t13", "tank/data@c\t14\t14"));
 $pool('props', array("tank/data\tcompression\tzstd", "tank/data\tzfs.master:takeover\t1690000000", "tank/data/kid\tencryption\taes-256-gcm", "tank/data/kid\tkeylocation\tprompt",
 	"tank/data/kid\trecordsize\t1048576", "tank/data/shut\tencryption\taes-256-gcm", "tank/data/shut\tkeystatus\tunavailable", "tank/data/layer\tmountpoint\tlegacy",
-	"tank/locked\tencryption\taes-256-gcm", "tank/locked\tkeystatus\tunavailable", "tank/ro\treadonly\ton", "tank/leg\tmountpoint\tlegacy", "tank/none\tmountpoint\tnone"));
+	"tank/locked\tencryption\taes-256-gcm", "tank/locked\tkeystatus\tunavailable", "tank/ro\treadonly\ton", "tank/leg\tmountpoint\tlegacy", "tank/none\tmountpoint\tnone",
+	"tank/data\tmounted\tyes", "tank/data/kid\tmounted\tyes", "tank/data/kid/deep\tmounted\tyes", "tank/data/nob\tmounted\tyes", "tank/data/nob/under\tmounted\tyes", "tank/data/layer\tmounted\tyes"));
 $pool('holds', array());
 
 // The plan: the dataset and each below it with the snapshot go back; the rest move across, each with why; what each switched one sets itself
-// goes with it, but the key's place; the aside is named for the day, past a name taken. Only reads.
+// goes with it, but the key's place; the aside is named for the day, past a name taken; those ZFS mounted, not a legacy one. Only reads.
 $plan = zfsmSwitchPlan('tank/data@b', $now);
 $token = $plan['token'] ?? '';
 unset($plan['token']);
 same(array('error' => '', 'dataset' => 'tank/data', 'aside' => "tank/data-switched-$day-2", 'switched' => array('tank/data', 'tank/data/kid', 'tank/data/kid/deep'),
 	'across' => array('tank/data/layer' => 'mounted legacy', 'tank/data/nob' => 'no snapshot b', 'tank/data/nob/under' => 'a dataset above it is left out', 'tank/data/shut' => 'locked', 'tank/data/vol' => 'a volume'),
-	'props' => array('tank/data' => array('compression' => 'zstd', 'zfs.master:takeover' => '1690000000'), 'tank/data/kid' => array('recordsize' => '1048576'), 'tank/data/kid/deep' => array())),
-	$plan, 'the plan of a switch of tank/data to b');
+	'props' => array('tank/data' => array('compression' => 'zstd', 'zfs.master:takeover' => '1690000000'), 'tank/data/kid' => array('recordsize' => '1048576'), 'tank/data/kid/deep' => array()),
+	'mounted' => array('tank/data', 'tank/data/kid', 'tank/data/kid/deep', 'tank/data/nob', 'tank/data/nob/under')), $plan, 'the plan of a switch of tank/data to b');
 same(array(1, array()), array(preg_match('/^[0-9a-f]{64}$/', $token), array_values(preg_grep('/^(?!list |get )/', $read('calls.log')))), 'a token, and zfs only read');
-// The review: the plan but the properties, which stay in the backend; its token is the plan's, the same on each read of the same pool.
+// The review: the plan but the properties and mounts, which stay in the backend; its token is the plan's, the same on each read of the same pool.
 $review = zfsmSwitchReview('tank/data@b', $now);
 same(array(array('error', 'dataset', 'aside', 'switched', 'across', 'token'), $token), array(array_keys($review), $review['token']), 'the review has no properties');
 // The token binds what the review showed: which go back, which move across, and the aside's name.
@@ -224,5 +225,103 @@ same(array(0, 1), array(zfsmScheduleRun('0c1d2e40', $cfg, $t + 18000), count(pre
 $unset('tank/data', ZFSM_SWITCH_MARK);
 same(array(0, 1, array('backup/data')), array(zfsmScheduleRun('0c1d2e3f', $cfg, $t + 21600), count(preg_grep('/^send -P -v -L tank\/data@/', $read('calls.log'))),
 	array_values(preg_grep('~^backup/data$~', array_map(function($line) { return explode("\t", $line)[0]; }, $read('pool/datasets'))))), 'and once it is not, it sends');
+
+// The run, on a pool of its own: tank/data and kid/deep below it go back to b (kid with its own mountpoint), the rest move across.
+$fresh = function() use ($pool) {
+	$pool('datasets', array("tank\tfilesystem", "tank/data\tfilesystem", "tank/data/kid\tfilesystem", "tank/data/kid/deep\tfilesystem", "tank/data/nob\tfilesystem",
+		"tank/data/nob/under\tfilesystem", "tank/data/vol\tvolume", "tank/data/layer\tfilesystem", "tank/data/shut\tfilesystem"));
+	$pool('marks', array("tank/data@a\t1\t1", "tank/data@b\t2\t2", "tank/data#b\t2\t2", "tank/data@c\t3\t3", "tank/data/kid@b\t4\t2", "tank/data/kid@c\t5\t3",
+		"tank/data/kid/deep@b\t6\t2", "tank/data/nob@c\t7\t3", "tank/data/layer@b\t8\t2", "tank/data/shut@b\t9\t2"));
+	$pool('props', array("tank/data\tcompression\tzstd", "tank/data/kid\tmountpoint\t/mnt/kidplace", "tank/data/layer\tmountpoint\tlegacy", "tank/data/shut\tencryption\taes-256-gcm",
+		"tank/data/shut\tkeystatus\tunavailable", "tank/data\tmounted\tyes", "tank/data/kid\tmounted\tyes", "tank/data/kid/deep\tmounted\tyes", "tank/data/nob\tmounted\tyes",
+		"tank/data/nob/under\tmounted\tyes", "tank/data/layer\tmounted\tyes"));
+	$pool('holds', array());
+};
+// Each dataset with its origin, its own switch mark and mountpoint, and whether it is mounted; then each snapshot and bookmark.
+$state = function() use ($read) {
+	$props = array();
+	foreach ($read('pool/props') as $line) {
+		$parts = explode("\t", $line);
+		$props[$parts[0]][$parts[1]] = $parts[2];
+	}
+	$rows = array();
+	foreach ($read('pool/datasets') as $line) {
+		$name = explode("\t", $line)[0];
+		$own = $props[$name] ?? array();
+		$rows[] = implode(' ', array($name, $own['origin'] ?? '-', $own[ZFSM_SWITCH_MARK] ?? '-', $own['mountpoint'] ?? '-', $own['mounted'] ?? 'no'));
+	}
+	$marks = array_map(function($line) { return explode("\t", $line)[0]; }, $read('pool/marks'));
+	sort($rows, SORT_STRING);
+	sort($marks, SORT_STRING);
+	return array_merge($rows, $marks);
+};
+$fresh();
+$start = $state();
+$aside = "tank/data-switched-$day";
+$path = ZFSM_PREVIEW_ROOT.'/'.$aside;
+$token = zfsmSwitchPlan('tank/data@b', $now)['token'];
+// Refused before any change: a token from another review, the plan's own refusals, a replication running (its locks let go).
+@unlink($work.'/calls.log');
+same(array(array('tank/data@b' => 'What this would switch has changed since you reviewed it. Nothing was switched; please review it again.'),
+	array('tank/data@x' => 'Nothing was switched: tank/data@x is gone'), array('tank' => 'Invalid snapshot name')),
+	array(zfsmSwitchRun('tank/data@b', 'stale', $now)['failed'], zfsmSwitchRun('tank/data@x', $token, $now)['failed'], zfsmSwitchRun('tank', $token, $now)['failed']), 'refused');
+same(array(array(), $start), array(array_values(preg_grep('/^(?!list |get )/', $read('calls.log'))), $state()), 'and zfs only read');
+$lock = zfsmJobLock(zfsmJobLockFile('tank/data/kid', 'replicate'), false);
+$busy = zfsmSwitchRun('tank/data@b', $token, $now);
+zfsmJobUnlock($lock);
+$loose = zfsmJobLock(zfsmJobLockFile('tank/data', 'replicate'), false);
+same(array(array('tank/data@b' => 'Nothing was switched: a replication of tank/data/kid is running'), true, $start), array($busy['failed'], is_resource($loose), $state()), 'a replication below it running');
+zfsmJobUnlock($loose);
+// Each step that fails undoes all before it, newest first, saying why: the pool as it was, each mounted again.
+foreach (array(
+	array('ZFSM_TEST_UNMOUNT_FAIL=tank/data/kid', "cannot unmount '/mnt/tank/data/kid': pool or dataset is busy", 'one busy'),
+	array('ZFSM_TEST_REMOUNT_FAIL='.ZFSM_PREVIEW_ROOT, "cannot mount '$path': directory is not empty; cannot mount '$path/nob': directory is not empty; cannot mount '$path/nob/under': directory is not empty",
+		'the aside\'s mountpoint set but not mounted, as OpenZFS 2.1 says'),
+	array('ZFSM_TEST_RENAME_FAIL=tank/data', "cannot rename 'tank/data': dataset is busy", 'the rename aside'),
+	array('ZFSM_TEST_SET_FAIL_PROP='.ZFSM_SWITCH_MARK, "cannot set property for '$aside': permission denied", 'the aside\'s mark'),
+	array('ZFSM_TEST_CLONE_FAIL=tank/data/kid', "cannot create 'tank/data/kid': out of space", 'a clone'),
+	array('ZFSM_TEST_CLONE_UNMOUNTED=tank/data/kid/deep ZFSM_TEST_CLONE_OLD=1', "cannot mount '/mnt/kidplace/deep': directory is not empty; filesystem successfully created, but not mounted",
+		'a clone made but not mounted, as zfs before OpenZFS 2.4 says'),
+	array('ZFSM_TEST_PROMOTE_FAIL=tank/data/kid', "cannot promote 'tank/data/kid': permission denied", 'a promote'),
+	array("ZFSM_TEST_RENAME_FAIL=$aside/shut", "cannot rename '$aside/shut': dataset is busy", 'a move across, after two moved'),
+	array("ZFSM_TEST_RENAME_UNMOUNTED=$aside/nob", "cannot mount '/mnt/tank/data/nob': mountpoint is not a directory", 'a move across made but not mounted'),
+	array('ZFSM_TEST_CLONE_UNMOUNTED=tank/data/kid/deep ZFSM_TEST_MOUNT_FAIL=tank/data/kid/deep', "tank/data/kid/deep could not be mounted: cannot mount '/mnt/tank/data/kid/deep': directory is not empty",
+		'one that can\'t be mounted at the end'),
+	array('ZFSM_TEST_PREVIEW_GET_FAIL=mounted', 'whether each is mounted could not be read: cannot get property: Input/output error', 'mounts unread at the end',
+		', but whether each is mounted could not be read: cannot get property: Input/output error'),
+) as $case) {
+	list($env, $why, $what) = $case;
+	$fresh();
+	$vars = explode(' ', $env);
+	foreach ($vars as $var) putenv($var);
+	$answer = zfsmSwitchRun('tank/data@b', zfsmSwitchPlan('tank/data@b', $now)['token'], $now);
+	foreach ($vars as $var) putenv(strstr($var, '=', true));
+	same(array(array('tank/data@b' => $why.'. Nothing was switched'.($case[3] ?? '')), $start), array($answer['failed'], $state()), $what.': undone');
+}
+// The undo removes the folder zfs's mount made for the aside (one stands in for it), so its name is free again.
+mkdir($path, 0700, true);
+same(array('cannot. Nothing was switched', false), array(zfsmSwitchUndo(array(), 'cannot', array('aside' => $aside, 'mounted' => array())), is_dir($path)), 'the aside\'s folder removed');
+// An undo that fails stops the rest, and is named: a rename's by the dataset it would move.
+foreach (array('ZFSM_TEST_DESTROY_FAIL=tank/data' => "tank/data (zfs destroy: cannot destroy 'tank/data': Input/output error)",
+	"ZFSM_TEST_RENAME_FAIL=$aside" => "$aside (zfs rename: cannot rename '$aside': dataset is busy)") as $env => $stopped) {
+	$fresh();
+	putenv('ZFSM_TEST_PROMOTE_FAIL=tank/data/kid');
+	putenv($env);
+	$answer = zfsmSwitchRun('tank/data@b', $token, $now);
+	putenv('ZFSM_TEST_PROMOTE_FAIL');
+	putenv(strstr($env, '=', true));
+	same(array('tank/data@b' => "cannot promote 'tank/data/kid': permission denied. Undoing it stopped at $stopped, and what the switch did before that is not undone"), $answer['failed'], 'an undo that fails');
+}
+same(array("$aside - - $path yes"), array_values(preg_grep('/^'.preg_quote($aside, '/').' /', $state())), 'and the aside is left');
+// Switched: each that had b back at it, a clone promoted, with what it set itself and the mark; what they held aside, mounted under the
+// previews, never a share; those across moved back.
+$fresh();
+$switched = "Switched to tank/data@b. What tank/data held until now is in $aside, at $path. Scheduled ZFS copies of each dataset switched wait until it is switched back.";
+same(array('succeeded' => array('tank/data@b' => $switched), 'failed' => array()), zfsmSwitchRun('tank/data@b', $token, $now), 'switched');
+same(array('tank - - - no', 'tank/data - to - yes', "$aside tank/data@b away $path yes", "$aside/kid tank/data/kid@b - $path/kid yes", "$aside/kid/deep tank/data/kid/deep@b - - yes",
+	'tank/data/kid - to /mnt/kidplace yes', 'tank/data/kid/deep - to - yes', 'tank/data/layer - - legacy yes', 'tank/data/nob - - - yes', 'tank/data/nob/under - - - yes',
+	'tank/data/shut - - - no', 'tank/data/vol - - - no',
+	'tank/data#b', "$aside/kid@c", "$aside@c", 'tank/data/kid/deep@b', 'tank/data/kid@b', 'tank/data/layer@b', 'tank/data/nob@c', 'tank/data/shut@b', 'tank/data@a', 'tank/data@b',
+	'zstd'), array_merge($state(), array(getDatasetProperty('tank', 'tank/data', 'compression'))), 'the pool once switched');
 
 echo "switch tests passed\n";
