@@ -561,6 +561,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			[ "${ZFSM_TEST_SET_FAIL:-0}" = "$d" ] && { printf "cannot set property for '%s': permission denied\n" "$d" >&2; code=1; continue; }
 			j=0; for p in "$@"; do j=$((j + 1)); [ "$j" -gt "$n" ] && break; set_prop "$d" "${p%%=*}" "${p#*=}"; done
 			case " $* " in *" mountpoint="*) remount "$d" || code=1 ;; esac
+			# ZFSM_TEST_MKDIR: a path a mountpoint set to it makes, as its mount's mkdirp does (libzfs_mount.c).
+			[ -n "${ZFSM_TEST_MKDIR:-}" ] && case " $* " in *" mountpoint=$ZFSM_TEST_MKDIR "*) mkdir -p "$ZFSM_TEST_MKDIR" ;; esac
 		done
 		exit $code ;;
 	rollback)
@@ -660,6 +662,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		awk -F'\t' -v OFS='\t' -v a="$from" -v b="$last_arg" '$2 == "encryptionroot" { n = length(a); c = substr($3, n + 1, 1); if (substr($3, 1, n) == a && (c == "" || c == "/")) $3 = b substr($3, n + 1) } { print }' "$R/props" > "$R/props.new" && mv "$R/props.new" "$R/props"
 		# So is a clone's origin: zfs reads it by object, so a clone of a snapshot moved names it by its new name (dsl_dir.c dsl_dir_get_origin).
 		awk -F'\t' -v OFS='\t' -v a="$from" -v b="$last_arg" '$2 == "origin" { n = length(a); c = substr($3, n + 1, 1); if (substr($3, 1, n) == a && (c == "@" || c == "/")) $3 = b substr($3, n + 1) } { print }' "$R/props" > "$R/props.new" && mv "$R/props.new" "$R/props"
+		# And a snapshot's clones, by object too (dsl_dataset.c get_clones_stat): each moved takes its new name there.
+		awk -F'\t' -v OFS='\t' -v a="$from" -v b="$last_arg" '$2 == "clones" { n = length(a); k = split($3, l, ","); v = ""; for (i = 1; i <= k; i++) { c = substr(l[i], n + 1, 1); if (substr(l[i], 1, n) == a && (c == "" || c == "/")) l[i] = b substr(l[i], n + 1); v = v (i > 1 ? "," : "") l[i] } $3 = v } { print }' "$R/props" > "$R/props.new" && mv "$R/props.new" "$R/props"
 		[ "${ZFSM_TEST_RENAME_UNMOUNTED:-}" = "$from" ] && [ -n "${ZFSM_TEST_RENAME_UNREAD:-}" ] && printf '%s\n' "$ZFSM_TEST_RENAME_UNREAD" > "$R/unread"
 		[ "${ZFSM_TEST_RENAME_UNMOUNTED:-}" = "$from" ] && { printf "cannot mount '/mnt/%s': mountpoint is not a directory\n" "$last_arg" >&2; exit 1; }
 		# ZFSM_TEST_MOUNTS: a fake mount table whose lines of it and below take the new name, as zfs mounts them again; their paths stay the test's.

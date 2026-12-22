@@ -63,7 +63,7 @@ function zfsmSwitchRun($snapshot, $token, $now, $passphrase = '') {
 		$input = $plan['key'] === 'prompt' ? (is_string($passphrase) ? $passphrase : '')."\n" : null;
 		$why = zfsmSwitchKeyCheck($plan, $input);
 		if ($why !== '') return zfsmFailure($snapshot, 'Nothing was switched: '.$why);
-		$why = zfsmSwitchSteps(zfsmSwitchStepList($snapshot, $plan, $input), zfsmSwitchAfter($plan), $plan);
+		$why = zfsmSwitchSteps(zfsmSwitchStepList($snapshot, $plan, $input), zfsmSwitchAfter($plan), array('folders' => array(zfsmPreviewMountpoint($plan['aside'])), 'mounted' => $plan['mounted'], 'back' => ''));
 		if ($why !== '') return zfsmFailure($snapshot, $why);
 		// Its path only where it is mounted: one that was not (canmount off, or noauto) is not mounted aside either.
 		$where = zfsmPreviewUnmounted(array($plan['aside'])) === array(array(), '') ? ', at '.zfsmPreviewMountpoint($plan['aside']) : '';

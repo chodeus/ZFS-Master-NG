@@ -1,15 +1,15 @@
 <?php
 // A switch's steps (ZFSMSwitch.php): each a zfs command with its undo, if it has one, run in order; one that fails undoes those before it, newest first.
 
-// Runs $steps (zfsmSwitchStep's), then mounts $mount: '' when all went, else zfsmSwitchUndo's why for $plan.
-function zfsmSwitchSteps($steps, $mount, $plan) {
+// Runs $steps (zfsmSwitchStep's), then mounts $mount: '' when all went, else zfsmSwitchUndo's why with $undo.
+function zfsmSwitchSteps($steps, $mount, $undo) {
 	$done = array();
 	foreach ($steps as $step) {
 		$why = zfsmSwitchStep($step, $done);
-		if ($why !== '') return zfsmSwitchUndo($done, zfsmBusyExplained($why, zfsmSwitchStepDataset($step[0])), $plan);
+		if ($why !== '') return zfsmSwitchUndo($done, zfsmBusyExplained($why, zfsmSwitchStepDataset($step[0])), $undo);
 	}
 	$why = zfsmSwitchMount($mount);
-	return $why === '' ? '' : zfsmSwitchUndo($done, $why, $plan);
+	return $why === '' ? '' : zfsmSwitchUndo($done, $why, $undo);
 }
 
 // The dataset zfs $command acts on: a rename's, the one it moves.
@@ -28,19 +28,19 @@ function zfsmSwitchStep($step, &$done) {
 	return '';
 }
 
-// $why, once each undo of $done ran, newest first, and those $plan had mounted are mounted again. The first undo that fails stops the rest,
-// and is named; one whose dataset a step never made (a clone, a move across) is done.
-function zfsmSwitchUndo($done, $why, $plan) {
+// $why, once each undo of $done ran, newest first, $undo's 'folders' are removed and its 'mounted' mounted again; its 'back', ' back' for
+// Switch back. The first undo that fails stops the rest, and is named; one whose dataset a step never made (a clone, a move across) is done.
+function zfsmSwitchUndo($done, $why, $undo) {
 	$why = rtrim($why, '.');
-	foreach (array_reverse($done) as $undo) {
-		$result = runProcess('zfs', $undo);
+	foreach (array_reverse($done) as $command) {
+		$result = runProcess('zfs', $command);
 		if (($result['code'] ?? 1) === 0 || zfsmDatasetMissingSaid($result['output'] ?? '')) continue;
-		return $why.'. Undoing it stopped at '.zfsmSwitchStepDataset($undo).' (zfs '.$undo[0].': '.zfsmCommandError($result, 'failed').'), and what the switch did before that is not undone';
+		return $why.'. Undoing it stopped at '.zfsmSwitchStepDataset($command).' (zfs '.$command[0].': '.zfsmCommandError($result, 'failed').'), and what the switch'.$undo['back'].' did before that is not undone';
 	}
-	// zfs leaves the folder of a mountpoint it set: left, the next aside's name would move on to -2.
-	@rmdir(zfsmPreviewMountpoint($plan['aside']));
-	$left = zfsmSwitchMount($plan['mounted']);
-	return $why.'. Nothing was switched'.($left !== '' ? ', but '.$left : '');
+	// zfs leaves the folder of a mountpoint it set: left, the next aside's or preview's name would move on to -2. Empty ones only.
+	foreach ($undo['folders'] as $folder) @rmdir($folder);
+	$left = zfsmSwitchMount($undo['mounted']);
+	return $why.'. Nothing was switched'.$undo['back'].($left !== '' ? ', but '.$left : '');
 }
 
 // Mounts each of $names (parents first) that is not mounted: '' when then each is, else why not.
