@@ -77,6 +77,14 @@ $across = zfsmSwitchPlan('tank/data@b', $now);
 same(array('no snapshot b', $moved['switched'], false), array($across['across']['tank/data/new'] ?? '', $across['switched'], $across['token'] === $moved['token']),
 	'a dataset made since moves across, and the token changes');
 $pool('datasets', array_values(preg_grep('/^tank\/data\/new\t/', $read('pool/datasets'), PREG_GREP_INVERT)));
+// One below that is Read Only (a copy, as it gets the snapshot names of the dataset it copies) or a preview moves across, and those below it.
+foreach (array(array('readonly', 'on', 'Read Only'), array(ZFSM_PREVIEW_MARK, '1', 'a snapshot preview')) as list($property, $value, $why)) {
+	$set('tank/data/kid', $property, $value);
+	$kept = zfsmSwitchPlan('tank/data@b', $now);
+	same(array(array('tank/data', 'tank/data/nob', 'tank/data/nob/under'), $why, 'a dataset above it is left out'),
+		array($kept['switched'], $kept['across']['tank/data/kid'] ?? '', $kept['across']['tank/data/kid/deep'] ?? ''), 'one below '.$why.' moves across');
+	$unset('tank/data/kid', $property);
+}
 
 // Refused, each saying why.
 $refused = function($snapshot) use ($now) { return zfsmSwitchPlan($snapshot, $now)['error']; };

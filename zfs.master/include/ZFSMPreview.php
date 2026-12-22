@@ -102,16 +102,16 @@ function zfsmPreviewTaken($parent) {
 	return $taken['why'] !== '' ? array('error' => zfsmPreviewUnread($parent, $read, $taken['why'])) : array('names' => array_keys($taken['rows']));
 }
 
-// The clones of $snapshot as $clone, and below it each of $types (zfsmPreviewSet's, parents first) that zfsmPreviewLeftWhy keeps;
-// array(clones, left with why).
-function zfsmPreviewChildren($snapshot, $clone, $types, $have) {
+// The clones of $snapshot as $clone, and below it each of $types (zfsmPreviewSet's, parents first) that zfsmPreviewLeftWhy, then $also
+// (a child's name to a why, '' to keep it), keeps; array(clones, left with why).
+function zfsmPreviewChildren($snapshot, $clone, $types, $have, $also = null) {
 	list($zdataset, $name) = explode('@', $snapshot, 2);
 	$clones = array(array($snapshot, $clone));
 	$in = array($zdataset => true);
 	$left = array();
 	foreach ($types as $child => $row) {
 		if ($child === $zdataset) continue;
-		$why = zfsmPreviewLeftWhy($row, $child.'@'.$name, $have, isset($in[substr($child, 0, strrpos($child, '/'))]));
+		$why = zfsmPreviewLeftWhy($row, $child.'@'.$name, $have, isset($in[substr($child, 0, strrpos($child, '/'))])) ?: ($also ? $also($child) : '');
 		if ($why !== '') {
 			$left[$child] = $why;
 			continue;

@@ -21,7 +21,7 @@ function zfsmSwitchPlan($snapshot, $now) {
 	if (!isset($have['have'][$snapshot])) return array('error' => $snapshot.' is gone');
 	$aside = zfsmSwitchAside($zdataset, array_keys($types), $now);
 	if (isset($aside['error'])) return $aside;
-	list($clones, $across) = zfsmPreviewChildren($snapshot, $aside['name'], $types, $have['have']);
+	list($clones, $across) = zfsmPreviewChildren($snapshot, $aside['name'], $types, $have['have'], function($child) use ($tree) { return zfsmSwitchChildWhy($tree['rows'][$child]); });
 	$switched = array_map(function($pair) { return explode('@', $pair[0], 2)[0]; }, $clones);
 	$props = zfsmSwitchCarried($zdataset, $switched);
 	if (isset($props['error'])) return $props;
@@ -56,6 +56,12 @@ function zfsmSwitchTopWhy($zdataset, $row) {
 	if ($row[3] !== '-') return $zdataset.' is a snapshot preview, or inside one: Keep as Dataset first';
 	if ($row[5] === 'legacy' || $row[5] === 'none') return 'The mountpoint of '.$zdataset.' is '.$row[5].', and only a dataset ZFS mounts can be switched';
 	return '';
+}
+
+// Why a child listed as $row (ZFSM_SWITCH_TREE's) moves across as it is, besides Preview's reasons (zfsmPreviewLeftWhy); '' when it is switched.
+function zfsmSwitchChildWhy($row) {
+	if ($row[2] === 'on') return 'Read Only';
+	return $row[3] !== '-' ? 'a snapshot preview' : '';
 }
 
 // Why a switch already holds $zdataset or one below it, of $rows (ZFSM_SWITCH_TREE's); '' when none.
