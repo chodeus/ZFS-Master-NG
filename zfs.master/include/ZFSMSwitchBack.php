@@ -41,7 +41,8 @@ function zfsmSwitchBackReview($aside) {
 
 // Of $aside: 'dataset', 'snapshot' (zfsmSwitchBackPlan's), and 'now' and 'away', the zfsmPreviewProps of the dataset and of $aside; else 'error'.
 function zfsmSwitchBackFound($aside) {
-	$away = zfsmPreviewProps($aside, 'origin,mountpoint,'.ZFSM_SWITCH_MARK);
+	$read = 'origin,mountpoint,'.ZFSM_SWITCH_MARK;
+	$away = zfsmPreviewProps($aside, $read);
 	if ($away['error'] !== '') return $away;
 	$why = zfsmSwitchBackAwayWhy($aside, $away['props'][$aside]);
 	if ($why !== '') return array('error' => $why);
@@ -49,7 +50,7 @@ function zfsmSwitchBackFound($aside) {
 	$zdataset = explode('@', $snapshot, 2)[0];
 	$why = zfsmSwitchBackNestedWhy($zdataset, $aside);
 	if ($why !== '') return array('error' => $why);
-	$now = zfsmPreviewProps($zdataset, 'origin,mountpoint,'.ZFSM_SWITCH_MARK);
+	$now = zfsmPreviewProps($zdataset, $read);
 	if ($now['error'] !== '') return $now;
 	if (!zfsmSwitchBackMarked($now['props'][$zdataset])) return array('error' => zfsmSwitchBackNoneWhy($aside));
 	return array('error' => '', 'dataset' => $zdataset, 'snapshot' => $snapshot, 'now' => $now['props'], 'away' => $away['props']);
