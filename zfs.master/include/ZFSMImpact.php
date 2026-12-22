@@ -342,14 +342,18 @@ function zfsmActionLogLines($title, $answer) {
 	return $lines;
 }
 
-// Who uses each busy subject: the subject when it names a dataset (Lock names the one that was busy), else $dataset.
+// Who uses each busy subject (zfsmBusyExplained): the subject when it names a dataset (Lock names the one that was busy), else $dataset.
 function zfsmExplainBusy($answer, $dataset) {
-	foreach ($answer['failed'] ?? array() as $subject => $message) {
-		if (!is_string($message) || stripos($message, 'busy') === false) continue;
-		$users = zfsmDatasetUsers(zfsmValidDatasetName($subject) ? $subject : $dataset);
-		$answer['failed'][$subject] = rtrim($message, '. ').'. '.($users ? 'Using it now: '.implode('; ', array_slice($users, 0, 10)) : 'No process using it could be found; a reboot may clear a stale mount.');
-	}
+	foreach ($answer['failed'] ?? array() as $subject => $message) $answer['failed'][$subject] = zfsmBusyExplained($message, zfsmValidDatasetName($subject) ? $subject : $dataset);
 	return $answer;
+}
+
+// $message, with who uses $dataset when zfs says busy: 'dataset is busy' (libzfs_util.c, libzfs_mount.c), or 'is busy' after a name it quotes
+// (libzfs_crypto.c), quoted names blanked first. Give it zfs's words only: a dataset named in the plugin's may hold them.
+function zfsmBusyExplained($message, $dataset) {
+	if (!is_string($message) || preg_match("/\\bdataset is busy\\b|'' is busy\\b/", preg_replace("/'[^']*'/", "''", $message)) !== 1) return $message;
+	$users = zfsmDatasetUsers($dataset);
+	return rtrim($message, '. ').'. '.($users ? 'Using it now: '.implode('; ', array_slice($users, 0, 10)) : 'No process using it could be found; a reboot may clear a stale mount.');
 }
 
 ?>

@@ -9,7 +9,7 @@ define('ZFSM_DIAG_WORDS', 'jan feb mar apr may jun jul aug sep oct nov dec mon t
 	.' pool does not exist already exists is are was busy has have children dependent clones use the following and or of in on at by for from into with'
 	.' without no such file directory permission denied operation permitted invalid argument input output device resource space left out quota exceeded skipping'
 	.' read only write system incremental source most recent match stream checksum mismatch incomplete partially received saved property value must be'
-	.' key loaded encryption passphrase mountpoint legacy none failed unable currently suspended newer older target destination name too long required'
+	.' key loaded incorrect provided material detected encryption passphrase mountpoint legacy none failed unable currently suspended newer older target destination name too long required'
 	.' bad missing unknown usage unsupported feature enabled disabled active inactive readonly off yes true false connection refused timed reset peer'
 	.' broken pipe interrupted call supported memory php fatal parse deprecated uncaught exception stack trace thrown undefined variable array offset'
 	.' index constant function method class object string int float bool null given expects parameter type line main opening include require once'
