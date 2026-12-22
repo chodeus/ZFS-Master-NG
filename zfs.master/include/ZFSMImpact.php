@@ -343,10 +343,10 @@ function zfsmActionLogLines($title, $answer) {
 }
 
 // Who uses each busy subject: the subject when it names a dataset (Lock names the one that was busy), else $dataset. zfs says busy as
-// 'is busy' (libzfs_util.c, libzfs_mount.c, libzfs_crypto.c), matched outside the names it quotes.
+// 'dataset is busy' (libzfs_util.c, libzfs_mount.c), or 'is busy' after a name it quotes (libzfs_crypto.c); the names it quotes are blanked first.
 function zfsmExplainBusy($answer, $dataset) {
 	foreach ($answer['failed'] ?? array() as $subject => $message) {
-		if (!is_string($message) || preg_match('/\bis busy\b/', preg_replace("/'[^']*'/", "''", $message)) !== 1) continue;
+		if (!is_string($message) || preg_match("/\\bdataset is busy\\b|'' is busy\\b/", preg_replace("/'[^']*'/", "''", $message)) !== 1) continue;
 		$users = zfsmDatasetUsers(zfsmValidDatasetName($subject) ? $subject : $dataset);
 		$answer['failed'][$subject] = rtrim($message, '. ').'. '.($users ? 'Using it now: '.implode('; ', array_slice($users, 0, 10)) : 'No process using it could be found; a reboot may clear a stale mount.');
 	}
