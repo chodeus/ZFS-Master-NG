@@ -33,8 +33,9 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 	touch "$R/datasets" "$R/marks" "$R/props" "$R/holds"
 	next_txg() { t=$(( $(cat "$R/txg" 2>/dev/null || echo 100) + 1 )); echo "$t" > "$R/txg"; echo "$t"; }
 	prop() { v=$(awk -F'\t' -v n="$1" -v p="$2" '$1 == n && $2 == p { v = $3 } END { print v }' "$R/props"); if [ -n "$v" ]; then echo "$v"; else echo "$3"; fi; }
-	# A property is one line of props: a line break in its value is kept as RS (0x1E, which no note can hold), and the notes read prints it back.
-	set_prop() { awk -F'\t' -v n="$1" -v p="$2" '!($1 == n && $2 == p)' "$R/props" > "$R/props.new"; printf '%s\t%s\t%s\n' "$1" "$2" "$(printf '%s' "$3" | tr '\n' '\036')" >> "$R/props.new"; mv "$R/props.new" "$R/props"; }
+	# A property is one line of props: a line break in its value is kept as RS (0x1E, which no note can hold), which the notes read prints back,
+	# and a tab as US (0x1F), which the -r property read prints back.
+	set_prop() { awk -F'\t' -v n="$1" -v p="$2" '!($1 == n && $2 == p)' "$R/props" > "$R/props.new"; printf '%s\t%s\t%s\n' "$1" "$2" "$(printf '%s' "$3" | tr '\n\t' '\036\037')" >> "$R/props.new"; mv "$R/props.new" "$R/props"; }
 	exists() { awk -F'\t' -v n="$1" '$1 == n { f = 1 } END { exit !f }' "$R/datasets"; }
 	mark() { awk -F'\t' -v n="$1" -v f="$2" '$1 == n { print $f }' "$R/marks"; }
 	# A dataset's guid: the one it kept through a rename, else one from its name that no other dataset keeps.
@@ -366,7 +367,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1 { print $1 }' "$R/datasets" | while IFS= read -r n; do
 				for p in $(printf '%s' "$8" | tr , ' '); do
 					if [ "$p" = origin ]; then printf '%s\torigin\t%s\t-\n' "$n" "$(prop "$n" origin -)"; continue; fi
-					s=$(source_of "$n" "$p"); [ "$s" = default ] && s=-; printf '%s\t%s\t%s\t%s\n' "$n" "$p" "$(inherited "$n" "$p" -)" "$s"
+					s=$(source_of "$n" "$p"); [ "$s" = default ] && s=-; printf '%s\t%s\t%s\t%s\n' "$n" "$p" "$(inherited "$n" "$p" - | tr '\037' '\t')" "$s"
 				done
 			done
 			[ "${ZFSM_TEST_PREVIEW_GET_FAIL:-0}" = partial ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; exit 1; }

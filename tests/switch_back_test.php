@@ -81,9 +81,9 @@ $add('datasets', array("$aside/byhand\tfilesystem"));
 $hand = zfsmSwitchBackPlan($aside);
 same(array($plan['switched'], $plan['across'], $token), array($hand['switched'], $hand['across'], $hand['token']), 'one made in the aside by hand');
 $drop('datasets', '/^'.preg_quote($aside, '/').'\/byhand\t/');
-// A mountpoint set while switched is the one the dataset gets back; one inherited in the aside is null there.
-$set('tank/data/kid/deep', 'mountpoint', '/mnt/deepplace');
-same(array('/mnt/deepplace', null), zfsmSwitchBackPlan($aside)['mountpoints']['tank/data/kid/deep'], 'a mountpoint set while switched');
+// A mountpoint set while switched is the one the dataset gets back, a tab in it as a path can hold; one inherited in the aside is null there.
+$set('tank/data/kid/deep', 'mountpoint', "/mnt/deep\tplace");
+same(array("/mnt/deep\tplace", null), zfsmSwitchBackPlan($aside)['mountpoints']['tank/data/kid/deep'], 'a mountpoint set while switched, with a tab');
 $unset('tank/data/kid/deep', 'mountpoint');
 
 // Refused, each saying why.
@@ -106,6 +106,10 @@ $drop('props', '/^tank\/data\t(encryption|keystatus)\t/');
 $add('datasets', array_merge(array("tank/data-preview-b\tfilesystem"), array_map(function($try) { return "tank/data-preview-b-$try\tfilesystem"; }, range(2, ZFSM_PREVIEW_TRIES))));
 same('Every preview name of tank/data@b is taken, up to -99. Discard some first', $refused($aside), 'every preview name taken');
 $drop('datasets', '/^tank\/data-preview-b/');
+$add('datasets', array("$aside/new\tfilesystem", "tank/data/new\tfilesystem"));
+same("tank/data/new and $aside/new would both be named tank/data/new once switched back: rename or remove one of them first", $refused($aside),
+	'one made in the aside by hand where one made below the dataset would move back');
+$drop('datasets', '/\/new\t/');
 // 250 characters, 260 once tank/data is named tank/data-preview-b.
 $add('datasets', array('tank/data/kid/'.str_repeat('x', 236)."\tfilesystem"));
 same('What tank/data holds now would move to tank/data-preview-b, and the longest name in it, of a dataset or a snapshot, would be longer than the 255 characters ZFS allows',

@@ -191,15 +191,16 @@ function zfsmPreviewRemove($names) {
 function zfsmPreviewProps($zdataset, $properties = 'origin,mountpoint,'.ZFSM_PREVIEW_MARK) {
 	if (!zfsmValidDatasetName($zdataset)) return array('error' => 'Invalid dataset name');
 	$read = runProcess('zfs', array('get', '-H', '-r', '-t', 'filesystem,volume', '-o', 'name,property,value,source', $properties, $zdataset));
-	$valid = function($line) {
+	// The value may hold a tab, as a path can; the name, the property and the source can't.
+	$split = function($line) {
 		$parts = explode("\t", $line);
-		return count($parts) === 4 && zfsmValidDatasetName($parts[0]);
+		if (count($parts) < 4 || !zfsmValidDatasetName($parts[0])) return null;
+		$source = array_pop($parts);
+		return array($parts[0], $parts[1], implode("\t", array_slice($parts, 2)), $source);
 	};
+	$valid = function($line) use ($split) { return $split($line) !== null; };
 	$props = array();
-	foreach (array_filter(zfsmLines($read['output'] ?? ''), $valid) as $line) {
-		$parts = explode("\t", $line);
-		$props[$parts[0]][$parts[1]] = array($parts[2], $parts[3]);
-	}
+	foreach (array_filter(array_map($split, zfsmLines($read['output'] ?? ''))) as $parts) $props[$parts[0]][$parts[1]] = array($parts[2], $parts[3]);
 	// A read cut short is no set: what it missed would stay.
 	$why = zfsmListUnread($read, $valid);
 	if ($why !== '' || !isset($props[$zdataset])) return array('error' => zfsmPreviewUnread($zdataset, $read, $why));

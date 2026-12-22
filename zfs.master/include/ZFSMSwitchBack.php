@@ -22,6 +22,8 @@ function zfsmSwitchBackPlan($aside) {
 	}
 	if ($rows[$zdataset][1] === 'unavailable') return array('error' => $zdataset.' is locked. Unlock it first');
 	$sets = zfsmSwitchBackSets($snapshot, $aside, $now['props'], $away['props']);
+	$why = zfsmSwitchBackClashWhy($zdataset, $aside, $sets['across'], $away['props']);
+	if ($why !== '') return array('error' => $why);
 	$free = zfsmPreviewFree($snapshot);
 	if (isset($free['error'])) return $free;
 	$why = zfsmSwitchFits($zdataset, array_keys($now['props']), $free['clone']);
@@ -38,6 +40,15 @@ function zfsmSwitchBackPlan($aside) {
 	}
 	return array('error' => '', 'dataset' => $zdataset, 'snapshot' => $snapshot, 'aside' => $aside, 'preview' => $free['clone']) + $sets
 		+ array('mounted' => zfsmSwitchMounted($rows), 'key' => $key, 'token' => zfsmImpactToken($aside, 'switchback', $sets['switched'], array_merge(array($snapshot, $free['clone']), $sets['across'])));
+}
+
+// Why one of $across can't move back into $zdataset: a dataset made in $aside (zfsmPreviewProps' $away) holds its place there; '' when none does.
+function zfsmSwitchBackClashWhy($zdataset, $aside, $across, $away) {
+	foreach ($across as $child) {
+		$moved = zfsmSwitchMoved(array('dataset' => $zdataset, 'aside' => $aside), $child);
+		if (isset($away[$moved])) return $child.' and '.$moved.' would both be named '.$child.' once switched back: rename or remove one of them first';
+	}
+	return '';
 }
 
 // What the switch back's review shows of zfsmSwitchBackPlan: all but the mountpoints it sets and what is mounted.
