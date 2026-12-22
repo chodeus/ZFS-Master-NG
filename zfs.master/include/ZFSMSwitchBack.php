@@ -22,7 +22,7 @@ function zfsmSwitchBackPlan($aside) {
 	if ($why !== '') return array('error' => $why);
 	$free = zfsmPreviewFree($snapshot);
 	if (isset($free['error'])) return $free;
-	$why = zfsmSwitchFits($zdataset, array_keys($now), $free['clone']);
+	$why = zfsmSwitchFits($zdataset, array_keys($now), $free['clone']) ?: zfsmSwitchFits($aside, array_keys($away), $zdataset);
 	if ($why !== '') return array('error' => $why);
 	$key = zfsmSwitchBackKey($zdataset, $rows[$zdataset]);
 	if ($key['error'] !== '') return $key;

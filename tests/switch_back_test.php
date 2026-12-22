@@ -115,6 +115,14 @@ $add('datasets', array('tank/data/kid/'.str_repeat('x', 236)."\tfilesystem"));
 same('What tank/data holds now would move to tank/data-preview-b, and the longest name in it, of a dataset or a snapshot, would be longer than the 255 characters ZFS allows',
 	$refused($aside), 'a name too long once moved');
 $drop('datasets', '/^tank\/data\/kid\/x/');
+// And the aside's, once it takes the dataset's name back: the dataset renamed longer while switched, a name in the aside 250 characters long.
+$long = 'tank/'.str_repeat('d', 40);
+runProcess('zfs', array('rename', 'tank/data', $long));
+$add('datasets', array("$aside/".str_repeat('x', 220)."\tfilesystem"));
+same("What $aside holds now would move to $long, and the longest name in it, of a dataset or a snapshot, would be longer than the 255 characters ZFS allows",
+	$refused($aside), 'a name in the aside too long once it has the dataset\'s name');
+$drop('datasets', '/^'.preg_quote($aside, '/').'\/x/');
+runProcess('zfs', array('rename', $long, 'tank/data'));
 putenv('ZFSM_TEST_PREVIEW_GET_FAIL=1');
 same("$aside could not be read: cannot get property for '$aside': Input/output error", $refused($aside), 'the aside unread');
 putenv('ZFSM_TEST_PREVIEW_GET_FAIL');
@@ -144,7 +152,7 @@ $users($work.'/mnt', 'tank/data');
 $unset('tank/data', 'mountpoint');
 same('', $refused($aside), 'and once nothing is');
 
-// While switched, the plugin's own Rename, Snapshots' Rename, Destroy and Clone: a part of the aside pairs with the one it is a clone of, as zfs
+// While switched, zfs renames (a dataset, the snapshot), destroys and clones: a part of the aside pairs with the one it is a clone of, as zfs
 // names its origin now, and only with one the switch marked.
 $saved = array_map($read, array('pool/datasets', 'pool/marks', 'pool/props', 'pool/holds'));
 $restore = function() use ($pool, $saved) { foreach (array('datasets', 'marks', 'props', 'holds') as $i => $file) $pool($file, $saved[$i]); };
