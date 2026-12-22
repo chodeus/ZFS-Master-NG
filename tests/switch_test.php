@@ -395,6 +395,23 @@ same(array(array('tank/data@b' => "cannot promote 'tank/data/kid': permission de
 	'OpenZFS 2.1: a promote that fails, undone, each mounted again');
 putenv('ZFSM_TEST_PROMOTE_FAIL');
 putenv('ZFSM_TEST_REMOUNT_OLD');
+// One whose mountpoint is none (Edit Dataset sets it) keeps it, aside too, neither mounted: on OpenZFS 2.1 too, which mounts one that was none
+// once a mountpoint is set (cl_waslegacy).
+$none = str_replace(array("$aside/kid/deep tank/data/kid/deep@b - - yes", 'tank/data/kid/deep - to - yes'), array("$aside/kid/deep tank/data/kid/deep@b - none no", 'tank/data/kid/deep - to none no'), $once);
+foreach (array('' => '', 'ZFSM_TEST_REMOUNT_OLD=1' => ', on OpenZFS 2.1') as $env => $on) {
+	$fresh();
+	$pool('props', array_values(preg_grep('/^tank\/data\/kid\/deep\tmounted\t/', $read('pool/props'), PREG_GREP_INVERT)));
+	$add('props', array("tank/data/kid/deep\tmountpoint\tnone"));
+	if ($env !== '') putenv($env);
+	same(array(array('tank/data@b' => $switched), $none, array()), array(zfsmSwitchRun('tank/data@b', zfsmSwitchPlan('tank/data@b', $now)['token'], $now)['succeeded'], $state(),
+		array_values(preg_grep('/\tzfsm_test_hidden\tyes$/', $read('pool/props')))), "one whose mountpoint is none: switched, none hidden$on");
+	if ($env !== '') putenv(strstr($env, '=', true));
+}
+// Their mountpoints unread at the end: each is mounted all the same.
+$fresh();
+putenv('ZFSM_TEST_PREVIEW_GET_FAIL=mountpoint');
+same(array(array('tank/data@b' => $switched), $once), array(zfsmSwitchRun('tank/data@b', $token, $now)['succeeded'], $state()), 'mountpoints unread at the end: switched, each mounted');
+putenv('ZFSM_TEST_PREVIEW_GET_FAIL');
 
 // One zfs set does not mount (canmount=noauto): the end mounts the aside where the answer says it is, or the switch is undone. zfs set mounted
 // the aside's kid before the aside, so it is unmounted first: mounted after it, the aside would hide it (the fake stacks mounts as the kernel does).

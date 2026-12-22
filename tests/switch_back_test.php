@@ -276,6 +276,8 @@ foreach (array(
 	array("ZFSM_TEST_RENAME_FAIL=tank/data ZFSM_TEST_MKDIR=$at", "cannot rename 'tank/data': dataset is busy$nobody", 'the rename to the preview, its folder removed'),
 	array('ZFSM_TEST_SET_FAIL_PROP='.ZFSM_PREVIEW_MARK, "cannot set property for '$preview': permission denied", 'the preview\'s mark'),
 	array("ZFSM_TEST_RENAME_FAIL=$aside", "cannot rename '$aside': dataset is busy$nobody", 'the aside given the dataset\'s name'),
+	// The undo of a mark unmounts nothing: one busy under the preview's name stops only an unmount.
+	array("ZFSM_TEST_RENAME_FAIL=$aside ZFSM_TEST_UNMOUNT_FAIL=$preview", "cannot rename '$aside': dataset is busy$nobody", 'the aside given the dataset\'s name, the preview busy'),
 	array("ZFSM_TEST_RENAME_FAIL=$preview/nob", "cannot rename '$preview/nob': dataset is busy$nobody", 'a move back across'),
 	array("ZFSM_TEST_REMOUNT_OLD=1 ZFSM_TEST_MOUNT_FAIL=$preview/kid", "$preview/kid could not be mounted: cannot mount '/mnt/$preview/kid': directory is not empty",
 		'one that can\'t be mounted at the end, on OpenZFS 2.1'),
@@ -328,6 +330,31 @@ same($expected, $state(), 'the pool as before the switch, and the preview, each 
 same(array(), zfsmDiscardPreview($preview)['failed'], 'that preview discarded');
 putenv('ZFSM_TEST_REMOUNT_OLD');
 $unset('tank/data/kid', 'canmount');
+// One whose mountpoint is none (Edit Dataset sets it) keeps it through the switch and back, its part in the preview too, none mounted: on
+// OpenZFS 2.1 too, which mounts one that was none once a mountpoint is set (cl_waslegacy). An aside an older version mounted at its path: the same.
+$drop('props', '/^tank\/data\/kid\/deep\tmounted\t/');
+$add('props', array("tank/data/kid/deep\tmountpoint\tnone"));
+$none = str_replace(array('tank/data/kid/deep - - - - yes', "$preview/kid/deep tank/data/kid/deep@b - $later - yes"),
+	array('tank/data/kid/deep - - - none no', "$preview/kid/deep tank/data/kid/deep@b - $later none no"), $expected);
+foreach (array(array('', 'switched back'), array('ZFSM_TEST_REMOUNT_OLD=1', 'on OpenZFS 2.1'), array('', 'its aside mounted at its path')) as $i => list($env, $what)) {
+	if ($env !== '') putenv($env);
+	same(array(), zfsmSwitchRun('tank/data@b', zfsmSwitchPlan('tank/data@b', $now)['token'], $now)['failed'], "none: switched, $what");
+	if ($i === 2) $set("$aside/kid/deep", 'mountpoint', "$path/kid/deep");
+	same(array(array(), $none, array()), array($back()['failed'], $state(), array_values(preg_grep('/\tzfsm_test_hidden\tyes$/', $read('pool/props')))),
+		"one whose mountpoint is none: $what, none hidden");
+	if ($env !== '') putenv(strstr($env, '=', true));
+	same(array(), zfsmDiscardPreview($preview)['failed'], 'that preview discarded');
+}
+$drop('props', '/^tank\/data\/kid\/deep\tmountpoint\t/');
+$add('props', array("tank/data/kid/deep\tmounted\tyes"));
+// One given legacy while switched (Edit Dataset offers it) gets it back, its part in the preview keeps it, neither mounted.
+same(array(), zfsmSwitchRun('tank/data@b', zfsmSwitchPlan('tank/data@b', $now)['token'], $now)['failed'], 'legacy: switched');
+$set('tank/data/kid/deep', 'mountpoint', 'legacy');
+same(array(array(), str_replace(' none no', ' legacy no', $none), array()), array($back()['failed'], $state(), array_values(preg_grep('/\tzfsm_test_hidden\tyes$/', $read('pool/props')))),
+	'one given legacy while switched: switched back, none hidden');
+same(array(), zfsmDiscardPreview($preview)['failed'], 'that preview discarded');
+$unset('tank/data/kid/deep', 'mountpoint');
+same($start, $state(), 'and the pool as before the switch');
 // While switched: one made below the dataset and one below a switched one go back with it, a snapshot taken stays with the preview, a mountpoint
 // set is the one it gets back; the folder zfs made in the aside's files for one switched with its own mountpoint goes, now the dataset's.
 same(array(), zfsmSwitchRun('tank/data@b', zfsmSwitchPlan('tank/data@b', $now)['token'], $now)['failed'], 'switched again');

@@ -78,11 +78,12 @@ function zfsmSwitchBackStepList($plan, $now) {
 	rsort($down, SORT_STRING);
 	$steps = array_map(function($name) { return array(array('unmount', $name), null); }, $down);
 	foreach ($plan['switched'] as $child) $steps[] = array(array('promote', zfsmSwitchMoved($plan, $child)), array('promote', $child));
-	// Set while it has the dataset's name, as zfsmSwitchStepList sets the aside's: one with its own mountpoint takes the preview's below it.
+	// Set while it has the dataset's name, as zfsmSwitchStepList sets the aside's: one with its own mountpoint takes the preview's below it, but one
+	// with none or legacy keeps it: inherited, zfs would mount it (cl_waslegacy), on OpenZFS 2.1 before the preview, which would hide it.
 	foreach ($plan['mountpoints'] as $child => list($own)) {
 		$undo = $own === null ? array('inherit', 'mountpoint', $child) : array('set', 'mountpoint='.$own, $child);
 		if ($child === $zdataset) $steps[] = array(array('set', 'mountpoint='.zfsmPreviewMountpoint($preview), $child), $undo, true);
-		elseif ($own !== null) $steps[] = array(array('inherit', 'mountpoint', $child), $undo, true);
+		elseif (!in_array($own, array(null, 'none', 'legacy'), true)) $steps[] = array(array('inherit', 'mountpoint', $child), $undo, true);
 	}
 	$steps[] = array(array('rename', '-u', $zdataset, $preview), array('rename', '-u', $preview, $zdataset));
 	foreach ($plan['switched'] as $child) {
@@ -92,7 +93,7 @@ function zfsmSwitchBackStepList($plan, $now) {
 	$steps[] = array(array('rename', '-u', $aside, $zdataset), array('rename', '-u', $zdataset, $aside));
 	$steps[] = array(array('inherit', ZFSM_SWITCH_MARK, $zdataset), array('set', ZFSM_SWITCH_MARK.'=away', $zdataset));
 	foreach ($plan['mountpoints'] as $child => list($own, $away)) {
-		if ($own === null && $away === null) continue;
+		if ($own === $away) continue;
 		$steps[] = array($own === null ? array('inherit', 'mountpoint', $child) : array('set', 'mountpoint='.$own, $child),
 			$away === null ? array('inherit', 'mountpoint', $child) : array('set', 'mountpoint='.$away, $child), true);
 	}

@@ -44,7 +44,7 @@ function zfsmSwitchUndo($done, $why, $undo) {
 	return $why.'. Nothing was switched'.$undo['back'].($left !== '' ? ', but '.$left : '');
 }
 
-// $command, an undo that ran, and its result; when it set or inherited a mountpoint zfs mounted (from OpenZFS 2.2; 2.1 one mounted before), its unmount's:
+// $command, an undo that ran, and its result; when it set or inherited a mountpoint and zfs mounted it (libzfs_changelist.c changelist_postfix), its unmount's:
 // undone newest first, a child mounts before its parent and would be hidden. zfsmSwitchUndo then mounts those mounted before the run, parents first.
 function zfsmSwitchUnmountAgain($command) {
 	$name = end($command);
@@ -56,10 +56,15 @@ function zfsmSwitchUnmountAgain($command) {
 }
 
 // Mounts each of $names (parents first) that is not mounted: '' when then each is, else why not. One mounted already below one that is not
-// (from OpenZFS 2.2 zfs set and inherit mount it) is unmounted first, deepest first: mounted after it, the one above would hide it.
+// (zfs set and inherit can mount it) is unmounted first, deepest first: mounted after it, the one above would hide it.
 function zfsmSwitchMount($names) {
 	list($unmounted, $why) = zfsmPreviewUnmounted($names);
 	if ($why !== '') return 'whether each is mounted could not be read: '.$why;
+	// zfs mount refuses one whose mountpoint is none or legacy: an older version's switch mounted the aside of one with none, and either can be set while
+	// switched. Unread, each is tried and checked.
+	$where = $unmounted ? zfsmPreviewListed(runProcess('zfs', array_merge(array('get', '-H', '-o', 'name,value', 'mountpoint'), $unmounted)), 2)['rows'] : array();
+	$names = array_values(array_filter($names, function($name) use ($where) { return !in_array($where[$name][0] ?? '', array('none', 'legacy'), true); }));
+	$unmounted = array_values(array_intersect($unmounted, $names));
 	$early = array_values(array_filter(array_diff($names, $unmounted), function($name) use ($unmounted) { return zfsmUnderAny($name, $unmounted); }));
 	rsort($early, SORT_STRING);
 	foreach ($early as $name) {
