@@ -193,7 +193,7 @@ function zfsmSwitchRows($zdataset) {
 // Why a switch can't take $zdataset, listed as $row (ZFSM_SWITCH_TREE's); '' when it can.
 function zfsmSwitchTopWhy($zdataset, $row) {
 	if ($row[0] !== 'filesystem') return $zdataset.' is a volume; Rollback takes a volume back';
-	if ($row[1] === 'unavailable') return $zdataset.' is locked. Unlock it first';
+	if ($row[1] === 'unavailable') return zfsmLockedWhy($zdataset);
 	if ($row[2] === 'on') return $zdataset.' is Read Only, as each copy is, and only a writable dataset can be switched';
 	if ($row[3] !== '-') return $zdataset.' is a snapshot preview, or inside one: Keep as Dataset first';
 	if ($row[7] === 'legacy' || $row[7] === 'none') return 'The mountpoint of '.$zdataset.' is '.$row[7].', and only a dataset ZFS mounts can be switched';

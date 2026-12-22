@@ -51,14 +51,14 @@ $pool('holds', array());
 same(array(), zfsmSwitchRun('tank/data@b', zfsmSwitchPlan('tank/data@b', $now)['token'], $now)['failed'], 'switched');
 
 // The plan: those whose aside is a clone of them go back; those below one that are not stay with it; each one's own mountpoint, now and in the
-// aside; the preview named for the snapshot; those ZFS mounted in both, not a legacy one; no key, as none is encrypted. Only reads.
+// aside; the preview named for the snapshot; those ZFS mounted in both, not a legacy one; no key, as it is no encryption root. Only reads.
 @unlink($work.'/calls.log');
 $plan = zfsmSwitchBackPlan($aside);
 $token = $plan['token'] ?? '';
 unset($plan['token']);
 same(array('error' => '', 'dataset' => 'tank/data', 'snapshot' => 'tank/data@b', 'aside' => $aside, 'preview' => 'tank/data-preview-b',
 	'switched' => array('tank/data', 'tank/data/kid', 'tank/data/kid/deep'), 'across' => array('tank/data/layer', 'tank/data/nob', 'tank/data/shut', 'tank/data/vol'),
-	'mountpoints' => array('tank/data' => array(null, $path), 'tank/data/kid' => array('/mnt/kidplace', "$path/kid"), 'tank/data/kid/deep' => array(null, null)),
+	'unmark' => array(), 'mountpoints' => array('tank/data' => array(null, $path), 'tank/data/kid' => array('/mnt/kidplace', "$path/kid"), 'tank/data/kid/deep' => array(null, null)),
 	'mounted' => array('tank/data', 'tank/data/kid', 'tank/data/kid/deep', 'tank/data/nob', 'tank/data/nob/under', $aside, "$aside/kid", "$aside/kid/deep"), 'key' => ''),
 	$plan, 'the plan of a switch back');
 same(array(1, array()), array(preg_match('/^[0-9a-f]{64}$/', $token), array_values(preg_grep('/^(?!list |get )/', $read('calls.log')))), 'a token, and zfs only read');
@@ -107,7 +107,7 @@ $add('datasets', array_merge(array("tank/data-preview-b\tfilesystem"), array_map
 same('Every preview name of tank/data@b is taken, up to -99. Discard some first', $refused($aside), 'every preview name taken');
 $drop('datasets', '/^tank\/data-preview-b/');
 $add('datasets', array("$aside/new\tfilesystem", "tank/data/new\tfilesystem"));
-same("tank/data/new and $aside/new would both be named tank/data/new once switched back: rename or remove one of them first", $refused($aside),
+same("tank/data/new and $aside/new would both be named tank/data/new once switched back: rename one of them first", $refused($aside),
 	'one made in the aside by hand where one made below the dataset would move back');
 $drop('datasets', '/\/new\t/');
 // 250 characters, 260 once tank/data is named tank/data-preview-b.
@@ -143,6 +143,51 @@ $set('tank/data', 'mountpoint', $work.'/mnt');
 $users($work.'/mnt', 'tank/data');
 $unset('tank/data', 'mountpoint');
 same('', $refused($aside), 'and once nothing is');
+
+// While switched, the plugin's own Rename, Snapshots' Rename, Destroy and Clone: a part of the aside pairs with the one it is a clone of, as zfs
+// names its origin now, and only with one the switch marked.
+$saved = array_map($read, array('pool/datasets', 'pool/marks', 'pool/props', 'pool/holds'));
+$restore = function() use ($pool, $saved) { foreach (array('datasets', 'marks', 'props', 'holds') as $i => $file) $pool($file, $saved[$i]); };
+runProcess('zfs', array('rename', 'tank/data@b', 'tank/data@b2'));
+$moved = zfsmSwitchBackPlan($aside);
+same(array('', 'tank/data@b2', 'tank/data-preview-b2', $plan['switched'], $plan['across']), array($moved['error'], $moved['snapshot'] ?? '', $moved['preview'] ?? '',
+	$moved['switched'] ?? array(), $moved['across'] ?? array()), 'the snapshot switched to renamed, on the dataset only: each still goes back');
+$restore();
+$what = function($origin, $moved, $rename) { return "What $origin held before its switch is in $moved, and their names no longer match: rename $origin to $rename first"; };
+runProcess('zfs', array('rename', 'tank/data/kid', 'tank/data/kid2'));
+same($what('tank/data/kid2', "$aside/kid", "tank/data/kid, or $aside/kid to $aside/kid2"), $refused($aside), 'one switched renamed while switched');
+$restore();
+runProcess('zfs', array('rename', "$aside/kid", "$aside/kid9"));
+same($what('tank/data/kid', "$aside/kid9", "tank/data/kid9, or $aside/kid9 to $aside/kid"), $refused($aside), 'its part of the aside renamed');
+$restore();
+runProcess('zfs', array('rename', 'tank/data/kid', 'tank/kid'));
+same($what('tank/kid', "$aside/kid", 'tank/data/kid'), $refused($aside), 'one switched renamed out of the dataset');
+putenv('ZFSM_TEST_PREVIEW_GET_FAIL=switch');
+same("tank/kid could not be read: cannot get property for 'tank/kid': Input/output error", $refused($aside), 'and its mark unread');
+putenv('ZFSM_TEST_PREVIEW_GET_FAIL');
+$restore();
+same(0, runProcess('zfs', array('destroy', '-r', "$aside/kid/deep"))['code'], 'its part of the aside destroyed');
+$gone = zfsmSwitchBackPlan($aside);
+same(array('', array('tank/data', 'tank/data/kid'), array('tank/data/kid/deep', 'tank/data/layer', 'tank/data/nob', 'tank/data/shut', 'tank/data/vol'), array('tank/data/kid/deep')),
+	array($gone['error'], $gone['switched'] ?? array(), $gone['across'] ?? array(), $gone['unmark'] ?? array()), 'its part of the aside destroyed: it stays with the dataset, its mark dropped');
+runProcess('zfs', array('create', "$aside/kid/deep"));
+same("tank/data/kid/deep and $aside/kid/deep would both be named tank/data/kid/deep once switched back: rename one of them first", $refused($aside),
+	'and one made by hand in its place, no clone of it, is not taken for it');
+$restore();
+runProcess('zfs', array('clone', 'tank/data/layer@b', "$aside/layer"));
+same("tank/data/layer and $aside/layer would both be named tank/data/layer once switched back: rename one of them first", $refused($aside),
+	'a clone in the aside of one never switched is not taken for its part');
+$restore();
+runProcess('zfs', array('rename', $aside, 'tank/data/old'));
+same('tank/data/old is inside tank/data, and Switch back renames both: rename tank/data/old out of it first', $refused('tank/data/old'), 'the aside moved inside the dataset');
+$restore();
+runProcess('zfs', array('rename', 'tank/data', "$aside/data"));
+same("$aside/data is inside $aside, and Switch back renames both: rename $aside/data out of it first", $refused($aside), 'the dataset moved inside the aside');
+$restore();
+putenv('ZFSM_TEST_PREVIEW_GET_FAIL=tank/data');
+same("tank/data could not be read: cannot get property for 'tank/data': Input/output error", $refused($aside), 'the dataset unread, the aside read');
+putenv('ZFSM_TEST_PREVIEW_GET_FAIL');
+same('', $refused($aside), 'and as it was');
 
 // An encryption root: zfs asks for its key, or reads it from its keylocation, which the switch's promote handed to it; one whose root is above
 // it has no key to load.

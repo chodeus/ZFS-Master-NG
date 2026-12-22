@@ -59,7 +59,7 @@ function zfsmPreviewSet($snapshot, $children) {
 	$types = $listed['rows'];
 	if ($listed['why'] !== '' || !isset($types[$zdataset])) return array('error' => zfsmPreviewUnread($zdataset, $read, $listed['why']));
 	if ($types[$zdataset][0] !== 'filesystem') return array('error' => $zdataset.' is a volume, with no files to look through. Clone copies a volume');
-	if ($types[$zdataset][1] === 'unavailable') return array('error' => $zdataset.' is locked. Unlock it first');
+	if ($types[$zdataset][1] === 'unavailable') return array('error' => zfsmLockedWhy($zdataset));
 	ksort($types, SORT_STRING);
 	$have = zfsmPreviewHave($zdataset, $name, $types);
 	if ($have['error'] !== '') return $have;
@@ -205,6 +205,11 @@ function zfsmPreviewProps($zdataset, $properties = 'origin,mountpoint,'.ZFSM_PRE
 	$why = zfsmListUnread($read, $valid);
 	if ($why !== '' || !isset($props[$zdataset])) return array('error' => zfsmPreviewUnread($zdataset, $read, $why));
 	return array('error' => '', 'props' => $props);
+}
+
+// Why a locked $zdataset can't be used.
+function zfsmLockedWhy($zdataset) {
+	return $zdataset.' is locked. Unlock it first';
 }
 
 // Whether a dataset's $prop (zfsmPreviewProps') has the mark set on it, not inherited.
