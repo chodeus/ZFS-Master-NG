@@ -53,9 +53,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 	source_of() { s=$(setter "$1" "$2"); if [ -z "$s" ]; then echo default; elif [ "$s" = "$1" ]; then echo local; else echo "inherited from $s"; fi; }
 	# $1's encryption (off unless set) or keystatus as zfs gets it: its key's (encryptionroot, else its own), else available; - when off.
 	cprop() { e=$(prop "$1" encryption off); case "$2:$e" in encryption:*) echo "$e" ;; keystatus:off) echo - ;; *) prop "$(prop "$1" encryptionroot "$1")" keystatus available ;; esac; }
-	# As zfs set or inherit of a mountpoint mounts (libzfs_changelist.c changelist_postfix): $1 and each below that takes its mountpoint from it,
-	# with canmount on, its key and a path; ZFSM_TEST_REMOUNT_OLD=1, only one mounted before, as OpenZFS 2.1 when not shared. ZFSM_TEST_REMOUNT_FAIL is a path whose
-	# mounts fail, which fails the command, as OpenZFS 2.1 does.
+	# As zfs set or inherit of a mountpoint mounts (libzfs_changelist.c changelist_postfix): $1 and each below taking its mountpoint, canmount on, its key and a path;
+	# ZFSM_TEST_REMOUNT_OLD=1, only one mounted before (OpenZFS 2.1, unshared). ZFSM_TEST_REMOUNT_FAIL: a path whose mounts fail, which fails the command as 2.1 does.
 	remount() { : > "$R/remount.fail"
 		awk -F'\t' -v d="$1" '($1 == d || index($1, d "/") == 1) && $2 == "filesystem" { print $1 }' "$R/datasets" | while IFS= read -r n; do
 			{ [ "$(setter "$n" mountpoint)" = "$(setter "$1" mountpoint)" ] && [ "$(prop "$n" canmount on)" = on ] && [ "$(cprop "$n" keystatus)" != unavailable ]; } || continue
