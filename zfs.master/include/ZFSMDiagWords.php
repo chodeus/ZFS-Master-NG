@@ -5,7 +5,7 @@
 // Words of the system's own messages that the plugin's files may not hold: the calendar and the clock, zfs's, rm's, PHP's, nginx's and the browser's errors.
 define('ZFSM_DIAG_WORDS', 'jan feb mar apr may jun jul aug sep oct nov dec mon tue wed thu fri sat sun utc gmt notice info debug warning error critical'
 	.' monday tuesday wednesday thursday friday saturday sunday'
-	.' cannot open destroy create mount unmount receive send rollback rename promote hold release inherit snapshot bookmark clone dataset filesystem volume'
+	.' cannot iterate open destroy create mount unmount receive send rollback rename promote hold release inherit snapshot bookmark clone dataset filesystem volume'
 	.' pool does not exist already exists is are was busy has have children dependent clones use the following and or of in on at by for from into with'
 	.' without no such file directory permission denied operation permitted invalid argument input output device resource space left out quota exceeded skipping'
 	.' read only write system incremental source most recent match stream checksum mismatch incomplete partially received saved property value must be'
