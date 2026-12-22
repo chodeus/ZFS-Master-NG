@@ -293,6 +293,8 @@ $other = zfsmExplainBusy(array('succeeded' => array(), 'failed' => array('x' => 
 same('permission denied', $other['failed']['x'], 'other failures are left alone');
 $named = zfsmExplainBusy(array('succeeded' => array(), 'failed' => array('tank/busybox' => "cannot unmount '/mnt/tank/busybox': permission denied")), 'tank/busybox');
 same("cannot unmount '/mnt/tank/busybox': permission denied", $named['failed']['tank/busybox'], 'and one whose name holds busy');
+$quoted = zfsmExplainBusy(array('succeeded' => array(), 'failed' => array('tank/my is busy' => "Key load error: Incorrect key provided for 'tank/my is busy'.")), 'tank/my is busy');
+same("Key load error: Incorrect key provided for 'tank/my is busy'.", $quoted['failed']['tank/my is busy'], 'and one whose name holds is busy');
 $unload = zfsmExplainBusy(array('succeeded' => array(), 'failed' => array('tank/data' => "Key unload error: 'tank/data' is busy.")), 'tank/data');
 same(1, preg_match("/^Key unload error: 'tank\\/data' is busy\\. (?:Using it now|No process)/", $unload['failed']['tank/data']), 'zfs\'s busy key unload is explained: '.json_encode($unload));
 
