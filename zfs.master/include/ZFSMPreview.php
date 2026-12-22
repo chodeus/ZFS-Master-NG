@@ -59,7 +59,7 @@ function zfsmPreviewSet($snapshot, $children) {
 	$types = $listed['rows'];
 	if ($listed['why'] !== '' || !isset($types[$zdataset])) return array('error' => zfsmPreviewUnread($zdataset, $read, $listed['why']));
 	if ($types[$zdataset][0] !== 'filesystem') return array('error' => $zdataset.' is a volume, with no files to look through. Clone copies a volume');
-	if ($types[$zdataset][1] === 'unavailable') return array('error' => $zdataset.' is locked. Unlock it first');
+	if ($types[$zdataset][1] === 'unavailable') return array('error' => zfsmLockedWhy($zdataset));
 	ksort($types, SORT_STRING);
 	$have = zfsmPreviewHave($zdataset, $name, $types);
 	if ($have['error'] !== '') return $have;
@@ -186,23 +186,30 @@ function zfsmPreviewRemove($names) {
 	return array('stopped' => null, 'why' => '');
 }
 
-// 'props': $zdataset and each dataset below it, name => property => array(value, source), of origin, mountpoint and the mark; else 'error'.
-function zfsmPreviewProps($zdataset) {
+// 'props': $zdataset and each dataset below it, name => property => array(value, source), of $properties (origin, mountpoint and the mark
+// unless named); else 'error'.
+function zfsmPreviewProps($zdataset, $properties = 'origin,mountpoint,'.ZFSM_PREVIEW_MARK) {
 	if (!zfsmValidDatasetName($zdataset)) return array('error' => 'Invalid dataset name');
-	$read = runProcess('zfs', array('get', '-H', '-r', '-t', 'filesystem,volume', '-o', 'name,property,value,source', 'origin,mountpoint,'.ZFSM_PREVIEW_MARK, $zdataset));
-	$valid = function($line) {
+	$read = runProcess('zfs', array('get', '-H', '-r', '-t', 'filesystem,volume', '-o', 'name,property,value,source', $properties, $zdataset));
+	// The value may hold a tab, as a path can; the name, the property and the source can't.
+	$split = function($line) {
 		$parts = explode("\t", $line);
-		return count($parts) === 4 && zfsmValidDatasetName($parts[0]);
+		if (count($parts) < 4 || !zfsmValidDatasetName($parts[0])) return null;
+		$source = array_pop($parts);
+		return array($parts[0], $parts[1], implode("\t", array_slice($parts, 2)), $source);
 	};
+	$valid = function($line) use ($split) { return $split($line) !== null; };
 	$props = array();
-	foreach (array_filter(zfsmLines($read['output'] ?? ''), $valid) as $line) {
-		$parts = explode("\t", $line);
-		$props[$parts[0]][$parts[1]] = array($parts[2], $parts[3]);
-	}
+	foreach (array_filter(array_map($split, zfsmLines($read['output'] ?? ''))) as $parts) $props[$parts[0]][$parts[1]] = array($parts[2], $parts[3]);
 	// A read cut short is no set: what it missed would stay.
 	$why = zfsmListUnread($read, $valid);
 	if ($why !== '' || !isset($props[$zdataset])) return array('error' => zfsmPreviewUnread($zdataset, $read, $why));
 	return array('error' => '', 'props' => $props);
+}
+
+// Why a locked $zdataset can't be used.
+function zfsmLockedWhy($zdataset) {
+	return $zdataset.' is locked. Unlock it first';
 }
 
 // Whether a dataset's $prop (zfsmPreviewProps') has the mark set on it, not inherited.

@@ -33,8 +33,9 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 	touch "$R/datasets" "$R/marks" "$R/props" "$R/holds"
 	next_txg() { t=$(( $(cat "$R/txg" 2>/dev/null || echo 100) + 1 )); echo "$t" > "$R/txg"; echo "$t"; }
 	prop() { v=$(awk -F'\t' -v n="$1" -v p="$2" '$1 == n && $2 == p { v = $3 } END { print v }' "$R/props"); if [ -n "$v" ]; then echo "$v"; else echo "$3"; fi; }
-	# A property is one line of props: a line break in its value is kept as RS (0x1E, which no note can hold), and the notes read prints it back.
-	set_prop() { awk -F'\t' -v n="$1" -v p="$2" '!($1 == n && $2 == p)' "$R/props" > "$R/props.new"; printf '%s\t%s\t%s\n' "$1" "$2" "$(printf '%s' "$3" | tr '\n' '\036')" >> "$R/props.new"; mv "$R/props.new" "$R/props"; }
+	# A property is one line of props: a line break in its value is kept as RS (0x1E, which no note can hold), which the notes read prints back,
+	# and a tab as US (0x1F), which the -r property read prints back.
+	set_prop() { awk -F'\t' -v n="$1" -v p="$2" '!($1 == n && $2 == p)' "$R/props" > "$R/props.new"; printf '%s\t%s\t%s\n' "$1" "$2" "$(printf '%s' "$3" | tr '\n\t' '\036\037')" >> "$R/props.new"; mv "$R/props.new" "$R/props"; }
 	exists() { awk -F'\t' -v n="$1" '$1 == n { f = 1 } END { exit !f }' "$R/datasets"; }
 	mark() { awk -F'\t' -v n="$1" -v f="$2" '$1 == n { print $f }' "$R/marks"; }
 	# A dataset's guid: the one it kept through a rename, else one from its name that no other dataset keeps.
@@ -359,21 +360,22 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			exit $code
 		fi
 		# Discard Preview's read: -r name, property, value and source of it and below, origin a clone's own (else - -) and a user property
-		# inherited; ZFSM_TEST_PREVIEW_GET_FAIL=1 fails it, partial after its rows. And the mark of one, Promote's and Keep's (=1 or =mark fails it,
-		# =switch only Switch's).
+		# inherited; ZFSM_TEST_PREVIEW_GET_FAIL=1 (or =its dataset) fails it, partial after its rows. And one value of one, Promote's and Keep's (=1, =mark
+		# or =its dataset fails it, =switch only Switch's mark, =origin only the origin).
 		if [ "$3" = -r ] && [ "$7" = name,property,value,source ]; then
-			[ "${ZFSM_TEST_PREVIEW_GET_FAIL:-0}" = 1 ] && { printf "cannot get property for '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
+			case "${ZFSM_TEST_PREVIEW_GET_FAIL:-0}" in 1|"$last_arg") printf "cannot get property for '%s': Input/output error\n" "$last_arg" >&2; exit 1 ;; esac
 			awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1 { print $1 }' "$R/datasets" | while IFS= read -r n; do
 				for p in $(printf '%s' "$8" | tr , ' '); do
 					if [ "$p" = origin ]; then printf '%s\torigin\t%s\t-\n' "$n" "$(prop "$n" origin -)"; continue; fi
-					s=$(source_of "$n" "$p"); [ "$s" = default ] && s=-; printf '%s\t%s\t%s\t%s\n' "$n" "$p" "$(inherited "$n" "$p" -)" "$s"
+					s=$(source_of "$n" "$p"); [ "$s" = default ] && s=-; printf '%s\t%s\t%s\t%s\n' "$n" "$p" "$(inherited "$n" "$p" - | tr '\037' '\t')" "$s"
 				done
 			done
 			[ "${ZFSM_TEST_PREVIEW_GET_FAIL:-0}" = partial ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; exit 1; }
 			exit 0
 		fi
 		if [ "$4" = value,source ]; then
-			case "${ZFSM_TEST_PREVIEW_GET_FAIL:-0}:$5" in 1:*|mark:*|switch:zfs.master:switch) printf "cannot get property for '%s': Input/output error\n" "$last_arg" >&2; exit 1 ;; esac
+			case "${ZFSM_TEST_PREVIEW_GET_FAIL:-0}:$5" in 1:*|mark:*|switch:zfs.master:switch|origin:origin|"$last_arg":*) printf "cannot get property for '%s': Input/output error\n" "$last_arg" >&2; exit 1 ;; esac
+			[ "$5" = origin ] && { printf '%s\t-\n' "$(prop "$last_arg" origin -)"; exit 0; }
 			s=$(source_of "$last_arg" "$5"); [ "$s" = default ] && s=-; printf '%s\t%s\n' "$(inherited "$last_arg" "$5" -)" "$s"; exit 0; fi
 		# Switch's read of what each filesystem in it and below sets itself, as -s local,received gives it: the props this pool holds, but those
 		# zfs only reports (and this fake's own); ZFSM_TEST_CARRIED_FAIL=1 fails it after the first line, as zfs goes on and exits 1.
@@ -627,6 +629,15 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		# does); ZFSM_TEST_LOCK_PROBE is a lock file whose state at each rename (held or free) goes to probe.log.
 		[ -z "${ZFSM_TEST_LOCK_PROBE:-}" ] || "$ZFSM_TEST_PHP" -r 'echo flock(fopen(getenv("ZFSM_TEST_LOCK_PROBE"), "c"), LOCK_EX | LOCK_NB) ? "free\n" : "held\n";' >> "$R/probe.log"
 		eval "from=\${$(($# - 1))}"
+		# A snapshot renamed keeps its place: its marks, props and holds take the new name, as does the origin of each clone of it.
+		case "$from" in *@*)
+			[ -n "$(mark "$from" 1)" ] || { printf "cannot open '%s': dataset does not exist\n" "$from" >&2; exit 1; }
+			[ -n "$(mark "$last_arg" 1)" ] && { printf "cannot rename to '%s': dataset already exists\n" "$last_arg" >&2; exit 1; }
+			for f in marks props holds; do
+				awk -F'\t' -v OFS='\t' -v a="$from" -v b="$last_arg" -v p="$f" '$1 == a { $1 = b } p == "props" && $2 == "origin" && $3 == a { $3 = b } { print }' "$R/$f" > "$R/$f.new" && mv "$R/$f.new" "$R/$f"
+			done
+			exit 0 ;;
+		esac
 		exists "$from" || { printf "cannot open '%s': dataset does not exist\n" "$from" >&2; exit 1; }
 		[ -n "${ZFSM_TEST_RENAME_FAIL:-}" ] && case "$from" in $ZFSM_TEST_RENAME_FAIL) printf "cannot rename '%s': dataset is busy\n" "$from" >&2; exit 1 ;; esac
 		[ "$from" = "$last_arg" ] && exit 0
@@ -641,6 +652,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		done
 		# An encryption root is a dataset, not a name: those using one moved keep it, by its new name.
 		awk -F'\t' -v OFS='\t' -v a="$from" -v b="$last_arg" '$2 == "encryptionroot" { n = length(a); c = substr($3, n + 1, 1); if (substr($3, 1, n) == a && (c == "" || c == "/")) $3 = b substr($3, n + 1) } { print }' "$R/props" > "$R/props.new" && mv "$R/props.new" "$R/props"
+		# So is a clone's origin: zfs reads it by object, so a clone of a snapshot moved names it by its new name (dsl_dir.c dsl_dir_get_origin).
+		awk -F'\t' -v OFS='\t' -v a="$from" -v b="$last_arg" '$2 == "origin" { n = length(a); c = substr($3, n + 1, 1); if (substr($3, 1, n) == a && (c == "@" || c == "/")) $3 = b substr($3, n + 1) } { print }' "$R/props" > "$R/props.new" && mv "$R/props.new" "$R/props"
 		[ "${ZFSM_TEST_RENAME_UNMOUNTED:-}" = "$from" ] && [ -n "${ZFSM_TEST_RENAME_UNREAD:-}" ] && printf '%s\n' "$ZFSM_TEST_RENAME_UNREAD" > "$R/unread"
 		[ "${ZFSM_TEST_RENAME_UNMOUNTED:-}" = "$from" ] && { printf "cannot mount '/mnt/%s': mountpoint is not a directory\n" "$last_arg" >&2; exit 1; }
 		# ZFSM_TEST_MOUNTS: a fake mount table whose lines of it and below take the new name, as zfs mounts them again; their paths stay the test's.

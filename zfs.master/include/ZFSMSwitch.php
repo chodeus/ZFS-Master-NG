@@ -27,13 +27,22 @@ function zfsmSwitchPlan($snapshot, $now) {
 	$carried = zfsmSwitchCarried($zdataset, $switched);
 	if (isset($carried['error'])) return $carried;
 	$key = $tree['rows'][$zdataset][6] !== $zdataset ? '' : ($carried['keylocation'] === 'prompt' ? 'prompt' : 'location');
-	$users = zfsmDatasetUsers($zdataset);
-	if ($users) return array('error' => $zdataset.' is in use, and a switch unmounts it and each below it. Using it now: '.implode('; ', array_slice($users, 0, 10)).'. Stop them first');
+	$why = zfsmSwitchUsersWhy($zdataset, 'a switch');
+	if ($why !== '') return array('error' => $why);
 	$others = array_merge(array($aside['name']), array_map(function($child) use ($across) { return $child.': '.$across[$child]; }, array_keys($across)));
-	// Legacy ones are mount(8)'s; a volume's mounted is -.
-	$mounted = array_keys(array_filter($tree['rows'], function($row) { return $row[5] === 'yes' && $row[7] !== 'legacy'; }));
 	return array('error' => '', 'dataset' => $zdataset, 'aside' => $aside['name'], 'switched' => $switched, 'across' => $across, 'props' => $carried['props'],
-		'mounted' => $mounted, 'key' => $key, 'token' => zfsmImpactToken($snapshot, 'switch', $switched, $others));
+		'mounted' => zfsmSwitchMounted($tree['rows']), 'key' => $key, 'token' => zfsmImpactToken($snapshot, 'switch', $switched, $others));
+}
+
+// Why $what can't unmount $zdataset and each below it: who uses it (zfsmDatasetUsers); '' when nobody does.
+function zfsmSwitchUsersWhy($zdataset, $what) {
+	$users = zfsmDatasetUsers($zdataset);
+	return $users ? $zdataset.' is in use, and '.$what.' unmounts it and each below it. Using it now: '.implode('; ', array_slice($users, 0, 10)).'. Stop them first' : '';
+}
+
+// Of $rows (ZFSM_SWITCH_TREE's), the names of those ZFS mounts: legacy ones are mount(8)'s; a volume's mounted is -.
+function zfsmSwitchMounted($rows) {
+	return array_keys(array_filter($rows, function($row) { return $row[5] === 'yes' && $row[7] !== 'legacy'; }));
 }
 
 // What the switch's review shows of zfsmSwitchPlan: all but the properties it carries and what is mounted.
@@ -104,12 +113,16 @@ function zfsmSwitchStepList($snapshot, $plan, $input) {
 	foreach ($plan['switched'] as $child) $steps[] = array(array('promote', $child), array('promote', $moved($child)));
 	// Promote leaves the new encryption root's key unloaded (dsl_crypt.c dsl_dataset_promote_crypt_sync); those moved across mount with it.
 	if ($plan['key'] !== '') $steps[] = array(array('load-key', $zdataset), null, false, $input);
-	foreach (array_keys($plan['across']) as $child) {
-		// Those below one across move with it. No -u: zfs moves its mount, if it has one, to its path here.
-		if (!in_array(substr($child, 0, strrpos($child, '/')), $plan['switched'], true)) continue;
-		$steps[] = array(array('rename', $moved($child), $child), array('rename', $child, $moved($child)), true);
-	}
+	// No -u: zfs moves its mount, if it has one, to its path here.
+	foreach (zfsmSwitchMovers(array_keys($plan['across']), $plan['switched']) as $child) $steps[] = array(array('rename', $moved($child), $child), array('rename', $child, $moved($child)), true);
 	return $steps;
+}
+
+// Of $names, those a move across renames: each right below one of $switched and not one of them; those below one move with it.
+function zfsmSwitchMovers($names, $switched) {
+	return array_values(array_filter($names, function($child) use ($switched) {
+		return !in_array($child, $switched, true) && in_array(substr($child, 0, (int)strrpos($child, '/')), $switched, true);
+	}));
 }
 
 // Where $child, $plan's dataset or one below it, is once set aside.
@@ -159,21 +172,28 @@ function zfsmSwitchMount($names) {
 	return $left ? $left[0].' could not be mounted'.(isset($said[$left[0]]) ? ': '.$said[$left[0]] : '') : '';
 }
 
-// 'rows': $zdataset and each below it, parents first, as ZFSM_SWITCH_TREE lists them; 'error' when it can't be read or switched.
+// zfsmSwitchRows of $zdataset; 'error' when it can't be read or switched.
 function zfsmSwitchTree($zdataset) {
+	$tree = zfsmSwitchRows($zdataset);
+	if (isset($tree['error'])) return $tree;
+	$why = zfsmSwitchTopWhy($zdataset, $tree['rows'][$zdataset]) ?: zfsmSwitchMarkWhy($zdataset, $tree['rows']);
+	return $why !== '' ? array('error' => $why) : $tree;
+}
+
+// 'rows': $zdataset and each below it, parents first, as ZFSM_SWITCH_TREE lists them; 'error' when they can't all be read.
+function zfsmSwitchRows($zdataset) {
 	$read = runProcess('zfs', array_merge(ZFSM_SWITCH_TREE, array($zdataset)));
 	$listed = zfsmPreviewListed($read, 9);
 	if ($listed['why'] !== '' || !isset($listed['rows'][$zdataset])) return array('error' => zfsmPreviewUnread($zdataset, $read, $listed['why']));
 	$rows = $listed['rows'];
 	ksort($rows, SORT_STRING);
-	$why = zfsmSwitchTopWhy($zdataset, $rows[$zdataset]) ?: zfsmSwitchMarkWhy($zdataset, $rows);
-	return $why !== '' ? array('error' => $why) : array('rows' => $rows);
+	return array('rows' => $rows);
 }
 
 // Why a switch can't take $zdataset, listed as $row (ZFSM_SWITCH_TREE's); '' when it can.
 function zfsmSwitchTopWhy($zdataset, $row) {
 	if ($row[0] !== 'filesystem') return $zdataset.' is a volume; Rollback takes a volume back';
-	if ($row[1] === 'unavailable') return $zdataset.' is locked. Unlock it first';
+	if ($row[1] === 'unavailable') return zfsmLockedWhy($zdataset);
 	if ($row[2] === 'on') return $zdataset.' is Read Only, as each copy is, and only a writable dataset can be switched';
 	if ($row[3] !== '-') return $zdataset.' is a snapshot preview, or inside one: Keep as Dataset first';
 	if ($row[7] === 'legacy' || $row[7] === 'none') return 'The mountpoint of '.$zdataset.' is '.$row[7].', and only a dataset ZFS mounts can be switched';
@@ -210,19 +230,26 @@ function zfsmSwitchMarkWhy($zdataset, $rows) {
 }
 
 // 'name': where what $zdataset (and $tree, it and each below it) holds now moves, beside it and named for $now's day (zfsmPreviewFirstFree);
-// 'error' when none is free, or a name in it would not fit ZFS's 255: a rename checks its snapshots' too (dsl_dir.c dsl_valid_rename).
+// 'error' when none is free, or it does not fit (zfsmSwitchFits).
 function zfsmSwitchAside($zdataset, $tree, $now) {
 	$taken = zfsmPreviewTaken(substr($zdataset, 0, strrpos($zdataset, '/')));
 	if (isset($taken['error'])) return $taken;
 	$base = $zdataset.'-switched-'.date('Y-m-d', $now);
 	$aside = zfsmPreviewFirstFree($base, $taken['names']);
 	if ($aside === null) return array('error' => 'Every name from '.$base.' to -'.ZFSM_PREVIEW_TRIES.' is taken');
+	$why = zfsmSwitchFits($zdataset, $tree, $aside);
+	return $why === '' ? array('name' => $aside) : array('error' => $why);
+}
+
+// Why $zdataset, with $tree (it and each below it), can't be renamed $to: a name in it would not fit ZFS's 255, as a rename checks its
+// snapshots' too (dsl_dir.c dsl_valid_rename), or its snapshots can't be read; '' when it can.
+function zfsmSwitchFits($zdataset, $tree, $to) {
 	$read = runProcess('zfs', array_merge(ZFSM_SCHEDULE_SNAPSHOTS, array('-r', $zdataset)));
 	$why = zfsmListUnread($read, 'zfsmValidSnapshotName');
-	if ($why !== '') return array('error' => 'The snapshots of '.$zdataset.' could not be read: '.$why);
+	if ($why !== '') return 'The snapshots of '.$zdataset.' could not be read: '.$why;
 	$longest = max(array_map('strlen', array_merge($tree, zfsmLines($read['output'] ?? ''))));
-	if ($longest - strlen($zdataset) + strlen($aside) <= 255) return array('name' => $aside);
-	return array('error' => 'What '.$zdataset.' holds now would move to '.$aside.', and the longest name in it, of a dataset or a snapshot, would be longer than the 255 characters ZFS allows');
+	if ($longest - strlen($zdataset) + strlen($to) <= 255) return '';
+	return 'What '.$zdataset.' holds now would move to '.$to.', and the longest name in it, of a dataset or a snapshot, would be longer than the 255 characters ZFS allows';
 }
 
 // 'props': each of $switched (in $zdataset) by name, its local and received properties (zfs get -p), which a clone does not get from its
@@ -275,11 +302,19 @@ function zfsmSwitchWaitsWith($waiting, $switched) {
 	return array_values(array_filter($waiting, function($zdataset) use ($switched) { return zfsmUnderAny($zdataset, $switched); }));
 }
 
-// Why $zdataset can't be promoted: it is the aside of a switch, or inside one, whose older snapshots the switched dataset holds; '' when it can.
+// Why $zdataset can't be promoted: it is the aside of a switch, or inside one, whose older snapshots the switched dataset holds, or a clone of a
+// snapshot of either or of a switched one, whose snapshots up to it promote would move; '' when it can.
 function zfsmSwitchPromoteWhy($zdataset) {
 	$mark = zfsmPreviewMarkOf($zdataset, ZFSM_SWITCH_MARK);
 	if ($mark['error'] !== '') return $mark['error'];
-	return $mark['value'] === 'away' ? $zdataset.' is set aside by a switch to an older snapshot: promoting it would take the older snapshots back from the dataset switched' : '';
+	if ($mark['value'] === 'away') return $zdataset.' is set aside by a switch to an older snapshot: promoting it would take the older snapshots back from the dataset switched';
+	$origin = zfsmPreviewMarkOf($zdataset, 'origin');
+	if ($origin['error'] !== '' || !zfsmValidSnapshotName($origin['value'])) return $origin['error'];
+	$from = explode('@', $origin['value'], 2)[0];
+	$held = zfsmPreviewMarkOf($from, ZFSM_SWITCH_MARK);
+	if ($held['error'] !== '') return $held['error'];
+	if ($held['value'] !== 'away' && array($held['value'], $held['source']) !== array('to', 'local')) return '';
+	return $zdataset.' is a clone of '.$origin['value'].', and '.$from.' is part of a switch to an older snapshot: promoting it would move snapshots the switch needs into it. Switch back first';
 }
 
 ?>
