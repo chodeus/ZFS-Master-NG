@@ -79,7 +79,7 @@ function zfsmSwitchSteps($snapshot, $plan, $input) {
 	return $why === '' ? '' : zfsmSwitchUndo($done, $why, $plan);
 }
 
-// The steps of zfs-promote(8) Example 1 for $plan: set aside under ZFSM_PREVIEW_ROOT, cloned back, promoted, those across moved back.
+// The steps of zfs-promote(8) Example 1 for $plan: unmounted, set aside under ZFSM_PREVIEW_ROOT, cloned back, promoted, its key loaded again, those across moved back.
 // Each a zfs command, its undo, whether the undo goes first (for one that can half happen), and what zfs reads (zfsmSwitchStep).
 function zfsmSwitchStepList($snapshot, $plan, $input) {
 	$name = explode('@', $snapshot, 2)[1];
