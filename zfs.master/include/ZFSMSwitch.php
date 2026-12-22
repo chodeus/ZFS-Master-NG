@@ -7,9 +7,8 @@ define('ZFSM_SWITCH_MARK', 'zfs.master:switch');
 // Mountpoint last, as it may hold a tab.
 define('ZFSM_SWITCH_TREE', array('list', '-H', '-r', '-t', 'filesystem,volume', '-o', 'name,type,keystatus,readonly,'.ZFSM_PREVIEW_MARK.','.ZFSM_SWITCH_MARK.',mountpoint'));
 
-// What a switch to $snapshot on $now's day does: 'dataset', 'aside' (the name what it holds now moves to), 'switched' (it and each below
-// that goes back to the snapshot, parents first), 'across' (each below that moves across as it is, with why), 'props' (zfsmSwitchCarried)
-// and 'token'; 'error' instead when it can't, or when anything uses it (zfsmDatasetUsers), as the switch unmounts it all.
+// A switch to $snapshot on $now's day: 'dataset', 'aside', 'switched' (parents first), 'across' (with why), 'props' (zfsmSwitchCarried), 'token';
+// 'error' when it can't, or when anything uses it (zfsmDatasetUsers), as the switch unmounts it all.
 function zfsmSwitchPlan($snapshot, $now) {
 	if (!zfsmValidSnapshotName($snapshot)) return array('error' => 'Invalid snapshot name');
 	list($zdataset, $name) = explode('@', $snapshot, 2);
