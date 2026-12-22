@@ -186,10 +186,11 @@ function zfsmPreviewRemove($names) {
 	return array('stopped' => null, 'why' => '');
 }
 
-// 'props': $zdataset and each dataset below it, name => property => array(value, source), of origin, mountpoint and the mark; else 'error'.
-function zfsmPreviewProps($zdataset) {
+// 'props': $zdataset and each dataset below it, name => property => array(value, source), of $properties (origin, mountpoint and the mark
+// unless named); else 'error'.
+function zfsmPreviewProps($zdataset, $properties = 'origin,mountpoint,'.ZFSM_PREVIEW_MARK) {
 	if (!zfsmValidDatasetName($zdataset)) return array('error' => 'Invalid dataset name');
-	$read = runProcess('zfs', array('get', '-H', '-r', '-t', 'filesystem,volume', '-o', 'name,property,value,source', 'origin,mountpoint,'.ZFSM_PREVIEW_MARK, $zdataset));
+	$read = runProcess('zfs', array('get', '-H', '-r', '-t', 'filesystem,volume', '-o', 'name,property,value,source', $properties, $zdataset));
 	$valid = function($line) {
 		$parts = explode("\t", $line);
 		return count($parts) === 4 && zfsmValidDatasetName($parts[0]);
