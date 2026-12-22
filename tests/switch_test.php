@@ -346,6 +346,13 @@ foreach (array('' => array('succeeded' => array('tank/data@b' => $switched), 'fa
 	same($env !== '' ? $start : "$aside tank/data@b away $path yes", $env !== '' ? $state() : $state()[2], 'and the pool');
 }
 
+// One not mounted, as canmount is off: the switch neither mounts it nor its aside, and so names no path for it.
+$fresh();
+$pool('props', array_values(preg_grep('/^tank\/data\tmounted\t/', $read('pool/props'), PREG_GREP_INVERT)));
+$add('props', array("tank/data\tcanmount\toff"));
+same(array(array('tank/data@b' => "Switched to tank/data@b. What tank/data held until now is in $aside. Scheduled ZFS copies of each dataset switched wait until it is switched back."),
+	array('tank/data - to - no', "$aside tank/data@b away $path no")), array(zfsmSwitchRun('tank/data@b', $token, $now)['succeeded'], array_slice($state(), 1, 2)), 'canmount off: switched, its aside named by its name only');
+
 // An encryption root: zfs asks for its passphrase, checked before any change, and its key is loaded again once promoted, before those across
 // move back; or zfs reads it from its keylocation. A step that fails, the load too, undoes the switch, and each key is as it was.
 $root = function($location) use ($fresh, $add) {

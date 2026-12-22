@@ -669,7 +669,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		e=$(prop "${snap%@*}" encryption off); [ "$e" = off ] || { set_prop "$last_arg" encryption "$e"; set_prop "$last_arg" encryptionroot "$(prop "${snap%@*}" encryptionroot "${snap%@*}")"; }
 		c=$(prop "$snap" clones -); if [ "$c" = - ]; then set_prop "$snap" clones "$last_arg"; else set_prop "$snap" clones "$c,$last_arg"; fi
 		[ "${ZFSM_TEST_CLONE_UNMOUNTED:-}" = "$last_arg" ] && { printf "cannot mount '%s': directory is not empty\nfilesystem successfully created, but not mounted\n" "$(inherited "$last_arg" mountpoint "/mnt/$last_arg")" >&2; exit "${ZFSM_TEST_CLONE_OLD:-0}"; }
-		set_prop "$last_arg" mounted yes
+		[ "$(prop "$last_arg" canmount on)" = off ] || set_prop "$last_arg" mounted yes
 		exit 0 ;;
 	promote)
 		# The clone takes its origin's place (zfs-promote(8)): the origin snapshot and those before it, with bookmarks as old, move to it, the

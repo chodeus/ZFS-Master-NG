@@ -56,8 +56,10 @@ function zfsmSwitchRun($snapshot, $token, $now, $passphrase = '') {
 		if ($why !== '') return zfsmFailure($snapshot, 'Nothing was switched: '.$why);
 		$why = zfsmSwitchSteps($snapshot, $plan, $input);
 		if ($why !== '') return zfsmFailure($snapshot, $why);
-		return array('succeeded' => array($snapshot => 'Switched to '.$snapshot.'. What '.$plan['dataset'].' held until now is in '.$plan['aside'].', at '
-			.zfsmPreviewMountpoint($plan['aside']).'. Scheduled ZFS copies of each dataset switched wait until it is switched back.'), 'failed' => array());
+		// Its path only where it is mounted: one that was not (canmount off, or noauto) is not mounted aside either.
+		$where = zfsmPreviewUnmounted(array($plan['aside'])) === array(array(), '') ? ', at '.zfsmPreviewMountpoint($plan['aside']) : '';
+		return array('succeeded' => array($snapshot => 'Switched to '.$snapshot.'. What '.$plan['dataset'].' held until now is in '.$plan['aside'].$where
+			.'. Scheduled ZFS copies of each dataset switched wait until it is switched back.'), 'failed' => array());
 	} finally {
 		array_map('zfsmJobUnlock', $held[0]);
 	}
