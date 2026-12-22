@@ -331,6 +331,18 @@ foreach (array(
 // The undo removes the folder zfs's mount made for the aside (one stands in for it), so its name is free again.
 mkdir($path, 0700, true);
 same(array('cannot. Nothing was switched', false), array(zfsmSwitchUndo(array(), 'cannot', array('aside' => $aside, 'mounted' => array())), is_dir($path)), 'the aside\'s folder removed');
+// zfs's busy names who uses the dataset of the step that failed, which need not be the one switched (a move across renames one in the aside).
+$fresh();
+mkdir($work.'/nobplace');
+$set('tank/data/nob', 'mountpoint', $work.'/nobplace');
+$sleeper = proc_open(array('sleep', '30'), array(), $pipes, $work.'/nobplace');
+$pid = proc_get_status($sleeper)['pid'];
+putenv('ZFSM_TEST_RENAME_FAIL=tank/data/nob');
+$why = zfsmSwitchSteps(array(array(array('rename', 'tank/data/nob', 'tank/data/nob2'), null)), array(), array('dataset' => 'tank/data/kid', 'aside' => $aside, 'mounted' => array()));
+putenv('ZFSM_TEST_RENAME_FAIL');
+proc_terminate($sleeper);
+proc_close($sleeper);
+same("cannot rename 'tank/data/nob': dataset is busy. Using it now: process sleep (pid $pid) is using $work/nobplace. Nothing was switched", $why, 'busy: who uses the step\'s dataset');
 // An undo that fails stops the rest, and is named: a rename's by the dataset it would move.
 foreach (array('ZFSM_TEST_DESTROY_FAIL=tank/data' => "tank/data (zfs destroy: cannot destroy 'tank/data': Input/output error)",
 	"ZFSM_TEST_RENAME_FAIL=$aside" => "$aside (zfs rename: cannot rename '$aside': dataset is busy)") as $env => $stopped) {
