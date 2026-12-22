@@ -73,7 +73,7 @@ function zfsmSwitchSteps($snapshot, $plan, $input) {
 	$moved = function($child) use ($zdataset, $aside) { return $aside.substr($child, strlen($zdataset)); };
 	$down = $plan['mounted'];
 	rsort($down, SORT_STRING);
-	// Each a zfs command, its undo, and whether the undo goes first, for one that can half happen (zfsmSwitchStep).
+	// Each a zfs command, its undo, whether the undo goes first (for one that can half happen), and what zfs reads (zfsmSwitchStep).
 	$steps = array_map(function($child) { return array(array('unmount', $child), null); }, $down);
 	foreach ($plan['switched'] as $child) {
 		$own = $plan['props'][$child]['mountpoint'] ?? null;
