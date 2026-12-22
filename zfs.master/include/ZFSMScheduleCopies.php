@@ -235,11 +235,13 @@ function zfsmScheduleCopiesMadeOn($target, $job, $jobs, $cfg, $now, $wait) {
 	// By name: a dataset's parents come before it.
 	sort($datasets, SORT_STRING);
 	$again = zfsmScheduleTakenBefore($cfg, $now, $datasets, $listed);
-	$datasets = array_values(array_diff($datasets, $again));
+	$switched = zfsmSwitchHeld($datasets, $listed);
+	$datasets = array_values(array_diff($datasets, $again, $switched));
 	$long = zfsmScheduleCopiesTooLong($target, $job, $datasets, $name);
 	$datasets = array_values(array_diff($datasets, $long));
 	list($made, $due, $waiting, $problems, $held, $awaited) = zfsmScheduleCopiesEach($target, $job, $jobs, $cfg, $datasets, $listed, $name, $wait);
-	return array(zfsmScheduleCopiesSaid(zfsmScheduleCopiesUnderText($job), $made.' of '.$due, zfsmScheduleLeaveOutRan($listed, $job, $jobs), $again, $long, $waiting, $awaited, $held, $unread, $problems), zfsmScheduleTakenBeforeProblem(array_merge($again, $held), $made, $waiting || $unread !== '' || $problems));
+	return array(zfsmScheduleCopiesSaid(zfsmScheduleCopiesUnderText($job), $made.' of '.$due, zfsmScheduleLeaveOutRan($listed, $job, $jobs), $again, $long, $waiting, $awaited, $held, $unread, $problems, $switched),
+		zfsmScheduleTakenBeforeProblem(array_merge($again, $held, $switched), $made, $waiting || $unread !== '' || $problems));
 }
 
 // The copies of $datasets, parents first, for zfsmScheduleCopiesMadeOn: array(how many made, of how many still due, those waiting
@@ -391,9 +393,10 @@ function zfsmScheduleCopiesOne($job, $zdataset, $zdest, $name, &$wait, $hold = n
 }
 
 // A run's line: how many it copied and left out ($left: zfsmScheduleLeaveOutRan's), those waiting for their parent's copy, the datasets
-// whose Take Over they wait for, those held (zfsmArrayHold), the datasets not read, the first problems.
-function zfsmScheduleCopiesSaid($under, $made, $left, $again, $long, $waiting, $awaited, $held, $unread, $problems) {
+// whose Take Over they wait for, those held (zfsmArrayHold), the datasets not read, the first problems, those a switch holds (zfsmSwitchHeld).
+function zfsmScheduleCopiesSaid($under, $made, $left, $again, $long, $waiting, $awaited, $held, $unread, $problems, $switched = array()) {
 	return 'Scheduled copies under '.$under.': '.$made.' dataset(s) copied'.$left.zfsmScheduleTakenBeforeSaid($again)
+		.($switched ? '. Not copied while part of a switch to an older snapshot, until each is switched back '.zfsmScheduleNamesSaid($switched) : '')
 		.($long ? '. Left out, because the names of each and its copy are too long for a bookmark '.zfsmScheduleNamesSaid($long) : '')
 		// Before the problems, which the log's cut can drop (zfsmSafeText).
 		.($waiting ? '. Not copied yet, because the copy of the dataset above each is missing '.zfsmScheduleNamesSaid($waiting) : '')

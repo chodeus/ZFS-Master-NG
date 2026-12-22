@@ -1,0 +1,180 @@
+<?php
+// Switch to a snapshot (include/ZFSMSwitch.php): its plan and review, Promote's refusal of an aside, and the runs that skip an aside and hold
+// a switched dataset's ZFS copies; through the real cover read, runs and route functions and the fake zfs's small pool (ZFSM_TEST_REPL_DIR).
+
+error_reporting(E_ALL);
+set_error_handler(function($severity, $message, $file, $line) {
+	if (!(error_reporting() & $severity)) return false;
+	throw new ErrorException($message, 0, $severity, $file, $line);
+});
+
+require __DIR__.'/fixtures/fake_bin_guard.php';
+// Unraid's nchan publish, which a copy's run calls as it sends.
+function publish($channel, $message) {}
+require_once __DIR__.'/../zfs.master/backend/ZFSMOperations.php';
+// A folder is made where an aside would mount.
+zfsmTestScratch(ZFSM_PREVIEW_ROOT);
+date_default_timezone_set('UTC');
+
+function same($expected, $actual, $message) {
+	if ($expected === $actual) return;
+	fwrite(STDERR, "FAILED: $message\nExpected: ".var_export($expected, true)."\nActual: ".var_export($actual, true)."\n");
+	exit(1);
+}
+
+$work = sys_get_temp_dir().'/zfsm-switch-'.getmypid().'-'.bin2hex(random_bytes(4));
+mkdir($work.'/pool', 0700, true);
+register_shutdown_function(function() use ($work) { exec('rm -rf '.escapeshellarg($work)); });
+putenv('ZFSM_TEST_REPL_DIR='.$work.'/pool');
+putenv('ZFSM_TEST_JOB_DIR='.$work.'/state');
+putenv('ZFSM_TEST_CALL_LOG='.$work.'/calls.log');
+$GLOBALS['zfsm_root'] = $work.'/root';
+mkdir($work.'/root/boot/config/plugins/zfs.master', 0700, true);
+mkdir($work.'/root/var/log', 0700, true);
+$pool = function($file, $lines) use ($work) { file_put_contents($work.'/pool/'.$file, $lines ? implode("\n", $lines)."\n" : ''); };
+$add = function($file, $lines) use ($work) { file_put_contents($work.'/pool/'.$file, implode("\n", $lines)."\n", FILE_APPEND); };
+$read = function($name) use ($work) { return is_file($work.'/'.$name) ? file($work.'/'.$name, FILE_IGNORE_NEW_LINES) : array(); };
+$set = function($name, $property, $value) { runProcess('zfs', array('set', $property.'='.$value, $name)); };
+$unset = function($name, $property) { runProcess('zfs', array('inherit', $property, $name)); };
+$now = 1700000000;
+$day = '2023-11-14';
+$pool('datasets', array("tank\tfilesystem", "tank/data\tfilesystem", "tank/data/kid\tfilesystem", "tank/data/kid/deep\tfilesystem", "tank/data/nob\tfilesystem",
+	"tank/data/nob/under\tfilesystem", "tank/data/vol\tvolume", "tank/data/shut\tfilesystem", "tank/data/layer\tfilesystem", "tank/data-switched-$day\tfilesystem",
+	"tank/vol\tvolume", "tank/locked\tfilesystem", "tank/ro\tfilesystem", "tank/leg\tfilesystem", "tank/none\tfilesystem"));
+$pool('marks', array("tank@b\t1\t1", "tank/data@b\t2\t2", "tank/data/kid@b\t3\t3", "tank/data/kid/deep@b\t4\t4", "tank/data/nob/under@b\t5\t5", "tank/data/vol@b\t6\t6",
+	"tank/data/shut@b\t7\t7", "tank/data/layer@b\t8\t8", "tank/vol@b\t9\t9", "tank/locked@b\t10\t10", "tank/ro@b\t11\t11", "tank/leg@b\t12\t12", "tank/none@b\t13\t13", "tank/data@c\t14\t14"));
+$pool('props', array("tank/data\tcompression\tzstd", "tank/data\tzfs.master:takeover\t1690000000", "tank/data/kid\tencryption\taes-256-gcm", "tank/data/kid\tkeylocation\tprompt",
+	"tank/data/kid\trecordsize\t1048576", "tank/data/shut\tencryption\taes-256-gcm", "tank/data/shut\tkeystatus\tunavailable", "tank/data/layer\tmountpoint\tlegacy",
+	"tank/locked\tencryption\taes-256-gcm", "tank/locked\tkeystatus\tunavailable", "tank/ro\treadonly\ton", "tank/leg\tmountpoint\tlegacy", "tank/none\tmountpoint\tnone"));
+$pool('holds', array());
+
+// The plan: the dataset and each below it with the snapshot go back; the rest move across, each with why; what each switched one sets itself
+// goes with it, but the key's place; the aside is named for the day, past a name taken. Only reads.
+$plan = zfsmSwitchPlan('tank/data@b', $now);
+$token = $plan['token'] ?? '';
+unset($plan['token']);
+same(array('error' => '', 'dataset' => 'tank/data', 'aside' => "tank/data-switched-$day-2", 'switched' => array('tank/data', 'tank/data/kid', 'tank/data/kid/deep'),
+	'across' => array('tank/data/layer' => 'mounted legacy', 'tank/data/nob' => 'no snapshot b', 'tank/data/nob/under' => 'a dataset above it is left out', 'tank/data/shut' => 'locked', 'tank/data/vol' => 'a volume'),
+	'props' => array('tank/data' => array('compression' => 'zstd', 'zfs.master:takeover' => '1690000000'), 'tank/data/kid' => array('recordsize' => '1048576'), 'tank/data/kid/deep' => array())),
+	$plan, 'the plan of a switch of tank/data to b');
+same(array(1, array()), array(preg_match('/^[0-9a-f]{64}$/', $token), array_values(preg_grep('/^(?!list |get )/', $read('calls.log')))), 'a token, and zfs only read');
+// The review: the plan but the properties, which stay in the backend; its token is the plan's, the same on each read of the same pool.
+$review = zfsmSwitchReview('tank/data@b', $now);
+same(array(array('error', 'dataset', 'aside', 'switched', 'across', 'token'), $token), array(array_keys($review), $review['token']), 'the review has no properties');
+// The token binds what the review showed: which go back, which move across, and the aside's name.
+mkdir(ZFSM_PREVIEW_ROOT."/tank/data-switched-$day-2", 0700, true);
+same("tank/data-switched-$day-3", zfsmSwitchPlan('tank/data@b', $now)['aside'], 'a path in use under the previews: the next name');
+rmdir(ZFSM_PREVIEW_ROOT."/tank/data-switched-$day-2");
+same('tank/data-switched-2023-11-15', zfsmSwitchPlan('tank/data@b', $now + 86400)['aside'], 'named for its day');
+$add('marks', array("tank/data/nob@b\t15\t15"));
+$moved = zfsmSwitchPlan('tank/data@b', $now);
+same(array(array('tank/data', 'tank/data/kid', 'tank/data/kid/deep', 'tank/data/nob', 'tank/data/nob/under'), false), array($moved['switched'], $moved['token'] === $token),
+	'a snapshot taken since: more go back, and the token changes');
+same(false, zfsmSwitchPlan('tank/data@b', $now + 86400)['token'] === $moved['token'], 'as it does with the aside\'s name');
+same($moved['token'], zfsmSwitchPlan('tank/data@b', $now)['token'], 'and holds while nothing changes');
+$add('datasets', array("tank/data/new\tfilesystem"));
+$across = zfsmSwitchPlan('tank/data@b', $now);
+same(array('no snapshot b', $moved['switched'], false), array($across['across']['tank/data/new'] ?? '', $across['switched'], $across['token'] === $moved['token']),
+	'a dataset made since moves across, and the token changes');
+$pool('datasets', array_values(preg_grep('/^tank\/data\/new\t/', $read('pool/datasets'), PREG_GREP_INVERT)));
+
+// Refused, each saying why.
+$refused = function($snapshot) use ($now) { return zfsmSwitchPlan($snapshot, $now)['error']; };
+same(array('Invalid snapshot name', 'tank is a pool\'s own dataset, which can\'t be moved aside', 'tank/vol is a volume; Rollback takes a volume back', 'tank/locked is locked. Unlock it first',
+	'tank/ro is Read Only, as each copy is, and only a writable dataset can be switched', 'The mountpoint of tank/leg is legacy, and only a dataset ZFS mounts can be switched',
+	'The mountpoint of tank/none is none, and only a dataset ZFS mounts can be switched', 'tank/data@gone is gone', 'tank/gone is gone'),
+	array_map($refused, array('tank/data', 'tank@b', 'tank/vol@b', 'tank/locked@b', 'tank/ro@b', 'tank/leg@b', 'tank/none@b', 'tank/data@gone', 'tank/gone@b')),
+	'a name that is none, a pool\'s own, a volume, locked, Read Only, legacy, no mountpoint, a snapshot gone, a dataset gone');
+$set('tank/data', ZFSM_PREVIEW_MARK, '1');
+$set('tank', ZFSM_SWITCH_MARK, 'away');
+same('tank/data is a snapshot preview, or inside one: Keep as Dataset first', $refused('tank/data@b'), 'a preview');
+$unset('tank/data', ZFSM_PREVIEW_MARK);
+same('tank/data is part of a switch to an older snapshot: Switch back first', $refused('tank/data@b'), 'inside an aside');
+$unset('tank', ZFSM_SWITCH_MARK);
+$set('tank', ZFSM_PREVIEW_MARK, '1');
+same('tank/data is a snapshot preview, or inside one: Keep as Dataset first', $refused('tank/data@b'), 'inside a preview');
+$unset('tank', ZFSM_PREVIEW_MARK);
+$set('tank/data/kid/deep', ZFSM_SWITCH_MARK, 'to');
+same('tank/data/kid/deep, below tank/data, is part of a switch to an older snapshot: Switch back first', $refused('tank/data@b'), 'one below switched already');
+$unset('tank/data/kid/deep', ZFSM_SWITCH_MARK);
+putenv('ZFSM_TEST_TREE_PARTIAL=tank/data/nob');
+same('tank/data could not be read: cannot iterate filesystems: Input/output error', $refused('tank/data@b'), 'a read cut short');
+putenv('ZFSM_TEST_TREE_PARTIAL');
+putenv('ZFSM_TEST_CARRIED_FAIL=1');
+same('The properties of tank/data could not be read: cannot get property for \'tank/data\': Input/output error', $refused('tank/data@b'), 'its properties unread');
+putenv('ZFSM_TEST_CARRIED_FAIL');
+file_put_contents($work.'/pool/unread', 'tank');
+same('tank could not be read: cannot open \'tank\': Input/output error', $refused('tank/data@b'), 'the names beside it unread');
+unlink($work.'/pool/unread');
+$long = 'tank/data/kid/'.str_repeat('x', 236);
+$add('datasets', array("$long\tfilesystem"));
+same("What tank/data holds now would move to tank/data-switched-$day-2, and the longest name below it would be longer than the 255 characters ZFS allows", $refused('tank/data@b'), 'a name too long once moved');
+$add('datasets', array_map(function($try) use ($day) { return "tank/data-switched-$day-$try\tfilesystem"; }, range(2, ZFSM_PREVIEW_TRIES)));
+same("Every name from tank/data-switched-$day to -99 is taken", $refused('tank/data@b'), 'every name taken');
+$pool('datasets', array_values(preg_grep('/^tank\/data(-switched-'.$day.'-|\/kid\/x)/', $read('pool/datasets'), PREG_GREP_INVERT)));
+// Anything using it stops it, named: a switch unmounts it all. A process in the one below counts.
+$mnt = $work.'/mnt';
+mkdir($mnt.'/kid', 0700, true);
+$set('tank/data', 'mountpoint', $mnt);
+$sleeper = proc_open(array('sleep', '30'), array(), $pipes, $mnt.'/kid');
+$pid = proc_get_status($sleeper)['pid'];
+same("tank/data is in use, and a switch unmounts it and each below it. Using it now: process sleep (pid $pid) is using $mnt/kid. Stop them first", $refused('tank/data@b'), 'one in use');
+proc_terminate($sleeper);
+proc_close($sleeper);
+same('', $refused('tank/data@b'), 'and once it is not');
+$unset('tank/data', 'mountpoint');
+
+// Promote refuses an aside and each inside it, whose older snapshots the switched dataset holds; not a switched one.
+runProcess('zfs', array('clone', 'tank/data@c', 'tank/aside'));
+runProcess('zfs', array('create', 'tank/aside/inner'));
+$set('tank/aside', ZFSM_SWITCH_MARK, 'away');
+@unlink($work.'/calls.log');
+same(array(array('tank/aside' => 'Nothing was promoted: tank/aside is set aside by a switch to an older snapshot: promoting it would take the older snapshots back from the dataset switched'),
+	array('tank/aside/inner' => 'Nothing was promoted: tank/aside/inner is set aside by a switch to an older snapshot: promoting it would take the older snapshots back from the dataset switched')),
+	array(promoteDataset('tank/aside')['failed'], promoteDataset('tank/aside/inner')['failed']), 'an aside, and one inside it');
+same(array(), preg_grep('/^promote /', $read('calls.log')), 'nothing promoted');
+putenv('ZFSM_TEST_PREVIEW_GET_FAIL=switch');
+same(array('tank/aside' => 'Nothing was promoted: tank/aside could not be read: cannot get property for \'tank/aside\': Input/output error'), promoteDataset('tank/aside')['failed'], 'its mark unread');
+putenv('ZFSM_TEST_PREVIEW_GET_FAIL');
+$set('tank/aside', ZFSM_SWITCH_MARK, 'to');
+same('', zfsmSwitchPromoteWhy('tank/aside'), 'a switched one can be');
+
+// Runs: a snapshot schedule skips an aside and all in it, and takes a switched dataset.
+$cfg = array('snap_prefix' => 'auto-', 'snap_pattern' => 'YmdHis', 'snap_utc' => 1);
+$pool('datasets', array("tank\tfilesystem", "tank/data\tfilesystem", "tank/data/kid\tfilesystem", "tank/data/nob\tfilesystem", "tank/data/nob/under\tfilesystem",
+	"tank/aside\tfilesystem", "tank/aside/kid\tfilesystem", "backup\tfilesystem"));
+$pool('marks', array());
+$pool('props', array("tank/aside\t".ZFSM_SWITCH_MARK."\taway", "tank/data/nob\t".ZFSM_SWITCH_MARK."\tto"));
+$every = array('id' => '0a1b2c3d', 'dataset' => '', 'dest' => '', 'server' => '', 'every' => 'hourly', 'minute' => 30, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0);
+$listed = zfsmScheduleCoverRead($cfg, 10);
+same(array(array('tank' => array('tank/data', 'tank/data/kid', 'tank/data/nob', 'tank/data/nob/under')), ''), zfsmScheduleCovered($listed, $every, array($every)), 'Snapshot Every Dataset');
+same(array('tank/aside is set aside by a switch to an older snapshot. Scheduled snapshots and copies skip it', 'tank/aside/kid is set aside by a switch to an older snapshot. Scheduled snapshots and copies skip it'),
+	array(zfsmScheduleSnapshotNot('tank/aside', $listed), zfsmScheduleSnapshotNot('tank/aside/kid', $listed)), 'why it skips the aside');
+// Copies under a dataset copy the rest and say which wait; with all waiting, the run is skipped, sending nothing.
+$copies = array('id' => '0b1c2d3e', 'dataset' => 'tank/data', 'dest' => 'backup/') + $every;
+file_put_contents(zfsmScheduleFile(), json_encode(array($copies)));
+// A run's code, its log line, what it told (by type, as each notification level then sends or not) and how many snapshots it took.
+$ran = function($id, $at) use ($work, $cfg, $read) {
+	@unlink($work.'/calls.log');
+	$told = array();
+	$code = zfsmScheduleRun($id, $cfg, $at, 0, function($title, $text, $type) use (&$told) { $told[] = $type.': '.$text; });
+	$logged = preg_grep('/ Schedule '.$id.': /', file(zfsmLogFile(), FILE_IGNORE_NEW_LINES));
+	return array($code, preg_replace('/^.* Schedule '.$id.': /', '', (string)end($logged)), $told, count(preg_grep('/^snapshot /', $read('calls.log'))));
+};
+$t = 1800000000;
+$copied = 'Scheduled copies under backup: 2 of 2 dataset(s) copied. Not copied while part of a switch to an older snapshot, until each is switched back (tank/data/nob, tank/data/nob/under)';
+same(array(0, $copied, array('normal: '.$copied.'.'), 2), $ran('0b1c2d3e', $t), 'tank/data and its kid copied; the switched one and the one below it wait');
+same(array('backup/tank', 'backup/tank/data', 'backup/tank/data/kid'), array_values(preg_grep('~^backup/~', array_map(function($line) { return explode("\t", $line)[0]; }, $read('pool/datasets')))), 'only theirs made');
+$set('tank/data', ZFSM_SWITCH_MARK, 'to');
+$held = 'Scheduled copies under backup: 0 of 0 dataset(s) copied. Not copied while part of a switch to an older snapshot, until each is switched back (tank/data, tank/data/kid, tank/data/nob, and 1 more)';
+same(array(0, $held, array('skipped: '.$held.'.'), 0), $ran('0b1c2d3e', $t + 3600), 'all switched: told as skipped, and no snapshot taken');
+// A repeat set in Replicate waits too, and goes once the switch is over.
+$repeat = array('id' => '0c1d2e3f', 'dataset' => 'tank/data', 'dest' => 'backup/data') + $every;
+file_put_contents(zfsmScheduleFile(), json_encode(array($repeat)));
+$waits = 'Replication of tank/data to backup/data not started: tank/data is part of a switch to an older snapshot, so its ZFS copies wait until it is switched back';
+same(array(0, $waits, array('skipped: '.$waits.'.'), 0), $ran('0c1d2e3f', $t + 7200), 'a repeat of a switched dataset');
+$unset('tank/data', ZFSM_SWITCH_MARK);
+same(array(0, 1, array('backup/data')), array(zfsmScheduleRun('0c1d2e3f', $cfg, $t + 10800), count(preg_grep('/^send -P -v -L tank\/data@/', $read('calls.log'))),
+	array_values(preg_grep('~^backup/data$~', array_map(function($line) { return explode("\t", $line)[0]; }, $read('pool/datasets'))))), 'and once it is not, it sends');
+
+echo "switch tests passed\n";

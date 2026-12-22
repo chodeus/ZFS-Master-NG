@@ -8,11 +8,15 @@ define('ZFSM_PREVIEW_MARK', 'zfs.master:preview');
 define('ZFSM_PREVIEW_ROOT', '/mnt/zfsm-preview');
 define('ZFSM_PREVIEW_TRIES', 99);
 
-// A preview's name beside its dataset (below a pool's own), -2 on past those $taken or whose path is in use; null when all are.
+// A preview's name beside its dataset (below a pool's own), as zfsmPreviewFirstFree gives it of those $taken.
 // A colon in the snapshot's name becomes a hyphen: the name is its path, and Docker's -v splits at colons.
 function zfsmPreviewName($snapshot, $taken) {
 	list($zdataset, $name) = explode('@', $snapshot, 2);
-	$base = (strpos($zdataset, '/') === false ? $zdataset.'/'.$zdataset : $zdataset).'-preview-'.str_replace(':', '-', $name);
+	return zfsmPreviewFirstFree((strpos($zdataset, '/') === false ? $zdataset.'/'.$zdataset : $zdataset).'-preview-'.str_replace(':', '-', $name), $taken);
+}
+
+// $base, -2 on past those $taken or whose path (zfsmPreviewMountpoint) is in use; null when all are.
+function zfsmPreviewFirstFree($base, $taken) {
 	for ($try = 1; $try <= ZFSM_PREVIEW_TRIES; $try++) {
 		$clone = $try === 1 ? $base : $base.'-'.$try;
 		if (!in_array($clone, $taken, true) && @lstat(zfsmPreviewMountpoint($clone)) === false) return $clone;
@@ -85,11 +89,17 @@ function zfsmPreviewHave($zdataset, $name, $types) {
 function zfsmPreviewFree($snapshot) {
 	$zdataset = explode('@', $snapshot, 2)[0];
 	$parent = strpos($zdataset, '/') === false ? $zdataset : substr($zdataset, 0, strrpos($zdataset, '/'));
+	$taken = zfsmPreviewTaken($parent);
+	if (isset($taken['error'])) return $taken;
+	$clone = zfsmPreviewName($snapshot, $taken['names']);
+	return $clone !== null ? array('clone' => $clone) : array('error' => 'Every preview name of '.$snapshot.' is taken, up to -'.ZFSM_PREVIEW_TRIES.'. Discard some first');
+}
+
+// 'names' of the datasets directly in $parent, or 'error'.
+function zfsmPreviewTaken($parent) {
 	$read = runProcess('zfs', array('list', '-H', '-o', 'name', '-t', 'filesystem,volume', '-d', '1', $parent));
 	$taken = zfsmPreviewListed($read, 1);
-	if ($taken['why'] !== '') return array('error' => zfsmPreviewUnread($parent, $read, $taken['why']));
-	$clone = zfsmPreviewName($snapshot, array_keys($taken['rows']));
-	return $clone !== null ? array('clone' => $clone) : array('error' => 'Every preview name of '.$snapshot.' is taken, up to -'.ZFSM_PREVIEW_TRIES.'. Discard some first');
+	return $taken['why'] !== '' ? array('error' => zfsmPreviewUnread($parent, $read, $taken['why'])) : array('names' => array_keys($taken['rows']));
 }
 
 // The clones of $snapshot as $clone, and below it each of $types (zfsmPreviewSet's, parents first) that zfsmPreviewLeftWhy keeps;
@@ -276,9 +286,9 @@ function zfsmKeepPreview($zdataset) {
 		.'Snapshots to keep can\'t remove the snapshot it was made from, '.$top['origin'][0].', while it is there.'), 'failed' => array());
 }
 
-// $zdataset's mark: its 'value' ('-' when none) and 'source'; else 'error'.
-function zfsmPreviewMarkOf($zdataset) {
-	$read = runProcess('zfs', array('get', '-H', '-o', 'value,source', ZFSM_PREVIEW_MARK, $zdataset));
+// $zdataset's $mark, Preview's unless named: its 'value' ('-' when none) and 'source'; else 'error'.
+function zfsmPreviewMarkOf($zdataset, $mark = ZFSM_PREVIEW_MARK) {
+	$read = runProcess('zfs', array('get', '-H', '-o', 'value,source', $mark, $zdataset));
 	if (($read['code'] ?? 1) !== 0) return array('error' => zfsmPreviewUnread($zdataset, $read, zfsmCommandError($read, 'zfs get failed')));
 	$parts = explode("\t", trim($read['output'] ?? ''));
 	return array('error' => '', 'value' => $parts[0], 'source' => $parts[1] ?? '');

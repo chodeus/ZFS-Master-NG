@@ -680,7 +680,7 @@ function setDatasetProperty($zdataset, $property, $value) {
 
 function promoteDataset($zdataset, $zforce = 0) {
 	if (!zfsmDatasetExists($zdataset)) return zfsmFailure($zdataset, 'Dataset does not exist');
-	$why = zfsmPreviewPromoteWhy($zdataset);
+	$why = zfsmPreviewPromoteWhy($zdataset) ?: zfsmSwitchPromoteWhy($zdataset);
 	if ($why !== '') return zfsmFailure($zdataset, 'Nothing was promoted: '.$why);
 	return commandAnswer($zdataset, runProcess('zfs', array('promote', $zdataset)));
 }

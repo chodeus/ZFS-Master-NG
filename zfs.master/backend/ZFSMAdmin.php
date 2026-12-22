@@ -133,6 +133,11 @@ try {
 			echo zfsmJson(zfsmWithReadLimit(function() use ($snapshot) { return zfsmRollbackPreview($snapshot); }), JSON_UNESCAPED_SLASHES);
 			break;
 
+		case 'previewswitch':
+			$snapshot = zfsmPostString('snapshot');
+			echo zfsmJson(zfsmWithReadLimit(function() use ($snapshot) { return zfsmSwitchReview($snapshot, time()); }), JSON_UNESCAPED_SLASHES);
+			break;
+
 		case 'previewconvert':
 			$directory = zfsmPostString('directory');
 			$pool = zfsmPostString('pool');
