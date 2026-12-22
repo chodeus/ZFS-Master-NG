@@ -287,7 +287,7 @@ zfsmJobUnlock($loose);
 foreach (array(
 	array('ZFSM_TEST_UNMOUNT_FAIL=tank/data/kid', "cannot unmount '/mnt/tank/data/kid': pool or dataset is busy", 'one busy'),
 	array('ZFSM_TEST_REMOUNT_FAIL='.ZFSM_PREVIEW_ROOT, "cannot mount '$path': directory is not empty; cannot mount '$path/nob': directory is not empty; cannot mount '$path/nob/under': directory is not empty",
-		'the aside\'s mountpoint set but not mounted, as OpenZFS 2.1 says'),
+		'the aside\'s mountpoint set, its mount failing, zfs exiting 1'),
 	array('ZFSM_TEST_RENAME_FAIL=tank/data', "cannot rename 'tank/data': dataset is busy", 'the rename aside'),
 	array('ZFSM_TEST_SET_FAIL_PROP='.ZFSM_SWITCH_MARK, "cannot set property for '$aside': permission denied", 'the aside\'s mark'),
 	array('ZFSM_TEST_CLONE_FAIL=tank/data/kid', "cannot create 'tank/data/kid': out of space", 'a clone'),
@@ -329,11 +329,21 @@ same(array("$aside - - $path yes"), array_values(preg_grep('/^'.preg_quote($asid
 $fresh();
 $switched = "Switched to tank/data@b. What tank/data held until now is in $aside, at $path. Scheduled ZFS copies of each dataset switched wait until it is switched back.";
 same(array('succeeded' => array('tank/data@b' => $switched), 'failed' => array()), zfsmSwitchRun('tank/data@b', $token, $now), 'switched');
-same(array('tank - - - no', 'tank/data - to - yes', "$aside tank/data@b away $path yes", "$aside/kid tank/data/kid@b - $path/kid yes", "$aside/kid/deep tank/data/kid/deep@b - - yes",
+$once = array('tank - - - no', 'tank/data - to - yes', "$aside tank/data@b away $path yes", "$aside/kid tank/data/kid@b - $path/kid yes", "$aside/kid/deep tank/data/kid/deep@b - - yes",
 	'tank/data/kid - to /mnt/kidplace yes', 'tank/data/kid/deep - to - yes', 'tank/data/layer - - legacy yes', 'tank/data/nob - - - yes', 'tank/data/nob/under - - - yes',
 	'tank/data/shut - - - no', 'tank/data/vol - - - no',
-	'tank/data#b', "$aside/kid@c", "$aside@c", 'tank/data/kid/deep@b', 'tank/data/kid@b', 'tank/data/layer@b', 'tank/data/nob@c', 'tank/data/shut@b', 'tank/data@a', 'tank/data@b',
-	'zstd'), array_merge($state(), array(getDatasetProperty('tank', 'tank/data', 'compression'))), 'the pool once switched');
+	'tank/data#b', "$aside/kid@c", "$aside@c", 'tank/data/kid/deep@b', 'tank/data/kid@b', 'tank/data/layer@b', 'tank/data/nob@c', 'tank/data/shut@b', 'tank/data@a', 'tank/data@b');
+same(array_merge($once, array('zstd')), array_merge($state(), array(getDatasetProperty('tank', 'tank/data', 'compression'))), 'the pool once switched');
+// OpenZFS 2.1, whose zfs set mounts only one it found mounted: the end mounts each, switched or undone.
+putenv('ZFSM_TEST_REMOUNT_OLD=1');
+$fresh();
+same(array(array('tank/data@b' => $switched), $once), array(zfsmSwitchRun('tank/data@b', $token, $now)['succeeded'], $state()), 'OpenZFS 2.1: switched, each mounted');
+$fresh();
+putenv('ZFSM_TEST_PROMOTE_FAIL=tank/data/kid');
+same(array(array('tank/data@b' => "cannot promote 'tank/data/kid': permission denied. Nothing was switched"), $start), array(zfsmSwitchRun('tank/data@b', $token, $now)['failed'], $state()),
+	'OpenZFS 2.1: a promote that fails, undone, each mounted again');
+putenv('ZFSM_TEST_PROMOTE_FAIL');
+putenv('ZFSM_TEST_REMOUNT_OLD');
 
 // One zfs set does not mount (canmount=noauto): the end mounts the aside where the answer says it is, or the switch is undone.
 foreach (array('' => array('succeeded' => array('tank/data@b' => $switched), 'failed' => array()), "ZFSM_TEST_MOUNT_FAIL=$aside" => array('succeeded' => array(),
@@ -380,13 +390,13 @@ same(array(array('tank/data@b' => 'Nothing was switched: tank/data is an encrypt
 	array('tank/data@b' => "Nothing was switched: Key load error: Incorrect key provided for 'tank/data'."), $was),
 	array(zfsmSwitchRun('tank/data@b', $token, $now)['failed'], zfsmSwitchRun('tank/data@b', $token, $now, 'wrong')['failed'], array($state(), $keys())), 'no passphrase, or a wrong one: refused');
 same(array(), array_values(preg_grep('/^(?!list |get |load-key -n )/', $read('calls.log'))), 'and zfs only read, and checked the key');
-foreach (array(array('ZFSM_TEST_PROMOTE_FAIL=tank/data/kid', "cannot promote 'tank/data/kid': permission denied", 'a promote after the root\'s'),
-	array('ZFSM_TEST_KEY_FAIL=load', "Key load error: Incorrect key provided for 'tank/data'.", 'the load of its key')) as list($env, $why, $what)) {
+foreach (array(array('ZFSM_TEST_PROMOTE_FAIL=tank/data/kid', "cannot promote 'tank/data/kid': permission denied. Nothing was switched", 'a promote after the root\'s'),
+	array('ZFSM_TEST_KEY_FAIL=load', "Key load error: Incorrect key provided for 'tank/data'. Nothing was switched", 'the load of its key')) as list($env, $failed, $what)) {
 	$root('prompt');
 	putenv($env);
 	$answer = zfsmSwitchRun('tank/data@b', $token, $now, 'secret');
 	putenv(strstr($env, '=', true));
-	same(array(array('tank/data@b' => $why.'. Nothing was switched'), $was), array($answer['failed'], array($state(), $keys())), 'encrypted, '.$what.' fails: undone');
+	same(array(array('tank/data@b' => $failed), $was), array($answer['failed'], array($state(), $keys())), 'encrypted, '.$what.' fails: undone');
 }
 foreach (array('prompt' => 'secret', 'file:///root/data.key' => '') as $location => $passphrase) {
 	$root($location);

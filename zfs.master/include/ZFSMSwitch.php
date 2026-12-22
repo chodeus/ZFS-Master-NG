@@ -65,24 +65,37 @@ function zfsmSwitchRun($snapshot, $token, $now, $passphrase = '') {
 	}
 }
 
-// Takes $plan's datasets back to $snapshot (zfs-promote(8) Example 1): set aside under ZFSM_PREVIEW_ROOT, cloned back, promoted, those across moved
-// back, mounted again. $input: the passphrase load-key reads, or null. '' when all went, else zfsmSwitchUndo's why.
+// Takes $plan's datasets back to $snapshot: zfsmSwitchStepList's steps, then each mounted again. $input: the passphrase load-key reads, or null.
+// '' when all went, else zfsmSwitchUndo's why.
 function zfsmSwitchSteps($snapshot, $plan, $input) {
+	$done = array();
+	foreach (zfsmSwitchStepList($snapshot, $plan, $input) as $step) {
+		$why = zfsmSwitchStep($step, $done);
+		if ($why !== '') return zfsmSwitchUndo($done, $why, $plan);
+	}
+	// The aside's too, where the answer says it is: zfs set may not have mounted it (OpenZFS 2.1, canmount noauto), and from 2.2 exits 0 when that fails.
+	$asides = array_map(function($child) use ($plan) { return zfsmSwitchMoved($plan, $child); }, array_values(array_intersect($plan['switched'], $plan['mounted'])));
+	$why = zfsmSwitchMount(array_merge($plan['mounted'], $asides));
+	return $why === '' ? '' : zfsmSwitchUndo($done, $why, $plan);
+}
+
+// The steps of zfs-promote(8) Example 1 for $plan: set aside under ZFSM_PREVIEW_ROOT, cloned back, promoted, those across moved back.
+// Each a zfs command, its undo, whether the undo goes first (for one that can half happen), and what zfs reads (zfsmSwitchStep).
+function zfsmSwitchStepList($snapshot, $plan, $input) {
 	$name = explode('@', $snapshot, 2)[1];
-	list($zdataset, $aside) = array($plan['dataset'], $plan['aside']);
-	$moved = function($child) use ($zdataset, $aside) { return $aside.substr($child, strlen($zdataset)); };
+	$zdataset = $plan['dataset'];
+	$moved = function($child) use ($plan) { return zfsmSwitchMoved($plan, $child); };
 	$down = $plan['mounted'];
 	rsort($down, SORT_STRING);
-	// Each a zfs command, its undo, whether the undo goes first (for one that can half happen), and what zfs reads (zfsmSwitchStep).
 	$steps = array_map(function($child) { return array(array('unmount', $child), null); }, $down);
 	foreach ($plan['switched'] as $child) {
 		$own = $plan['props'][$child]['mountpoint'] ?? null;
 		if ($child !== $zdataset && $own === null) continue;
-		// Mounts it there: zfs set mounts what it changes (libzfs_changelist.c changelist_postfix), and set -u is OpenZFS 2.2's.
+		// From OpenZFS 2.2 zfs set mounts it there, canmount on (libzfs_changelist.c changelist_postfix); 2.1 only one mounted or shared. set -u is 2.2's.
 		$steps[] = array(array('set', 'mountpoint='.zfsmPreviewMountpoint($moved($child)), $child), $own === null ? array('inherit', 'mountpoint', $child) : array('set', 'mountpoint='.$own, $child), true);
 	}
-	$steps[] = array(array('rename', '-u', $zdataset, $aside), array('rename', '-u', $aside, $zdataset));
-	$steps[] = array(array('set', ZFSM_SWITCH_MARK.'=away', $aside), array('inherit', ZFSM_SWITCH_MARK, $aside));
+	$steps[] = array(array('rename', '-u', $zdataset, $plan['aside']), array('rename', '-u', $plan['aside'], $zdataset));
+	$steps[] = array(array('set', ZFSM_SWITCH_MARK.'=away', $plan['aside']), array('inherit', ZFSM_SWITCH_MARK, $plan['aside']));
 	foreach ($plan['switched'] as $child) {
 		$props = array();
 		foreach ($plan['props'][$child] as $property => $value) array_push($props, '-o', $property.'='.$value);
@@ -96,14 +109,12 @@ function zfsmSwitchSteps($snapshot, $plan, $input) {
 		if (!in_array(substr($child, 0, strrpos($child, '/')), $plan['switched'], true)) continue;
 		$steps[] = array(array('rename', $moved($child), $child), array('rename', $child, $moved($child)), true);
 	}
-	$done = array();
-	foreach ($steps as $step) {
-		$why = zfsmSwitchStep($step, $done);
-		if ($why !== '') return zfsmSwitchUndo($done, $why, $plan);
-	}
-	// The aside's too, where the answer says it is: zfs set mounts only canmount=on, and from OpenZFS 2.2 exits 0 when that mount fails.
-	$why = zfsmSwitchMount(array_merge($plan['mounted'], array_map($moved, array_values(array_intersect($plan['switched'], $plan['mounted'])))));
-	return $why === '' ? '' : zfsmSwitchUndo($done, $why, $plan);
+	return $steps;
+}
+
+// Where $child, $plan's dataset or one below it, is once set aside.
+function zfsmSwitchMoved($plan, $child) {
+	return $plan['aside'].substr($child, strlen($plan['dataset']));
 }
 
 // Runs $step's zfs command, with its input; its undo goes on $done once it ran, or before when zfs can make the change and still exit 1 as its mount failed
@@ -120,6 +131,7 @@ function zfsmSwitchStep($step, &$done) {
 // $why, once each undo of $done ran, newest first, and those $plan had mounted are mounted again. The first undo that fails stops the rest,
 // and is named; one whose dataset a step never made (a clone, a move across) is done.
 function zfsmSwitchUndo($done, $why, $plan) {
+	$why = rtrim($why, '.');
 	foreach (array_reverse($done) as $undo) {
 		$result = runProcess('zfs', $undo);
 		if (($result['code'] ?? 1) === 0 || zfsmDatasetMissingSaid($result['output'] ?? '')) continue;
