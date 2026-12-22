@@ -87,12 +87,13 @@ $routes = array(
 	'previewsnapshotwrong' => array('cmd' => 'previewsnapshot', 'snapshot' => 'tank/data@b', 'children' => 'yes'),
 	'discardpreview' => array('cmd' => 'discardpreview', 'zdataset' => 'tank/data-preview-b'),
 	'keeppreview' => array('cmd' => 'keeppreview', 'zdataset' => 'tank/data-preview-b'),
+	'previewswitch' => array('cmd' => 'previewswitch', 'snapshot' => 'tank/data@b'),
 	'takeover' => array('cmd' => 'takeover', 'zdataset' => 'tank/data', 'plan' => '3237e8a6cb2bbccb56e347a59d0cb0753497ea484361495586b74fa75823282d'),
 	'replicaremove' => array('cmd' => 'replicaremove', 'name' => 'old', 'list' => 'remotes', 'server' => 'old'),
 	'replicaremovehost' => array('cmd' => 'replicaremove', 'name' => 'box', 'list' => 'hosts', 'server' => ''),
 	'replicaremovewrong' => array('cmd' => 'replicaremove', 'name' => 'box', 'list' => 'keys', 'server' => ''),
 );
-$replication = array('previewreplicate', 'previewreplicateopen', 'replicatedataset', 'previewcryptopen', 'previewdecrypt', 'replicatedecrypt', 'scheduledecrypt', 'previewsendwrong', 'replicatesendwrong', 'schedulesendwrong', 'scheduleremake', 'previewreplace', 'previewremakewrong', 'previewreplacewrong', 'replicatereplacewrong', 'schedulereplace', 'scheduletickswrong', 'schedulepicked', 'schedulenowhere', 'schedulekeep', 'schedulecopykeeps', 'schedulekeepchange', 'schedulekeepchangewrong', 'schedulesnapshots', 'schedulesnapshotstiers', 'schedulesnapshotsleaveout', 'schedulesnapshotsleaveoutshape', 'schedulesnapshotsnote', 'schedulesnapshotsnotewrong', 'schedulecopiesleaveoutwrong', 'schedulesnapshotswrong', 'schedulesnapshotsown', 'schedulecopies', 'schedulecopiesnowhere', 'schedulecopiesserver', 'scheduledataset', 'scheduledatasetwrong', 'scheduledatasetserver', 'scheduledatasetnote', 'previewschedules', 'previewschedulesbad', 'schedulefolder', 'schedulefolderkeepwrong', 'schedulefolderout', 'schedulefolders', 'schedulefolderskeepwrong', 'schedulefoldersleaveoutwrong', 'schedulefoldersoff', 'previewtakeover', 'takeover', 'previewsnapshot', 'previewsnapshotwrong', 'discardpreview', 'keeppreview', 'replicaremove', 'replicaremovehost', 'replicaremovewrong', 'schedulerun', 'schedulerunsaved');
+$replication = array('previewreplicate', 'previewreplicateopen', 'replicatedataset', 'previewcryptopen', 'previewdecrypt', 'replicatedecrypt', 'scheduledecrypt', 'previewsendwrong', 'replicatesendwrong', 'schedulesendwrong', 'scheduleremake', 'previewreplace', 'previewremakewrong', 'previewreplacewrong', 'replicatereplacewrong', 'schedulereplace', 'scheduletickswrong', 'schedulepicked', 'schedulenowhere', 'schedulekeep', 'schedulecopykeeps', 'schedulekeepchange', 'schedulekeepchangewrong', 'schedulesnapshots', 'schedulesnapshotstiers', 'schedulesnapshotsleaveout', 'schedulesnapshotsleaveoutshape', 'schedulesnapshotsnote', 'schedulesnapshotsnotewrong', 'schedulecopiesleaveoutwrong', 'schedulesnapshotswrong', 'schedulesnapshotsown', 'schedulecopies', 'schedulecopiesnowhere', 'schedulecopiesserver', 'scheduledataset', 'scheduledatasetwrong', 'scheduledatasetserver', 'scheduledatasetnote', 'previewschedules', 'previewschedulesbad', 'schedulefolder', 'schedulefolderkeepwrong', 'schedulefolderout', 'schedulefolders', 'schedulefolderskeepwrong', 'schedulefoldersleaveoutwrong', 'schedulefoldersoff', 'previewtakeover', 'takeover', 'previewsnapshot', 'previewsnapshotwrong', 'discardpreview', 'keeppreview', 'previewswitch', 'replicaremove', 'replicaremovehost', 'replicaremovewrong', 'schedulerun', 'schedulerunsaved');
 
 $route = $argv[1] ?? '';
 // tests/run_http_inventory_tests.sh runs every route this names.
@@ -116,7 +117,7 @@ if (in_array($route, $replication, true)) {
 	$replaced = $route === 'previewreplace';
 	// Preview's: tank/data's child with the same snapshot, and a preview made of them to discard or keep.
 	$made = in_array($route, array('discardpreview', 'keeppreview'), true);
-	$previewing = $route === 'previewsnapshot' ? "tank\tfilesystem\ntank/data/kid\tfilesystem\n" : ($made ? "tank\tfilesystem\ntank/data-preview-b\tfilesystem\n" : '');
+	$previewing = $route === 'previewsnapshot' ? "tank\tfilesystem\ntank/data/kid\tfilesystem\n" : ($made ? "tank\tfilesystem\ntank/data-preview-b\tfilesystem\n" : ($route === 'previewswitch' ? "tank\tfilesystem\n" : ''));
 	file_put_contents($pool.'/datasets', "tank/data\tfilesystem\nbackup\tfilesystem\nbackup/media\tfilesystem\n".($replaced ? "backup/data\tfilesystem\n" : '').$previewing);
 	file_put_contents($pool.'/marks', "tank/data@a\t11\t10\ntank/data@b\t12\t20\n".($replaced ? "backup/data@x\t99\t30\n" : '')
 		.(in_array($route, array('previewtakeover', 'takeover'), true) ? "tank/data@autosnap_2026-11-17_00:00:01_hourly\t13\t30\n" : '')
@@ -127,6 +128,7 @@ if (in_array($route, $replication, true)) {
 		.($made ? "tank/data-preview-b\torigin\ttank/data@b\ntank/data-preview-b\tzfs.master:preview\t1700000000\ntank/data-preview-b\tmountpoint\t/mnt/zfsm-preview/tank/data-preview-b\n"
 			."tank/data@b\tclones\ttank/data-preview-b\n" : ''));
 	putenv('ZFSM_TEST_REPL_DIR='.$pool);
+	if ($route === 'previewswitch') putenv('ZFSM_TEST_CALL_LOG='.$pool.'/calls.log');
 	// scheduleremake's and schedulereplace's first run, and schedulerunsaved's run, start in the background, on this PHP.
 	if (in_array($route, array('scheduleremake', 'schedulereplace', 'schedulerunsaved'), true)) $GLOBALS['zfsm_php'] = PHP_BINARY;
 }
@@ -313,6 +315,10 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 			.'Schedules and Replicate no longer leave it out. Snapshots to keep can\'t remove the snapshot it was made from, tank/data@b, while it is there.'), 'failed' => array())
 			&& strpos(file_get_contents(getenv('ZFSM_TEST_REPL_DIR').'/props'), 'zfs.master:preview') === false
 			&& strpos(file_get_contents(getenv('ZFSM_TEST_REPL_DIR').'/datasets'), "tank/data-preview-b\tfilesystem\n") !== false,
+		// Switch's review: what goes back and where what it holds now goes, named for today; no properties, and nothing changed.
+		'previewswitch' => preg_match('/^[0-9a-f]{64}$/', (string)($answer['token'] ?? '')) === 1 && array_diff_key($answer, array('token' => true))
+			=== array('error' => '', 'dataset' => 'tank/data', 'aside' => 'tank/data-switched-'.date('Y-m-d'), 'switched' => array('tank/data'), 'across' => array())
+			&& preg_grep('/^(?!list |get )/', file(getenv('ZFSM_TEST_CALL_LOG'), FILE_IGNORE_NEW_LINES)) === array(),
 		// A server removed while Server has it chosen stays there, chosen: Save says why not.
 		'replicaremove' => array_keys($answer) === array('servers_html', 'hosts_html', 'server_options') && $answer['server_options'] === '<option value="nas">nas</option><option value="box" data-host>box</option><option value="old" selected>old</option>'
 			&& array_column(json_decode(file_get_contents('/boot/config/plugins/zfs.master/ssh/remotes.json'), true), 'name') === array('nas') && strpos($answer['hosts_html'], 'box (backup@10.0.20.21 port 22)') !== false,

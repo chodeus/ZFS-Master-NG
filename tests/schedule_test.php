@@ -300,7 +300,7 @@ file_put_contents($work.'/pool/props', $kept_props."tank/data\tmountpoint\tlegac
 $reset();
 $named[] = $fresh(function() use ($under, $into) { return zfsmScheduleSame(array($under), $into); });
 file_put_contents($work.'/pool/props', $kept_props);
-$again = array(zfsmScheduleSame(array($under), $into), count(preg_grep('/name,readonly,zfs.master:takeover,zfs.master:preview,mountpoint/', $read('calls.log'))));
+$again = array(zfsmScheduleSame(array($under), $into), count(preg_grep('/name,readonly,zfs.master:takeover,zfs.master:preview,zfs.master:switch,mountpoint/', $read('calls.log'))));
 same(array(end($named), 1), $again, 'one request reads a dataset once, so a refusal made again says the same: '.json_encode($again));
 file_put_contents($work.'/pool/marks', "tank/data@autosnap_2026-12-01_00:00:00_daily\t61\t60\n", FILE_APPEND);
 $named[] = $fresh(function() use ($under, $into) { return zfsmScheduleSame(array($under), $into); });

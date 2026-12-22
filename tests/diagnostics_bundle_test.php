@@ -98,6 +98,9 @@ $log_lines = array(
 	// As deleteDirectory and zfsmNestedMountProblem refuse it, the error naming the folder again.
 	$action('ZFS Directory Delete', '/mnt/tank/CanaryDs One/Canary Old Folder', "rmdir: failed to remove '/mnt/tank/CanaryDs One/Canary Old Folder': Directory not empty"),
 	$action('ZFS Directory Delete', '/mnt/tank/CanaryDs One/Canary Old Folder', 'Another filesystem is mounted inside this directory at /mnt/tank/CanaryDs One/Canary Old Folder/Canary Inner; unmount or move it first'),
+	// Promote's refusals (zfsmPreviewPromoteWhy, zfsmSwitchPromoteWhy), naming the dataset again.
+	$action('ZFS Dataset Promote', 'tank/CanaryPro Pv', 'Nothing was promoted: tank/CanaryPro Pv is a snapshot preview: promoting it would move the older snapshots of its origin into it'),
+	$action('ZFS Dataset Promote', 'tank/CanaryPro Sw', 'Nothing was promoted: tank/CanaryPro Sw is set aside by a switch to an older snapshot: promoting it would take the older snapshots back from the dataset switched'),
 	// A folder's name holding what ends a dataset's in a log line.
 	'Convert: cloning /mnt/tank/CanaryDs One/Canary Mix | Live (in full) failed, so rsync copies it: cp failed',
 	'Replication from 2001:db8::77 into tank/CanaryDs One/canarysender/CanaryIn received',
@@ -171,6 +174,7 @@ $log_lines = array(
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwnGone not taken: tank/CanaryOwnGone is gone. Remove its schedule in Settings',
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwnLeg not taken: '.zfsmScheduleSkipped('tank/CanaryOwnLeg', array('off', 'legacy', false)).'. Remove its schedule in Settings',
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwnPv not taken: '.zfsmScheduleSkipped('tank/CanaryOwnPv', array('off', '/mnt/zfsm-preview/tank/CanaryOwnPv', false, true)).'. Remove its schedule in Settings',
+	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwn Sw not taken: '.zfsmScheduleSkipped('tank/CanaryOwn Sw', array('off', '/mnt/zfsm-preview/tank/CanaryOwn Sw', false, false, 'away')).'. Remove its schedule in Settings',
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwnSan not taken: '.zfsmScheduleSkipped('tank/CanaryOwnSan', array('off', '/mnt/tank/CanaryOwnSan', true)).'. Take it over in its Schedules, or remove its schedule in Settings',
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwn Again not taken: '.zfsmScheduleSkipped('tank/CanaryOwn Again', array('off', '/mnt/tank/CanaryOwn Again', 'again')).'. Take it over in its Schedules, or remove its schedule in Settings',
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwn Unread not taken: '.zfsmScheduleSkipped('tank/CanaryOwn Unread', array('off', '/mnt/tank/CanaryOwn Unread', 'unread')).'. Remove its schedule in Settings',
@@ -223,6 +227,9 @@ $log_lines = array(
 	'Schedule 0a1b2c41: Replication of tank/CanaryRepRo to tank/CanaryRepTo not started: '.zfsmScheduleSkipped('tank/CanaryRepRo', array('on', '/mnt/tank/CanaryRepRo', null)).'. Remove its schedule in Settings',
 	'Schedule 0a1b2c42: Replication of tank/CanaryRepUn to tank/CanaryRepTo not started: '.zfsmScheduleSnapshotNot('tank/CanaryRepUn', array('code' => 1, 'output' => "cannot open 'tank/CanaryRepUn': Input/output error")),
 	'Schedule 0a1b2c43: Replication of tank/CanaryRepNm to tank/CanaryRepTo not started: '.zfsmScheduleNamesUnreadText('tank/CanaryRepNm'),
+	// One a switch holds: a repeat's, and those under a dataset.
+	'Schedule 0a1b2c41: Replication of tank/CanaryRep Sw to tank/CanaryRepTo not started: '.zfsmSwitchCopyWaits('tank/CanaryRep Sw', array('off', '/mnt/tank/CanaryRep Sw', false, false, 'to')),
+	'Schedule 0a1b2c40: '.zfsmScheduleCopiesSaid('tank/CanaryUnder', '1 of 1', '', array(), array(), array(), array(), array(), '', array(), array('tank/CanarySw A', 'tank/CanarySwB')),
 	// Replicate Every Dataset: how many it copied, those waiting for the copy above them, a holder it could not make, one in a copy's place.
 	'Schedule 0a1b2c40: Scheduled copies under tank/CanaryUnder: 1 of 8 dataset(s) copied. Not copied yet, because the copy of the dataset above each is missing (tank/CanaryWaitA, tank/CanaryWait B, tank/CanaryWaitC, and 2 more). '
 		."The dataset to hold the copies below tank/CanaryUnder/tank/CanaryHold could not be made: cannot create 'tank/CanaryUnder/tank/CanaryHold': out of space",
@@ -255,6 +262,7 @@ $log_lines = array(
 	$rp_line('0a1b2c44', 'the copy of tank/CanaryRp Ro, once tank/CanaryRp Ro is no longer Read Only'),
 	$rp_line('0a1b2c45', 'the copy of tank/CanaryRp Leg, once tank/CanaryRp Leg is no longer mounted legacy'),
 	$rp_line('0a1b2c52', 'the copy of tank/CanaryRp Pv, once tank/CanaryRp Pv is no longer a snapshot preview'),
+	$rp_line('0a1b2c53', 'the copy of tank/CanaryRp Sw, once tank/CanaryRp Sw is no longer set aside by a switch'),
 	$rp_line('0a1b2c46', 'the copy of tank/CanaryRp San, once tank/CanaryRp San no longer has Sanoid or Syncoid snapshots'),
 	$rp_line('0a1b2c47', 'the copy of tank/CanaryRpLo, once Leave Out (CanaryLoName) no longer leaves it out'),
 	$rp_line('0a1b2c48', 'the dataset that holds the copies of the datasets in tank'),
@@ -485,6 +493,10 @@ has("ZFS Directory Convert: /mnt/tank/$ds/$folder succeeded\n", $log, 'and the a
 has("ZFS Directory Delete: /mnt/tank/$ds/$folder failed: rmdir: failed to remove ?/mnt/tank/$ds/$folder?: Directory not empty\n", $log, 'a folder an error quotes ends at its closing quote: the same token, and the why stays');
 has("ZFS Directory Delete: /mnt/tank/$ds/$folder failed: Another filesystem is mounted inside this directory at /mnt/tank/$ds/$folder/".$token('Canary Inner')."; unmount or move it first\n", $log,
 	'a mount inside it ends before the refusal\'s last words');
+has('ZFS Dataset Promote: tank/'.$token('CanaryPro Pv').' failed: Nothing was promoted: tank/'.$token('CanaryPro Pv')
+	." is a snapshot preview: promoting it would move the older snapshots of its origin into it\n", $log, 'Promote\'s refusal of a preview keeps its why');
+has('ZFS Dataset Promote: tank/'.$token('CanaryPro Sw').' failed: Nothing was promoted: tank/'.$token('CanaryPro Sw')
+	." is set aside by a switch to an older snapshot: promoting it would take the older snapshots back from the dataset switched\n", $log, 'and of a switch\'s aside');
 has('Convert: cloning /mnt/tank/'.$ds.'/'.$token('Canary Mix | Live (in full)')." failed, so rsync copies it: cp failed\n", $log, 'a folder\'s name keeps the words that would end a dataset\'s');
 // Keep's words after a name stay: what it removed and why, what stayed and why; a name holding Keep's own words stays one token.
 $copy = 'tank/'.zfsmDiagToken('CanaryCopy');
@@ -515,6 +527,7 @@ has($own.'of tank/'.$token('CanaryOwnRo').' not taken: tank/'.$token('CanaryOwnR
 has($own.'of tank/'.$token('CanaryOwnGone').' not taken: tank/'.$token('CanaryOwnGone')." is gone. Remove its schedule in Settings\n", $log, 'of one gone');
 has($own.'of tank/'.$token('CanaryOwnLeg').' not taken: tank/'.$token('CanaryOwnLeg')." is mounted legacy. Scheduled snapshots and copies skip it. Remove its schedule in Settings\n", $log, 'of one mounted legacy');
 has($own.'of tank/'.$token('CanaryOwnPv').' not taken: tank/'.$token('CanaryOwnPv')." is a snapshot preview. Scheduled snapshots and copies skip it. Remove its schedule in Settings\n", $log, 'of a snapshot preview');
+has($own.'of tank/'.$token('CanaryOwn Sw').' not taken: tank/'.$token('CanaryOwn Sw')." is set aside by a switch to an older snapshot. Scheduled snapshots and copies skip it. Remove its schedule in Settings\n", $log, 'of a switch\'s aside');
 has($own.'of tank/'.$token('CanaryOwnSan').' not taken: tank/'.$token('CanaryOwnSan')." has Sanoid or Syncoid snapshots. Scheduled snapshots and copies skip it. Take it over in its Schedules, or remove its schedule in Settings\n", $log, 'of one with Sanoid\'s snapshots');
 has($own.'of 1 of 1 dataset(s) (tank/'.$token('CanaryOwnSelf').' and below) taken. Not taken: tank/'.$token('CanaryOwnSelf')." has Sanoid or Syncoid snapshots. Scheduled snapshots and copies skip it\n",
 	$log, 'and one that took those below but not its own');
@@ -666,6 +679,8 @@ has('Schedule '.zfsmDiagToken('0a1b2c42').': Replication of tank/'.$token('Canar
 	.' could not be read: cannot open ?tank/'.$token('CanaryRepUn')."?: Input/output error\n", $log, 'one whose dataset could not be read');
 has('Schedule '.zfsmDiagToken('0a1b2c43').': Replication of tank/'.$token('CanaryRepNm').' to tank/'.$token('CanaryRepTo').' not started: the snapshots of tank/'
 	.$token('CanaryRepNm')." could not be read, so it may be left to Sanoid or Syncoid\n", $log, 'and one whose snapshot names could not be read');
+has('Schedule '.zfsmDiagToken('0a1b2c41').': Replication of tank/'.$token('CanaryRep Sw').' to tank/'.$token('CanaryRepTo').' not started: tank/'.$token('CanaryRep Sw')
+	." is part of a switch to an older snapshot, so its ZFS copies wait until it is switched back\n", $log, 'a repeat a switch holds');
 $under = 'tank/'.$token('CanaryUnder');
 // Below Copy Under a copy's path names its pool again, as a dataset there: a token too.
 $cp = $under.'/'.zfsmDiagToken('tank').'/'.$token('CanaryCpSrc');
@@ -679,6 +694,8 @@ has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 0 of
 has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 8 dataset(s) copied, 2 left out by Leave Out. Not copied yet, because the copy of the dataset above each is missing (tank/".$token('CanaryLeaveWait').")\n",
 	$log, 'and in a run of copies\' line');
 has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 8 dataset(s) copied. Snapshot taken, not sent while a parity operation runs; the first run after the check sends the changes (tank/".$token('CanaryWaitA').', tank/'.$token('CanaryWait B').")\n", $log, 'copies under it a check held');
+has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 1 dataset(s) copied. Not copied while part of a switch to an older snapshot, until each is switched back (tank/".$token('CanarySw A')
+	.', tank/'.$token('CanarySwB').")\n", $log, 'copies under it a switch holds');
 has('ZFS Dataset Rename: Snapshot Every Dataset: its Leave Out ('.$token('CanaryLoName').') matched only the old name, so it no longer leaves out tank/'.$token('CanaryLoOut')."\n",
 	$log, 'a rename\'s Leave Out note: its entry and the dataset are tokens, its words stay');
 has('ZFS Dataset Rename: Replicate Every Dataset: its Leave Out ('.$token('CanaryLo').'*) matches the new name, so it now leaves out tank/'.$token('CanaryLo In')."\n",
@@ -701,6 +718,7 @@ $rp_seen = function($id, $named) use ($token, $snap) {
 foreach (array(array('0a1b2c44', 'the copy of tank/'.$token('CanaryRp Ro').', once tank/'.$token('CanaryRp Ro').' is no longer Read Only'),
 	array('0a1b2c45', 'the copy of tank/'.$token('CanaryRp Leg').', once tank/'.$token('CanaryRp Leg').' is no longer mounted legacy'),
 	array('0a1b2c52', 'the copy of tank/'.$token('CanaryRp Pv').', once tank/'.$token('CanaryRp Pv').' is no longer a snapshot preview'),
+	array('0a1b2c53', 'the copy of tank/'.$token('CanaryRp Sw').', once tank/'.$token('CanaryRp Sw').' is no longer set aside by a switch'),
 	array('0a1b2c46', 'the copy of tank/'.$token('CanaryRp San').', once tank/'.$token('CanaryRp San').' no longer has Sanoid or Syncoid snapshots'),
 	array('0a1b2c47', 'the copy of tank/'.$token('CanaryRpLo').', once Leave Out ('.$token('CanaryLoName').') no longer leaves it out'),
 	array('0a1b2c48', 'the dataset that holds the copies of the datasets in tank'),
