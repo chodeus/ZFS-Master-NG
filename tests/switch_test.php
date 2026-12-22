@@ -306,7 +306,7 @@ $nobody = '. No process using it could be found; a reboot may clear a stale moun
 foreach (array(
 	array('ZFSM_TEST_UNMOUNT_FAIL=tank/data/kid', "cannot unmount '/mnt/tank/data/kid': pool or dataset is busy$nobody", 'one busy'),
 	array('ZFSM_TEST_SET_FAIL=tank/data', "cannot set property for 'tank/data': permission denied", 'the aside\'s mountpoint'),
-	array('ZFSM_TEST_RENAME_FAIL=tank/data', "cannot rename 'tank/data': dataset is busy$nobody", 'the rename aside'),
+	array("ZFSM_TEST_RENAME_FAIL=tank/data ZFSM_TEST_MKDIR=$path", "cannot rename 'tank/data': dataset is busy$nobody", 'the rename aside, its folder removed'),
 	array('ZFSM_TEST_SET_FAIL_PROP='.ZFSM_SWITCH_MARK, "cannot set property for '$aside': permission denied", 'the aside\'s mark'),
 	array('ZFSM_TEST_CLONE_FAIL=tank/data/kid', "cannot create 'tank/data/kid': out of space", 'a clone'),
 	array('ZFSM_TEST_CLONE_UNMOUNTED=tank/data/kid/deep ZFSM_TEST_CLONE_OLD=1', "cannot mount '/mnt/kidplace/deep': directory is not empty; filesystem successfully created, but not mounted",
@@ -325,7 +325,7 @@ foreach (array(
 	foreach ($vars as $var) putenv($var);
 	$answer = zfsmSwitchRun('tank/data@b', zfsmSwitchPlan('tank/data@b', $now)['token'], $now);
 	foreach ($vars as $var) putenv(strstr($var, '=', true));
-	same(array(array('tank/data@b' => $why.'. Nothing was switched'.($case[3] ?? '')), $start), array($answer['failed'], $state()), $what.': undone');
+	same(array(array('tank/data@b' => $why.'. Nothing was switched'.($case[3] ?? '')), $start, false), array($answer['failed'], $state(), is_dir($path)), $what.': undone');
 }
 // The undo removes the folder zfs's mount made for the aside (one stands in for it), so its name is free again.
 mkdir($path, 0700, true);

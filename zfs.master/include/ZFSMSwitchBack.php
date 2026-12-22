@@ -119,11 +119,12 @@ function zfsmSwitchBackTidy($plan, $mount) {
 	$root = zfsmPreviewMountpoint($plan['aside']);
 	$folders = array();
 	foreach ($plan['mountpoints'] as $child => list($own, $away)) {
-		if ($child === $plan['dataset'] || $away !== zfsmPreviewMountpoint(zfsmSwitchMoved($plan, $child))) continue;
+		if ($away !== zfsmPreviewMountpoint(zfsmSwitchMoved($plan, $child))) continue;
 		$folders[] = $away;
+		// A parent's folder only once it is mounted: the dataset's parent is in neither tree, and a mounted one's mountpoint is a path.
 		$parent = substr($child, 0, strrpos($child, '/'));
 		$path = in_array($parent, $mount, true) ? zfsmPreviewMarkOf($parent, 'mountpoint') : array('error' => 'not mounted');
-		if ($path['error'] === '' && strpos($path['value'], '/') === 0) $folders[] = $path['value'].'/'.basename($child);
+		if ($path['error'] === '') $folders[] = $path['value'].'/'.basename($child);
 	}
 	rsort($folders, SORT_STRING);
 	foreach (array_merge($folders, array($root)) as $folder) @rmdir($folder);

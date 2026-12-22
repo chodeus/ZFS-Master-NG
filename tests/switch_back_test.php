@@ -262,6 +262,10 @@ zfsmJobUnlock($lock);
 $loose = zfsmJobLock(zfsmJobLockFile('tank/data', 'replicate'), false);
 same(array(array($aside => "Nothing was switched back: a replication of $aside/kid is running"), true, $switched), array($busy['failed'], is_resource($loose), $state()), 'a replication in the aside running');
 zfsmJobUnlock($loose);
+$lock = zfsmJobLock(zfsmJobLockFile('tank/data/nob', 'replicate'), false);
+$busy = $back();
+zfsmJobUnlock($lock);
+same(array(array($aside => 'Nothing was switched back: a replication of tank/data/nob is running'), $switched), array($busy['failed'], $state()), 'and one in the dataset');
 // Each step that fails undoes all before it, newest first, saying why: the pool as switched, each mounted again. One whose undo fails is named.
 $nobody = '. No process using it could be found; a reboot may clear a stale mount';
 foreach (array(
@@ -293,12 +297,20 @@ $made = array("$preview tank/data@b - $later $at yes", "$preview/kid tank/data/k
 $expected = array_merge($start, $made);
 sort($expected, SORT_STRING);
 same(array($expected, false), array($state(), is_dir($path)), 'the pool as before the switch, and the preview');
+same(array("$preview (from tank/data@b)"), zfsmDestroyPreview('tank/data@b', 0)['clones'], 'the snapshot\'s clone, by its new name');
 same(array(), zfsmDiscardPreview($preview)['failed'], 'the preview discarded');
 same($start, $state(), 'and the pool as before the switch');
+same(array(array('tank/data@a', false), array('tank/data@b', false), array('tank/data@c', false)), array_map(function($row) { return array($row['name'], $row['cloned']); }, zfsmKeepSnapshots('tank/data')),
+	'and Keep finds no clone of its snapshots');
 // On OpenZFS 2.1, whose zfs set mounts none that is not mounted, and with one switched that ZFS mounts only when asked (canmount noauto): the same.
+// Each is mounted at the end, after the one it is in: before it, that one's mount would hide it.
 putenv('ZFSM_TEST_REMOUNT_OLD=1');
 $set('tank/data/kid', 'canmount', 'noauto');
-same(array(array(), array()), array(zfsmSwitchRun('tank/data@b', zfsmSwitchPlan('tank/data@b', $now)['token'], $now)['failed'], $back()['failed']), 'switched and back, on 2.1');
+same(array(), zfsmSwitchRun('tank/data@b', zfsmSwitchPlan('tank/data@b', $now)['token'], $now)['failed'], 'switched on 2.1');
+@unlink($work.'/calls.log');
+same(array(), $back()['failed'], 'and back');
+same(array('mount tank/data', "mount $preview", "mount $preview/kid", "mount $preview/kid/deep", 'mount tank/data/kid', 'mount tank/data/kid/deep', 'mount tank/data/nob',
+	'mount tank/data/nob/under'), array_values(preg_grep('/^mount /', $read('calls.log'))), 'each mounted after the one it is in');
 same($expected, $state(), 'the pool as before the switch, and the preview, each mounted');
 same(array(), zfsmDiscardPreview($preview)['failed'], 'that preview discarded');
 putenv('ZFSM_TEST_REMOUNT_OLD');
@@ -320,10 +332,34 @@ same(false, is_dir($work.'/mnt/kid'), 'the folder left in the dataset\'s files')
 same(array(), zfsmKeepPreview($preview)['failed'], 'the preview kept');
 same(array(), preg_grep('/^'.preg_quote($preview, '/').'[ \/].* '.$later.' /', $state()), 'and no longer marked');
 $restore();
-// One switched whose part of the aside was destroyed goes back as one moved across, its mark dropped.
+// One switched whose part of the aside was destroyed goes back as one moved across, its mark dropped; undone, the mark is back.
 same(0, runProcess('zfs', array('destroy', '-r', "$aside/kid/deep"))['code'], 'its part of the aside destroyed');
+$gone = $state();
+$failed = $back("ZFSM_TEST_REMOUNT_OLD=1 ZFSM_TEST_MOUNT_FAIL=$preview/kid")['failed'];
+same(array(array($aside => "$preview/kid could not be mounted: cannot mount '/mnt/$preview/kid': directory is not empty. Nothing was switched back"), $gone),
+	array($failed, $state()), 'the mount at the end failing: undone');
 same(array(), $back()['failed'], 'switched back without it');
 same(array('tank/data/kid/deep - - - - yes'), array_values(preg_grep('/^tank\/data\/kid\/deep /', $state())), 'in the dataset, its mark dropped');
+$restore();
+// With the aside and its kid mounted only when asked (canmount noauto), unmounted as after a reboot: the folders zfs made for them under the
+// aside's go, deepest first, and none in the files of a parent not mounted.
+foreach (array($aside, "$aside/kid") as $name) $set($name, 'canmount', 'noauto');
+$set("$aside/kid/deep", 'mountpoint', "$path/kid/deep");
+runProcess('zfs', array('unmount', $aside));
+runProcess('zfs', array('mount', "$aside/kid/deep"));
+$set('tank/data', 'mountpoint', $work.'/mnt2');
+mkdir("$path/kid/deep", 0700, true);
+mkdir($work.'/mnt2/kid', 0700, true);
+same(array(), $back()['failed'], 'switched back, the aside unmounted');
+same(array(false, true), array(is_dir($path), is_dir($work.'/mnt2/kid')), 'its folders gone; the one in a parent not mounted left');
+$restore();
+// The aside and a part of it given a mountpoint by hand while switched: their folders there are not the switch's, and stay; the one the
+// switch made for the aside goes.
+$set($aside, 'mountpoint', $work.'/asideaway');
+$set("$aside/kid/deep", 'mountpoint', $work.'/deepaway');
+foreach (array($work.'/asideaway', $work.'/deepaway', $path) as $folder) @mkdir($folder, 0700, true);
+same(array(), $back()['failed'], 'switched back, the aside and one of it moved by hand');
+same(array(true, true, false), array(is_dir($work.'/asideaway'), is_dir($work.'/deepaway'), is_dir($path)), 'their folders left, the switch\'s gone');
 $restore();
 
 // An encryption root: zfs asks for its key, or reads it from its keylocation, which the switch's promote handed to it; one whose root is above
