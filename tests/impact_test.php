@@ -119,6 +119,26 @@ $dataset_token = zfsmDestroyPreview('tank/data', 0)['token'];
 same(true, empty(zfsmDeleteSnapshotsReviewed('tank/data', 0, $dataset_token)['succeeded']), 'a dataset is refused by the snapshot path');
 same('', (string)@file_get_contents($log), 'and nothing is destroyed');
 
+// Deleting the newest snapshot of a Read Only dataset: the review names it, as a copy builds on it (zfsmCopyBases); unread, it refuses.
+same('', zfsmDestroyPreview('tank/data@daily', 0)['copy_base'], 'a dataset that is not Read Only has none');
+env(array('ZFSM_TEST_READONLY' => 'on'));
+$newest = zfsmDestroyPreview('tank/data@a,daily', 0);
+same(array('tank/data@daily', true), array($newest['copy_base'], $newest['can_proceed']), 'a Read Only one names its newest among those deleted, and may go ahead');
+env(array('ZFSM_TEST_NEWER' => 'later'));
+same('', zfsmDestroyPreview('tank/data@daily', 0)['copy_base'], 'not while a newer snapshot stays');
+env(array('ZFSM_TEST_NEWER' => '', 'ZFSM_TEST_READONLY' => ''));
+$plain_token = zfsmDestroyPreview('tank/data@daily', 0)['token'];
+env(array('ZFSM_TEST_COPY_READ_FAIL' => '1'));
+$unread = zfsmDestroyPreview('tank/data@daily', 0);
+same(array('Unable to check whether this is the newest snapshot of a copy', false, ''), array($unread['error'], $unread['can_proceed'], $unread['token']), 'a check that fails blocks, with no token');
+@unlink($log);
+same(true, empty(zfsmDeleteSnapshotsReviewed('tank/data@daily', 0, $plain_token)['succeeded']), 'nor goes ahead with one from before');
+same('', (string)@file_get_contents($log), 'so nothing is deleted');
+same(true, zfsmDestroyPreview('tank/data', 0)['can_proceed'], 'a dataset\'s destroy does not check');
+env(array('ZFSM_TEST_ORIGIN_FAIL' => '1'));
+same('Unable to check for clones and holds', zfsmDestroyPreview('tank/data@daily', 0)['error'], 'a review that failed first says why');
+env(array('ZFSM_TEST_COPY_READ_FAIL' => '0', 'ZFSM_TEST_ORIGIN_FAIL' => '0'));
+
 // A review counts the Sanoid and Syncoid snapshots it would remove, by how their names start.
 same(2, zfsmDestroyPreview('tank/data@autosnap_2026-11-06_00:00:01_hourly,manual,syncoid_tower_2026-11-06:00:00:01-GMT08:00', 0)['automatic'], 'a bulk delete counts its Sanoid and Syncoid snapshots');
 same(0, zfsmDestroyPreview('tank/data@daily,my_autosnap_x', 0)['automatic'], 'only a name that starts that way counts');

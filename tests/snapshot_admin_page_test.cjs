@@ -251,6 +251,55 @@ previewing.window.Swal2.clickCancel();
 await previewSettle();
 assert.deepEqual(asked, ['', '1', ''].map(children => ({url: '/zfsm-admin', cmd: 'previewsnapshot', snapshot: 'tank/data@a', children, csrf_token: 'token'})), 'Preview sends the box as ticked; Cancel sends nothing');
 
+// Delete on the bundled SweetAlert2: the newest snapshot of a Read Only dataset (the review's copy_base) goes only once its box is ticked.
+const pruning = load([['a', 1, 1], ['b', 1, 2]]);
+pruning.window.matchMedia = noting.window.matchMedia;
+pruning.window.scrollTo = () => {};
+pruning.window.eval(fs.readFileSync(path.resolve(__dirname, '../zfs.master/assets/sweetalert2.all.min.js'), 'utf8'));
+pruning.window.eval(fs.readFileSync(path.join(frontend, 'ZFSMImpact.js'), 'utf8'));
+const pruned = [];
+pruning.window.$.post = (url, data) => { pruned.push(data.snapshot); return pruning.window.$.Deferred().promise(); };
+pruning.window.zfsm_csrf_token = 'token';
+let reviewed = null;
+pruning.window.zfsmFetchReview = (url, data, show) => show(reviewed);
+pruning.window.eval(helpers + '\n' + pageFunction('function deleteSnapshots('));
+const pruneSettle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => pruning.window.setTimeout(resolve, 0)); };
+const pruneDialog = () => {
+  const row = pruning.window.document.querySelector('.swal2-checkbox');
+  const message = pruning.window.Swal2.getValidationMessage();
+  return {box: pruning.window.getComputedStyle(row).display !== 'none' && row.textContent.trim(), ticked: row.querySelector('input').checked,
+    refused: message && pruning.window.getComputedStyle(message).display !== 'none' ? message.textContent : '', confirm: pruning.window.Swal2.getConfirmButton().style.display !== 'none'};
+};
+const pruneReview = (name, more) => ({objects: ['tank/data@'+name], clones: [], held: [], reclaim: null, error: '', can_proceed: true, copy_base: '', token: 't', ...more});
+pruning.tick('a');
+reviewed = pruneReview('a');
+pruning.window.deleteSnapshots();
+await pruneSettle();
+assert.deepEqual(pruneDialog(), {box: false, ticked: false, refused: '', confirm: true}, 'another snapshot: no box');
+pruning.window.Swal2.clickConfirm();
+await pruneSettle();
+assert.deepEqual(pruned, ['tank/data@a'], 'and Delete sends it');
+pruning.untick('a');
+pruning.tick('b');
+reviewed = pruneReview('b', {copy_base: 'tank/data@b'});
+pruning.window.deleteSnapshots();
+await pruneSettle();
+assert.match(pruning.window.document.querySelector('.swal2-html-container').textContent, /tank\/data@b is the newest snapshot of this Read Only dataset\./, 'the newest of a Read Only dataset says what a copy loses');
+assert.deepEqual(pruneDialog(), {box: 'Delete it anyway', ticked: false, refused: '', confirm: true}, 'with its box, unticked');
+pruning.window.Swal2.clickConfirm();
+await pruneSettle();
+assert.deepEqual([pruneDialog().refused, pruned.length], ['Tick the box to delete it', 1], 'Delete without the tick says so, and sends nothing');
+pruning.window.document.querySelector('.swal2-checkbox input').checked = true;
+pruning.window.Swal2.clickConfirm();
+await pruneSettle();
+assert.deepEqual(pruned, ['tank/data@a', 'tank/data@b'], 'ticked, Delete sends it');
+reviewed = pruneReview('b', {copy_base: 'tank/data@b', held: ['tank/data@b'], can_proceed: false});
+pruning.window.deleteSnapshots();
+await pruneSettle();
+assert.deepEqual(pruneDialog(), {box: false, ticked: false, refused: '', confirm: false}, 'one a hold blocks has no Delete, so no box');
+pruning.window.Swal2.clickCancel();
+await pruneSettle();
+
 // Its result as the route answers it: the sentence, the path to copy and browse, what was left out; a refusal as any other answer.
 results.window.eval(pageFunction('function previewHtml('));
 const previewed = (data, at = shown.length) => {

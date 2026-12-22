@@ -17,7 +17,7 @@ $size_text = function($bytes) use ($config, $size_display) { return zfsmSize($by
 $exclusion = (string)($config['dataset_exclusion'] ?? '');
 $with_children = ($_GET['children'] ?? '') === '1';
 // A stuck zfs mustn't hold the popup open: its reads share one time limit, and a read that runs out counts as a failed read.
-list($snapshot_result, $children_found, $snapshot_access, $snapshot_notes) = zfsmWithDeadline($GLOBALS['zfsm_popup_read_seconds'] ?? 45, function() use ($zpool, $zdataset, $with_children, $exclusion) {
+list($snapshot_result, $children_found, $snapshot_access, $snapshot_notes, $copy_bases) = zfsmWithDeadline($GLOBALS['zfsm_popup_read_seconds'] ?? 45, function() use ($zpool, $zdataset, $with_children, $exclusion) {
 	$timed = function($read, $failed) { try { return $read(); } catch (RuntimeException $error) { return $failed; } };
 	$result = $timed(function() use ($zpool, $zdataset, $with_children, $exclusion) { return getDatasetSnapshotsResult($zpool, $zdataset, $with_children, $exclusion); },
 		array('ok' => false, 'snapshots' => array(), 'error' => 'Listing the snapshots took too long'));
@@ -27,7 +27,9 @@ list($snapshot_result, $children_found, $snapshot_access, $snapshot_notes) = zfs
 		return $with_children ? zfsmSnapshotAccessTree($zdataset) : zfsmSnapshotAccess($zpool, $zdataset);
 	}, null);
 	$notes = !$result['snapshots'] ? array() : $timed(function() use ($zdataset, $with_children) { return zfsmSnapshotNotes($zdataset, $with_children); }, null);
-	return array($result, $children, $access, $notes);
+	// Unread (null): no snapshot is marked newest and the page says so (zfsm-newest-unread); Delete's review reads it again, and refuses while it can't.
+	$bases = !$result['snapshots'] ? array() : $timed(function() use ($zdataset, $with_children) { return zfsmCopyBases($zdataset, $with_children); }, null);
+	return array($result, $children, $access, $notes, $bases);
 });
 $snapshots = $snapshot_result['snapshots'];
 $snapshot_error = $snapshot_result['error'];
@@ -128,6 +130,7 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
 		<span id="zfsm-snap-shown" class="zfsm-status"></span>
 		<?php if ($access_unread): ?><span id="zfsm-access-unread" class="zfsm-status zfsm-error">Browse and changes are off: the mount details could not be read.</span><?php endif; ?>
 		<?php if ($snapshots && $notes_unread): ?><span id="zfsm-notes-unread" class="zfsm-status zfsm-error">Notes are off: they could not be read.</span><?php endif; ?>
+		<?php if ($snapshots && $copy_bases === null): ?><span id="zfsm-newest-unread" class="zfsm-status zfsm-error">Newest marks are off: they could not be read.</span><?php endif; ?>
 	</div>
 	<?php endif; ?>
 	<div class="zfsm-table-scroll">
@@ -177,6 +180,7 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
 				echo zfsmHtml($snapshot_short);
 				if ($holds > 0) echo '<span class="zfsm-badge" title="'.$holds.($holds === 1 ? ' hold' : ' holds').'">held</span>';
 				if (($snap['defer_destroy'] ?? '') === 'on') echo '<span class="zfsm-badge">deferred</span>';
+				if (($copy_bases[$snapshot_dataset] ?? '') === $snapshot_name) echo '<span class="zfsm-badge" title="The newest snapshot of this Read Only dataset. If the dataset is a copy, the next copy into it builds on this snapshot.">newest</span>';
 			echo '</td>';
 			echo '<td class="zfsm-snap-note"'.$sort_value($note).'><span title="'.zfsmHtml($note).'">'.zfsmHtml($note).'</span></td>';
 			echo '<td class="num"'.$sort_value($snap['used']).'>'.$size_text($snap['used']).'</td>';
@@ -240,10 +244,16 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
 
 	const target = dataset+'@'+checked.map(snapshot => snapshot.split('@')[1]).join(',');
 	zfsmFetchReview('<?=$urlzmadmin?>', {cmd: 'previewdestroy', target: target, force: 0, 'csrf_token': zfsm_csrf_token}, function(preview) {
+		// The newest snapshot of a Read Only dataset (zfsmCopyBases) goes only once its box is ticked.
+		const base = preview.can_proceed && preview.copy_base;
 		Swal2.fire({
 			title: '<strong>Review: Delete Snapshots</strong>',
 			icon: preview.can_proceed ? 'warning' : 'error',
 			html: zfsmImpactHtml(preview, zfsmImpactSummary(preview, 'deletes')),
+			input: base ? 'checkbox' : undefined,
+			inputValue: 0,
+			inputPlaceholder: 'Delete it anyway',
+			inputValidator: base ? value => value ? undefined : 'Tick the box to delete it' : undefined,
 			showConfirmButton: preview.can_proceed,
 			confirmButtonText: 'Delete',
 			showCancelButton: true
