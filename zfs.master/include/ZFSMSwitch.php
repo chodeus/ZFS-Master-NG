@@ -65,9 +65,8 @@ function zfsmSwitchRun($snapshot, $token, $now, $passphrase = '') {
 	}
 }
 
-// Takes $plan's datasets back to $snapshot (zfs-promote(8) Example 1): unmounted, set aside with their mountpoints under ZFSM_PREVIEW_ROOT,
-// cloned back from the aside's snapshot and promoted, those across moved back, and mounted again; '' when all went, else zfsmSwitchUndo's why.
-// $input is the passphrase zfs load-key reads, null when it reads none.
+// Takes $plan's datasets back to $snapshot (zfs-promote(8) Example 1): set aside under ZFSM_PREVIEW_ROOT, cloned back, promoted, those across moved
+// back, mounted again. $input: the passphrase load-key reads, or null. '' when all went, else zfsmSwitchUndo's why.
 function zfsmSwitchSteps($snapshot, $plan, $input) {
 	$name = explode('@', $snapshot, 2)[1];
 	list($zdataset, $aside) = array($plan['dataset'], $plan['aside']);
