@@ -283,18 +283,19 @@ zfsmJobUnlock($lock);
 $loose = zfsmJobLock(zfsmJobLockFile('tank/data', 'replicate'), false);
 same(array(array('tank/data@b' => 'Nothing was switched: a replication of tank/data/kid is running'), true, $start), array($busy['failed'], is_resource($loose), $state()), 'a replication below it running');
 zfsmJobUnlock($loose);
-// Each step that fails undoes all before it, newest first, saying why: the pool as it was, each mounted again.
+// Each step that fails undoes all before it, newest first, saying why: the pool as it was, each mounted again. zfs's busy, with who uses it.
+$nobody = '. No process using it could be found; a reboot may clear a stale mount';
 foreach (array(
-	array('ZFSM_TEST_UNMOUNT_FAIL=tank/data/kid', "cannot unmount '/mnt/tank/data/kid': pool or dataset is busy", 'one busy'),
+	array('ZFSM_TEST_UNMOUNT_FAIL=tank/data/kid', "cannot unmount '/mnt/tank/data/kid': pool or dataset is busy$nobody", 'one busy'),
 	array('ZFSM_TEST_REMOUNT_FAIL='.ZFSM_PREVIEW_ROOT, "cannot mount '$path': directory is not empty; cannot mount '$path/nob': directory is not empty; cannot mount '$path/nob/under': directory is not empty",
 		'the aside\'s mountpoint set, its mount failing, zfs exiting 1'),
-	array('ZFSM_TEST_RENAME_FAIL=tank/data', "cannot rename 'tank/data': dataset is busy", 'the rename aside'),
+	array('ZFSM_TEST_RENAME_FAIL=tank/data', "cannot rename 'tank/data': dataset is busy$nobody", 'the rename aside'),
 	array('ZFSM_TEST_SET_FAIL_PROP='.ZFSM_SWITCH_MARK, "cannot set property for '$aside': permission denied", 'the aside\'s mark'),
 	array('ZFSM_TEST_CLONE_FAIL=tank/data/kid', "cannot create 'tank/data/kid': out of space", 'a clone'),
 	array('ZFSM_TEST_CLONE_UNMOUNTED=tank/data/kid/deep ZFSM_TEST_CLONE_OLD=1', "cannot mount '/mnt/kidplace/deep': directory is not empty; filesystem successfully created, but not mounted",
 		'a clone made but not mounted, as zfs before OpenZFS 2.4 says'),
 	array('ZFSM_TEST_PROMOTE_FAIL=tank/data/kid', "cannot promote 'tank/data/kid': permission denied", 'a promote'),
-	array("ZFSM_TEST_RENAME_FAIL=$aside/shut", "cannot rename '$aside/shut': dataset is busy", 'a move across, after two moved'),
+	array("ZFSM_TEST_RENAME_FAIL=$aside/shut", "cannot rename '$aside/shut': dataset is busy$nobody", 'a move across, after two moved'),
 	array("ZFSM_TEST_RENAME_UNMOUNTED=$aside/nob", "cannot mount '/mnt/tank/data/nob': mountpoint is not a directory", 'a move across made but not mounted'),
 	array('ZFSM_TEST_CLONE_UNMOUNTED=tank/data/kid/deep ZFSM_TEST_MOUNT_FAIL=tank/data/kid/deep', "tank/data/kid/deep could not be mounted: cannot mount '/mnt/tank/data/kid/deep': directory is not empty",
 		'one that can\'t be mounted at the end'),

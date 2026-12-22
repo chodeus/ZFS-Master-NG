@@ -71,7 +71,7 @@ function zfsmSwitchSteps($snapshot, $plan, $input) {
 	$done = array();
 	foreach (zfsmSwitchStepList($snapshot, $plan, $input) as $step) {
 		$why = zfsmSwitchStep($step, $done);
-		if ($why !== '') return zfsmSwitchUndo($done, $why, $plan);
+		if ($why !== '') return zfsmSwitchUndo($done, zfsmBusyExplained($why, $plan['dataset']), $plan);
 	}
 	// The aside's too, where the answer says it is: zfs set may not have mounted it (OpenZFS 2.1, canmount noauto), and from 2.2 exits 0 when that fails.
 	$asides = array_map(function($child) use ($plan) { return zfsmSwitchMoved($plan, $child); }, array_values(array_intersect($plan['switched'], $plan['mounted'])));
