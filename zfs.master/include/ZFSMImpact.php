@@ -342,10 +342,11 @@ function zfsmActionLogLines($title, $answer) {
 	return $lines;
 }
 
-// Who uses each busy subject: the subject when it names a dataset (Lock names the one that was busy), else $dataset.
+// Who uses each busy subject: the subject when it names a dataset (Lock names the one that was busy), else $dataset. zfs says busy as
+// 'is busy' (libzfs_util.c, libzfs_mount.c, libzfs_crypto.c), so a name holding 'busy' is not one.
 function zfsmExplainBusy($answer, $dataset) {
 	foreach ($answer['failed'] ?? array() as $subject => $message) {
-		if (!is_string($message) || stripos($message, 'busy') === false) continue;
+		if (!is_string($message) || preg_match('/\bis busy\b/', $message) !== 1) continue;
 		$users = zfsmDatasetUsers(zfsmValidDatasetName($subject) ? $subject : $dataset);
 		$answer['failed'][$subject] = rtrim($message, '. ').'. '.($users ? 'Using it now: '.implode('; ', array_slice($users, 0, 10)) : 'No process using it could be found; a reboot may clear a stale mount.');
 	}

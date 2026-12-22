@@ -291,6 +291,10 @@ same(true, strpos(reset($quiet['failed']), 'No process') !== false, 'and says so
 env(array('ZFSM_TEST_DESTROY_BUSY' => '0', 'ZFSM_TEST_USERS_MOUNT' => ''));
 $other = zfsmExplainBusy(array('succeeded' => array(), 'failed' => array('x' => 'permission denied')), 'tank/data');
 same('permission denied', $other['failed']['x'], 'other failures are left alone');
+$named = zfsmExplainBusy(array('succeeded' => array(), 'failed' => array('tank/busybox' => "cannot unmount '/mnt/tank/busybox': permission denied")), 'tank/busybox');
+same("cannot unmount '/mnt/tank/busybox': permission denied", $named['failed']['tank/busybox'], 'and one whose name holds busy');
+$unload = zfsmExplainBusy(array('succeeded' => array(), 'failed' => array('tank/data' => "Key unload error: 'tank/data' is busy.")), 'tank/data');
+same(1, preg_match("/^Key unload error: 'tank\\/data' is busy\\. (?:Using it now|No process)/", $unload['failed']['tank/data']), 'zfs\'s busy key unload is explained: '.json_encode($unload));
 
 // A process that exits between its two /proc reads must not hide the rest of its namespace. Fake pids above Linux's pid_max (4194304), so
 // none is this PHP's own (zfsmDatasetUsers skips getmypid()).
