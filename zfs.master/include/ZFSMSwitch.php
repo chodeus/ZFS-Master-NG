@@ -181,7 +181,10 @@ function zfsmSwitchKeyCheck($plan, $input) {
 	if ($plan['key'] === '') return '';
 	if ($input === "\n") return $plan['dataset'].' is an encryption root, and a switch must load its key again: enter its passphrase';
 	$check = runProcess('zfs', array('load-key', '-n', $plan['dataset']), $input);
-	return ($check['code'] ?? 1) === 0 ? '' : zfsmCommandError($check, 'zfs load-key failed');
+	if (($check['code'] ?? 1) === 0) return '';
+	// Its count of keys checked, a line of its own, says nothing more.
+	$check['output'] = implode("\n", preg_grep('/^\d+ \/ \d+ key\(s\) successfully verified$/', zfsmLines($check['output'] ?? ''), PREG_GREP_INVERT));
+	return zfsmCommandError($check, 'zfs load-key failed');
 }
 
 // Why a switch already holds $zdataset or one below it, of $rows (ZFSM_SWITCH_TREE's); '' when none.

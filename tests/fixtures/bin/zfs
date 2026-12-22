@@ -590,7 +590,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		exit 0 ;;
 	load-key)
 		# Only an encryption root's key, as zfs loads it (keystatus on the root), from stdin when its keylocation is prompt (unset: prompt);
-		# -n only checks it. ZFSM_TEST_PASSPHRASE is the only one it takes; ZFSM_TEST_KEY_FAIL=1 takes each as wrong, =load only when it loads.
+		# -n only checks it, and counts what it checked (zfs_main.c load_key_callback). ZFSM_TEST_PASSPHRASE is the only one it takes; ZFSM_TEST_KEY_FAIL=1 takes each as wrong, =load only when it loads.
 		exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
 		r=$(prop "$last_arg" encryptionroot "$last_arg")
 		[ "$r" = "$last_arg" ] || { printf "Key load error: Keys must be loaded for encryption root of '%s' (%s).\n" "$last_arg" "$r" >&2; exit 1; }
@@ -598,8 +598,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		[ "$asks" = 1 ] && [ -z "$pw" ] && { printf "Key load error: Failed to get passphrase for '%s'.\n" "$last_arg" >&2; exit 1; }
 		wrong=0; [ "$asks" = 1 ] && [ -n "${ZFSM_TEST_PASSPHRASE:-}" ] && [ "$pw" != "$ZFSM_TEST_PASSPHRASE" ] && wrong=1
 		case "${ZFSM_TEST_KEY_FAIL:-0}" in 1) wrong=1 ;; load) contains_arg -n "$@" || wrong=1 ;; esac
-		[ "$wrong" = 1 ] && { printf "Key load error: Incorrect key provided for '%s'.\n" "$last_arg" >&2; exit 1; }
-		contains_arg -n "$@" && exit 0
+		[ "$wrong" = 1 ] && { printf "Key load error: Incorrect key provided for '%s'.\n" "$last_arg" >&2; contains_arg -n "$@" && echo '0 / 1 key(s) successfully verified'; exit 255; }
+		contains_arg -n "$@" && { echo '1 / 1 key(s) successfully verified'; exit 0; }
 		set_prop "$last_arg" keystatus available
 		exit 0 ;;
 	unload-key)
