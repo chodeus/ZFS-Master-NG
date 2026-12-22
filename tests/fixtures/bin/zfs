@@ -337,6 +337,17 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		if [ "$4" = name,value ] && [ "$5" = mounted ]; then
 			[ "${ZFSM_TEST_PREVIEW_GET_FAIL:-0}" = mounted ] && { printf 'cannot get property: Input/output error\n' >&2; exit 1; }
 			shift 5; for d in "$@"; do printf '%s\t%s\n' "$d" "$(prop "$d" mounted no)"; done; exit 0; fi
+		# Switch's read of where each named one's mark comes from (zfsmSwitchHeld): ZFSM_TEST_SWITCH_SOURCE_FAIL=1 fails it, a name that one,
+		# the rest still said, as zfs goes on and exits 1.
+		if [ "$4" = name,source ] && [ "$5" = zfs.master:switch ]; then
+			[ "${ZFSM_TEST_SWITCH_SOURCE_FAIL:-0}" = 1 ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; exit 1; }
+			shift 5; code=0
+			for d in "$@"; do
+				[ "${ZFSM_TEST_SWITCH_SOURCE_FAIL:-}" = "$d" ] && { printf "cannot get property for '%s': Input/output error\n" "$d" >&2; code=1; continue; }
+				s=$(source_of "$d" zfs.master:switch); [ "$s" = default ] && s=-; printf '%s\t%s\n' "$d" "$s"
+			done
+			exit $code
+		fi
 		# Discard Preview's read: -r name, property, value and source of it and below, origin a clone's own (else - -) and a user property
 		# inherited; ZFSM_TEST_PREVIEW_GET_FAIL=1 fails it, partial after its rows. And the mark of one, Promote's and Keep's (=1 or =mark fails it,
 		# =switch only Switch's).

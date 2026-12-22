@@ -108,16 +108,33 @@ function zfsmSwitchCarried($zdataset, $switched) {
 	return array('props' => $props);
 }
 
-// Why a ZFS copy a schedule makes of $zdataset, listed as $row (zfsmScheduleListed), waits: it is part of a switch to an older snapshot;
-// '' when it can go.
+// Why the ZFS copy a schedule makes of $zdataset, listed as $row (zfsmScheduleListed), waits (zfsmSwitchHeld), and whether that is a problem;
+// array('', null) when it can go.
 function zfsmSwitchCopyWaits($zdataset, $row) {
-	return ($row[4] ?? '-') === 'to' ? $zdataset.' is part of a switch to an older snapshot, so its ZFS copies wait until it is switched back' : '';
+	list($held, $unread, $why) = zfsmSwitchHeld(array($zdataset), array($zdataset => $row));
+	if ($unread) return array('whether '.$zdataset.' is part of a switch to an older snapshot could not be read: '.$why, true);
+	return array($held ? $zdataset.' is part of a switch to an older snapshot, so its ZFS copies wait until it is switched back' : '', null);
 }
 
-// Of $datasets, those whose ZFS copies wait (zfsmSwitchCopyWaits), as $listed (zfsmScheduleCoverRead) has them.
-function zfsmSwitchHeld($datasets, $listed) {
-	$rows = zfsmScheduleListed($listed)[0];
-	return array_values(array_filter($datasets, function($zdataset) use ($rows) { return zfsmSwitchCopyWaits($zdataset, $rows[$zdataset] ?? array()) !== ''; }));
+// Of $datasets, listed as $rows (zfsmScheduleListed), those a switch holds: each with 'to' set on itself, as zfs gives its source (one below
+// only inherits it, and copies on). array(held, those not read, why not).
+function zfsmSwitchHeld($datasets, $rows) {
+	$marked = array_values(array_filter($datasets, function($zdataset) use ($rows) { return ($rows[$zdataset][4] ?? '-') === 'to'; }));
+	if (!$marked) return array(array(), array(), '');
+	$read = zfsmReadWithin(ZFSM_SCHEDULE_COVER_WAIT, 'zfs', array_merge(array('get', '-H', '-o', 'name,source', ZFSM_SWITCH_MARK), $marked));
+	$sources = zfsmPreviewListed($read, 2);
+	$held = $unread = array();
+	foreach ($marked as $zdataset) {
+		$source = $sources['rows'][$zdataset][0] ?? null;
+		if ($source === 'local') $held[] = $zdataset;
+		elseif ($source === null) $unread[] = $zdataset;
+	}
+	return array($held, $unread, $sources['why']);
+}
+
+// Of $waiting, copies whose parent's copy is missing, those below one of $switched (zfsmSwitchHeld): that copy is made once it is switched back.
+function zfsmSwitchWaitsWith($waiting, $switched) {
+	return array_values(array_filter($waiting, function($zdataset) use ($switched) { return zfsmUnderAny($zdataset, $switched); }));
 }
 
 // Why $zdataset can't be promoted: it is the aside of a switch, or inside one, whose older snapshots the switched dataset holds; '' when it can.

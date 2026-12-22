@@ -160,13 +160,13 @@ $cfg = array('snap_prefix' => 'auto-', 'snap_pattern' => 'YmdHis', 'snap_utc' =>
 $pool('datasets', array("tank\tfilesystem", "tank/data\tfilesystem", "tank/data/kid\tfilesystem", "tank/data/nob\tfilesystem", "tank/data/nob/under\tfilesystem",
 	"tank/aside\tfilesystem", "tank/aside/kid\tfilesystem", "backup\tfilesystem"));
 $pool('marks', array());
-$pool('props', array("tank/aside\t".ZFSM_SWITCH_MARK."\taway", "tank/data/nob\t".ZFSM_SWITCH_MARK."\tto"));
+$pool('props', array("tank/aside\t".ZFSM_SWITCH_MARK."\taway"));
 $every = array('id' => '0a1b2c3d', 'dataset' => '', 'dest' => '', 'server' => '', 'every' => 'hourly', 'minute' => 30, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0);
 $listed = zfsmScheduleCoverRead($cfg, 10);
 same(array(array('tank' => array('tank/data', 'tank/data/kid', 'tank/data/nob', 'tank/data/nob/under')), ''), zfsmScheduleCovered($listed, $every, array($every)), 'Snapshot Every Dataset');
 same(array('tank/aside is set aside by a switch to an older snapshot. Scheduled snapshots and copies skip it', 'tank/aside/kid is set aside by a switch to an older snapshot. Scheduled snapshots and copies skip it'),
 	array(zfsmScheduleSnapshotNot('tank/aside', $listed), zfsmScheduleSnapshotNot('tank/aside/kid', $listed)), 'why it skips the aside');
-// Copies under a dataset copy the rest and say which wait; with all waiting, the run is skipped, sending nothing.
+// Copies under a dataset: one switched waits, saying so; one below it that only inherits the mark, moved across or made since, copies on.
 $copies = array('id' => '0b1c2d3e', 'dataset' => 'tank/data', 'dest' => 'backup/') + $every;
 file_put_contents(zfsmScheduleFile(), json_encode(array($copies)));
 // A run's code, its log line, what it told (by type, as each notification level then sends or not) and how many snapshots it took.
@@ -178,19 +178,51 @@ $ran = function($id, $at) use ($work, $cfg, $read) {
 	return array($code, preg_replace('/^.* Schedule '.$id.': /', '', (string)end($logged)), $told, count(preg_grep('/^snapshot /', $read('calls.log'))));
 };
 $t = 1800000000;
-$copied = 'Scheduled copies under backup: 2 of 2 dataset(s) copied. Not copied while part of a switch to an older snapshot, until each is switched back (tank/data/nob, tank/data/nob/under)';
-same(array(0, $copied, array('normal: '.$copied.'.'), 2), $ran('0b1c2d3e', $t), 'tank/data and its kid copied; the switched one and the one below it wait');
-same(array('backup/tank', 'backup/tank/data', 'backup/tank/data/kid'), array_values(preg_grep('~^backup/~', array_map(function($line) { return explode("\t", $line)[0]; }, $read('pool/datasets')))), 'only theirs made');
-$set('tank/data', ZFSM_SWITCH_MARK, 'to');
-$held = 'Scheduled copies under backup: 0 of 0 dataset(s) copied. Not copied while part of a switch to an older snapshot, until each is switched back (tank/data, tank/data/kid, tank/data/nob, and 1 more)';
-same(array(0, $held, array('skipped: '.$held.'.'), 0), $ran('0b1c2d3e', $t + 3600), 'all switched: told as skipped, and no snapshot taken');
-// A repeat set in Replicate waits too, and goes once the switch is over.
+$all = 'Scheduled copies under backup: 4 of 4 dataset(s) copied';
+same(array(0, $all, array('normal: '.$all.'.'), 4), $ran('0b1c2d3e', $t), 'before the switch, each copied');
+$set('tank/data/nob', ZFSM_SWITCH_MARK, 'to');
+$add('datasets', array("tank/data/nob/later\tfilesystem"));
+$copied = 'Scheduled copies under backup: 4 of 4 dataset(s) copied. Not copied while part of a switch to an older snapshot, until each is switched back (tank/data/nob)';
+same(array(0, $copied, array('normal: '.$copied.'.'), 4), $ran('0b1c2d3e', $t + 3600), 'the switched one waits; the one below it and one made since copy on');
+$copies = array_values(preg_grep('~^backup/~', array_map(function($line) { return explode("\t", $line)[0]; }, $read('pool/datasets'))));
+sort($copies, SORT_STRING);
+same(array('backup/tank', 'backup/tank/data', 'backup/tank/data/kid', 'backup/tank/data/nob', 'backup/tank/data/nob/later', 'backup/tank/data/nob/under'), $copies, 'the copy of the one made since made');
+// Under a Copy Under that never copied the switched one, those below it have no place yet: they wait with it, as no problem; one waiting below
+// another, whose mark's source was not read, waits as a problem.
+$under = array('id' => '0b1c2d3e', 'dataset' => 'tank/data') + $every;
+file_put_contents(zfsmScheduleFile(), json_encode(array(array('dest' => 'fresh/') + $under)));
+$add('datasets', array("fresh\tfilesystem", "tank/data/kid/sub\tfilesystem"));
+$set('tank/data/kid', ZFSM_SWITCH_MARK, 'to');
+putenv('ZFSM_TEST_SWITCH_SOURCE_FAIL=tank/data/kid');
+$with = 'Scheduled copies under fresh: 1 of 2 dataset(s) copied. Not copied while part of a switch to an older snapshot, until each is switched back (tank/data/nob, tank/data/nob/later, tank/data/nob/under)'
+	.'. Not copied yet, because the copy of the dataset above each is missing (tank/data/kid/sub). Not every dataset could be read: whether each of (tank/data/kid) is part of a switch to an older snapshot: cannot get property for ?tank/data/kid?: Input/output error';
+same(array(1, $with, array('warning: '.$with.'.'), 1), $ran('0b1c2d3e', $t + 4500), 'those below the switched one, under a new Copy Under');
+putenv('ZFSM_TEST_SWITCH_SOURCE_FAIL');
+$unset('tank/data/kid', ZFSM_SWITCH_MARK);
+$pool('datasets', array_values(preg_grep('~^tank/data/kid/sub\t~', $read('pool/datasets'), PREG_GREP_INVERT)));
+file_put_contents(zfsmScheduleFile(), json_encode(array(array('dest' => 'backup/') + $under)));
+// Where each mark comes from unread: those marked wait, said as not read.
+putenv('ZFSM_TEST_SWITCH_SOURCE_FAIL=1');
+$unsure = 'Scheduled copies under backup: 2 of 2 dataset(s) copied. Not every dataset could be read: whether each of (tank/data/nob, tank/data/nob/later, tank/data/nob/under) is part of a switch to an older snapshot: cannot iterate filesystems: Input/output error';
+same(array(1, $unsure, array('warning: '.$unsure.'.'), 2), $ran('0b1c2d3e', $t + 5400), 'the marks\' sources unread');
+putenv('ZFSM_TEST_SWITCH_SOURCE_FAIL');
+foreach (array('tank/data', 'tank/data/kid', 'tank/data/nob/under', 'tank/data/nob/later') as $switched) $set($switched, ZFSM_SWITCH_MARK, 'to');
+$held = 'Scheduled copies under backup: 0 of 0 dataset(s) copied. Not copied while part of a switch to an older snapshot, until each is switched back (tank/data, tank/data/kid, tank/data/nob, and 2 more)';
+same(array(0, $held, array('skipped: '.$held.'.'), 0), $ran('0b1c2d3e', $t + 7200), 'all switched: told as skipped, and no snapshot taken');
+// A repeat set in Replicate of a switched one waits too, and goes once the switch is over; one that only inherits the mark sends.
 $repeat = array('id' => '0c1d2e3f', 'dataset' => 'tank/data', 'dest' => 'backup/data') + $every;
-file_put_contents(zfsmScheduleFile(), json_encode(array($repeat)));
+$below = array('id' => '0c1d2e40', 'dataset' => 'tank/data/kid', 'dest' => 'backup/kid') + $every;
+file_put_contents(zfsmScheduleFile(), json_encode(array($repeat, $below)));
 $waits = 'Replication of tank/data to backup/data not started: tank/data is part of a switch to an older snapshot, so its ZFS copies wait until it is switched back';
-same(array(0, $waits, array('skipped: '.$waits.'.'), 0), $ran('0c1d2e3f', $t + 7200), 'a repeat of a switched dataset');
+same(array(0, $waits, array('skipped: '.$waits.'.'), 0), $ran('0c1d2e3f', $t + 10800), 'a repeat of a switched dataset');
+putenv('ZFSM_TEST_SWITCH_SOURCE_FAIL=tank/data');
+$unsure = 'Replication of tank/data to backup/data not started: whether tank/data is part of a switch to an older snapshot could not be read: cannot get property for ?tank/data?: Input/output error';
+same(array(1, $unsure, array('warning: '.$unsure.'.'), 0), $ran('0c1d2e3f', $t + 14400), 'its mark\'s source unread');
+putenv('ZFSM_TEST_SWITCH_SOURCE_FAIL');
+$unset('tank/data/kid', ZFSM_SWITCH_MARK);
+same(array(0, 1), array(zfsmScheduleRun('0c1d2e40', $cfg, $t + 18000), count(preg_grep('/^send -P -v -L tank\/data\/kid@/', $read('calls.log')))), 'one below that only inherits the mark sends');
 $unset('tank/data', ZFSM_SWITCH_MARK);
-same(array(0, 1, array('backup/data')), array(zfsmScheduleRun('0c1d2e3f', $cfg, $t + 10800), count(preg_grep('/^send -P -v -L tank\/data@/', $read('calls.log'))),
+same(array(0, 1, array('backup/data')), array(zfsmScheduleRun('0c1d2e3f', $cfg, $t + 21600), count(preg_grep('/^send -P -v -L tank\/data@/', $read('calls.log'))),
 	array_values(preg_grep('~^backup/data$~', array_map(function($line) { return explode("\t", $line)[0]; }, $read('pool/datasets'))))), 'and once it is not, it sends');
 
 echo "switch tests passed\n";

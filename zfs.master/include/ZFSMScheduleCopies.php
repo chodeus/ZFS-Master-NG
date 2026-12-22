@@ -235,11 +235,17 @@ function zfsmScheduleCopiesMadeOn($target, $job, $jobs, $cfg, $now, $wait) {
 	// By name: a dataset's parents come before it.
 	sort($datasets, SORT_STRING);
 	$again = zfsmScheduleTakenBefore($cfg, $now, $datasets, $listed);
-	$switched = zfsmSwitchHeld($datasets, $listed);
-	$datasets = array_values(array_diff($datasets, $again, $switched));
+	list($switched, $unsure, $why) = zfsmSwitchHeld($datasets, zfsmScheduleListed($listed)[0]);
+	if ($unsure) $unread = ($unread !== '' ? $unread.'; ' : '').'whether each of '.zfsmScheduleNamesSaid($unsure).' is part of a switch to an older snapshot: '.$why;
+	$datasets = array_values(array_diff($datasets, $again, $switched, $unsure));
 	$long = zfsmScheduleCopiesTooLong($target, $job, $datasets, $name);
 	$datasets = array_values(array_diff($datasets, $long));
 	list($made, $due, $waiting, $problems, $held, $awaited) = zfsmScheduleCopiesEach($target, $job, $jobs, $cfg, $datasets, $listed, $name, $wait);
+	$with = zfsmSwitchWaitsWith($waiting, $switched);
+	$waiting = array_values(array_diff($waiting, $with));
+	$due -= count($with);
+	$switched = array_merge($switched, $with);
+	sort($switched, SORT_STRING);
 	return array(zfsmScheduleCopiesSaid(zfsmScheduleCopiesUnderText($job), $made.' of '.$due, zfsmScheduleLeaveOutRan($listed, $job, $jobs), $again, $long, $waiting, $awaited, $held, $unread, $problems, $switched),
 		zfsmScheduleTakenBeforeProblem(array_merge($again, $held, $switched), $made, $waiting || $unread !== '' || $problems));
 }
