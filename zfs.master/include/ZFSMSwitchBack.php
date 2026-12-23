@@ -77,36 +77,36 @@ function zfsmSwitchBackStepList($plan, $now, $input) {
 	$previewed = function($child) use ($plan) { return zfsmSwitchBackPreviewed($plan, $child); };
 	$down = $plan['mounted'];
 	rsort($down, SORT_STRING);
-	$steps = array_map(function($name) { return array(array('unmount', $name), null); }, $down);
-	foreach ($plan['switched'] as $child) $steps[] = array(array('promote', zfsmSwitchMoved($plan, $child)), array('promote', $child));
+	$steps = array_map(function($name) { return array('run' => array('unmount', $name)); }, $down);
+	foreach ($plan['switched'] as $child) $steps[] = array('run' => array('promote', zfsmSwitchMoved($plan, $child)), 'undo' => array('promote', $child));
 	// The root again (dsl_crypt.c dsl_dataset_promote_crypt_sync), the aside has its key still loaded in the boot of its switch; after a reboot, Unlock loads only the dataset's.
-	if ($plan['key'] !== '') $steps[] = array(array('load-key', $aside), null, false, $input, array('keystatus', 'available'));
+	if ($plan['key'] !== '') $steps[] = array('run' => array('load-key', $aside), 'input' => $input, 'skip' => array('keystatus', 'available'));
 	// Set while it has the dataset's name, as zfsmSwitchStepList sets the aside's: one with its own mountpoint takes the preview's below it, but one
 	// with none or legacy keeps it: inherited, zfs would mount it (cl_waslegacy), on OpenZFS 2.1 before the preview, which would hide it.
 	$kept = array();
 	foreach ($plan['mountpoints'] as $child => list($own)) {
 		$undo = $own === null ? array('inherit', 'mountpoint', $child) : array('set', 'mountpoint='.$own, $child);
-		if ($child === $zdataset) $steps[] = array(array('set', 'mountpoint='.zfsmPreviewMountpoint($preview), $child), $undo, true);
+		if ($child === $zdataset) $steps[] = array('run' => array('set', 'mountpoint='.zfsmPreviewMountpoint($preview), $child), 'undo' => $undo, 'undo_first' => true);
 		elseif (in_array($own, array('none', 'legacy'), true)) $kept[] = $child;
 		// Below one kept so, inherit would give it none or legacy: its path below the preview is set.
-		elseif ($own !== null) $steps[] = array(zfsmUnderAny($child, $kept) ? array('set', 'mountpoint='.zfsmPreviewMountpoint(zfsmSwitchBackPreviewed($plan, $child)), $child)
-			: array('inherit', 'mountpoint', $child), $undo, true);
+		elseif ($own !== null) $steps[] = array('run' => zfsmUnderAny($child, $kept) ? array('set', 'mountpoint='.zfsmPreviewMountpoint(zfsmSwitchBackPreviewed($plan, $child)), $child)
+			: array('inherit', 'mountpoint', $child), 'undo' => $undo, 'undo_first' => true);
 	}
-	$steps[] = array(array('rename', '-u', $zdataset, $preview), array('rename', '-u', $preview, $zdataset));
+	$steps[] = array('run' => array('rename', '-u', $zdataset, $preview), 'undo' => array('rename', '-u', $preview, $zdataset));
 	foreach ($plan['switched'] as $child) {
-		$steps[] = array(array('set', ZFSM_PREVIEW_MARK.'='.$now, $previewed($child)), array('inherit', ZFSM_PREVIEW_MARK, $previewed($child)));
-		$steps[] = array(array('inherit', ZFSM_SWITCH_MARK, $previewed($child)), array('set', ZFSM_SWITCH_MARK.'=to', $previewed($child)));
+		$steps[] = array('run' => array('set', ZFSM_PREVIEW_MARK.'='.$now, $previewed($child)), 'undo' => array('inherit', ZFSM_PREVIEW_MARK, $previewed($child)));
+		$steps[] = array('run' => array('inherit', ZFSM_SWITCH_MARK, $previewed($child)), 'undo' => array('set', ZFSM_SWITCH_MARK.'=to', $previewed($child)));
 	}
-	$steps[] = array(array('rename', '-u', $aside, $zdataset), array('rename', '-u', $zdataset, $aside));
-	$steps[] = array(array('inherit', ZFSM_SWITCH_MARK, $zdataset), array('set', ZFSM_SWITCH_MARK.'=away', $zdataset));
+	$steps[] = array('run' => array('rename', '-u', $aside, $zdataset), 'undo' => array('rename', '-u', $zdataset, $aside));
+	$steps[] = array('run' => array('inherit', ZFSM_SWITCH_MARK, $zdataset), 'undo' => array('set', ZFSM_SWITCH_MARK.'=away', $zdataset));
 	foreach ($plan['mountpoints'] as $child => list($own, $away)) {
 		if ($own === $away) continue;
-		$steps[] = array($own === null ? array('inherit', 'mountpoint', $child) : array('set', 'mountpoint='.$own, $child),
-			$away === null ? array('inherit', 'mountpoint', $child) : array('set', 'mountpoint='.$away, $child), true);
+		$steps[] = array('run' => $own === null ? array('inherit', 'mountpoint', $child) : array('set', 'mountpoint='.$own, $child),
+			'undo' => $away === null ? array('inherit', 'mountpoint', $child) : array('set', 'mountpoint='.$away, $child), 'undo_first' => true);
 	}
 	// No -u, as zfsmSwitchStepList moves them.
-	foreach ($plan['across'] as $child) $steps[] = array(array('rename', $previewed($child), $child), array('rename', $child, $previewed($child)), true);
-	foreach ($plan['unmark'] as $child) $steps[] = array(array('inherit', ZFSM_SWITCH_MARK, $child), array('set', ZFSM_SWITCH_MARK.'=to', $child));
+	foreach ($plan['across'] as $child) $steps[] = array('run' => array('rename', $previewed($child), $child), 'undo' => array('rename', $child, $previewed($child)), 'undo_first' => true);
+	foreach ($plan['unmark'] as $child) $steps[] = array('run' => array('inherit', ZFSM_SWITCH_MARK, $child), 'undo' => array('set', ZFSM_SWITCH_MARK.'=to', $child));
 	return $steps;
 }
 

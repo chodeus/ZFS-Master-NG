@@ -86,7 +86,7 @@ function zfsmSwitchRun($snapshot, $token, $now, $passphrase = '') {
 		if ($why !== '') return zfsmFailure($snapshot, 'Nothing was switched: '.$why);
 		$said = array();
 		$why = zfsmSwitchSteps(zfsmSwitchStepList($snapshot, $plan, $input), zfsmSwitchAfter($plan),
-			array('folders' => array(zfsmPreviewMountpoint($plan['aside'])), 'mounted' => array_merge($plan['mounted'], $plan['sharing']), 'back' => '', 'input' => $input), $said);
+			array('folders' => array(zfsmPreviewMountpoint($plan['aside'])), 'mounted' => array_merge($plan['mounted'], $plan['sharing']), 'back' => ''), $said);
 		if ($why !== '') return zfsmFailure($snapshot, $why);
 		// Its path only where it is mounted: one that was not (canmount off, or noauto) is not mounted aside either.
 		$where = zfsmPreviewUnmounted(array($plan['aside'])) === array(array(), '') ? ', at '.zfsmPreviewMountpoint($plan['aside']) : '';
@@ -103,45 +103,48 @@ function zfsmSwitchAfter($plan) {
 	return array_merge($plan['mounted'], array_map(function($child) use ($plan) { return zfsmSwitchMoved($plan, $child); }, array_values(array_intersect($plan['switched'], $plan['mounted']))), $plan['sharing']);
 }
 
-// zfs-promote(8) Example 1's steps for $plan: unmounted, set aside, cloned back, those across moved back, its key unloaded, promoted, loaded again.
-// Each: a zfs command, its undo, whether that goes first, what zfs reads, when it is skipped (zfsmSwitchStep), what its failure leaves (zfsmSwitchSteps).
+// zfs-promote(8) Example 1's steps for $plan, each keyed as zfsmSwitchStep and zfsmSwitchSteps read it: unmounted, set aside, cloned back, those across
+// moved back, its key unloaded, promoted, loaded again.
 function zfsmSwitchStepList($snapshot, $plan, $input) {
 	$name = explode('@', $snapshot, 2)[1];
 	$zdataset = $plan['dataset'];
 	$moved = function($child) use ($plan) { return zfsmSwitchMoved($plan, $child); };
 	$down = $plan['mounted'];
 	rsort($down, SORT_STRING);
-	$steps = array_map(function($child) { return array(array('unmount', $child), null); }, $down);
+	$steps = array_map(function($child) { return array('run' => array('unmount', $child)); }, $down);
 	foreach ($plan['switched'] as $child) {
 		$own = $plan['props'][$child]['mountpoint'] ?? null;
 		// One whose mountpoint is none keeps it, aside too: set, zfs would mount what was never mounted (cl_waslegacy), on OpenZFS 2.1 before the aside.
 		if (($child !== $zdataset && $own === null) || $own === 'none') continue;
 		// From OpenZFS 2.2 zfs set mounts it there, canmount on (libzfs_changelist.c changelist_postfix); 2.1 only one mounted or shared. set -u is 2.2's.
-		$steps[] = array(array('set', 'mountpoint='.zfsmPreviewMountpoint($moved($child)), $child), $own === null ? array('inherit', 'mountpoint', $child) : array('set', 'mountpoint='.$own, $child), true);
+		$steps[] = array('run' => array('set', 'mountpoint='.zfsmPreviewMountpoint($moved($child)), $child),
+			'undo' => $own === null ? array('inherit', 'mountpoint', $child) : array('set', 'mountpoint='.$own, $child), 'undo_first' => true);
 	}
-	$steps[] = array(array('rename', '-u', $zdataset, $plan['aside']), array('rename', '-u', $plan['aside'], $zdataset));
-	$steps[] = array(array('set', ZFSM_SWITCH_MARK.'=away', $plan['aside']), array('inherit', ZFSM_SWITCH_MARK, $plan['aside']));
+	$steps[] = array('run' => array('rename', '-u', $zdataset, $plan['aside']), 'undo' => array('rename', '-u', $plan['aside'], $zdataset));
+	$steps[] = array('run' => array('set', ZFSM_SWITCH_MARK.'=away', $plan['aside']), 'undo' => array('inherit', ZFSM_SWITCH_MARK, $plan['aside']));
 	foreach ($plan['switched'] as $child) {
 		$props = array();
 		foreach ($plan['props'][$child] as $property => $value) array_push($props, '-o', $property.'='.$value);
-		$steps[] = array(array_merge(array('clone'), $props, array('-o', ZFSM_SWITCH_MARK.'=to', $moved($child).'@'.$name, $child)), array('destroy', $child), true);
+		$steps[] = array('run' => array_merge(array('clone'), $props, array('-o', ZFSM_SWITCH_MARK.'=to', $moved($child).'@'.$name, $child)), 'undo' => array('destroy', $child), 'undo_first' => true);
 	}
 	// No -u: zfs moves its mount, if it has one, to its path here. Before the key's unload, which removes the device nodes of volumes below the
 	// aside that a rename only renames (dsl_crypt.c spa_keystore_unload_wkey); promote re-roots them all the same.
-	foreach (zfsmSwitchMovers(array_keys($plan['across']), $plan['switched']) as $child) $steps[] = array(array('rename', $moved($child), $child), array('rename', $child, $moved($child)), true);
+	foreach (zfsmSwitchMovers(array_keys($plan['across']), $plan['switched']) as $child) {
+		$steps[] = array('run' => array('rename', $moved($child), $child), 'undo' => array('rename', $child, $moved($child)), 'undo_first' => true);
+	}
 	// Promote keeps the aside's key loaded under its own dir (dsl_crypt.c spa_keystore), where a promote back by hand would find it: unloaded while the aside is
 	// the root, each using it unmounted first; after the clones, as before OpenZFS 2.4 zfs clone exits 1 when its mount fails (zfs_do_clone).
 	if ($plan['key'] !== '') {
 		$using = array_merge($plan['switched'], array_map(function($child) use ($plan, $moved) { return isset($plan['across'][$child]) ? $child : $moved($child); }, $plan['keyed']), $plan['sharing']);
 		rsort($using, SORT_STRING);
-		foreach ($using as $user) $steps[] = array(array('unmount', $user), null, false, null, array('mounted', 'no'));
+		foreach ($using as $user) $steps[] = array('run' => array('unmount', $user), 'skip' => array('mounted', 'no'));
 		// Refused while an open volume uses it: the switch goes on, and says so.
-		$steps[] = array(array('unload-key', $plan['aside']), array('load-key', $plan['aside']), false, null, null,
-			'The key of '.$plan['aside'].' could not be unloaded, so what it holds still opens after Lock, until a reboot');
+		$steps[] = array('run' => array('unload-key', $plan['aside']), 'undo' => array('load-key', $plan['aside']), 'undo_input' => $input,
+			'left' => 'The key of '.$plan['aside'].' could not be unloaded, so what it holds still opens after Lock, until a reboot');
 	}
-	foreach ($plan['switched'] as $child) $steps[] = array(array('promote', $child), array('promote', $moved($child)));
+	foreach ($plan['switched'] as $child) $steps[] = array('run' => array('promote', $child), 'undo' => array('promote', $moved($child)));
 	// Promote leaves the new encryption root's key unloaded (dsl_crypt.c dsl_dataset_promote_crypt_sync).
-	if ($plan['key'] !== '') $steps[] = array(array('load-key', $zdataset), null, false, $input);
+	if ($plan['key'] !== '') $steps[] = array('run' => array('load-key', $zdataset), 'input' => $input);
 	return $steps;
 }
 
