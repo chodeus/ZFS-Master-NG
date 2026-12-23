@@ -645,7 +645,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		exit 0 ;;
 	unload-key)
 		# -r (Lock): each encryption root at it and below, the rest passed over silently; without -r a non-root or unloaded key is refused (libzfs_crypto.c). Busy
-		# (255, zfs_main.c load_unload_keys) while one using it is mounted anywhere in the pool; ZFSM_TEST_KEY_FAIL=unload: always, as an open volume.
+		# (255, zfs_main.c load_unload_keys) while one using it is mounted anywhere in the pool; ZFSM_TEST_KEY_FAIL=unload: always, as an open volume, =unload:<dataset> that one's.
 		if contains_arg -r "$@"; then awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1 { print $1 }' "$R/datasets" > "$R/unload.list"; else
 			r=$(prop "$last_arg" encryptionroot "$last_arg")
 			[ "$r" = "$last_arg" ] || { printf "Key unload error: Keys must be unloaded for encryption root of '%s' (%s).\n" "$last_arg" "$r" >&2; exit 255; }
@@ -655,7 +655,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		while IFS= read -r n; do
 			{ [ "$(cprop "$n" encryption)" != off ] && [ "$(prop "$n" encryptionroot "$n")" = "$n" ]; } || continue
 			b=$(cut -f1 "$R/datasets" | while IFS= read -r u; do [ "$(prop "$u" encryptionroot "$u")" = "$n" ] && [ "$(prop "$u" mounted no)" = yes ] && echo "$u"; done)
-			[ "${ZFSM_TEST_KEY_FAIL:-0}" = unload ] && b=1
+			case "${ZFSM_TEST_KEY_FAIL:-0}" in unload|"unload:$n") b=1 ;; esac
 			[ -n "$b" ] && { printf "Key unload error: '%s' is busy.\n" "$n" >&2; exit 255; }
 			set_prop "$n" keystatus unavailable
 		done < "$R/unload.list"
