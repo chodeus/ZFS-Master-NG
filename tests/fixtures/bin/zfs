@@ -972,11 +972,13 @@ fi
 if [ "$1" = "list" ] && contains_arg 'filesystem,volume' "$@" && contains_arg '-r' "$@"; then
 	[ "${ZFSM_TEST_CHILD_LIST_FAIL:-0}" = 1 ] && { printf 'simulated child list failure\n' >&2; exit 1; }
 	# ZFSM_TEST_PREVIEW_MARK: tank/data's zfs.master:preview, as Preview sets it on a clone, and tank's too when tank/data inherits it
-	# (ZFSM_TEST_PREVIEW_SOURCE=inherited); else - as on every dataset here.
+	# (ZFSM_TEST_PREVIEW_SOURCE=inherited); else - as on every dataset here. ZFSM_TEST_SWITCH_MARK: tank/data's zfs.master:switch, or with
+	# ZFSM_TEST_SWITCH_SOURCE=inherited tank's, which zfs lists on each below too.
 	top=-; [ "${ZFSM_TEST_PREVIEW_SOURCE:-}" = inherited ] && top=$ZFSM_TEST_PREVIEW_MARK
-	printf 'tank\tfilesystem\t100\t900\t80\toff\t-\t/mnt/tank\tlz4\t1.00x\t20\tnone\t131072\ton\tsa\tall\toff\tsensitive\tstandard\t1700000000\t-\t-\t%s\n' "$top"
-	printf 'tank/data\tfilesystem\t60\t900\t50\toff\t-\t/mnt/tank/data\tzstd\t1.25x\t10\tnone\t131072\ton\tsa\tall\toff\tsensitive\tstandard\t1700000100\t%s\t-\t%s\n' "${ZFSM_TEST_PREVIEW_MARK:+tank@root}" "${ZFSM_TEST_PREVIEW_MARK:--}"
-	printf 'tank/vol\tvolume\t40\t900\t30\toff\t-\t-\tlz4\t1.10x\t10\t-\t-\t-\t-\tall\toff\t-\tstandard\t1700000200\t-\t16384\t-\n'
+	switch=${ZFSM_TEST_SWITCH_MARK:--}; top_switch=-; [ "${ZFSM_TEST_SWITCH_SOURCE:-}" = inherited ] && top_switch=$switch
+	printf 'tank\tfilesystem\t100\t900\t80\toff\t-\t/mnt/tank\tlz4\t1.00x\t20\tnone\t131072\ton\tsa\tall\toff\tsensitive\tstandard\t1700000000\t-\t-\t%s\t%s\n' "$top" "$top_switch"
+	printf 'tank/data\tfilesystem\t60\t900\t50\toff\t-\t/mnt/tank/data\tzstd\t1.25x\t10\tnone\t131072\ton\tsa\tall\toff\tsensitive\tstandard\t1700000100\t%s\t-\t%s\t%s\n' "${ZFSM_TEST_PREVIEW_MARK:+tank@root}" "${ZFSM_TEST_PREVIEW_MARK:--}" "$switch"
+	printf 'tank/vol\tvolume\t40\t900\t30\toff\t-\t-\tlz4\t1.10x\t10\t-\t-\t-\t-\tall\toff\t-\tstandard\t1700000200\t-\t16384\t-\t%s\n' "$top_switch"
 	exit 0
 fi
 
@@ -1072,7 +1074,10 @@ if [ "$1" = "get" ] && { contains_arg 'name,property,value,source' "$@" || conta
 	{ printf 'tank\torg.example:role\tstorage\tlocal\ntank/data\torg.example:role\tmedia\tlocal\n'
 	# The preview mark as the inventory's list gives it (ZFSM_TEST_PREVIEW_MARK), with its source.
 	if [ "${ZFSM_TEST_PREVIEW_SOURCE:-}" = inherited ]; then printf 'tank\tzfs.master:preview\t%s\tlocal\ntank/data\tzfs.master:preview\t%s\tinherited from tank\n' "$ZFSM_TEST_PREVIEW_MARK" "$ZFSM_TEST_PREVIEW_MARK"
-	elif [ -n "${ZFSM_TEST_PREVIEW_MARK:-}" ]; then printf 'tank/data\tzfs.master:preview\t%s\tlocal\n' "$ZFSM_TEST_PREVIEW_MARK"; fi; } | if contains_arg 'name,property' "$@"; then cut -f1,2; else cat; fi
+	elif [ -n "${ZFSM_TEST_PREVIEW_MARK:-}" ]; then printf 'tank/data\tzfs.master:preview\t%s\tlocal\n' "$ZFSM_TEST_PREVIEW_MARK"; fi
+	# The switch mark (ZFSM_TEST_SWITCH_MARK) as the list gives it.
+	if [ "${ZFSM_TEST_SWITCH_SOURCE:-}" = inherited ]; then printf 'tank\tzfs.master:switch\t%s\tlocal\n' "$ZFSM_TEST_SWITCH_MARK"; for d in tank/data tank/vol; do printf '%s\tzfs.master:switch\t%s\tinherited from tank\n' "$d" "$ZFSM_TEST_SWITCH_MARK"; done
+	elif [ -n "${ZFSM_TEST_SWITCH_MARK:-}" ]; then printf 'tank/data\tzfs.master:switch\t%s\tlocal\n' "$ZFSM_TEST_SWITCH_MARK"; fi; } | if contains_arg 'name,property' "$@"; then cut -f1,2; else cat; fi
 	exit 0
 fi
 

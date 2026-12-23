@@ -16,6 +16,9 @@ if (strpos($mode, 'preview_inherited') === 0) putenv('ZFSM_TEST_PREVIEW_SOURCE=i
 // Load ZnapZend Data off: no zfs get all, whose user properties would bring the mark back.
 if ($mode === 'preview_inherited_plain') putenv('ZFSM_TEST_ZNAPZEND=0');
 if ($mode === 'preview_unread') putenv('ZFSM_TEST_PREVIEW_SOURCE=fail');
+if (strpos($mode, 'switch') === 0) putenv('ZFSM_TEST_SWITCH_MARK=away');
+if (strpos($mode, 'switch_inherited') === 0) putenv('ZFSM_TEST_SWITCH_SOURCE=inherited');
+if ($mode === 'switch_inherited_plain') putenv('ZFSM_TEST_ZNAPZEND=0');
 $calls = tempnam(sys_get_temp_dir(), 'zfsm-calls');
 putenv('ZFSM_TEST_CALL_LOG='.$calls);
 $_POST = array('cmd' => 'inventory');
@@ -48,6 +51,10 @@ if (in_array($mode, array('invalid', 'missing', 'gone', 'pool_failure', 'refresh
     $inherited = strpos($mode, 'preview_inherited') === 0;
     $want = in_array($mode, array('preview', 'preview_unread'), true) ? array(null, '1766000000', null) : array($inherited ? '1766000000' : null, null, null);
     check($marks === $want, 'Preview mark not as Preview set it: '.json_encode($marks));
+    // Main offers Switch Back on an aside and hides Promote inside one by the switch mark as zfs lists it, inherited too.
+    $switch = array_map(function($dataset) { return $dataset['zfs.master:switch'] ?? null; }, array($tree, $tree['child']['tank/data'], $tree['child']['tank/vol']));
+    $want = strpos($mode, 'switch_inherited') === 0 ? array('away', 'away', 'away') : ($mode === 'switch' ? array(null, 'away', null) : array(null, null, null));
+    check($switch === $want, 'Switch mark not as zfs lists it: '.json_encode($switch));
     // Its source is read only for the marked, so a pool with no preview pays nothing.
     $sources = array_values(preg_grep('/ name,source /', file($calls, FILE_IGNORE_NEW_LINES)));
     check($sources === (strpos($mode, 'preview') === 0 ? array('get -H -o name,source zfs.master:preview '.($inherited ? 'tank tank/data' : 'tank/data')) : array()), 'Mark source read: '.json_encode($sources));
