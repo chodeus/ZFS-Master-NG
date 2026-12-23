@@ -393,6 +393,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			case "${ZFSM_TEST_PREVIEW_GET_FAIL:-0}:$5" in 1:*|mark:*|switch:zfs.master:switch|origin:origin|keystatus:keystatus|"$last_arg":*) printf "cannot get property for '%s': Input/output error\n" "$last_arg" >&2; exit 1 ;; esac
 			[ "$5" = origin ] && { printf '%s\t-\n' "$(prop "$last_arg" origin -)"; exit 0; }
 			[ "$5" = keystatus ] && { printf '%s\t-\n' "$(cprop "$last_arg" keystatus)"; exit 0; }
+			# Each dataset's own: zfs never inherits it.
+			[ "$5" = mounted ] && { printf '%s\t-\n' "$(prop "$last_arg" mounted no)"; exit 0; }
 			s=$(source_of "$last_arg" "$5"); [ "$s" = default ] && s=-; printf '%s\t%s\n' "$(inherited "$last_arg" "$5" -)" "$s"; exit 0; fi
 		# Switch's read of what each filesystem in it and below sets itself, as -s local,received gives it: the props this pool holds, but those
 		# zfs only reports (and this fake's own); ZFSM_TEST_CARRIED_FAIL=1 fails it after the first line, as zfs goes on and exits 1.
@@ -626,8 +628,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		hide "$(inherited "$last_arg" mountpoint "/mnt/$last_arg")" "" -
 		exit 0 ;;
 	load-key)
-		# Only an encryption root's key, as zfs loads it (keystatus on the root), from stdin when its keylocation is prompt (unset: prompt);
-		# -n only checks it, and counts what it checked (zfs_main.c load_key_callback). ZFSM_TEST_PASSPHRASE is the only one it takes; ZFSM_TEST_KEY_FAIL=1 takes each as wrong, =load only when it loads.
+		# Only an encryption root's key (keystatus on the root), from stdin when its keylocation is prompt (unset: prompt); -n only checks and counts (zfs_main.c
+		# load_key_callback). Takes only ZFSM_TEST_PASSPHRASE; ZFSM_TEST_KEY_FAIL=1 takes each as wrong, =load any load but -n's, =<dataset> that one's.
 		exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
 		r=$(prop "$last_arg" encryptionroot "$last_arg")
 		[ "$r" = "$last_arg" ] || { printf "Key load error: Keys must be loaded for encryption root of '%s' (%s).\n" "$last_arg" "$r" >&2; exit 1; }
@@ -636,19 +638,25 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		pw=; read -r pw || :; asks=0; [ "$(prop "$last_arg" keylocation prompt)" = prompt ] && asks=1
 		[ "$asks" = 1 ] && [ -z "$pw" ] && { printf "Key load error: Failed to get passphrase for '%s'.\n" "$last_arg" >&2; exit 1; }
 		wrong=0; [ "$asks" = 1 ] && [ -n "${ZFSM_TEST_PASSPHRASE:-}" ] && [ "$pw" != "$ZFSM_TEST_PASSPHRASE" ] && wrong=1
-		case "${ZFSM_TEST_KEY_FAIL:-0}" in 1) wrong=1 ;; load) contains_arg -n "$@" || wrong=1 ;; esac
+		case "${ZFSM_TEST_KEY_FAIL:-0}" in 1) wrong=1 ;; load|"$last_arg") contains_arg -n "$@" || wrong=1 ;; esac
 		[ "$wrong" = 1 ] && { printf "Key load error: Incorrect key provided for '%s'.\n" "$last_arg" >&2; contains_arg -n "$@" && echo '0 / 1 key(s) successfully verified'; exit 255; }
 		contains_arg -n "$@" && { echo '1 / 1 key(s) successfully verified'; exit 0; }
 		set_prop "$last_arg" keystatus available
 		exit 0 ;;
 	unload-key)
-		# -r, as Lock runs it: each encryption root at it and below; zfs passes over the rest, saying nothing, and exits 0, and refuses a key
-		# while a dataset using it, anywhere in the pool, is mounted.
-		awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1 { print $1 }' "$R/datasets" > "$R/unload.list"
+		# -r (Lock): each encryption root at it and below, the rest passed over silently; without -r a non-root or unloaded key is refused (libzfs_crypto.c). Busy
+		# (255, zfs_main.c load_unload_keys) while one using it is mounted anywhere in the pool; ZFSM_TEST_KEY_FAIL=unload: always, as an open volume.
+		if contains_arg -r "$@"; then awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1 { print $1 }' "$R/datasets" > "$R/unload.list"; else
+			r=$(prop "$last_arg" encryptionroot "$last_arg")
+			[ "$r" = "$last_arg" ] || { printf "Key unload error: Keys must be unloaded for encryption root of '%s' (%s).\n" "$last_arg" "$r" >&2; exit 255; }
+			[ "$(cprop "$last_arg" keystatus)" = available ] || { printf "Key unload error: Key already unloaded for '%s'.\n" "$last_arg" >&2; exit 255; }
+			printf '%s\n' "$last_arg" > "$R/unload.list"
+		fi
 		while IFS= read -r n; do
 			{ [ "$(cprop "$n" encryption)" != off ] && [ "$(prop "$n" encryptionroot "$n")" = "$n" ]; } || continue
 			b=$(cut -f1 "$R/datasets" | while IFS= read -r u; do [ "$(prop "$u" encryptionroot "$u")" = "$n" ] && [ "$(prop "$u" mounted no)" = yes ] && echo "$u"; done)
-			[ -n "$b" ] && { printf "Key unload error: '%s' is busy.\n" "$n" >&2; exit 1; }
+			[ "${ZFSM_TEST_KEY_FAIL:-0}" = unload ] && b=1
+			[ -n "$b" ] && { printf "Key unload error: '%s' is busy.\n" "$n" >&2; exit 255; }
 			set_prop "$n" keystatus unavailable
 		done < "$R/unload.list"
 		exit 0 ;;
@@ -722,7 +730,9 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		e=$(prop "${snap%@*}" encryption off); [ "$e" = off ] || { set_prop "$last_arg" encryption "$e"; set_prop "$last_arg" encryptionroot "$(prop "${snap%@*}" encryptionroot "${snap%@*}")"; }
 		c=$(prop "$snap" clones -); if [ "$c" = - ]; then set_prop "$snap" clones "$last_arg"; else set_prop "$snap" clones "$c,$last_arg"; fi
 		[ "${ZFSM_TEST_CLONE_UNMOUNTED:-}" = "$last_arg" ] && { printf "cannot mount '%s': directory is not empty\nfilesystem successfully created, but not mounted\n" "$(inherited "$last_arg" mountpoint "/mnt/$last_arg")" >&2; exit "${ZFSM_TEST_CLONE_OLD:-0}"; }
-		# Mounted only with canmount on and a path (zfs_main.c zfs_mount_and_share, libzfs_mount.c zfs_is_mountable).
+		# Mounted only with canmount on and a path (zfs_main.c zfs_mount_and_share, libzfs_mount.c zfs_is_mountable), and its key loaded.
+		[ "$(prop "$last_arg" canmount on)" = on ] && [ "$(cprop "$last_arg" keystatus)" = unavailable ] && case $(inherited "$last_arg" mountpoint "/mnt/$last_arg") in legacy|none) ;; *)
+			printf "cannot mount '%s': encryption key not loaded\nfilesystem successfully created, but not mounted\n" "$last_arg" >&2; exit "${ZFSM_TEST_CLONE_OLD:-0}" ;; esac
 		[ "$(prop "$last_arg" canmount on)" = on ] && case $(inherited "$last_arg" mountpoint "/mnt/$last_arg") in legacy|none) ;; *) set_prop "$last_arg" mounted yes ;; esac
 		exit 0 ;;
 	promote)

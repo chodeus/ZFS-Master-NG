@@ -56,11 +56,11 @@ unset($plan['token']);
 same(array('error' => '', 'dataset' => 'tank/data', 'aside' => "tank/data-switched-$day-2", 'switched' => array('tank/data', 'tank/data/kid', 'tank/data/kid/deep'),
 	'across' => array('tank/data/layer' => 'mounted legacy', 'tank/data/nob' => 'no snapshot b', 'tank/data/nob/under' => 'a dataset above it is left out', 'tank/data/shut' => 'locked', 'tank/data/vol' => 'a volume'),
 	'props' => array('tank/data' => array('compression' => 'zstd', 'zfs.master:takeover' => '1690000000'), 'tank/data/kid' => array('recordsize' => '1048576'), 'tank/data/kid/deep' => array()),
-	'mounted' => array('tank/data', 'tank/data/kid', 'tank/data/kid/deep', 'tank/data/nob', 'tank/data/nob/under'), 'key' => ''), $plan, 'the plan of a switch of tank/data to b');
+	'mounted' => array('tank/data', 'tank/data/kid', 'tank/data/kid/deep', 'tank/data/nob', 'tank/data/nob/under'), 'key' => '', 'keyed' => array(), 'sharing' => array()), $plan, 'the plan of a switch of tank/data to b');
 same(array(1, array()), array(preg_match('/^[0-9a-f]{64}$/', $token), array_values(preg_grep('/^(?!list |get )/', $read('calls.log')))), 'a token, and zfs only read');
-// The review: the plan but the properties and mounts, which stay in the backend; its token is the plan's, the same on each read of the same pool.
+// The review: the plan but the properties, the mounts and what in it uses its key, which stay in the backend; its token is the plan's, the same on each read of the same pool.
 $review = zfsmSwitchReview('tank/data@b', $now);
-same(array(array('error', 'dataset', 'aside', 'switched', 'across', 'key', 'token'), $token), array(array_keys($review), $review['token']), 'the review has no properties');
+same(array(array('error', 'dataset', 'aside', 'switched', 'across', 'key', 'sharing', 'token'), $token), array(array_keys($review), $review['token']), 'the review has no properties');
 // The token binds what the review showed: which go back, which move across, and the aside's name.
 mkdir(ZFSM_PREVIEW_ROOT."/tank/data-switched-$day-2", 0700, true);
 same("tank/data-switched-$day-3", zfsmSwitchPlan('tank/data@b', $now)['aside'], 'a path in use under the previews: the next name');
@@ -438,11 +438,11 @@ $add('props', array("tank/data\tcanmount\toff"));
 same(array(array('tank/data@b' => "Switched to tank/data@b. What tank/data held until now is in $aside. Scheduled ZFS copies of each dataset switched wait until it is switched back."),
 	array('tank/data - to - no', "$aside tank/data@b away $path no")), array(zfsmSwitchRun('tank/data@b', $token, $now)['succeeded'], array_slice($state(), 1, 2)), 'canmount off: switched, its aside named by its name only');
 
-// An encryption root: zfs asks for its passphrase, checked before any change, and its key is loaded again once promoted, before those across
-// move back; or zfs reads it from its keylocation. A step that fails, the load too, undoes the switch, and each key is as it was.
+// An encryption root: its passphrase checked before any change, or its keylocation read; its key loaded again once promoted. A step that fails, the load
+// too, undoes the switch, each key as it was. layer, mounted legacy, would hold the key the switch unloads (switch_key_test.php): unmounted here.
 $root = function($location) use ($fresh, $add) {
 	$fresh();
-	$add('props', array("tank/data\tencryption\taes-256-gcm", "tank/data\tkeylocation\t$location"));
+	$add('props', array("tank/data\tencryption\taes-256-gcm", "tank/data\tkeylocation\t$location", "tank/data/layer\tmounted\tno"));
 	foreach (array('tank/data/kid', 'tank/data/kid/deep', 'tank/data/nob', 'tank/data/nob/under', 'tank/data/layer') as $below) $add('props', array("$below\tencryption\taes-256-gcm", "$below\tencryptionroot\ttank/data"));
 };
 // Each filesystem's encryption root, key status and key location, as zfs gives them.
@@ -465,8 +465,11 @@ same(array(array('tank/data@b' => 'Nothing was switched: tank/data is an encrypt
 	array('tank/data@b' => "Nothing was switched: Key load error: Incorrect key provided for 'tank/data'."), $was),
 	array(zfsmSwitchRun('tank/data@b', $token, $now)['failed'], zfsmSwitchRun('tank/data@b', $token, $now, 'wrong')['failed'], array($state(), $keys())), 'no passphrase, or a wrong one: refused');
 same(array(), array_values(preg_grep('/^(?!list |get |load-key -n )/', $read('calls.log'))), 'and zfs only read, and checked the key');
+$add('props', array("tank/data/layer\tmounted\tyes"));
+same(array('tank/data@b' => "Nothing was switched: tank/data/layer uses the key of tank/data, which a switch unloads, and is mounted with a legacy mountpoint, which zfs can't unmount: unmount it first"),
+	zfsmSwitchRun('tank/data@b', $token, $now, 'secret')['failed'], 'one using its key mounted legacy: refused');
 foreach (array(array('ZFSM_TEST_PROMOTE_FAIL=tank/data/kid', "cannot promote 'tank/data/kid': permission denied. Nothing was switched", 'a promote after the root\'s'),
-	array('ZFSM_TEST_KEY_FAIL=load', "Key load error: Incorrect key provided for 'tank/data'. Nothing was switched", 'the load of its key')) as list($env, $failed, $what)) {
+	array('ZFSM_TEST_KEY_FAIL=tank/data', "Key load error: Incorrect key provided for 'tank/data'. Nothing was switched", 'the load of its key')) as list($env, $failed, $what)) {
 	$root('prompt');
 	putenv($env);
 	$answer = zfsmSwitchRun('tank/data@b', $token, $now, 'secret');

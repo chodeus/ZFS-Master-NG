@@ -224,13 +224,14 @@ function zfsmUnescapeMount($field) {
 	return preg_replace_callback('/\\\\([0-7]{3})/', function($match) { return chr(octdec($match[1])); }, $field);
 }
 
-// [filesystem type, source, root inside that filesystem] for each mountinfo line.
+// [filesystem type, source, root inside that filesystem, mount point] for each mountinfo line.
 function zfsmMountinfoRows($mountinfo) {
 	$rows = array();
 	foreach (zfsmLines($mountinfo) as $line) {
 		$sides = explode(' - ', $line, 2);
 		$after = explode(' ', $sides[1] ?? '');
-		if (isset($after[1])) $rows[] = array($after[0], zfsmUnescapeMount($after[1]), zfsmUnescapeMount(explode(' ', $sides[0])[3] ?? ''));
+		$before = explode(' ', $sides[0]);
+		if (isset($after[1])) $rows[] = array($after[0], zfsmUnescapeMount($after[1]), zfsmUnescapeMount($before[3] ?? ''), zfsmUnescapeMount($before[4] ?? ''));
 	}
 	return $rows;
 }
@@ -349,12 +350,32 @@ function zfsmExplainBusy($answer, $dataset) {
 	return $answer;
 }
 
-// $message, with who uses $dataset when zfs says busy: 'dataset is busy' (libzfs_util.c, libzfs_mount.c), or 'is busy' after a name it quotes
-// (libzfs_crypto.c), quoted names blanked first. Give it zfs's words only: a dataset named in the plugin's may hold them.
+// $message, with who uses $dataset when zfs says 'dataset is busy' (libzfs_util.c, libzfs_mount.c) or a name it quotes 'is busy' (libzfs_crypto.c), else
+// what may hold it. Give it zfs's words only: a dataset named in the plugin's may hold them.
 function zfsmBusyExplained($message, $dataset) {
-	if (!is_string($message) || preg_match("/\\bdataset is busy\\b|'' is busy\\b/", preg_replace("/'[^']*'/", "''", $message)) !== 1) return $message;
+	$plain = is_string($message) ? preg_replace("/'[^']*'/", "''", $message) : '';
+	if (preg_match("/\\bdataset is busy\\b|'' is busy\\b/", $plain) !== 1) return $message;
 	$users = zfsmDatasetUsers($dataset);
-	return rtrim($message, '. ').'. '.($users ? 'Using it now: '.implode('; ', array_slice($users, 0, 10)) : 'No process using it could be found; a reboot may clear a stale mount.');
+	if ($users) return rtrim($message, '. ').'. Using it now: '.implode('; ', array_slice($users, 0, 10));
+	// Lock and a switch unmount each dataset using the key before zfs unload-key: what still holds it is likely an open volume.
+	if (strpos($plain, "Key unload error: '' is busy") === 0) return rtrim($message, '. ').'. No process using its files could be found: a volume that uses its key may be open, such as a running VM\'s disk.';
+	// Only an unmount: a held snapshot's destroy is busy too (dsl_destroy.c).
+	$inside = strpos($plain, "cannot unmount '': dataset is busy") !== false ? zfsmMountedInside($dataset) : array();
+	return rtrim($message, '. ').'. '.($inside ? $inside[0].' is mounted inside the folder of '.$inside[1].', but is not below it by name, so zfs leaves it mounted: move its mountpoint or unmount it first.' : 'No process using it could be found; a reboot may clear a stale mount.');
+}
+
+// Of the host's mounts, a dataset mounted in the folder of $dataset or one below it but not below it by name, which zfs unmount leaves (zfs_unmountall
+// takes those below by name) and so finds busy: array(it, the nearest whose folder holds it); array() when none, or the mounts could not be read.
+function zfsmMountedInside($dataset) {
+	$mountinfo = @file_get_contents(zfsmStatePath('/proc/self/mountinfo'));
+	$rows = array_filter(zfsmMountinfoRows(is_string($mountinfo) ? $mountinfo : ''), function($row) { return $row[0] === 'zfs'; });
+	$ours = array_filter($rows, function($row) use ($dataset) { return zfsmUnderAny(explode('@', $row[1], 2)[0], array($dataset)); });
+	foreach (array_diff_key($rows, $ours) as $row) {
+		$holders = array_filter($ours, function($owner) use ($row) { return zfsmStartsWith($row[3], rtrim($owner[3], '/').'/'); });
+		usort($holders, function($left, $right) { return strlen($right[3]) <=> strlen($left[3]); });
+		if ($holders) return array($row[1], $holders[0][1]);
+	}
+	return array();
 }
 
 ?>
