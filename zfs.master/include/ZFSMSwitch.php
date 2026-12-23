@@ -105,9 +105,8 @@ function zfsmSwitchAfter($plan) {
 }
 
 // The steps of zfs-promote(8) Example 1 for $plan: unmounted, set aside under ZFSM_PREVIEW_ROOT, cloned back, those across moved back, its key unloaded,
-// promoted, loaded again.
-// Each a zfs command, its undo, whether the undo goes first (for one that can half happen), what zfs reads, when it is passed over (zfsmSwitchStep), and
-// what its failure leaves, for one the switch goes on without (zfsmSwitchSteps).
+// promoted, loaded again. Each a zfs command, its undo, whether the undo goes first (for one that can half happen), what zfs reads, when it is passed
+// over (zfsmSwitchStep), and what its failure leaves, for one the switch goes on without (zfsmSwitchSteps).
 function zfsmSwitchStepList($snapshot, $plan, $input) {
 	$name = explode('@', $snapshot, 2)[1];
 	$zdataset = $plan['dataset'];
