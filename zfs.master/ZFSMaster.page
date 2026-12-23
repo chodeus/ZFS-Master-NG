@@ -561,8 +561,8 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
   }
 
   // preview: zfs.master:preview, cleared where zfsmPreviewOwnMarks reads it as inherited; Discard Preview checks it again. in_preview: a
-  // dataset above it has it (generateDatasetArrayRows).
-  function addDatasetContext(zpool, zdataset, snapscount, id, destructive_mode, encryption, origin, datasetType, childSnapscount, preview = '', in_preview = 0) {
+  // dataset above it has it (generateDatasetArrayRows). switch_mark: zfs.master:switch as zfs lists it, inherited too; in_aside: the one above reads 'away'.
+  function addDatasetContext(zpool, zdataset, snapscount, id, destructive_mode, encryption, origin, datasetType, childSnapscount, preview = '', in_preview = 0, switch_mark = '', in_aside = 0) {
 	var opts = [];
 	var edit_opts = [];
 
@@ -715,13 +715,26 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 				keepPreview(zdataset, origin);
 			},
 		});
-	} else if (origin) {
+	} else if (origin && switch_mark !== 'away') {
+		// An aside, and all inside it, hold what the switched dataset gets back (zfsmSwitchPromoteWhy refuses).
 		opts.push({
 			text: _('Promote Dataset'),
 			icon: 'fa-upload',
 			action: function(e) {
 				e.preventDefault();
 				promoteDataset(zdataset, origin);
+			},
+		});
+	}
+
+	// Only on the aside itself: those inside it inherit its mark. Switch Back destroys no dataset, so it needs no Destructive Mode.
+	if (switch_mark === 'away' && !in_aside) {
+		opts.push({
+			text: _('Switch Back'),
+			icon: 'fa-exchange',
+			action: function(e) {
+				e.preventDefault();
+				switchBack(zdataset);
 			},
 		});
 	}
@@ -1085,18 +1098,11 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
   }
 
   function unlockDataset(zdataset) {
-	  Swal2.fire({
+	  Swal2.fire(Object.assign({
 		  title: '<strong>Passphrase for '+escapeHtml(zdataset)+'</strong>',
-		  input: 'password',
-		  inputPlaceholder: 'Enter your Passphrase',
-		  inputAttributes: {
-			maxlength: 128,
-			autocapitalize: 'off',
-			autocorrect: 'off'
-		  },
 		  showConfirmButton: true,
 		  showCancelButton: true
-	  }).then((result) => {
+	  }, zfsmPassphraseOptions('Enter your Passphrase'))).then((result) => {
 		  if (result.isConfirmed) {
 			  $.post('<?=$urlzmadmin?>',{cmd: 'unlockdataset', zdataset: zdataset, passphrase: result.value}, function(data) {
 				Swal2.fire({
@@ -1146,6 +1152,29 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		  if (!result.isConfirmed) return;
 		  $.post('<?=$urlzmadmin?>', {cmd: 'keeppreview', zdataset: zdataset}, function(data) {
 			  Swal2.fire({title: 'Keep Result', icon: 'info', html: formatAnswer(parseJSONResponse(data))});
+		  });
+	  });
+  }
+
+  // Switch Back of an aside (zfsmSwitchBackReview), with its passphrase when zfs asks for one; the run checks the review's token.
+  function switchBack(aside) {
+	  zfsmFetchReview('<?=$urlzmadmin?>', {cmd: 'previewswitchback', zdataset: aside}, function(review) {
+		  Swal2.fire(Object.assign({
+			  title: '<strong>Switch Back<br>'+escapeHtml(review.dataset || aside)+'</strong>',
+			  icon: review.error ? 'error' : 'warning',
+			  html: zfsmSwitchHtml(review, true),
+			  showConfirmButton: !review.error,
+			  confirmButtonText: 'Switch Back',
+			  showCancelButton: true
+		  }, zfsmSwitchKeyOptions(review))).then((result) => {
+			  if (!result.isConfirmed) return;
+			  const unknown = reason => Swal2.fire({title: 'Switch Back Result', icon: 'error', text: reason+' Whether it switched back is not known: reload the page to see.'});
+			  $.post('<?=$urlzmadmin?>', {cmd: 'switchback', zdataset: aside, token: review.token, passphrase: review.key === 'prompt' ? result.value : ''}, function(data) {
+				  let answer = null;
+				  try { answer = parseJSONResponse(data); } catch (error) { answer = null; }
+				  if (!answer || typeof answer !== 'object') return unknown('The answer could not be read.');
+				  Swal2.fire(Object.assign({title: 'Switch Back Result'}, zfsmSwitchAnswer(answer, formatAnswer)));
+			  }).fail(() => unknown('The request failed.'));
 		  });
 	  });
   }

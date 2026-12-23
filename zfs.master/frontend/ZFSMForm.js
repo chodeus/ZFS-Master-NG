@@ -14,8 +14,7 @@ function zfsmGuideLink(section, page = 'Schedules') {
 
 // A state a dialog warns of, amber as only errors are red: what it is, what that does, and its section of the wiki's Warnings page.
 function zfsmWarningHtml(warning, id) {
-	return '<div id="'+id+'" style="border-left:4px solid #f0a30a;padding:.2em .6em;margin:.5em 0"><b><i class="fa fa-exclamation-triangle" style="color:#f0a30a" aria-hidden="true"></i> '
-		+zfsmEscape(warning.fact)+'</b><br>'+zfsmEscape(warning.impact)+'. '+zfsmGuideLink(zfsmEscape(warning.guide), 'Warnings')+'</div>';
+	return zfsmAmberHtml(id, warning.fact, '<br>'+zfsmEscape(warning.impact)+'. '+zfsmGuideLink(zfsmEscape(warning.guide), 'Warnings'));
 }
 
 // A field's one-line hint, with the guide's section on it; the field names it in aria-describedby.

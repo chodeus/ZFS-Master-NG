@@ -48,6 +48,8 @@ let folderAnswer = null;
 let discardAnswer = null;
 let keepAnswer = null;
 let promoteAnswer = null;
+let switchBackReview = {};
+let switchBackAnswer = null;
 // Answers held back to arrive late, as a slow plan would.
 const lateAnswers = [];
 let holdReplicate = false;
@@ -65,6 +67,8 @@ window.$.post = (url, data, done) => {
   if (data.cmd === 'discardpreview' && discardAnswer !== null) done(discardAnswer);
   if (data.cmd === 'keeppreview' && keepAnswer !== null) done(keepAnswer);
   if (data.cmd === 'promotedataset' && promoteAnswer !== null) done(promoteAnswer);
+  if (data.cmd === 'previewswitchback') done(JSON.stringify(switchBackReview));
+  if (data.cmd === 'switchback' && switchBackAnswer !== null) done(switchBackAnswer);
   const reply = window.$.Deferred();
   replies.push(reply);
   return reply.promise();
@@ -350,7 +354,7 @@ async function confirm() {
     const body = window.document.createElement('tbody');
     body.innerHTML = window.generateDatasetRow('tank', {name: 'tank/data-preview-a', type: 'filesystem', creation: 1, used: 1, available: 1, referenced: 1, mountpoint: '/mnt/zfsm-preview/tank/data-preview-a', keystatus: 'none', child: {}, snapshots: [], directories: [], ...extra}, 'zdataset-tank', true, 0, 30, {text: 1});
     window.eval(body.querySelector('button').getAttribute('onclick'));
-    return Array.from(menu, option => option.text).filter(text => ['Discard Preview', 'Keep as Dataset', 'Promote Dataset', 'Destroy'].includes(text));
+    return Array.from(menu, option => option.text).filter(text => ['Discard Preview', 'Keep as Dataset', 'Promote Dataset', 'Switch Back', 'Destroy'].includes(text));
   };
   assert.deepEqual(rowMenu({origin: 'tank/data@a', 'zfs.master:preview': '1766000000'}), ['Discard Preview', 'Keep as Dataset'], 'a preview offers Discard Preview and Keep as Dataset, not Promote');
   assert.deepEqual(rowMenu({origin: 'tank/data@a'}), ['Promote Dataset'], 'a plain clone keeps Promote, as does one made by hand in a preview: the inventory drops its inherited mark');
@@ -367,6 +371,17 @@ async function confirm() {
     return Array.from(menu, option => option.text).filter(text => ['Discard Preview', 'Keep as Dataset', 'Promote Dataset'].includes(text));
   });
   assert.deepEqual(menus, [['Discard Preview', 'Keep as Dataset'], ['Discard Preview'], [], ['Discard Preview']], 'Keep as Dataset only on the top preview of a tree');
+  // A switch's aside (a clone, marked away) offers Switch Back outside Destructive Mode and no Promote; those inside it inherit the mark and
+  // offer neither; the dataset switched (marked to) offers neither.
+  const aside = (name, origin, extra) => ds(name, {'zfs.master:switch': 'away', origin, ...extra});
+  tree.innerHTML = window.generateDatasetArrayRows('tank', aside('tank/data-switched-2026-12-23', 'tank/data@a', {child: {kid: aside('tank/data-switched-2026-12-23/kid', 'tank/data/kid@a',
+    {child: {deep: aside('tank/data-switched-2026-12-23/kid/deep', 'tank/data/kid/deep@a')}})}}), 'zdataset-tank', true, 0, 30, {text: 1})
+    + window.generateDatasetArrayRows('tank', ds('tank/data', {'zfs.master:switch': 'to'}), 'zdataset-tank', true, 0, 30, {text: 1});
+  const asideMenus = Array.from(tree.querySelectorAll('button[onclick^="addDatasetContext"]'), button => {
+    window.eval(button.getAttribute('onclick'));
+    return Array.from(menu, option => option.text).filter(text => ['Promote Dataset', 'Switch Back'].includes(text));
+  });
+  assert.deepEqual(asideMenus, [['Switch Back'], [], [], []], 'Switch Back only on the aside itself, and Promote on none of the switch');
   window.eval(handlers('function discardPreview(', 'function renameDataset('));
   const formatAt = page.indexOf('function formatAnswer(');
   window.eval(page.slice(formatAt, page.indexOf('\n  }\n', formatAt) + 4));
@@ -410,6 +425,80 @@ async function confirm() {
     window.Swal2.close();
     await settle();
   }
+  // Switch Back: the review says what it gets back and what is kept, lists the rest, asks for the passphrase only when zfs would,
+  // and sends the review's token; a refused review has no button.
+  const backs = () => sent('switchback');
+  const popup = () => window.document.querySelector('.swal2-popup');
+  const icon = () => ['info', 'warning', 'error'].find(name => popup().classList.contains('swal2-icon-' + name));
+  const asideName = 'tank/data-switched-2026-12-23';
+  switchBackReview = {error: asideName + '/kid is inside ' + asideName + ', set aside by a switch to an older snapshot: Switch back on ' + asideName};
+  window.switchBack(asideName + '/kid');
+  await settle();
+  assert.deepEqual([title(), said(), icon(), window.document.querySelector('.swal2-confirm').style.display], ['Switch Back' + asideName + '/kid', switchBackReview.error, 'error', 'none'], 'a refused review says why, with no button');
+  window.Swal2.clickCancel();
+  await settle();
+  switchBackReview = {error: '', dataset: 'tank/data', snapshot: 'tank/data@a', aside: asideName, preview: 'tank/data-preview-a', switched: ['tank/data', 'tank/data/kid'],
+    across: ['tank/data/other'], key: '', sharing: [], token: 'reviewed'};
+  window.switchBack(asideName);
+  await settle();
+  assert.deepEqual([title(), said(), icon(), popup().querySelector('.swal2-input').style.display],
+    ['Switch Backtank/data', 'tank/data gets back what it held before the switch to tank/data@a. What it holds now is kept as the snapshot preview tank/data-preview-a. '
+      + 'Keep as Dataset or Discard Preview on the Main tab.These switch back too:tank/data/kidThese move back unchanged:tank/data/other', 'warning', 'none'], 'the review, with no passphrase box');
+  window.Swal2.clickCancel();
+  await settle();
+  assert.equal(backs().length, 0, 'Cancel switches nothing back');
+  switchBackAnswer = JSON.stringify({succeeded: {[asideName]: 'Switched tank/data back. What it held until now is in tank/data-preview-a.'}, failed: []});
+  window.switchBack(asideName);
+  await settle();
+  await confirm();
+  assert.deepEqual([backs(), title(), said(), icon()], [[{cmd: 'switchback', zdataset: asideName, token: 'reviewed', passphrase: ''}], 'Switch Back Result',
+    'Switched tank/data back. What it held until now is in tank/data-preview-a.', 'info'], 'Switch Back sends the review\'s token and shows the answer');
+  window.Swal2.close();
+  await settle();
+  // An encryption root zfs asks the key of: the passphrase is asked and sent; a key it could not unload is said in amber.
+  switchBackReview = {...switchBackReview, switched: ['tank/data'], across: [], key: 'prompt', sharing: ['tank/other']};
+  switchBackAnswer = JSON.stringify({succeeded: {[asideName]: 'Switched tank/data back.'}, failed: [],
+    said: {[asideName]: 'The key of tank/data could not be unloaded, so tank/data-preview-a still opens after Lock, until a reboot: dataset is busy.'}});
+  window.switchBack(asideName);
+  await settle();
+  const passphrase = popup().querySelector('input.swal2-input');
+  assert.deepEqual([said(), passphrase.type, passphrase.placeholder, passphrase.maxLength], ['tank/data gets back what it held before the switch to tank/data@a. What it holds now is kept as the snapshot preview '
+    + 'tank/data-preview-a. Keep as Dataset or Discard Preview on the Main tab.These use its key. They are unmounted and mounted again:tank/other', 'password', 'Passphrase of tank/data', 512], 'the passphrase box');
+  await confirm();
+  assert.deepEqual([backs().length, window.document.querySelector('.swal2-validation-message').textContent], [1, 'Enter its passphrase'], 'no passphrase, nothing sent');
+  passphrase.value = 'a long passphrase';
+  await confirm();
+  assert.deepEqual([backs().at(-1).passphrase, title(), icon(), window.document.getElementById('zfsm-switch-said').textContent],
+    ['a long passphrase', 'Switch Back Result', 'warning', ' The key of tank/data could not be unloaded, so tank/data-preview-a still opens after Lock, until a reboot: dataset is busy.'], 'the key left loaded, in amber');
+  window.Swal2.close();
+  await settle();
+  // A failure shows zfs's words as an error; an answer that can't be read, or a request that failed, says it is not known.
+  const outcome = async answer => {
+    switchBackAnswer = answer;
+    switchBackReview = {...switchBackReview, key: 'location'};
+    window.switchBack(asideName);
+    await settle();
+    await confirm();
+    if (answer === null) replies.at(-1).reject();
+    await settle();
+    const seen = [title(), said(), icon()];
+    window.Swal2.close();
+    await settle();
+    return seen;
+  };
+  assert.deepEqual(await outcome(JSON.stringify({succeeded: [], failed: {[asideName]: 'Nothing was switched back: tank/data is busy'}})),
+    ['Switch Back Result', '\u2003\u2003' + asideName + ': Nothing was switched back: tank/data is busy', 'error'], 'a failure, as an error');
+  assert.deepEqual(await outcome('<br>Fatal error'), ['Switch Back Result', 'The answer could not be read. Whether it switched back is not known: reload the page to see.', 'error'], 'an unreadable answer');
+  assert.deepEqual(await outcome(null), ['Switch Back Result', 'The request failed. Whether it switched back is not known: reload the page to see.', 'error'], 'a failed request');
+  assert.equal(backs().at(-1).passphrase, '', 'a key zfs loads from its location sends no passphrase');
+  // Unlock takes any passphrase ZFS does (512 bytes at most), as Create Dataset sets one.
+  window.eval(handlers('function unlockDataset(', 'function lockDataset('));
+  window.unlockDataset('tank/enc');
+  await settle();
+  assert.equal(popup().querySelector('input.swal2-input').maxLength, 512, 'Unlock cuts no passphrase ZFS takes');
+  window.Swal2.clickCancel();
+  await settle();
+
   // Pool Info opens the pool it was asked for, its name encoded in the address.
   window.eval(handlers('function poolInfo(', 'function addDirectoryContext('));
   const boxes = [];
