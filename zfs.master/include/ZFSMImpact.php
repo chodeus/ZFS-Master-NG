@@ -350,9 +350,8 @@ function zfsmExplainBusy($answer, $dataset) {
 	return $answer;
 }
 
-// $message, with who uses $dataset when zfs says busy: 'dataset is busy' (libzfs_util.c, libzfs_mount.c), or 'is busy' after a name it quotes
-// (libzfs_crypto.c), quoted names blanked first; when no process does, what else may hold it. Give it zfs's words only: a dataset named in the
-// plugin's may hold them.
+// $message, with who uses $dataset when zfs says 'dataset is busy' (libzfs_util.c, libzfs_mount.c) or a name it quotes 'is busy' (libzfs_crypto.c), else
+// what may hold it. Give it zfs's words only: a dataset named in the plugin's may hold them.
 function zfsmBusyExplained($message, $dataset) {
 	$plain = is_string($message) ? preg_replace("/'[^']*'/", "''", $message) : '';
 	if (preg_match("/\\bdataset is busy\\b|'' is busy\\b/", $plain) !== 1) return $message;

@@ -628,9 +628,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		hide "$(inherited "$last_arg" mountpoint "/mnt/$last_arg")" "" -
 		exit 0 ;;
 	load-key)
-		# Only an encryption root's key, as zfs loads it (keystatus on the root), from stdin when its keylocation is prompt (unset: prompt);
-		# -n only checks it, and counts what it checked (zfs_main.c load_key_callback). ZFSM_TEST_PASSPHRASE is the only one it takes; ZFSM_TEST_KEY_FAIL=1 takes each as wrong,
-		# =load only when it loads, =<dataset> only when it loads that one.
+		# Only an encryption root's key (keystatus on the root), from stdin when its keylocation is prompt (unset: prompt); -n only checks and counts (zfs_main.c
+		# load_key_callback). Takes only ZFSM_TEST_PASSPHRASE; ZFSM_TEST_KEY_FAIL=1 takes each as wrong, =load any load but -n's, =<dataset> that one's.
 		exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
 		r=$(prop "$last_arg" encryptionroot "$last_arg")
 		[ "$r" = "$last_arg" ] || { printf "Key load error: Keys must be loaded for encryption root of '%s' (%s).\n" "$last_arg" "$r" >&2; exit 1; }
@@ -645,9 +644,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		set_prop "$last_arg" keystatus available
 		exit 0 ;;
 	unload-key)
-		# -r, as Lock runs it: each encryption root at it and below; zfs passes over the rest, saying nothing, and exits 0, and refuses a key
-		# while a dataset using it, anywhere in the pool, is mounted (exit 255, zfs_main.c load_unload_keys). ZFSM_TEST_KEY_FAIL=unload: always, as an open volume.
-		# Without -r, one that is no encryption root or whose key is not loaded is refused (libzfs_crypto.c zfs_crypto_unload_key).
+		# -r (Lock): each encryption root at it and below, the rest passed over silently; without -r a non-root or unloaded key is refused (libzfs_crypto.c). Busy
+		# (255, zfs_main.c load_unload_keys) while one using it is mounted anywhere in the pool; ZFSM_TEST_KEY_FAIL=unload: always, as an open volume.
 		if contains_arg -r "$@"; then awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1 { print $1 }' "$R/datasets" > "$R/unload.list"; else
 			r=$(prop "$last_arg" encryptionroot "$last_arg")
 			[ "$r" = "$last_arg" ] || { printf "Key unload error: Keys must be unloaded for encryption root of '%s' (%s).\n" "$last_arg" "$r" >&2; exit 255; }
