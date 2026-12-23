@@ -100,6 +100,11 @@ $plan = zfsmSwitchPlan('tank/data@b', $now);
 same(array('', array('tank/keep', 'tank/keep/own'), array('tank/data', 'tank/data/kid', 'tank/data/nob')), array($plan['error'], $plan['sharing'], $plan['keyed']), 'the plan: those elsewhere using its key');
 $add('props', array("tank/keep\tmounted\tno", "tank/keep/own\tmounted\tno"));
 same(array(array(), false), array(zfsmSwitchPlan('tank/data@b', $now)['sharing'], zfsmSwitchPlan('tank/data@b', $now)['token'] === $plan['token']), 'none mounted: none, and another token');
+// One below it mounted legacy, which zfs can't unmount: refused, naming both.
+$fresh('prompt');
+$add('props', array("tank/keep/own\tmountpoint\tlegacy"));
+same("tank/keep/own, below tank/keep, is mounted with a legacy mountpoint, which zfs can't unmount, and tank/keep uses the key of tank/data, which a switch unloads: unmount it first",
+	zfsmSwitchPlan('tank/data@b', $now)['error'], 'one below one elsewhere mounted legacy: refused');
 
 // Anything using one elsewhere stops it, named, as the switch unmounts it.
 $fresh('prompt');

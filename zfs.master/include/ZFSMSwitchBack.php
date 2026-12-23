@@ -23,7 +23,9 @@ function zfsmSwitchBackPlan($aside) {
 	if ($why !== '') return array('error' => $why);
 	$free = zfsmPreviewFree($snapshot);
 	if (isset($free['error'])) return $free;
-	$why = zfsmSwitchFits($zdataset, array_keys($now), $free['clone']) ?: zfsmSwitchFits($aside, array_keys($away), $zdataset);
+	$why = zfsmSwitchFits($zdataset, array_keys($now), $free['clone'], $sets['across']) ?: zfsmSwitchFits($aside, array_keys($away), $zdataset);
+	// Those across move into the aside first (zfsmSwitchBackStepList).
+	foreach ($sets['across'] as $child) $why = $why ?: zfsmSwitchFits($child, array_keys($now), zfsmSwitchMoved(array('dataset' => $zdataset, 'aside' => $aside), $child));
 	if ($why !== '') return array('error' => $why);
 	$key = zfsmSwitchBackKey($zdataset, $rows[$zdataset]);
 	if ($key['error'] !== '') return $key;

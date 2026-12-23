@@ -150,6 +150,12 @@ same(array('', array('tank/keep'), array('tank/data', $aside, "$aside/kid", 'tan
 runProcess('zfs', array('unmount', 'tank/keep'));
 same(array(array(), false), array(zfsmSwitchBackPlan($aside)['sharing'], zfsmSwitchBackPlan($aside)['token'] === $plan['token']), 'it unmounted: none, and another token');
 runProcess('zfs', array('mount', 'tank/keep'));
+// One below it mounted legacy, its own encryption root, which zfs can't unmount: refused, naming both.
+$add('datasets', array("tank/keep/leg\tfilesystem"));
+$add('props', array("tank/keep/leg\tencryption\taes-256-gcm", "tank/keep/leg\tmountpoint\tlegacy", "tank/keep/leg\tmounted\tyes"));
+same("tank/keep/leg, below tank/keep, is mounted with a legacy mountpoint, which zfs can't unmount, and tank/keep uses the key of tank/data, which Switch back unloads: unmount it first",
+	zfsmSwitchBackPlan($aside)['error'], 'one below one elsewhere mounted legacy: refused');
+runProcess('zfs', array('destroy', 'tank/keep/leg'));
 $sleeper = proc_open(array('sleep', '30'), array(), $pipes, $work.'/keepplace');
 $pid = proc_get_status($sleeper)['pid'];
 $refused = zfsmSwitchBackPlan($aside)['error'];

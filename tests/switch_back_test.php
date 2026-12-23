@@ -128,11 +128,19 @@ $add('datasets', array("$aside/new\tfilesystem", "tank/data/new\tfilesystem"));
 same("tank/data/new and $aside/new would both be named tank/data/new once switched back: rename one of them first", $refused($aside),
 	'one made in the aside by hand where one made below the dataset would move back');
 $drop('datasets', '/\/new\t/');
-// 250 characters, 260 once tank/data is named tank/data-preview-b.
-$add('datasets', array('tank/data/kid/'.str_repeat('x', 236)."\tfilesystem"));
+// A snapshot of one switched, taken while switched: 250 characters, 260 once tank/data is named tank/data-preview-b.
+$add('marks', array('tank/data/kid@'.str_repeat('x', 236)."\t10\t4"));
 same('What tank/data holds now would move to tank/data-preview-b, and the longest name in it, of a dataset or a snapshot, would be longer than the 255 characters ZFS allows',
 	$refused($aside), 'a name too long once moved');
-$drop('datasets', '/^tank\/data\/kid\/x/');
+$drop('marks', '/^tank\/data\/kid@x/');
+// One across moves into the aside first, so its names count there, not in the preview: 240 characters, 250 in the preview, 260 in the aside; then 248,
+// too long in the preview too, where it no longer goes.
+$across = "What tank/data/nob holds now would move to $aside/nob, and the longest name in it, of a dataset or a snapshot, would be longer than the 255 characters ZFS allows";
+foreach (array(226 => 'a name across too long once in the aside', 234 => 'and only the aside counts for it') as $length => $message) {
+	$add('datasets', array('tank/data/nob/'.str_repeat('x', $length)."\tfilesystem"));
+	same($across, $refused($aside), $message);
+	$drop('datasets', '/^tank\/data\/nob\/x/');
+}
 // And the aside's, once it takes the dataset's name back: the dataset renamed longer while switched, a name in the aside 250 characters long.
 $long = 'tank/'.str_repeat('d', 40);
 runProcess('zfs', array('rename', 'tank/data', $long));

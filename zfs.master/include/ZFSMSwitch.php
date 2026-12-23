@@ -37,17 +37,21 @@ function zfsmSwitchPlan($snapshot, $now) {
 }
 
 // Of $root's key, which $what unloads: 'keyed', each filesystem in the trees of $tops using it; 'sharing', each mounted elsewhere using it or below one of
-// those, parents first. 'error' when unread, one elsewhere is in use (zfsmSwitchUsersWhy), or one using it is mounted legacy (zfs can't unmount it).
+// those, parents first. 'error' when unread, one elsewhere is in use (zfsmSwitchUsersWhy), or one using it, or elsewhere below one, is mounted legacy.
 function zfsmSwitchKeyed($root, $tops, $what) {
 	$rows = zfsmKeyRows($root);
 	if (is_string($rows)) return array('error' => 'Which datasets use the key of '.$root.' could not be read: '.$rows);
 	$keyed = $sharing = array();
 	foreach ($rows as $name => $row) {
 		$uses = $row['root'] === $root;
-		if ($uses && $row['mounted'] === 'yes' && $row['mountpoint'] === 'legacy') return array('error' => $name.' uses the key of '.$root.', which '.$what.' unloads, and is mounted with a legacy mountpoint, which zfs can\'t unmount: unmount it first');
-		if (zfsmUnderAny($name, $tops)) {
-			if ($uses) $keyed[] = $name;
-		} elseif (($uses || zfsmUnderAny($name, $sharing)) && $row['mounted'] === 'yes') $sharing[] = $name;
+		$mine = zfsmUnderAny($name, $tops);
+		if ($mine && $uses) $keyed[] = $name;
+		$above = $mine ? array() : array_values(array_filter($sharing, function($user) use ($name) { return zfsmUnderAny($name, array($user)); }));
+		if ($row['mounted'] !== 'yes' || (!$uses && !$above)) continue;
+		$legacy = $row['mountpoint'] === 'legacy';
+		if ($legacy && $uses) return array('error' => $name.' uses the key of '.$root.', which '.$what.' unloads, and is mounted with a legacy mountpoint, which zfs can\'t unmount: unmount it first');
+		if ($legacy) return array('error' => $name.', below '.$above[0].', is mounted with a legacy mountpoint, which zfs can\'t unmount, and '.$above[0].' uses the key of '.$root.', which '.$what.' unloads: unmount it first');
+		if (!$mine) $sharing[] = $name;
 	}
 	foreach ($sharing as $name) {
 		$why = zfsmSwitchUsersWhy($name, $what);
@@ -231,13 +235,17 @@ function zfsmSwitchAside($zdataset, $tree, $now) {
 	return $why === '' ? array('name' => $aside) : array('error' => $why);
 }
 
-// Why $zdataset, with $tree (it and each below it), can't be renamed $to: a name in it would not fit ZFS's 255, as a rename checks its
-// snapshots' too (dsl_dir.c dsl_valid_rename), or its snapshots can't be read; '' when it can.
-function zfsmSwitchFits($zdataset, $tree, $to) {
+// Why $zdataset, with those of $tree in it, can't be renamed $to: a name in it would not fit ZFS's 255, as a rename checks its snapshots' too
+// (dsl_dir.c dsl_valid_rename), or its snapshots can't be read; '' when it can. Those under one of $apart, moved out first, don't count.
+function zfsmSwitchFits($zdataset, $tree, $to, $apart = array()) {
 	$read = runProcess('zfs', array_merge(ZFSM_SCHEDULE_SNAPSHOTS, array('-r', $zdataset)));
 	$why = zfsmListUnread($read, 'zfsmValidSnapshotName');
 	if ($why !== '') return 'The snapshots of '.$zdataset.' could not be read: '.$why;
-	$longest = max(array_map('strlen', array_merge($tree, zfsmLines($read['output'] ?? ''))));
+	$moved = array_filter(array_merge($tree, zfsmLines($read['output'] ?? '')), function($name) use ($zdataset, $apart) {
+		$dataset = explode('@', $name, 2)[0];
+		return zfsmUnderAny($dataset, array($zdataset)) && !zfsmUnderAny($dataset, $apart);
+	});
+	$longest = max(array_map('strlen', $moved));
 	if ($longest - strlen($zdataset) + strlen($to) <= 255) return '';
 	return 'What '.$zdataset.' holds now would move to '.$to.', and the longest name in it, of a dataset or a snapshot, would be longer than the 255 characters ZFS allows';
 }

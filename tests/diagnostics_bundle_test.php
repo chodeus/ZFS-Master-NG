@@ -86,6 +86,8 @@ define('ZFSM_TEST_SWITCH_SAID', array_merge(array_map(function($said) { return '
 	'tank/CanarySw One is an encryption root, and a switch must load its key again: enter its passphrase', "Key load error: Incorrect key provided for 'tank/CanarySw One'.", 'Key load error: Failed to open key material file: No such file or directory',
 	'Key load error: Invalid hex character detected.', 'a replication of tank/CanarySw One/CanarySw Kid is running', 'the replication lock of tank/CanarySw One/CanarySw Kid could not be opened',
 	'tank/CanarySw One/CanarySw Kid uses the key of tank/CanarySw One, which a switch unloads, and is mounted with a legacy mountpoint, which zfs can\'t unmount: unmount it first',
+	'tank/CanarySw Keep/CanarySw Leg, below tank/CanarySw Keep, is mounted with a legacy mountpoint, which zfs can\'t unmount, and tank/CanarySw Keep uses the key of '
+		.'tank/CanarySw One, which a switch unloads: unmount it first',
 	'tank/CanarySw Keep uses the key of tank/CanarySw One, which a switch unloads. tank/CanarySw Keep is in use, and a switch unmounts it and each below it. Using it now: '
 		.'(stopped looking after 3 seconds, there may be more). Stop them first',
 	"Which datasets use the key of tank/CanarySw One could not be read: cannot open 'tank/CanarySw Keep': Input/output error")), array(
@@ -114,6 +116,10 @@ define('ZFSM_TEST_SWITCH_BACK_SAID', array_merge(array_map(function($said) { ret
 	'tank/CanarySb One is in use, and Switch back unmounts it and each below it. Using it now: (stopped looking after 3 seconds, there may be more). Stop them first',
 	'tank/CanarySb One is an encryption root, and Switch back may have to load its key again: enter its passphrase', 'a replication of tank/CanarySb Aside/CanarySb Kid is running',
 	'tank/CanarySb Aside/CanarySb Kid uses the key of tank/CanarySb One, which Switch back unloads, and is mounted with a legacy mountpoint, which zfs can\'t unmount: unmount it first',
+	'tank/CanarySb Keep/CanarySb Leg, below tank/CanarySb Keep, is mounted with a legacy mountpoint, which zfs can\'t unmount, and tank/CanarySb Keep uses the key of '
+		.'tank/CanarySb One, which Switch back unloads: unmount it first',
+	'What tank/CanarySb One/CanarySb Nob holds now would move to tank/CanarySb Aside/CanarySb Nob, and the longest name in it, of a dataset or a snapshot, would be longer '
+		.'than the 255 characters ZFS allows',
 	'tank/CanarySb Keep uses the key of tank/CanarySb One, which Switch back unloads. tank/CanarySb Keep is in use, and Switch back unmounts it and each below it. Using it now: '
 		.'(stopped looking after 3 seconds, there may be more). Stop them first')), array(
 	'What this would switch back has changed since you reviewed it. Nothing was switched back; please review it again.',
@@ -569,13 +575,13 @@ has('ZFS Dataset Promote: tank/'.$token('CanaryPro Cl').' failed: Nothing was pr
 has('ZFS Dataset Destroy: tank/'.$token('CanaryDes Sw').' failed: tank/'.$token('CanaryDes Sw')." is part of a switch to an older snapshot: Switch back first\n", $log, 'Destroy\'s refusal of one a switch needs keeps its why');
 has('ZFS Dataset Destroy: tank/'.$token('CanaryDes Box').' failed: tank/'.$token('CanaryDes Box').'/'.$token('CanaryDes Aside').', below tank/'.$token('CanaryDes Box')
 	.", is part of a switch to an older snapshot: Switch back first\n", $log, 'and of one holding it');
-$switch = array("'" => '?', 'CanarySw One' => $token('CanarySw One'), 'CanarySw Kid' => $token('CanarySw Kid'), 'CanarySw Keep' => $token('CanarySw Keep'), 'CanarySwSnap' => $token('CanarySwSnap'),
+$switch = array("'" => '?', 'CanarySw One' => $token('CanarySw One'), 'CanarySw Kid' => $token('CanarySw Kid'), 'CanarySw Keep' => $token('CanarySw Keep'), 'CanarySw Leg' => $token('CanarySw Leg'), 'CanarySwSnap' => $token('CanarySwSnap'),
 	'CanarySw One-switched-2026-12-22' => $token('CanarySw One-switched-2026-12-22'));
 foreach (ZFSM_TEST_SWITCH_SAID as $said) has(strtr("ZFS Snapshot Switch: tank/CanarySw One@CanarySwSnap failed: $said\n", $switch), $log, 'Switch\'s words stay: '.$said);
 has(strtr('ZFS Snapshot Switch: tank/CanarySw One@CanarySwSnap: '.ZFSM_TEST_SWITCH_NOTE."\n", $switch), $log, 'and its note on a key it could not unload');
 // Under the previews' folder, which is no pool, each part of the path is a folder's name.
 $back = array("'" => '?', '/mnt/zfsm-preview/tank/' => '/mnt/'.$token('zfsm-preview').'/'.$token('tank').'/');
-foreach (array('CanarySb One', 'CanarySb Kid', 'CanarySb Keep', 'CanarySb Aside', 'CanarySb Two', 'CanarySb Do first', 'CanarySb New', 'CanarySb Nu and 2024', 'CanarySbSnap', 'CanarySb One-preview-CanarySbSnap') as $name) $back[$name] = $token($name);
+foreach (array('CanarySb One', 'CanarySb Kid', 'CanarySb Keep', 'CanarySb Leg', 'CanarySb Nob', 'CanarySb Aside', 'CanarySb Two', 'CanarySb Do first', 'CanarySb New', 'CanarySb Nu and 2024', 'CanarySbSnap', 'CanarySb One-preview-CanarySbSnap') as $name) $back[$name] = $token($name);
 foreach (ZFSM_TEST_SWITCH_BACK_SAID as $said) has(strtr("ZFS Snapshot Switch Back: tank/CanarySb Aside failed: $said\n", $back), $log, 'Switch back\'s words stay: '.$said);
 has(strtr('ZFS Snapshot Switch Back: tank/CanarySb Aside: '.ZFSM_TEST_SWITCH_BACK_NOTE."\n", $back), $log, 'and its note on a key it could not unload');
 has('Convert: cloning /mnt/tank/'.$ds.'/'.$token('Canary Mix | Live (in full)')." failed, so rsync copies it: cp failed\n", $log, 'a folder\'s name keeps the words that would end a dataset\'s');
