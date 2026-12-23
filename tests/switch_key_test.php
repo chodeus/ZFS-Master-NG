@@ -86,11 +86,11 @@ $run = function($passphrase, $env = '') use ($now, $work) {
 	if ($env !== '') putenv(strstr($env, '=', true));
 	return $answer;
 };
-// The unmounts, key commands and promotes after the last clone, in order.
+// The moves across, unmounts, key commands and promotes after the last clone, in order.
 $after = function() use ($read) {
 	$calls = $read('calls.log');
 	$clones = array_keys(preg_grep('/^clone /', $calls));
-	return array_values(preg_grep('/^(unmount|unload-key|promote|load-key) /', array_slice($calls, end($clones) + 1)));
+	return array_values(preg_grep('/^(rename|unmount|unload-key|promote|load-key) /', array_slice($calls, end($clones) + 1)));
 };
 $switched = "Switched to tank/data@b. What tank/data held until now is in $aside, at $path. Scheduled ZFS copies of each dataset switched wait until it is switched back.";
 
@@ -111,13 +111,15 @@ proc_close($sleeper);
 same("tank/keep uses the key of tank/data, which a switch unloads. tank/keep is in use, and a switch unmounts it and each below it. Using it now: process sleep (pid $pid) is using $work/keepplace. Stop them first",
 	$refused, 'one elsewhere in use: refused');
 
-// Switched: each using the key unmounted, deepest first, and its key unloaded while the aside is its root, then promoted and loaded again; each
-// mounted again, its key loaded. Before OpenZFS 2.4 too, where zfs clone exits 1 when its mount fails: the key is unloaded only after the clones.
+// Switched: those across moved back, each using the key unmounted, deepest first, and its key unloaded while the aside is its root, then promoted and
+// loaded again; each mounted again, its key loaded. Moved before the unload, which removes the device nodes of volumes below the aside. Before
+// OpenZFS 2.4 too, where zfs clone exits 1 when its mount fails: the key is unloaded only after the clones.
 foreach (array(array('prompt', 'secret', ''), array('file:///root/data.key', '', ''), array('prompt', 'secret', 'ZFSM_TEST_CLONE_OLD=1')) as list($location, $passphrase, $env)) {
 	list($start, $startKeys) = $fresh($location);
 	same(array('succeeded' => array('tank/data@b' => $switched), 'failed' => array()), $run($passphrase, $env), "switched, its key at $location $env");
-	same(array('unmount tank/keep/own', 'unmount tank/keep', 'unmount tank/data/kid', "unmount $aside/nob", "unmount $aside/kid", "unmount $aside", 'unmount tank/data',
-		"unload-key $aside", 'promote tank/data', 'promote tank/data/kid', 'load-key tank/data'), $after(), 'each using it unmounted, its key unloaded, then promoted and loaded');
+	same(array("rename $aside/nob tank/data/nob", "rename $aside/own tank/data/own", 'unmount tank/keep/own', 'unmount tank/keep', 'unmount tank/data/nob', 'unmount tank/data/kid',
+		"unmount $aside/kid", "unmount $aside", 'unmount tank/data', "unload-key $aside", 'promote tank/data', 'promote tank/data/kid', 'load-key tank/data'), $after(),
+		'those across moved back, each using it unmounted, its key unloaded, then promoted and loaded');
 	same(array('tank/data yes', "$aside yes", "$aside/kid yes", 'tank/data/kid yes', 'tank/data/nob yes', 'tank/data/own yes', 'tank/keep yes', 'tank/keep/own yes'),
 		array_values(array_map(function($row) { return preg_replace('/ .* /', ' ', $row); }, preg_grep('/^tank\/(data(\/kid|\/nob|\/own)?|keep(\/own)?|data-switched-2023-11-14(\/kid)?) /', $state()))),
 		'each mounted again, the aside too');
@@ -127,17 +129,25 @@ foreach (array(array('prompt', 'secret', ''), array('file:///root/data.key', '',
 	same(array(0, 'unavailable'), array($zfs(array('promote', $aside))['code'], trim($zfs(array('get', '-H', '-p', '-o', 'value', 'keystatus', $aside))['output'])), 'no key left under the aside');
 }
 
-// The unload refused (an open volume using the key), or a step after it failing: undone, the aside's key loaded again with the passphrase, the pool
-// and its keys as before, each mounted again, those elsewhere too.
+// The unload refused (an open volume using the key): switched all the same, each mounted again; the answer says the aside's key stays loaded.
+$fresh('prompt');
+same(array('succeeded' => array('tank/data@b' => $switched), 'failed' => array(), 'said' => array('tank/data@b' => "The key of $aside could not be unloaded, so what it holds still opens after Lock, "
+	."until a reboot: Key unload error: '$aside' is busy. No process using its files could be found: a volume that uses its key may be open, such as a running VM's disk.")),
+	$run('secret', 'ZFSM_TEST_KEY_FAIL=unload'), 'the unload refused: switched, and said');
+same(array('tank/data yes', "$aside yes", "$aside/kid yes", 'tank/data/kid yes', 'tank/data/nob yes', 'tank/data/own yes', 'tank/keep yes', 'tank/keep/own yes'),
+	array_values(array_map(function($row) { return preg_replace('/ .* /', ' ', $row); }, preg_grep('/^tank\/(data(\/kid|\/nob|\/own)?|keep(\/own)?|data-switched-2023-11-14(\/kid)?) /', $state()))),
+	'and each mounted again');
+same(array(0, 'available'), array($zfs(array('promote', $aside))['code'], trim($zfs(array('get', '-H', '-p', '-o', 'value', 'keystatus', $aside))['output'])), 'and the aside\'s key still loaded');
+
+// A step after the unload failing: undone, the aside's key loaded again with the passphrase, the pool and its keys as before, each mounted again,
+// those elsewhere too.
 foreach (array(
-	array('ZFSM_TEST_KEY_FAIL=unload', "Key unload error: '$aside' is busy. No process using its files could be found: a volume that uses its key may be open, such as a running VM's disk. Nothing was switched",
-		'the unload'),
 	array('ZFSM_TEST_PROMOTE_FAIL=tank/data/kid', "cannot promote 'tank/data/kid': permission denied. Nothing was switched", 'a promote after it'),
 	array('ZFSM_TEST_KEY_FAIL=tank/data', "Key load error: Incorrect key provided for 'tank/data'. Nothing was switched", 'the load of the dataset\'s key'),
 ) as list($env, $why, $what)) {
 	$was = $fresh('prompt');
 	same(array(array('tank/data@b' => $why), $was), array($run('secret', $env)['failed'], array($state(), $keys())), "$what failing: undone");
-	same($what === 'the unload' ? array() : array("load-key $aside"), array_values(preg_grep('/^load-key '.preg_quote($aside, '/').'$/', $read('calls.log'))), 'and the aside\'s key loaded again only once unloaded');
+	same(array("load-key $aside"), array_values(preg_grep('/^load-key '.preg_quote($aside, '/').'$/', $read('calls.log'))), 'and the aside\'s key loaded again');
 }
 
 // One encrypted under its parent's key: its key stays, as it is no switch's to unload; nothing elsewhere read for it.

@@ -1,12 +1,16 @@
 <?php
 // A switch's steps (ZFSMSwitch.php): each a zfs command with its undo, if it has one, run in order; one that fails undoes those before it, newest first.
 
-// Runs $steps (zfsmSwitchStep's), then mounts $mount: '' when all went, else zfsmSwitchUndo's why with $undo.
-function zfsmSwitchSteps($steps, $mount, $undo) {
+// Runs $steps (zfsmSwitchStep's), then mounts $mount: '' when all went, else zfsmSwitchUndo's why with $undo. One with a [5], what its failure leaves,
+// is passed over when it fails: that and zfs's words go on $said.
+function zfsmSwitchSteps($steps, $mount, $undo, &$said = array()) {
 	$done = array();
 	foreach ($steps as $step) {
 		$why = zfsmSwitchStep($step, $done);
-		if ($why !== '') return zfsmSwitchUndo($done, zfsmBusyExplained($why, zfsmSwitchStepDataset($step[0])), $undo);
+		if ($why === '') continue;
+		$why = zfsmBusyExplained($why, zfsmSwitchStepDataset($step[0]));
+		if (!isset($step[5])) return zfsmSwitchUndo($done, $why, $undo);
+		$said[] = $step[5].': '.rtrim($why, '. ').'.';
 	}
 	$why = zfsmSwitchMount($mount);
 	return $why === '' ? '' : zfsmSwitchUndo($done, $why, $undo);
