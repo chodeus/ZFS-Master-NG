@@ -51,7 +51,7 @@ function zfsmSwitchKeyed($root, $tops, $what) {
 		} elseif (($uses || zfsmUnderAny($name, $sharing)) && $row['mounted'] === 'yes') $sharing[] = $name;
 	}
 	foreach ($sharing as $name) {
-		$why = zfsmUnderAny(dirname($name), $sharing) ? '' : zfsmSwitchUsersWhy($name, $what);
+		$why = zfsmSwitchUsersWhy($name, $what);
 		if ($why !== '') return array('error' => $name.' uses the key of '.$root.', which '.$what.' unloads. '.$why);
 	}
 	return array('keyed' => $keyed, 'sharing' => $sharing);

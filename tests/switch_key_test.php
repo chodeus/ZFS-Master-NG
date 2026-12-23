@@ -65,14 +65,15 @@ $keys = function() use ($read, $zfs) {
 	sort($rows, SORT_STRING);
 	return $rows;
 };
-// tank/data, its key at $location, with kid switched to b and nob moved across; tank/keep, a clone of tank/data@a made elsewhere, uses its key,
-// and tank/keep/own below it has its own; each mounted. The pool and its keys as they are.
+// tank/data, its key at $location, with kid switched to b, nob moved across and own, its own encryption root, too; tank/keep, a clone of tank/data@a
+// made elsewhere, uses its key, and tank/keep/own below it has its own; each mounted. The pool and its keys as they are.
 $fresh = function($location) use ($pool, $add, $zfs, $state, $keys, $work) {
-	$pool('datasets', array("tank\tfilesystem", "tank/data\tfilesystem", "tank/data/kid\tfilesystem", "tank/data/nob\tfilesystem"));
+	$pool('datasets', array("tank\tfilesystem", "tank/data\tfilesystem", "tank/data/kid\tfilesystem", "tank/data/nob\tfilesystem", "tank/data/own\tfilesystem"));
 	$pool('marks', array("tank/data@a\t1\t1", "tank/data@b\t2\t2", "tank/data@c\t3\t3", "tank/data/kid@b\t4\t2"));
 	$pool('holds', array());
 	$pool('props', array("tank/data\tencryption\taes-256-gcm", "tank/data\tkeylocation\t$location", "tank/data/kid\tencryption\taes-256-gcm", "tank/data/kid\tencryptionroot\ttank/data",
-		"tank/data/nob\tencryption\taes-256-gcm", "tank/data/nob\tencryptionroot\ttank/data", "tank/data\tmounted\tyes", "tank/data/kid\tmounted\tyes", "tank/data/nob\tmounted\tyes"));
+		"tank/data/nob\tencryption\taes-256-gcm", "tank/data/nob\tencryptionroot\ttank/data", "tank/data/own\tencryption\taes-256-gcm", "tank/data\tmounted\tyes", "tank/data/kid\tmounted\tyes",
+		"tank/data/nob\tmounted\tyes", "tank/data/own\tmounted\tyes"));
 	same(0, $zfs(array('clone', '-o', 'mountpoint='.$work.'/keepplace', 'tank/data@a', 'tank/keep'))['code'], 'tank/keep cloned');
 	$add('datasets', array("tank/keep/own\tfilesystem"));
 	$add('props', array("tank/keep/own\tencryption\taes-256-gcm", "tank/keep/own\tmounted\tyes"));
@@ -117,11 +118,11 @@ foreach (array(array('prompt', 'secret', ''), array('file:///root/data.key', '',
 	same(array('succeeded' => array('tank/data@b' => $switched), 'failed' => array()), $run($passphrase, $env), "switched, its key at $location $env");
 	same(array('unmount tank/keep/own', 'unmount tank/keep', 'unmount tank/data/kid', "unmount $aside/nob", "unmount $aside/kid", "unmount $aside", 'unmount tank/data',
 		"unload-key $aside", 'promote tank/data', 'promote tank/data/kid', 'load-key tank/data'), $after(), 'each using it unmounted, its key unloaded, then promoted and loaded');
-	same(array('tank/data yes', "$aside yes", "$aside/kid yes", 'tank/data/kid yes', 'tank/data/nob yes', 'tank/keep yes', 'tank/keep/own yes'),
-		array_values(array_map(function($row) { return preg_replace('/ .* /', ' ', $row); }, preg_grep('/^tank\/(data(\/kid|\/nob)?|keep(\/own)?|data-switched-2023-11-14(\/kid)?) /', $state()))),
+	same(array('tank/data yes', "$aside yes", "$aside/kid yes", 'tank/data/kid yes', 'tank/data/nob yes', 'tank/data/own yes', 'tank/keep yes', 'tank/keep/own yes'),
+		array_values(array_map(function($row) { return preg_replace('/ .* /', ' ', $row); }, preg_grep('/^tank\/(data(\/kid|\/nob|\/own)?|keep(\/own)?|data-switched-2023-11-14(\/kid)?) /', $state()))),
 		'each mounted again, the aside too');
 	same(array('tank - -', 'tank/data tank/data available', "$aside tank/data available", "$aside/kid tank/data available", 'tank/data/kid tank/data available', 'tank/data/nob tank/data available',
-		'tank/keep tank/data available', 'tank/keep/own tank/keep/own available'), $keys(), 'each key loaded');
+		'tank/data/own tank/data/own available', 'tank/keep tank/data available', 'tank/keep/own tank/keep/own available'), $keys(), 'each key loaded');
 	// A promote back by hand finds no key: the aside would not mount without its passphrase.
 	same(array(0, 'unavailable'), array($zfs(array('promote', $aside))['code'], trim($zfs(array('get', '-H', '-p', '-o', 'value', 'keystatus', $aside))['output'])), 'no key left under the aside');
 }
@@ -141,7 +142,8 @@ foreach (array(
 
 // One encrypted under its parent's key: its key stays, as it is no switch's to unload; nothing elsewhere read for it.
 $fresh('prompt');
-$add('props', array("tank\tencryption\taes-256-gcm", "tank/data\tencryptionroot\ttank", "tank/data/kid\tencryptionroot\ttank", "tank/data/nob\tencryptionroot\ttank", "tank/keep\tencryptionroot\ttank"));
+$add('props', array("tank\tencryption\taes-256-gcm", "tank/data\tencryptionroot\ttank", "tank/data/kid\tencryptionroot\ttank", "tank/data/nob\tencryptionroot\ttank", "tank/keep\tencryptionroot\ttank",
+	"tank/data/own\tencryptionroot\ttank"));
 same(array('succeeded' => array('tank/data@b' => $switched), 'failed' => array()), $run(''), 'switched, under its parent\'s key');
 same(array(), array_values(preg_grep('/^(unload-key|load-key|list -H -o name,encryptionroot)/', $read('calls.log'))), 'no key unloaded or loaded, and none read');
 
