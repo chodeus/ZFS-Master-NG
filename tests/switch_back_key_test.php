@@ -166,6 +166,10 @@ same("tank/keep uses the key of tank/data, which Switch back unloads. tank/keep 
 $was = array($state(), $keys());
 same(array(array($aside => "cannot promote '$aside/kid': permission denied. Nothing was switched back"), $was), array($back('secret', "ZFSM_TEST_PROMOTE_FAIL=$aside/kid")['failed'],
 	array($state(), $keys())), 'a promote failing: undone, the one elsewhere mounted again');
+// The last mount failing once all are mounted, the one elsewhere too: all unmounted again first, so the undo unloads the aside's key, saying nothing more.
+same(array(array($aside => "$preview/kid could not be mounted: cannot mount '/mnt/$preview/kid': directory is not empty. Nothing was switched back"), $was),
+	array($back('secret', "ZFSM_TEST_REMOUNT_OLD=1 ZFSM_TEST_MOUNT_FAIL=$preview/kid")['failed'], array($state(), $keys())),
+	'the last mount failing: undone, the one elsewhere mounted again');
 same(array('succeeded' => array($aside => $done), 'failed' => array()), $back('secret'), 'switched back, one elsewhere using its key');
 same(array(array('unmount tank/keep', 'unload-key tank/data', 'mount tank/keep'), array('tank/keep yes'), array('tank/keep tank/data available -')),
 	array(array_values(preg_grep('/^((un)?mount tank\/keep|unload-key \S+)$/', $read('calls.log'))), array_values(preg_grep('/^tank\/keep /', $mounted())),
@@ -184,6 +188,8 @@ foreach (array(
 		'a rename after it'),
 	array('ZFSM_TEST_PREVIEW_GET_FAIL=keystatus', "$aside could not be read: cannot get property for '$aside': Input/output error", array_merge($check, array($status, 'load-key tank/data')),
 		'the aside\'s key status unread'),
+	array("ZFSM_TEST_REMOUNT_OLD=1 ZFSM_TEST_MOUNT_FAIL=$preview/kid", "$preview/kid could not be mounted: cannot mount '/mnt/$preview/kid': directory is not empty",
+		array_merge($check, array($status, "load-key $aside", "unload-key $aside", 'load-key tank/data')), 'the last mount'),
 ) as list($env, $why, $calls, $what)) {
 	$switch('prompt');
 	$was = array($state(), $keys());
