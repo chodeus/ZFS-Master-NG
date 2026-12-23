@@ -347,7 +347,7 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 		// Switch back's review: what goes back, and the preview that what it holds now becomes; nothing changed.
 		'previewswitchback' => preg_match('/^[0-9a-f]{64}$/', (string)($answer['token'] ?? '')) === 1 && array_diff_key($answer, array('token' => true))
 			=== array('error' => '', 'dataset' => 'tank/data', 'snapshot' => 'tank/data@b', 'aside' => 'tank/data-switched-2026-12-22', 'preview' => 'tank/data-preview-b',
-				'switched' => array('tank/data'), 'across' => array(), 'key' => '')
+				'switched' => array('tank/data'), 'across' => array(), 'key' => '', 'sharing' => array())
 			&& preg_grep('/^(?!list |get )/', file(getenv('ZFSM_TEST_CALL_LOG'), FILE_IGNORE_NEW_LINES)) === array(),
 		// Switch back: what tank/data held before its switch back in its place, what it held until now a preview.
 		'switchback' => $answer === array('succeeded' => array('tank/data-switched-2026-12-22' => 'Switched tank/data back. What it held until now is in tank/data-preview-b, '

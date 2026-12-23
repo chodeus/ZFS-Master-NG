@@ -136,11 +136,7 @@ function zfsmSwitchStepList($snapshot, $plan, $input) {
 	// the root, each using it unmounted first; after the clones, as before OpenZFS 2.4 zfs clone exits 1 when its mount fails (zfs_do_clone).
 	if ($plan['key'] !== '') {
 		$using = array_merge($plan['switched'], array_map(function($child) use ($plan, $moved) { return isset($plan['across'][$child]) ? $child : $moved($child); }, $plan['keyed']), $plan['sharing']);
-		rsort($using, SORT_STRING);
-		foreach ($using as $user) $steps[] = array('run' => array('unmount', $user), 'skip' => array('mounted', 'no'));
-		// Refused while an open volume uses it: the switch goes on, and says so.
-		$steps[] = array('run' => array('unload-key', $plan['aside']), 'undo' => array('load-key', $plan['aside']), 'undo_input' => $input,
-			'left' => 'The key of '.$plan['aside'].' could not be unloaded, so what it holds still opens after Lock, until a reboot');
+		$steps = array_merge($steps, zfsmSwitchUnloadSteps($plan['aside'], $using, $input, 'what it holds'));
 	}
 	foreach ($plan['switched'] as $child) $steps[] = array('run' => array('promote', $child), 'undo' => array('promote', $moved($child)));
 	// Promote leaves the new encryption root's key unloaded (dsl_crypt.c dsl_dataset_promote_crypt_sync).

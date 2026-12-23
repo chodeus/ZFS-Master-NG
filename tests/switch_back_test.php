@@ -75,12 +75,13 @@ unset($plan['token']);
 same(array('error' => '', 'dataset' => 'tank/data', 'snapshot' => 'tank/data@b', 'aside' => $aside, 'preview' => 'tank/data-preview-b',
 	'switched' => array('tank/data', 'tank/data/kid', 'tank/data/kid/deep'), 'across' => array('tank/data/layer', 'tank/data/nob', 'tank/data/shut', 'tank/data/vol'),
 	'unmark' => array(), 'mountpoints' => array('tank/data' => array(null, $path), 'tank/data/kid' => array('/mnt/kidplace', "$path/kid"), 'tank/data/kid/deep' => array(null, null)),
-	'mounted' => array('tank/data', 'tank/data/kid', 'tank/data/kid/deep', 'tank/data/nob', 'tank/data/nob/under', $aside, "$aside/kid", "$aside/kid/deep"), 'key' => ''),
+	'mounted' => array('tank/data', 'tank/data/kid', 'tank/data/kid/deep', 'tank/data/nob', 'tank/data/nob/under', $aside, "$aside/kid", "$aside/kid/deep"), 'key' => '',
+	'keyed' => array(), 'sharing' => array()),
 	$plan, 'the plan of a switch back');
 same(array(1, array()), array(preg_match('/^[0-9a-f]{64}$/', $token), array_values(preg_grep('/^(?!list |get )/', $read('calls.log')))), 'a token, and zfs only read');
-// The review: the plan but the mountpoints and mounts, which stay in the backend; its token is the plan's.
+// The review: the plan but the mountpoints, the marks dropped, the mounts and what uses its key, which stay in the backend; its token is the plan's.
 $review = zfsmSwitchBackReview($aside);
-same(array(array('error', 'dataset', 'snapshot', 'aside', 'preview', 'switched', 'across', 'key', 'token'), $token), array(array_keys($review), $review['token']), 'the review');
+same(array(array('error', 'dataset', 'snapshot', 'aside', 'preview', 'switched', 'across', 'key', 'sharing', 'token'), $token), array(array_keys($review), $review['token']), 'the review');
 // The token binds which go back, which stay with it, and the preview's name.
 $add('datasets', array("tank/data/new\tfilesystem"));
 $made = zfsmSwitchBackPlan($aside);
@@ -278,7 +279,7 @@ foreach (array(
 	array("ZFSM_TEST_RENAME_FAIL=$aside", "cannot rename '$aside': dataset is busy$nobody", 'the aside given the dataset\'s name'),
 	// The undo of a mark unmounts nothing: one busy under the preview's name stops only an unmount.
 	array("ZFSM_TEST_RENAME_FAIL=$aside ZFSM_TEST_UNMOUNT_FAIL=$preview", "cannot rename '$aside': dataset is busy$nobody", 'the aside given the dataset\'s name, the preview busy'),
-	array("ZFSM_TEST_RENAME_FAIL=$preview/nob", "cannot rename '$preview/nob': dataset is busy$nobody", 'a move back across'),
+	array('ZFSM_TEST_RENAME_FAIL=tank/data/nob', "cannot rename 'tank/data/nob': dataset is busy$nobody", 'a move back across, into the aside'),
 	array("ZFSM_TEST_REMOUNT_OLD=1 ZFSM_TEST_MOUNT_FAIL=$preview/kid", "$preview/kid could not be mounted: cannot mount '/mnt/$preview/kid': directory is not empty",
 		'one that can\'t be mounted at the end, on OpenZFS 2.1'),
 ) as list($env, $why, $what)) {
@@ -306,8 +307,8 @@ $restore();
 // before the switch. The aside's folders go.
 mkdir("$path/kid", 0700, true);
 $answer = $back();
-same(array(array($aside => "Switched tank/data back. What it held until now is in $preview, at $at, a snapshot preview: Keep as Dataset or Discard Preview on Main."), array()),
-	array($answer['succeeded'], $answer['failed']), 'switched back');
+same(array('succeeded' => array($aside => "Switched tank/data back. What it held until now is in $preview, at $at, a snapshot preview: Keep as Dataset or Discard Preview on Main."),
+	'failed' => array()), $answer, 'switched back, nothing said');
 $made = array("$preview tank/data@b - $later $at yes", "$preview/kid tank/data/kid@b - $later - yes", "$preview/kid/deep tank/data/kid/deep@b - $later - yes");
 $expected = array_merge($start, $made);
 sort($expected, SORT_STRING);
