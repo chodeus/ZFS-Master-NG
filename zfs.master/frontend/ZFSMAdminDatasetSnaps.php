@@ -410,7 +410,7 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
   }
 
   // Every action ends here, then reloads: a failed request or an unreadable answer still says so, since the change may have happened.
-  // render(answer) gives the dialog's html and, if it is not info, its icon.
+  // render(answer) gives the dialog's html, and may give its icon (else info).
   function showResult(title, request, render = answer => ({html: formatAnswer(answer)})) {
 	// The list must not reload under a running action, or its result and the Main tab's refresh would be lost.
 	$('#zfsm-children').prop('disabled', true);
