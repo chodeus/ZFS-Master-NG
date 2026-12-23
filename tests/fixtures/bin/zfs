@@ -62,9 +62,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		case $n in "$2"|"$2"/*) [ "$(setter "$n" mountpoint)" = "$3" ] && continue ;; esac
 		case $(inherited "$n" mountpoint "/mnt/$n") in "$1"/*) set_prop "$n" zfsm_test_hidden yes ;; esac
 	done; }
-	# As zfs set or inherit of a mountpoint mounts (libzfs_changelist.c changelist_postfix): $1 and each below taking its mountpoint, canmount on, its key and a path, parents
-	# first; ZFSM_TEST_REMOUNT_OLD=1 (OpenZFS 2.1, unshared), one mounted before, or each when $1's mountpoint was ($2) legacy or none, canmount not noauto (cl_waslegacy).
-	# Its mounts never fail. One now legacy or none is unmounted (changelist_prefix).
+	# As zfs set or inherit of a mountpoint (libzfs_changelist.c): mounts $1 and each below taking it, canmount on, key and path, parents first, never failing; one now legacy or
+	# none unmounted. ZFSM_TEST_REMOUNT_OLD=1 (2.1, unshared): one mounted before, or each when $1's was ($2) legacy or none and canmount not noauto (cl_waslegacy).
 	remount() { s=$(setter "$1" mountpoint); w=0; case $2 in legacy|none) [ "$(prop "$1" canmount on)" = noauto ] || w=1 ;; esac
 		awk -F'\t' -v d="$1" '($1 == d || index($1, d "/") == 1) && $2 == "filesystem" { print $1 }' "$R/datasets" | sort | while IFS= read -r n; do
 			[ "$(setter "$n" mountpoint)" = "$s" ] || continue

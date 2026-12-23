@@ -100,6 +100,8 @@ define('ZFSM_TEST_SWITCH_BACK_SAID', array_merge(array_map(function($said) { ret
 	'What tank/CanarySb One/CanarySb Kid held before its switch is in tank/CanarySb Aside/CanarySb Kid, and their names no longer match: first rename tank/CanarySb One/CanarySb Kid '
 		.'to tank/CanarySb One/CanarySb Do first',
 	'tank/CanarySb One/CanarySb New and tank/CanarySb Aside/CanarySb New would both be named tank/CanarySb One/CanarySb New once switched back: rename one of them first',
+	// An unknown name with 'and' in it runs on to the next name's pool.
+	'tank/CanarySb One/CanarySb Nu and 2024 and tank/CanarySb Aside/CanarySb Nu and 2024 would both be named tank/CanarySb One/CanarySb Nu and 2024 once switched back: rename one of them first',
 	'Every preview name of tank/CanarySb One@CanarySbSnap is taken, up to -99. Discard some first',
 	'tank/CanarySb One is in use, and Switch back unmounts it and each below it. Using it now: (stopped looking after 3 seconds, there may be more). Stop them first',
 	'tank/CanarySb One is an encryption root, and Switch back does not load keys yet', 'a replication of tank/CanarySb Aside/CanarySb Kid is running')), array(
@@ -551,7 +553,7 @@ $switch = array("'" => '?', 'CanarySw One' => $token('CanarySw One'), 'CanarySw 
 foreach (ZFSM_TEST_SWITCH_SAID as $said) has(strtr("ZFS Snapshot Switch: tank/CanarySw One@CanarySwSnap failed: $said\n", $switch), $log, 'Switch\'s words stay: '.$said);
 // Under the previews' folder, which is no pool, each part of the path is a folder's name.
 $back = array("'" => '?', '/mnt/zfsm-preview/tank/' => '/mnt/'.$token('zfsm-preview').'/'.$token('tank').'/');
-foreach (array('CanarySb One', 'CanarySb Kid', 'CanarySb Aside', 'CanarySb Two', 'CanarySb Do first', 'CanarySb New', 'CanarySbSnap', 'CanarySb One-preview-CanarySbSnap') as $name) $back[$name] = $token($name);
+foreach (array('CanarySb One', 'CanarySb Kid', 'CanarySb Aside', 'CanarySb Two', 'CanarySb Do first', 'CanarySb New', 'CanarySb Nu and 2024', 'CanarySbSnap', 'CanarySb One-preview-CanarySbSnap') as $name) $back[$name] = $token($name);
 foreach (ZFSM_TEST_SWITCH_BACK_SAID as $said) has(strtr("ZFS Snapshot Switch Back: tank/CanarySb Aside failed: $said\n", $back), $log, 'Switch back\'s words stay: '.$said);
 has('Convert: cloning /mnt/tank/'.$ds.'/'.$token('Canary Mix | Live (in full)')." failed, so rsync copies it: cp failed\n", $log, 'a folder\'s name keeps the words that would end a dataset\'s');
 // Keep's words after a name stay: what it removed and why, what stayed and why; a name holding Keep's own words stays one token.
