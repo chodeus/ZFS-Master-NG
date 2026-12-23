@@ -19,8 +19,8 @@ function zfsmSwitchStepDataset($command) {
 
 // Runs $step's zfs command, with its input; its undo goes on $done once it ran, or before when zfs can make the change and still exit 1 as its mount failed
 // (clone before OpenZFS 2.4, zfs_do_clone; set and rename before 2.2, libzfs_changelist.c changelist_postfix). '' or why not.
-// A step with a property and a value is passed over when its dataset has that value, read as the step comes; unread, it fails.
 function zfsmSwitchStep($step, &$done) {
+	// $step[4], a property and a value: passed over when its dataset has that value, read as the step comes; unread, it fails.
 	if (isset($step[4])) {
 		$read = zfsmPreviewMarkOf(zfsmSwitchStepDataset($step[0]), $step[4][0]);
 		if ($read['error'] !== '') return $read['error'];

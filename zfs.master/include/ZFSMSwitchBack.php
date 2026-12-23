@@ -70,7 +70,7 @@ function zfsmSwitchBackRun($aside, $token, $now, $passphrase = '') {
 	}
 }
 
-// The steps of a switch back of $plan, as zfsmSwitchStepList's: unmounted, the aside's parts promoted back, its key loaded with $input, those
+// The steps of a switch back of $plan, as zfsmSwitchStepList's: unmounted, the aside's parts promoted back, its key loaded with $input unless it is, those
 // switched made the preview (its path, marked made at $now), the aside named the dataset, their mountpoints back, those across moved back, marks dropped.
 function zfsmSwitchBackStepList($plan, $now, $input) {
 	list($zdataset, $aside, $preview) = array($plan['dataset'], $plan['aside'], $plan['preview']);
@@ -79,7 +79,7 @@ function zfsmSwitchBackStepList($plan, $now, $input) {
 	rsort($down, SORT_STRING);
 	$steps = array_map(function($name) { return array(array('unmount', $name), null); }, $down);
 	foreach ($plan['switched'] as $child) $steps[] = array(array('promote', zfsmSwitchMoved($plan, $child)), array('promote', $child));
-	// The root again (dsl_crypt.c dsl_dataset_promote_crypt_sync), the aside has its key still loaded within a boot; after a reboot, Unlock loads only the dataset's.
+	// The root again (dsl_crypt.c dsl_dataset_promote_crypt_sync), the aside has its key still loaded in the boot of its switch; after a reboot, Unlock loads only the dataset's.
 	if ($plan['key'] !== '') $steps[] = array(array('load-key', $aside), null, false, $input, array('keystatus', 'available'));
 	// Set while it has the dataset's name, as zfsmSwitchStepList sets the aside's: one with its own mountpoint takes the preview's below it, but one
 	// with none or legacy keeps it: inherited, zfs would mount it (cl_waslegacy), on OpenZFS 2.1 before the preview, which would hide it.
