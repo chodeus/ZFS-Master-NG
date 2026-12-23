@@ -15,9 +15,7 @@ function zfsmSwitchSteps($steps, $mount, $undo, &$said = array()) {
 	$why = zfsmSwitchMount($mount);
 	if ($why === '') return '';
 	// Undone unmounted, as the steps ran: one it left mounted keeps the key an undo unloads busy.
-	$down = $mount;
-	rsort($down, SORT_STRING);
-	foreach ($down as $name) zfsmSwitchStep(array('run' => array('unmount', $name), 'skip' => array('mounted', 'no')), $done);
+	foreach (zfsmSwitchUnmountSteps($mount) as $step) zfsmSwitchStep($step, $done);
 	return zfsmSwitchUndo($done, $why, $undo);
 }
 
@@ -64,13 +62,18 @@ function zfsmSwitchUndo($done, $why, $undo) {
 	return $why.'. Nothing was switched'.$undo['back'].($left !== '' ? ', but '.$left : '').($notes ? '. '.implode(' ', $notes) : '');
 }
 
-// The steps that unload $root's key: each of $using unmounted, deepest first, passed over when not mounted; then the unload, undone with $input. Refused
-// while an open volume uses it, the run goes on and says so (zfsmSwitchKeyLeft, $what).
+// The steps that unload $root's key: each of $using unmounted (zfsmSwitchUnmountSteps), then the unload, undone with $input. Refused while an open
+// volume uses it, the run goes on and says so (zfsmSwitchKeyLeft, $what).
 function zfsmSwitchUnloadSteps($root, $using, $input, $what) {
-	rsort($using, SORT_STRING);
-	$steps = array_map(function($user) { return array('run' => array('unmount', $user), 'skip' => array('mounted', 'no')); }, $using);
+	$steps = zfsmSwitchUnmountSteps($using);
 	$steps[] = array('run' => array('unload-key', $root), 'undo' => array('load-key', $root), 'undo_input' => $input, 'left' => zfsmSwitchKeyLeft($root, $what));
 	return $steps;
+}
+
+// The steps that unmount each of $names, deepest first, each passed over when not mounted.
+function zfsmSwitchUnmountSteps($names) {
+	rsort($names, SORT_STRING);
+	return array_map(function($name) { return array('run' => array('unmount', $name), 'skip' => array('mounted', 'no')); }, $names);
 }
 
 // What a key of $root left loaded leaves: $what still opens, as a promote by hand would find it. ZFSM_DIAG_SWITCH knows these words.
