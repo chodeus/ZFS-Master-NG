@@ -316,6 +316,8 @@ $nobody = $busy.'. No process using it could be found; a reboot may clear a stal
 $mountinfo(array_merge($ours, array('44 41 0:44 / /mnt/tank/data/z/c/my\\040a rw - zfs tank/data/my\\040a rw')));
 same($busy.'. tank/data/my a is mounted inside the folder of tank/data/z/c, but is not below it by name, so zfs leaves it mounted: move its mountpoint or unmount it first.',
 	zfsmBusyExplained($busy, 'tank/data/z'), 'one mounted inside its folder, not below it by name, is named with the nearest folder');
+same("cannot destroy snapshot tank/data/z@s: dataset is busy. No process using it could be found; a reboot may clear a stale mount.",
+	zfsmBusyExplained('cannot destroy snapshot tank/data/z@s: dataset is busy', 'tank/data/z'), 'a busy destroy, as of a held snapshot: none named');
 $mountinfo($ours);
 same($nobody, zfsmBusyExplained($busy, 'tank/data/z'), 'those below it by name, its snapshots and a folder whose name only starts the same are not');
 unlink($mount.'/root/proc/self/mountinfo');

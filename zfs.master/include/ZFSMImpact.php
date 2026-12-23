@@ -360,7 +360,8 @@ function zfsmBusyExplained($message, $dataset) {
 	if ($users) return rtrim($message, '. ').'. Using it now: '.implode('; ', array_slice($users, 0, 10));
 	// Lock and a switch unmount each dataset using the key before zfs unload-key: what still holds it is likely an open volume.
 	if (strpos($plain, "Key unload error: '' is busy") === 0) return rtrim($message, '. ').'. No process using its files could be found: a volume that uses its key may be open, such as a running VM\'s disk.';
-	$inside = zfsmMountedInside($dataset);
+	// Only an unmount: a held snapshot's destroy is busy too (dsl_destroy.c).
+	$inside = strpos($plain, "cannot unmount '': dataset is busy") !== false ? zfsmMountedInside($dataset) : array();
 	return rtrim($message, '. ').'. '.($inside ? $inside[0].' is mounted inside the folder of '.$inside[1].', but is not below it by name, so zfs leaves it mounted: move its mountpoint or unmount it first.' : 'No process using it could be found; a reboot may clear a stale mount.');
 }
 
