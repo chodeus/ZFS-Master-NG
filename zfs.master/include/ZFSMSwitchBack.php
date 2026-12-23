@@ -95,7 +95,7 @@ function zfsmSwitchBackStepList($plan, $now, $input) {
 	if ($plan['key'] !== '') {
 		$using = array_merge(array_map(function($name) use ($plan) { return zfsmUnderAny($name, $plan['across']) ? zfsmSwitchMoved($plan, $name) : $name; }, $plan['keyed']), $plan['sharing']);
 		$unload = zfsmSwitchUnloadSteps($zdataset, $using, $input, 'what it held until now');
-		// Loaded again last in an undo, once those across are back below it: load-key makes their volumes' device nodes, which the aside's unload removed.
+		// Loaded again last in an undo, once those across are back below it: load-key makes their volumes' device nodes, which an undo's unload of the aside's key removes.
 		$unload[count($unload) - 1]['undo_last'] = true;
 		$steps = array_merge($steps, $unload);
 	}
