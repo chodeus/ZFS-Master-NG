@@ -90,6 +90,7 @@ $routes = array(
 	'previewswitch' => array('cmd' => 'previewswitch', 'snapshot' => 'tank/data@b'),
 	'previewswitchback' => array('cmd' => 'previewswitchback', 'zdataset' => 'tank/data-switched-2026-12-22'),
 	'switchback' => array('cmd' => 'switchback', 'zdataset' => 'tank/data-switched-2026-12-22'),
+	'switchbackkey' => array('cmd' => 'switchback', 'zdataset' => 'tank/data-switched-2026-12-22', 'passphrase' => 'secret'),
 	// Switch: the review's token, filled in below, but the stale one's.
 	'switchsnapshot' => array('cmd' => 'switchsnapshot', 'snapshot' => 'tank/data@b'),
 	'switchsnapshotbusy' => array('cmd' => 'switchsnapshot', 'snapshot' => 'tank/data@b'),
@@ -101,7 +102,7 @@ $routes = array(
 	'replicaremovehost' => array('cmd' => 'replicaremove', 'name' => 'box', 'list' => 'hosts', 'server' => ''),
 	'replicaremovewrong' => array('cmd' => 'replicaremove', 'name' => 'box', 'list' => 'keys', 'server' => ''),
 );
-$replication = array('previewreplicate', 'previewreplicateopen', 'replicatedataset', 'previewcryptopen', 'previewdecrypt', 'replicatedecrypt', 'scheduledecrypt', 'previewsendwrong', 'replicatesendwrong', 'schedulesendwrong', 'scheduleremake', 'previewreplace', 'previewremakewrong', 'previewreplacewrong', 'replicatereplacewrong', 'schedulereplace', 'scheduletickswrong', 'schedulepicked', 'schedulenowhere', 'schedulekeep', 'schedulecopykeeps', 'schedulekeepchange', 'schedulekeepchangewrong', 'schedulesnapshots', 'schedulesnapshotstiers', 'schedulesnapshotsleaveout', 'schedulesnapshotsleaveoutshape', 'schedulesnapshotsnote', 'schedulesnapshotsnotewrong', 'schedulecopiesleaveoutwrong', 'schedulesnapshotswrong', 'schedulesnapshotsown', 'schedulecopies', 'schedulecopiesnowhere', 'schedulecopiesserver', 'scheduledataset', 'scheduledatasetwrong', 'scheduledatasetserver', 'scheduledatasetnote', 'previewschedules', 'previewschedulesbad', 'schedulefolder', 'schedulefolderkeepwrong', 'schedulefolderout', 'schedulefolders', 'schedulefolderskeepwrong', 'schedulefoldersleaveoutwrong', 'schedulefoldersoff', 'previewtakeover', 'takeover', 'previewsnapshot', 'previewsnapshotwrong', 'discardpreview', 'keeppreview', 'previewswitch', 'previewswitchback', 'switchback', 'switchsnapshot', 'switchsnapshotbusy', 'switchsnapshotwrong', 'switchsnapshotmarked', 'switchsnapshotkey', 'replicaremove', 'replicaremovehost', 'replicaremovewrong', 'schedulerun', 'schedulerunsaved');
+$replication = array('previewreplicate', 'previewreplicateopen', 'replicatedataset', 'previewcryptopen', 'previewdecrypt', 'replicatedecrypt', 'scheduledecrypt', 'previewsendwrong', 'replicatesendwrong', 'schedulesendwrong', 'scheduleremake', 'previewreplace', 'previewremakewrong', 'previewreplacewrong', 'replicatereplacewrong', 'schedulereplace', 'scheduletickswrong', 'schedulepicked', 'schedulenowhere', 'schedulekeep', 'schedulecopykeeps', 'schedulekeepchange', 'schedulekeepchangewrong', 'schedulesnapshots', 'schedulesnapshotstiers', 'schedulesnapshotsleaveout', 'schedulesnapshotsleaveoutshape', 'schedulesnapshotsnote', 'schedulesnapshotsnotewrong', 'schedulecopiesleaveoutwrong', 'schedulesnapshotswrong', 'schedulesnapshotsown', 'schedulecopies', 'schedulecopiesnowhere', 'schedulecopiesserver', 'scheduledataset', 'scheduledatasetwrong', 'scheduledatasetserver', 'scheduledatasetnote', 'previewschedules', 'previewschedulesbad', 'schedulefolder', 'schedulefolderkeepwrong', 'schedulefolderout', 'schedulefolders', 'schedulefolderskeepwrong', 'schedulefoldersleaveoutwrong', 'schedulefoldersoff', 'previewtakeover', 'takeover', 'previewsnapshot', 'previewsnapshotwrong', 'discardpreview', 'keeppreview', 'previewswitch', 'previewswitchback', 'switchback', 'switchbackkey', 'switchsnapshot', 'switchsnapshotbusy', 'switchsnapshotwrong', 'switchsnapshotmarked', 'switchsnapshotkey', 'replicaremove', 'replicaremovehost', 'replicaremovewrong', 'schedulerun', 'schedulerunsaved');
 
 $route = $argv[1] ?? '';
 // tests/run_http_inventory_tests.sh runs every route this names.
@@ -131,8 +132,9 @@ if (in_array($route, $replication, true)) {
 		.(in_array($route, array('previewtakeover', 'takeover'), true) ? "tank/data@autosnap_2026-11-17_00:00:01_hourly\t13\t30\n" : '')
 		.($route === 'previewsnapshot' ? "tank/data/kid@b\t14\t20\n" : ''));
 	// Encrypted for Send's Decrypted; its key not loaded where only Decrypted is then refused, which shows the choice got there. Switch's an
-	// encryption root, whose passphrase the fake takes only as the route's.
-	$crypt = array('switchsnapshotkey' => "tank/data\tencryption\taes-256-gcm\ntank/data\tkeylocation\tprompt\n", 'previewcryptopen' => "tank/data\tencryption\taes-256-gcm\n", 'previewdecrypt' => "tank/data\tencryption\taes-256-gcm\n", 'replicatedecrypt' => "tank/data\tencryption\taes-256-gcm\ntank/data\tkeystatus\tunavailable\n");
+	// encryption root, whose passphrase the fake takes only as the route's; Switch back's too, its aside's key not loaded, as after a reboot.
+	$crypt = array('switchsnapshotkey' => "tank/data\tencryption\taes-256-gcm\ntank/data\tkeylocation\tprompt\n",
+		'switchbackkey' => "tank/data\tencryption\taes-256-gcm\ntank/data\tkeylocation\tprompt\ntank/data-switched-2026-12-22\tencryption\taes-256-gcm\ntank/data-switched-2026-12-22\tencryptionroot\ttank/data\ntank/data-switched-2026-12-22\tkeystatus\tunavailable\n", 'previewcryptopen' => "tank/data\tencryption\taes-256-gcm\n", 'previewdecrypt' => "tank/data\tencryption\taes-256-gcm\n", 'replicatedecrypt' => "tank/data\tencryption\taes-256-gcm\ntank/data\tkeystatus\tunavailable\n");
 	file_put_contents($pool.'/props', $crypt[$route] ?? ($route === 'scheduledecrypt' ? $crypt['replicatedecrypt'] : ($replaced ? "backup/data\treadonly\ton\n" : ''))
 		.($made ? "tank/data-preview-b\torigin\ttank/data@b\ntank/data-preview-b\tzfs.master:preview\t1700000000\ntank/data-preview-b\tmountpoint\t/mnt/zfsm-preview/tank/data-preview-b\n"
 			."tank/data@b\tclones\ttank/data-preview-b\n" : '').(strpos($route, 'switchsnapshot') === 0 ? "tank/data\tmounted\tyes\n" : ''));
@@ -142,7 +144,7 @@ if (in_array($route, $replication, true)) {
 		file_put_contents($pool.'/props', "tank/data/my dataset is busy\tzfs.master:switch\tto\n", FILE_APPEND);
 	}
 	// Switch back's: tank/data switched to b, what it held set aside.
-	if ($route === 'previewswitchback' || $route === 'switchback') {
+	if (in_array($route, array('previewswitchback', 'switchback', 'switchbackkey'), true)) {
 		file_put_contents($pool.'/datasets', "tank\tfilesystem\ntank/data-switched-2026-12-22\tfilesystem\n", FILE_APPEND);
 		file_put_contents($pool.'/props', "tank/data\tzfs.master:switch\tto\ntank/data-switched-2026-12-22\torigin\ttank/data@b\ntank/data-switched-2026-12-22\tzfs.master:switch\taway\n", FILE_APPEND);
 	}
@@ -176,8 +178,8 @@ if ($route === 'rollbacksnapshot') $_POST['token'] = zfsmRollbackPreview($_POST[
 if ($route === 'destroydataset') $_POST['token'] = zfsmDestroyPreview($_POST['zdataset'], $_POST['force'])['token'];
 if ($route === 'destroysnapshot') $_POST['token'] = zfsmDestroyPreview($_POST['snapshot'], $_POST['recursive'])['token'];
 if (in_array($route, array('switchsnapshot', 'switchsnapshotbusy', 'switchsnapshotkey'), true)) $_POST['token'] = zfsmSwitchPlan($_POST['snapshot'], time())['token'];
-if ($route === 'switchsnapshotkey') putenv('ZFSM_TEST_PASSPHRASE=secret');
-if ($route === 'switchback') $_POST['token'] = zfsmSwitchBackPlan($_POST['zdataset'])['token'];
+if ($route === 'switchsnapshotkey' || $route === 'switchbackkey') putenv('ZFSM_TEST_PASSPHRASE=secret');
+if ($route === 'switchback' || $route === 'switchbackkey') $_POST['token'] = zfsmSwitchBackPlan($_POST['zdataset'])['token'];
 if ($route === 'switchsnapshotbusy') putenv('ZFSM_TEST_UNMOUNT_FAIL=tank/data');
 
 // A snapshot schedule of tank/data on every minute, and Snapshots Pattern with no seconds: Take Snapshot is refused at any second.
@@ -360,6 +362,8 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 		'switchsnapshotwrong' => $answer === array('succeeded' => array(), 'failed' => array('tank/data@b' => 'What this would switch has changed since you reviewed it. Nothing was switched; please review it again.'))
 			&& strpos(file_get_contents(getenv('ZFSM_TEST_REPL_DIR').'/datasets'), 'switched') === false,
 		'switchsnapshotmarked' => $answer === array('succeeded' => array(), 'failed' => array('tank/data@b' => 'Nothing was switched: tank/data/my dataset is busy, below tank/data, is part of a switch to an older snapshot: Switch back first')),
+		// An encryption root switched back with the passphrase it posts, which loads the aside's key.
+		'switchbackkey' => array_keys($answer['succeeded'] ?? array()) === array('tank/data-switched-2026-12-22'),
 		// An encryption root, switched with the passphrase it posts.
 		'switchsnapshotkey' => array_keys($answer['succeeded'] ?? array()) === array('tank/data@b'),
 		// A server removed while Server has it chosen stays there, chosen: Save says why not.

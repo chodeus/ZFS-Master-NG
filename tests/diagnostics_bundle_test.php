@@ -104,8 +104,10 @@ define('ZFSM_TEST_SWITCH_BACK_SAID', array_merge(array_map(function($said) { ret
 	'tank/CanarySb One/CanarySb Nu and 2024 and tank/CanarySb Aside/CanarySb Nu and 2024 would both be named tank/CanarySb One/CanarySb Nu and 2024 once switched back: rename one of them first',
 	'Every preview name of tank/CanarySb One@CanarySbSnap is taken, up to -99. Discard some first',
 	'tank/CanarySb One is in use, and Switch back unmounts it and each below it. Using it now: (stopped looking after 3 seconds, there may be more). Stop them first',
-	'tank/CanarySb One is an encryption root, and Switch back does not load keys yet', 'a replication of tank/CanarySb Aside/CanarySb Kid is running')), array(
+	'tank/CanarySb One is an encryption root, and Switch back may have to load its key again: enter its passphrase', 'a replication of tank/CanarySb Aside/CanarySb Kid is running')), array(
 	'What this would switch back has changed since you reviewed it. Nothing was switched back; please review it again.',
+	"tank/CanarySb Aside could not be read: cannot get property for 'tank/CanarySb Aside': Input/output error. Nothing was switched back",
+	"Key load error: Incorrect key provided for 'tank/CanarySb Aside'. Nothing was switched back",
 	"cannot promote 'tank/CanarySb Aside/CanarySb Kid': permission denied. Undoing it stopped at tank/CanarySb One (zfs inherit: cannot inherit mountpoint for "
 		."'tank/CanarySb One': permission denied), and what the switch back did before that is not undone",
 	"tank/CanarySb One-preview-CanarySbSnap/CanarySb Kid could not be mounted: cannot mount '/mnt/zfsm-preview/tank/CanarySb One-preview-CanarySbSnap/CanarySb Kid': directory "

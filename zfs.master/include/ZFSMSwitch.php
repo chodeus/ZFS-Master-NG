@@ -60,8 +60,7 @@ function zfsmSwitchRun($snapshot, $token, $now, $passphrase = '') {
 		$plan = zfsmSwitchPlan($snapshot, $now);
 		if ($plan['error'] !== '') return zfsmFailure($snapshot, 'Nothing was switched: '.$plan['error']);
 		if (!is_string($token) || !hash_equals($plan['token'], $token)) return zfsmFailure($snapshot, 'What this would switch has changed since you reviewed it. Nothing was switched; please review it again.');
-		$input = $plan['key'] === 'prompt' ? (is_string($passphrase) ? $passphrase : '')."\n" : null;
-		$why = zfsmSwitchKeyCheck($plan, $input);
+		list($input, $why) = zfsmSwitchKeyCheck($plan, $passphrase, 'a switch must load its key again');
 		if ($why !== '') return zfsmFailure($snapshot, 'Nothing was switched: '.$why);
 		$why = zfsmSwitchSteps(zfsmSwitchStepList($snapshot, $plan, $input), zfsmSwitchAfter($plan), array('folders' => array(zfsmPreviewMountpoint($plan['aside'])), 'mounted' => $plan['mounted'], 'back' => ''));
 		if ($why !== '') return zfsmFailure($snapshot, $why);
@@ -159,16 +158,17 @@ function zfsmSwitchChildWhy($child, $row) {
 	return $row[6] === $child ? 'an encryption root' : '';
 }
 
-// Why the key of $plan's dataset, an encryption root, could not be loaded again after the promote (zfsmSwitchSteps), as load-key -n checks it
-// with $input before any change; '' when it can, or when it is no encryption root.
-function zfsmSwitchKeyCheck($plan, $input) {
-	if ($plan['key'] === '') return '';
-	if ($input === "\n") return $plan['dataset'].' is an encryption root, and a switch must load its key again: enter its passphrase';
+// What zfs load-key reads after the promote (zfsmSwitchSteps), which moves the key of $plan's dataset: $passphrase when zfs asks for it, else null; and
+// why that could not load it, as load-key -n checks it before any change, '' when it can or it is no encryption root. $need: why the passphrase is asked.
+function zfsmSwitchKeyCheck($plan, $passphrase, $need) {
+	if ($plan['key'] === '') return array(null, '');
+	$input = $plan['key'] === 'prompt' ? (is_string($passphrase) ? $passphrase : '')."\n" : null;
+	if ($input === "\n") return array($input, $plan['dataset'].' is an encryption root, and '.$need.': enter its passphrase');
 	$check = runProcess('zfs', array('load-key', '-n', $plan['dataset']), $input);
-	if (($check['code'] ?? 1) === 0) return '';
+	if (($check['code'] ?? 1) === 0) return array($input, '');
 	// Its count of keys checked, a line of its own, says nothing more.
 	$check['output'] = implode("\n", preg_grep('/^\d+ \/ \d+ key\(s\) successfully verified$/', zfsmLines($check['output'] ?? ''), PREG_GREP_INVERT));
-	return zfsmCommandError($check, 'zfs load-key failed');
+	return array($input, zfsmCommandError($check, 'zfs load-key failed'));
 }
 
 // Why a switch already holds $zdataset or one below it, of $rows (ZFSM_SWITCH_TREE's); '' when none.

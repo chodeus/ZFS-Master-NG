@@ -40,8 +40,8 @@ function zfsmSwitchBackReview($aside) {
 }
 
 // Switch back: zfsmSwitchBackPlan's steps (zfsmSwitchBackStepList) under zfsmScheduleCopiesHold's replication locks of the dataset and $aside,
-// while $token is still the review's; the preview marked as made at $now.
-function zfsmSwitchBackRun($aside, $token, $now) {
+// while $token is still the review's; the preview marked as made at $now. $passphrase as zfsmSwitchRun's, for $aside's key once it is the root again.
+function zfsmSwitchBackRun($aside, $token, $now, $passphrase = '') {
 	if (!zfsmValidDatasetName($aside)) return zfsmFailure($aside, 'Invalid dataset name');
 	$found = zfsmSwitchBackFound($aside);
 	if ($found['error'] !== '') return zfsmFailure($aside, 'Nothing was switched back: '.$found['error']);
@@ -55,10 +55,11 @@ function zfsmSwitchBackRun($aside, $token, $now) {
 		$plan = zfsmSwitchBackPlan($aside);
 		if ($plan['error'] !== '') return zfsmFailure($aside, 'Nothing was switched back: '.$plan['error']);
 		if (!is_string($token) || !hash_equals($plan['token'], $token)) return zfsmFailure($aside, 'What this would switch back has changed since you reviewed it. Nothing was switched back; please review it again.');
-		if ($plan['key'] !== '') return zfsmFailure($aside, 'Nothing was switched back: '.$plan['dataset'].' is an encryption root, and Switch back does not load keys yet');
+		list($input, $why) = zfsmSwitchKeyCheck($plan, $passphrase, 'Switch back may have to load its key again');
+		if ($why !== '') return zfsmFailure($aside, 'Nothing was switched back: '.$why);
 		$mount = array_map(function($name) use ($plan) { return zfsmSwitchBackNamed($plan, $name); }, $plan['mounted']);
 		sort($mount, SORT_STRING);
-		$why = zfsmSwitchSteps(zfsmSwitchBackStepList($plan, $now), $mount, array('folders' => array(zfsmPreviewMountpoint($plan['preview'])), 'mounted' => $plan['mounted'], 'back' => ' back'));
+		$why = zfsmSwitchSteps(zfsmSwitchBackStepList($plan, $now, $input), $mount, array('folders' => array(zfsmPreviewMountpoint($plan['preview'])), 'mounted' => $plan['mounted'], 'back' => ' back'));
 		if ($why !== '') return zfsmFailure($aside, $why);
 		zfsmSwitchBackTidy($plan, $mount);
 		$where = zfsmPreviewUnmounted(array($plan['preview'])) === array(array(), '') ? ', at '.zfsmPreviewMountpoint($plan['preview']) : '';
@@ -69,15 +70,17 @@ function zfsmSwitchBackRun($aside, $token, $now) {
 	}
 }
 
-// The steps of a switch back of $plan, as zfsmSwitchStepList's: unmounted, the aside's parts promoted back, those switched made the preview
-// (its path, marked made at $now), the aside named the dataset, their mountpoints back, those across moved back and the marks left dropped.
-function zfsmSwitchBackStepList($plan, $now) {
+// The steps of a switch back of $plan, as zfsmSwitchStepList's: unmounted, the aside's parts promoted back, its key loaded with $input unless it is, those
+// switched made the preview (its path, marked made at $now), the aside named the dataset, their mountpoints back, those across moved back, marks dropped.
+function zfsmSwitchBackStepList($plan, $now, $input) {
 	list($zdataset, $aside, $preview) = array($plan['dataset'], $plan['aside'], $plan['preview']);
 	$previewed = function($child) use ($plan) { return zfsmSwitchBackPreviewed($plan, $child); };
 	$down = $plan['mounted'];
 	rsort($down, SORT_STRING);
 	$steps = array_map(function($name) { return array(array('unmount', $name), null); }, $down);
 	foreach ($plan['switched'] as $child) $steps[] = array(array('promote', zfsmSwitchMoved($plan, $child)), array('promote', $child));
+	// The root again (dsl_crypt.c dsl_dataset_promote_crypt_sync), the aside has its key still loaded in the boot of its switch; after a reboot, Unlock loads only the dataset's.
+	if ($plan['key'] !== '') $steps[] = array(array('load-key', $aside), null, false, $input, array('keystatus', 'available'));
 	// Set while it has the dataset's name, as zfsmSwitchStepList sets the aside's: one with its own mountpoint takes the preview's below it, but one
 	// with none or legacy keeps it: inherited, zfs would mount it (cl_waslegacy), on OpenZFS 2.1 before the preview, which would hide it.
 	$kept = array();

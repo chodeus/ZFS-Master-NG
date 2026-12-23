@@ -422,9 +422,6 @@ $restore();
 // it has no key to load.
 $add('props', array("tank/data\tencryption\taes-256-gcm", "tank/data\tkeylocation\tprompt"));
 same('prompt', zfsmSwitchBackPlan($aside)['key'], 'an encryption root zfs asks the key of');
-@unlink($work.'/calls.log');
-same(array(array($aside => 'Nothing was switched back: tank/data is an encryption root, and Switch back does not load keys yet'), array()),
-	array($back()['failed'], array_values(preg_grep('/^(?!list |get )/', $read('calls.log')))), 'whose switch back is refused, zfs only read');
 $set('tank/data', 'keylocation', 'file:///root/data.key');
 same('location', zfsmSwitchBackPlan($aside)['key'], 'one whose key is in a file');
 putenv('ZFSM_TEST_PREVIEW_GET_FAIL=mark');

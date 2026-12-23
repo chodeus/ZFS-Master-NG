@@ -377,7 +377,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		fi
 		# Discard Preview's read: -r name, property, value and source of it and below, origin a clone's own (else - -) and a user property
 		# inherited; ZFSM_TEST_PREVIEW_GET_FAIL=1 (or =its dataset) fails it, partial after its rows. And one value of one, Promote's and Keep's (=1, =mark
-		# or =its dataset fails it, =switch only Switch's mark, =origin only the origin).
+		# or =its dataset fails it, =switch only Switch's mark, =origin only the origin, =keystatus only that: its encryption root's, as zfs gives it).
 		if [ "$3" = -r ] && [ "$7" = name,property,value,source ]; then
 			case "${ZFSM_TEST_PREVIEW_GET_FAIL:-0}" in 1|"$last_arg") printf "cannot get property for '%s': Input/output error\n" "$last_arg" >&2; exit 1 ;; esac
 			awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1 { print $1 }' "$R/datasets" | while IFS= read -r n; do
@@ -390,8 +390,9 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			exit 0
 		fi
 		if [ "$4" = value,source ]; then
-			case "${ZFSM_TEST_PREVIEW_GET_FAIL:-0}:$5" in 1:*|mark:*|switch:zfs.master:switch|origin:origin|"$last_arg":*) printf "cannot get property for '%s': Input/output error\n" "$last_arg" >&2; exit 1 ;; esac
+			case "${ZFSM_TEST_PREVIEW_GET_FAIL:-0}:$5" in 1:*|mark:*|switch:zfs.master:switch|origin:origin|keystatus:keystatus|"$last_arg":*) printf "cannot get property for '%s': Input/output error\n" "$last_arg" >&2; exit 1 ;; esac
 			[ "$5" = origin ] && { printf '%s\t-\n' "$(prop "$last_arg" origin -)"; exit 0; }
+			[ "$5" = keystatus ] && { printf '%s\t-\n' "$(cprop "$last_arg" keystatus)"; exit 0; }
 			s=$(source_of "$last_arg" "$5"); [ "$s" = default ] && s=-; printf '%s\t%s\n' "$(inherited "$last_arg" "$5" -)" "$s"; exit 0; fi
 		# Switch's read of what each filesystem in it and below sets itself, as -s local,received gives it: the props this pool holds, but those
 		# zfs only reports (and this fake's own); ZFSM_TEST_CARRIED_FAIL=1 fails it after the first line, as zfs goes on and exits 1.
@@ -630,6 +631,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
 		r=$(prop "$last_arg" encryptionroot "$last_arg")
 		[ "$r" = "$last_arg" ] || { printf "Key load error: Keys must be loaded for encryption root of '%s' (%s).\n" "$last_arg" "$r" >&2; exit 1; }
+		# A loaded one is refused, its key not read, unless -n (libzfs_crypto.c zfs_crypto_load_key; zfs_main.c load_unload_keys exits 255).
+		{ contains_arg -n "$@" || [ "$(cprop "$last_arg" keystatus)" != available ]; } || { printf "Key load error: Key already loaded for '%s'.\n" "$last_arg" >&2; exit 255; }
 		pw=; read -r pw || :; asks=0; [ "$(prop "$last_arg" keylocation prompt)" = prompt ] && asks=1
 		[ "$asks" = 1 ] && [ -z "$pw" ] && { printf "Key load error: Failed to get passphrase for '%s'.\n" "$last_arg" >&2; exit 1; }
 		wrong=0; [ "$asks" = 1 ] && [ -n "${ZFSM_TEST_PASSPHRASE:-}" ] && [ "$pw" != "$ZFSM_TEST_PASSPHRASE" ] && wrong=1
