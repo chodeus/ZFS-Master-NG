@@ -371,9 +371,8 @@ async function confirm() {
     return Array.from(menu, option => option.text).filter(text => ['Discard Preview', 'Keep as Dataset', 'Promote Dataset'].includes(text));
   });
   assert.deepEqual(menus, [['Discard Preview', 'Keep as Dataset'], ['Discard Preview'], [], ['Discard Preview']], 'Keep as Dataset only on the top preview of a tree');
-  // A switch's aside (a clone, marked away) offers Switch Back outside Destructive Mode and no Promote; those inside it inherit the mark and
-  // offer neither; the dataset switched (marked to, no origin once promoted) offers neither; a clone made below it, of a snapshot outside
-  // the switch, keeps Promote, which zfsmSwitchPromoteWhy allows.
+  // A switch's aside (a clone, marked away) offers Switch Back outside Destructive Mode and no Promote; inside it and the dataset switched
+  // (marked to), neither; a clone made later below the switched dataset keeps Promote, which zfsmSwitchPromoteWhy allows.
   const aside = (name, origin, extra) => ds(name, {'zfs.master:switch': 'away', origin, ...extra});
   tree.innerHTML = window.generateDatasetArrayRows('tank', aside('tank/data-switched-2026-12-23', 'tank/data@a', {child: {kid: aside('tank/data-switched-2026-12-23/kid', 'tank/data/kid@a',
     {child: {deep: aside('tank/data-switched-2026-12-23/kid/deep', 'tank/data/kid/deep@a')}})}}), 'zdataset-tank', true, 0, 30, {text: 1})
@@ -383,7 +382,7 @@ async function confirm() {
     window.eval(button.getAttribute('onclick'));
     return Array.from(menu, option => option.text).filter(text => ['Promote Dataset', 'Switch Back'].includes(text));
   });
-  assert.deepEqual(asideMenus, [['Switch Back'], [], [], [], ['Promote Dataset']], 'Switch Back only on the aside itself, and Promote on none of the switch');
+  assert.deepEqual(asideMenus, [['Switch Back'], [], [], [], ['Promote Dataset']], 'Switch Back only on the aside itself, Promote on none of the switch, kept on a clone made below it later');
   window.eval(handlers('function discardPreview(', 'function renameDataset('));
   const formatAt = page.indexOf('function formatAnswer(');
   window.eval(page.slice(formatAt, page.indexOf('\n  }\n', formatAt) + 4));
