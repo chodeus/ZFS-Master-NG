@@ -94,7 +94,10 @@ function zfsmSwitchBackStepList($plan, $now, $input) {
 	// Left loaded under the dataset's dir, which becomes the preview, its key would open that at a promote by hand: unloaded while the dataset is the root.
 	if ($plan['key'] !== '') {
 		$using = array_merge(array_map(function($name) use ($plan) { return zfsmUnderAny($name, $plan['across']) ? zfsmSwitchMoved($plan, $name) : $name; }, $plan['keyed']), $plan['sharing']);
-		$steps = array_merge($steps, zfsmSwitchUnloadSteps($zdataset, $using, $input, 'what it held until now'));
+		$unload = zfsmSwitchUnloadSteps($zdataset, $using, $input, 'what it held until now');
+		// Loaded again last in an undo, once those across are back below it: load-key makes their volumes' device nodes, which the aside's unload removed.
+		$unload[count($unload) - 1]['undo_last'] = true;
+		$steps = array_merge($steps, $unload);
 	}
 	foreach ($plan['switched'] as $child) $steps[] = array('run' => array('promote', zfsmSwitchMoved($plan, $child)), 'undo' => array('promote', $child));
 	// The root again (dsl_crypt.c dsl_dataset_promote_crypt_sync), the aside has its key loaded only when the switch could not unload it (an open volume).

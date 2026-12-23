@@ -197,6 +197,12 @@ foreach (array(
 		"$what failing: undone, the dataset's key loaded again");
 	same(array(array('tank/data yes', 'tank/data/kid yes', 'tank/data/nob yes'), array(0, 'unavailable')), array($mounted(), $byHand($aside)), 'each mounted, and no key left under the aside');
 }
+// The dataset's key loaded again last, once those across are back below it: load-key makes the device nodes of volumes there, which the
+// undo's unload of the aside removed, and a rename only renames them.
+$switch('prompt');
+$back('secret', 'ZFSM_TEST_RENAME_FAIL=tank/data');
+same(array("rename tank/data/nob $aside/nob", 'unload-key tank/data', "load-key $aside", "unload-key $aside", "rename $aside/nob tank/data/nob", 'load-key tank/data'),
+	array_values(preg_grep('/^((un)?load-key \S+|rename \S+ \S+)$/', $read('calls.log'))), 'undone: the dataset\'s key loaded after those across moved back');
 // The undo's unload of the aside's key refused: the undo goes on, and says the aside still opens so.
 $switch('prompt');
 $was = array($state(), $keys());

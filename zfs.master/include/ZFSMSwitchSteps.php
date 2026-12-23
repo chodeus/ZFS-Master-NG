@@ -38,7 +38,10 @@ function zfsmSwitchStep($step, &$done) {
 	if ($first) $done[] = $undo;
 	$result = runProcess('zfs', $step['run'], $step['input'] ?? null);
 	if (($result['code'] ?? 1) !== 0) return zfsmCommandError($result, 'zfs '.$step['run'][0].' failed');
-	if (!$first && $undo !== null) $done[] = $undo;
+	if ($first || $undo === null) return '';
+	// 'undo_last': its undo runs after those of the steps before it too.
+	if ($step['undo_last'] ?? false) array_unshift($done, $undo);
+	else $done[] = $undo;
 	return '';
 }
 
