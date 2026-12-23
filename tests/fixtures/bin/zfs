@@ -32,6 +32,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 	R=$ZFSM_TEST_REPL_DIR
 	touch "$R/datasets" "$R/marks" "$R/props" "$R/holds"
 	next_txg() { t=$(( $(cat "$R/txg" 2>/dev/null || echo 100) + 1 )); echo "$t" > "$R/txg"; echo "$t"; }
+	# Each mounted one, by its last mounted line as prop reads it.
+	mounted_names() { awk -F'\t' '$2 == "mounted" { m[$1] = $3 } END { for (n in m) if (m[n] == "yes") print n }' "$R/props"; }
 	prop() { v=$(awk -F'\t' -v n="$1" -v p="$2" '$1 == n && $2 == p { v = $3 } END { print v }' "$R/props"); if [ -n "$v" ]; then echo "$v"; else echo "$3"; fi; }
 	# A property is one line of props: a line break in its value is kept as RS (0x1E, which no note can hold), which the notes read prints back,
 	# and a tab as US (0x1F), which the -r property read prints back.
@@ -56,7 +58,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 	cprop() { e=$(prop "$1" encryption off); case "$2:$e" in encryption:*) echo "$e" ;; keystatus:off) echo - ;; *) prop "$(prop "$1" encryptionroot "$1")" keystatus available ;; esac; }
 	# Each mounted one in a folder below path $1 is hidden under the mount just made there, as the kernel stacks mounts (zfs mounts over a folder, overlay);
 	# not those below $2 taking their mountpoint from $3, which zfs unmounted first and mounts after (libzfs_changelist.c changelist_prefix).
-	hide() { awk -F'\t' '$2 == "mounted" && $3 == "yes" { print $1 }' "$R/props" | while IFS= read -r n; do
+	hide() { mounted_names | while IFS= read -r n; do
 		case $n in "$2"|"$2"/*) [ "$(setter "$n" mountpoint)" = "$3" ] && continue ;; esac
 		case $(inherited "$n" mountpoint "/mnt/$n") in "$1"/*) set_prop "$n" zfsm_test_hidden yes ;; esac
 	done; }
@@ -598,7 +600,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		# A hidden one's path is the mount above it now, so umount2 fails there.
 		h=$(printf '%s\n' "$under" | while IFS= read -r n; do [ -n "$n" ] && [ "$(prop "$n" zfsm_test_hidden no)" = yes ] && { inherited "$n" mountpoint "/mnt/$n"; break; }; done)
 		[ -n "$h" ] && { printf "cannot unmount '%s': unmount failed\n" "$h" >&2; exit 1; }
-		awk -F'\t' '$2 == "mounted" && $3 == "yes" { print $1 }' "$R/props" | while IFS= read -r n; do
+		mounted_names | while IFS= read -r n; do
 			printf '%s\n' "$under" | grep -qxF -- "$n" && continue
 			[ "$(prop "$n" zfsm_test_hidden no)" = yes ] && continue
 			case $(inherited "$n" mountpoint "/mnt/$n") in "$m"/*) echo "$n" ;; esac
