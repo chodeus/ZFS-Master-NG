@@ -32,6 +32,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 	R=$ZFSM_TEST_REPL_DIR
 	touch "$R/datasets" "$R/marks" "$R/props" "$R/holds"
 	next_txg() { t=$(( $(cat "$R/txg" 2>/dev/null || echo 100) + 1 )); echo "$t" > "$R/txg"; echo "$t"; }
+	# Each mounted one, by its last mounted line as prop reads it.
+	mounted_names() { awk -F'\t' '$2 == "mounted" { m[$1] = $3 } END { for (n in m) if (m[n] == "yes") print n }' "$R/props"; }
 	prop() { v=$(awk -F'\t' -v n="$1" -v p="$2" '$1 == n && $2 == p { v = $3 } END { print v }' "$R/props"); if [ -n "$v" ]; then echo "$v"; else echo "$3"; fi; }
 	# A property is one line of props: a line break in its value is kept as RS (0x1E, which no note can hold), which the notes read prints back,
 	# and a tab as US (0x1F), which the -r property read prints back.
@@ -54,15 +56,22 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 	source_of() { s=$(setter "$1" "$2"); if [ -z "$s" ]; then echo default; elif [ "$s" = "$1" ]; then echo local; else echo "inherited from $s"; fi; }
 	# $1's encryption (off unless set) or keystatus as zfs gets it: its key's (encryptionroot, else its own), else available; - when off.
 	cprop() { e=$(prop "$1" encryption off); case "$2:$e" in encryption:*) echo "$e" ;; keystatus:off) echo - ;; *) prop "$(prop "$1" encryptionroot "$1")" keystatus available ;; esac; }
-	# As zfs set or inherit of a mountpoint mounts (libzfs_changelist.c changelist_postfix): $1 and each below taking its mountpoint, canmount on, its key and a path;
-	# ZFSM_TEST_REMOUNT_OLD=1, only one mounted before (OpenZFS 2.1, unshared). ZFSM_TEST_REMOUNT_FAIL: a path whose mounts fail, which fails the command as 2.1 does.
-	remount() { : > "$R/remount.fail"
-		awk -F'\t' -v d="$1" '($1 == d || index($1, d "/") == 1) && $2 == "filesystem" { print $1 }' "$R/datasets" | while IFS= read -r n; do
-			{ [ "$(setter "$n" mountpoint)" = "$(setter "$1" mountpoint)" ] && [ "$(prop "$n" canmount on)" = on ] && [ "$(cprop "$n" keystatus)" != unavailable ]; } || continue
-			[ "${ZFSM_TEST_REMOUNT_OLD:-0}" = 1 ] && [ "$(prop "$n" mounted no)" != yes ] && continue
-			m=$(inherited "$n" mountpoint "/mnt/$n"); case $m in legacy|none) continue ;; esac
-			case "${ZFSM_TEST_REMOUNT_FAIL:-}:$m" in ?*:"${ZFSM_TEST_REMOUNT_FAIL:-}"*) printf "cannot mount '%s': directory is not empty\n" "$m" >&2; echo 1 > "$R/remount.fail" ;; *) set_prop "$n" mounted yes ;; esac
-		done; ! [ -s "$R/remount.fail" ]; }
+	# Each mounted one in a folder below path $1 is hidden under the mount just made there, as the kernel stacks mounts (zfs mounts over a folder, overlay);
+	# not those below $2 taking their mountpoint from $3, which zfs unmounted first and mounts after (libzfs_changelist.c changelist_prefix).
+	hide() { mounted_names | while IFS= read -r n; do
+		case $n in "$2"|"$2"/*) [ "$(setter "$n" mountpoint)" = "$3" ] && continue ;; esac
+		case $(inherited "$n" mountpoint "/mnt/$n") in "$1"/*) set_prop "$n" zfsm_test_hidden yes ;; esac
+	done; }
+	# As zfs set or inherit of a mountpoint (libzfs_changelist.c): mounts $1 and each below taking it, canmount on, key and path, parents first, never failing; one now legacy or
+	# none unmounted. ZFSM_TEST_REMOUNT_OLD=1 (2.1, unshared): one mounted before, or each when $1's was ($2) legacy or none and canmount not noauto (cl_waslegacy).
+	remount() { s=$(setter "$1" mountpoint); w=0; case $2 in legacy|none) [ "$(prop "$1" canmount on)" = noauto ] || w=1 ;; esac
+		awk -F'\t' -v d="$1" '($1 == d || index($1, d "/") == 1) && $2 == "filesystem" { print $1 }' "$R/datasets" | sort | while IFS= read -r n; do
+			[ "$(setter "$n" mountpoint)" = "$s" ] || continue
+			m=$(inherited "$n" mountpoint "/mnt/$n"); case $m in legacy|none) [ "$(prop "$n" mounted no)" = no ] || set_prop "$n" mounted no; continue ;; esac
+			{ [ "$(prop "$n" canmount on)" = on ] && [ "$(cprop "$n" keystatus)" != unavailable ]; } || continue
+			[ "${ZFSM_TEST_REMOUNT_OLD:-0}" = 1 ] && [ "$(prop "$n" mounted no)" != yes ] && [ "$w" = 0 ] && continue
+			set_prop "$n" mounted yes; [ "$(prop "$n" zfsm_test_hidden no)" = no ] || set_prop "$n" zfsm_test_hidden no; hide "$m" "$1" "$s"
+		done; }
 	case "$1" in
 	list)
 		# Destroy's read of each one's origin (zfsmClonesOf): it and those below it in the pool. ZFSM_TEST_ORIGIN_FAIL=1 fails it.
@@ -350,10 +359,11 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			exit 0 ;;
 		esac
 		exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
-		# Preview's read of mounted, of each named (no unless set); ZFSM_TEST_PREVIEW_GET_FAIL=mounted fails it.
-		if [ "$4" = name,value ] && [ "$5" = mounted ]; then
-			[ "${ZFSM_TEST_PREVIEW_GET_FAIL:-0}" = mounted ] && { printf 'cannot get property: Input/output error\n' >&2; exit 1; }
-			shift 5; for d in "$@"; do printf '%s\t%s\n' "$d" "$(prop "$d" mounted no)"; done; exit 0; fi
+		# Preview's read of mounted, of each named (no unless set); ZFSM_TEST_PREVIEW_GET_FAIL=mounted fails it. And Switch's of their mountpoints (=mountpoint).
+		if [ "$4" = name,value ] && { [ "$5" = mounted ] || [ "$5" = mountpoint ]; }; then
+			[ "${ZFSM_TEST_PREVIEW_GET_FAIL:-0}" = "$5" ] && { printf 'cannot get property: Input/output error\n' >&2; exit 1; }
+			p=$5; shift 5; for d in "$@"; do
+				if [ "$p" = mounted ]; then v=$(prop "$d" mounted no); else v=$(inherited "$d" mountpoint "/mnt/$d"); fi; printf '%s\t%s\n' "$d" "$v"; done; exit 0; fi
 		# Switch's read of where each named one's mark comes from (zfsmSwitchHeld): ZFSM_TEST_SWITCH_SOURCE_FAIL=1 fails it, a name that one,
 		# the rest still said, as zfs goes on and exits 1.
 		if [ "$4" = name,source ] && [ "$5" = zfs.master:switch ]; then
@@ -559,8 +569,11 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			{ exists "$d" || [ -n "$(mark "$d" 1)" ]; } || { printf "cannot open '%s': dataset does not exist\n" "$d" >&2; code=1; continue; }
 			[ "${ZFSM_TEST_SET_FAIL:-0}" = 1 ] && { printf "cannot set property for '%s': permission denied\n" "$d" >&2; exit 1; }
 			[ "${ZFSM_TEST_SET_FAIL:-0}" = "$d" ] && { printf "cannot set property for '%s': permission denied\n" "$d" >&2; code=1; continue; }
+			was=$(inherited "$d" mountpoint "/mnt/$d")
 			j=0; for p in "$@"; do j=$((j + 1)); [ "$j" -gt "$n" ] && break; set_prop "$d" "${p%%=*}" "${p#*=}"; done
-			case " $* " in *" mountpoint="*) remount "$d" || code=1 ;; esac
+			case " $* " in *" mountpoint="*) remount "$d" "$was" ;; esac
+			# ZFSM_TEST_MKDIR: a path a mountpoint set to it makes, as its mount's mkdirp does (libzfs_mount.c).
+			[ -n "${ZFSM_TEST_MKDIR:-}" ] && case " $* " in *" mountpoint=$ZFSM_TEST_MKDIR "*) mkdir -p "$ZFSM_TEST_MKDIR" ;; esac
 		done
 		exit $code ;;
 	rollback)
@@ -574,14 +587,27 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		set_prop "$d" written "${ZFSM_TEST_ROLLBACK_WRITTEN:-0}"; set_prop "$d" zfsm_test_zil "${ZFSM_TEST_ROLLBACK_WRITTEN:-0}"
 		exit 0 ;;
 	unmount)
-		# mounted=no for it and those below it but legacy ones, as zfs unmounts them; refused when it is legacy or not mounted.
-		# ZFSM_TEST_UNMOUNT_FAIL names one that is busy.
+		# mounted=no for it and each mounted below it by name but legacy ones, as zfs unmounts them (zfs_unmountall, zfs_iter_mounted); refused when it is legacy or not
+		# mounted, when one of those is hidden, or busy: another mounted in a folder below its path, not hidden. ZFSM_TEST_UNMOUNT_FAIL names one that is busy.
 		exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
 		[ "$(inherited "$last_arg" mountpoint /)" = legacy ] && { printf "cannot unmount '%s': legacy mountpoint\nuse umount(8) to unmount this filesystem\n" "$last_arg" >&2; exit 1; }
 		[ "$(prop "$last_arg" mounted no)" = yes ] || { printf "cannot unmount '%s': not currently mounted\n" "$last_arg" >&2; exit 1; }
 		[ "${ZFSM_TEST_UNMOUNT_FAIL:-}" = "$last_arg" ] && { printf "cannot unmount '/mnt/%s': pool or dataset is busy\n" "$last_arg" >&2; exit 1; }
-		awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1 { print $1 }' "$R/datasets" | while IFS= read -r n; do
-			[ "$(prop "$n" mounted no)" = yes ] && [ "$(inherited "$n" mountpoint /)" != legacy ] && set_prop "$n" mounted no
+		m=$(inherited "$last_arg" mountpoint "/mnt/$last_arg")
+		under=$(awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1 { print $1 }' "$R/datasets" | while IFS= read -r n; do
+			[ "$(prop "$n" mounted no)" = yes ] && [ "$(inherited "$n" mountpoint /)" != legacy ] && printf '%s\n' "$n"; done)
+		# A hidden one's path is the mount above it now, so umount2 fails there.
+		h=$(printf '%s\n' "$under" | while IFS= read -r n; do [ -n "$n" ] && [ "$(prop "$n" zfsm_test_hidden no)" = yes ] && { inherited "$n" mountpoint "/mnt/$n"; break; }; done)
+		[ -n "$h" ] && { printf "cannot unmount '%s': unmount failed\n" "$h" >&2; exit 1; }
+		mounted_names | while IFS= read -r n; do
+			printf '%s\n' "$under" | grep -qxF -- "$n" && continue
+			[ "$(prop "$n" zfsm_test_hidden no)" = yes ] && continue
+			case $(inherited "$n" mountpoint "/mnt/$n") in "$m"/*) echo "$n" ;; esac
+		done | grep -q . && { printf "cannot unmount '%s': pool or dataset is busy\n" "$m" >&2; exit 1; }
+		printf '%s\n' "$under" | while IFS= read -r n; do [ -n "$n" ] && set_prop "$n" mounted no; done
+		# Those it hid show again.
+		awk -F'\t' '$2 == "zfsm_test_hidden" && $3 == "yes" { print $1 }' "$R/props" | while IFS= read -r n; do
+			case $(inherited "$n" mountpoint "/mnt/$n") in "$m"/*) set_prop "$n" zfsm_test_hidden no ;; esac
 		done
 		# ZFSM_TEST_UNMOUNT_FLUSH names one whose unmount flushes 4 KiB more written to it.
 		[ "${ZFSM_TEST_UNMOUNT_FLUSH:-}" = "$last_arg" ] && set_prop "$last_arg" written $(( $(prop "$last_arg" written 0) + 4096 ))
@@ -596,6 +622,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			legacy) printf "cannot mount '%s': legacy mountpoint\nuse mount(8) to mount this filesystem\n" "$last_arg" >&2; exit 1 ;; esac
 		[ "${ZFSM_TEST_MOUNT_FAIL:-}" = "$last_arg" ] && { printf "cannot mount '/mnt/%s': directory is not empty\n" "$last_arg" >&2; exit 1; }
 		set_prop "$last_arg" mounted yes
+		hide "$(inherited "$last_arg" mountpoint "/mnt/$last_arg")" "" -
 		exit 0 ;;
 	load-key)
 		# Only an encryption root's key, as zfs loads it (keystatus on the root), from stdin when its keylocation is prompt (unset: prompt);
@@ -626,8 +653,9 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		{ exists "$last_arg" || [ -n "$(mark "$last_arg" 1)" ]; } || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
 		# ZFSM_TEST_INHERIT_FAIL=1 fails each, =<name> that one.
 		case "${ZFSM_TEST_INHERIT_FAIL:-0}" in 1|"$last_arg") printf "cannot inherit %s for '%s': permission denied\n" "$2" "$last_arg" >&2; exit 1 ;; esac
+		was=$(inherited "$last_arg" mountpoint "/mnt/$last_arg")
 		awk -F'\t' -v n="$last_arg" -v p="$2" '!($1 == n && $2 == p)' "$R/props" > "$R/props.new" && mv "$R/props.new" "$R/props"
-		[ "$2" != mountpoint ] || remount "$last_arg"
+		[ "$2" != mountpoint ] || remount "$last_arg" "$was"
 		exit ;;
 	rename)
 		# Moves it and all below it, with snapshots, bookmarks, properties and holds. ZFSM_TEST_RENAME_FAIL names one busy (a pattern), ZFSM_TEST_RENAME_UNMOUNTED
@@ -660,6 +688,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		awk -F'\t' -v OFS='\t' -v a="$from" -v b="$last_arg" '$2 == "encryptionroot" { n = length(a); c = substr($3, n + 1, 1); if (substr($3, 1, n) == a && (c == "" || c == "/")) $3 = b substr($3, n + 1) } { print }' "$R/props" > "$R/props.new" && mv "$R/props.new" "$R/props"
 		# So is a clone's origin: zfs reads it by object, so a clone of a snapshot moved names it by its new name (dsl_dir.c dsl_dir_get_origin).
 		awk -F'\t' -v OFS='\t' -v a="$from" -v b="$last_arg" '$2 == "origin" { n = length(a); c = substr($3, n + 1, 1); if (substr($3, 1, n) == a && (c == "@" || c == "/")) $3 = b substr($3, n + 1) } { print }' "$R/props" > "$R/props.new" && mv "$R/props.new" "$R/props"
+		# And a snapshot's clones, by object too (dsl_dataset.c get_clones_stat): each moved takes its new name there.
+		awk -F'\t' -v OFS='\t' -v a="$from" -v b="$last_arg" '$2 == "clones" { n = length(a); k = split($3, l, ","); v = ""; for (i = 1; i <= k; i++) { c = substr(l[i], n + 1, 1); if (substr(l[i], 1, n) == a && (c == "" || c == "/")) l[i] = b substr(l[i], n + 1); v = v (i > 1 ? "," : "") l[i] } $3 = v } { print }' "$R/props" > "$R/props.new" && mv "$R/props.new" "$R/props"
 		[ "${ZFSM_TEST_RENAME_UNMOUNTED:-}" = "$from" ] && [ -n "${ZFSM_TEST_RENAME_UNREAD:-}" ] && printf '%s\n' "$ZFSM_TEST_RENAME_UNREAD" > "$R/unread"
 		[ "${ZFSM_TEST_RENAME_UNMOUNTED:-}" = "$from" ] && { printf "cannot mount '/mnt/%s': mountpoint is not a directory\n" "$last_arg" >&2; exit 1; }
 		# ZFSM_TEST_MOUNTS: a fake mount table whose lines of it and below take the new name, as zfs mounts them again; their paths stay the test's.

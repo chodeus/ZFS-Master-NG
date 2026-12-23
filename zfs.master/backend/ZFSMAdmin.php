@@ -393,6 +393,10 @@ try {
 			zfsmReturnAnswer(zfsmSwitchRun($snapshot, zfsmPostString('token'), time(), zfsmPostString('passphrase')), 'ZFS Snapshot Switch', 'Switched to the snapshot', 'Unable to switch to the snapshot');
 			break;
 
+		case 'switchback':
+			zfsmReturnAnswer(zfsmSwitchBackRun(zfsmPostString('zdataset'), zfsmPostString('token'), time()), 'ZFS Snapshot Switch Back', 'Switched back', 'Unable to switch back');
+			break;
+
 		case 'discardpreview':
 			zfsmReturnAnswer(zfsmDiscardPreview(zfsmPostString('zdataset')), 'ZFS Discard Preview', 'Preview discarded', 'Unable to discard preview');
 			break;

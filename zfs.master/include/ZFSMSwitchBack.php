@@ -1,6 +1,6 @@
 <?php
 // Switch back: ends a switch to an older snapshot (ZFSMSwitch.php). The dataset switched gets back what its aside holds; what the switched
-// datasets hold now is kept as a snapshot preview (ZFSMPreview.php). Its plan and review.
+// datasets hold now is kept as a snapshot preview (ZFSMPreview.php). Its plan, review and run.
 
 // Of $aside: 'dataset', the one switched, and 'snapshot', what it was switched to (the aside's origin); 'preview' (zfsmPreviewFree); zfsmSwitchBackSets';
 // 'mounted' (both trees), 'key' and 'token' as zfsmSwitchPlan's. 'error' when it can't, or when anything uses either, as it unmounts them all.
@@ -37,6 +37,102 @@ function zfsmSwitchBackPlan($aside) {
 // What the switch back's review shows of zfsmSwitchBackPlan: all but what only the run uses, the mountpoints it sets, the marks it drops and what is mounted.
 function zfsmSwitchBackReview($aside) {
 	return array_diff_key(zfsmSwitchBackPlan($aside), array('mountpoints' => true, 'unmark' => true, 'mounted' => true));
+}
+
+// Switch back: zfsmSwitchBackPlan's steps (zfsmSwitchBackStepList) under zfsmScheduleCopiesHold's replication locks of the dataset and $aside,
+// while $token is still the review's; the preview marked as made at $now.
+function zfsmSwitchBackRun($aside, $token, $now) {
+	if (!zfsmValidDatasetName($aside)) return zfsmFailure($aside, 'Invalid dataset name');
+	$found = zfsmSwitchBackFound($aside);
+	if ($found['error'] !== '') return zfsmFailure($aside, 'Nothing was switched back: '.$found['error']);
+	$held = array();
+	try {
+		foreach (array($found['dataset'], $aside) as $top) {
+			$hold = zfsmScheduleCopiesHold($top);
+			if (is_string($hold)) return zfsmFailure($aside, 'Nothing was switched back: '.$hold);
+			$held = array_merge($held, array_values($hold[0]));
+		}
+		$plan = zfsmSwitchBackPlan($aside);
+		if ($plan['error'] !== '') return zfsmFailure($aside, 'Nothing was switched back: '.$plan['error']);
+		if (!is_string($token) || !hash_equals($plan['token'], $token)) return zfsmFailure($aside, 'What this would switch back has changed since you reviewed it. Nothing was switched back; please review it again.');
+		if ($plan['key'] !== '') return zfsmFailure($aside, 'Nothing was switched back: '.$plan['dataset'].' is an encryption root, and Switch back does not load keys yet');
+		$mount = array_map(function($name) use ($plan) { return zfsmSwitchBackNamed($plan, $name); }, $plan['mounted']);
+		sort($mount, SORT_STRING);
+		$why = zfsmSwitchSteps(zfsmSwitchBackStepList($plan, $now), $mount, array('folders' => array(zfsmPreviewMountpoint($plan['preview'])), 'mounted' => $plan['mounted'], 'back' => ' back'));
+		if ($why !== '') return zfsmFailure($aside, $why);
+		zfsmSwitchBackTidy($plan, $mount);
+		$where = zfsmPreviewUnmounted(array($plan['preview'])) === array(array(), '') ? ', at '.zfsmPreviewMountpoint($plan['preview']) : '';
+		return array('succeeded' => array($aside => 'Switched '.$plan['dataset'].' back. What it held until now is in '.$plan['preview'].$where
+			.', a snapshot preview: Keep as Dataset or Discard Preview on Main.'), 'failed' => array());
+	} finally {
+		array_map('zfsmJobUnlock', $held);
+	}
+}
+
+// The steps of a switch back of $plan, as zfsmSwitchStepList's: unmounted, the aside's parts promoted back, those switched made the preview
+// (its path, marked made at $now), the aside named the dataset, their mountpoints back, those across moved back and the marks left dropped.
+function zfsmSwitchBackStepList($plan, $now) {
+	list($zdataset, $aside, $preview) = array($plan['dataset'], $plan['aside'], $plan['preview']);
+	$previewed = function($child) use ($plan) { return zfsmSwitchBackPreviewed($plan, $child); };
+	$down = $plan['mounted'];
+	rsort($down, SORT_STRING);
+	$steps = array_map(function($name) { return array(array('unmount', $name), null); }, $down);
+	foreach ($plan['switched'] as $child) $steps[] = array(array('promote', zfsmSwitchMoved($plan, $child)), array('promote', $child));
+	// Set while it has the dataset's name, as zfsmSwitchStepList sets the aside's: one with its own mountpoint takes the preview's below it, but one
+	// with none or legacy keeps it: inherited, zfs would mount it (cl_waslegacy), on OpenZFS 2.1 before the preview, which would hide it.
+	$kept = array();
+	foreach ($plan['mountpoints'] as $child => list($own)) {
+		$undo = $own === null ? array('inherit', 'mountpoint', $child) : array('set', 'mountpoint='.$own, $child);
+		if ($child === $zdataset) $steps[] = array(array('set', 'mountpoint='.zfsmPreviewMountpoint($preview), $child), $undo, true);
+		elseif (in_array($own, array('none', 'legacy'), true)) $kept[] = $child;
+		// Below one kept so, inherit would give it none or legacy: its path below the preview is set.
+		elseif ($own !== null) $steps[] = array(zfsmUnderAny($child, $kept) ? array('set', 'mountpoint='.zfsmPreviewMountpoint(zfsmSwitchBackPreviewed($plan, $child)), $child)
+			: array('inherit', 'mountpoint', $child), $undo, true);
+	}
+	$steps[] = array(array('rename', '-u', $zdataset, $preview), array('rename', '-u', $preview, $zdataset));
+	foreach ($plan['switched'] as $child) {
+		$steps[] = array(array('set', ZFSM_PREVIEW_MARK.'='.$now, $previewed($child)), array('inherit', ZFSM_PREVIEW_MARK, $previewed($child)));
+		$steps[] = array(array('inherit', ZFSM_SWITCH_MARK, $previewed($child)), array('set', ZFSM_SWITCH_MARK.'=to', $previewed($child)));
+	}
+	$steps[] = array(array('rename', '-u', $aside, $zdataset), array('rename', '-u', $zdataset, $aside));
+	$steps[] = array(array('inherit', ZFSM_SWITCH_MARK, $zdataset), array('set', ZFSM_SWITCH_MARK.'=away', $zdataset));
+	foreach ($plan['mountpoints'] as $child => list($own, $away)) {
+		if ($own === $away) continue;
+		$steps[] = array($own === null ? array('inherit', 'mountpoint', $child) : array('set', 'mountpoint='.$own, $child),
+			$away === null ? array('inherit', 'mountpoint', $child) : array('set', 'mountpoint='.$away, $child), true);
+	}
+	// No -u, as zfsmSwitchStepList moves them.
+	foreach ($plan['across'] as $child) $steps[] = array(array('rename', $previewed($child), $child), array('rename', $child, $previewed($child)), true);
+	foreach ($plan['unmark'] as $child) $steps[] = array(array('inherit', ZFSM_SWITCH_MARK, $child), array('set', ZFSM_SWITCH_MARK.'=to', $child));
+	return $steps;
+}
+
+// Where $child, $plan's dataset or one below it, is once that is the preview.
+function zfsmSwitchBackPreviewed($plan, $child) {
+	return $plan['preview'].substr($child, strlen($plan['dataset']));
+}
+
+// What $name, in $plan's dataset or aside, is named once switched back: one switched is in the preview, one in the aside in the dataset.
+function zfsmSwitchBackNamed($plan, $name) {
+	if (in_array($name, $plan['switched'], true)) return zfsmSwitchBackPreviewed($plan, $name);
+	return zfsmUnderAny($name, array($plan['aside'])) ? $plan['dataset'].substr($name, strlen($plan['aside'])) : $name;
+}
+
+// Once $plan is switched back, $mount mounted: the folders of the aside's mounts under its path, and the one zfs made in a parent's files there
+// for a switched one with its own mountpoint (libzfs_mount.c mkdirp), now the dataset's. rmdir takes only an empty folder that nothing mounts on.
+function zfsmSwitchBackTidy($plan, $mount) {
+	$root = zfsmPreviewMountpoint($plan['aside']);
+	$folders = array();
+	foreach ($plan['mountpoints'] as $child => list($own, $away)) {
+		if ($away !== zfsmPreviewMountpoint(zfsmSwitchMoved($plan, $child))) continue;
+		$folders[] = $away;
+		// A parent's folder only once it is mounted: the dataset's parent is in neither tree, and a mounted one's mountpoint is a path.
+		$parent = substr($child, 0, strrpos($child, '/'));
+		$path = in_array($parent, $mount, true) ? zfsmPreviewMarkOf($parent, 'mountpoint') : array('error' => 'not mounted');
+		if ($path['error'] === '') $folders[] = $path['value'].'/'.basename($child);
+	}
+	rsort($folders, SORT_STRING);
+	foreach (array_merge($folders, array($root)) as $folder) @rmdir($folder);
 }
 
 // Of $aside: 'dataset', 'snapshot' (zfsmSwitchBackPlan's), and 'now' and 'away', the zfsmPreviewProps of the dataset and of $aside; else 'error'.
@@ -118,7 +214,7 @@ function zfsmSwitchBackPairWhy($zdataset, $aside, $switched, $now, $away) {
 		if (isset($theirs['error'])) return $theirs['error'];
 		if (!zfsmSwitchBackMarked($theirs)) continue;
 		$or = isset($now[$origin]) ? ', or '.$moved.' to '.$aside.substr($origin, strlen($zdataset)) : '';
-		return 'What '.$origin.' held before its switch is in '.$moved.', and their names no longer match: rename '.$origin.' to '.$zdataset.substr($moved, strlen($aside)).$or.' first';
+		return 'What '.$origin.' held before its switch is in '.$moved.', and their names no longer match: first rename '.$origin.' to '.$zdataset.substr($moved, strlen($aside)).$or;
 	}
 	return '';
 }

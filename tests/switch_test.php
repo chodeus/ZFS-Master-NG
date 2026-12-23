@@ -256,12 +256,12 @@ same(array(0, 1, array('backup/data')), array(zfsmScheduleRun('0c1d2e3f', $cfg, 
 	array_values(preg_grep('~^backup/data$~', array_map(function($line) { return explode("\t", $line)[0]; }, $read('pool/datasets'))))), 'and once it is not, it sends');
 
 // The run, on a pool of its own: tank/data and kid/deep below it go back to b (kid with its own mountpoint), the rest move across.
-$fresh = function() use ($pool) {
+$fresh = function($kidplace = '/mnt/kidplace') use ($pool) {
 	$pool('datasets', array("tank\tfilesystem", "tank/data\tfilesystem", "tank/data/kid\tfilesystem", "tank/data/kid/deep\tfilesystem", "tank/data/nob\tfilesystem",
 		"tank/data/nob/under\tfilesystem", "tank/data/vol\tvolume", "tank/data/layer\tfilesystem", "tank/data/shut\tfilesystem"));
 	$pool('marks', array("tank/data@a\t1\t1", "tank/data@b\t2\t2", "tank/data#b\t2\t2", "tank/data@c\t3\t3", "tank/data/kid@b\t4\t2", "tank/data/kid@c\t5\t3",
 		"tank/data/kid/deep@b\t6\t2", "tank/data/nob@c\t7\t3", "tank/data/layer@b\t8\t2", "tank/data/shut@b\t9\t2"));
-	$pool('props', array("tank/data\tcompression\tzstd", "tank/data/kid\tmountpoint\t/mnt/kidplace", "tank/data/layer\tmountpoint\tlegacy", "tank/data/shut\tencryption\taes-256-gcm",
+	$pool('props', array("tank/data\tcompression\tzstd", "tank/data/kid\tmountpoint\t$kidplace", "tank/data/layer\tmountpoint\tlegacy", "tank/data/shut\tencryption\taes-256-gcm",
 		"tank/data/shut\tkeystatus\tunavailable", "tank/data\tmounted\tyes", "tank/data/kid\tmounted\tyes", "tank/data/kid/deep\tmounted\tyes", "tank/data/nob\tmounted\tyes",
 		"tank/data/nob/under\tmounted\tyes", "tank/data/layer\tmounted\tyes"));
 	$pool('holds', array());
@@ -305,9 +305,8 @@ zfsmJobUnlock($loose);
 $nobody = '. No process using it could be found; a reboot may clear a stale mount';
 foreach (array(
 	array('ZFSM_TEST_UNMOUNT_FAIL=tank/data/kid', "cannot unmount '/mnt/tank/data/kid': pool or dataset is busy$nobody", 'one busy'),
-	array('ZFSM_TEST_REMOUNT_FAIL='.ZFSM_PREVIEW_ROOT, "cannot mount '$path': directory is not empty; cannot mount '$path/nob': directory is not empty; cannot mount '$path/nob/under': directory is not empty",
-		'the aside\'s mountpoint set, its mount failing, zfs exiting 1'),
-	array('ZFSM_TEST_RENAME_FAIL=tank/data', "cannot rename 'tank/data': dataset is busy$nobody", 'the rename aside'),
+	array('ZFSM_TEST_SET_FAIL=tank/data', "cannot set property for 'tank/data': permission denied", 'the aside\'s mountpoint'),
+	array("ZFSM_TEST_RENAME_FAIL=tank/data ZFSM_TEST_MKDIR=$path", "cannot rename 'tank/data': dataset is busy$nobody", 'the rename aside, its folder removed'),
 	array('ZFSM_TEST_SET_FAIL_PROP='.ZFSM_SWITCH_MARK, "cannot set property for '$aside': permission denied", 'the aside\'s mark'),
 	array('ZFSM_TEST_CLONE_FAIL=tank/data/kid', "cannot create 'tank/data/kid': out of space", 'a clone'),
 	array('ZFSM_TEST_CLONE_UNMOUNTED=tank/data/kid/deep ZFSM_TEST_CLONE_OLD=1', "cannot mount '/mnt/kidplace/deep': directory is not empty; filesystem successfully created, but not mounted",
@@ -315,8 +314,10 @@ foreach (array(
 	array('ZFSM_TEST_PROMOTE_FAIL=tank/data/kid', "cannot promote 'tank/data/kid': permission denied", 'a promote'),
 	array("ZFSM_TEST_RENAME_FAIL=$aside/shut", "cannot rename '$aside/shut': dataset is busy$nobody", 'a move across, after two moved'),
 	array("ZFSM_TEST_RENAME_UNMOUNTED=$aside/nob", "cannot mount '/mnt/tank/data/nob': mountpoint is not a directory", 'a move across made but not mounted'),
+	// It can't be mounted after the undo either: said, the rest as it was.
 	array('ZFSM_TEST_CLONE_UNMOUNTED=tank/data/kid/deep ZFSM_TEST_MOUNT_FAIL=tank/data/kid/deep', "tank/data/kid/deep could not be mounted: cannot mount '/mnt/tank/data/kid/deep': directory is not empty",
-		'one that can\'t be mounted at the end'),
+		'one that can\'t be mounted at the end', ", but tank/data/kid/deep could not be mounted: cannot mount '/mnt/tank/data/kid/deep': directory is not empty",
+		str_replace('tank/data/kid/deep - - - yes', 'tank/data/kid/deep - - - no', $start)),
 	array('ZFSM_TEST_PREVIEW_GET_FAIL=mounted', 'whether each is mounted could not be read: cannot get property: Input/output error', 'mounts unread at the end',
 		', but whether each is mounted could not be read: cannot get property: Input/output error'),
 ) as $case) {
@@ -326,11 +327,30 @@ foreach (array(
 	foreach ($vars as $var) putenv($var);
 	$answer = zfsmSwitchRun('tank/data@b', zfsmSwitchPlan('tank/data@b', $now)['token'], $now);
 	foreach ($vars as $var) putenv(strstr($var, '=', true));
-	same(array(array('tank/data@b' => $why.'. Nothing was switched'.($case[3] ?? '')), $start), array($answer['failed'], $state()), $what.': undone');
+	same(array(array('tank/data@b' => $why.'. Nothing was switched'.($case[3] ?? '')), $case[4] ?? $start, false, array()), array($answer['failed'], $state(), is_dir($path),
+		array_values(preg_grep('/\tzfsm_test_hidden\tyes$/', $read('pool/props')))), $what.': undone, none hidden under another\'s mount');
 }
+// kid's own path in the dataset's: the aside's mountpoints undone, newest first, mount kid before the dataset.
+foreach (array(array('ZFSM_TEST_RENAME_FAIL=tank/data', "cannot rename 'tank/data': dataset is busy$nobody", 'the rename aside'),
+	array('ZFSM_TEST_CLONE_FAIL=tank/data/kid', "cannot create 'tank/data/kid': out of space", 'a clone')) as list($env, $why, $what)) {
+	$fresh('/mnt/tank/data/kidplace');
+	$before = $state();
+	putenv($env);
+	$answer = zfsmSwitchRun('tank/data@b', zfsmSwitchPlan('tank/data@b', $now)['token'], $now);
+	putenv(strstr($env, '=', true));
+	same(array(array('tank/data@b' => $why.'. Nothing was switched'), $before, array()), array($answer['failed'], $state(), array_values(preg_grep('/\tzfsm_test_hidden\tyes$/', $read('pool/props')))),
+		$what.', kid\'s path in the dataset\'s: undone, none hidden');
+}
+// An undo of a mountpoint unmounts what zfs mounted: one that can't be unmounted stops the rest, and is named.
+$fresh();
+putenv('ZFSM_TEST_UNMOUNT_FAIL=tank/data/kid');
+$why = zfsmSwitchUndo(array(array('promote', 'tank/data'), array('set', 'mountpoint=/mnt/kidplace', 'tank/data/kid')), 'cannot', array('folders' => array(), 'mounted' => array(), 'back' => ''));
+putenv('ZFSM_TEST_UNMOUNT_FAIL');
+same("cannot. Undoing it stopped at tank/data/kid (zfs unmount: cannot unmount '/mnt/tank/data/kid': pool or dataset is busy), and what the switch did before that is not undone",
+	$why, 'an unmount after an undo that fails, named');
 // The undo removes the folder zfs's mount made for the aside (one stands in for it), so its name is free again.
 mkdir($path, 0700, true);
-same(array('cannot. Nothing was switched', false), array(zfsmSwitchUndo(array(), 'cannot', array('aside' => $aside, 'mounted' => array())), is_dir($path)), 'the aside\'s folder removed');
+same(array('cannot. Nothing was switched', false), array(zfsmSwitchUndo(array(), 'cannot', array('folders' => array($path), 'mounted' => array(), 'back' => '')), is_dir($path)), 'the aside\'s folder removed');
 // zfs's busy names who uses the dataset of the step that failed, which need not be the one switched (a move across renames one in the aside).
 $fresh();
 mkdir($work.'/nobplace');
@@ -338,7 +358,7 @@ $set('tank/data/nob', 'mountpoint', $work.'/nobplace');
 $sleeper = proc_open(array('sleep', '30'), array(), $pipes, $work.'/nobplace');
 $pid = proc_get_status($sleeper)['pid'];
 putenv('ZFSM_TEST_RENAME_FAIL=tank/data/nob');
-$why = zfsmSwitchSteps(array(array(array('rename', 'tank/data/nob', 'tank/data/nob2'), null)), array(), array('dataset' => 'tank/data/kid', 'aside' => $aside, 'mounted' => array()));
+$why = zfsmSwitchSteps(array(array(array('rename', 'tank/data/nob', 'tank/data/nob2'), null)), array(), array('folders' => array(), 'mounted' => array(), 'back' => ''));
 putenv('ZFSM_TEST_RENAME_FAIL');
 proc_terminate($sleeper);
 proc_close($sleeper);
@@ -375,16 +395,40 @@ same(array(array('tank/data@b' => "cannot promote 'tank/data/kid': permission de
 	'OpenZFS 2.1: a promote that fails, undone, each mounted again');
 putenv('ZFSM_TEST_PROMOTE_FAIL');
 putenv('ZFSM_TEST_REMOUNT_OLD');
+// One whose mountpoint is none (Edit Dataset sets it) keeps it, aside too, neither mounted: on OpenZFS 2.1 too, which mounts one that was none
+// once a mountpoint is set (cl_waslegacy).
+$none = str_replace(array("$aside/kid/deep tank/data/kid/deep@b - - yes", 'tank/data/kid/deep - to - yes'), array("$aside/kid/deep tank/data/kid/deep@b - none no", 'tank/data/kid/deep - to none no'), $once);
+foreach (array('' => '', 'ZFSM_TEST_REMOUNT_OLD=1' => ', on OpenZFS 2.1') as $env => $on) {
+	$fresh();
+	$pool('props', array_values(preg_grep('/^tank\/data\/kid\/deep\tmounted\t/', $read('pool/props'), PREG_GREP_INVERT)));
+	$add('props', array("tank/data/kid/deep\tmountpoint\tnone"));
+	if ($env !== '') putenv($env);
+	same(array(array('tank/data@b' => $switched), $none, array()), array(zfsmSwitchRun('tank/data@b', zfsmSwitchPlan('tank/data@b', $now)['token'], $now)['succeeded'], $state(),
+		array_values(preg_grep('/\tzfsm_test_hidden\tyes$/', $read('pool/props')))), "one whose mountpoint is none: switched, none hidden$on");
+	if ($env !== '') putenv(strstr($env, '=', true));
+}
+// Their mountpoints unread at the end: each is mounted all the same.
+$fresh();
+putenv('ZFSM_TEST_PREVIEW_GET_FAIL=mountpoint');
+same(array(array('tank/data@b' => $switched), $once), array(zfsmSwitchRun('tank/data@b', $token, $now)['succeeded'], $state()), 'mountpoints unread at the end: switched, each mounted');
+putenv('ZFSM_TEST_PREVIEW_GET_FAIL');
 
-// One zfs set does not mount (canmount=noauto): the end mounts the aside where the answer says it is, or the switch is undone.
-foreach (array('' => array('succeeded' => array('tank/data@b' => $switched), 'failed' => array()), "ZFSM_TEST_MOUNT_FAIL=$aside" => array('succeeded' => array(),
-	'failed' => array('tank/data@b' => "$aside could not be mounted: cannot mount '/mnt/$aside': directory is not empty. Nothing was switched"))) as $env => $answer) {
+// One zfs set does not mount (canmount=noauto): the end mounts the aside where the answer says it is, or the switch is undone. zfs set mounted
+// the aside's kid before the aside, so it is unmounted first: mounted after it, the aside would hide it (the fake stacks mounts as the kernel does).
+foreach (array(
+	array('', array('tank/data@b' => $switched), 'switched'),
+	array("ZFSM_TEST_MOUNT_FAIL=$aside", "$aside could not be mounted: cannot mount '/mnt/$aside': directory is not empty", 'its aside not mounted, undone'),
+	array("ZFSM_TEST_UNMOUNT_FAIL=$aside/kid", "$aside/kid could not be unmounted: cannot unmount '/mnt/$aside/kid': pool or dataset is busy", 'its kid not unmounted, undone'),
+) as list($env, $said, $what)) {
 	$fresh();
 	$set('tank/data', 'canmount', 'noauto');
 	if ($env !== '') putenv($env);
-	same($answer, zfsmSwitchRun('tank/data@b', $token, $now), 'canmount noauto: '.($env !== '' ? 'its aside not mounted, undone' : 'switched'));
+	$answer = zfsmSwitchRun('tank/data@b', $token, $now);
 	if ($env !== '') putenv(strstr($env, '=', true));
+	same(is_array($said) ? array('succeeded' => $said, 'failed' => array()) : array('succeeded' => array(), 'failed' => array('tank/data@b' => $said.'. Nothing was switched')),
+		$answer, 'canmount noauto: '.$what);
 	same($env !== '' ? $start : "$aside tank/data@b away $path yes", $env !== '' ? $state() : $state()[2], 'and the pool');
+	same(array(), array_values(preg_grep('/\tzfsm_test_hidden\tyes$/', $read('pool/props'))), 'and none hidden under another\'s mount');
 }
 
 // One not mounted, as canmount is off: the switch neither mounts it nor its aside, and so names no path for it.

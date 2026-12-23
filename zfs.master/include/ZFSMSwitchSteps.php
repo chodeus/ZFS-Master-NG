@@ -1,15 +1,15 @@
 <?php
 // A switch's steps (ZFSMSwitch.php): each a zfs command with its undo, if it has one, run in order; one that fails undoes those before it, newest first.
 
-// Runs $steps (zfsmSwitchStep's), then mounts $mount: '' when all went, else zfsmSwitchUndo's why for $plan.
-function zfsmSwitchSteps($steps, $mount, $plan) {
+// Runs $steps (zfsmSwitchStep's), then mounts $mount: '' when all went, else zfsmSwitchUndo's why with $undo.
+function zfsmSwitchSteps($steps, $mount, $undo) {
 	$done = array();
 	foreach ($steps as $step) {
 		$why = zfsmSwitchStep($step, $done);
-		if ($why !== '') return zfsmSwitchUndo($done, zfsmBusyExplained($why, zfsmSwitchStepDataset($step[0])), $plan);
+		if ($why !== '') return zfsmSwitchUndo($done, zfsmBusyExplained($why, zfsmSwitchStepDataset($step[0])), $undo);
 	}
 	$why = zfsmSwitchMount($mount);
-	return $why === '' ? '' : zfsmSwitchUndo($done, $why, $plan);
+	return $why === '' ? '' : zfsmSwitchUndo($done, $why, $undo);
 }
 
 // The dataset zfs $command acts on: a rename's, the one it moves.
@@ -28,32 +28,56 @@ function zfsmSwitchStep($step, &$done) {
 	return '';
 }
 
-// $why, once each undo of $done ran, newest first, and those $plan had mounted are mounted again. The first undo that fails stops the rest,
-// and is named; one whose dataset a step never made (a clone, a move across) is done.
-function zfsmSwitchUndo($done, $why, $plan) {
+// $why, once each undo of $done ran, newest first, $undo's 'folders' are removed and its 'mounted' mounted again; its 'back', ' back' for
+// Switch back. The first undo that fails stops the rest, and is named; one whose dataset a step never made (a clone, a move across) is done.
+function zfsmSwitchUndo($done, $why, $undo) {
 	$why = rtrim($why, '.');
-	foreach (array_reverse($done) as $undo) {
-		$result = runProcess('zfs', $undo);
+	foreach (array_reverse($done) as $command) {
+		$result = runProcess('zfs', $command);
+		if (($result['code'] ?? 1) === 0) list($command, $result) = zfsmSwitchUnmountAgain($command);
 		if (($result['code'] ?? 1) === 0 || zfsmDatasetMissingSaid($result['output'] ?? '')) continue;
-		return $why.'. Undoing it stopped at '.zfsmSwitchStepDataset($undo).' (zfs '.$undo[0].': '.zfsmCommandError($result, 'failed').'), and what the switch did before that is not undone';
+		return $why.'. Undoing it stopped at '.zfsmSwitchStepDataset($command).' (zfs '.$command[0].': '.zfsmCommandError($result, 'failed').'), and what the switch'.$undo['back'].' did before that is not undone';
 	}
-	// zfs leaves the folder of a mountpoint it set: left, the next aside's name would move on to -2.
-	@rmdir(zfsmPreviewMountpoint($plan['aside']));
-	$left = zfsmSwitchMount($plan['mounted']);
-	return $why.'. Nothing was switched'.($left !== '' ? ', but '.$left : '');
+	// zfs leaves the folder of a mountpoint it set: left, the next aside's or preview's name would move on to -2. Empty ones only.
+	foreach ($undo['folders'] as $folder) @rmdir($folder);
+	$left = zfsmSwitchMount($undo['mounted']);
+	return $why.'. Nothing was switched'.$undo['back'].($left !== '' ? ', but '.$left : '');
 }
 
-// Mounts each of $names (parents first) that is not mounted: '' when then each is, else why not.
+// $command, an undo that ran, and its result; when it set or inherited a mountpoint and zfs mounted it (libzfs_changelist.c changelist_postfix), its unmount's:
+// undone newest first, a child mounts before its parent and would be hidden. zfsmSwitchUndo then mounts those mounted before the run, parents first.
+function zfsmSwitchUnmountAgain($command) {
+	$name = end($command);
+	$ran = array($command, array('code' => 0));
+	if (!in_array($command[0], array('set', 'inherit'), true) || strtok($command[1], '=') !== 'mountpoint') return $ran;
+	// One whose mount can't be read stays as zfs left it: the undos after it matter more.
+	list($unmounted, $why) = zfsmPreviewUnmounted(array($name));
+	return $why !== '' || $unmounted ? $ran : array(array('unmount', $name), runProcess('zfs', array('unmount', $name)));
+}
+
+// Mounts each of $names (parents first) that is not mounted: '' when then each is, else why not. One mounted already below one that is not
+// (zfs set and inherit can mount it) is unmounted first, deepest first: mounted after it, the one above would hide it.
 function zfsmSwitchMount($names) {
 	list($unmounted, $why) = zfsmPreviewUnmounted($names);
-	$said = $left = array();
-	if ($why === '') {
-		foreach ($unmounted as $name) {
-			$result = runProcess('zfs', array('mount', $name));
-			if (($result['code'] ?? 1) !== 0) $said[$name] = zfsmCommandError($result, 'zfs mount failed');
-		}
-		list($left, $why) = zfsmPreviewUnmounted($unmounted);
+	if ($why !== '') return 'whether each is mounted could not be read: '.$why;
+	// zfs mount refuses one whose mountpoint is none or legacy: an older version's switch mounted the aside of one with none, and either can be set while
+	// switched. Unread, each is tried and checked.
+	$where = $unmounted ? zfsmPreviewListed(runProcess('zfs', array_merge(array('get', '-H', '-o', 'name,value', 'mountpoint'), $unmounted)), 2)['rows'] : array();
+	$names = array_values(array_filter($names, function($name) use ($where) { return !in_array($where[$name][0] ?? '', array('none', 'legacy'), true); }));
+	$unmounted = array_values(array_intersect($unmounted, $names));
+	$early = array_values(array_filter(array_diff($names, $unmounted), function($name) use ($unmounted) { return zfsmUnderAny($name, $unmounted); }));
+	rsort($early, SORT_STRING);
+	foreach ($early as $name) {
+		$result = runProcess('zfs', array('unmount', $name));
+		if (($result['code'] ?? 1) !== 0) return $name.' could not be unmounted: '.zfsmCommandError($result, 'zfs unmount failed');
 	}
+	$unmounted = array_values(array_intersect($names, array_merge($unmounted, $early)));
+	$said = array();
+	foreach ($unmounted as $name) {
+		$result = runProcess('zfs', array('mount', $name));
+		if (($result['code'] ?? 1) !== 0) $said[$name] = zfsmCommandError($result, 'zfs mount failed');
+	}
+	list($left, $why) = zfsmPreviewUnmounted($unmounted);
 	if ($why !== '') return 'whether each is mounted could not be read: '.$why;
 	return $left ? $left[0].' could not be mounted'.(isset($said[$left[0]]) ? ': '.$said[$left[0]] : '') : '';
 }
