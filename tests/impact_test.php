@@ -301,6 +301,27 @@ foreach (array("Key unload error: 'tank/data' is busy.", 'cannot destroy snapsho
 	$explained = zfsmExplainBusy(array('succeeded' => array(), 'failed' => array('tank/data' => $said)), 'tank/data');
 	same(1, preg_match('/^'.preg_quote(rtrim($said, '.'), '/').'\. (?:Using it now|No process)/', $explained['failed']['tank/data']), 'zfs\'s busy is explained: '.json_encode($explained));
 }
+// Nobody found: a key unload says what else holds a key; an unmount names a dataset mounted inside the folder but not below it by name (Edit
+// Dataset can put one there), as the host's mounts list it.
+env(array('ZFSM_TEST_USERS_MOUNT' => $mount.'/z'));
+same("Key unload error: 'tank/data/z' is busy. No process using its files could be found: a volume that uses its key may be open, such as a running VM's disk.",
+	zfsmBusyExplained("Key unload error: 'tank/data/z' is busy.", 'tank/data/z'), 'a busy key unload: what else may hold its key');
+$GLOBALS['zfsm_root'] = $mount.'/root';
+mkdir($mount.'/root/proc/self', 0777, true);
+$mountinfo = function($lines) use ($mount) { file_put_contents($mount.'/root/proc/self/mountinfo', implode("\n", $lines)."\n"); };
+$ours = array('40 30 0:40 / /mnt/tank/data/z rw - zfs tank/data/z rw', '41 40 0:41 / /mnt/tank/data/z/c rw - zfs tank/data/z/c rw',
+	'42 40 0:42 / /mnt/tank/data/z/.zfs/snapshot/s ro - zfs tank/data/z@s ro', '43 30 0:43 / /mnt/tank/data/zz rw - zfs tank/data/zz rw');
+$busy = "cannot unmount '/mnt/tank/data/z/c': dataset is busy";
+$nobody = $busy.'. No process using it could be found; a reboot may clear a stale mount.';
+$mountinfo(array_merge($ours, array('44 41 0:44 / /mnt/tank/data/z/c/my\\040a rw - zfs tank/data/my\\040a rw')));
+same($busy.'. tank/data/my a is mounted inside the folder of tank/data/z/c, but is not below it by name, so zfs leaves it mounted: move its mountpoint or unmount it first.',
+	zfsmBusyExplained($busy, 'tank/data/z'), 'one mounted inside its folder, not below it by name, is named with the nearest folder');
+$mountinfo($ours);
+same($nobody, zfsmBusyExplained($busy, 'tank/data/z'), 'those below it by name, its snapshots and a folder whose name only starts the same are not');
+unlink($mount.'/root/proc/self/mountinfo');
+same($nobody, zfsmBusyExplained($busy, 'tank/data/z'), 'the mounts unread: none named');
+unset($GLOBALS['zfsm_root']);
+env(array('ZFSM_TEST_USERS_MOUNT' => ''));
 
 // A process that exits between its two /proc reads must not hide the rest of its namespace. Fake pids above Linux's pid_max (4194304), so
 // none is this PHP's own (zfsmDatasetUsers skips getmypid()).

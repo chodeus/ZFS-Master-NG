@@ -78,10 +78,10 @@ $switch = function($location, $root = 'tank/data') use ($pool, $state, $keys, $n
 	same(array(), zfsmSwitchRun('tank/data@b', zfsmSwitchPlan('tank/data@b', $now)['token'], $now, 'secret')['failed'], "switched, $root's key at $location");
 	return $start;
 };
-// As after a reboot: zfs keeps no key, and Unlock loads only the dataset's, its root's; the aside's own, still loaded since the switch, is not.
-$reboot = function() use ($drop, $add, $aside) {
+// As an older version's switch left it, in that switch's boot: the aside's own key still loaded under its dir, which the switch now unloads.
+$older = function() use ($drop, $add, $aside) {
 	$drop('props', '/^'.preg_quote($aside, '/').'\tkeystatus\t/');
-	$add('props', array("$aside\tkeystatus\tunavailable"));
+	$add('props', array("$aside\tkeystatus\tavailable"));
 };
 $back = function($passphrase, $env = '') use ($aside, $later, $work) {
 	@unlink($work.'/calls.log');
@@ -106,18 +106,18 @@ same(array(), array_values(preg_grep('/^(?!list |get )/', $read('calls.log'))), 
 same(array(array($aside => "Nothing was switched back: Key load error: Incorrect key provided for 'tank/data'."), $switched, array('load-key -n tank/data')),
 	array($back('wrong')['failed'], array($state(), $keys()), array_values(preg_grep('/^(?!list |get )/', $read('calls.log')))), 'a wrong one: refused, zfs only read and checked it');
 
-// In the boot it was switched in, the aside's key is still loaded once promoted back: checked, and not loaded again.
-same(array('succeeded' => array($aside => $done), 'failed' => array()), $back('secret'), 'switched back in the same boot');
+// An aside an older version switched in this boot still has its key loaded once promoted back: checked, and not loaded again.
+$older();
+same(array('succeeded' => array($aside => $done), 'failed' => array()), $back('secret'), 'switched back, an older version\'s aside in the boot of its switch');
 same(array('load-key -n tank/data', "get -H -o value,source keystatus $aside"), $keyCalls(), 'the key checked, the aside\'s read, and not loaded again');
 same(array($plus($start[0], $made), $plus($start[1], $madeKeys)), array($state(), $keys()), 'the pool as before the switch and the preview, each mounted, each key loaded');
 same(array(), zfsmDiscardPreview($preview)['failed'], 'the preview discarded');
 same($start, array($state(), $keys()), 'and the pool and its keys as before the switch');
 
-// After a reboot, the aside's key is loaded once it is promoted back, before any rename, so each mounts: from the passphrase, or the key's file.
+// The aside's key, which the switch unloaded, is loaded once it is promoted back, before any rename, so each mounts: from the passphrase, or the key's file.
 foreach (array('prompt' => 'secret', 'file:///root/data.key' => '') as $location => $passphrase) {
 	$start = $switch($location);
-	$reboot();
-	same(array('succeeded' => array($aside => $done), 'failed' => array()), $back($passphrase), "switched back after a reboot, the key at $location");
+	same(array('succeeded' => array($aside => $done), 'failed' => array()), $back($passphrase), "switched back, the key at $location");
 	same(array('load-key -n tank/data', "promote $aside", "promote $aside/kid", "load-key $aside", "rename -u tank/data $preview"),
 		array_slice(array_values(preg_grep('/^(load-key|promote|rename) /', $read('calls.log'))), 0, 5), 'the key checked, then the aside\'s loaded after the promotes, before the renames');
 	same(array($plus($start[0], $made), $plus($start[1], $madeKeys)), array($state(), $keys()),
@@ -126,8 +126,8 @@ foreach (array('prompt' => 'secret', 'file:///root/data.key' => '') as $location
 	same($start, array($state(), $keys()), 'and the pool and its keys as before the switch');
 }
 
-// After a reboot, the load failing, a step after it failing, or the aside's key status unread: undone to the switched pool as zfs shows it (a key loaded
-// stays loaded, as after a switch in its boot), the dataset's key still loaded and each mounted again, saying why.
+// The load failing, a step after it failing, or the aside's key status unread: undone to the switched pool as zfs shows it, the dataset's key
+// still loaded and each mounted again, saying why.
 $nobody = '. No process using it could be found; a reboot may clear a stale mount';
 foreach (array(
 	array('ZFSM_TEST_KEY_FAIL=load', "Key load error: Incorrect key provided for '$aside'", array('load-key -n tank/data', "get -H -o value,source keystatus $aside", "load-key $aside"), 'the load'),
@@ -136,10 +136,9 @@ foreach (array(
 		'the aside\'s key status unread'),
 ) as list($env, $why, $calls, $what)) {
 	$switch('prompt');
-	$reboot();
 	$was = array($state(), $keys());
 	same(array(array($aside => $why.'. Nothing was switched back'), $was, $calls), array($back('secret', $env)['failed'], array($state(), $keys()), $keyCalls()),
-		"after a reboot, $what failing: undone");
+		"$what failing: undone");
 	same(array('tank/data yes', 'tank/data/kid yes', 'tank/data/nob yes'), array_values(array_map(function($row) { return preg_replace('/ .* /', ' ', $row); },
 		preg_grep('/^tank\/data(\/kid|\/nob)? /', $state()))), 'and the dataset\'s tree mounted');
 }

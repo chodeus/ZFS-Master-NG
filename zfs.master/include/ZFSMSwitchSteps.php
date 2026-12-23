@@ -35,11 +35,12 @@ function zfsmSwitchStep($step, &$done) {
 }
 
 // $why, once each undo of $done ran, newest first, $undo's 'folders' are removed and its 'mounted' mounted again; its 'back', ' back' for
-// Switch back. The first undo that fails stops the rest, and is named; one whose dataset a step never made (a clone, a move across) is done.
+// Switch back; its 'input', what a load-key undo reads. The first undo that fails stops the rest, and is named; one whose dataset a step never
+// made (a clone, a move across) is done.
 function zfsmSwitchUndo($done, $why, $undo) {
 	$why = rtrim($why, '.');
 	foreach (array_reverse($done) as $command) {
-		$result = runProcess('zfs', $command);
+		$result = runProcess('zfs', $command, $command[0] === 'load-key' ? ($undo['input'] ?? null) : null);
 		if (($result['code'] ?? 1) === 0) list($command, $result) = zfsmSwitchUnmountAgain($command);
 		if (($result['code'] ?? 1) === 0 || zfsmDatasetMissingSaid($result['output'] ?? '')) continue;
 		return $why.'. Undoing it stopped at '.zfsmSwitchStepDataset($command).' (zfs '.$command[0].': '.zfsmCommandError($result, 'failed').'), and what the switch'.$undo['back'].' did before that is not undone';
