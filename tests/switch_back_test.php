@@ -317,7 +317,7 @@ same(array(), zfsmDiscardPreview($preview)['failed'], 'the preview discarded');
 same($start, $state(), 'and the pool as before the switch');
 same(array(array('tank/data@a', false), array('tank/data@b', false), array('tank/data@c', false)), array_map(function($row) { return array($row['name'], $row['cloned']); }, zfsmKeepSnapshots('tank/data')),
 	'and Keep finds no clone of its snapshots');
-// On OpenZFS 2.1, whose zfs set mounts none that is not mounted, and with one switched that ZFS mounts only when asked (canmount noauto): the same.
+// On OpenZFS 2.1, whose zfs set mounts none that is not mounted unless its mountpoint was none or legacy, and with one switched that ZFS mounts only when asked (canmount noauto): the same.
 // Each is mounted at the end, after the one it is in: before it, that one's mount would hide it.
 putenv('ZFSM_TEST_REMOUNT_OLD=1');
 $set('tank/data/kid', 'canmount', 'noauto');
