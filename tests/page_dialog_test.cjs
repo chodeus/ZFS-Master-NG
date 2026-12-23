@@ -372,16 +372,18 @@ async function confirm() {
   });
   assert.deepEqual(menus, [['Discard Preview', 'Keep as Dataset'], ['Discard Preview'], [], ['Discard Preview']], 'Keep as Dataset only on the top preview of a tree');
   // A switch's aside (a clone, marked away) offers Switch Back outside Destructive Mode and no Promote; those inside it inherit the mark and
-  // offer neither; the dataset switched (marked to) offers neither.
+  // offer neither; the dataset switched (marked to, no origin once promoted) offers neither; a clone made below it, of a snapshot outside
+  // the switch, keeps Promote, which zfsmSwitchPromoteWhy allows.
   const aside = (name, origin, extra) => ds(name, {'zfs.master:switch': 'away', origin, ...extra});
   tree.innerHTML = window.generateDatasetArrayRows('tank', aside('tank/data-switched-2026-12-23', 'tank/data@a', {child: {kid: aside('tank/data-switched-2026-12-23/kid', 'tank/data/kid@a',
     {child: {deep: aside('tank/data-switched-2026-12-23/kid/deep', 'tank/data/kid/deep@a')}})}}), 'zdataset-tank', true, 0, 30, {text: 1})
-    + window.generateDatasetArrayRows('tank', ds('tank/data', {'zfs.master:switch': 'to'}), 'zdataset-tank', true, 0, 30, {text: 1});
+    + window.generateDatasetArrayRows('tank', ds('tank/data', {'zfs.master:switch': 'to', child: {made: ds('tank/data/made', {'zfs.master:switch': 'to', origin: 'tank/other@a'})}}),
+      'zdataset-tank', true, 0, 30, {text: 1});
   const asideMenus = Array.from(tree.querySelectorAll('button[onclick^="addDatasetContext"]'), button => {
     window.eval(button.getAttribute('onclick'));
     return Array.from(menu, option => option.text).filter(text => ['Promote Dataset', 'Switch Back'].includes(text));
   });
-  assert.deepEqual(asideMenus, [['Switch Back'], [], [], []], 'Switch Back only on the aside itself, and Promote on none of the switch');
+  assert.deepEqual(asideMenus, [['Switch Back'], [], [], [], ['Promote Dataset']], 'Switch Back only on the aside itself, and Promote on none of the switch');
   window.eval(handlers('function discardPreview(', 'function renameDataset('));
   const formatAt = page.indexOf('function formatAnswer(');
   window.eval(page.slice(formatAt, page.indexOf('\n  }\n', formatAt) + 4));
@@ -466,10 +468,10 @@ async function confirm() {
     + 'tank/data-preview-a. Keep as Dataset or Discard Preview on the Main tab.These use its key. They are unmounted and mounted again:tank/other', 'password', 'Passphrase of tank/data', 512], 'the passphrase box');
   await confirm();
   assert.deepEqual([backs().length, window.document.querySelector('.swal2-validation-message').textContent], [1, 'Enter its passphrase'], 'no passphrase, nothing sent');
-  passphrase.value = 'a long passphrase';
+  passphrase.value = ' a long passphrase ';
   await confirm();
   assert.deepEqual([backs().at(-1).passphrase, title(), icon(), window.document.getElementById('zfsm-switch-said').textContent],
-    ['a long passphrase', 'Switch Back Result', 'warning', ' The key of tank/data could not be unloaded, so tank/data-preview-a still opens after Lock, until a reboot: dataset is busy.'], 'the key left loaded, in amber');
+    [' a long passphrase ', 'Switch Back Result', 'warning', ' The key of tank/data could not be unloaded, so tank/data-preview-a still opens after Lock, until a reboot: dataset is busy.'], 'the key left loaded, in amber');
   window.Swal2.close();
   await settle();
   // A failure shows zfs's words as an error; an answer that can't be read, or a request that failed, says it is not known.
@@ -496,7 +498,10 @@ async function confirm() {
   window.unlockDataset('tank/enc');
   await settle();
   assert.equal(popup().querySelector('input.swal2-input').maxLength, 512, 'Unlock cuts no passphrase ZFS takes');
-  window.Swal2.clickCancel();
+  popup().querySelector('input.swal2-input').value = '  spaced at both ends  ';
+  await confirm();
+  assert.equal(sent('unlockdataset').at(-1).passphrase, '  spaced at both ends  ', 'Unlock sends the passphrase as typed, as Create Dataset set it');
+  window.Swal2.close();
   await settle();
 
   // Pool Info opens the pool it was asked for, its name encoded in the address.

@@ -112,9 +112,10 @@ function zfsmSwitchHtml(review, back) {
 	return back ? html : html+say('Scheduled ZFS copies of each dataset switched wait until you switch back.');
 }
 
-// A passphrase box that takes any passphrase ZFS does: 512 bytes at most (libzfs_crypto.c MAX_PASSPHRASE_LEN).
+// A passphrase box that takes any passphrase ZFS does: 512 bytes at most (libzfs_crypto.c MAX_PASSPHRASE_LEN), spaces at its ends kept, as Create
+// Dataset sends them.
 function zfsmPassphraseOptions(placeholder) {
-	return {input: 'password', inputPlaceholder: placeholder, inputAttributes: {maxlength: 512, autocapitalize: 'off', autocorrect: 'off'}};
+	return {input: 'password', inputPlaceholder: placeholder, inputAutoTrim: false, inputAttributes: {maxlength: 512, autocapitalize: 'off', autocorrect: 'off'}};
 }
 
 // A Switch or Switch Back review's own dialog options: its passphrase, when zfs asks for the key of the dataset switched.
