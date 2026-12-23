@@ -36,9 +36,8 @@ function zfsmSwitchPlan($snapshot, $now) {
 		'mounted' => zfsmSwitchMounted($tree['rows']), 'key' => $key) + $keyed + array('token' => zfsmImpactToken($snapshot, 'switch', $switched, $others));
 }
 
-// Of $root's key, which $what (a switch, Switch back) unloads: 'keyed', each filesystem in the trees of $tops that uses it; 'sharing', each mounted elsewhere
-// that uses it, and each mounted below one of those, as zfs unmount takes them, parents first. 'error' when they can't be read, anything uses one
-// elsewhere (zfsmSwitchUsersWhy), or one that uses it is mounted with a legacy mountpoint, which zfs can't unmount.
+// Of $root's key, which $what unloads: 'keyed', each filesystem in the trees of $tops using it; 'sharing', each mounted elsewhere using it or below one of
+// those, parents first. 'error' when unread, one elsewhere is in use (zfsmSwitchUsersWhy), or one using it is mounted legacy (zfs can't unmount it).
 function zfsmSwitchKeyed($root, $tops, $what) {
 	$rows = zfsmKeyRows($root);
 	if (is_string($rows)) return array('error' => 'Which datasets use the key of '.$root.' could not be read: '.$rows);
@@ -104,9 +103,8 @@ function zfsmSwitchAfter($plan) {
 	return array_merge($plan['mounted'], array_map(function($child) use ($plan) { return zfsmSwitchMoved($plan, $child); }, array_values(array_intersect($plan['switched'], $plan['mounted']))), $plan['sharing']);
 }
 
-// The steps of zfs-promote(8) Example 1 for $plan: unmounted, set aside under ZFSM_PREVIEW_ROOT, cloned back, those across moved back, its key unloaded,
-// promoted, loaded again. Each a zfs command, its undo, whether the undo goes first (for one that can half happen), what zfs reads, when it is passed
-// over (zfsmSwitchStep), and what its failure leaves, for one the switch goes on without (zfsmSwitchSteps).
+// zfs-promote(8) Example 1's steps for $plan: unmounted, set aside, cloned back, those across moved back, its key unloaded, promoted, loaded again.
+// Each: a zfs command, its undo, whether that goes first, what zfs reads, when it is skipped (zfsmSwitchStep), what its failure leaves (zfsmSwitchSteps).
 function zfsmSwitchStepList($snapshot, $plan, $input) {
 	$name = explode('@', $snapshot, 2)[1];
 	$zdataset = $plan['dataset'];

@@ -111,9 +111,8 @@ proc_close($sleeper);
 same("tank/keep uses the key of tank/data, which a switch unloads. tank/keep is in use, and a switch unmounts it and each below it. Using it now: process sleep (pid $pid) is using $work/keepplace. Stop them first",
 	$refused, 'one elsewhere in use: refused');
 
-// Switched: those across moved back, each using the key unmounted, deepest first, and its key unloaded while the aside is its root, then promoted and
-// loaded again; each mounted again, its key loaded. Moved before the unload, which removes the device nodes of volumes below the aside. Before
-// OpenZFS 2.4 too, where zfs clone exits 1 when its mount fails: the key is unloaded only after the clones.
+// Switched: those across moved back (the unload removes the device nodes of volumes below the aside), each using the key unmounted, deepest first, its
+// key unloaded, promoted and loaded again; each mounted again. Before OpenZFS 2.4 too (clone exits 1 on a failed mount): unloaded after the clones.
 foreach (array(array('prompt', 'secret', ''), array('file:///root/data.key', '', ''), array('prompt', 'secret', 'ZFSM_TEST_CLONE_OLD=1')) as list($location, $passphrase, $env)) {
 	list($start, $startKeys) = $fresh($location);
 	same(array('succeeded' => array('tank/data@b' => $switched), 'failed' => array()), $run($passphrase, $env), "switched, its key at $location $env");
