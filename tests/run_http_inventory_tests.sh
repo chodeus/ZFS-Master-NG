@@ -12,7 +12,7 @@ mount -t tmpfs tmpfs /tmp
 # impact_test.php writes under /mnt/user, which on an Unraid host holds the user shares.
 mkdir -p /mnt/user
 mount -t tmpfs tmpfs /mnt/user
-# preview_test.php, discard_preview_test.php, switch_test.php and switch_back_test.php make folders under /mnt/zfsm-preview, where on an Unraid host snapshot previews mount.
+# preview_test.php, discard_preview_test.php, switch_test.php, switch_back_test.php and switch_back_key_test.php make folders under /mnt/zfsm-preview, where on an Unraid host snapshot previews mount.
 mkdir -p /mnt/zfsm-preview
 mount -t tmpfs tmpfs /mnt/zfsm-preview
 # Every zfsmLog call, and each script a test starts, appends to /var/log/zfs.master.log: never the host's.
@@ -72,6 +72,7 @@ done
 "$zfsm_php" -n "$zfsm_repo/tests/discard_preview_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/switch_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/switch_back_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/switch_back_key_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/take_over_host_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/array_checks_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_notify_test.php"
