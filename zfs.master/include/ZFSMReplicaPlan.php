@@ -312,13 +312,6 @@ function zfsmReplicaPlanRoll($plan, $target, $marks, $held) {
 	return null;
 }
 
-// Whether the copy $zdest on $target is read-only: true or false, or why that could not be read.
-function zfsmReplicaReadOnly($target, $zdest) {
-	$readonly = zfsmReplicaTargetZfs($target, array('get', '-H', '-p', '-o', 'value', 'readonly', $zdest));
-	if (($readonly['code'] ?? 1) !== 0) return zfsmKeepError($readonly, 'zfs get failed');
-	return trim((string)$readonly['output']) === 'on';
-}
-
 // $plan to send in full once the run renames aside the copy that no longer matches on $target (zfsmReplicateAside), with $newer when the
 // copy is only ahead of the snapshot; else $unmatched and why it stays. A trusted server's checker renames nothing.
 function zfsmReplicaPlanReplace($plan, $target, $zdataset, $unmatched, $newer) {
