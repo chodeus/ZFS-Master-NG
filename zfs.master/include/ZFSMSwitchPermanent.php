@@ -109,9 +109,8 @@ function zfsmSwitchPermanentUnmark($zdataset, $aside, $away) {
 	return $unmark;
 }
 
-// For each copy that a zfsm_ bookmark of a part of $aside names (zfsmReplicaBookmarkSplit), the part's pair: the dataset at its place under $zdataset,
-// switched from it ($away: zfsmPreviewProps of $aside, with origin). 'marks', each array(the pair's snapshot it came from, its mark for the copy,
-// zfsmReplicaRollName) not there yet; 'copies', where each copy is. 'error' when the bookmarks can't be read.
+// Per copy a zfsm_ bookmark of a part of $aside ($away, zfsmPreviewProps with origin) names, at the part's pair under $zdataset: 'marks', each
+// array(the pair's snapshot it came from, zfsmReplicaRollName) not there yet; 'copies', where each copy is. 'error' when the bookmarks are unread.
 function zfsmSwitchPermanentMarks($zdataset, $aside, $away) {
 	$listed = runProcess('zfs', array('list', '-H', '-o', 'name,guid', '-t', 'bookmark', '-r', $aside, $zdataset));
 	$why = zfsmListUnread($listed, function($line) { return zfsmListNumberLine($line, 'zfsmValidBookmarkName'); });

@@ -384,9 +384,8 @@ function zfsmScheduleCopiesRepeatsTo($jobs, $server = '') {
 	return $to;
 }
 
-// One dataset's copy (zfsmRunReplicate): array(its code, array(its text, type, that text when it worked and is news, else '')); an error
-// ends only this one. $wait: what the run has left to wait, less what this one waits. $hold(): its check after its snapshot
-// (zfsmScheduleCopiesEach); null asks the array.
+// One dataset's copy (zfsmRunReplicate): array(its code, array(its text, type, that text if it worked and is news, else '')); an error ends only this one.
+// $wait: what the run has left to wait, less what this one waits. $hold(): its check after its snapshot (zfsmScheduleCopiesEach); null asks the array.
 function zfsmScheduleCopiesOne($job, $zdataset, $zdest, $name, &$wait, $hold = null) {
 	$said = array('', 'normal', false);
 	$tell = function($title, $text, $type, $news = false) use (&$said) { $said = array(rtrim($text, '.'), $type, $news); };

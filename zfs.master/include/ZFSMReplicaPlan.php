@@ -263,9 +263,8 @@ function zfsmReplicaResumeSnapshot($output) {
 	return preg_match('/^(?:full|incremental\t[^\t\n]+)\t([^\t\n]+)\t[0-9]+\s*$/m', (string)$output, $match) ? $match[1] : null;
 }
 
-// $plan into a copy that is there: the changes since the snapshot or bookmark its newest snapshot came from, or one older that Make Permanent's
-// mark lets it roll back to (zfsmReplicaPlanRoll), else in full onto a holder (zfsmReplicaPlanHolder), or in place of one here that no longer
-// matches when $replace; or why not. $snap: the mark it sends.
+// $plan into a copy that is there: the changes since the mark its newest snapshot, or one it rolls back to, came from (zfsmReplicaPlanFrom),
+// else in full onto a holder (zfsmReplicaPlanHolder), or in place of one that no longer matches when $replace; or why not. $snap: the mark it sends.
 function zfsmReplicaPlanOnto($plan, $target, $zdataset, $marks, $snap, $replace = false) {
 	$where = zfsmReplicaTargetWhere($target, $plan['dest']);
 	list($held, $why) = zfsmReplicaTargetSnapshots($target, $plan['dest']);
@@ -301,9 +300,8 @@ function zfsmReplicaPlanFrom($plan, $target, $marks, $held) {
 	return $base !== null ? array($base, null) : (zfsmReplicaPlanRoll($plan, $target, $marks, $held) ?? array(null, null));
 }
 
-// When $plan's copy, here or on a ZFS host, has Make Permanent's mark ('roll_mark'): array(the mark in $marks that the newest of $held, its snapshots,
-// on this dataset came from, the rollback: 'to' and 'guid' of that one there, 'gone' naming those newer there (zfsmKeepFirst)); else null, or
-// why it can't (zfsmReplicaRollWhyNot).
+// With Make Permanent's mark ('roll_mark'), here or on a ZFS host: array(the mark the newest of $held on this dataset came from, the rollback:
+// 'to' and 'guid' of that one there, 'gone' naming those newer (zfsmKeepFirst)); else null, or why not (zfsmReplicaRollWhyNot).
 function zfsmReplicaPlanRoll($plan, $target, $marks, $held) {
 	if ($plan['roll_mark'] === null || !zfsmReplicaTargetKept($target)) return null;
 	$short = function($snapshot) { return substr(strrchr($snapshot['name'], '@'), 1); };
