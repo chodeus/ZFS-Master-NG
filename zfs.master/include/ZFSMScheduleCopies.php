@@ -309,9 +309,9 @@ function zfsmScheduleCopiesEach($target, $job, $jobs, $cfg, $datasets, $listed, 
 			$here[$zdest] = true;
 		}
 		if ($code !== 0 || $said[1] !== 'normal') $problems[] = $said[0];
-		elseif ($said[2]) $news[] = $said[0];
+		$news[] = $said[2];
 	}
-	return array($made, count($datasets) - $left, $waiting, $problems, $held, array_keys($awaited), $news);
+	return array($made, count($datasets) - $left, $waiting, $problems, $held, array_keys($awaited), array_values(array_filter($news, 'strlen')));
 }
 
 // The dataset whose Take Over the copy $zdest waits for: the first level above it not $here, when $coming says so (zfsmScheduleCopiesComing).
@@ -383,8 +383,9 @@ function zfsmScheduleCopiesRepeatsTo($jobs, $server = '') {
 	return $to;
 }
 
-// One dataset's copy (zfsmRunReplicate): array(its code, array(its text, type)); an error ends only this one. $wait: what the run has
-// left to wait, less what this one waits. $hold(): its check after its snapshot (zfsmScheduleCopiesEach); null asks the array.
+// One dataset's copy (zfsmRunReplicate): array(its code, array(its text, type, that text when it worked and is news, else '')); an error
+// ends only this one. $wait: what the run has left to wait, less what this one waits. $hold(): its check after its snapshot
+// (zfsmScheduleCopiesEach); null asks the array.
 function zfsmScheduleCopiesOne($job, $zdataset, $zdest, $name, &$wait, $hold = null) {
 	$said = array('', 'normal', false);
 	$tell = function($title, $text, $type, $news = false) use (&$said) { $said = array(rtrim($text, '.'), $type, $news); };
@@ -395,13 +396,15 @@ function zfsmScheduleCopiesOne($job, $zdataset, $zdest, $name, &$wait, $hold = n
 	} catch (Throwable $error) {
 		$failed = 'Replication of '.$zdataset.' to '.zfsmReplicaTargetWhere(array('server' => $job['server']), $zdest).' failed: '.zfsmOneLine($error->getMessage());
 		zfsmLog($failed);
-		return array(1, array($failed, 'warning', false));
+		return array(1, array($failed, 'warning', ''));
 	}
-	return array($code, $said);
+	// A run that worked and is news (zfsmReplicatePasses) goes in the run's line too.
+	return array($code, array($said[0], $said[1], $code === 0 && $said[1] === 'normal' && $said[2] ? $said[0] : ''));
 }
 
 // A run's line: how many it copied and left out ($left: zfsmScheduleLeaveOutRan's), those waiting for their parent's copy, the datasets
-// whose Take Over they wait for, those held (zfsmArrayHold), the datasets not read, the first problems, those a switch holds (zfsmSwitchHeld).
+// whose Take Over they wait for, those held (zfsmArrayHold), the datasets not read, the first problems, then what runs that were news said,
+// those a switch holds (zfsmSwitchHeld).
 function zfsmScheduleCopiesSaid($under, $made, $left, $again, $long, $waiting, $awaited, $held, $unread, $problems, $switched = array()) {
 	return 'Scheduled copies under '.$under.': '.$made.' dataset(s) copied'.$left.zfsmScheduleTakenBeforeSaid($again)
 		.($switched ? '. Not copied while part of a switch to an older snapshot, until each is switched back '.zfsmScheduleNamesSaid($switched) : '')

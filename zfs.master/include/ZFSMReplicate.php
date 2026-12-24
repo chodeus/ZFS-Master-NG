@@ -330,7 +330,7 @@ function zfsmReplicateRollBack($plan, $zdataset, $target) {
 	if (trim((string)$guid['output']) !== $plan['rollback']['guid']) return $failed.'another snapshot has its name now';
 	$rolled = zfsmReplicaTargetZfs($target, array('rollback', '-r', $point));
 	if (($rolled['code'] ?? 1) !== 0) return $failed.zfsmKeepError($rolled, 'zfs rollback failed');
-	zfsmLog('Replication of '.$zdataset.' to '.$where.' rolls the copy back to '.$plan['rollback']['to'].', destroying '.$plan['rollback']['gone'].', which this dataset no longer has', LOG_NOTICE);
+	zfsmLog('Replication of '.$zdataset.' to '.$where.' rolls the copy back to '.$plan['rollback']['to'].', destroying '.$plan['rollback']['gone'].', which this dataset does not have', LOG_NOTICE);
 	return '';
 }
 
@@ -362,7 +362,7 @@ function zfsmReplicateLock($lock_file, $schedule) {
 function zfsmReplicateSent($plan, $zdataset, $snapshot, $take, $target, $tag, $scheduled = false) {
 	$plan['size'] = zfsmReplicateEstimate($plan);
 	$what = $plan['snapshot'].' to '.zfsmReplicaTargetWhere($target, $plan['dest']);
-	$how = $plan['mode'] === 'resume' ? ' (carried on from where it stopped)' : ($plan['base'] !== null ? ' (changes since '.zfsmReplicaShortName($zdataset, $plan['base']).')' : ' (in full)');
+	$how = $plan['mode'] === 'resume' ? ' (carried on from where it stopped)' : ($plan['base'] !== null ? ' (changes since '.$plan['since'].')' : ' (in full)');
 	zfsmLog('Replication of '.$what.$how.' started: zfs '.implode(' ', zfsmReplicateSendArgs($plan)).' | '.zfsmReplicaTargetReceiveText($target, $plan), LOG_NOTICE);
 	zfsmCopyProgress('replicate_start', array('dataset' => $zdataset, 'total' => $plan['size']));
 	$held = zfsmKeepHold($plan, $tag);

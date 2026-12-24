@@ -272,14 +272,13 @@ function zfsmReplicaPlanOnto($plan, $target, $zdataset, $marks, $snap, $replace 
 	if ($held === null) return zfsmReplicaUnread($where, $why);
 	if (!$held) return zfsmReplicaPlanHolder($plan, $target);
 	$newest = end($held);
-	$base = zfsmReplicaPlanBase($marks, $newest);
-	$roll = $base === null ? zfsmReplicaPlanRoll($plan, $target, $marks, $held) : null;
-	if (is_string($roll)) return zfsmReplicaRefusal($roll);
-	if ($roll !== null) $base = $roll[0];
+	$from = zfsmReplicaPlanFrom($plan, $target, $marks, $held);
+	if (is_string($from)) return zfsmReplicaRefusal($from);
+	list($base, $rollback) = $from;
 	if ($base !== null && $base['guid'] === $snap['guid']) return $where.' already holds '.$snap['name'];
 	$newer = $base !== null && $base['txg'] > $snap['txg'] ? $where.' already holds '.$base['name'].', which is newer than '.$snap['name'] : '';
 	$unmatched = $base === null ? $newest['name'].' is not on this dataset, so '.$where.' can\'t be updated without destroying it' : $newer;
-	if ($unmatched === '') return array_merge($plan, array('mode' => 'incremental', 'base' => $base['name'], 'since' => zfsmReplicaShortName($zdataset, $base['name']), 'rollback' => $roll[1] ?? null));
+	if ($unmatched === '') return array_merge($plan, array('mode' => 'incremental', 'base' => $base['name'], 'since' => $rollback['to'] ?? zfsmReplicaShortName($zdataset, $base['name']), 'rollback' => $rollback));
 	if ($replace) return zfsmReplicaPlanReplace($plan, $target, $zdataset, $unmatched, $newer);
 	if ($newer === '') return zfsmReplicaRefusal($unmatched, $where.' no longer matches this dataset', 'Replicate can\'t add to it', 'the-copy-no-longer-matches');
 	// By short names: the copy's own, as $base may be another tool's bookmark, and the one picked, as the Snapshot list shows it.
@@ -295,21 +294,40 @@ function zfsmReplicaPlanBase($marks, $newest) {
 	return $base;
 }
 
+// array(the mark in $marks that the newest of $held, the copy's snapshots, came from, null), else one older Make Permanent's mark lets the copy
+// roll back to and that rollback (zfsmReplicaPlanRoll), else array(null, null); or why not.
+function zfsmReplicaPlanFrom($plan, $target, $marks, $held) {
+	$base = zfsmReplicaPlanBase($marks, end($held));
+	return $base !== null ? array($base, null) : (zfsmReplicaPlanRoll($plan, $target, $marks, $held) ?? array(null, null));
+}
+
 // When $plan's copy, here or on a ZFS host, has Make Permanent's mark ('roll_mark'): array(the mark in $marks that the newest of $held, its snapshots,
-// on this dataset came from, the rollback: 'to' and 'guid' of that one there, 'gone' naming those newer there (zfsmKeepFirst)); else null.
-// Why not, when the copy is not read-only: a rollback would lose what was written to it.
+// on this dataset came from, the rollback: 'to' and 'guid' of that one there, 'gone' naming those newer there (zfsmKeepFirst)); else null, or
+// why it can't (zfsmReplicaRollWhyNot).
 function zfsmReplicaPlanRoll($plan, $target, $marks, $held) {
 	if ($plan['roll_mark'] === null || !zfsmReplicaTargetKept($target)) return null;
 	$short = function($snapshot) { return substr(strrchr($snapshot['name'], '@'), 1); };
 	for ($i = count($held) - 1; $i >= 0; $i--) {
 		$base = zfsmReplicaPlanBase($marks, $held[$i]);
 		if ($base === null) continue;
-		$readonly = zfsmReplicaReadOnly($target, $plan['dest']);
-		$failed = zfsmReplicaTargetWhere($target, $plan['dest']).' could not be rolled back to '.$short($held[$i]).': ';
-		if ($readonly !== true) return $failed.($readonly === false ? 'it is not read-only, and a rollback would lose what was written to it' : 'whether it is read-only could not be read: '.$readonly);
-		return array($base, array('to' => $short($held[$i]), 'guid' => $held[$i]['guid'], 'gone' => zfsmKeepFirst(array_map($short, array_slice($held, $i + 1)), ', ')));
+		$newer = array_slice($held, $i + 1);
+		$why = zfsmReplicaRollWhyNot($target, $plan['dest'], $newer);
+		if ($why !== '') return zfsmReplicaTargetWhere($target, $plan['dest']).' could not be rolled back to '.$short($held[$i]).': '.$why;
+		return array($base, array('to' => $short($held[$i]), 'guid' => $held[$i]['guid'], 'gone' => zfsmKeepFirst(array_map($short, $newer), ', ')));
 	}
 	return null;
+}
+
+// Why the copy $zdest on $target is not rolled back past $newer, its snapshots: written to, or one held, which zfs keeps once it destroyed
+// the others (libzfs rollback_destroy); '' when it can be.
+function zfsmReplicaRollWhyNot($target, $zdest, $newer) {
+	$readonly = zfsmReplicaReadOnly($target, $zdest);
+	if ($readonly === false) return 'it is not read-only, and a rollback would lose what was written to it';
+	if ($readonly !== true) return 'whether it is read-only could not be read: '.$readonly;
+	$holds = zfsmReplicaTargetZfs($target, array_merge(array('holds', '-H'), array_column($newer, 'name')));
+	if (($holds['code'] ?? 1) !== 0) return 'whether its newer snapshots are held could not be read: '.zfsmKeepError($holds, 'zfs holds failed');
+	$held = zfsmLines($holds['output']);
+	return $held === array() ? '' : zfsmReplicaTargetWhere($target, explode("\t", $held[0])[0]).' is held, and the rollback would destroy it: release its hold first';
 }
 
 // $plan to send in full once the run renames aside the copy that no longer matches on $target (zfsmReplicateAside), with $newer when the

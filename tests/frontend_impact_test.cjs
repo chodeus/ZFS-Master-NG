@@ -118,7 +118,7 @@ assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'full', siz
 assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'incremental', since: 'v', size: 1, raw: false, type: 'volume', server: 'nas', area: 'a/b'}), /has no \/dev\/zvol device, so/, 'a volume\'s copy there never had a device to remove');
 assert.equal(context.zfsmReplicatePlanHtml({can_proceed: false, error: ''}), '', 'no destination yet: no plan');
 assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'incremental', since: 'a', size: 1, raw: false, rollback: {to: 'a<1', guid: '9', gone: 'b, c&d'}}),
-  /^<p[^>]*>First it rolls the copy back to a&lt;1, destroying b, c&amp;d there, which this dataset no longer has\.<\/p><p[^>]*>Sends only the changes since a, /,
+  /^<p[^>]*>First it rolls the copy back to a&lt;1, destroying b, c&amp;d there, which this dataset does not have\.<\/p><p[^>]*>Sends only the changes since a, /,
   'Make Permanent\'s rollback: said first in the plan, escaped');
 assert.match(context.zfsmReplicatePlanHtml({can_proceed: false, error: 'The copy goes <inside>'}), /color:#e22828[\s\S]*The copy goes &lt;inside&gt;/, 'a refusal shows, escaped');
 assert.equal(context.zfsmReplicatePlanHtml({can_proceed: false, error: 'b/<x> already holds d', server: 'nas', area: 'a/b',

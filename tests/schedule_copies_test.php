@@ -438,7 +438,7 @@ same(1, preg_match('/^warning: Scheduled copies under backup: 5 of 6 dataset\(s\
 
 // A dataset gone before its turn: said, with no schedule of its own to remove.
 $left = 2;
-same(array(1, array('Replication of tank/gone to backup/tank/gone not started: it no longer exists', 'warning', false)), zfsmScheduleCopiesOne($every, 'tank/gone', 'backup/tank/gone', $name($t), $left), 'one gone before its turn');
+same(array(1, array('Replication of tank/gone to backup/tank/gone not started: it no longer exists', 'warning', '')), zfsmScheduleCopiesOne($every, 'tank/gone', 'backup/tank/gone', $name($t), $left), 'one gone before its turn');
 
 // The snapshot names not read: which datasets are Sanoid's isn't known, so none is copied, and no snapshot taken.
 $fresh();

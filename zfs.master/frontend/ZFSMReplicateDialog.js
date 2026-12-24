@@ -86,7 +86,7 @@ function zfsmReplicatePlanHtml(plan) {
 		: plan.mode === 'incremental' ? 'Sends only the changes since '+esc(plan.since)+size+'.'
 		: 'The first replication sends everything'+size+'.');
 	// Make Permanent's mark (zfsmReplicaPlanRoll): the copy goes back first.
-	if (plan.rollback) html = say('First it rolls the copy back to '+esc(plan.rollback.to)+', destroying '+esc(plan.rollback.gone)+' there, which this dataset no longer has.')+html;
+	if (plan.rollback) html = say('First it rolls the copy back to '+esc(plan.rollback.to)+', destroying '+esc(plan.rollback.gone)+' there, which this dataset does not have.')+html;
 	// How an encrypted dataset goes: as picked, as the copy was made, or as the stopped run went (zfsmReplicaPlanCrypt).
 	const way = plan.raw ? 'raw' : 'decrypted';
 	const how = {choice: plan.raw ? 'Sent raw: the copy stays locked with this dataset\'s key.' : '', copy: 'Sent '+way+', as this copy was made; to change that, replicate to a new name.',
