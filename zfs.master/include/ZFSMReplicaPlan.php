@@ -274,6 +274,7 @@ function zfsmReplicaPlanOnto($plan, $target, $zdataset, $marks, $snap, $replace 
 	$newest = end($held);
 	$base = zfsmReplicaPlanBase($marks, $newest);
 	$roll = $base === null ? zfsmReplicaPlanRoll($plan, $target, $marks, $held) : null;
+	if (is_string($roll)) return zfsmReplicaRefusal($roll);
 	if ($roll !== null) $base = $roll[0];
 	if ($base !== null && $base['guid'] === $snap['guid']) return $where.' already holds '.$snap['name'];
 	$newer = $base !== null && $base['txg'] > $snap['txg'] ? $where.' already holds '.$base['name'].', which is newer than '.$snap['name'] : '';
@@ -296,23 +297,35 @@ function zfsmReplicaPlanBase($marks, $newest) {
 
 // When $plan's copy, here or on a ZFS host, has Make Permanent's mark ('roll_mark'): array(the mark in $marks that the newest of $held, its snapshots,
 // on this dataset came from, the rollback: 'to' and 'guid' of that one there, 'gone' naming those newer there (zfsmKeepFirst)); else null.
+// Why not, when the copy is not read-only: a rollback would lose what was written to it.
 function zfsmReplicaPlanRoll($plan, $target, $marks, $held) {
 	if ($plan['roll_mark'] === null || !zfsmReplicaTargetKept($target)) return null;
 	$short = function($snapshot) { return substr(strrchr($snapshot['name'], '@'), 1); };
 	for ($i = count($held) - 1; $i >= 0; $i--) {
 		$base = zfsmReplicaPlanBase($marks, $held[$i]);
-		if ($base !== null) return array($base, array('to' => $short($held[$i]), 'guid' => $held[$i]['guid'], 'gone' => zfsmKeepFirst(array_map($short, array_slice($held, $i + 1)), ', ')));
+		if ($base === null) continue;
+		$readonly = zfsmReplicaReadOnly($target, $plan['dest']);
+		$failed = zfsmReplicaTargetWhere($target, $plan['dest']).' could not be rolled back to '.$short($held[$i]).': ';
+		if ($readonly !== true) return $failed.($readonly === false ? 'it is not read-only, and a rollback would lose what was written to it' : 'whether it is read-only could not be read: '.$readonly);
+		return array($base, array('to' => $short($held[$i]), 'guid' => $held[$i]['guid'], 'gone' => zfsmKeepFirst(array_map($short, array_slice($held, $i + 1)), ', ')));
 	}
 	return null;
+}
+
+// Whether the copy $zdest on $target is read-only: true or false, or why that could not be read.
+function zfsmReplicaReadOnly($target, $zdest) {
+	$readonly = zfsmReplicaTargetZfs($target, array('get', '-H', '-p', '-o', 'value', 'readonly', $zdest));
+	if (($readonly['code'] ?? 1) !== 0) return zfsmKeepError($readonly, 'zfs get failed');
+	return trim((string)$readonly['output']) === 'on';
 }
 
 // $plan to send in full once the run renames aside the copy that no longer matches on $target (zfsmReplicateAside), with $newer when the
 // copy is only ahead of the snapshot; else $unmatched and why it stays. A trusted server's checker renames nothing.
 function zfsmReplicaPlanReplace($plan, $target, $zdataset, $unmatched, $newer) {
 	if (!zfsmReplicaTargetKept($target)) return $unmatched.'; only a copy on this server or a ZFS host is replaced';
-	$readonly = zfsmReplicaTargetZfs($target, array('get', '-H', '-p', '-o', 'value', 'readonly', $plan['dest']));
-	if (($readonly['code'] ?? 1) !== 0) return $unmatched.'; whether it is read-only could not be read: '.zfsmKeepError($readonly, 'zfs get failed');
-	if (trim((string)$readonly['output']) !== 'on') return $unmatched.'; it is not read-only, so it is not replaced: only a read-only copy is';
+	$readonly = zfsmReplicaReadOnly($target, $plan['dest']);
+	if (is_string($readonly)) return $unmatched.'; whether it is read-only could not be read: '.$readonly;
+	if (!$readonly) return $unmatched.'; it is not read-only, so it is not replaced: only a read-only copy is';
 	list($listed, $why) = zfsmReplicaListed($target, $plan['dest']);
 	if ($listed === null) return $unmatched.'; whether it is mounted or has datasets below it could not be read: '.$why;
 	// The rename would take a dataset below it, which may be another schedule's copy.

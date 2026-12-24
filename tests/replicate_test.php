@@ -378,6 +378,13 @@ same(array("warning: Replication of tank/data to backup/data not started: backup
 	'says why');
 same(array(0, array('backup/data@a', 'backup/data@c')), array((runProcess('zfs', array('release', 'mine', 'backup/data@byhand')) + array('code' => 1))['code'] === 0 ? zfsmRunReplicate('tank/data', 'c', 'backup/data') : -1,
 	$names('backup/data', 'snapshot')), 'released, the next run rolls back and lands');
+// A copy made writable (Edit's Read Only): a rollback would lose what was written to it, so none; nor when that can't be read.
+$permanent();
+runProcess('zfs', array('set', 'readonly=off', 'backup/data'));
+same('backup/data could not be rolled back to a: it is not read-only, and a rollback would lose what was written to it', $refuse('c', 'backup/data'), 'a copy not read-only');
+putenv('ZFSM_TEST_PROP_FAIL=backup/data readonly');
+same("backup/data could not be rolled back to a: whether it is read-only could not be read: cannot get property for 'backup/data': Input/output error", $refuse('c', 'backup/data'), 'and one unread');
+putenv('ZFSM_TEST_PROP_FAIL');
 // One whose snapshot there changed since the plan read it (by guid) is not rolled back.
 $permanent();
 $plan = zfsmReplicatePlan('tank/data', 'c', 'backup/data');
@@ -775,7 +782,7 @@ runProcess('zfs', array('snapshot', 'backup/replicas/tower/data@byhand'));
 runProcess('zfs', array('bookmark', 'tank/data@c', $server_roll));
 same('backup/replicas/tower/data@byhand is not on this dataset, so backup/replicas/tower/data on server nas can\'t be updated without destroying it',
 	zfsmReplicatePreview('tank/data', 'c', 'data', $cfg, 'nas')['error'], 'a copy on a trusted server: no rollback');
-same(array(0, 0), array(runProcess('zfs', array('destroy', 'backup/replicas/tower/data@byhand'))['code'], runProcess('zfs', array('destroy', $server_roll))['code']), 'both gone again');
+same(array(0, 0), array(runProcess('zfs', array('rollback', '-r', 'backup/replicas/tower/data@c'))['code'], runProcess('zfs', array('destroy', $server_roll))['code']), 'both gone again');
 // What stops the plan at nas's hello, or at this server's key before it: the error as the log has it, and the warning.
 $hello = function() use ($cfg, $guide) { $plan = zfsmReplicatePreview('tank/data', 'c', 'data', $cfg, 'nas'); return array($plan['error'], $guide($plan)); };
 putenv('ZFSM_TEST_ACCEPT=');
