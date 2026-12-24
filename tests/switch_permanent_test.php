@@ -247,6 +247,18 @@ $zfs('clone', "$aside@c", 'tank/peek');
 same(array($aside => "Nothing was made permanent: $aside@c has a clone, tank/peek; discard or destroy that first"), zfsmSwitchPermanentRun($aside, $review)['failed'], 'a clone made since the review');
 $zfs('destroy', 'tank/peek');
 same($switched, $state(), 'and nothing changed');
+// The aside moved into the dataset, or the dataset into the aside: one in the other's tree is locked once, with it.
+$zfs('rename', $aside, 'tank/data/held');
+putenv('ZFSM_TEST_INHERIT_FAIL=tank/data/kid/deep');
+same(array('tank/data/kid/deep' => "cannot inherit zfs.master:switch for 'tank/data/kid/deep': permission denied. Make Permanent again finishes it"),
+	zfsmSwitchPermanentRun('tank/data/held', zfsmSwitchPermanentPlan('tank/data/held')['token'] ?? '')['failed'], 'the aside moved into the dataset: past the locks, to its first step');
+putenv('ZFSM_TEST_INHERIT_FAIL');
+$restore();
+$zfs('rename', 'tank/data', "$aside/data");
+same(array($aside => "Nothing was made permanent: $aside/data is inside $aside, which Make Permanent destroys: rename $aside/data out of it first"),
+	zfsmSwitchPermanentRun($aside, 'stale')['failed'], 'the dataset moved into the aside: the plan\'s refusal');
+$restore();
+same($switched, $state(), 'and as it was');
 
 // A step that fails stops the rest, named, with what ran before it done, as a destroy has no undo; Make Permanent again takes what is left.
 $zfs('hold', ZFSM_KEEP_HOLD.'0123456789abcdef', "$aside/kid@c");

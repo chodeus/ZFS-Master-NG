@@ -160,6 +160,8 @@ function zfsmSwitchBackTidy($plan, $mount) {
 // zfsmScheduleCopiesHold's replication locks of each of $tops, onto $held, which the caller lets go; '' or why one could not be had.
 function zfsmSwitchBackHold($tops, &$held) {
 	foreach ($tops as $top) {
+		// One inside another is in that one's tree, whose lock it took: a second flock of that file in this process fails.
+		if (zfsmUnderAny($top, array_diff($tops, array($top)))) continue;
 		$hold = zfsmScheduleCopiesHold($top);
 		if (is_string($hold)) return $hold;
 		$held = array_merge($held, array_values($hold[0]));
