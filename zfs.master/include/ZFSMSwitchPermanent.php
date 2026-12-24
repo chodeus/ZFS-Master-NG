@@ -1,6 +1,5 @@
 <?php
-// Make Permanent: ends a switch to an older snapshot (ZFSMSwitch.php), keeping what the dataset switched holds now. The aside, all below it and their
-// snapshots are destroyed, and the switch's marks go, so its ZFS copies are no longer held. Its plan and review.
+// Make Permanent's plan and review, on a switch's aside (ZFSMSwitch.php); the aside and mark helpers are Switch Back's (ZFSMSwitchBack.php).
 
 // Of $aside: 'dataset' and 'snapshot' as zfsmSwitchBackPlan's; 'datasets', the aside and each below it, and 'snapshots', theirs, which it destroys;
 // 'reclaim', the bytes that frees (null unread); 'unmark' (zfsmSwitchPermanentUnmark); 'release' (zfsmSwitchPermanentHolds); 'token'. 'error' when it can't.
@@ -17,6 +16,8 @@ function zfsmSwitchPermanentPlan($aside) {
 	if ($why !== '') return array('error' => $why);
 	$snapshots = zfsmPreviewSnapshots($aside);
 	if ($snapshots['error'] !== '') return $snapshots;
+	$why = zfsmPreviewClonedWhy($snapshots);
+	if ($why !== '') return array('error' => $why);
 	$release = zfsmSwitchPermanentHolds($aside, $snapshots['held']);
 	if (isset($release['error'])) return $release;
 	$datasets = array_keys($away['props']);
@@ -32,18 +33,21 @@ function zfsmSwitchPermanentReview($aside) {
 	return array_diff_key(zfsmSwitchPermanentPlan($aside), array('unmark' => true, 'release' => true));
 }
 
-// Each marked switched ('to' set on itself) in $zdataset's tree; 'error' when unread, when a part of $aside ($away: its zfsmPreviewProps) is a clone
-// of one marked elsewhere (zfsmSwitchBackPairWhy), or when $zdataset or one marked is inside the aside, which Make Permanent destroys.
+// Each marked switched ('to' set on itself) in $zdataset's tree, less another switch's (zfsmSwitchBackTheirs); 'error' when unread, when a part of $aside
+// ($away: its zfsmPreviewProps) is a clone of one marked elsewhere (zfsmSwitchBackPairWhy), or when $zdataset or one marked is inside the aside.
 function zfsmSwitchPermanentUnmark($zdataset, $aside, $away) {
 	$read = zfsmPreviewProps($zdataset, ZFSM_SWITCH_MARK);
 	if ($read['error'] !== '') return $read;
-	$unmark = array_keys(array_filter($read['props'], 'zfsmSwitchBackMarked'));
-	sort($unmark, SORT_STRING);
-	$why = zfsmSwitchBackPairWhy($zdataset, $aside, $unmark, $read['props'], $away);
+	$marked = array_keys(array_filter($read['props'], 'zfsmSwitchBackMarked'));
+	$why = zfsmSwitchBackPairWhy($zdataset, $aside, $marked, $read['props'], $away);
 	if ($why !== '') return array('error' => $why);
-	foreach (array_merge(array($zdataset), $unmark) as $name) {
-		if (zfsmUnderAny($name, array($aside))) return array('error' => $name.' is inside '.$aside.', which Make Permanent destroys: rename '.$name.' out of it first');
-	}
+	$theirs = zfsmSwitchBackTheirs($marked, $away);
+	if (isset($theirs['error'])) return $theirs;
+	$inside = array_keys(array_filter($away, 'zfsmSwitchBackMarked'));
+	if (zfsmUnderAny($zdataset, array($aside))) array_unshift($inside, $zdataset);
+	if ($inside) return array('error' => $inside[0].' is inside '.$aside.', which Make Permanent destroys: rename '.$inside[0].' out of it first');
+	$unmark = array_values(array_diff($marked, $theirs));
+	sort($unmark, SORT_STRING);
 	return $unmark;
 }
 

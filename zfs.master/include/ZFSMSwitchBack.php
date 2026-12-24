@@ -2,9 +2,9 @@
 // Switch back: ends a switch to an older snapshot (ZFSMSwitch.php). The dataset switched gets back what its aside holds; what the switched
 // datasets hold now is kept as a snapshot preview (ZFSMPreview.php). Its plan, review and run.
 
-// Of $aside: 'dataset', the one switched, and 'snapshot', what it was switched to (the aside's origin); 'preview' (zfsmPreviewFree); zfsmSwitchBackSets';
-// 'mounted' (both trees), 'key', 'keyed' and 'sharing' (zfsmSwitchKeyed, of both trees) and 'token' as zfsmSwitchPlan's. 'error' when it can't, or when
-// anything uses either, as it unmounts them all.
+// Of $aside: 'dataset', the one switched, and 'snapshot', what it was switched to (the aside's origin); 'preview' (zfsmPreviewFree); zfsmSwitchBackSets',
+// 'unmark' less another switch's (zfsmSwitchBackTheirs); 'mounted' (both trees), 'key', 'keyed' and 'sharing' (zfsmSwitchKeyed, of both trees) and 'token'
+// as zfsmSwitchPlan's. 'error' when it can't, or when anything uses either, as it unmounts them all.
 function zfsmSwitchBackPlan($aside) {
 	$found = zfsmSwitchBackFound($aside);
 	if ($found['error'] !== '') return $found;
@@ -19,6 +19,9 @@ function zfsmSwitchBackPlan($aside) {
 	$sets = zfsmSwitchBackSets($zdataset, $aside, $now, $away);
 	$why = zfsmSwitchBackPairWhy($zdataset, $aside, $sets['switched'], $now, $away);
 	if ($why !== '') return array('error' => $why);
+	$theirs = zfsmSwitchBackTheirs($sets['unmark'], $away);
+	if (isset($theirs['error'])) return $theirs;
+	$sets['unmark'] = array_values(array_diff($sets['unmark'], $theirs));
 	$why = zfsmSwitchBackClashWhy($zdataset, $aside, $sets['across'], $away);
 	if ($why !== '') return array('error' => $why);
 	$free = zfsmPreviewFree($snapshot);
@@ -240,6 +243,23 @@ function zfsmSwitchBackPairWhy($zdataset, $aside, $switched, $now, $away) {
 		return 'What '.$origin.' held before its switch is in '.$moved.', and their names no longer match: first rename '.$origin.' to '.$zdataset.substr($moved, strlen($aside)).$or;
 	}
 	return '';
+}
+
+// Of $marked, marked switched in a dataset's tree, those no part of its aside ($away: its zfsmPreviewProps) is a clone of, but another aside or a part
+// of one is: renamed in while both were switched, that switch keeps their marks. 'error' when unread.
+function zfsmSwitchBackTheirs($marked, $away) {
+	$theirs = array();
+	foreach (array_diff($marked, array_map('zfsmSwitchBackOrigin', $away)) as $name) {
+		$snapshots = zfsmPreviewSnapshots($name);
+		if ($snapshots['error'] !== '') return $snapshots;
+		$own = array_filter($snapshots['clones'], function($snapshot) use ($name) { return strpos($snapshot, $name.'@') === 0; }, ARRAY_FILTER_USE_KEY);
+		foreach (array_merge(array(), ...array_values($own)) as $clone) {
+			$mark = zfsmSwitchBackMarkOf($clone);
+			if (isset($mark['error'])) return $mark;
+			if ($mark[ZFSM_SWITCH_MARK][0] === 'away') $theirs[$name] = true;
+		}
+	}
+	return array_keys($theirs);
 }
 
 // $zdataset's switch mark, as zfsmPreviewProps gives it; else 'error'.

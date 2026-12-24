@@ -104,6 +104,36 @@ same("What tank/else held before its switch is in $aside/other, and their names 
 	zfsmSwitchPermanentPlan($aside)['error'], 'and of one another switch marked, at a snapshot of the same name');
 $restore();
 
+// Another switch's, renamed into the dataset while both are switched, keeps its mark: its own aside, not this one, is a clone of it. Renamed into
+// this aside, Make Permanent would destroy it.
+$zfs('create', 'tank/other');
+$zfs('snapshot', 'tank/other@y');
+$zfs('snapshot', 'tank/other@z');
+same(array(), zfsmSwitchRun('tank/other@y', zfsmSwitchPlan('tank/other@y', $now)['token'], $now)['failed'], 'another switched');
+$zfs('rename', 'tank/other', 'tank/data/other');
+same(array('', array('tank/data', 'tank/data/kid', 'tank/data/kid/deep')), array(zfsmSwitchPermanentPlan($aside)['error'], zfsmSwitchPermanentPlan($aside)['unmark']),
+	'another switch\'s renamed into the dataset: its mark kept');
+putenv('ZFSM_TEST_PREVIEW_GET_FAIL=tank/other-switched-2023-11-14');
+same("tank/other-switched-2023-11-14 could not be read: cannot get property for 'tank/other-switched-2023-11-14': Input/output error", zfsmSwitchPermanentPlan($aside)['error'],
+	'and its aside unread');
+putenv('ZFSM_TEST_PREVIEW_GET_FAIL');
+putenv('ZFSM_TEST_HELD_FAIL=1');
+same("The snapshots of tank/data/other could not be read: cannot open 'tank/data/other': Input/output error", zfsmSwitchPermanentPlan($aside)['error'], 'and its snapshots unread');
+putenv('ZFSM_TEST_HELD_FAIL');
+// Below one whose part of the aside is gone: only each one's own snapshots tell whose it is.
+$zfs('rename', 'tank/data/other', 'tank/data/kid/deep/other');
+$zfs('destroy', '-r', "$aside/kid/deep");
+same(array('', array('tank/data', 'tank/data/kid', 'tank/data/kid/deep')), array(zfsmSwitchPermanentPlan($aside)['error'], zfsmSwitchPermanentPlan($aside)['unmark']),
+	'and moved below one whose part of the aside is gone: that one\'s mark dropped, its own kept');
+$zfs('rename', 'tank/data/kid/deep/other', "$aside/other");
+same("$aside/other is inside $aside, which Make Permanent destroys: rename $aside/other out of it first", zfsmSwitchPermanentPlan($aside)['error'], 'and renamed into the aside');
+$restore();
+// A part of the aside destroyed by hand: its mark still goes, as Switch back's does.
+same(0, $zfs('destroy', '-r', "$aside/kid/deep")['code'], 'a part of the aside destroyed');
+same(array('', array('tank/data', 'tank/data/kid', 'tank/data/kid/deep')), array(zfsmSwitchPermanentPlan($aside)['error'], zfsmSwitchPermanentPlan($aside)['unmark']),
+	'its mark dropped');
+$restore();
+
 // The holds a copy's stopped run left are listed to release; any other hold stops it, as zfs destroys no held snapshot; holds unread stop it.
 $zfs('hold', ZFSM_KEEP_HOLD.'0123456789abcdef', "$aside/kid@c");
 same(array(array(array("$aside/kid@c", ZFSM_KEEP_HOLD.'0123456789abcdef')), false), array(zfsmSwitchPermanentPlan($aside)['release'], zfsmSwitchPermanentPlan($aside)['token'] === $token),
