@@ -41,7 +41,7 @@ function zfsmSwitchPermanentUnmark($zdataset, $aside, $away) {
 	$marked = array_keys(array_filter($read['props'], 'zfsmSwitchBackMarked'));
 	$why = zfsmSwitchBackPairWhy($zdataset, $aside, $marked, $read['props'], $away);
 	if ($why !== '') return array('error' => $why);
-	$theirs = zfsmSwitchBackTheirs($marked, $away);
+	$theirs = zfsmSwitchBackTheirs($zdataset, $aside, $marked, $away);
 	if (isset($theirs['error'])) return $theirs;
 	$inside = array_keys(array_filter($away, 'zfsmSwitchBackMarked'));
 	if (zfsmUnderAny($zdataset, array($aside))) array_unshift($inside, $zdataset);

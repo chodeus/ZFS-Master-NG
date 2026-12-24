@@ -18,7 +18,7 @@ function zfsmSwitchBackPlan($aside) {
 	$sets = zfsmSwitchBackSets($zdataset, $aside, $now, $away);
 	$why = zfsmSwitchBackPairWhy($zdataset, $aside, $sets['switched'], $now, $away);
 	if ($why !== '') return array('error' => $why);
-	$theirs = zfsmSwitchBackTheirs($sets['unmark'], $away);
+	$theirs = zfsmSwitchBackTheirs($zdataset, $aside, $sets['unmark'], $away);
 	if (isset($theirs['error'])) return $theirs;
 	$sets['unmark'] = array_values(array_diff($sets['unmark'], $theirs));
 	$why = zfsmSwitchBackClashWhy($zdataset, $aside, $sets['across'], $away);
@@ -244,15 +244,17 @@ function zfsmSwitchBackPairWhy($zdataset, $aside, $switched, $now, $away) {
 	return '';
 }
 
-// Of $marked, marked switched in a dataset's tree, those no part of its aside ($away: its zfsmPreviewProps) is a clone of, but another aside or a part
-// of one is: renamed in while both were switched, that switch keeps their marks. 'error' when unread.
-function zfsmSwitchBackTheirs($marked, $away) {
+// Of $marked, marked switched in $zdataset's tree, those whose place in $aside ($away: its zfsmPreviewProps) is no clone of them, but another aside or a
+// part of one, outside $aside, is: renamed in while both were switched, that switch keeps their marks. 'error' when unread.
+function zfsmSwitchBackTheirs($zdataset, $aside, $marked, $away) {
 	$theirs = array();
-	foreach (array_diff($marked, array_map('zfsmSwitchBackOrigin', $away)) as $name) {
+	foreach ($marked as $name) {
+		if (zfsmSwitchBackOrigin($away[zfsmSwitchMoved(array('dataset' => $zdataset, 'aside' => $aside), $name)] ?? array()) === $name) continue;
 		$snapshots = zfsmPreviewSnapshots($name);
 		if ($snapshots['error'] !== '') return $snapshots;
 		$own = array_filter($snapshots['clones'], function($snapshot) use ($name) { return strpos($snapshot, $name.'@') === 0; }, ARRAY_FILTER_USE_KEY);
 		foreach (array_merge(array(), ...array_values($own)) as $clone) {
+			if (zfsmUnderAny($clone, array($aside))) continue;
 			$mark = zfsmSwitchBackMarkOf($clone);
 			if (isset($mark['error'])) return $mark;
 			if ($mark[ZFSM_SWITCH_MARK][0] === 'away') $theirs[$name] = true;

@@ -120,11 +120,21 @@ putenv('ZFSM_TEST_PREVIEW_GET_FAIL');
 putenv('ZFSM_TEST_HELD_FAIL=1');
 same("The snapshots of tank/data/other could not be read: cannot open 'tank/data/other': Input/output error", zfsmSwitchPermanentPlan($aside)['error'], 'and its snapshots unread');
 putenv('ZFSM_TEST_HELD_FAIL');
+// A clone made with Clone in an aside makes nothing that switch's: one of it in this aside, one of a part of this switch in the other's.
+$zfs('snapshot', 'tank/data/other@extra');
+same(0, $zfs('clone', 'tank/data/other@extra', "$aside/extra")['code'], 'a clone of it in this aside');
+same(0, $zfs('clone', 'tank/data/kid@b', 'tank/other-switched-2023-11-14/kid')['code'], 'a clone of a part of this switch in the other\'s aside');
+same(array('', array('tank/data', 'tank/data/kid', 'tank/data/kid/deep')), array(zfsmSwitchPermanentPlan($aside)['error'], zfsmSwitchPermanentPlan($aside)['unmark']),
+	'and clones in the asides: its mark kept, this switch\'s dropped');
+same(array(0, 0), array($zfs('destroy', "$aside/extra")['code'], $zfs('destroy', 'tank/other-switched-2023-11-14/kid')['code']), 'those clones destroyed');
 // Below one whose part of the aside is gone: only each one's own snapshots tell whose it is.
 $zfs('rename', 'tank/data/other', 'tank/data/kid/deep/other');
 $zfs('destroy', '-r', "$aside/kid/deep");
 same(array('', array('tank/data', 'tank/data/kid', 'tank/data/kid/deep')), array(zfsmSwitchPermanentPlan($aside)['error'], zfsmSwitchPermanentPlan($aside)['unmark']),
 	'and moved below one whose part of the aside is gone: that one\'s mark dropped, its own kept');
+same(0, $zfs('clone', 'tank/data/kid/deep@b', "$aside/deep")['code'], 'a clone in this aside of the one whose part is gone');
+same(array('', array('tank/data', 'tank/data/kid', 'tank/data/kid/deep')), array(zfsmSwitchPermanentPlan($aside)['error'], zfsmSwitchPermanentPlan($aside)['unmark']),
+	'and its mark still dropped');
 $zfs('rename', 'tank/data/kid/deep/other', "$aside/other");
 same("$aside/other is inside $aside, which Make Permanent destroys: rename $aside/other out of it first", zfsmSwitchPermanentPlan($aside)['error'], 'and renamed into the aside');
 $restore();
