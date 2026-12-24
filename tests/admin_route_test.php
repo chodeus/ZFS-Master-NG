@@ -355,7 +355,7 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 		// Make Permanent's review: the aside goes, what that frees; nothing changed.
 		'previewpermanent' => preg_match('/^[0-9a-f]{64}$/', (string)($answer['token'] ?? '')) === 1 && array_diff_key($answer, array('token' => true))
 			=== array('error' => '', 'dataset' => 'tank/data', 'snapshot' => 'tank/data@b', 'aside' => 'tank/data-switched-2026-12-22', 'datasets' => array('tank/data-switched-2026-12-22'),
-				'snapshots' => array(), 'reclaim' => 4096)
+				'snapshots' => array(), 'reclaim' => 4096, 'copies' => array())
 			&& preg_grep('/^(?!list |get )/', file(getenv('ZFSM_TEST_CALL_LOG'), FILE_IGNORE_NEW_LINES)) === array(),
 		// Switch back: what tank/data held before its switch back in its place, what it held until now a preview.
 		'switchback' => $answer === array('succeeded' => array('tank/data-switched-2026-12-22' => 'Switched tank/data back. What it held until now is in tank/data-preview-b, '

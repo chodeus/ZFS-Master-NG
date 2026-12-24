@@ -2,7 +2,8 @@
 // Make Permanent's plan, review and run, on a switch's aside (ZFSMSwitch.php); the aside and mark helpers are Switch Back's (ZFSMSwitchBack.php).
 
 // Of $aside: 'dataset' and 'snapshot' as zfsmSwitchBackPlan's; 'datasets', the aside and each below it, and 'snapshots', theirs, which it destroys;
-// 'reclaim', the bytes that frees (null unread); 'unmark' (zfsmSwitchPermanentUnmark); 'release' (zfsmSwitchPermanentHolds); 'token'. 'error' when it can't.
+// 'reclaim', the bytes that frees (null unread); 'unmark' (zfsmSwitchPermanentUnmark); 'release' (zfsmSwitchPermanentHolds); 'marks' and 'copies'
+// (zfsmSwitchPermanentMarks); 'token'. 'error' when it can't.
 function zfsmSwitchPermanentPlan($aside) {
 	$found = zfsmSwitchPermanentFound($aside);
 	if ($found['error'] !== '') return $found;
@@ -17,17 +18,20 @@ function zfsmSwitchPermanentPlan($aside) {
 	if ($why !== '') return array('error' => $why);
 	$release = zfsmSwitchPermanentHolds($aside, $snapshots['held']);
 	if (isset($release['error'])) return $release;
+	$marks = zfsmSwitchPermanentMarks($zdataset, $aside, $away);
+	if (isset($marks['error'])) return $marks;
 	$datasets = array_keys($away);
 	sort($datasets, SORT_STRING);
-	$others = array_merge(array($snapshot), $unmark, array_map(function($hold) { return implode("\t", $hold); }, $release));
+	$pairs = function($pair) { return implode("\t", $pair); };
+	$others = array_merge(array($snapshot), $unmark, array_map($pairs, $release), array_map($pairs, $marks['marks']), $marks['copies']);
 	return array('error' => '', 'dataset' => $zdataset, 'snapshot' => $snapshot, 'aside' => $aside, 'datasets' => $datasets, 'snapshots' => $snapshots['names'],
-		'reclaim' => zfsmDatasetUsed($aside), 'unmark' => $unmark, 'release' => $release,
+		'reclaim' => zfsmDatasetUsed($aside), 'unmark' => $unmark, 'release' => $release, 'marks' => $marks['marks'], 'copies' => $marks['copies'],
 		'token' => zfsmImpactToken($aside, 'permanent', array_merge($datasets, $snapshots['names']), $others));
 }
 
-// What Make Permanent's review shows of zfsmSwitchPermanentPlan: all but the marks it drops and the holds it releases.
+// What Make Permanent's review shows of zfsmSwitchPermanentPlan: all but the switch marks it drops, the holds it releases and the copies' marks it makes.
 function zfsmSwitchPermanentReview($aside) {
-	return array_diff_key(zfsmSwitchPermanentPlan($aside), array('unmark' => true, 'release' => true));
+	return array_diff_key(zfsmSwitchPermanentPlan($aside), array('unmark' => true, 'release' => true, 'marks' => true));
 }
 
 // Of $aside: 'dataset', the one switched, 'snapshot', its origin, and 'away', the zfsmPreviewProps of $aside; 'error' when unread or no aside to make permanent.
@@ -60,13 +64,17 @@ function zfsmSwitchPermanentRun($aside, $token) {
 	return zfsmScheduleOwnFollow($answer, $aside, '');
 }
 
-// $plan's holds released, its marks dropped deepest first, then its aside destroyed deepest first (zfsmPreviewRemove). A destroy has no undo, so the
-// first step that fails stops the rest, named; Make Permanent again plans what is left. The answer, as zfsmFailure's.
+// $plan's holds released, its copies' marks made, its switch marks dropped deepest first, then its aside destroyed deepest first (zfsmPreviewRemove).
+// A destroy has no undo, so the first step that fails stops the rest, named; Make Permanent again plans what is left. The answer, as zfsmFailure's.
 function zfsmSwitchPermanentSteps($plan) {
 	$again = '. Make Permanent again finishes it';
 	foreach ($plan['release'] as list($snapshot, $tag)) {
 		$result = runProcess('zfs', array('release', $tag, $snapshot));
 		if (($result['code'] ?? 1) !== 0) return zfsmFailure($snapshot, zfsmCommandError($result, 'zfs release failed').$again);
+	}
+	foreach ($plan['marks'] as list($snapshot, $mark)) {
+		$result = runProcess('zfs', array('bookmark', $snapshot, $mark));
+		if (($result['code'] ?? 1) !== 0) return zfsmFailure(strstr($mark, '#', true), zfsmCommandError($result, 'zfs bookmark failed').$again);
 	}
 	$unmark = $plan['unmark'];
 	rsort($unmark, SORT_STRING);
@@ -99,6 +107,31 @@ function zfsmSwitchPermanentUnmark($zdataset, $aside, $away) {
 	$unmark = array_values(array_diff($marked, $theirs));
 	sort($unmark, SORT_STRING);
 	return $unmark;
+}
+
+// Per copy a zfsm_ bookmark, or an earlier Make Permanent's (zfsmReplicaRollSplit), of a part of $aside ($away, zfsmPreviewProps with origin) names,
+// at the part's pair under $zdataset: 'marks', each array(its origin, zfsmReplicaRollName) not there yet; 'copies', where each is. 'error': unread.
+function zfsmSwitchPermanentMarks($zdataset, $aside, $away) {
+	$listed = runProcess('zfs', array('list', '-H', '-o', 'name,guid', '-t', 'bookmark', '-r', $aside, $zdataset));
+	$why = zfsmListUnread($listed, function($line) { return zfsmListNumberLine($line, 'zfsmValidBookmarkName'); });
+	if ($why !== '') return array('error' => 'The bookmarks of '.$aside.' and '.$zdataset.' could not be read: '.$why);
+	$names = array_map(function($line) { return explode("\t", $line, 2)[0]; }, zfsmLines($listed['output']));
+	$marks = $copies = array();
+	foreach ($names as $name) {
+		$part = strstr($name, '#', true);
+		$origin = $away[$part]['origin'][0] ?? '-';
+		$pair = explode('@', $origin, 2)[0];
+		$split = zfsmReplicaBookmarkSplit($name);
+		$key = $split === null ? zfsmReplicaRollSplit($name) : $split[0];
+		$copy = $key === null ? null : zfsmReplicaMarkTarget($key);
+		if ($copy === null || $pair !== $zdataset.substr($part, strlen($aside))) continue;
+		$copies[] = zfsmReplicaTargetWhere($copy, $copy['dest']);
+		$mark = zfsmReplicaRollName($pair, $key);
+		if (!in_array($mark, $names, true)) $marks[$mark] = array($origin, $mark);
+	}
+	$copies = array_values(array_unique($copies));
+	sort($copies, SORT_STRING);
+	return array('marks' => array_values($marks), 'copies' => $copies);
 }
 
 // Of $held, snapshots in $aside with a hold: each hold of a copy's stopped run (ZFSM_KEEP_HOLD), array(snapshot, tag), to release, as that run can't carry

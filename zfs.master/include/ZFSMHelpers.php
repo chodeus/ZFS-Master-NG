@@ -14,6 +14,8 @@ function zfsmDigits($value, $digits, $default) {
 	return is_string($value) && preg_match('/^[0-9]{1,'.$digits.'}$/D', $value) === 1 ? (int)$value : $default;
 }
 
+define('ZFSM_DESTRUCTIVE_OFF', 'Destructive Mode is disabled in ZFS Master NG settings');
+
 // Whether Destructive Mode is on in $config (loadConfig's), which the actions the README lists need.
 function zfsmDestructiveMode($config) {
 	return (int)($config['destructive_mode'] ?? 0) === 1;

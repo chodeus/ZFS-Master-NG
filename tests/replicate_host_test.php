@@ -586,6 +586,28 @@ same(array(1, 'resume'), array(preg_match('/Replicate it again to carry on from 
 	zfsmReplicatePreview('tank/data', 'rp2', 'backup/rp', $cfg, 'box')['mode'] ?? null), 'the old copy stays aside there, and the next run carries on: '.implode(' | ', $told_rp));
 $reset();
 
+// After Make Permanent: the copy on box rolls back by zfs there, to the newest snapshot it shares with the dataset, whose mark for that copy allows it.
+runProcess('zfs', array('create', 'tank/roll'));
+runProcess('zfs', array('snapshot', 'tank/roll@a'));
+same(0, zfsmRunReplicate('tank/roll', 'a', 'backup/roll', null, false, 'box'), 'a copy on box');
+runProcess('zfs', array('snapshot', 'tank/roll@b'));
+same(0, zfsmRunReplicate('tank/roll', 'b', 'backup/roll', null, false, 'box'), 'and its changes');
+same(array(0, 0, 0), array(runProcess('zfs', array('destroy', 'tank/roll@b'))['code'], runProcess('zfs', array('destroy', 'tank/roll#'.zfsmReplicaBookmarkPrefix('box@backup/roll').'b'))['code'],
+	runProcess('zfs', array('bookmark', 'tank/roll@a', 'tank/roll#zfsmr_'.bin2hex('box@backup/roll')))['code']), 'b gone with the aside, and Make Permanent\'s mark for box\'s copy');
+runProcess('zfs', array('bookmark', 'backup/roll@b', 'backup/roll#onward'));
+runProcess('zfs', array('snapshot', 'tank/roll@c'));
+$reset();
+same(0, zfsmRunReplicate('tank/roll', 'c', 'backup/roll', null, false, 'box'), 'its next run');
+$box = $ran($ssh());
+same(array("zfs 'get' '-H' '-p' '-o' 'value' 'guid' 'backup/roll@a'", "zfs 'rollback' '-r' 'backup/roll@a'"), array_values(preg_grep('/^zfs .(get|rollback). .*backup\/roll@/', $box)),
+	'rolls the copy back by zfs on box, once it is the snapshot read');
+same(1, count(preg_grep("/^zfs 'list' .*'bookmark' .*'backup\\/roll'$/", $box)), 'its bookmarks read by zfs on box');
+same(array(array('backup/roll@a', 'backup/roll@c'), array('tank/roll#'.zfsmReplicaBookmarkPrefix('box@backup/roll').'c')), array($names('backup/roll', 'snapshot'), $names('tank/roll', 'bookmark')),
+	'the copy holds a and c; the mark gone');
+same(array(array(), array('normal: Replication of tank/roll@c to backup/roll on server box finished (changes since a). The copy was first rolled back to a, destroying b, #onward.')),
+	array($names('backup/roll', 'bookmark'), $read('notify-detail.log')), 'its bookmark at b gone too; and told');
+$reset();
+
 // A server's copy, one name, is no copy on a ZFS host that took its name since.
 same(array('', ''), array(zfsmReplicaRemoteRemove('nas'), zfsmReplicaHostAdd('nas', '10.0.20.12', 22, 'backup', $host_key, zfsmKeyFingerprint($host_key))), 'nas removed, and a ZFS host named nas added');
 same(1, zfsmRunReplicate('tank/data', 'sched2', 'sched copy', null, true, 'nas', $scheduled, 0), 'a scheduled run of a copy on the server nas');

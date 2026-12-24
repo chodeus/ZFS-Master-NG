@@ -217,6 +217,26 @@ same(array("tank/data@$m" => $tag), $snaps('tank/data'), 'Keep leaves the newest
 same(array("backup/tank/san/kid@$m"), array_keys($snaps('backup/tank/san/kid')), 'in the copy too');
 same(6, count(preg_grep('/^send -P -v -L -i /', $read('calls.log'))), 'each sends its changes');
 same(array(), $read('notify.log'), 'only logged');
+// After Make Permanent: a copy it rolls back is told in the run's line, as news (zfsmReplicatePasses), though the run works.
+runProcess('zfs', array('bookmark', "tank/data@$m", zfsmReplicaRollName('tank/data', 'backup/tank/data')));
+runProcess('zfs', array('snapshot', 'backup/tank/data@byhand'));
+$reset();
+same(0, zfsmScheduleRun($id, $cfg, $t + 8100), 'a run that rolls a copy back');
+$k = $name($t + 8100);
+same(array("normal: Scheduled copies under backup: 6 of 6 dataset(s) copied. Replication of tank/data@$k to backup/tank/data finished (changes since $m). The copy was first rolled back to $m, destroying byhand."),
+	$read('notify-detail.log'), 'told, with what it destroyed');
+same(array("backup/tank/data@$k"), array_keys($snaps('backup/tank/data')), 'the copy rolled back, then sent to');
+same("Scheduled copies under backup: 6 of 6 dataset(s) copied. Rolled back. p1; p2; p3; and 1 more",
+	zfsmScheduleCopiesSaid('backup', '6 of 6', '', array(), array(), array(), array(), array(), '', array('p1', 'p2', 'p3', 'p4'), array(), array('Rolled back')), 'the news before the problems, not cut by them');
+// One rolled back whose send then fails is a problem only, not news too: its line says it once.
+runProcess('zfs', array('bookmark', "tank/data@$k", zfsmReplicaRollName('tank/data', 'backup/tank/data')));
+runProcess('zfs', array('snapshot', 'backup/tank/data@byhand'));
+putenv('ZFSM_TEST_RECV_FAIL=1');
+$left = 2;
+list($code, $said) = zfsmScheduleCopiesOne(array('keep' => 1) + $every, 'tank/data', 'backup/tank/data', $name($t + 8400), $left);
+putenv('ZFSM_TEST_RECV_FAIL');
+same(array(1, 'warning', ''), array($code, $said[1], $said[2]), 'a rollback, then a failed send: a problem, no news');
+runProcess('zfs', array('destroy', zfsmReplicaRollName('tank/data', 'backup/tank/data')));
 
 // A copy gone, as when the pool it goes into was made again: the next run makes it again in full.
 $pool('datasets', array_values(array_filter($read('pool/datasets'), function($line) { return strpos($line, "backup/usb/pics/raw\t") !== 0; })));
@@ -429,7 +449,7 @@ same(1, preg_match('/^warning: Scheduled copies under backup: 5 of 6 dataset\(s\
 
 // A dataset gone before its turn: said, with no schedule of its own to remove.
 $left = 2;
-same(array(1, array('Replication of tank/gone to backup/tank/gone not started: it no longer exists', 'warning')), zfsmScheduleCopiesOne($every, 'tank/gone', 'backup/tank/gone', $name($t), $left), 'one gone before its turn');
+same(array(1, array('Replication of tank/gone to backup/tank/gone not started: it no longer exists', 'warning', '')), zfsmScheduleCopiesOne($every, 'tank/gone', 'backup/tank/gone', $name($t), $left), 'one gone before its turn');
 
 // The snapshot names not read: which datasets are Sanoid's isn't known, so none is copied, and no snapshot taken.
 $fresh();
@@ -530,9 +550,9 @@ $midrun = function($saved) use ($then, $id, $cfg, $t, $reset, $pool, $datasets) 
 	$reset();
 	return array(zfsmScheduleCopiesMade($then[$id], $then, $cfg, $t + 46800, ZFSM_SCHEDULE_WAIT), array_values(preg_grep('~^backup/~', $datasets())));
 };
-$ran = function($made, $copies) { return array(array('Scheduled copies under backup: '.$made.' dataset(s) copied', false), $copies); };
+$ran = function($made, $copies) { return array(array('Scheduled copies under backup: '.$made.' dataset(s) copied', false, false), $copies); };
 same(array($ran('0 of 0', array()), $ran('0 of 0', array()), $ran('0 of 0', array()),
-	array(array('Scheduled copies under backup: 0 of 1 dataset(s) copied. tank/data and the datasets after it were not copied: '.zfsmScheduleFile().' could not be read as a list of schedules. No schedule runs until it is fixed or removed', true), array())),
+	array(array('Scheduled copies under backup: 0 of 1 dataset(s) copied. tank/data and the datasets after it were not copied: '.zfsmScheduleFile().' could not be read as a list of schedules. No schedule runs until it is fixed or removed', true, false), array())),
 	array($midrun(json_encode(array(array('keep' => 1) + $every, array('id' => 'dddd0000', 'dataset' => 'tank/data', 'dest' => '/', 'every' => 'none') + $every))),
 	$midrun('[]'), $midrun(json_encode(array(array('keep' => 1, 'dest' => 'usb/') + $every))), $midrun('{')), 'a run leaves out one the schedules saved since no longer copy there');
 // Each copy keeps as many as its Keep saved when it starts, not when the run read it: tank/data's two older snapshots for these copies.

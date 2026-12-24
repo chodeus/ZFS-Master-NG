@@ -61,12 +61,12 @@ $plan = zfsmSwitchPermanentPlan($aside);
 $token = $plan['token'] ?? '';
 unset($plan['token']);
 same(array('error' => '', 'dataset' => 'tank/data', 'snapshot' => 'tank/data@b', 'aside' => $aside, 'datasets' => array($aside, "$aside/kid", "$aside/kid/deep"),
-	'snapshots' => array("$aside@c", "$aside/kid@c"), 'reclaim' => 4096.0, 'unmark' => array('tank/data', 'tank/data/kid', 'tank/data/kid/deep'), 'release' => array()),
-	$plan, 'the plan of Make Permanent');
+	'snapshots' => array("$aside@c", "$aside/kid@c"), 'reclaim' => 4096.0, 'unmark' => array('tank/data', 'tank/data/kid', 'tank/data/kid/deep'), 'release' => array(),
+	'marks' => array(), 'copies' => array()), $plan, 'the plan of Make Permanent');
 same(1, preg_match('/^[0-9a-f]{64}$/', $token), 'with a token');
 same(array(), array_values(preg_grep('/^(?!list |get |holds )/', $read('calls.log'))), 'zfs only read');
 $review = zfsmSwitchPermanentReview($aside);
-same(array('error', 'dataset', 'snapshot', 'aside', 'datasets', 'snapshots', 'reclaim', 'token'), array_keys($review), 'the review: all but the marks and holds');
+same(array('error', 'dataset', 'snapshot', 'aside', 'datasets', 'snapshots', 'reclaim', 'copies', 'token'), array_keys($review), 'the review: all but the marks and holds');
 same($token, $review['token'], 'with the same token');
 
 // The token changes with what goes and what it drops, not with the bytes it frees.
@@ -82,6 +82,40 @@ same($token, zfsmSwitchPermanentPlan($aside)['token'], 'and as it was');
 putenv('ZFSM_TEST_USED_FAIL=1');
 same(array('', null, $token), array_values(array_intersect_key(zfsmSwitchPermanentPlan($aside), array('error' => 1, 'reclaim' => 1, 'token' => 1))), 'what it frees unread: unknown, the token the same');
 putenv('ZFSM_TEST_USED_FAIL');
+
+// Each copy a zfsm_ bookmark in the aside names gets a mark on the dataset switched at that place, of its snapshot there: here, on a server, of a part
+// below. Not another tool's, nor one on the dataset, nor one in a part of the aside no switch paired with a dataset there; one there already is not made again.
+list($hd, $hb, $hk, $he) = array_map('bin2hex', array('backup/data', 'box@pool/x', 'backup/data/kid', 'backup/else'));
+$bookmarks = array("$aside#zfsm_{$hd}_c\t3\t3", "$aside#zfsm_{$hb}_c\t3\t3", "$aside/kid#zfsm_{$hk}_c\t5\t3",
+	"$aside#zfsm_ab_daily\t3\t3", 'tank/data#zfsm_'.bin2hex('backup/old')."_a\t1\t1");
+$add('marks', $bookmarks);
+$rolls = array(array('tank/data@b', "tank/data#zfsmr_$hd"), array('tank/data@b', "tank/data#zfsmr_$hb"),
+	array('tank/data/kid@b', "tank/data/kid#zfsmr_$hk"));
+$copies = array('backup/data', 'backup/data/kid', 'pool/x on server box');
+same(array($rolls, $copies, false), array(zfsmSwitchPermanentPlan($aside)['marks'], zfsmSwitchPermanentPlan($aside)['copies'], zfsmSwitchPermanentPlan($aside)['token'] === $token),
+	'the copies\' marks, and the token changes');
+same(array(false, $copies), array(isset(zfsmSwitchPermanentReview($aside)['marks']), zfsmSwitchPermanentReview($aside)['copies']), 'the review: where the copies are, not the marks');
+$before = zfsmSwitchPermanentPlan($aside)['token'];
+$zfs('bookmark', 'tank/data@b', "tank/data#zfsmr_$hd");
+same(array(array_slice($rolls, 1), $copies, false), array(zfsmSwitchPermanentPlan($aside)['marks'], zfsmSwitchPermanentPlan($aside)['copies'], zfsmSwitchPermanentPlan($aside)['token'] === $before),
+	'one there already: not made again, and the token changes');
+$zfs('create', 'tank/else');
+$zfs('snapshot', 'tank/else@b');
+$zfs('clone', 'tank/else@b', "$aside/other");
+$add('marks', array("$aside/other#zfsm_{$he}_b\t9\t9"));
+same(array_slice($rolls, 1), zfsmSwitchPermanentPlan($aside)['marks'], 'nor for a clone by hand in the aside');
+// An earlier Make Permanent's mark in the aside, as when switched again before its copy ran: carried to the snapshot switched to now.
+$hl = bin2hex('backup/later');
+$add('marks', array("$aside#zfsmr_$hl\t3\t3"));
+same(array(array_merge(array_slice($rolls, 1), array(array('tank/data@b', "tank/data#zfsmr_$hl"))), array('backup/data', 'backup/data/kid', 'backup/later', 'pool/x on server box')),
+	array(zfsmSwitchPermanentPlan($aside)['marks'], zfsmSwitchPermanentPlan($aside)['copies']), 'an earlier Make Permanent\'s mark: carried, its copy listed');
+putenv('ZFSM_TEST_BOOKMARKS_FAIL=1');
+same("The bookmarks of $aside and tank/data could not be read: cannot open 'tank/data': Input/output error", zfsmSwitchPermanentPlan($aside)['error'], 'the bookmarks unread');
+putenv('ZFSM_TEST_BOOKMARKS_FAIL');
+putenv("ZFSM_TEST_BOOKMARKS_PARTIAL=$aside/kid");
+same("The bookmarks of $aside and tank/data could not be read: cannot iterate filesystems: Input/output error", zfsmSwitchPermanentPlan($aside)['error'], 'and some left out');
+putenv('ZFSM_TEST_BOOKMARKS_PARTIAL');
+$restore();
 
 // Run again after its marks went but the aside stayed (a destroy that failed): nothing to drop, the rest as before.
 foreach (array('tank/data', 'tank/data/kid', 'tank/data/kid/deep') as $name) $zfs('inherit', ZFSM_SWITCH_MARK, $name);
@@ -261,16 +295,21 @@ $restore();
 same($switched, $state(), 'and as it was');
 
 // A step that fails stops the rest, named, with what ran before it done, as a destroy has no undo; Make Permanent again takes what is left.
+$add('marks', array_slice($bookmarks, 0, 3));
 $zfs('hold', ZFSM_KEEP_HOLD.'0123456789abcdef', "$aside/kid@c");
 $held = $state();
 same(array(array("$aside/kid@c" => "cannot release hold from snapshot '$aside/kid@c': permission denied. Make Permanent again finishes it"), $held),
 	array($permanent('ZFSM_TEST_RELEASE_FAIL=1')['failed'], $state()), 'a hold it could not release: nothing changed');
 $mark = function($name) { return "$name\t".ZFSM_SWITCH_MARK."\tto"; };
 $released = array_values(preg_grep('~^'.preg_quote("$aside/kid@c\t".ZFSM_KEEP_HOLD, '~').'~', $held, PREG_GREP_INVERT));
+same(array(array('tank/data' => "cannot create bookmark 'tank/data#zfsmr_$hd': permission denied. Make Permanent again finishes it"), $released),
+	array($permanent('ZFSM_TEST_BOOKMARK_FAIL=1')['failed'], $state()), 'a copy\'s mark it could not make: the hold released, no mark made');
+$marked = array_merge($released, array("tank/data#zfsmr_$hd\t2\t2", "tank/data#zfsmr_$hb\t2\t2", "tank/data/kid#zfsmr_$hk\t4\t2"));
+sort($marked, SORT_STRING);
 same(array(array('tank/data/kid' => "cannot inherit zfs.master:switch for 'tank/data/kid': permission denied. Make Permanent again finishes it"),
-	array_values(array_diff($released, array($mark('tank/data/kid/deep'))))), array($permanent('ZFSM_TEST_INHERIT_FAIL=tank/data/kid')['failed'], $state()),
-	'a mark it could not drop: the hold released and the mark below it dropped first, the aside kept');
-$unmarked = array_values(array_diff($released, array_map($mark, array('tank/data', 'tank/data/kid', 'tank/data/kid/deep'))));
+	array_values(array_diff($marked, array($mark('tank/data/kid/deep'))))), array($permanent('ZFSM_TEST_INHERIT_FAIL=tank/data/kid')['failed'], $state()),
+	'a switch mark it could not drop: the hold released, the copies\' marks made of the snapshot switched to, and the switch mark below it dropped first, the aside kept');
+$unmarked = array_values(array_diff($marked, array_map($mark, array('tank/data', 'tank/data/kid', 'tank/data/kid/deep'))));
 same(array(array("$aside/kid" => "cannot destroy '$aside/kid': Input/output error. Make Permanent again finishes it"), $but($unmarked, "$aside@c", "$aside/kid@c", "$aside/kid/deep"),
 	array($aside, "$aside/kid"), array()), array($permanent("ZFSM_TEST_DESTROY_FAIL=$aside/kid")['failed'], $state(), zfsmSwitchPermanentReview($aside)['datasets'],
 	zfsmSwitchPermanentReview($aside)['snapshots']), 'a destroy that fails: the marks dropped, those before it destroyed, and the review shows what is left');
@@ -293,9 +332,11 @@ $names = function() use ($read) {
 	sort($names, SORT_STRING);
 	return $names;
 };
-same(array(array('tank', 'tank/data', 'tank/data#b', 'tank/data/kid', 'tank/data/kid/deep', 'tank/data/kid/deep@b', 'tank/data/kid@b', 'tank/data/layer', 'tank/data/layer@b', 'tank/data/new',
-	'tank/data/nob', 'tank/data/nob/under', 'tank/data/nob@c', 'tank/data/shut', 'tank/data/shut@b', 'tank/data/vol', 'tank/data@a', 'tank/data@b', 'tank/data@d'), array(), array()),
-	array($names(), $read('pool/holds'), array_values(preg_grep('/\t'.preg_quote(ZFSM_SWITCH_MARK, '/').'\t/', $read('pool/props')))), 'the dataset with all it holds; no aside, hold or mark');
+same(array(array('tank', 'tank/data', 'tank/data#b', "tank/data#zfsmr_$hd", "tank/data#zfsmr_$hb", 'tank/data/kid', "tank/data/kid#zfsmr_$hk", 'tank/data/kid/deep', 'tank/data/kid/deep@b',
+	'tank/data/kid@b', 'tank/data/layer', 'tank/data/layer@b', 'tank/data/new', 'tank/data/nob', 'tank/data/nob/under', 'tank/data/nob@c', 'tank/data/shut', 'tank/data/shut@b', 'tank/data/vol',
+	'tank/data@a', 'tank/data@b', 'tank/data@d'), array(), array()),
+	array($names(), $read('pool/holds'), array_values(preg_grep('/\t'.preg_quote(ZFSM_SWITCH_MARK, '/').'\t/', $read('pool/props')))),
+	'the dataset with all it holds and its copies\' marks; no aside, hold or switch mark');
 same(array(false, false, array('tank/data/kid')), array(is_dir($path), is_dir("$path/kid"), array_column(json_decode(file_get_contents(zfsmScheduleFile()), true), 'dataset')),
 	'the aside\'s folders and schedules gone');
 same(array('', null), $waits(), 'and its copies no longer wait');
