@@ -29,6 +29,7 @@ define('ZFSM_NOTIFY_GUIDES', array(
 	'/ is not on this dataset, so [^\n]*? can.t be updated without destroying it/' => 'the-copy-no-longer-matches',
 	'/ already holds [^\n]+?, which is newer than /' => 'the-copy-holds-a-newer-snapshot',
 	'/ already exists and holds no snapshot/' => 'the-name-is-taken',
+	'/: a server with ZFS Master NG rolls back nothing it is sent, so roll it back there/' => 'roll-a-copy-back-on-its-server',
 ));
 
 // The section of the problem named first in the notification ($subject, then $description), as its first problem leads; '' for none.

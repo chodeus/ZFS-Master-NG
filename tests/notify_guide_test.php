@@ -56,6 +56,7 @@ $notices = array(
 	array('ZFS Replication', 'Replication of tank/my data to backup/my data not started: backup/my data already holds tank/my data@d, which is newer than tank/my data@b', 'the-copy-holds-a-newer-snapshot'),
 	array('ZFS Replication', 'Replication of tank/my data to backup/my data not started: backup/my data holds a part-received replication of tank/my vol@v, not of this dataset', 'a-stopped-replication-of-another-dataset'),
 	array('ZFS Replication', 'Replication of tank/data to backup/data not started: backup/data already exists and holds no snapshot, so it can?t be updated without destroying it', 'the-name-is-taken'),
+	array('ZFS Replication', 'Replication of tank/data to data on server nas not started: backup/replicas/tower/data on server nas could not be rolled back to c: a server with ZFS Master NG rolls back nothing it is sent, so roll it back there, destroying byhand, and the next replication adds to it', 'roll-a-copy-back-on-its-server'),
 );
 $covered = array();
 foreach ($notices as list($subject, $description, $section)) {

@@ -456,6 +456,57 @@ runProcess('zfs', array('bookmark', 'tank/data@b', $roll));
 runProcess('zfs', array('snapshot', 'tank/data@c'));
 same(array('tank/data@b', array('to' => 'b', 'guid' => '12', 'gone' => 'byhand')), array_values(array_intersect_key(zfsmReplicatePlan('tank/data', 'c', 'backup/data'), array('base' => 1, 'rollback' => 1))),
 	'back to b, not a');
+// The copy copied on (backup/data to tank/chain): its rollback destroys the mark there for tank/chain, so Make Permanent's mark at a takes its place
+// first, and the next run to tank/chain rolls that one back too. One that can't be made stops the rollback: nothing destroyed, nothing sent.
+$chain = 'backup/data#zfsmr_'.bin2hex('tank/chain');
+$about = function($verb) use ($calls, $chain) { return count(array_filter($calls($verb), function($line) use ($chain) { return strpos($line, $chain) !== false; })); };
+$chained = function() use ($permanent, $reset) {
+	$permanent();
+	same(array(0, 0), array(zfsmRunReplicate('backup/data', 'a', 'tank/chain'), zfsmRunReplicate('backup/data', 'byhand', 'tank/chain')), 'the copy copied on: a, then byhand');
+	$reset();
+};
+$chained();
+putenv('ZFSM_TEST_BOOKMARK_FAIL=1');
+same(array(1, array(), array('backup/data@a', 'backup/data@b', 'backup/data@byhand'), array('backup/data#'.zfsmReplicaBookmarkPrefix('tank/chain').'byhand')),
+	array(zfsmRunReplicate('tank/data', 'c', 'backup/data'), $calls('send'), $names('backup/data', 'snapshot'), $names('backup/data', 'bookmark')), 'its mark not made: nothing rolled back or sent');
+putenv('ZFSM_TEST_BOOKMARK_FAIL');
+same(array("warning: Replication of tank/data to backup/data not started: backup/data could not be rolled back to a: cannot create bookmark ?$chain?: permission denied"),
+	$read('notify-detail.log'), 'and says why');
+$reset();
+same(array(0, array('backup/data@a', 'backup/data@c'), array($chain)), array(zfsmRunReplicate('tank/data', 'c', 'backup/data'), $names('backup/data', 'snapshot'), $names('backup/data', 'bookmark')),
+	'the copy rolls back to a: the mark for tank/chain there is Make Permanent\'s at a now');
+same(array('normal: Replication of tank/data@c to backup/data finished (changes since a). The copy was first rolled back to a, destroying b, byhand, #'.zfsmReplicaBookmarkPrefix('tank/chain').'byhand.'),
+	$read('notify-detail.log'), 'told with the mark it destroyed');
+$reset();
+same(array(0, array('rollback -r tank/chain@a'), array('tank/chain@a', 'tank/chain@c'), array('backup/data#'.zfsmReplicaBookmarkPrefix('tank/chain').'c')),
+	array(zfsmRunReplicate('backup/data', 'c', 'tank/chain'), $calls('rollback'), $names('tank/chain', 'snapshot'), $names('backup/data', 'bookmark')), 'tank/chain rolls back to a in turn, and its mark goes');
+// One of Make Permanent's for tank/chain already there, newer than a: it goes first, then is made again at a; one that can't go stops the rollback.
+$chained();
+runProcess('zfs', array('bookmark', 'backup/data@byhand', $chain));
+putenv('ZFSM_TEST_DESTROY_FAIL='.$chain);
+same("backup/data could not be rolled back to a: cannot destroy '$chain': Input/output error", zfsmReplicateRollBack(zfsmReplicatePlan('tank/data', 'c', 'backup/data'), 'tank/data', array('server' => '')),
+	'the older one not removed: no rollback');
+putenv('ZFSM_TEST_DESTROY_FAIL');
+$reset();
+same(array(0, array($chain => '11'), 1, 1), array(zfsmRunReplicate('tank/data', 'c', 'backup/data'), array_column(zfsmReplicaMarks('backup/data', 'bookmark') ?? array(), 'guid', 'name'), $about('destroy'), $about('bookmark')),
+	'then made again at a, by one destroy and one bookmark');
+// Marks the rollback leaves are not carried: another copy's at a, and one of Make Permanent's for tank/chain already at a, which stays as it is.
+$chained();
+same(array(0, 0), array(zfsmRunReplicate('backup/data', 'a', 'tank/other'), runProcess('zfs', array('bookmark', 'backup/data@a', $chain))['code']), 'a copy at a, and the mark for tank/chain at a');
+$reset();
+same(array(0, array('backup/data#'.zfsmReplicaBookmarkPrefix('tank/other').'a', $chain), 0, 0),
+	array(zfsmRunReplicate('tank/data', 'c', 'backup/data'), $names('backup/data', 'bookmark'), $about('bookmark'), $about('destroy')), 'none made or destroyed for them');
+// Its reads: a list that fails, and the snapshot gone since the plan read it.
+putenv('ZFSM_TEST_MARKS_FAIL=backup/data');
+same('its snapshots and bookmarks could not be read', zfsmReplicateRollCarry('backup/data', 'a'), 'the copy\'s marks unread');
+putenv('ZFSM_TEST_MARKS_FAIL');
+same('backup/data@gone is gone', zfsmReplicateRollCarry('backup/data', 'gone'), 'and its snapshot gone');
+// A schedule's run, with the copy gone: Make Permanent's mark, the only one left for it, says this dataset made a copy there before.
+$permanent();
+same(0, runProcess('zfs', array('destroy', '-r', 'backup/data'))['code'], 'the copy destroyed');
+same('backup/data is gone, though this dataset made a copy there before; this schedule sends only changes, so replicate it once by hand to make a new copy',
+	zfsmReplicatePlan('tank/data', 'c', 'backup/data', array('scheduled' => true))['error'] ?? 'proceeds', 'a schedule sends it in full no more');
+same('full', zfsmReplicatePlan('tank/data', 'c', 'backup/data')['mode'] ?? null, 'by hand it does');
 
 // When one side fails the other does too; the notification gives the side that failed first.
 $fresh();
@@ -697,6 +748,8 @@ same('The names are too long for the bookmark that keeps the next replication in
 same($warning('The names are too long for this copy\'s bookmark', 'Replicate can\'t send it', 'names-too-long'), $guide(zfsmReplicatePreview('tank/data', '', $long, $cfg)), 'is a warning in the dialog');
 $other = function($named) { return array('name' => 'tank/data#zfsm_'.bin2hex($named).'_daily', 'guid' => '1', 'txg' => 1); };
 same(array(null, null, null), array_map('zfsmReplicaLastDestination', array(array(array('name' => 'tank/data#zfsm_ab_daily', 'guid' => '1', 'txg' => 1)), array($other('a@b@c/d')), array($other('bad name@pool/copy')))), 'another tool\'s zfsm_ bookmark names no destination');
+same(array('server' => '', 'dest' => 'backup/rolled'), zfsmReplicaLastDestination(array($other('backup/other'), array('name' => zfsmReplicaRollName('tank/data', 'backup/rolled'), 'guid' => '2', 'txg' => 2))),
+	'Make Permanent\'s mark, newest, names its copy: after a switch made permanent, the dialog still offers the copy that got the newer snapshots');
 
 // The job takes a new snapshot under its lock: none while another run holds it, and none left behind when the run can't go ahead.
 $lock_file = zfsmJobLockFile('tank/data', 'replicate');
@@ -821,13 +874,28 @@ file_put_contents($work.'/pool/datasets', "backup/replicas/tower/empty\tfilesyst
 same($warning('backup/replicas/tower/empty on server nas already exists and has no snapshots', 'Replicate can\'t put a copy there', 'the-name-is-taken'),
 	$guide(zfsmReplicatePreview('tank/data', 'b', 'empty', $cfg, 'nas')), 'and so is a name taken there');
 file_put_contents($work.'/pool/datasets', implode('', array_filter(file($work.'/pool/datasets'), function($line) { return strpos($line, "backup/replicas/tower/empty\t") !== 0; })));
-// A trusted server's checker rolls nothing back: with Make Permanent's mark, a copy there that no longer matches is refused as before.
+// A trusted server's checker rolls nothing back: with Make Permanent's mark, a copy there that no longer matches is refused with what to roll it
+// back to there, in the dialog, at the start and in the run's notice, whatever Destructive Mode and Replace say; without the mark, as before.
 $server_roll = zfsmReplicaRollName('tank/data', 'nas@backup/replicas/tower/data');
 runProcess('zfs', array('snapshot', 'backup/replicas/tower/data@byhand'));
-runProcess('zfs', array('bookmark', 'tank/data@c', $server_roll));
 same('backup/replicas/tower/data@byhand is not on this dataset, so backup/replicas/tower/data on server nas can\'t be updated without destroying it',
-	zfsmReplicatePreview('tank/data', 'c', 'data', $cfg, 'nas')['error'], 'a copy on a trusted server: no rollback');
-same(array(0, 0), array(runProcess('zfs', array('rollback', '-r', 'backup/replicas/tower/data@c'))['code'], runProcess('zfs', array('destroy', $server_roll))['code']), 'both gone again');
+	zfsmReplicatePreview('tank/data', 'c', 'data', $cfg, 'nas')['error'], 'no mark: the copy no longer matches');
+runProcess('zfs', array('bookmark', 'tank/data@c', $server_roll));
+$there = 'backup/replicas/tower/data on server nas could not be rolled back to c: a server with ZFS Master NG rolls back nothing it is sent, so roll it back there, destroying byhand, and the next replication adds to it';
+same(array($there, $warning('backup/replicas/tower/data on server nas holds snapshots this dataset does not have: byhand', 'Replicate can\'t add to it until it is rolled back to c on nas', 'roll-a-copy-back-on-its-server')),
+	array(zfsmReplicatePreview('tank/data', 'c', 'data', $cfg, 'nas')['error'], $guide(zfsmReplicatePreview('tank/data', 'c', 'data', $cfg, 'nas'))), 'the dialog: roll it back to c on nas');
+same(array($there, array('tank/data' => 'Replication to data on server nas not started: '.$there)), array(zfsmReplicatePreview('tank/data', 'c', 'data', array('destructive_mode' => 1) + $cfg, 'nas', false, array('replace' => true))['error'],
+	zfsmStartReplicate('tank/data', 'c', 'data', $cfg, 'nas')['failed']), 'with Destructive Mode and Replace too, and at the start');
+$reset();
+same(array(1, array(), array("warning: Replication of tank/data to data on server nas not started: $there"), 'warning: '.$wiki.'roll-a-copy-back-on-its-server'),
+	array(zfsmRunReplicate('tank/data', 'c', 'data', null, false, 'nas'), $calls('receive'), $read('notify-detail.log'), $linked()), 'a run: nothing sent, its notice links the section');
+runProcess('zfs', array('rollback', '-r', 'backup/replicas/tower/data@c'));
+runProcess('zfs', array('snapshot', 'tank/data@d'));
+$reset();
+same(array(0, array('send -P -v -L -i tank/data@c tank/data@d'), array($remote_mark('d'))), array(zfsmRunReplicate('tank/data', 'd', 'data', null, false, 'nas'), $calls('send'), $names('tank/data', 'bookmark')),
+	'rolled back there by hand: the next run adds to it, and the mark goes');
+same(array(0, 0, 0, 0), array(runProcess('zfs', array('rollback', '-r', 'backup/replicas/tower/data@c'))['code'], runProcess('zfs', array('destroy', 'tank/data@d'))['code'],
+	runProcess('zfs', array('destroy', $remote_mark('d')))['code'], runProcess('zfs', array('bookmark', 'tank/data@c', $remote_mark('c')))['code']), 'all set back to c');
 // What stops the plan at nas's hello, or at this server's key before it: the error as the log has it, and the warning.
 $hello = function() use ($cfg, $guide) { $plan = zfsmReplicatePreview('tank/data', 'c', 'data', $cfg, 'nas'); return array($plan['error'], $guide($plan)); };
 putenv('ZFSM_TEST_ACCEPT=');

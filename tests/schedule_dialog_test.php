@@ -735,6 +735,24 @@ $marked('tank/b4', 91);
 $pool('marks', preg_replace('~^(tank/b4#[^\t]*s)\t~', "$1 \t", $read('pool/marks')));
 same(array(array(), array('tank/b4x#'.zfsmReplicaBookmarkPrefix('backup/tank/b4x').'s ')), array(renameDataset('tank/b4', 'tank/b4x', 0, $cfg)['failed'], $bookmarks('tank/b4x')),
 	'a bookmark whose name ends in a space takes the copy\'s new name');
+// A copy Make Permanent left to roll back (its newest snapshot not on the dataset, an older one is, and the dataset holds Make Permanent's mark for
+// it) is the dataset's: it moves, and the mark takes its new name, so its next run still rolls it back; another copy's mark stays. Without the mark, or sharing no snapshot with it, it stays.
+$ahead = function($zdataset, $guid) use ($pool, $read) { $pool('marks', array_merge($read('pool/marks'), array("backup/$zdataset@later\t$guid\t600"))); };
+$marked('tank/b5', 92);
+$ahead('tank/b5', 93);
+$pool('marks', array_merge($read('pool/marks'), array(zfsmReplicaRollName('tank/b5', 'backup/tank/b5')."\t92\t500", zfsmReplicaRollName('tank/b5', 'usb/elsewhere')."\t92\t500")));
+same(array(array(), array('backup/tank/b5x'), array(zfsmReplicaRollName('tank/b5x', 'usb/elsewhere'), 'tank/b5x#'.zfsmReplicaBookmarkPrefix('backup/tank/b5x').'s', zfsmReplicaRollName('tank/b5x', 'backup/tank/b5x'))),
+	array(renameDataset('tank/b5', 'tank/b5x', 0, $cfg)['failed'], array_values(preg_grep('~^backup/tank/b5~', $datasets())), $bookmarks('tank/b5x')), 'the copy moves, and Make Permanent\'s mark takes its new name');
+$pool('marks', array_merge($read('pool/marks'), array("tank/b5x@t\t96\t700")));
+$pool('props', array_merge($read('pool/props'), array("backup/tank/b5x\treadonly\ton")));
+same(array('to' => 's', 'guid' => '92', 'gone' => 'later'), zfsmReplicatePlan('tank/b5x', 't', 'backup/tank/b5x', array('estimate' => false))['rollback'] ?? null, 'so its next run rolls it back');
+$marked('tank/b6', 94);
+$ahead('tank/b6', 95);
+same(array($copy('tank/b6') => 'left where it is, as its newest snapshot is not on the renamed dataset'), renameDataset('tank/b6', 'tank/b6x', 0, $cfg)['failed'], 'without the mark, it stays');
+$add(array('tank/b7', 'backup/tank/b7'));
+$pool('marks', array_merge($read('pool/marks'), array("tank/b7@s\t97\t500", zfsmReplicaRollName('tank/b7', 'backup/tank/b7')."\t97\t500", "backup/tank/b7@old\t98\t400")));
+same(array($copy('tank/b7') => 'left where it is, as its newest snapshot is not on the renamed dataset'), renameDataset('tank/b7', 'tank/b7x', 0, $cfg)['failed'],
+	'with the mark but no snapshot of the dataset (another dataset\'s copy made there since), it stays');
 // A stopped run's holds take the copy's new name, so the run that carries it on takes them off; another hold stays.
 $tag = function($zdest) { return zfsmKeepHoldTag(zfsmKeepTag('', $zdest)); };
 $held = function($zdataset, $guid) use ($pool, $read, $marked, $tag) {
