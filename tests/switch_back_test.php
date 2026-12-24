@@ -208,6 +208,16 @@ runProcess('zfs', array('create', "$aside/kid/deep"));
 same("tank/data/kid/deep and $aside/kid/deep would both be named tank/data/kid/deep once switched back: rename one of them first", $refused($aside),
 	'and one made by hand in its place, no clone of it, is not taken for it');
 $restore();
+// Another switch's, renamed into the dataset while both are switched: moved across like any other, its mark kept for its own switch.
+runProcess('zfs', array('create', 'tank/other'));
+runProcess('zfs', array('snapshot', 'tank/other@y'));
+runProcess('zfs', array('snapshot', 'tank/other@z'));
+same(array(), zfsmSwitchRun('tank/other@y', zfsmSwitchPlan('tank/other@y', $now)['token'], $now)['failed'], 'another switched');
+runProcess('zfs', array('rename', 'tank/other', 'tank/data/other'));
+$theirs = zfsmSwitchBackPlan($aside);
+same(array('', array(), true), array($theirs['error'], $theirs['unmark'] ?? null, in_array('tank/data/other', $theirs['across'] ?? array(), true)),
+	'another switch\'s renamed into the dataset: moved across, its mark kept');
+$restore();
 runProcess('zfs', array('clone', 'tank/data/layer@b', "$aside/layer"));
 same("tank/data/layer and $aside/layer would both be named tank/data/layer once switched back: rename one of them first", $refused($aside),
 	'a clone in the aside of one never switched is not taken for its part');

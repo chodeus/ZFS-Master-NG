@@ -91,6 +91,7 @@ $routes = array(
 	'previewswitchback' => array('cmd' => 'previewswitchback', 'zdataset' => 'tank/data-switched-2026-12-22'),
 	'switchback' => array('cmd' => 'switchback', 'zdataset' => 'tank/data-switched-2026-12-22'),
 	'switchbackkey' => array('cmd' => 'switchback', 'zdataset' => 'tank/data-switched-2026-12-22', 'passphrase' => 'secret'),
+	'previewpermanent' => array('cmd' => 'previewpermanent', 'zdataset' => 'tank/data-switched-2026-12-22'),
 	// Switch: the review's token, filled in below, but the stale one's.
 	'switchsnapshot' => array('cmd' => 'switchsnapshot', 'snapshot' => 'tank/data@b'),
 	'switchsnapshotbusy' => array('cmd' => 'switchsnapshot', 'snapshot' => 'tank/data@b'),
@@ -102,7 +103,7 @@ $routes = array(
 	'replicaremovehost' => array('cmd' => 'replicaremove', 'name' => 'box', 'list' => 'hosts', 'server' => ''),
 	'replicaremovewrong' => array('cmd' => 'replicaremove', 'name' => 'box', 'list' => 'keys', 'server' => ''),
 );
-$replication = array('previewreplicate', 'previewreplicateopen', 'replicatedataset', 'previewcryptopen', 'previewdecrypt', 'replicatedecrypt', 'scheduledecrypt', 'previewsendwrong', 'replicatesendwrong', 'schedulesendwrong', 'scheduleremake', 'previewreplace', 'previewremakewrong', 'previewreplacewrong', 'replicatereplacewrong', 'schedulereplace', 'scheduletickswrong', 'schedulepicked', 'schedulenowhere', 'schedulekeep', 'schedulecopykeeps', 'schedulekeepchange', 'schedulekeepchangewrong', 'schedulesnapshots', 'schedulesnapshotstiers', 'schedulesnapshotsleaveout', 'schedulesnapshotsleaveoutshape', 'schedulesnapshotsnote', 'schedulesnapshotsnotewrong', 'schedulecopiesleaveoutwrong', 'schedulesnapshotswrong', 'schedulesnapshotsown', 'schedulecopies', 'schedulecopiesnowhere', 'schedulecopiesserver', 'scheduledataset', 'scheduledatasetwrong', 'scheduledatasetserver', 'scheduledatasetnote', 'previewschedules', 'previewschedulesbad', 'schedulefolder', 'schedulefolderkeepwrong', 'schedulefolderout', 'schedulefolders', 'schedulefolderskeepwrong', 'schedulefoldersleaveoutwrong', 'schedulefoldersoff', 'previewtakeover', 'takeover', 'previewsnapshot', 'previewsnapshotwrong', 'discardpreview', 'keeppreview', 'previewswitch', 'previewswitchback', 'switchback', 'switchbackkey', 'switchsnapshot', 'switchsnapshotbusy', 'switchsnapshotwrong', 'switchsnapshotmarked', 'switchsnapshotkey', 'replicaremove', 'replicaremovehost', 'replicaremovewrong', 'schedulerun', 'schedulerunsaved');
+$replication = array('previewreplicate', 'previewreplicateopen', 'replicatedataset', 'previewcryptopen', 'previewdecrypt', 'replicatedecrypt', 'scheduledecrypt', 'previewsendwrong', 'replicatesendwrong', 'schedulesendwrong', 'scheduleremake', 'previewreplace', 'previewremakewrong', 'previewreplacewrong', 'replicatereplacewrong', 'schedulereplace', 'scheduletickswrong', 'schedulepicked', 'schedulenowhere', 'schedulekeep', 'schedulecopykeeps', 'schedulekeepchange', 'schedulekeepchangewrong', 'schedulesnapshots', 'schedulesnapshotstiers', 'schedulesnapshotsleaveout', 'schedulesnapshotsleaveoutshape', 'schedulesnapshotsnote', 'schedulesnapshotsnotewrong', 'schedulecopiesleaveoutwrong', 'schedulesnapshotswrong', 'schedulesnapshotsown', 'schedulecopies', 'schedulecopiesnowhere', 'schedulecopiesserver', 'scheduledataset', 'scheduledatasetwrong', 'scheduledatasetserver', 'scheduledatasetnote', 'previewschedules', 'previewschedulesbad', 'schedulefolder', 'schedulefolderkeepwrong', 'schedulefolderout', 'schedulefolders', 'schedulefolderskeepwrong', 'schedulefoldersleaveoutwrong', 'schedulefoldersoff', 'previewtakeover', 'takeover', 'previewsnapshot', 'previewsnapshotwrong', 'discardpreview', 'keeppreview', 'previewswitch', 'previewswitchback', 'switchback', 'switchbackkey', 'previewpermanent', 'switchsnapshot', 'switchsnapshotbusy', 'switchsnapshotwrong', 'switchsnapshotmarked', 'switchsnapshotkey', 'replicaremove', 'replicaremovehost', 'replicaremovewrong', 'schedulerun', 'schedulerunsaved');
 
 $route = $argv[1] ?? '';
 // tests/run_http_inventory_tests.sh runs every route this names.
@@ -144,12 +145,12 @@ if (in_array($route, $replication, true)) {
 		file_put_contents($pool.'/props', "tank/data/my dataset is busy\tzfs.master:switch\tto\n", FILE_APPEND);
 	}
 	// Switch back's: tank/data switched to b, what it held set aside.
-	if (in_array($route, array('previewswitchback', 'switchback', 'switchbackkey'), true)) {
+	if (in_array($route, array('previewswitchback', 'switchback', 'switchbackkey', 'previewpermanent'), true)) {
 		file_put_contents($pool.'/datasets', "tank\tfilesystem\ntank/data-switched-2026-12-22\tfilesystem\n", FILE_APPEND);
 		file_put_contents($pool.'/props', "tank/data\tzfs.master:switch\tto\ntank/data-switched-2026-12-22\torigin\ttank/data@b\ntank/data-switched-2026-12-22\tzfs.master:switch\taway\n", FILE_APPEND);
 	}
 	putenv('ZFSM_TEST_REPL_DIR='.$pool);
-	if ($route === 'previewswitch' || $route === 'previewswitchback') putenv('ZFSM_TEST_CALL_LOG='.$pool.'/calls.log');
+	if (in_array($route, array('previewswitch', 'previewswitchback', 'previewpermanent'), true)) putenv('ZFSM_TEST_CALL_LOG='.$pool.'/calls.log');
 	// scheduleremake's and schedulereplace's first run, and schedulerunsaved's run, start in the background, on this PHP.
 	if (in_array($route, array('scheduleremake', 'schedulereplace', 'schedulerunsaved'), true)) $GLOBALS['zfsm_php'] = PHP_BINARY;
 }
@@ -348,6 +349,11 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 		'previewswitchback' => preg_match('/^[0-9a-f]{64}$/', (string)($answer['token'] ?? '')) === 1 && array_diff_key($answer, array('token' => true))
 			=== array('error' => '', 'dataset' => 'tank/data', 'snapshot' => 'tank/data@b', 'aside' => 'tank/data-switched-2026-12-22', 'preview' => 'tank/data-preview-b',
 				'switched' => array('tank/data'), 'across' => array(), 'key' => '', 'sharing' => array())
+			&& preg_grep('/^(?!list |get )/', file(getenv('ZFSM_TEST_CALL_LOG'), FILE_IGNORE_NEW_LINES)) === array(),
+		// Make Permanent's review: the aside goes, what that frees; nothing changed.
+		'previewpermanent' => preg_match('/^[0-9a-f]{64}$/', (string)($answer['token'] ?? '')) === 1 && array_diff_key($answer, array('token' => true))
+			=== array('error' => '', 'dataset' => 'tank/data', 'snapshot' => 'tank/data@b', 'aside' => 'tank/data-switched-2026-12-22', 'datasets' => array('tank/data-switched-2026-12-22'),
+				'snapshots' => array(), 'reclaim' => 4096)
 			&& preg_grep('/^(?!list |get )/', file(getenv('ZFSM_TEST_CALL_LOG'), FILE_IGNORE_NEW_LINES)) === array(),
 		// Switch back: what tank/data held before its switch back in its place, what it held until now a preview.
 		'switchback' => $answer === array('succeeded' => array('tank/data-switched-2026-12-22' => 'Switched tank/data back. What it held until now is in tank/data-preview-b, '

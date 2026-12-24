@@ -8,6 +8,8 @@ define('ZFSM_KEEP_TAG', 'zfs.master:schedule');
 // The tag on every snapshot a snapshot schedule takes: no copy's (16 hex), and one value for all, so a rename keeps counting them.
 define('ZFSM_KEEP_SNAPSHOTS', 'snapshots');
 define('ZFSM_KEEP_HOLD', 'zfsm-resume-');
+// Snapshots Admin's Hold.
+define('ZFSM_HOLD', 'zfsmaster');
 // Between a copy's snapshot that stayed and its source, which stays with it (zfsmKeepRemove); zfsmKeepStayed counts such a line as two.
 define('ZFSM_KEEP_TWIN', ', so its source stays too: ');
 // A run or receive removes at most this many of a dataset's snapshots, oldest first, and their twins in a copy here; the next

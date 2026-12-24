@@ -949,8 +949,6 @@ function renameDatasetSnapshot($zpool, $snapshot, $new_name) {
 	return commandAnswer($destination, runProcess('zfs', array('rename', $snapshot, $destination)));
 }
 
-define('ZFSM_HOLD', 'zfsmaster');
-
 function holdDatasetSnapshot($snapshot) {
 	if (!zfsmSnapshotExists($snapshot)) return zfsmFailure($snapshot, 'Snapshot does not exist');
 	return commandAnswer($snapshot, runProcess('zfs', array('hold', ZFSM_HOLD, $snapshot)));
