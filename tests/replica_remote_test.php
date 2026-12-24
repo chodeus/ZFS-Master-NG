@@ -368,7 +368,7 @@ $host_tool('zfs', "[ \"\$*\" = version ] || exit 2\n[ -n \"\${ZFSM_TEST_HOST_ZFS
 putenv('ZFSM_TEST_HOST_BIN='.$work.'/hostbin');
 putenv("ZFSM_TEST_HOST_ZFS=zfs-2.2.6-1\nzfs-kmod-2.2.6-1");
 $allow = function($sudo) {
-	return ', without sudo (sudo -n zfs version said: '.$sudo.'): give backup zfs allow create,mount,receive,readonly,canmount,volmode,userprop,destroy,rename on each dataset copies go into there';
+	return ', without sudo (sudo -n zfs version said: '.$sudo.'): give backup zfs allow create,mount,receive,readonly,canmount,volmode,userprop,destroy,rename,rollback on each dataset copies go into there';
 };
 $probes = array(
 	'root' => array(array('ZFSM_TEST_HOST_UID=0'), array('said' => 'Ready: OpenZFS 2.2.6, as backup')),

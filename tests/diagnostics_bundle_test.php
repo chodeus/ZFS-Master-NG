@@ -205,6 +205,12 @@ $log_lines = array(
 	'Replication of tank/CanaryDs One to tank/CanaryCopy replaces the copy, which no longer matched; the old copy is now tank/CanaryCopy_replaced_20261124_1251',
 	'Replication of tank/CanaryDs One to tank/CanaryCopy failed, so the old copy is back at tank/CanaryCopy',
 	'Replication of tank/CanaryDs One to tank/CanaryAhead replaces the copy, which held a newer snapshot than the one sent; the old copy is now tank/CanaryAhead_replaced_20261124_1252',
+	// A copy rolled back after Make Permanent (zfsmReplicateRollBack), and one zfs refused to roll back.
+	'Replication of tank/CanaryDs One to tank/CanaryRolled Copy rolls the copy back to CanaryRollTo, destroying CanaryGoneA, CanaryGoneB, which this dataset no longer has',
+	'Replication of tank/CanaryDs One to tank/CanaryRolled Copy not started: tank/CanaryRolled Copy could not be rolled back to CanaryRollTo: cannot destroy ?tank/CanaryRolled Copy@CanaryGoneA?: dataset is busy',
+	// The mark that let it roll back, left after its run landed: the copy's name in it as hex (zfsmReplicaRollName).
+	'Replication of tank/CanaryDs One@CanaryRollC to tank/CanaryRolled Copy finished (changes since CanaryRollTo). The mark that let this copy roll back could not be removed: cannot destroy '
+		.'?tank/CanaryDs One#zfsmr_'.bin2hex('tank/CanaryRolled Copy').'?: Input/output error.',
 	// One on a ZFS host, its names spaced.
 	'Replication of tank/CanaryDs One to hostpool/CanaryHostDir/CanaryRp Copy on server canaryhostbox replaces the copy, which no longer matched; the old copy is now hostpool/CanaryHostDir/CanaryRp Copy_replaced_20261216_2015',
 	'Replication of tank/CanaryDs One to hostpool/CanaryHostDir/CanaryRp Copy on server canaryhostbox failed, so the old copy is back at hostpool/CanaryHostDir/CanaryRp Copy',
@@ -582,6 +588,13 @@ has('Replication of tank/'.$ds.' to tank/'.zfsmDiagToken('CanaryCopy').' replace
 has('Replication of tank/'.$ds.' to tank/'.zfsmDiagToken('CanaryCopy').' failed, so the old copy is back at tank/'.zfsmDiagToken('CanaryCopy')."\n", $log, 'and one renamed back');
 has('Replication of tank/'.$ds.' to tank/'.$token('CanaryAhead').' replaces the copy, which held a newer snapshot than the one sent; the old copy is now tank/'.$token('CanaryAhead_replaced_20261124_1252')."\n", $log,
 	'and one that was ahead');
+has('Replication of tank/'.$ds.' to tank/'.$token('CanaryRolled Copy').' rolls the copy back to '.$token('CanaryRollTo').', destroying '.$token('CanaryGoneA').', '.$token('CanaryGoneB')
+	.", which this dataset no longer has\n", $log, 'a copy rolled back: each name is a token, and the words between them stay');
+has('Replication of tank/'.$ds.' to tank/'.$token('CanaryRolled Copy').' not started: tank/'.$token('CanaryRolled Copy').' could not be rolled back to '.$token('CanaryRollTo')
+	.': cannot destroy ?tank/'.$token('CanaryRolled Copy').'@'.$token('CanaryGoneA')."?: dataset is busy\n", $log, 'and one zfs refused: its why stays');
+has(' (changes since '.$token('CanaryRollTo').'). The mark that let this copy roll back could not be removed: cannot destroy ?tank/'.$ds.'#'.$token('zfsmr_'.bin2hex('tank/CanaryRolled Copy'))
+	."?: Input/output error.\n", $log, 'the mark left: its name a token, the copy\'s hex in it too, and the words stay');
+same(false, strpos($log, bin2hex('CanaryRolled')), 'the copy\'s name as hex nowhere');
 has(' refused: tank/'.$token('CanaryElse').'/'.$token('x').' is not inside tank/'.$ds.'/'.zfsmDiagToken('canarysender').' (zfsm-replica 1 exists (as hex) tank/'.$ds.'/'.$token('CanaryHex').')', $log, 'a dataset a request names as hex is read and replaced');
 has('Convert: cloning /mnt/tank/'.$ds.'/'.$token('Canary Artist - Album (2019)')." failed, so rsync copies it: cp failed\n", $log, 'a folder\'s path ends where the plugin\'s words follow it, and the why after them stays');
 $folder = $token('Canary Old Folder');

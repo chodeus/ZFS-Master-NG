@@ -339,6 +339,71 @@ same(false, empty(rollbackDatasetSnapshot('backup/data@a')['succeeded']), 'the c
 same(0, zfsmRunReplicate('tank/data', 'c', 'backup/data'), 'and the next run lands');
 same(array('backup/data@a', 'backup/data@c'), $names('backup/data', 'snapshot'), 'with the changes since that snapshot');
 
+// After Make Permanent: the copy's newest snapshot went with the aside, and the dataset's mark for that copy (zfsmReplicaRollName) lets its next run
+// roll it back to the newest snapshot both hold, shown in the plan, told and logged; the mark then goes. Without the mark, today's refusal.
+$permanent = function($marked = true) use ($fresh, $reset, $bookmark) {
+	$fresh();
+	same(array(0, 0), array(zfsmRunReplicate('tank/data', 'a', 'backup/data'), zfsmRunReplicate('tank/data', 'b', 'backup/data')), 'a copy and its changes');
+	runProcess('zfs', array('snapshot', 'backup/data@byhand'));
+	same(array(0, 0), array(runProcess('zfs', array('destroy', 'tank/data@b'))['code'], runProcess('zfs', array('destroy', $bookmark('backup/data', 'b')))['code']), 'b gone with the aside');
+	if ($marked) same(0, runProcess('zfs', array('bookmark', 'tank/data@a', 'tank/data#zfsmr_'.bin2hex('backup/data')))['code'], 'Make Permanent\'s mark');
+	runProcess('zfs', array('snapshot', 'tank/data@c'));
+	$reset();
+};
+$permanent(false);
+same('backup/data@byhand is not on this dataset, so backup/data can\'t be updated without destroying it', $refuse('c', 'backup/data'), 'no mark: the copy no longer matches');
+$permanent();
+$roll = 'tank/data#zfsmr_'.bin2hex('backup/data');
+$plan = zfsmReplicatePlan('tank/data', 'c', 'backup/data');
+same(array(true, 'incremental', 'tank/data@a', $roll, array('to' => 'a', 'guid' => '11', 'gone' => 'b, byhand')), array($plan['can_proceed'], $plan['mode'], $plan['base'], $plan['roll_mark'], $plan['rollback']),
+	'the plan rolls the copy back to a, the newest snapshot both hold');
+same(array(0, array('rollback -r backup/data@a'), array('send -P -v -L -i tank/data@a tank/data@c')), array(zfsmRunReplicate('tank/data', 'c', 'backup/data'), $calls('rollback'), $calls('send')), 'the run rolls back, then sends the changes');
+same(array(array('backup/data@a', 'backup/data@c'), array('tank/data#'.zfsmReplicaBookmarkPrefix('backup/data').'c')), array($names('backup/data', 'snapshot'), $names('tank/data', 'bookmark')),
+	'the copy holds a and c; the mark gone, the copy\'s bookmark at c');
+same(array('normal: Replication of tank/data@c to backup/data finished (changes since a). The copy was first rolled back to a, destroying b, byhand.'), $read('notify-detail.log'), 'and told what went');
+same(1, substr_count((string)file_get_contents(zfsmLogFile()), "Replication of tank/data to backup/data rolls the copy back to a, destroying b, byhand, which this dataset no longer has\n"), 'and logged');
+runProcess('zfs', array('snapshot', 'tank/data@d'));
+same(array('incremental', null, null), array_values(array_intersect_key(zfsmReplicatePlan('tank/data', 'd', 'backup/data'), array('mode' => 1, 'roll_mark' => 1, 'rollback' => 1))), 'and nothing to roll back after');
+// A scheduled run tells it even while its schedule works (zfsmScheduleNotifier's news).
+$permanent();
+$told = array();
+same(0, zfsmRunReplicate('tank/data', 'c', 'backup/data', null, false, '', array('notify' => function($title, $text, $type, $news = false) use (&$told) { $told[] = array($type, $news); })), 'a scheduled run');
+same(array(array('normal', true)), $told, 'news, told while its schedule works');
+// A hold on a snapshot that would go: zfs destroys the others, keeps it and refuses the rollback; nothing is sent, the snapshot it took goes.
+$permanent();
+runProcess('zfs', array('hold', 'mine', 'backup/data@byhand'));
+same(array(1, array(), array('backup/data@a', 'backup/data@byhand'), array('tank/data@a', 'tank/data@c')),
+	array(zfsmRunReplicate('tank/data', 'repl-1', 'backup/data', null, true), $calls('send'), $names('backup/data', 'snapshot'), $names('tank/data', 'snapshot')), 'a rollback zfs refuses');
+same(array("warning: Replication of tank/data to backup/data not started: backup/data could not be rolled back to a: cannot destroy ?backup/data@byhand?: dataset is busy"), $read('notify-detail.log'),
+	'says why');
+same(array(0, array('backup/data@a', 'backup/data@c')), array((runProcess('zfs', array('release', 'mine', 'backup/data@byhand')) + array('code' => 1))['code'] === 0 ? zfsmRunReplicate('tank/data', 'c', 'backup/data') : -1,
+	$names('backup/data', 'snapshot')), 'released, the next run rolls back and lands');
+// One whose snapshot there changed since the plan read it (by guid) is not rolled back.
+$permanent();
+$plan = zfsmReplicatePlan('tank/data', 'c', 'backup/data');
+same(array('backup/data could not be rolled back to a: another snapshot has its name now', array()),
+	array(zfsmReplicateRollBack(array('rollback' => array('guid' => '99') + $plan['rollback']) + $plan, 'tank/data', array('server' => '')), $calls('rollback')), 'another snapshot named so');
+same("backup/data could not be rolled back to gone: cannot open 'backup/data@gone': dataset does not exist",
+	zfsmReplicateRollBack(array('rollback' => array('to' => 'gone') + $plan['rollback']) + $plan, 'tank/data', array('server' => '')), 'and one gone');
+// The mark, a bookmark of the snapshot switched to, keeps that one as the base once Keep removed it from the dataset.
+runProcess('zfs', array('destroy', 'tank/data@a'));
+$plan = zfsmReplicatePlan('tank/data', 'c', 'backup/data');
+same(array($roll, 'a'), array($plan['base'] ?? $plan['error'], $plan['rollback']['to'] ?? null), 'a gone from the dataset: the mark is the base');
+// No snapshot of the copy left on the dataset: the mark can't help, today's refusal.
+runProcess('zfs', array('destroy', 'backup/data@a'));
+same('backup/data@byhand is not on this dataset, so backup/data can\'t be updated without destroying it', $refuse('c', 'backup/data'), 'none shared: the copy no longer matches');
+// Its copy back at a snapshot the dataset has (rolled back by hand): no rollback, and the mark goes once a run lands; one that can't go is told.
+$permanent();
+runProcess('zfs', array('rollback', '-r', 'backup/data@a'));
+same(array(null, $roll), array(zfsmReplicatePlan('tank/data', 'c', 'backup/data')['rollback'], zfsmReplicatePlan('tank/data', 'c', 'backup/data')['roll_mark']), 'rolled back by hand: no rollback');
+putenv('ZFSM_TEST_DESTROY_FAIL='.$roll);
+same(0, zfsmRunReplicate('tank/data', 'c', 'backup/data'), 'a run lands');
+putenv('ZFSM_TEST_DESTROY_FAIL');
+same(array("warning: Replication of tank/data@c to backup/data finished (changes since a). The mark that let this copy roll back could not be removed: cannot destroy ?$roll?: Input/output error."),
+	$read('notify-detail.log'), 'the mark that stays is told');
+same(0, zfsmRunReplicate('tank/data', 'd', 'backup/data', null, true), 'the next run');
+same(array('tank/data#'.zfsmReplicaBookmarkPrefix('backup/data').'d'), $names('tank/data', 'bookmark'), 'takes the mark away');
+
 // When one side fails the other does too; the notification gives the side that failed first.
 $fresh();
 putenv('ZFSM_TEST_SEND_FAIL=1');

@@ -1,6 +1,6 @@
 <?php
 // Replication: zfs send piped to zfs receive in the background, so a dataset keeps a copy on another pool that each run brings up to date.
-// The copy is received read-only (a filesystem's unmounted, a volume's with no device), and with -F only onto a holder, which has no snapshot (zfsmReplicaPlanHolder): a run only adds to a copy, so nothing there is rolled back; only a schedule's Keep removes its old snapshots (ZFSMKeep.php).
+// The copy is received read-only (a filesystem's unmounted, a volume's with no device), and with -F only onto a holder, which has no snapshot (zfsmReplicaPlanHolder): a run only adds to a copy, but for a rollback Make Permanent's mark asks for (zfsmReplicaPlanRoll); else only a schedule's Keep removes its old snapshots (ZFSMKeep.php).
 
 // Starts scripts/replicate.php in the background (zfsmStartJob). With no snapshot picked, the job takes one under its lock;
 // a copy with a stopped run carries that run on instead of the snapshot picked. $server: zfsmReplicaTargetOpen's. $keep: a
@@ -144,6 +144,13 @@ function zfsmReplicaMark($zdataset, $plan) {
 	return '';
 }
 
+// After a run landed: Make Permanent's mark for its copy goes, as the copy's newest snapshot is on the dataset now. '' or why it stays.
+function zfsmReplicaRollDrop($plan) {
+	if ($plan['roll_mark'] === null) return '';
+	$gone = runProcess('zfs', array('destroy', $plan['roll_mark']));
+	return ($gone['code'] ?? 1) === 0 ? '' : 'The mark that let this copy roll back could not be removed: '.rtrim(zfsmCommandError($gone, 'zfs destroy failed'), '.');
+}
+
 // After a run landed: the note of the snapshot it sent, from $notes (zfsmSnapshotNotes of $zdataset), goes on the copy's (zfsmReplicaTargetNote).
 // '' when it has none or it went, else why not.
 function zfsmReplicaNoteCarry($target, $plan, $zdataset, $notes) {
@@ -265,12 +272,13 @@ function zfsmReplicatePasses($run, $made, $with) {
 		if (zfsmJobStopping()) return zfsmReplicateRefused($run, $made, ZFSM_JOBS_STOP_WHY, $first);
 		$plan = zfsmReplicatePlan($run['dataset'], $run['snapshot'], $run['dest'], $with);
 		if (!$plan['can_proceed']) return zfsmReplicateRefused($run, $made, $plan['error'], $first);
-		$aside = zfsmReplicateAside($plan, $run['dataset'], $with['target']);
-		if ($aside !== '') return zfsmReplicateRefused($run, $made, $aside, $first);
+		$before = zfsmReplicateAside($plan, $run['dataset'], $with['target']);
+		if ($before === '') $before = zfsmReplicateRollBack($plan, $run['dataset'], $with['target']);
+		if ($before !== '') return zfsmReplicateRefused($run, $made, $before, $first);
 		if ($run['started'] !== null) $run['started']();
 		// Holds go by the copy, so a run by hand carries on a scheduled one and takes its holds off.
 		list($code, $text, $type) = zfsmReplicateSent($plan, $run['dataset'], $run['snapshot'], $run['take'], $with['target'], zfsmKeepTag($run['server'], $run['dest']), $schedule !== null);
-		$text = zfsmReplicateAsideAfter($plan, $run['dataset'], $with['target'], $code, $text);
+		$text = zfsmReplicateRolledAfter($plan, zfsmReplicateAsideAfter($plan, $run['dataset'], $with['target'], $code, $text));
 		// A scheduled run that carried on a stopped one then sends the snapshot it took (help: Schedules); only its last step notifies.
 		if ($code === 0 && $schedule !== null && $plan['mode'] === 'resume' && $pass === 1) {
 			$first = array($text, $type);
@@ -278,8 +286,8 @@ function zfsmReplicatePasses($run, $made, $with) {
 		}
 		list($text, $type) = zfsmKeepAfter($code, $run['dataset'], $plan, $run['keep'], $run['tag'], $run['to'], $text, $type, $schedule['copy_keeps'] ?? null, $with['target']);
 		list($text, $type) = zfsmReplicateTold($first, zfsmReplicateMade($made, $text), $type);
-		// One that made datasets or replaced the copy is news, told even while its schedule works, unless Off (zfsmScheduleNotifier).
-		$run['notify']('ZFS Replication', $text, $type, $made !== array() || $plan['replace'] !== null);
+		// One that made datasets, replaced the copy or rolled it back is news, told even while its schedule works, unless Off (zfsmScheduleNotifier).
+		$run['notify']('ZFS Replication', $text, $type, $made !== array() || $plan['replace'] !== null || $plan['rollback'] !== null);
 		return $code;
 	}
 }
@@ -308,6 +316,28 @@ function zfsmReplicateAsideAfter($plan, $zdataset, $target, $code, $text) {
 	if (($back['code'] ?? 1) !== 0) return $now.', as renaming it back failed: '.zfsmSafeText(zfsmKeepError($back, 'zfs rename failed')).'.';
 	zfsmLog('Replication of '.$zdataset.' to '.$plan['dest'].$on.' failed, so the old copy is back at '.$plan['dest'], LOG_NOTICE);
 	return rtrim($text, '.').'. The old copy is back at '.$plan['dest'].$on.'.';
+}
+
+// Rolls $plan's copy on $target back to the snapshot zfsmReplicaPlanRoll found, while that is still the one read (by guid): '' when done or
+// none, else why not. -r destroys the copy's newer snapshots, and any bookmark newer there.
+function zfsmReplicateRollBack($plan, $zdataset, $target) {
+	if ($plan['rollback'] === null) return '';
+	$where = zfsmReplicaTargetWhere($target, $plan['dest']);
+	$point = $plan['dest'].'@'.$plan['rollback']['to'];
+	$failed = $where.' could not be rolled back to '.$plan['rollback']['to'].': ';
+	$guid = zfsmReplicaTargetZfs($target, array('get', '-H', '-p', '-o', 'value', 'guid', $point));
+	if (($guid['code'] ?? 1) !== 0) return $failed.zfsmKeepError($guid, 'its guid could not be read');
+	if (trim((string)$guid['output']) !== $plan['rollback']['guid']) return $failed.'another snapshot has its name now';
+	$rolled = zfsmReplicaTargetZfs($target, array('rollback', '-r', $point));
+	if (($rolled['code'] ?? 1) !== 0) return $failed.zfsmKeepError($rolled, 'zfs rollback failed');
+	zfsmLog('Replication of '.$zdataset.' to '.$where.' rolls the copy back to '.$plan['rollback']['to'].', destroying '.$plan['rollback']['gone'].', which this dataset no longer has', LOG_NOTICE);
+	return '';
+}
+
+// $text of a send after zfsmReplicateRollBack, saying what that destroyed on the copy.
+function zfsmReplicateRolledAfter($plan, $text) {
+	if ($plan['rollback'] === null) return $text;
+	return rtrim($text, '.').'. The copy was first rolled back to '.$plan['rollback']['to'].', destroying '.$plan['rollback']['gone'].'.';
 }
 
 // A run's last step's $text and $type, with the first's when that one carried on a stopped run and warned ($first: its text, type);
@@ -360,7 +390,8 @@ function zfsmReplicateSent($plan, $zdataset, $snapshot, $take, $target, $tag, $s
 	}
 	$marked = zfsmReplicaMark($zdataset, $plan);
 	$unmarked = $marked === '' ? '' : 'The bookmark for the next run could not be made: '.rtrim($marked, '.').'. The next run needs the snapshot of this run to send only the changes';
-	$note = implode('. ', array_filter(array($unmarked, zfsmReplicaTargetHeld($target, $plan), $plan['holder'] ? zfsmReplicaHolderClear($target, $plan['dest']) : '', zfsmReplicaNoteCarry($target, $plan, $zdataset, $notes), zfsmKeepRelease($zdataset, $tag)), 'strlen'));
+	$note = implode('. ', array_filter(array($unmarked, zfsmReplicaTargetHeld($target, $plan), $plan['holder'] ? zfsmReplicaHolderClear($target, $plan['dest']) : '', zfsmReplicaNoteCarry($target, $plan, $zdataset, $notes), zfsmKeepRelease($zdataset, $tag),
+		zfsmReplicaRollDrop($plan)), 'strlen'));
 	zfsmLog('Replication of '.$what.' finished'.$how.'.'.($note !== '' ? ' '.$note.'.' : ''), LOG_NOTICE);
 	return array(0, 'Replication of '.$what.' finished'.$how.'.'.($note !== '' ? ' '.zfsmSafeText($note.'.') : ''), $note === '' ? 'normal' : 'warning');
 }

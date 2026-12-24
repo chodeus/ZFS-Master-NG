@@ -265,13 +265,16 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			done
 			exit 0
 		fi
-		# The bookmarks of a dataset and below; ZFSM_TEST_BOOKMARKS_FAIL=1 fails the read.
+		# The bookmarks of each dataset named and below; ZFSM_TEST_BOOKMARKS_FAIL=1 fails the read.
 		if [ "$4" = name,guid ] && [ "$6" = bookmark ] && [ "$7" = -r ]; then
 			[ "${ZFSM_TEST_BOOKMARKS_FAIL:-0}" = 1 ] && { printf "cannot open '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
 			# ZFSM_TEST_BOOKMARKS_PARTIAL=<dataset> leaves its bookmarks out and exits 0, as zfs does past one it can't list.
 			p=${ZFSM_TEST_BOOKMARKS_PARTIAL:-}
-			awk -F'\t' -v d="$last_arg" -v p="$p" '(index($1, d "#") == 1 || (index($1, d "/") == 1 && index($1, "#"))) && !(p != "" && index($1, p "#") == 1) { print $1 "\t" $2 }' "$R/marks"
-			case "$p" in "$last_arg"|"$last_arg"/*) printf 'cannot iterate filesystems: Input/output error\n' >&2 ;; esac
+			shift 7
+			for d in "$@"; do
+				awk -F'\t' -v d="$d" -v p="$p" '(index($1, d "#") == 1 || (index($1, d "/") == 1 && index($1, "#"))) && !(p != "" && index($1, p "#") == 1) { print $1 "\t" $2 }' "$R/marks"
+				case "$p" in "$d"|"$d"/*) printf 'cannot iterate filesystems: Input/output error\n' >&2 ;; esac
+			done
 			exit 0
 		fi
 		# The snapshots of a dataset and below with their hold counts (and clones, as Discard Preview reads them); ZFSM_TEST_HELD_FAIL=1 fails the read.
@@ -580,11 +583,19 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		done
 		exit $code ;;
 	rollback)
-		# Without -r, as Take Over runs it: refused while the dataset has a newer snapshot or bookmark (by createtxg), as zfs refuses it; then written
+		# Without -r, as Take Over runs it: refused while the dataset has a newer snapshot or bookmark (by createtxg), as zfs refuses it (with -r, as a
+		# copy's run after Make Permanent does, those go); then written
 		# is 0, or ZFSM_TEST_ROLLBACK_WRITTEN (the block zfs rewrites when the snapshot holds intent log data). ZFSM_TEST_ROLLBACK_FAIL names one that fails.
 		d=${last_arg%%@*}; t=$(mark "$last_arg" 3)
 		[ -n "$t" ] || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
 		newer=$(awk -F'\t' -v d="$d" -v t="$t" '(index($1, d "@") == 1 || index($1, d "#") == 1) && $3 + 0 > t + 0 { print $1 }' "$R/marks")
+		# With -r each goes first, as zfs destroys each it can (libzfs rollback_destroy); a held one stays, and then the rollback fails.
+		if [ -n "$newer" ] && contains_arg -r "$@"; then
+			kept=$(printf '%s\n' "$newer" | while IFS= read -r n; do held "$n" '' && printf '%s\n' "$n"; done)
+			printf '%s\n' "$newer" | grep -vxF -e "${kept:-//}" | awk -F'\t' 'NR == FNR { gone[$1] = 1; next } !($1 in gone)' - "$R/marks" > "$R/marks.new" && mv "$R/marks.new" "$R/marks"
+			[ -n "$kept" ] && { printf '%s\n' "$kept" | while IFS= read -r n; do printf "cannot destroy '%s': dataset is busy\n" "$n" >&2; done; exit 1; }
+			newer=
+		fi
 		[ -n "$newer" ] && { printf "cannot rollback to '%s': more recent snapshots or bookmarks exist\nuse '-r' to force deletion of the following snapshots and bookmarks:\n%s\n" "$last_arg" "$newer" >&2; exit 1; }
 		[ "${ZFSM_TEST_ROLLBACK_FAIL:-}" = "$d" ] && { printf "cannot rollback '%s': dataset is busy\n" "$d" >&2; exit 1; }
 		set_prop "$d" written "${ZFSM_TEST_ROLLBACK_WRITTEN:-0}"; set_prop "$d" zfsm_test_zil "${ZFSM_TEST_ROLLBACK_WRITTEN:-0}"

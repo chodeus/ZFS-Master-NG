@@ -74,7 +74,7 @@ function zfsmReplicaHostTest($host) {
 	if ($link['run'] === 'sudo') return array('said' => $ready.' through sudo');
 	if ($link['run'] === 'root') return array('said' => $ready);
 	return array('said' => $ready.', without sudo (sudo -n zfs version said: '.$link['sudo'].'): give '.$host['user'].' zfs allow create,mount,receive,'
-		.'readonly,canmount,volmode,userprop,destroy,rename on each dataset copies go into there');
+		.'readonly,canmount,volmode,userprop,destroy,rename,rollback on each dataset copies go into there');
 }
 
 // The line that runs zfs with $args in the user's shell on the host $link reached, as its probe found zfs runs there; $before is a step
