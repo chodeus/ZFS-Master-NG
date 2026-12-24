@@ -25,6 +25,12 @@ function zfsmReplicaRollName($zdataset, $mark) {
 	return $zdataset.'#zfsmr_'.bin2hex($mark);
 }
 
+// That bookmark (zfsmReplicaRollName) when $marks, $zdataset's, hold it; else null.
+function zfsmReplicaRollHeld($marks, $zdataset, $mark) {
+	$roll = zfsmReplicaRollName($zdataset, $mark);
+	return in_array($roll, array_column($marks, 'name'), true) ? $roll : null;
+}
+
 // The copy's mark (zfsmReplicaTargetMark) that Make Permanent's bookmark $name names (zfsmReplicaRollName); null for any other.
 function zfsmReplicaRollSplit($name) {
 	return preg_match('/#zfsmr_((?:[0-9a-f]{2})+)$/D', $name, $match) ? hex2bin($match[1]) : null;
@@ -65,12 +71,12 @@ function zfsmReplicaMarksIn($zdataset, $output, $extra = array()) {
 	return $marks;
 }
 
-// The newest destination this dataset was replicated to, from its newest replication bookmark: array('server' => '' for this one,
-// 'dest'); null when none.
+// The newest destination this dataset was replicated to, from its newest bookmark that names a copy (zfsmReplicaMarkKey), Make Permanent's too:
+// array('server' => '' for this one, 'dest'); null when none.
 function zfsmReplicaLastDestination($marks) {
 	foreach (array_reverse($marks) as $mark) {
-		$split = zfsmReplicaBookmarkSplit($mark['name']);
-		$last = $split === null ? null : zfsmReplicaMarkTarget($split[0]);
+		$key = zfsmReplicaMarkKey($mark['name']);
+		$last = $key === null ? null : zfsmReplicaMarkTarget($key);
 		if ($last !== null) return $last;
 	}
 	return null;
@@ -176,10 +182,9 @@ function zfsmReplicatePlan($zdataset, $snapshot, $zdest, $with = array()) {
 	list($missing, $why) = zfsmReplicaTargetMissing($target, $zdest);
 	if ($missing === null) return zfsmReplicaRefusal('Could not check whether '.$where.' exists'.$because($why));
 	$key = zfsmReplicaTargetMark($target, $zdest);
-	$roll = zfsmReplicaRollName($zdataset, $key);
 	$plan = array('can_proceed' => true, 'mode' => 'full', 'snapshot' => $from, 'dest' => $zdest, 'server' => $target['server'], 'mark' => $key, 'raw' => $encryption !== 'off' && !($with['decrypt'] ?? false),
 		'how' => $encryption !== 'off' ? 'choice' : '', 'type' => $type, 'base' => null, 'token' => null, 'holder' => false, 'replace' => null,
-		'roll_mark' => in_array($roll, array_column($marks, 'name'), true) ? $roll : null, 'rollback' => null, 'may_roll' => $with['may_roll'] ?? true);
+		'roll_mark' => zfsmReplicaRollHeld($marks, $zdataset, $key), 'rollback' => null, 'may_roll' => $with['may_roll'] ?? true);
 	list($token, $why) = $missing ? array('', '') : zfsmReplicaTargetToken($target, $zdest);
 	if ($token === null) return zfsmReplicaRefusal('Could not check whether '.$where.' holds a part-received replication'.$because($why));
 	if ($token !== '') {
@@ -314,14 +319,14 @@ function zfsmReplicaPlanBase($marks, $newest) {
 }
 
 // array(the mark in $marks that the newest of $held, the copy's snapshots, came from, null), else one older Make Permanent's mark lets the copy
-// roll back to and that rollback (zfsmReplicaPlanRoll), else array(null, null); or why not.
+// roll back to and that rollback (zfsmReplicaPlanRoll), else array(null, null); or why not, or a trusted server's refusal (zfsmReplicaRollThere).
 function zfsmReplicaPlanFrom($plan, $target, $marks, $held) {
 	$base = zfsmReplicaPlanBase($marks, end($held));
 	return $base !== null ? array($base, null) : (zfsmReplicaPlanRoll($plan, $target, $marks, $held) ?? array(null, null));
 }
 
 // With Make Permanent's mark ('roll_mark'), here or on a ZFS host: array(the mark the newest of $held on this dataset came from, the rollback:
-// 'to' and 'guid' of that one there, 'gone' naming those newer (zfsmKeepFirst)); else null, or why not (zfsmReplicaRollWhyNot, zfsmReplicaRollThere).
+// 'to' and 'guid' of that one there, 'gone' naming those newer (zfsmKeepFirst)); else null, why not (zfsmReplicaRollWhyNot), or a trusted server's refusal (zfsmReplicaRollThere).
 function zfsmReplicaPlanRoll($plan, $target, $marks, $held) {
 	if ($plan['roll_mark'] === null) return null;
 	$short = function($snapshot) { return substr(strrchr($snapshot['name'], '@'), 1); };

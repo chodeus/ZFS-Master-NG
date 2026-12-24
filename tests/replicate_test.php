@@ -748,6 +748,8 @@ same('The names are too long for the bookmark that keeps the next replication in
 same($warning('The names are too long for this copy\'s bookmark', 'Replicate can\'t send it', 'names-too-long'), $guide(zfsmReplicatePreview('tank/data', '', $long, $cfg)), 'is a warning in the dialog');
 $other = function($named) { return array('name' => 'tank/data#zfsm_'.bin2hex($named).'_daily', 'guid' => '1', 'txg' => 1); };
 same(array(null, null, null), array_map('zfsmReplicaLastDestination', array(array(array('name' => 'tank/data#zfsm_ab_daily', 'guid' => '1', 'txg' => 1)), array($other('a@b@c/d')), array($other('bad name@pool/copy')))), 'another tool\'s zfsm_ bookmark names no destination');
+same(array('server' => '', 'dest' => 'backup/rolled'), zfsmReplicaLastDestination(array($other('backup/other'), array('name' => zfsmReplicaRollName('tank/data', 'backup/rolled'), 'guid' => '2', 'txg' => 2))),
+	'Make Permanent\'s mark, newest, names its copy: after a switch made permanent, the dialog still offers the copy that got the newer snapshots');
 
 // The job takes a new snapshot under its lock: none while another run holds it, and none left behind when the run can't go ahead.
 $lock_file = zfsmJobLockFile('tank/data', 'replicate');

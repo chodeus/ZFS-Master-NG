@@ -313,7 +313,7 @@ function zfsmScheduleCopiesWhose($target, $old, $to) {
 	if ($marks === null) return 'not renamed with it, as the snapshots of the renamed dataset could not be read';
 	$guids = array_column($marks, 'guid');
 	if (in_array(end($held)['guid'], $guids, true)) return '';
-	$roll = in_array(zfsmReplicaRollName($to, zfsmReplicaTargetMark($target, $old)), array_column($marks, 'name'), true);
+	$roll = zfsmReplicaRollHeld($marks, $to, zfsmReplicaTargetMark($target, $old)) !== null;
 	return $roll && array_intersect(array_column($held, 'guid'), $guids) ? '' : 'left where it is, as its newest snapshot is not on the renamed dataset';
 }
 
