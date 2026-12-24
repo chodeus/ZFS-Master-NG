@@ -81,7 +81,7 @@ runProcess('zfs', array('hold', 'keep', 'tank/data-preview-b/kid@mine'));
 same('Nothing was discarded: tank/data-preview-b/kid@mine is held, so it can\'t be removed', $refused('tank/data-preview-b'), 'a held snapshot in a preview');
 runProcess('zfs', array('release', 'keep', 'tank/data-preview-b/kid@mine'));
 runProcess('zfs', array('clone', 'tank/data-preview-b/kid@mine', 'tank/other'));
-same('Nothing was discarded: tank/data-preview-b/kid@mine has a clone, tank/other: discard or destroy that first', $refused('tank/data-preview-b'), 'a cloned snapshot in a preview');
+same('Nothing was discarded: tank/data-preview-b/kid@mine has a clone, tank/other; discard or destroy that first', $refused('tank/data-preview-b'), 'a cloned snapshot in a preview');
 runProcess('zfs', array('destroy', 'tank/other'));
 putenv('ZFSM_TEST_HELD_FAIL=1');
 same("Nothing was discarded: The snapshots of tank/data-preview-b could not be read: cannot open 'tank/data-preview-b': Input/output error", $refused('tank/data-preview-b'), 'its snapshots unread');

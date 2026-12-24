@@ -261,7 +261,7 @@ function zfsmPreviewSnapshots($zdataset) {
 
 // Why the snapshots in $snapshots (zfsmPreviewSnapshots') can't be removed: one has a clone; '' when none has.
 function zfsmPreviewClonedWhy($snapshots) {
-	foreach ($snapshots['clones'] as $name => $clones) return $name.' has a clone, '.implode(',', $clones).': discard or destroy that first';
+	foreach ($snapshots['clones'] as $name => $clones) return $name.' has a clone, '.implode(',', $clones).'; discard or destroy that first';
 	return '';
 }
 

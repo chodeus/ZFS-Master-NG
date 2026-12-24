@@ -1,16 +1,13 @@
 <?php
-// Make Permanent's plan and review, on a switch's aside (ZFSMSwitch.php); the aside and mark helpers are Switch Back's (ZFSMSwitchBack.php).
+// Make Permanent's plan, review and run, on a switch's aside (ZFSMSwitch.php); the aside and mark helpers are Switch Back's (ZFSMSwitchBack.php).
 
 // Of $aside: 'dataset' and 'snapshot' as zfsmSwitchBackPlan's; 'datasets', the aside and each below it, and 'snapshots', theirs, which it destroys;
 // 'reclaim', the bytes that frees (null unread); 'unmark' (zfsmSwitchPermanentUnmark); 'release' (zfsmSwitchPermanentHolds); 'token'. 'error' when it can't.
 function zfsmSwitchPermanentPlan($aside) {
-	$away = zfsmPreviewProps($aside, 'origin,'.ZFSM_SWITCH_MARK);
-	if ($away['error'] !== '') return $away;
-	$why = zfsmSwitchBackAwayWhy($aside, $away['props'][$aside], 'Make Permanent');
-	if ($why !== '') return array('error' => $why);
-	$snapshot = $away['props'][$aside]['origin'][0];
-	$zdataset = explode('@', $snapshot, 2)[0];
-	$unmark = zfsmSwitchPermanentUnmark($zdataset, $aside, $away['props']);
+	$found = zfsmSwitchPermanentFound($aside);
+	if ($found['error'] !== '') return $found;
+	list($zdataset, $snapshot, $away) = array($found['dataset'], $found['snapshot'], $found['away']);
+	$unmark = zfsmSwitchPermanentUnmark($zdataset, $aside, $away);
 	if (isset($unmark['error'])) return $unmark;
 	$why = zfsmSwitchUsersWhy($aside, 'Make Permanent');
 	if ($why !== '') return array('error' => $why);
@@ -20,7 +17,7 @@ function zfsmSwitchPermanentPlan($aside) {
 	if ($why !== '') return array('error' => $why);
 	$release = zfsmSwitchPermanentHolds($aside, $snapshots['held']);
 	if (isset($release['error'])) return $release;
-	$datasets = array_keys($away['props']);
+	$datasets = array_keys($away);
 	sort($datasets, SORT_STRING);
 	$others = array_merge(array($snapshot), $unmark, array_map(function($hold) { return implode("\t", $hold); }, $release));
 	return array('error' => '', 'dataset' => $zdataset, 'snapshot' => $snapshot, 'aside' => $aside, 'datasets' => $datasets, 'snapshots' => $snapshots['names'],
@@ -31,6 +28,59 @@ function zfsmSwitchPermanentPlan($aside) {
 // What Make Permanent's review shows of zfsmSwitchPermanentPlan: all but the marks it drops and the holds it releases.
 function zfsmSwitchPermanentReview($aside) {
 	return array_diff_key(zfsmSwitchPermanentPlan($aside), array('unmark' => true, 'release' => true));
+}
+
+// Of $aside: 'dataset', the one switched, 'snapshot', its origin, and 'away', the zfsmPreviewProps of $aside; 'error' when unread or no aside to make permanent.
+function zfsmSwitchPermanentFound($aside) {
+	$away = zfsmPreviewProps($aside, 'origin,'.ZFSM_SWITCH_MARK);
+	if ($away['error'] !== '') return $away;
+	$why = zfsmSwitchBackAwayWhy($aside, $away['props'][$aside], 'Make Permanent');
+	if ($why !== '') return array('error' => $why);
+	$snapshot = $away['props'][$aside]['origin'][0];
+	return array('error' => '', 'dataset' => explode('@', $snapshot, 2)[0], 'snapshot' => $snapshot, 'away' => $away['props']);
+}
+
+// Make Permanent: zfsmSwitchPermanentSteps under zfsmScheduleCopiesHold's replication locks of the dataset and $aside, while $token is still the
+// review's; then the schedules of $aside go, as Destroy's do.
+function zfsmSwitchPermanentRun($aside, $token) {
+	$found = zfsmSwitchPermanentFound($aside);
+	if ($found['error'] !== '') return zfsmFailure($aside, 'Nothing was made permanent: '.$found['error']);
+	$held = array();
+	try {
+		$why = zfsmSwitchBackHold(array($found['dataset'], $aside), $held);
+		if ($why !== '') return zfsmFailure($aside, 'Nothing was made permanent: '.$why);
+		$plan = zfsmSwitchPermanentPlan($aside);
+		if ($plan['error'] !== '') return zfsmFailure($aside, 'Nothing was made permanent: '.$plan['error']);
+		if (!is_string($token) || !hash_equals($plan['token'], $token)) return zfsmFailure($aside, 'What Make Permanent would do has changed since you reviewed it. Nothing was made permanent; please review it again.');
+		$answer = zfsmSwitchPermanentSteps($plan);
+	} finally {
+		array_map('zfsmJobUnlock', $held);
+	}
+	// Only once the aside is gone: a failed answer keeps them (zfsmScheduleOwnFollow).
+	return zfsmScheduleOwnFollow($answer, $aside, '');
+}
+
+// $plan's holds released, its marks dropped deepest first, then its aside destroyed deepest first (zfsmPreviewRemove). A destroy has no undo, so the
+// first step that fails stops the rest, named; Make Permanent again plans what is left. The answer, as zfsmFailure's.
+function zfsmSwitchPermanentSteps($plan) {
+	$again = '. Make Permanent again finishes it';
+	foreach ($plan['release'] as list($snapshot, $tag)) {
+		$result = runProcess('zfs', array('release', $tag, $snapshot));
+		if (($result['code'] ?? 1) !== 0) return zfsmFailure($snapshot, zfsmCommandError($result, 'zfs release failed').$again);
+	}
+	$unmark = $plan['unmark'];
+	rsort($unmark, SORT_STRING);
+	foreach ($unmark as $name) {
+		$result = runProcess('zfs', array('inherit', ZFSM_SWITCH_MARK, $name));
+		if (($result['code'] ?? 1) !== 0) return zfsmFailure($name, zfsmCommandError($result, 'zfs inherit failed').$again);
+	}
+	$removed = zfsmPreviewRemove(array_merge($plan['datasets'], $plan['snapshots']));
+	if ($removed['stopped'] === null) return array('succeeded' => array($plan['aside'] => 'Made the switch to '.$plan['snapshot'].' permanent: '.$plan['aside'].' is destroyed, '
+		.'and with it what '.$plan['dataset'].' held before the switch.'), 'failed' => array());
+	// zfs's words only, for who uses it (zfsmBusyExplained).
+	$answer = zfsmExplainBusy(zfsmFailure($removed['stopped'], $removed['why']), $removed['stopped']);
+	$answer['failed'][$removed['stopped']] = rtrim($answer['failed'][$removed['stopped']], '. ').$again;
+	return $answer;
 }
 
 // Each marked switched ('to' set on itself) in $zdataset's tree, less another switch's (zfsmSwitchBackTheirs); 'error' when unread, when a part of $aside
@@ -59,7 +109,7 @@ function zfsmSwitchPermanentHolds($aside, $held) {
 	if (is_string($holds)) return array('error' => 'The holds on the snapshots of '.$aside.' could not be read: '.$holds);
 	foreach ($holds as list($snapshot, $tag)) {
 		if ($tag === ZFSM_HOLD) return array('error' => $snapshot.' is held, and Make Permanent destroys it: release its hold in Snapshots Admin first');
-		if (strpos($tag, ZFSM_KEEP_HOLD) !== 0) return array('error' => $snapshot.' has another tool\'s hold, '.$tag.', and Make Permanent destroys it: release that hold first');
+		if (strpos($tag, ZFSM_KEEP_HOLD) !== 0) return array('error' => $snapshot.' has a hold of another tool, '.$tag.', and Make Permanent destroys it: release that hold first');
 	}
 	return $holds;
 }
