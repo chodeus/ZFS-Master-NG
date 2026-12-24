@@ -739,6 +739,13 @@ if (is_string($docroot) && is_file($docroot.'/plugins/zfs.master/scripts/replica
 	for ($wait = 0; $wait < 100 && zfsmJobRunning($background_lock); $wait++) usleep(50000);
 	$to = $aside();
 	same(array(array('backup/data@b'), true), array($names('backup/data', 'snapshot'), in_array($to.'@stray3', $names($to, 'snapshot'), true)), 'and the job renames it aside, then sends b in full');
+	// Destructive Mode off, Replace ticked, a copy Make Permanent lets roll back: the job replaces it, as the dialog said, and rolls nothing back.
+	$permanent();
+	same(array('tank/data' => 'Replication to backup/data started; a notification says when it is done'), zfsmStartReplicate('tank/data', 'c', 'backup/data', $cfg, '', null, array('replace' => true))['succeeded'] ?? null,
+		'a start by hand with Replace, Destructive Mode off');
+	for ($wait = 0; $wait < 100 && zfsmJobRunning($background_lock); $wait++) usleep(50000);
+	$to = $aside();
+	same(array(array(), array('backup/data@c'), true), array($calls('rollback'), $names('backup/data', 'snapshot'), in_array($to.'@byhand', $names($to, 'snapshot'), true)), 'the job replaces it, nothing rolled back');
 	$GLOBALS['docroot'] = $work.'/docroot';
 } else {
 	fwrite(STDERR, "FAILED: the background start needs ZFSM_TEST_DOCROOT with the plugin, as run_http_inventory_tests.sh sets it\n");

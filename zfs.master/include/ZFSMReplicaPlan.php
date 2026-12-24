@@ -395,9 +395,10 @@ function zfsmReplicaPlanHolder($plan, $target) {
 	return $mounted === '' ? array_merge($plan, array('holder' => true)) : $fact.', and '.$mounted;
 }
 
-// The ticks of $choices (zfsmPostChoices) a plan takes in its $with: 'decrypt' (zfsmReplicaPlanCrypt) and 'replace' (zfsmReplicaPlanReplace).
+// The ticks of $choices (zfsmPostChoices) a plan takes in its $with: 'decrypt' (zfsmReplicaPlanCrypt), 'replace' (zfsmReplicaPlanReplace), and
+// 'may_roll', false only from a run by hand without Destructive Mode (zfsmStartReplicate), which refuses a rollback (zfsmReplicaPlanRoll).
 function zfsmReplicateTicks($choices) {
-	return array('decrypt' => ($choices['decrypt'] ?? false) === true, 'replace' => ($choices['replace'] ?? false) === true);
+	return array('decrypt' => ($choices['decrypt'] ?? false) === true, 'replace' => ($choices['replace'] ?? false) === true, 'may_roll' => ($choices['may_roll'] ?? true) !== false);
 }
 
 // What the Replicate dialog shows: snapshots newest first, the last destination, the trusted servers and ZFS hosts, on $opening the warning if a repeat
@@ -424,8 +425,8 @@ function zfsmReplicatePreview($zdataset, $snapshot, $zdest, $cfg, $server = '', 
 		$options['area'] = $target['area'] ?? null;
 		if ($zdest === '' && !isset($target['error'])) return array_merge($options, array('can_proceed' => false, 'error' => ''));
 		// No snapshot picked means the run takes one first (zfsmStartReplicate).
-		return array_merge($options, zfsmReplicatePlan($zdataset, $snapshot !== '' ? $snapshot : null, $zdest, array('marks' => $marks, 'new_name' => zfsmNewSnapshotName($cfg, time()), 'target' => $target,
-			'may_roll' => zfsmDestructiveMode($cfg)) + zfsmReplicateTicks($choices)));
+		return array_merge($options, zfsmReplicatePlan($zdataset, $snapshot !== '' ? $snapshot : null, $zdest, array('marks' => $marks, 'new_name' => zfsmNewSnapshotName($cfg, time()), 'target' => $target)
+			+ zfsmReplicateTicks(array('may_roll' => zfsmDestructiveMode($cfg)) + $choices)));
 	} finally {
 		zfsmReplicaDisconnect($target);
 	}

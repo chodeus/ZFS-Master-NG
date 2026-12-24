@@ -8,12 +8,11 @@
 function zfsmStartReplicate($zdataset, $snapshot, $zdest, $cfg, $server = '', $keep = null, $choices = array(), $now = null) {
 	$now = $now ?? time();
 	$new_name = $snapshot === '' ? zfsmNewSnapshotName($cfg, $now) : '';
-	$ticks = zfsmReplicateTicks($choices);
+	// A rollback by hand needs Destructive Mode, as the README says, here and in the job; a scheduled run's is Make Permanent's own, which needed it.
+	$ticks = zfsmReplicateTicks(array('may_roll' => zfsmDestructiveMode($cfg)) + $choices);
 	$target = zfsmReplicaTargetOpen($server);
 	try {
-		// A rollback by hand needs Destructive Mode, as the README says; a scheduled run's is Make Permanent's own, which needed it.
-		$plan = zfsmReplicatePlan($zdataset, $snapshot !== '' ? $snapshot : null, $zdest, array('new_name' => $new_name, 'estimate' => false, 'target' => $target,
-			'may_roll' => zfsmDestructiveMode($cfg)) + $ticks);
+		$plan = zfsmReplicatePlan($zdataset, $snapshot !== '' ? $snapshot : null, $zdest, array('new_name' => $new_name, 'estimate' => false, 'target' => $target) + $ticks);
 	} finally {
 		zfsmReplicaDisconnect($target);
 	}
@@ -26,7 +25,7 @@ function zfsmStartReplicate($zdataset, $snapshot, $zdest, $cfg, $server = '', $k
 	$clash = !$resume && $new_name !== '' ? zfsmScheduleHandClash($zdataset, false, $cfg, $now, 'this run') : '';
 	if ($clash !== '') return zfsmFailure($zdataset, $clash);
 	$from = $resume ? substr($plan['snapshot'], strlen($zdataset) + 1) : ($new_name !== '' ? $new_name : $snapshot);
-	$args = array($zdataset, $from, $zdest, !$resume && $new_name !== '' ? 'new' : 'existing', $server, (string)$keep, $ticks['decrypt'] ? 'decrypted' : '', $ticks['replace'] ? 'replace' : '');
+	$args = array($zdataset, $from, $zdest, !$resume && $new_name !== '' ? 'new' : 'existing', $server, (string)$keep, $ticks['decrypt'] ? 'decrypted' : '', $ticks['replace'] ? 'replace' : '', $ticks['may_roll'] ? 'roll' : '');
 	list($state, $why) = zfsmStartJob('replicate.php', $args, zfsmJobLockFile($zdataset, 'replicate'));
 	if ($state === 'running') return zfsmFailure($zdataset, 'A replication of this dataset is already running');
 	if ($state !== 'started') return zfsmFailure($zdataset, 'The replication could not be started'.($why !== '' ? ': '.$why : ''));
