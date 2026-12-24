@@ -318,8 +318,8 @@ function zfsmReplicaPlanRoll($plan, $target, $marks, $held) {
 	return null;
 }
 
-// Why the copy $zdest on $target is not rolled back past $newer, its snapshots: written to, or one held, which zfs keeps once it destroyed
-// the others (libzfs rollback_destroy); '' when it can be.
+// Why the copy $zdest on $target is not rolled back, destroying $newer (its snapshots): not read-only, one of those held, which zfs keeps
+// once it destroyed the others (libzfs rollback_destroy), or either unread; '' when it can be.
 function zfsmReplicaRollWhyNot($target, $zdest, $newer) {
 	$readonly = zfsmReplicaReadOnly($target, $zdest);
 	if ($readonly === false) return 'it is not read-only, and a rollback would lose what was written to it';
