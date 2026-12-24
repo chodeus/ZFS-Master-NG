@@ -136,6 +136,29 @@ define('ZFSM_TEST_SWITCH_BACK_SAID', array_merge(array_map(function($said) { ret
 // Switch back's note on the dataset's key it could not unload, as zfsmSwitchBackRun gives it.
 define('ZFSM_TEST_SWITCH_BACK_NOTE', "The key of tank/CanarySb One could not be unloaded, so what it held until now still opens after Lock, until a reboot: "
 	."Key unload error: 'tank/CanarySb One' is busy. No process using its files could be found: a volume that uses its key may be open, such as a running VM's disk.");
+// Make Permanent's, as zfsmSwitchPermanentRun gives them, each with the subject it fails: its refusals, naming the aside, the dataset, a part of
+// either, a snapshot and a hold, and the steps that stop it.
+define('ZFSM_TEST_PERMANENT_SAID', array_merge(array_map(function($said) { return array('tank/CanaryMp Aside', 'Nothing was made permanent: '.$said); }, array(
+	'tank/CanaryMp Aside is not set aside by a switch to an older snapshot',
+	'tank/CanaryMp Aside/CanaryMp Kid is inside tank/CanaryMp Aside, set aside by a switch to an older snapshot: Make Permanent on tank/CanaryMp Aside',
+	'tank/CanaryMp Aside is set aside, but no dataset was switched in its place, so there is nothing to make permanent',
+	'tank/CanaryMp One/CanaryMp In is inside tank/CanaryMp Aside, which Make Permanent destroys: rename tank/CanaryMp One/CanaryMp In out of it first',
+	'What tank/CanaryMp One/CanaryMp Kid held before its switch is in tank/CanaryMp Aside/CanaryMp Kid, and their names no longer match: first rename tank/CanaryMp One/CanaryMp Kid '
+		.'to tank/CanaryMp One/CanaryMp Two',
+	'tank/CanaryMp Aside is in use, and Make Permanent unmounts it and each below it. Using it now: (stopped looking after 3 seconds, there may be more). Stop them first',
+	"The snapshots of tank/CanaryMp Aside could not be read: cannot open 'tank/CanaryMp Aside': Input/output error",
+	'tank/CanaryMp Aside@CanaryMpSnap has a clone, tank/CanaryMp Peek; discard or destroy that first',
+	"The holds on the snapshots of tank/CanaryMp Aside could not be read: cannot get holds for 'tank/CanaryMp Aside/CanaryMp Kid@CanaryMpSnap': permission denied",
+	'tank/CanaryMp Aside/CanaryMp Kid@CanaryMpSnap is held, and Make Permanent destroys it: release its hold in Snapshots Admin first',
+	'tank/CanaryMp Aside/CanaryMp Kid@CanaryMpSnap has a hold of another tool, CanaryMpTag, and Make Permanent destroys it: release that hold first',
+	'a replication of tank/CanaryMp Aside/CanaryMp Kid is running', 'the datasets at and below tank/CanaryMp One could not be read: cannot iterate filesystems: Input/output error',
+	"tank/CanaryMp Aside could not be read: cannot get property for 'tank/CanaryMp Aside': Input/output error", 'tank/CanaryMp Aside is gone')), array(
+	array('tank/CanaryMp Aside', 'What Make Permanent would do has changed since you reviewed it. Nothing was made permanent; please review it again.'),
+	array('tank/CanaryMp Aside/CanaryMp Kid@CanaryMpSnap', "cannot release hold from snapshot 'tank/CanaryMp Aside/CanaryMp Kid@CanaryMpSnap': permission denied. Make Permanent again finishes it"),
+	array('tank/CanaryMp One/CanaryMp Kid', "cannot inherit zfs.master:switch for 'tank/CanaryMp One/CanaryMp Kid': permission denied. Make Permanent again finishes it"),
+	array('tank/CanaryMp Aside/CanaryMp Kid', "cannot destroy 'tank/CanaryMp Aside/CanaryMp Kid': Input/output error. Make Permanent again finishes it"),
+	array('tank/CanaryMp Aside/CanaryMp Kid', "cannot unmount '/mnt/zfsm-preview/tank/CanaryMp Aside/CanaryMp Kid': pool or dataset is busy. No process using it could be found; a reboot "
+		.'may clear a stale mount. Make Permanent again finishes it'))));
 $action = function($title, $subject, $failed = null) {
 	return zfsmActionLogLines($title, $failed === null ? array('succeeded' => array($subject => 0)) : array('failed' => array($subject => $failed)))[0];
 };
@@ -172,6 +195,7 @@ $log_lines = array(
 	zfsmActionLogLines('ZFS Snapshot Switch', array('said' => array('tank/CanarySw One@CanarySwSnap' => ZFSM_TEST_SWITCH_NOTE)))[0],
 	...array_map(function($said) use ($action) { return $action('ZFS Snapshot Switch Back', 'tank/CanarySb Aside', $said); }, ZFSM_TEST_SWITCH_BACK_SAID),
 	zfsmActionLogLines('ZFS Snapshot Switch Back', array('said' => array('tank/CanarySb Aside' => ZFSM_TEST_SWITCH_BACK_NOTE)))[0],
+	...array_map(function($said) use ($action) { return $action('ZFS Make Permanent', $said[0], $said[1]); }, ZFSM_TEST_PERMANENT_SAID),
 	// A folder's name holding what ends a dataset's in a log line.
 	'Convert: cloning /mnt/tank/CanaryDs One/Canary Mix | Live (in full) failed, so rsync copies it: cp failed',
 	'Replication from 2001:db8::77 into tank/CanaryDs One/canarysender/CanaryIn received',
@@ -584,6 +608,9 @@ $back = array("'" => '?', '/mnt/zfsm-preview/tank/' => '/mnt/'.$token('zfsm-prev
 foreach (array('CanarySb One', 'CanarySb Kid', 'CanarySb Keep', 'CanarySb Leg', 'CanarySb Nob', 'CanarySb Aside', 'CanarySb Two', 'CanarySb Do first', 'CanarySb New', 'CanarySb Nu and 2024', 'CanarySbSnap', 'CanarySb One-preview-CanarySbSnap') as $name) $back[$name] = $token($name);
 foreach (ZFSM_TEST_SWITCH_BACK_SAID as $said) has(strtr("ZFS Snapshot Switch Back: tank/CanarySb Aside failed: $said\n", $back), $log, 'Switch back\'s words stay: '.$said);
 has(strtr('ZFS Snapshot Switch Back: tank/CanarySb Aside: '.ZFSM_TEST_SWITCH_BACK_NOTE."\n", $back), $log, 'and its note on a key it could not unload');
+$made = array("'" => '?', '/mnt/zfsm-preview/tank/' => '/mnt/'.$token('zfsm-preview').'/'.$token('tank').'/');
+foreach (array('CanaryMp One', 'CanaryMp Kid', 'CanaryMp In', 'CanaryMp Two', 'CanaryMp Aside', 'CanaryMp Peek', 'CanaryMpSnap', 'CanaryMpTag') as $name) $made[$name] = $token($name);
+foreach (ZFSM_TEST_PERMANENT_SAID as list($subject, $said)) has(strtr("ZFS Make Permanent: $subject failed: $said\n", $made), $log, 'Make Permanent\'s words stay: '.$said);
 has('Convert: cloning /mnt/tank/'.$ds.'/'.$token('Canary Mix | Live (in full)')." failed, so rsync copies it: cp failed\n", $log, 'a folder\'s name keeps the words that would end a dataset\'s');
 // Keep's words after a name stay: what it removed and why, what stayed and why; a name holding Keep's own words stays one token.
 $copy = 'tank/'.zfsmDiagToken('CanaryCopy');

@@ -402,6 +402,12 @@ try {
 			zfsmReturnAnswer(zfsmSwitchBackRun(zfsmPostString('zdataset'), zfsmPostString('token'), time(), zfsmPostString('passphrase')), 'ZFS Snapshot Switch Back', 'Switched back', 'Unable to switch back');
 			break;
 
+		case 'makepermanent':
+			$aside = zfsmPostString('zdataset');
+			$blocked = zfsmRequireDestructiveMode($zfsm_cfg, $aside);
+			zfsmReturnAnswer($blocked ?? zfsmSwitchPermanentRun($aside, zfsmPostString('token')), 'ZFS Make Permanent', 'Made permanent', 'Unable to make permanent');
+			break;
+
 		case 'discardpreview':
 			zfsmReturnAnswer(zfsmDiscardPreview(zfsmPostString('zdataset')), 'ZFS Discard Preview', 'Preview discarded', 'Unable to discard preview');
 			break;

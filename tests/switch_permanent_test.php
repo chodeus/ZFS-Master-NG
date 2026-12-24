@@ -1,5 +1,5 @@
 <?php
-// Make Permanent (include/ZFSMSwitchPermanent.php): its plan and review, of a pool switched by the real Switch run (zfsmSwitchRun) on the fake zfs's
+// Make Permanent (include/ZFSMSwitchPermanent.php): its plan, review and run, of a pool switched by the real Switch run (zfsmSwitchRun) on the fake zfs's
 // small pool (ZFSM_TEST_REPL_DIR).
 
 error_reporting(E_ALL);
@@ -29,6 +29,10 @@ putenv('ZFSM_TEST_CALL_LOG='.$work.'/calls.log');
 $GLOBALS['zfsm_root'] = $work.'/root';
 mkdir($work.'/root/boot/config/plugins/zfs.master', 0700, true);
 mkdir($work.'/root/var/log', 0700, true);
+// Make Permanent drops the aside's schedules; update_cron does nothing.
+mkdir($work.'/root/usr/local/sbin', 0700, true);
+file_put_contents($work.'/root/usr/local/sbin/update_cron', "#!/bin/sh\nexit 0\n");
+chmod($work.'/root/usr/local/sbin/update_cron', 0755);
 $pool = function($file, $lines) use ($work) { file_put_contents($work.'/pool/'.$file, $lines ? implode("\n", $lines)."\n" : ''); };
 $add = function($file, $lines) use ($work) { file_put_contents($work.'/pool/'.$file, implode("\n", $lines)."\n", FILE_APPEND); };
 $read = function($name) use ($work) { return is_file($work.'/'.$name) ? file($work.'/'.$name, FILE_IGNORE_NEW_LINES) : array(); };
@@ -149,7 +153,7 @@ $zfs('hold', ZFSM_KEEP_HOLD.'0123456789abcdef', "$aside/kid@c");
 same(array(array(array("$aside/kid@c", ZFSM_KEEP_HOLD.'0123456789abcdef')), false), array(zfsmSwitchPermanentPlan($aside)['release'], zfsmSwitchPermanentPlan($aside)['token'] === $token),
 	'a copy\'s hold: to release, and the token changes');
 $zfs('hold', 'mine', "$aside/kid@c");
-same("$aside/kid@c has another tool's hold, mine, and Make Permanent destroys it: release that hold first", zfsmSwitchPermanentPlan($aside)['error'], 'another tool\'s hold beside it');
+same("$aside/kid@c has a hold of another tool, mine, and Make Permanent destroys it: release that hold first", zfsmSwitchPermanentPlan($aside)['error'], 'another tool\'s hold beside it');
 $zfs('release', 'mine', "$aside/kid@c");
 $zfs('hold', ZFSM_HOLD, "$aside/kid@c");
 same("$aside/kid@c is held, and Make Permanent destroys it: release its hold in Snapshots Admin first", zfsmSwitchPermanentPlan($aside)['error'], 'Snapshots Admin\'s hold');
@@ -181,7 +185,7 @@ same('tank/data/held/kidin is inside tank/data/held, which Make Permanent destro
 	'and so with the aside moved into the dataset');
 $restore();
 $zfs('clone', "$aside@c", 'tank/peek');
-same("$aside@c has a clone, tank/peek: discard or destroy that first", $refused($aside), 'a clone of a snapshot it destroys, outside it');
+same("$aside@c has a clone, tank/peek; discard or destroy that first", $refused($aside), 'a clone of a snapshot it destroys, outside it');
 $restore();
 putenv('ZFSM_TEST_PREVIEW_GET_FAIL='.$aside);
 same("$aside could not be read: cannot get property for '$aside': Input/output error", $refused($aside), 'the aside unread');
@@ -199,5 +203,90 @@ same("$aside is in use, and Make Permanent unmounts it and each below it. Using 
 proc_terminate($sleeper);
 proc_close($sleeper);
 same('', $refused($aside), 'and as it was');
+
+// The run. Refused before any change: a token from another review, one that is no aside, a replication of a part of either running (the locks it
+// took let go). zfs only reads.
+$state = function() use ($read) {
+	$rows = array_merge($read('pool/datasets'), $read('pool/marks'), $read('pool/holds'), preg_grep('/\t'.preg_quote(ZFSM_SWITCH_MARK, '/').'\t/', $read('pool/props')));
+	sort($rows, SORT_STRING);
+	return $rows;
+};
+// $rows less those of $name and each below it, as datasets, snapshots, holds or marks.
+$but = function($rows, ...$names) {
+	foreach ($names as $name) $rows = preg_grep('~^'.preg_quote($name, '~').'[\t/@#]~', $rows, PREG_GREP_INVERT);
+	return array_values($rows);
+};
+$permanent = function($env = '') use ($aside) {
+	$vars = $env === '' ? array() : explode(' ', $env);
+	foreach ($vars as $var) putenv($var);
+	$answer = zfsmSwitchPermanentRun($aside, zfsmSwitchPermanentPlan($aside)['token'] ?? '');
+	foreach ($vars as $var) putenv(strstr($var, '=', true));
+	return $answer;
+};
+$waits = function() { return zfsmSwitchCopyWaits('tank/data', zfsmScheduleListed(zfsmScheduleCoverRead(array('snap_prefix' => '', 'snap_pattern' => 'YmdHis'), 10))[0]['tank/data']); };
+same(array('tank/data is part of a switch to an older snapshot, so its ZFS copies wait until it is switched back', null), $waits(), 'while switched, its copies wait');
+$switched = $state();
+@unlink($work.'/calls.log');
+same(array(array($aside => 'What Make Permanent would do has changed since you reviewed it. Nothing was made permanent; please review it again.'),
+	array('tank/data' => 'Nothing was made permanent: tank/data is not set aside by a switch to an older snapshot'), array('tank/data@b' => 'Nothing was made permanent: Invalid dataset name')),
+	array(zfsmSwitchPermanentRun($aside, 'stale')['failed'], zfsmSwitchPermanentRun('tank/data', $token)['failed'], zfsmSwitchPermanentRun('tank/data@b', $token)['failed']), 'the run refused');
+same(array(array(), $switched), array(array_values(preg_grep('/^(?!list |get |holds )/', $read('calls.log'))), $state()), 'and zfs only read');
+$lock = zfsmJobLock(zfsmJobLockFile("$aside/kid", 'replicate'), false);
+$busy = $permanent();
+zfsmJobUnlock($lock);
+$loose = zfsmJobLock(zfsmJobLockFile('tank/data', 'replicate'), false);
+same(array(array($aside => "Nothing was made permanent: a replication of $aside/kid is running"), true, $switched), array($busy['failed'], is_resource($loose), $state()),
+	'a replication in the aside running: the dataset\'s locks let go');
+zfsmJobUnlock($loose);
+$lock = zfsmJobLock(zfsmJobLockFile('tank/data/nob', 'replicate'), false);
+same(array(array($aside => 'Nothing was made permanent: a replication of tank/data/nob is running'), $switched), array($permanent()['failed'], $state()), 'and one in the dataset');
+zfsmJobUnlock($lock);
+// Planned again under the locks: what came since the review stops it too.
+$review = zfsmSwitchPermanentReview($aside)['token'];
+$zfs('clone', "$aside@c", 'tank/peek');
+same(array($aside => "Nothing was made permanent: $aside@c has a clone, tank/peek; discard or destroy that first"), zfsmSwitchPermanentRun($aside, $review)['failed'], 'a clone made since the review');
+$zfs('destroy', 'tank/peek');
+same($switched, $state(), 'and nothing changed');
+
+// A step that fails stops the rest, named, with what ran before it done, as a destroy has no undo; Make Permanent again takes what is left.
+$zfs('hold', ZFSM_KEEP_HOLD.'0123456789abcdef', "$aside/kid@c");
+$held = $state();
+same(array(array("$aside/kid@c" => "cannot release hold from snapshot '$aside/kid@c': permission denied. Make Permanent again finishes it"), $held),
+	array($permanent('ZFSM_TEST_RELEASE_FAIL=1')['failed'], $state()), 'a hold it could not release: nothing changed');
+$mark = function($name) { return "$name\t".ZFSM_SWITCH_MARK."\tto"; };
+$released = array_values(preg_grep('~^'.preg_quote("$aside/kid@c\t".ZFSM_KEEP_HOLD, '~').'~', $held, PREG_GREP_INVERT));
+same(array(array('tank/data/kid' => "cannot inherit zfs.master:switch for 'tank/data/kid': permission denied. Make Permanent again finishes it"),
+	array_values(array_diff($released, array($mark('tank/data/kid/deep'))))), array($permanent('ZFSM_TEST_INHERIT_FAIL=tank/data/kid')['failed'], $state()),
+	'a mark it could not drop: the hold released and the mark below it dropped first, the aside kept');
+$unmarked = array_values(array_diff($released, array_map($mark, array('tank/data', 'tank/data/kid', 'tank/data/kid/deep'))));
+same(array(array("$aside/kid" => "cannot destroy '$aside/kid': Input/output error. Make Permanent again finishes it"), $but($unmarked, "$aside@c", "$aside/kid@c", "$aside/kid/deep"),
+	array($aside, "$aside/kid"), array()), array($permanent("ZFSM_TEST_DESTROY_FAIL=$aside/kid")['failed'], $state(), zfsmSwitchPermanentReview($aside)['datasets'],
+	zfsmSwitchPermanentReview($aside)['snapshots']), 'a destroy that fails: the marks dropped, those before it destroyed, and the review shows what is left');
+$left = $state();
+same(array(array("$aside/kid" => "cannot unmount '$path/kid': pool or dataset is busy. No process using it could be found; a reboot may clear a stale mount. Make Permanent again finishes it"),
+	$left), array($permanent("ZFSM_TEST_DESTROY_INUSE=$aside/kid")['failed'], $state()), 'one busy, said so');
+
+// Made permanent: the aside and all in it gone, its folders and its schedules too; the dataset keeps the snapshot, those older and what was made while
+// switched; its copies no longer wait.
+$zfs('create', 'tank/data/new');
+$zfs('snapshot', 'tank/data@d');
+mkdir("$path/kid", 0700, true);
+$every = array('server' => '', 'every' => 'daily', 'hour' => 3, 'day' => 0);
+file_put_contents(zfsmScheduleFile(), json_encode(array(array('id' => '0d0d0d01', 'dataset' => $aside, 'dest' => 'backup/a') + $every,
+	array('id' => '0d0d0d02', 'dataset' => "$aside/kid", 'dest' => 'backup/k') + $every, array('id' => '0d0d0d03', 'dataset' => 'tank/data/kid', 'dest' => 'backup/d') + $every)));
+same(array('succeeded' => array($aside => "Made the switch to tank/data@b permanent: $aside is destroyed, and with it what tank/data held before the switch."), 'failed' => array()),
+	$permanent(), 'made permanent');
+$names = function() use ($read) {
+	$names = array_map(function($row) { return explode("\t", $row)[0]; }, array_merge($read('pool/datasets'), $read('pool/marks')));
+	sort($names, SORT_STRING);
+	return $names;
+};
+same(array(array('tank', 'tank/data', 'tank/data#b', 'tank/data/kid', 'tank/data/kid/deep', 'tank/data/kid/deep@b', 'tank/data/kid@b', 'tank/data/layer', 'tank/data/layer@b', 'tank/data/new',
+	'tank/data/nob', 'tank/data/nob/under', 'tank/data/nob@c', 'tank/data/shut', 'tank/data/shut@b', 'tank/data/vol', 'tank/data@a', 'tank/data@b', 'tank/data@d'), array(), array()),
+	array($names(), $read('pool/holds'), array_values(preg_grep('/\t'.preg_quote(ZFSM_SWITCH_MARK, '/').'\t/', $read('pool/props')))), 'the dataset with all it holds; no aside, hold or mark');
+same(array(false, false, array('tank/data/kid')), array(is_dir($path), is_dir("$path/kid"), array_column(json_decode(file_get_contents(zfsmScheduleFile()), true), 'dataset')),
+	'the aside\'s folders and schedules gone');
+same(array('', null), $waits(), 'and its copies no longer wait');
+same(array($aside => "Nothing was made permanent: $aside is gone"), $permanent()['failed'], 'and nothing left to make permanent');
 
 echo "switch permanent tests passed\n";

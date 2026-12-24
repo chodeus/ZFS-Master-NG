@@ -56,11 +56,8 @@ function zfsmSwitchBackRun($aside, $token, $now, $passphrase = '') {
 	if ($found['error'] !== '') return zfsmFailure($aside, 'Nothing was switched back: '.$found['error']);
 	$held = array();
 	try {
-		foreach (array($found['dataset'], $aside) as $top) {
-			$hold = zfsmScheduleCopiesHold($top);
-			if (is_string($hold)) return zfsmFailure($aside, 'Nothing was switched back: '.$hold);
-			$held = array_merge($held, array_values($hold[0]));
-		}
+		$why = zfsmSwitchBackHold(array($found['dataset'], $aside), $held);
+		if ($why !== '') return zfsmFailure($aside, 'Nothing was switched back: '.$why);
 		$plan = zfsmSwitchBackPlan($aside);
 		if ($plan['error'] !== '') return zfsmFailure($aside, 'Nothing was switched back: '.$plan['error']);
 		if (!is_string($token) || !hash_equals($plan['token'], $token)) return zfsmFailure($aside, 'What this would switch back has changed since you reviewed it. Nothing was switched back; please review it again.');
@@ -158,6 +155,16 @@ function zfsmSwitchBackTidy($plan, $mount) {
 	}
 	rsort($folders, SORT_STRING);
 	foreach (array_merge($folders, array($root)) as $folder) @rmdir($folder);
+}
+
+// zfsmScheduleCopiesHold's replication locks of each of $tops, onto $held, which the caller lets go; '' or why one could not be had.
+function zfsmSwitchBackHold($tops, &$held) {
+	foreach ($tops as $top) {
+		$hold = zfsmScheduleCopiesHold($top);
+		if (is_string($hold)) return $hold;
+		$held = array_merge($held, array_values($hold[0]));
+	}
+	return '';
 }
 
 // Of $aside: 'dataset', 'snapshot' (zfsmSwitchBackPlan's), and 'now' and 'away', the zfsmPreviewProps of the dataset and of $aside; else 'error'.
