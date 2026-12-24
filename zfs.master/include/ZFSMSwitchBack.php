@@ -2,9 +2,8 @@
 // Switch back: ends a switch to an older snapshot (ZFSMSwitch.php). The dataset switched gets back what its aside holds; what the switched
 // datasets hold now is kept as a snapshot preview (ZFSMPreview.php). Its plan, review and run.
 
-// Of $aside: 'dataset', the one switched, and 'snapshot', what it was switched to (the aside's origin); 'preview' (zfsmPreviewFree); zfsmSwitchBackSets',
-// 'unmark' less another switch's (zfsmSwitchBackTheirs); 'mounted' (both trees), 'key', 'keyed' and 'sharing' (zfsmSwitchKeyed, of both trees) and 'token'
-// as zfsmSwitchPlan's. 'error' when it can't, or when anything uses either, as it unmounts them all.
+// Of $aside: 'dataset', the one switched, 'snapshot', its origin, 'preview' (zfsmPreviewFree), zfsmSwitchBackSets' less another switch's marks
+// (zfsmSwitchBackTheirs), 'mounted' and zfsmSwitchKeyed's of both trees, 'key' and 'token' as zfsmSwitchPlan's; 'error' when it can't or either is in use.
 function zfsmSwitchBackPlan($aside) {
 	$found = zfsmSwitchBackFound($aside);
 	if ($found['error'] !== '') return $found;
