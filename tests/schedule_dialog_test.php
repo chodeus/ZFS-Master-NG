@@ -735,6 +735,11 @@ $marked('tank/b4', 91);
 $pool('marks', preg_replace('~^(tank/b4#[^\t]*s)\t~', "$1 \t", $read('pool/marks')));
 same(array(array(), array('tank/b4x#'.zfsmReplicaBookmarkPrefix('backup/tank/b4x').'s ')), array(renameDataset('tank/b4', 'tank/b4x', 0, $cfg)['failed'], $bookmarks('tank/b4x')),
 	'a bookmark whose name ends in a space takes the copy\'s new name');
+// Make Permanent's mark for the copy takes its new name too, so the copy's next run may still roll it back; another copy's stays.
+$marked('tank/b5', 92);
+$pool('marks', array_merge($read('pool/marks'), array(zfsmReplicaRollName('tank/b5', 'backup/tank/b5')."\t92\t500", zfsmReplicaRollName('tank/b5', 'usb/elsewhere')."\t92\t500")));
+same(array(array(), array(zfsmReplicaRollName('tank/b5x', 'usb/elsewhere'), 'tank/b5x#'.zfsmReplicaBookmarkPrefix('backup/tank/b5x').'s', zfsmReplicaRollName('tank/b5x', 'backup/tank/b5x'))),
+	array(renameDataset('tank/b5', 'tank/b5x', 0, $cfg)['failed'], $bookmarks('tank/b5x')), 'Make Permanent\'s mark takes the copy\'s new name too');
 // A stopped run's holds take the copy's new name, so the run that carries it on takes them off; another hold stays.
 $tag = function($zdest) { return zfsmKeepHoldTag(zfsmKeepTag('', $zdest)); };
 $held = function($zdataset, $guid) use ($pool, $read, $marked, $tag) {

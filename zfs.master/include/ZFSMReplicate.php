@@ -320,7 +320,7 @@ function zfsmReplicateAsideAfter($plan, $zdataset, $target, $code, $text) {
 }
 
 // Rolls $plan's copy on $target back to the snapshot zfsmReplicaPlanRoll found, while that is still the one read (by guid): '' when done or
-// none, else why not. -r destroys the copy's newer snapshots, and any bookmark newer there.
+// none, else why not. -r destroys the copy's newer snapshots, and any bookmark newer there (here, zfsmReplicateRollCarry first).
 function zfsmReplicateRollBack($plan, $zdataset, $target) {
 	if ($plan['rollback'] === null) return '';
 	$where = zfsmReplicaTargetWhere($target, $plan['dest']);
@@ -329,9 +329,33 @@ function zfsmReplicateRollBack($plan, $zdataset, $target) {
 	$guid = zfsmReplicaTargetZfs($target, array('get', '-H', '-p', '-o', 'value', 'guid', $point));
 	if (($guid['code'] ?? 1) !== 0) return $failed.zfsmKeepError($guid, 'its guid could not be read');
 	if (trim((string)$guid['output']) !== $plan['rollback']['guid']) return $failed.'another snapshot has its name now';
+	$carried = $target['server'] === '' ? zfsmReplicateRollCarry($plan['dest'], $plan['rollback']['to']) : '';
+	if ($carried !== '') return $failed.$carried;
 	$rolled = zfsmReplicaTargetZfs($target, array('rollback', '-r', $point));
 	if (($rolled['code'] ?? 1) !== 0) return $failed.zfsmKeepError($rolled, 'zfs rollback failed');
 	zfsmLog('Replication of '.$zdataset.' to '.$where.' rolls the copy back to '.$plan['rollback']['to'].', destroying '.$plan['rollback']['gone'].', which this dataset does not have', LOG_NOTICE);
+	return '';
+}
+
+// Before the copy $zdest here rolls back to $to: each copy made of it whose mark there (zfsmReplicaMarkKey) the rollback destroys gets Make
+// Permanent's mark (zfsmReplicaRollName) at $to, unless one at or before $to stays, so that copy may roll back too. '' or why not.
+function zfsmReplicateRollCarry($zdest, $to) {
+	$marks = zfsmReplicaMarks($zdest);
+	if ($marks === null) return 'its snapshots and bookmarks could not be read';
+	$txg = array_column($marks, 'txg', 'name');
+	$at = $txg[$zdest.'@'.$to] ?? null;
+	if ($at === null) return $zdest.'@'.$to.' is gone';
+	foreach ($marks as $mark) {
+		$key = zfsmReplicaMarkKey($mark['name']);
+		$name = $key === null ? '' : zfsmReplicaRollName($zdest, $key);
+		if ($name === '' || $mark['txg'] <= $at || ($txg[$name] ?? PHP_INT_MAX) <= $at) continue;
+		// One by that name the rollback destroys goes first: zfs makes no second bookmark of a name.
+		$gone = isset($txg[$name]) ? runProcess('zfs', array('destroy', $name)) : array('code' => 0);
+		if (($gone['code'] ?? 1) !== 0) return zfsmCommandError($gone, 'zfs destroy failed');
+		$made = runProcess('zfs', array('bookmark', $zdest.'@'.$to, $name));
+		if (($made['code'] ?? 1) !== 0) return zfsmCommandError($made, 'zfs bookmark failed');
+		$txg[$name] = $at;
+	}
 	return '';
 }
 

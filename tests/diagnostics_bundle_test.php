@@ -212,6 +212,11 @@ $log_lines = array(
 	// The mark that let it roll back, left after its run landed: the copy's name in it as hex (zfsmReplicaRollName).
 	'Replication of tank/CanaryDs One@CanaryRollC to tank/CanaryRolled Copy finished (changes since CanaryRollTo). The mark that let this copy roll back could not be removed: cannot destroy '
 		.'?tank/CanaryDs One#zfsmr_'.bin2hex('tank/CanaryRolled Copy').'?: Input/output error.',
+	// A copy's own copy whose mark could not take Make Permanent's place (zfsmReplicateRollCarry), and a trusted server's copy to roll back there (zfsmReplicaRollThere).
+	'Replication of tank/CanaryDs One to tank/CanaryRolled Copy not started: tank/CanaryRolled Copy could not be rolled back to CanaryRollTo: cannot create bookmark '
+		.'?tank/CanaryRolled Copy#zfsmr_'.bin2hex('tank/CanaryChain Copy').'?: permission denied',
+	'Replication of tank/CanaryDs One to CanaryRemoteCopy on server canary.backup not started: remotepool/CanaryArea/CanaryTower/CanaryRemoteCopy on server canary.backup could not be rolled back to '
+		.'CanaryRemoteTo: a server with ZFS Master NG rolls back nothing it is sent, so roll it back there, destroying CanaryRemoteGoneA, CanaryRemoteGoneB, and the next replication adds to it',
 	// One on a ZFS host, its names spaced.
 	'Replication of tank/CanaryDs One to hostpool/CanaryHostDir/CanaryRp Copy on server canaryhostbox replaces the copy, which no longer matched; the old copy is now hostpool/CanaryHostDir/CanaryRp Copy_replaced_20261216_2015',
 	'Replication of tank/CanaryDs One to hostpool/CanaryHostDir/CanaryRp Copy on server canaryhostbox failed, so the old copy is back at hostpool/CanaryHostDir/CanaryRp Copy',
@@ -598,6 +603,12 @@ has(' could not be rolled back to '.$token('CanaryRollTo').': tank/'.$token('Can
 has(' (changes since '.$token('CanaryRollTo').'). The mark that let this copy roll back could not be removed: cannot destroy ?tank/'.$ds.'#'.$token('zfsmr_'.bin2hex('tank/CanaryRolled Copy'))
 	."?: Input/output error.\n", $log, 'the mark left: its name a token, the copy\'s hex in it too, and the words stay');
 same(false, strpos($log, bin2hex('CanaryRolled')), 'the copy\'s name as hex nowhere');
+has(' could not be rolled back to '.$token('CanaryRollTo').': cannot create bookmark ?tank/'.$token('CanaryRolled Copy').'#'.$token('zfsmr_'.bin2hex('tank/CanaryChain Copy'))."?: permission denied\n", $log,
+	'its own copy\'s mark not made: the name a token, the hex of that copy\'s name in it too');
+same(false, strpos($log, bin2hex('CanaryChain')), 'that copy\'s name as hex nowhere');
+has(' not started: '.$remote.' on server '.$token('canary.backup').' could not be rolled back to '.$token('CanaryRemoteTo').': a server with ZFS Master NG rolls back nothing it is sent, so roll it back there, destroying '
+	.$token('CanaryRemoteGoneA').', '.$token('CanaryRemoteGoneB').", and the next replication adds to it\n", $log, 'a copy to roll back on its server: its names tokens, the words stay');
+
 has(' refused: tank/'.$token('CanaryElse').'/'.$token('x').' is not inside tank/'.$ds.'/'.zfsmDiagToken('canarysender').' (zfsm-replica 1 exists (as hex) tank/'.$ds.'/'.$token('CanaryHex').')', $log, 'a dataset a request names as hex is read and replaced');
 has('Convert: cloning /mnt/tank/'.$ds.'/'.$token('Canary Artist - Album (2019)')." failed, so rsync copies it: cp failed\n", $log, 'a folder\'s path ends where the plugin\'s words follow it, and the why after them stays');
 $folder = $token('Canary Old Folder');
