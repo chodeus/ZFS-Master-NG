@@ -109,8 +109,8 @@ function zfsmSwitchPermanentUnmark($zdataset, $aside, $away) {
 	return $unmark;
 }
 
-// Per copy a zfsm_ bookmark of a part of $aside ($away, zfsmPreviewProps with origin) names, at the part's pair under $zdataset: 'marks', each
-// array(the pair's snapshot it came from, zfsmReplicaRollName) not there yet; 'copies', where each copy is. 'error' when the bookmarks are unread.
+// Per copy a zfsm_ bookmark, or an earlier Make Permanent's (zfsmReplicaRollSplit), of a part of $aside ($away, zfsmPreviewProps with origin) names,
+// at the part's pair under $zdataset: 'marks', each array(its origin, zfsmReplicaRollName) not there yet; 'copies', where each is. 'error': unread.
 function zfsmSwitchPermanentMarks($zdataset, $aside, $away) {
 	$listed = runProcess('zfs', array('list', '-H', '-o', 'name,guid', '-t', 'bookmark', '-r', $aside, $zdataset));
 	$why = zfsmListUnread($listed, function($line) { return zfsmListNumberLine($line, 'zfsmValidBookmarkName'); });
@@ -122,10 +122,11 @@ function zfsmSwitchPermanentMarks($zdataset, $aside, $away) {
 		$origin = $away[$part]['origin'][0] ?? '-';
 		$pair = explode('@', $origin, 2)[0];
 		$split = zfsmReplicaBookmarkSplit($name);
-		$copy = $split === null ? null : zfsmReplicaMarkTarget($split[0]);
+		$key = $split === null ? zfsmReplicaRollSplit($name) : $split[0];
+		$copy = $key === null ? null : zfsmReplicaMarkTarget($key);
 		if ($copy === null || $pair !== $zdataset.substr($part, strlen($aside))) continue;
 		$copies[] = zfsmReplicaTargetWhere($copy, $copy['dest']);
-		$mark = zfsmReplicaRollName($pair, $split[0]);
+		$mark = zfsmReplicaRollName($pair, $key);
 		if (!in_array($mark, $names, true)) $marks[$mark] = array($origin, $mark);
 	}
 	$copies = array_values(array_unique($copies));

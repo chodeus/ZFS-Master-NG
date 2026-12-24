@@ -379,6 +379,10 @@ same(array(1, array(), array(), array('backup/data@a', 'backup/data@b', 'backup/
 	array(zfsmRunReplicate('tank/data', 'repl-1', 'backup/data', null, true), $calls('rollback'), $calls('send'), $names('backup/data', 'snapshot'), $names('tank/data', 'snapshot')),
 	'and so the run: nothing destroyed');
 same(array("warning: Replication of tank/data to backup/data not started: $held"), $read('notify-detail.log'), 'says why');
+runProcess('zfs', array('hold', 'mine', 'backup/data@b'));
+same(array(1, array('backup/data@a', 'backup/data@b', 'backup/data@byhand'), array('tank/data@a', 'tank/data@c')),
+	array(runProcess('zfs', array('rollback', '-r', 'backup/data@a'))['code'], $names('backup/data', 'snapshot'), $names('tank/data', 'snapshot')), 'the fake zfs, each newer one held: refused, every mark kept');
+runProcess('zfs', array('release', 'mine', 'backup/data@b'));
 putenv('ZFSM_TEST_HOLDS_READ_FAIL=1');
 same("backup/data could not be rolled back to a: whether its newer snapshots are held could not be read: cannot get holds for 'backup/data@b': permission denied", $refuse('c', 'backup/data'), 'holds unread');
 putenv('ZFSM_TEST_HOLDS_READ_FAIL');
@@ -391,6 +395,15 @@ same('backup/data could not be rolled back to a: it is not read-only, and a roll
 putenv('ZFSM_TEST_PROP_FAIL=backup/data readonly');
 same("backup/data could not be rolled back to a: whether it is read-only could not be read: cannot get property for 'backup/data': Input/output error", $refuse('c', 'backup/data'), 'and one unread');
 putenv('ZFSM_TEST_PROP_FAIL');
+// A bookmark on the copy newer than a, as another tool's that copies it on: the rollback destroys it too, and says so; unread, none.
+$permanent();
+same(array(0, 0), array(runProcess('zfs', array('bookmark', 'backup/data@a', 'backup/data#old'))['code'], runProcess('zfs', array('bookmark', 'backup/data@byhand', 'backup/data#onward'))['code']), 'two bookmarks on the copy');
+same('b, byhand, #onward', zfsmReplicatePlan('tank/data', 'c', 'backup/data')['rollback']['gone'] ?? null, 'the plan names the newer one it destroys');
+putenv('ZFSM_TEST_BOOKMARK_LIST_FAIL=backup/data');
+same("backup/data could not be rolled back to a: its bookmarks could not be read: cannot open 'backup/data': Input/output error", $refuse('c', 'backup/data'), 'bookmarks unread');
+putenv('ZFSM_TEST_BOOKMARK_LIST_FAIL');
+same(array(0, array('backup/data#old')), array(zfsmRunReplicate('tank/data', 'c', 'backup/data'), $names('backup/data', 'bookmark')), 'the run destroys it, not the older one');
+same(array('normal: Replication of tank/data@c to backup/data finished (changes since a). The copy was first rolled back to a, destroying b, byhand, #onward.'), $read('notify-detail.log'), 'and says so');
 // One whose snapshot there changed since the plan read it (by guid) is not rolled back.
 $permanent();
 $plan = zfsmReplicatePlan('tank/data', 'c', 'backup/data');

@@ -594,14 +594,18 @@ runProcess('zfs', array('snapshot', 'tank/roll@b'));
 same(0, zfsmRunReplicate('tank/roll', 'b', 'backup/roll', null, false, 'box'), 'and its changes');
 same(array(0, 0, 0), array(runProcess('zfs', array('destroy', 'tank/roll@b'))['code'], runProcess('zfs', array('destroy', 'tank/roll#'.zfsmReplicaBookmarkPrefix('box@backup/roll').'b'))['code'],
 	runProcess('zfs', array('bookmark', 'tank/roll@a', 'tank/roll#zfsmr_'.bin2hex('box@backup/roll')))['code']), 'b gone with the aside, and Make Permanent\'s mark for box\'s copy');
+runProcess('zfs', array('bookmark', 'backup/roll@b', 'backup/roll#onward'));
 runProcess('zfs', array('snapshot', 'tank/roll@c'));
 $reset();
 same(0, zfsmRunReplicate('tank/roll', 'c', 'backup/roll', null, false, 'box'), 'its next run');
-same(array("zfs 'get' '-H' '-p' '-o' 'value' 'guid' 'backup/roll@a'", "zfs 'rollback' '-r' 'backup/roll@a'"), array_values(preg_grep('/^zfs .(get|rollback). .*backup\/roll@/', $ran($ssh()))),
+$box = $ran($ssh());
+same(array("zfs 'get' '-H' '-p' '-o' 'value' 'guid' 'backup/roll@a'", "zfs 'rollback' '-r' 'backup/roll@a'"), array_values(preg_grep('/^zfs .(get|rollback). .*backup\/roll@/', $box)),
 	'rolls the copy back by zfs on box, once it is the snapshot read');
+same(1, count(preg_grep("/^zfs 'list' .*'bookmark' .*'backup\\/roll'$/", $box)), 'its bookmarks read by zfs on box');
 same(array(array('backup/roll@a', 'backup/roll@c'), array('tank/roll#'.zfsmReplicaBookmarkPrefix('box@backup/roll').'c')), array($names('backup/roll', 'snapshot'), $names('tank/roll', 'bookmark')),
 	'the copy holds a and c; the mark gone');
-same(array('normal: Replication of tank/roll@c to backup/roll on server box finished (changes since a). The copy was first rolled back to a, destroying b.'), $read('notify-detail.log'), 'and told');
+same(array(array(), array('normal: Replication of tank/roll@c to backup/roll on server box finished (changes since a). The copy was first rolled back to a, destroying b, #onward.')),
+	array($names('backup/roll', 'bookmark'), $read('notify-detail.log')), 'its bookmark at b gone too; and told');
 $reset();
 
 // A server's copy, one name, is no copy on a ZFS host that took its name since.

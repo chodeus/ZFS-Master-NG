@@ -25,6 +25,11 @@ function zfsmReplicaRollName($zdataset, $mark) {
 	return $zdataset.'#zfsmr_'.bin2hex($mark);
 }
 
+// The copy's mark (zfsmReplicaTargetMark) that Make Permanent's bookmark $name names (zfsmReplicaRollName); null for any other.
+function zfsmReplicaRollSplit($name) {
+	return preg_match('/#zfsmr_((?:[0-9a-f]{2})+)$/D', $name, $match) ? hex2bin($match[1]) : null;
+}
+
 // The dataset's snapshots (and bookmarks), oldest first, with their guid, createtxg and the $extra properties by name; null when
 // they can't be read.
 function zfsmReplicaMarks($zdataset, $types = 'snapshot,bookmark', $extra = array()) {
@@ -309,11 +314,21 @@ function zfsmReplicaPlanRoll($plan, $target, $marks, $held) {
 		$base = zfsmReplicaPlanBase($marks, $held[$i]);
 		if ($base === null) continue;
 		$newer = array_slice($held, $i + 1);
-		$why = zfsmReplicaRollWhyNot($target, $plan['dest'], $newer);
+		$gone = zfsmReplicaRollGone($target, $plan['dest'], $held[$i], $newer);
+		$why = is_string($gone) ? $gone : zfsmReplicaRollWhyNot($target, $plan['dest'], $newer);
 		if ($why !== '') return zfsmReplicaTargetWhere($target, $plan['dest']).' could not be rolled back to '.$short($held[$i]).': '.$why;
-		return array($base, array('to' => $short($held[$i]), 'guid' => $held[$i]['guid'], 'gone' => zfsmKeepFirst(array_map($short, $newer), ', ')));
+		return array($base, array('to' => $short($held[$i]), 'guid' => $held[$i]['guid'], 'gone' => zfsmKeepFirst($gone, ', ')));
 	}
 	return null;
+}
+
+// What rolling the copy $zdest on $target back to $to destroys, by short name: $newer, its snapshots, then its bookmarks as new, which libzfs
+// zfs_rollback destroys too (a bookmark's name keeps its #); or why those could not be read.
+function zfsmReplicaRollGone($target, $zdest, $to, $newer) {
+	$listed = zfsmReplicaTargetZfs($target, array('list', '-H', '-p', '-d', '1', '-t', 'bookmark', '-o', 'name,guid,createtxg', '-s', 'createtxg', $zdest), ZFSM_REPLICA_LIST_BYTES);
+	if (($listed['code'] ?? 1) !== 0) return 'its bookmarks could not be read: '.zfsmKeepError($listed, 'zfs list failed');
+	$marks = array_filter(zfsmReplicaMarksIn($zdest, $listed['output']), function($mark) use ($to) { return $mark['txg'] > $to['txg']; });
+	return array_map(function($mark) use ($zdest) { return ltrim(substr($mark['name'], strlen($zdest)), '@'); }, array_merge($newer, $marks));
 }
 
 // Why the copy $zdest on $target is not rolled back, destroying $newer (its snapshots): not read-only, one of those held, which zfs keeps

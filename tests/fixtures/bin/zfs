@@ -188,11 +188,12 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			done
 			exit $code
 		fi
-		# ZFSM_TEST_MARKS_FAIL names a dataset whose read fails.
+		# ZFSM_TEST_MARKS_FAIL names a dataset whose read fails; ZFSM_TEST_BOOKMARK_LIST_FAIL one whose read of bookmarks alone fails.
 		if contains_arg 'name,guid,createtxg' "$@"; then
 			exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
 			[ "${ZFSM_TEST_MARKS_FAIL:-}" = "$last_arg" ] && { printf "cannot open '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
 			types=$(for a in "$@"; do [ "${prev:-}" = -t ] && echo "$a"; prev=$a; done)
+			[ "$types" = bookmark ] && [ "${ZFSM_TEST_BOOKMARK_LIST_FAIL:-}" = "$last_arg" ] && { printf "cannot open '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
 			awk -F'\t' -v d="$last_arg" -v t="$types" '(index(t, "snapshot") && index($1, d "@") == 1) || (index(t, "bookmark") && index($1, d "#") == 1)' "$R/marks"
 			exit 0
 		fi
@@ -592,7 +593,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		# With -r each goes first, as zfs destroys each it can (libzfs rollback_destroy); a held one stays, and then the rollback fails.
 		if [ -n "$newer" ] && contains_arg -r "$@"; then
 			kept=$(printf '%s\n' "$newer" | while IFS= read -r n; do held "$n" '' && printf '%s\n' "$n"; done)
-			printf '%s\n' "$newer" | grep -vxF -e "${kept:-//}" | awk -F'\t' 'NR == FNR { gone[$1] = 1; next } !($1 in gone)' - "$R/marks" > "$R/marks.new" && mv "$R/marks.new" "$R/marks"
+			gone=$(printf '%s\n' "$newer" | grep -vxF -e "${kept:-//}")
+			[ -n "$gone" ] && printf '%s\n' "$gone" | awk -F'\t' 'NR == FNR { gone[$1] = 1; next } !($1 in gone)' - "$R/marks" > "$R/marks.new" && mv "$R/marks.new" "$R/marks"
 			[ -n "$kept" ] && { printf '%s\n' "$kept" | while IFS= read -r n; do printf "cannot destroy '%s': dataset is busy\n" "$n" >&2; done; exit 1; }
 			newer=
 		fi

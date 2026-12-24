@@ -104,6 +104,11 @@ $zfs('snapshot', 'tank/else@b');
 $zfs('clone', 'tank/else@b', "$aside/other");
 $add('marks', array("$aside/other#zfsm_{$he}_b\t9\t9"));
 same(array_slice($rolls, 1), zfsmSwitchPermanentPlan($aside)['marks'], 'nor for a clone by hand in the aside');
+// An earlier Make Permanent's mark in the aside, as when switched again before its copy ran: carried to the snapshot switched to now.
+$hl = bin2hex('backup/later');
+$add('marks', array("$aside#zfsmr_$hl\t3\t3"));
+same(array(array_merge(array_slice($rolls, 1), array(array('tank/data@b', "tank/data#zfsmr_$hl"))), array('backup/data', 'backup/data/kid', 'backup/later', 'pool/x on server box')),
+	array(zfsmSwitchPermanentPlan($aside)['marks'], zfsmSwitchPermanentPlan($aside)['copies']), 'an earlier Make Permanent\'s mark: carried, its copy listed');
 putenv('ZFSM_TEST_BOOKMARKS_FAIL=1');
 same("The bookmarks of $aside and tank/data could not be read: cannot open 'tank/data': Input/output error", zfsmSwitchPermanentPlan($aside)['error'], 'the bookmarks unread');
 putenv('ZFSM_TEST_BOOKMARKS_FAIL');
