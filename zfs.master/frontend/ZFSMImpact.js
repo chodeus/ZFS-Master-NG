@@ -124,6 +124,11 @@ function zfsmSwitchKeyOptions(review) {
 	return Object.assign(zfsmPassphraseOptions('Passphrase of '+review.dataset), {inputValidator: value => value ? undefined : 'Enter its passphrase'});
 }
 
+// What a Switch or Switch Back run sends as the passphrase: the one typed, when zfsmSwitchKeyOptions asked for it.
+function zfsmSwitchPassphrase(review, result) {
+	return review.key === 'prompt' ? result.value : '';
+}
+
 // A Switch or Switch Back answer's dialog: its sentence, then what it left undone (said: a key still loaded) in amber; a failure, as fallback shows it.
 function zfsmSwitchAnswer(answer, fallback) {
 	const done = Object.values(answer.succeeded || {});

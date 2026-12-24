@@ -232,7 +232,7 @@ previewing.window.eval(fs.readFileSync(path.resolve(__dirname, '../zfs.master/as
 const asked = [];
 previewing.window.$.post = (url, data) => { asked.push({url, ...data}); return previewing.window.$.Deferred().promise(); };
 previewing.window.zfsm_csrf_token = 'token';
-previewing.window.eval(helpers + '\n' + ['function previewSnapshot(', 'function previewHtml('].map(pageFunction).join('\n'));
+previewing.window.eval(helpers + '\n' + ['function previewSnapshot(', 'function previewAnswer('].map(pageFunction).join('\n'));
 const previewSettle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => previewing.window.setTimeout(resolve, 0)); };
 for (const [below, tick] of [[true, false], [true, true], [false, false]]) {
   previewing.window.previewSnapshot('tank/data@a', below);
@@ -301,10 +301,10 @@ pruning.window.Swal2.clickCancel();
 await pruneSettle();
 
 // Its result as the route answers it: the sentence, the path to copy and browse, what was left out; a refusal as any other answer.
-results.window.eval(pageFunction('function previewHtml('));
+results.window.eval(pageFunction('function previewAnswer('));
 const previewed = (data, at = shown.length) => {
   const request = results.window.$.Deferred();
-  results.window.showResult('Preview Result', request.promise(), results.window.previewHtml);
+  results.window.showResult('Preview Result', request.promise(), results.window.previewAnswer);
   request.resolve(data);
   const view = results.window.document.createElement('div');
   view.innerHTML = shown[at][1];
@@ -319,6 +319,77 @@ const leftOut = previewed(JSON.stringify({succeeded: {'tank/data-preview-a': 'Pr
 assert.deepEqual(leftOut.textContent.split('Browse')[1].split('Left out: ').slice(1), ['tank/data/vm (a volume)', 'tank/data/<i>x (no snapshot a)'], 'each child dataset left out, with why, as text');
 const refused = previewed(JSON.stringify({succeeded: [], failed: {'tank/data@a': 'tank/data is locked. Unlock it first'}}));
 assert.deepEqual([refused.querySelector('input'), refused.textContent], [null, '  tank/data@a: tank/data is locked. Unlock it first'], 'a refusal shows as any answer does, with no path');
+
+// Switch on the bundled SweetAlert2: the review lists what goes back and what moves across with why, asks the passphrase only when zfs
+// would, and sends the review's token; a refused one has no button. The result shows a key left loaded in amber, with a warning icon.
+const switchPage = review => {
+  const {window} = load([['a', 1, 1]]);
+  window.matchMedia = noting.window.matchMedia;
+  window.scrollTo = () => {};
+  window.eval(fs.readFileSync(path.resolve(__dirname, '../zfs.master/assets/sweetalert2.all.min.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(frontend, 'ZFSMImpact.js'), 'utf8'));
+  window.zfsm_csrf_token = 'token';
+  const posted = [];
+  const runs = [];
+  window.$.post = (url, data, done) => {
+    posted.push({url, ...data});
+    const request = window.$.Deferred();
+    if (data.cmd === 'previewswitch') done(JSON.stringify(review));
+    else runs.push(request);
+    return request.promise();
+  };
+  window.eval(helpers + '\n' + pageFunction('function switchSnapshot('));
+  const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => window.setTimeout(resolve, 0)); };
+  const popup = () => window.document.querySelector('.swal2-popup');
+  const input = () => popup().querySelector('input.swal2-input');
+  const dialog = () => ({title: window.document.querySelector('.swal2-title').textContent, body: window.document.querySelector('.swal2-html-container').textContent,
+    icon: ['info', 'warning', 'error'].find(name => popup().classList.contains('swal2-icon-' + name)),
+    button: window.Swal2.getConfirmButton().style.display !== 'none' && window.Swal2.getConfirmButton().textContent,
+    passphrase: input().style.display !== 'none' && [input().type, input().placeholder]});
+  return {window, posted, runs, settle, dialog, input};
+};
+const refusedSwitch = switchPage({error: 'tank/data is set aside by a switch to an older snapshot'});
+refusedSwitch.window.switchSnapshot('tank/data@a');
+await refusedSwitch.settle();
+assert.deepEqual(refusedSwitch.dialog(), {title: 'Switch to tank/data@a', body: 'tank/data is set aside by a switch to an older snapshot', icon: 'error', button: false, passphrase: false}, 'a refused review says why, with no button');
+refusedSwitch.window.Swal2.clickCancel();
+await refusedSwitch.settle();
+assert.deepEqual(refusedSwitch.posted, [{url: '/zfsm-admin', cmd: 'previewswitch', snapshot: 'tank/data@a', csrf_token: 'token'}], 'the review is asked for the snapshot; Cancel sends nothing more');
+const switchReview = {error: '', dataset: 'tank/data', aside: 'tank/data-switched-2026-12-24', switched: ['tank/data', 'tank/data/kid'], across: {'tank/data/vm': 'a volume'},
+  key: '', sharing: [], token: 'reviewed'};
+const switchRun = async (review, answer, passphrase) => {
+  const switching = switchPage(review);
+  switching.window.switchSnapshot('tank/data@a');
+  await switching.settle();
+  const reviewed = switching.dialog();
+  if (passphrase !== undefined) {
+    switching.window.Swal2.clickConfirm();
+    await switching.settle();
+    assert.deepEqual([switching.posted.length, switching.window.Swal2.getValidationMessage().textContent], [1, 'Enter its passphrase'], 'no passphrase, nothing sent');
+    switching.input().value = passphrase;
+  }
+  switching.window.Swal2.clickConfirm();
+  await switching.settle();
+  switching.runs[0].resolve(JSON.stringify(answer));
+  await switching.settle();
+  const said = switching.window.document.getElementById('zfsm-switch-said');
+  return {reviewed, sent: switching.posted.slice(1), result: switching.dialog(), said: said && said.textContent};
+};
+const switched = await switchRun(switchReview, {succeeded: {'tank/data@a': 'Switched to tank/data@a. What tank/data held until now is in tank/data-switched-2026-12-24.'}, failed: []});
+assert.deepEqual(switched.reviewed, {title: 'Switch to tank/data@a', body: 'tank/data goes back to this snapshot. What it holds now is kept in tank/data-switched-2026-12-24, outside your shares. '
+  + 'Switch Back on the Main tab returns it.These go back to the snapshot too:tank/data/kidThese move across unchanged:tank/data/vm (a volume)'
+  + 'Scheduled ZFS copies of each dataset switched wait until you switch back.', icon: 'warning', button: 'Switch', passphrase: false}, 'the review, with no passphrase box');
+assert.deepEqual(switched.sent, [{url: '/zfsm-admin', cmd: 'switchsnapshot', snapshot: 'tank/data@a', token: 'reviewed', passphrase: '', csrf_token: 'token'}], 'Switch sends the review\'s token');
+assert.deepEqual([switched.result.title, switched.result.body, switched.result.icon, switched.said], ['Switch Result', 'Switched to tank/data@a. What tank/data held until now is in tank/data-switched-2026-12-24.', 'info', null], 'and shows the answer');
+const keyed = await switchRun({...switchReview, switched: ['tank/data'], across: [], key: 'prompt', sharing: ['tank/other']}, {succeeded: {'tank/data@a': 'Switched to tank/data@a.'}, failed: [],
+  said: {'tank/data@a': 'The key of tank/data could not be unloaded, so tank/data-switched-2026-12-24 still opens after Lock, until a reboot: dataset is busy.'}}, ' spaced at both ends ');
+assert.deepEqual([keyed.reviewed.body, keyed.reviewed.passphrase], ['tank/data goes back to this snapshot. What it holds now is kept in tank/data-switched-2026-12-24, outside your shares. '
+  + 'Switch Back on the Main tab returns it.These use its key. They are unmounted and mounted again:tank/otherScheduled ZFS copies of each dataset switched wait until you switch back.',
+  ['password', 'Passphrase of tank/data']], 'an encryption root zfs asks the key of: its passphrase box');
+assert.deepEqual([keyed.sent.map(post => post.passphrase), keyed.result.icon, keyed.said], [[' spaced at both ends '], 'warning',
+  ' The key of tank/data could not be unloaded, so tank/data-switched-2026-12-24 still opens after Lock, until a reboot: dataset is busy.'], 'the passphrase as typed; the key left loaded, in amber');
+const failedSwitch = await switchRun(switchReview, {succeeded: [], failed: {'tank/data@a': 'Nothing was switched: tank/data is busy'}});
+assert.deepEqual([failedSwitch.result.body, failedSwitch.result.icon], ['  tank/data@a: Nothing was switched: tank/data is busy', 'error'], 'a failure, as an error');
 
 // Copy: the clipboard API where the page is secure, the older copy command where it is plain HTTP or the API fails; the field stays selected.
 const copying = load([]);

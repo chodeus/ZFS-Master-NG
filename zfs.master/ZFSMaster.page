@@ -1169,7 +1169,7 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		  }, zfsmSwitchKeyOptions(review))).then((result) => {
 			  if (!result.isConfirmed) return;
 			  const unknown = reason => Swal2.fire({title: 'Switch Back Result', icon: 'error', text: reason+' Whether it switched back is not known: reload the page to see.'});
-			  $.post('<?=$urlzmadmin?>', {cmd: 'switchback', zdataset: aside, token: review.token, passphrase: review.key === 'prompt' ? result.value : ''}, function(data) {
+			  $.post('<?=$urlzmadmin?>', {cmd: 'switchback', zdataset: aside, token: review.token, passphrase: zfsmSwitchPassphrase(review, result)}, function(data) {
 				  let answer = null;
 				  try { answer = parseJSONResponse(data); } catch (error) { answer = null; }
 				  if (!answer || typeof answer !== 'object') return unknown('The answer could not be read.');

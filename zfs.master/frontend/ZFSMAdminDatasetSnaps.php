@@ -168,7 +168,7 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
 			$holds = (int)($snap['userrefs'] ?? 0);
 			// With child datasets the filter and sort go by the whole name, so a dataset's rows can be picked out.
 			$listed_name = $with_children ? $snapshot_name : $snapshot_short;
-			// A volume has no mount, so the read has no entry for it and its rows offer neither, nor Preview (unless the read failed: zfs refuses one).
+			// A volume has no mount, so the read has no entry for it and its rows offer neither, nor Preview or Switch (unless the read failed: each refuses one).
 			$access = $snapshot_access[$snapshot_dataset] ?? zfsmSnapshotAccessFrom('', null);
 			$previewable = $access_unread || isset($snapshot_access[$snapshot_dataset]);
 			echo '<tr id="snap-'.sha1($snapshot_name).'" data-snapshot="'.zfsmHtml($listed_name).'" data-automatic="'.(zfsmIsAutomaticSnapshot($snapshot_name) ? '1' : '0').'" data-note="'.zfsmHtml($note).'">';
@@ -191,6 +191,7 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
 				if ($access['browse'] !== '') echo '<a title="Browse files in this snapshot" href="/Main/Browse?dir='.zfsmHtml(rawurlencode($access['browse'].'/'.$snapshot_short)).'" target="_blank" rel="noopener"><i class="fa fa-folder-open-o"></i></a>';
 				if ($access['diff']) echo '<a title="Show changes since this snapshot" role="button" tabindex="0" onclick="diffSnapshot('.$snapshot_js.')"><i class="fa fa-history"></i></a>';
 				if ($previewable) echo '<a title="Preview: a copy you can look through or try, then discard" role="button" tabindex="0" onclick="previewSnapshot('.$snapshot_js.', '.($has_below($snapshot_dataset) ? 'true' : 'false').')"><i class="fa fa-eye"></i></a>';
+				if ($previewable) echo '<a title="Switch to this snapshot, keeping what the dataset holds now" role="button" tabindex="0" onclick="switchSnapshot('.$snapshot_js.')"><i class="fa fa-exchange"></i></a>';
 				echo '<a class="zfsm-rollback" title="Roll back to this snapshot" role="button" tabindex="0" onclick="rollbackSnapshot('.$snapshot_js.')"><i class="fa fa-backward"></i></a>';
 				echo '<a title="Rename" role="button" tabindex="0" onclick="renameSnapshot('.$snapshot_js.')"><i class="fa fa-font"></i></a>';
 				if (!$notes_unread) echo '<a title="'.($note === '' ? 'Add a note' : 'Change or remove its note').'" role="button" tabindex="0" onclick="noteSnapshot('.$snapshot_js.', '.zfsmHtml(zfsmJson($note)).')"><i class="fa fa-sticky-note'.($note === '' ? '-o' : '').'"></i></a>';
@@ -348,17 +349,17 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
 		showCancelButton: true
 	}).then((result) => {
 		if (!result.isConfirmed) return;
-		showResult('Preview Result', $.post('<?=$urlzmadmin?>', {cmd: 'previewsnapshot', snapshot: snapshot, children: below && result.value ? '1' : '', csrf_token: zfsm_csrf_token}), previewHtml);
+		showResult('Preview Result', $.post('<?=$urlzmadmin?>', {cmd: 'previewsnapshot', snapshot: snapshot, children: below && result.value ? '1' : '', csrf_token: zfsm_csrf_token}), previewAnswer);
 	});
   }
 
   // A preview's sentence, its path to copy (for a container's path mapping) and browse, and the child datasets left out; else formatAnswer's.
-  function previewHtml(answer) {
-	if (typeof answer.path !== 'string') return formatAnswer(answer);
+  function previewAnswer(answer) {
+	if (typeof answer.path !== 'string') return {html: formatAnswer(answer)};
 	const left = Object.entries(answer.left).map(([name, why]) => '<br>Left out: '+escapeHtml(name)+' ('+escapeHtml(why)+')').join('');
-	return Object.values(answer.succeeded).map(escapeHtml).join('<br>')
+	return {html: Object.values(answer.succeeded).map(escapeHtml).join('<br>')
 		+'<div><input id="zfsm-preview-path" readonly value="'+escapeHtml(answer.path)+'"> <button type="button" onclick="copyPreviewPath(this)">Copy</button>'
-		+' <a href="/Main/Browse?dir='+encodeURIComponent(answer.path)+'" target="_blank" rel="noopener">Browse</a></div>'+left;
+		+' <a href="/Main/Browse?dir='+encodeURIComponent(answer.path)+'" target="_blank" rel="noopener">Browse</a></div>'+left};
   }
 
   // The clipboard API needs HTTPS or localhost; Unraid often serves plain HTTP, where only the older copy command works.
@@ -369,6 +370,25 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
 	const older = () => { try { return document.execCommand('copy'); } catch (error) { return false; } };
 	if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(field.value).then(() => said(true), () => said(older()));
 	else said(older());
+  }
+
+  // Switch (zfsmSwitchReview): the dataset goes back to the snapshot; what it holds now is kept aside, for Switch Back on the Main tab.
+  function switchSnapshot(snapshot) {
+	zfsmFetchReview('<?=$urlzmadmin?>', {cmd: 'previewswitch', snapshot: snapshot, csrf_token: zfsm_csrf_token}, function(review) {
+		Swal2.fire(Object.assign({
+			title: '<strong>Switch to '+escapeHtml(snapshot)+'</strong>',
+			icon: review.error ? 'error' : 'warning',
+			html: zfsmSwitchHtml(review, false),
+			showConfirmButton: !review.error,
+			confirmButtonText: 'Switch',
+			showCancelButton: true
+		}, zfsmSwitchKeyOptions(review))).then((result) => {
+			if (!result.isConfirmed) return;
+			const passphrase = zfsmSwitchPassphrase(review, result);
+			showResult('Switch Result', $.post('<?=$urlzmadmin?>', {cmd: 'switchsnapshot', snapshot: snapshot, token: review.token, passphrase: passphrase, csrf_token: zfsm_csrf_token}),
+				answer => zfsmSwitchAnswer(answer, formatAnswer));
+		});
+	});
   }
 
   function cloneSnapshot(snapshot) {
@@ -390,7 +410,8 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
   }
 
   // Every action ends here, then reloads: a failed request or an unreadable answer still says so, since the change may have happened.
-  function showResult(title, request, render = formatAnswer) {
+  // render(answer) gives the dialog's html, and may give its icon (else info).
+  function showResult(title, request, render = answer => ({html: formatAnswer(answer)})) {
 	// The list must not reload under a running action, or its result and the Main tab's refresh would be lost.
 	$('#zfsm-children').prop('disabled', true);
 	const reload = () => window.location.reload();
@@ -399,7 +420,7 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
 		let answer = null;
 		try { answer = parseJSONResponse(data); } catch (error) { answer = null; }
 		if (!answer || typeof answer !== 'object') return unknown('The answer could not be read.');
-		Swal2.fire({title: title, icon: 'info', html: render(answer)}).then(reload);
+		Swal2.fire(Object.assign({title: title, icon: 'info'}, render(answer))).then(reload);
 	}).fail(function() { unknown('The request failed.'); });
   }
 
