@@ -175,20 +175,20 @@ function zfsmSwitchBackFound($aside) {
 	return array('error' => '', 'dataset' => $zdataset, 'snapshot' => $snapshot, 'now' => $now['props'], 'away' => $away['props']);
 }
 
-// Why $aside, with $prop (zfsmPreviewProps'), is no aside a switch back can end; '' when it is.
-function zfsmSwitchBackAwayWhy($aside, $prop) {
+// Why $aside, with $prop (zfsmPreviewProps'), is no aside that $what (Switch back, Make Permanent) can end; '' when it is.
+function zfsmSwitchBackAwayWhy($aside, $prop, $what = 'Switch back') {
 	list($mark, $source) = $prop[ZFSM_SWITCH_MARK] ?? array('-', '-');
 	if ($mark === 'away' && strpos($source, 'inherited from ') === 0) {
 		$top = substr($source, strlen('inherited from '));
-		return $aside.' is inside '.$top.', set aside by a switch to an older snapshot: Switch back on '.$top;
+		return $aside.' is inside '.$top.', set aside by a switch to an older snapshot: '.$what.' on '.$top;
 	}
 	if (array($mark, $source) !== array('away', 'local')) return $aside.' is not set aside by a switch to an older snapshot';
-	return zfsmValidSnapshotName($prop['origin'][0] ?? '-') ? '' : zfsmSwitchBackNoneWhy($aside);
+	return zfsmValidSnapshotName($prop['origin'][0] ?? '-') ? '' : zfsmSwitchBackNoneWhy($aside, $what);
 }
 
-// Why $aside has nothing to switch back: the switch that set it aside did not finish.
-function zfsmSwitchBackNoneWhy($aside) {
-	return $aside.' is set aside, but no dataset was switched in its place, so there is nothing to switch back';
+// Why $what has nothing to end on $aside: the switch that set it aside did not finish.
+function zfsmSwitchBackNoneWhy($aside, $what = 'Switch back') {
+	return $aside.' is set aside, but no dataset was switched in its place, so there is nothing to '.strtolower($what);
 }
 
 // Why $zdataset and its $aside can't swap names: one is inside the other; '' when neither is.

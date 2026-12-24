@@ -10,6 +10,7 @@ require_once __DIR__.'/ZFSMPreview.php';
 require_once __DIR__.'/ZFSMSwitch.php';
 require_once __DIR__.'/ZFSMSwitchSteps.php';
 require_once __DIR__.'/ZFSMSwitchBack.php';
+require_once __DIR__.'/ZFSMSwitchPermanent.php';
 require_once __DIR__.'/ZFSMScheduleCover.php';
 require_once __DIR__.'/ZFSMScheduleCopies.php';
 require_once __DIR__.'/ZFSMScheduleCopiesLevels.php';

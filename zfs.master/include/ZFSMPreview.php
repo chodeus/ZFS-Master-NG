@@ -233,10 +233,12 @@ function zfsmPreviewOwnSet($zdataset) {
 	}
 	$snapshots = zfsmPreviewSnapshots($zdataset);
 	if ($snapshots['error'] !== '') return $snapshots;
+	if ($snapshots['held']) return array('error' => $snapshots['held'][0].' is held, so it can\'t be removed');
 	return array('error' => '', 'names' => array_merge(array_keys($read['props']), $snapshots['names']));
 }
 
-// 'names': the snapshots in $zdataset and below (a recursive Take Snapshot makes them), when none is held or has a clone; else 'error'.
+// 'names': the snapshots in $zdataset and below (a recursive Take Snapshot makes them), and 'held', those with a hold, when none has a clone;
+// else 'error'.
 function zfsmPreviewSnapshots($zdataset) {
 	$read = runProcess('zfs', array('list', '-H', '-o', 'name,userrefs,clones', '-t', 'snapshot', '-r', $zdataset));
 	$valid = function($line) {
@@ -245,14 +247,14 @@ function zfsmPreviewSnapshots($zdataset) {
 	};
 	$why = zfsmListUnread($read, $valid);
 	if ($why !== '') return array('error' => 'The snapshots of '.$zdataset.' could not be read: '.$why);
-	$names = array();
+	$names = $held = array();
 	foreach (zfsmLines($read['output'] ?? '') as $line) {
 		list($name, $holds, $clones) = explode("\t", $line);
-		if ($holds !== '0') return array('error' => $name.' is held, so it can\'t be removed');
 		if ($clones !== '' && $clones !== '-') return array('error' => $name.' has a clone, '.$clones.': discard or destroy that first');
 		$names[] = $name;
+		if ($holds !== '0') $held[] = $name;
 	}
-	return array('error' => '', 'names' => $names);
+	return array('error' => '', 'names' => $names, 'held' => $held);
 }
 
 // Snapshot Preview: zfsmPreviewSet of $snapshot made at $now; the answer has its 'path' and the child datasets 'left' out.

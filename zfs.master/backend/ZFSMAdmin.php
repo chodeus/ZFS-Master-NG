@@ -143,6 +143,11 @@ try {
 			echo zfsmJson(zfsmWithReadLimit(function() use ($aside) { return zfsmSwitchBackReview($aside); }), JSON_UNESCAPED_SLASHES);
 			break;
 
+		case 'previewpermanent':
+			$aside = zfsmPostString('zdataset');
+			echo zfsmJson(zfsmWithReadLimit(function() use ($aside) { return zfsmSwitchPermanentReview($aside); }), JSON_UNESCAPED_SLASHES);
+			break;
+
 		case 'previewconvert':
 			$directory = zfsmPostString('directory');
 			$pool = zfsmPostString('pool');
