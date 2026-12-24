@@ -375,6 +375,8 @@ $permanent();
 runProcess('zfs', array('hold', 'mine', 'backup/data@byhand'));
 $held = 'backup/data could not be rolled back to a: backup/data@byhand is held, and the rollback would destroy it: release its hold first';
 same($held, $refuse('c', 'backup/data'), 'the plan refuses it');
+$plan = zfsmReplicatePlan('tank/data', 'c', 'backup/data', array('replace' => true));
+same(array(true, true, null), array($plan['can_proceed'], is_string($plan['replace'] ?? null), array_key_exists('rollback', $plan) ? $plan['rollback'] : 'no key'), 'with Replace ticked: replaced, the old copy kept aside, not rolled back');
 same(array(1, array(), array(), array('backup/data@a', 'backup/data@b', 'backup/data@byhand'), array('tank/data@a', 'tank/data@c')),
 	array(zfsmRunReplicate('tank/data', 'repl-1', 'backup/data', null, true), $calls('rollback'), $calls('send'), $names('backup/data', 'snapshot'), $names('tank/data', 'snapshot')),
 	'and so the run: nothing destroyed');
@@ -428,6 +430,9 @@ same(0, substr_count((string)file_get_contents(zfsmLogFile()), 'since zfsmr_'), 
 $permanent();
 runProcess('zfs', array('rollback', '-r', 'backup/data@a'));
 same(array(null, $roll), array(zfsmReplicatePlan('tank/data', 'c', 'backup/data')['rollback'], zfsmReplicatePlan('tank/data', 'c', 'backup/data')['roll_mark']), 'rolled back by hand: no rollback');
+runProcess('zfs', array('destroy', 'tank/data@a'));
+same(array($roll, null, 'a'), array_values(array_intersect_key(zfsmReplicatePlan('tank/data', 'c', 'backup/data'), array('base' => 1, 'rollback' => 1, 'since' => 1))), 'then a gone from the dataset: from the mark, since a');
+runProcess('zfs', array('snapshot', 'tank/data@a'));
 putenv('ZFSM_TEST_DESTROY_FAIL='.$roll);
 same(0, zfsmRunReplicate('tank/data', 'c', 'backup/data'), 'a run lands');
 putenv('ZFSM_TEST_DESTROY_FAIL');

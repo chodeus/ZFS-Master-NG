@@ -277,12 +277,13 @@ function zfsmReplicaPlanOnto($plan, $target, $zdataset, $marks, $snap, $replace 
 	if (!$held) return zfsmReplicaPlanHolder($plan, $target);
 	$newest = end($held);
 	$from = zfsmReplicaPlanFrom($plan, $target, $marks, $held);
-	if (is_string($from)) return zfsmReplicaRefusal($from);
-	list($base, $rollback) = $from;
+	// A rollback refused leaves Replace, which keeps the old copy aside, as one held asks.
+	if (is_string($from) && !$replace) return zfsmReplicaRefusal($from);
+	list($base, $rollback) = is_string($from) ? array(null, null) : $from;
 	if ($base !== null && $base['guid'] === $snap['guid']) return $where.' already holds '.$snap['name'];
 	$newer = $base !== null && $base['txg'] > $snap['txg'] ? $where.' already holds '.$base['name'].', which is newer than '.$snap['name'] : '';
 	$unmatched = $base === null ? $newest['name'].' is not on this dataset, so '.$where.' can\'t be updated without destroying it' : $newer;
-	if ($unmatched === '') return array_merge($plan, array('mode' => 'incremental', 'base' => $base['name'], 'since' => $rollback['to'] ?? zfsmReplicaShortName($zdataset, $base['name']), 'rollback' => $rollback));
+	if ($unmatched === '') return array_merge($plan, array('mode' => 'incremental', 'base' => $base['name'], 'since' => $rollback['to'] ?? substr(strrchr($newest['name'], '@'), 1), 'rollback' => $rollback));
 	if ($replace) return zfsmReplicaPlanReplace($plan, $target, $zdataset, $unmatched, $newer);
 	if ($newer === '') return zfsmReplicaRefusal($unmatched, $where.' no longer matches this dataset', 'Replicate can\'t add to it', 'the-copy-no-longer-matches');
 	// By short names: the copy's own, as $base may be another tool's bookmark, and the one picked, as the Snapshot list shows it.

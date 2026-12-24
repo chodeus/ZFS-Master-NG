@@ -208,9 +208,8 @@ function zfsmScheduleCopiesRun($job, $jobs, $cfg, $now, $notify, $wait = ZFSM_SC
 	}, ZFSM_SCHEDULE_COPIES_GRACE, $now);
 }
 
-// What a run copied, and whether it had a problem: null when zfs read every pool and none had a dataset to copy, or it only left out
-// (zfsmScheduleTakenBeforeProblem); then whether a copy's run was news (zfsmReplicatePasses), when it copied. Its waits for other
-// replications of a dataset share $wait, so it waits that long at most in all.
+// What a run copied, whether it had a problem (null when zfs read every pool and none had a dataset to copy, or it only left out:
+// zfsmScheduleTakenBeforeProblem), whether a run was news (zfsmReplicatePasses). Its waits for a dataset's other replications share $wait.
 function zfsmScheduleCopiesMade($job, $jobs, $cfg, $now, $wait) {
 	// Its own connection, for the levels above each copy (zfsmScheduleCopiesPlace); each copy's run opens another.
 	$target = zfsmReplicaTargetOpen($job['server']);
@@ -252,8 +251,7 @@ function zfsmScheduleCopiesMadeOn($target, $job, $jobs, $cfg, $now, $wait) {
 }
 
 // The copies of $datasets, parents first, for zfsmScheduleCopiesMadeOn: array(how many made, of how many still due, those waiting
-// for their parent's copy, the problems, those a check on the array held, the datasets whose Take Over those wait for, what the runs that
-// were news said).
+// for their parent's copy, the problems, those a check on the array held, the datasets whose Take Over those wait for, the news said).
 function zfsmScheduleCopiesEach($target, $job, $jobs, $cfg, $datasets, $listed, $name, $wait) {
 	$rows = zfsmScheduleListed($listed)[0];
 	list($here, $coming) = zfsmScheduleCopiesKnown($job, $jobs, $listed, $rows);
@@ -403,8 +401,7 @@ function zfsmScheduleCopiesOne($job, $zdataset, $zdest, $name, &$wait, $hold = n
 }
 
 // A run's line: how many it copied and left out ($left: zfsmScheduleLeaveOutRan's), those waiting for their parent's copy, the datasets
-// whose Take Over they wait for, those held (zfsmArrayHold), the datasets not read, the first problems, then what runs that were news said,
-// those a switch holds (zfsmSwitchHeld).
+// whose Take Over they wait for, those held (zfsmArrayHold), the datasets not read, the first problems, the news, those a switch holds.
 function zfsmScheduleCopiesSaid($under, $made, $left, $again, $long, $waiting, $awaited, $held, $unread, $problems, $switched = array()) {
 	return 'Scheduled copies under '.$under.': '.$made.' dataset(s) copied'.$left.zfsmScheduleTakenBeforeSaid($again)
 		.($switched ? '. Not copied while part of a switch to an older snapshot, until each is switched back '.zfsmScheduleNamesSaid($switched) : '')
