@@ -209,7 +209,8 @@ function zfsmScheduleCopiesRun($job, $jobs, $cfg, $now, $notify, $wait = ZFSM_SC
 }
 
 // What a run copied, and whether it had a problem: null when zfs read every pool and none had a dataset to copy, or it only left out
-// (zfsmScheduleTakenBeforeProblem); then whether a copy's run was news (zfsmReplicatePasses), when it copied. Its waits for other replications of a dataset share $wait, so it waits that long at most in all.
+// (zfsmScheduleTakenBeforeProblem); then whether a copy's run was news (zfsmReplicatePasses), when it copied. Its waits for other
+// replications of a dataset share $wait, so it waits that long at most in all.
 function zfsmScheduleCopiesMade($job, $jobs, $cfg, $now, $wait) {
 	// Its own connection, for the levels above each copy (zfsmScheduleCopiesPlace); each copy's run opens another.
 	$target = zfsmReplicaTargetOpen($job['server']);

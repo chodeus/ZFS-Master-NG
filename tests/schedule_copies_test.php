@@ -226,6 +226,15 @@ $k = $name($t + 8100);
 same(array("normal: Scheduled copies under backup: 6 of 6 dataset(s) copied. Replication of tank/data@$k to backup/tank/data finished (changes since $m). The copy was first rolled back to $m, destroying byhand."),
 	$read('notify-detail.log'), 'told, with what it destroyed');
 same(array("backup/tank/data@$k"), array_keys($snaps('backup/tank/data')), 'the copy rolled back, then sent to');
+// One rolled back whose send then fails is a problem only, not news too: its line says it once.
+runProcess('zfs', array('bookmark', "tank/data@$k", zfsmReplicaRollName('tank/data', 'backup/tank/data')));
+runProcess('zfs', array('snapshot', 'backup/tank/data@byhand'));
+putenv('ZFSM_TEST_RECV_FAIL=1');
+$left = 2;
+list($code, $said) = zfsmScheduleCopiesOne(array('keep' => 1) + $every, 'tank/data', 'backup/tank/data', $name($t + 8400), $left);
+putenv('ZFSM_TEST_RECV_FAIL');
+same(array(1, 'warning', ''), array($code, $said[1], $said[2]), 'a rollback, then a failed send: a problem, no news');
+runProcess('zfs', array('destroy', zfsmReplicaRollName('tank/data', 'backup/tank/data')));
 
 // A copy gone, as when the pool it goes into was made again: the next run makes it again in full.
 $pool('datasets', array_values(array_filter($read('pool/datasets'), function($line) { return strpos($line, "backup/usb/pics/raw\t") !== 0; })));
