@@ -736,7 +736,7 @@ $pool('marks', preg_replace('~^(tank/b4#[^\t]*s)\t~', "$1 \t", $read('pool/marks
 same(array(array(), array('tank/b4x#'.zfsmReplicaBookmarkPrefix('backup/tank/b4x').'s ')), array(renameDataset('tank/b4', 'tank/b4x', 0, $cfg)['failed'], $bookmarks('tank/b4x')),
 	'a bookmark whose name ends in a space takes the copy\'s new name');
 // A copy Make Permanent left to roll back (its newest snapshot not on the dataset, an older one is, and the dataset holds Make Permanent's mark for
-// it) is the dataset's: it moves, and the mark takes its new name, so its next run still rolls it back; another copy's mark stays. Without the mark it stays.
+// it) is the dataset's: it moves, and the mark takes its new name, so its next run still rolls it back; another copy's mark stays. Without the mark, or sharing no snapshot with it, it stays.
 $ahead = function($zdataset, $guid) use ($pool, $read) { $pool('marks', array_merge($read('pool/marks'), array("backup/$zdataset@later\t$guid\t600"))); };
 $marked('tank/b5', 92);
 $ahead('tank/b5', 93);
@@ -749,6 +749,10 @@ same(array('to' => 's', 'guid' => '92', 'gone' => 'later'), zfsmReplicatePlan('t
 $marked('tank/b6', 94);
 $ahead('tank/b6', 95);
 same(array($copy('tank/b6') => 'left where it is, as its newest snapshot is not on the renamed dataset'), renameDataset('tank/b6', 'tank/b6x', 0, $cfg)['failed'], 'without the mark, it stays');
+$add(array('tank/b7', 'backup/tank/b7'));
+$pool('marks', array_merge($read('pool/marks'), array("tank/b7@s\t97\t500", zfsmReplicaRollName('tank/b7', 'backup/tank/b7')."\t97\t500", "backup/tank/b7@old\t98\t400")));
+same(array($copy('tank/b7') => 'left where it is, as its newest snapshot is not on the renamed dataset'), renameDataset('tank/b7', 'tank/b7x', 0, $cfg)['failed'],
+	'with the mark but no snapshot of the dataset (another dataset\'s copy made there since), it stays');
 // A stopped run's holds take the copy's new name, so the run that carries it on takes them off; another hold stays.
 $tag = function($zdest) { return zfsmKeepHoldTag(zfsmKeepTag('', $zdest)); };
 $held = function($zdataset, $guid) use ($pool, $read, $marked, $tag) {
