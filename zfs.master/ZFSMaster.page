@@ -727,7 +727,8 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		});
 	}
 
-	// Only on the aside itself: those inside it inherit its mark. Switch Back destroys no dataset, so it needs no Destructive Mode.
+	// Only on the aside itself: those inside it inherit its mark. Switch Back destroys no dataset, so it needs no Destructive Mode; Make Permanent
+	// destroys the aside, so it does (makepermanent refuses without it).
 	if (switch_mark === 'away' && !in_aside) {
 		opts.push({
 			text: _('Switch Back'),
@@ -735,6 +736,14 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 			action: function(e) {
 				e.preventDefault();
 				switchBack(zdataset);
+			},
+		});
+		if (destructive_mode != 0) opts.push({
+			text: _('Make Permanent'),
+			icon: 'fa-thumb-tack',
+			action: function(e) {
+				e.preventDefault();
+				makePermanent(zdataset);
 			},
 		});
 	}
@@ -1167,16 +1176,38 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 			  confirmButtonText: 'Switch Back',
 			  showCancelButton: true
 		  }, zfsmSwitchKeyOptions(review))).then((result) => {
-			  if (!result.isConfirmed) return;
-			  const unknown = reason => Swal2.fire({title: 'Switch Back Result', icon: 'error', text: reason+' Whether it switched back is not known: reload the page to see.'});
-			  $.post('<?=$urlzmadmin?>', {cmd: 'switchback', zdataset: aside, token: review.token, passphrase: zfsmSwitchPassphrase(review, result)}, function(data) {
-				  let answer = null;
-				  try { answer = parseJSONResponse(data); } catch (error) { answer = null; }
-				  if (!answer || typeof answer !== 'object') return unknown('The answer could not be read.');
-				  Swal2.fire(Object.assign({title: 'Switch Back Result'}, zfsmSwitchAnswer(answer, formatAnswer)));
-			  }).fail(() => unknown('The request failed.'));
+			  if (result.isConfirmed) postSwitchRun('Switch Back', 'it switched back', {cmd: 'switchback', zdataset: aside, token: review.token, passphrase: zfsmSwitchPassphrase(review, result)});
 		  });
 	  });
+  }
+
+  // Make Permanent of an aside (zfsmSwitchPermanentReview); the run checks the review's token.
+  function makePermanent(aside) {
+	  zfsmFetchReview('<?=$urlzmadmin?>', {cmd: 'previewpermanent', zdataset: aside}, function(review) {
+		  Swal2.fire({
+			  title: '<strong>Make Permanent<br>'+escapeHtml(review.dataset || aside)+'</strong>',
+			  icon: review.error ? 'error' : 'warning',
+			  html: zfsmSwitchPermanentHtml(review),
+			  showConfirmButton: !review.error,
+			  confirmButtonText: 'Make Permanent',
+			  showCancelButton: true
+		  }).then((result) => {
+			  if (result.isConfirmed) postSwitchRun('Make Permanent', 'it was made permanent', {cmd: 'makepermanent', zdataset: aside, token: review.token});
+		  });
+	  });
+  }
+
+  // Sends a Switch Back or Make Permanent run and shows its answer (zfsmSwitchAnswer); an answer that can't be read, or a failed request,
+  // says whether it was done is not known.
+  function postSwitchRun(what, done, data) {
+	  const title = what+' Result';
+	  const unknown = reason => Swal2.fire({title: title, icon: 'error', text: reason+' Whether '+done+' is not known: reload the page to see.'});
+	  $.post('<?=$urlzmadmin?>', data, function(reply) {
+		  let answer = null;
+		  try { answer = parseJSONResponse(reply); } catch (error) { answer = null; }
+		  if (!answer || typeof answer !== 'object') return unknown('The answer could not be read.');
+		  Swal2.fire(Object.assign({title: title}, zfsmSwitchAnswer(answer, formatAnswer)));
+	  }).fail(() => unknown('The request failed.'));
   }
 
   // zfs-promote(8): the origin snapshot and those before it move to the clone, and the origin's dataset becomes its clone.

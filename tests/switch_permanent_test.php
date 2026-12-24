@@ -62,11 +62,11 @@ $token = $plan['token'] ?? '';
 unset($plan['token']);
 same(array('error' => '', 'dataset' => 'tank/data', 'snapshot' => 'tank/data@b', 'aside' => $aside, 'datasets' => array($aside, "$aside/kid", "$aside/kid/deep"),
 	'snapshots' => array("$aside@c", "$aside/kid@c"), 'reclaim' => 4096.0, 'unmark' => array('tank/data', 'tank/data/kid', 'tank/data/kid/deep'), 'release' => array(),
-	'marks' => array(), 'copies' => array()), $plan, 'the plan of Make Permanent');
+	'marks' => array(), 'copies' => array(), 'by_hand' => array()), $plan, 'the plan of Make Permanent');
 same(1, preg_match('/^[0-9a-f]{64}$/', $token), 'with a token');
 same(array(), array_values(preg_grep('/^(?!list |get |holds )/', $read('calls.log'))), 'zfs only read');
 $review = zfsmSwitchPermanentReview($aside);
-same(array('error', 'dataset', 'snapshot', 'aside', 'datasets', 'snapshots', 'reclaim', 'copies', 'token'), array_keys($review), 'the review: all but the marks and holds');
+same(array('error', 'dataset', 'snapshot', 'aside', 'datasets', 'snapshots', 'reclaim', 'copies', 'by_hand', 'token'), array_keys($review), 'the review: all but the marks and holds');
 same($token, $review['token'], 'with the same token');
 
 // The token changes with what goes and what it drops, not with the bytes it frees.
@@ -95,6 +95,25 @@ $copies = array('backup/data', 'backup/data/kid', 'pool/x on server box');
 same(array($rolls, $copies, false), array(zfsmSwitchPermanentPlan($aside)['marks'], zfsmSwitchPermanentPlan($aside)['copies'], zfsmSwitchPermanentPlan($aside)['token'] === $token),
 	'the copies\' marks, and the token changes');
 same(array(false, $copies), array(isset(zfsmSwitchPermanentReview($aside)['marks']), zfsmSwitchPermanentReview($aside)['copies']), 'the review: where the copies are, not the marks');
+// A copy on a trusted server, which rolls back nothing it is sent, is to be rolled back by hand; on a ZFS host, or a server no list names or
+// a list that can't be read, one a run may roll back. The token changes when one moves between the two.
+$GLOBALS['zfsm_ssh_dir'] = $work.'/ssh';
+exec('ssh-keygen -q -t ed25519 -N "" -C host -f '.escapeshellarg($work.'/host'));
+$host_key = implode(' ', array_slice(explode(' ', trim(file_get_contents($work.'/host.pub'))), 0, 2));
+$where = function() use ($aside) { $plan = zfsmSwitchPermanentPlan($aside); return array($plan['copies'], $plan['by_hand'], $plan['token']); };
+$unknown = $where();
+same(array($copies, array()), array_slice($unknown, 0, 2), 'box named by no list: a run may roll it back');
+same('', zfsmReplicaRemoteAdd('box', '10.0.20.11', 22, $host_key, zfsmKeyFingerprint($host_key)), 'box is a trusted server');
+$trusted = $where();
+same(array(array('backup/data', 'backup/data/kid'), array('pool/x on server box'), false), array($trusted[0], $trusted[1], $trusted[2] === $unknown[2]),
+	'a trusted server\'s copy: by hand, and the token changes');
+same(array('pool/x on server box'), zfsmSwitchPermanentReview($aside)['by_hand'], 'and the review says so');
+same(array('', ''), array(zfsmReplicaRemoteRemove('box'), zfsmReplicaHostAdd('box', '10.0.20.11', 22, 'backup', $host_key, zfsmKeyFingerprint($host_key))), 'box made a ZFS host');
+same($unknown, $where(), 'a ZFS host\'s copy: a run may roll it back');
+file_put_contents($work.'/ssh/remotes.json', 'not json');
+same($unknown, $where(), 'a list that can\'t be read tells nothing');
+unlink($work.'/ssh/remotes.json');
+same('', zfsmReplicaRemoteRemove('box', 'hosts'), 'box named by no list again');
 $before = zfsmSwitchPermanentPlan($aside)['token'];
 $zfs('bookmark', 'tank/data@b', "tank/data#zfsmr_$hd");
 same(array(array_slice($rolls, 1), $copies, false), array(zfsmSwitchPermanentPlan($aside)['marks'], zfsmSwitchPermanentPlan($aside)['copies'], zfsmSwitchPermanentPlan($aside)['token'] === $before),
@@ -258,7 +277,7 @@ $permanent = function($env = '') use ($aside) {
 	return $answer;
 };
 $waits = function() { return zfsmSwitchCopyWaits('tank/data', zfsmScheduleListed(zfsmScheduleCoverRead(array('snap_prefix' => '', 'snap_pattern' => 'YmdHis'), 10))[0]['tank/data']); };
-same(array('tank/data is part of a switch to an older snapshot, so its ZFS copies wait until it is switched back', null), $waits(), 'while switched, its copies wait');
+same(array('tank/data is part of a switch to an older snapshot, so its ZFS copies wait until it is switched back or made permanent', null), $waits(), 'while switched, its copies wait');
 $switched = $state();
 @unlink($work.'/calls.log');
 same(array(array($aside => 'What Make Permanent would do has changed since you reviewed it. Nothing was made permanent; please review it again.'),

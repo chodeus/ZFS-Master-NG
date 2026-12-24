@@ -79,7 +79,7 @@ define('ZFSM_TEST_SWITCH_SAID', array_merge(array_map(function($said) { return '
 	'tank/CanarySw One is a volume; Rollback takes a volume back', 'tank/CanarySw One is locked. Unlock it first',
 	'tank/CanarySw One is Read Only, as each copy is, and only a writable dataset can be switched', 'tank/CanarySw One is a snapshot preview, or inside one: Keep as Dataset first',
 	'The mountpoint of tank/CanarySw One is none, and only a dataset ZFS mounts can be switched', 'The mountpoint of tank/CanarySw One is legacy, and only a dataset ZFS mounts can be switched',
-	'tank/CanarySw One is part of a switch to an older snapshot: Switch back first', 'tank/CanarySw One/CanarySw Kid, below tank/CanarySw One, is part of a switch to an older snapshot: Switch back first',
+	'tank/CanarySw One is part of a switch to an older snapshot: Switch Back or Make Permanent first', 'tank/CanarySw One/CanarySw Kid, below tank/CanarySw One, is part of a switch to an older snapshot: Switch Back or Make Permanent first',
 	'tank/CanarySw One is in use, and a switch unmounts it and each below it. Using it now: (stopped looking after 3 seconds, there may be more). Stop them first',
 	'Every name from tank/CanarySw One-switched-2026-12-22 to -99 is taken',
 	'What tank/CanarySw One holds now would move to tank/CanarySw One-switched-2026-12-22, and the longest name in it, of a dataset or a snapshot, would be longer than the 255 characters ZFS allows',
@@ -186,10 +186,10 @@ $log_lines = array(
 	// Promote's refusals (zfsmPreviewPromoteWhy, zfsmSwitchPromoteWhy), naming the dataset again.
 	$action('ZFS Dataset Promote', 'tank/CanaryPro Pv', 'Nothing was promoted: tank/CanaryPro Pv is a snapshot preview: promoting it would move the older snapshots of its origin into it'),
 	$action('ZFS Dataset Promote', 'tank/CanaryPro Sw', 'Nothing was promoted: tank/CanaryPro Sw is set aside by a switch to an older snapshot: promoting it would take the older snapshots back from the dataset switched'),
-	$action('ZFS Dataset Promote', 'tank/CanaryPro Cl', 'Nothing was promoted: tank/CanaryPro Cl is a clone of tank/CanaryPro Src@CanaryPro Snap, and tank/CanaryPro Src is part of a switch to an older snapshot: promoting it would move snapshots the switch needs into it. Switch back first'),
+	$action('ZFS Dataset Promote', 'tank/CanaryPro Cl', 'Nothing was promoted: tank/CanaryPro Cl is a clone of tank/CanaryPro Src@CanaryPro Snap, and tank/CanaryPro Src is part of a switch to an older snapshot: promoting it would move snapshots the switch needs into it. Switch Back or Make Permanent first'),
 	// Destroy's refusal of what a switch needs (zfsmSwitchDestroyWhy): the dataset, and one below it.
-	$action('ZFS Dataset Destroy', 'tank/CanaryDes Sw', 'tank/CanaryDes Sw is part of a switch to an older snapshot: Switch back first'),
-	$action('ZFS Dataset Destroy', 'tank/CanaryDes Box', 'tank/CanaryDes Box/CanaryDes Aside, below tank/CanaryDes Box, is part of a switch to an older snapshot: Switch back first'),
+	$action('ZFS Dataset Destroy', 'tank/CanaryDes Sw', 'tank/CanaryDes Sw is part of a switch to an older snapshot: Switch Back or Make Permanent first'),
+	$action('ZFS Dataset Destroy', 'tank/CanaryDes Box', 'tank/CanaryDes Box/CanaryDes Aside, below tank/CanaryDes Box, is part of a switch to an older snapshot: Switch Back or Make Permanent first'),
 	// Switch's refusals, failures and undo (zfsmSwitchRun), naming the dataset, one below it and the aside.
 	...array_map(function($said) use ($action) { return $action('ZFS Snapshot Switch', 'tank/CanarySw One@CanarySwSnap', $said); }, ZFSM_TEST_SWITCH_SAID),
 	zfsmActionLogLines('ZFS Snapshot Switch', array('said' => array('tank/CanarySw One@CanarySwSnap' => ZFSM_TEST_SWITCH_NOTE)))[0],
@@ -335,7 +335,7 @@ $log_lines = array(
 	'Schedule 0a1b2c42: Replication of tank/CanaryRepUn to tank/CanaryRepTo not started: '.zfsmScheduleSnapshotNot('tank/CanaryRepUn', array('code' => 1, 'output' => "cannot open 'tank/CanaryRepUn': Input/output error")),
 	'Schedule 0a1b2c43: Replication of tank/CanaryRepNm to tank/CanaryRepTo not started: '.zfsmScheduleNamesUnreadText('tank/CanaryRepNm'),
 	// One a switch holds: a repeat's, and those under a dataset.
-	'Schedule 0a1b2c41: Replication of tank/CanaryRep Sw to tank/CanaryRepTo not started: tank/CanaryRep Sw is part of a switch to an older snapshot, so its ZFS copies wait until it is switched back',
+	'Schedule 0a1b2c41: Replication of tank/CanaryRep Sw to tank/CanaryRepTo not started: tank/CanaryRep Sw is part of a switch to an older snapshot, so its ZFS copies wait until it is switched back or made permanent',
 	'Schedule 0a1b2c41: Replication of tank/CanaryRep Sw to tank/CanaryRepTo not started: whether tank/CanaryRep Sw is part of a switch to an older snapshot could not be read: cannot get property: Input/output error',
 	'Schedule 0a1b2c40: '.zfsmScheduleCopiesSaid('tank/CanaryUnder', '1 of 1', '', array(), array(), array(), array(), array(), '', array(), array('tank/CanarySw A', 'tank/CanarySwB')),
 	'Schedule 0a1b2c40: Scheduled copies under tank/CanaryUnder: 1 of 1 dataset(s) copied. Not every dataset could be read: whether each of (tank/CanarySwU A, tank/CanarySwUB) is part of a switch to an older snapshot: cannot iterate filesystems: Input/output error',
@@ -622,10 +622,10 @@ has('ZFS Dataset Promote: tank/'.$token('CanaryPro Pv').' failed: Nothing was pr
 has('ZFS Dataset Promote: tank/'.$token('CanaryPro Sw').' failed: Nothing was promoted: tank/'.$token('CanaryPro Sw')
 	." is set aside by a switch to an older snapshot: promoting it would take the older snapshots back from the dataset switched\n", $log, 'and of a switch\'s aside');
 has('ZFS Dataset Promote: tank/'.$token('CanaryPro Cl').' failed: Nothing was promoted: tank/'.$token('CanaryPro Cl').' is a clone of tank/'.$token('CanaryPro Src').'@'.$token('CanaryPro Snap')
-	.', and tank/'.$token('CanaryPro Src')." is part of a switch to an older snapshot: promoting it would move snapshots the switch needs into it. Switch back first\n", $log, 'and of a clone of a snapshot a switch holds');
-has('ZFS Dataset Destroy: tank/'.$token('CanaryDes Sw').' failed: tank/'.$token('CanaryDes Sw')." is part of a switch to an older snapshot: Switch back first\n", $log, 'Destroy\'s refusal of one a switch needs keeps its why');
+	.', and tank/'.$token('CanaryPro Src')." is part of a switch to an older snapshot: promoting it would move snapshots the switch needs into it. Switch Back or Make Permanent first\n", $log, 'and of a clone of a snapshot a switch holds');
+has('ZFS Dataset Destroy: tank/'.$token('CanaryDes Sw').' failed: tank/'.$token('CanaryDes Sw')." is part of a switch to an older snapshot: Switch Back or Make Permanent first\n", $log, 'Destroy\'s refusal of one a switch needs keeps its why');
 has('ZFS Dataset Destroy: tank/'.$token('CanaryDes Box').' failed: tank/'.$token('CanaryDes Box').'/'.$token('CanaryDes Aside').', below tank/'.$token('CanaryDes Box')
-	.", is part of a switch to an older snapshot: Switch back first\n", $log, 'and of one holding it');
+	.", is part of a switch to an older snapshot: Switch Back or Make Permanent first\n", $log, 'and of one holding it');
 $switch = array("'" => '?', 'CanarySw One' => $token('CanarySw One'), 'CanarySw Kid' => $token('CanarySw Kid'), 'CanarySw Keep' => $token('CanarySw Keep'), 'CanarySw Leg' => $token('CanarySw Leg'), 'CanarySwSnap' => $token('CanarySwSnap'),
 	'CanarySw One-switched-2026-12-22' => $token('CanarySw One-switched-2026-12-22'));
 foreach (ZFSM_TEST_SWITCH_SAID as $said) has(strtr("ZFS Snapshot Switch: tank/CanarySw One@CanarySwSnap failed: $said\n", $switch), $log, 'Switch\'s words stay: '.$said);
@@ -821,7 +821,7 @@ has('Schedule '.zfsmDiagToken('0a1b2c42').': Replication of tank/'.$token('Canar
 has('Schedule '.zfsmDiagToken('0a1b2c43').': Replication of tank/'.$token('CanaryRepNm').' to tank/'.$token('CanaryRepTo').' not started: the snapshots of tank/'
 	.$token('CanaryRepNm')." could not be read, so it may be left to Sanoid or Syncoid\n", $log, 'and one whose snapshot names could not be read');
 has('Schedule '.zfsmDiagToken('0a1b2c41').': Replication of tank/'.$token('CanaryRep Sw').' to tank/'.$token('CanaryRepTo').' not started: tank/'.$token('CanaryRep Sw')
-	." is part of a switch to an older snapshot, so its ZFS copies wait until it is switched back\n", $log, 'a repeat a switch holds');
+	." is part of a switch to an older snapshot, so its ZFS copies wait until it is switched back or made permanent\n", $log, 'a repeat a switch holds');
 has('Schedule '.zfsmDiagToken('0a1b2c41').': Replication of tank/'.$token('CanaryRep Sw').' to tank/'.$token('CanaryRepTo').' not started: whether tank/'.$token('CanaryRep Sw')
 	." is part of a switch to an older snapshot could not be read: cannot get property: Input/output error\n", $log, 'and one whose mark could not be read');
 $under = 'tank/'.$token('CanaryUnder');
@@ -837,7 +837,7 @@ has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 0 of
 has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 8 dataset(s) copied, 2 left out by Leave Out. Not copied yet, because the copy of the dataset above each is missing (tank/".$token('CanaryLeaveWait').")\n",
 	$log, 'and in a run of copies\' line');
 has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 8 dataset(s) copied. Snapshot taken, not sent while a parity operation runs; the first run after the check sends the changes (tank/".$token('CanaryWaitA').', tank/'.$token('CanaryWait B').")\n", $log, 'copies under it a check held');
-has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 1 dataset(s) copied. Not copied while part of a switch to an older snapshot, until each is switched back (tank/".$token('CanarySw A')
+has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 1 dataset(s) copied. Not copied while part of a switch to an older snapshot, until each is switched back or made permanent (tank/".$token('CanarySw A')
 	.', tank/'.$token('CanarySwB').")\n", $log, 'copies under it a switch holds');
 has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 1 dataset(s) copied. Not every dataset could be read: whether each of (tank/".$token('CanarySwU A')
 	.', tank/'.$token('CanarySwUB').") is part of a switch to an older snapshot: cannot iterate filesystems: Input/output error\n", $log, 'and those whose marks could not be read');

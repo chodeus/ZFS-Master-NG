@@ -2,8 +2,8 @@
 // Make Permanent's plan, review and run, on a switch's aside (ZFSMSwitch.php); the aside and mark helpers are Switch Back's (ZFSMSwitchBack.php).
 
 // Of $aside: 'dataset' and 'snapshot' as zfsmSwitchBackPlan's; 'datasets', the aside and each below it, and 'snapshots', theirs, which it destroys;
-// 'reclaim', the bytes that frees (null unread); 'unmark' (zfsmSwitchPermanentUnmark); 'release' (zfsmSwitchPermanentHolds); 'marks' and 'copies'
-// (zfsmSwitchPermanentMarks); 'token'. 'error' when it can't.
+// 'reclaim', the bytes that frees (null unread); 'unmark' (zfsmSwitchPermanentUnmark); 'release' (zfsmSwitchPermanentHolds); 'marks', 'copies' and
+// 'by_hand' (zfsmSwitchPermanentMarks); 'token'. 'error' when it can't.
 function zfsmSwitchPermanentPlan($aside) {
 	$found = zfsmSwitchPermanentFound($aside);
 	if ($found['error'] !== '') return $found;
@@ -23,10 +23,12 @@ function zfsmSwitchPermanentPlan($aside) {
 	$datasets = array_keys($away);
 	sort($datasets, SORT_STRING);
 	$pairs = function($pair) { return implode("\t", $pair); };
-	$others = array_merge(array($snapshot), $unmark, array_map($pairs, $release), array_map($pairs, $marks['marks']), $marks['copies']);
+	// zfsmImpactToken sorts these: a tab, in no name, keeps a copy that moves between the two lists from hashing the same.
+	$by_hand = array_map(function($where) { return "\t".$where; }, $marks['by_hand']);
+	$others = array_merge(array($snapshot), $unmark, array_map($pairs, $release), array_map($pairs, $marks['marks']), $marks['copies'], $by_hand);
 	return array('error' => '', 'dataset' => $zdataset, 'snapshot' => $snapshot, 'aside' => $aside, 'datasets' => $datasets, 'snapshots' => $snapshots['names'],
 		'reclaim' => zfsmDatasetUsed($aside), 'unmark' => $unmark, 'release' => $release, 'marks' => $marks['marks'], 'copies' => $marks['copies'],
-		'token' => zfsmImpactToken($aside, 'permanent', array_merge($datasets, $snapshots['names']), $others));
+		'by_hand' => $marks['by_hand'], 'token' => zfsmImpactToken($aside, 'permanent', array_merge($datasets, $snapshots['names']), $others));
 }
 
 // What Make Permanent's review shows of zfsmSwitchPermanentPlan: all but the switch marks it drops, the holds it releases and the copies' marks it makes.
@@ -110,13 +112,15 @@ function zfsmSwitchPermanentUnmark($zdataset, $aside, $away) {
 }
 
 // Per copy a zfsm_ bookmark, or an earlier Make Permanent's (zfsmReplicaMarkKey), of a part of $aside ($away, zfsmPreviewProps with origin) names,
-// at the part's pair under $zdataset: 'marks', each array(its origin, zfsmReplicaRollName) not there yet; 'copies', where each is. 'error': unread.
+// at the part's pair under $zdataset: 'marks', each array(its origin, zfsmReplicaRollName) not there yet; where each copy is, 'by_hand' when on a
+// trusted server (zfsmSwitchPermanentByHand), else 'copies'. 'error': unread.
 function zfsmSwitchPermanentMarks($zdataset, $aside, $away) {
 	$listed = runProcess('zfs', array('list', '-H', '-o', 'name,guid', '-t', 'bookmark', '-r', $aside, $zdataset));
 	$why = zfsmListUnread($listed, function($line) { return zfsmListNumberLine($line, 'zfsmValidBookmarkName'); });
 	if ($why !== '') return array('error' => 'The bookmarks of '.$aside.' and '.$zdataset.' could not be read: '.$why);
 	$names = array_map(function($line) { return explode("\t", $line, 2)[0]; }, zfsmLines($listed['output']));
-	$marks = $copies = array();
+	$marks = array();
+	$copies = array('copies' => array(), 'by_hand' => array());
 	foreach ($names as $name) {
 		$part = strstr($name, '#', true);
 		$origin = $away[$part]['origin'][0] ?? '-';
@@ -124,13 +128,24 @@ function zfsmSwitchPermanentMarks($zdataset, $aside, $away) {
 		$key = zfsmReplicaMarkKey($name);
 		$copy = $key === null ? null : zfsmReplicaMarkTarget($key);
 		if ($copy === null || $pair !== $zdataset.substr($part, strlen($aside))) continue;
-		$copies[] = zfsmReplicaTargetWhere($copy, $copy['dest']);
+		$copies[zfsmSwitchPermanentByHand($copy) ? 'by_hand' : 'copies'][] = zfsmReplicaTargetWhere($copy, $copy['dest']);
 		$mark = zfsmReplicaRollName($pair, $key);
 		if (!in_array($mark, $names, true)) $marks[$mark] = array($origin, $mark);
 	}
-	$copies = array_values(array_unique($copies));
-	sort($copies, SORT_STRING);
-	return array('marks' => array_values($marks), 'copies' => $copies);
+	$tidy = function($where) {
+		$where = array_values(array_unique($where));
+		sort($where, SORT_STRING);
+		return $where;
+	};
+	return array('marks' => array_values($marks), 'copies' => $tidy($copies['copies']), 'by_hand' => $tidy($copies['by_hand']));
+}
+
+// Whether $copy (zfsmReplicaMarkTarget) is on a trusted server, which rolls back nothing it is sent (zfsmReplicaRollThere); a list that can't be
+// read, or names no such server, tells nothing.
+function zfsmSwitchPermanentByHand($copy) {
+	if ($copy['server'] === '') return false;
+	$remote = zfsmReplicaRemoteNamed($copy['server']);
+	return is_array($remote) && !zfsmReplicaIsHost($remote);
 }
 
 // Of $held, snapshots in $aside with a hold: each hold of a copy's stopped run (ZFSM_KEEP_HOLD), array(snapshot, tag), to release, as that run can't carry

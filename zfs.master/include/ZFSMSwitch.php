@@ -4,6 +4,8 @@
 
 // 'away' on the aside, 'to' on each dataset switched; those below each inherit it.
 define('ZFSM_SWITCH_MARK', 'zfs.master:switch');
+// The end of a refusal that either end of a switch lifts: Switch Back, or Make Permanent on the aside.
+define('ZFSM_SWITCH_END_FIRST', 'Switch Back or Make Permanent first');
 // Mountpoint last, as it may hold a tab.
 define('ZFSM_SWITCH_TREE', array('list', '-H', '-r', '-t', 'filesystem,volume', '-o', 'name,type,keystatus,readonly,'.ZFSM_PREVIEW_MARK.','.ZFSM_SWITCH_MARK.',mounted,encryptionroot,mountpoint'));
 
@@ -95,7 +97,7 @@ function zfsmSwitchRun($snapshot, $token, $now, $passphrase = '') {
 		// Its path only where it is mounted: one that was not (canmount off, or noauto) is not mounted aside either.
 		$where = zfsmPreviewUnmounted(array($plan['aside'])) === array(array(), '') ? ', at '.zfsmPreviewMountpoint($plan['aside']) : '';
 		return array('succeeded' => array($snapshot => 'Switched to '.$snapshot.'. What '.$plan['dataset'].' held until now is in '.$plan['aside'].$where
-			.'. Scheduled ZFS copies of each dataset switched wait until it is switched back.'), 'failed' => array()) + ($said ? array('said' => array($snapshot => implode(' ', $said))) : array());
+			.'. Scheduled ZFS copies of each dataset switched wait until it is switched back or made permanent.'), 'failed' => array()) + ($said ? array('said' => array($snapshot => implode(' ', $said))) : array());
 	} finally {
 		array_map('zfsmJobUnlock', $held[0]);
 	}
@@ -220,7 +222,7 @@ function zfsmSwitchMarkWhy($zdataset, $rows) {
 
 // Why $name, $zdataset or one below it, holds up what was asked of $zdataset: a switch needs it. ZFSM_DIAG_SWITCH knows these words.
 function zfsmSwitchPartWhy($name, $zdataset) {
-	return ($name === $zdataset ? $zdataset : $name.', below '.$zdataset.',').' is part of a switch to an older snapshot: Switch back first';
+	return ($name === $zdataset ? $zdataset : $name.', below '.$zdataset.',').' is part of a switch to an older snapshot: '.ZFSM_SWITCH_END_FIRST;
 }
 
 // 'name': where what $zdataset (and $tree, it and each below it) holds now moves, beside it and named for $now's day (zfsmPreviewFirstFree);
@@ -276,7 +278,7 @@ function zfsmSwitchCarried($zdataset, $switched) {
 function zfsmSwitchCopyWaits($zdataset, $row) {
 	list($held, $unread, $why) = zfsmSwitchHeld(array($zdataset), array($zdataset => $row));
 	if ($unread) return array('whether '.$zdataset.' is part of a switch to an older snapshot could not be read: '.$why, true);
-	return array($held ? $zdataset.' is part of a switch to an older snapshot, so its ZFS copies wait until it is switched back' : '', null);
+	return array($held ? $zdataset.' is part of a switch to an older snapshot, so its ZFS copies wait until it is switched back or made permanent' : '', null);
 }
 
 // Of $datasets, listed as $rows (zfsmScheduleListed), those a switch holds: each with 'to' set on itself, as zfs gives its source (one below
@@ -295,7 +297,7 @@ function zfsmSwitchHeld($datasets, $rows) {
 	return array($held, $unread, $sources['why']);
 }
 
-// Of $waiting, copies whose parent's copy is missing, those below one of $switched (zfsmSwitchHeld): that copy is made once it is switched back.
+// Of $waiting, copies whose parent's copy is missing, those below one of $switched (zfsmSwitchHeld): that copy is made once it is switched back or made permanent.
 function zfsmSwitchWaitsWith($waiting, $switched) {
 	return array_values(array_filter($waiting, function($zdataset) use ($switched) { return zfsmUnderAny($zdataset, $switched); }));
 }
@@ -312,7 +314,9 @@ function zfsmSwitchPromoteWhy($zdataset) {
 	$held = zfsmPreviewMarkOf($from, ZFSM_SWITCH_MARK);
 	if ($held['error'] !== '') return $held['error'];
 	if ($held['value'] !== 'away' && array($held['value'], $held['source']) !== array('to', 'local')) return '';
-	return $zdataset.' is a clone of '.$origin['value'].', and '.$from.' is part of a switch to an older snapshot: promoting it would move snapshots the switch needs into it. Switch back first';
+	// Make Permanent refuses while a clone of the aside's snapshot is there (zfsmPreviewClonedWhy).
+	$end = $held['value'] === 'away' ? 'Switch back first' : ZFSM_SWITCH_END_FIRST;
+	return $zdataset.' is a clone of '.$origin['value'].', and '.$from.' is part of a switch to an older snapshot: promoting it would move snapshots the switch needs into it. '.$end;
 }
 
 // Why Destroy can't take $zdataset: it or one below it is switched ('to' set on itself), or an aside or inside one, which Switch back needs;

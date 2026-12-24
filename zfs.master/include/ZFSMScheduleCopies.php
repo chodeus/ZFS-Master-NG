@@ -404,7 +404,7 @@ function zfsmScheduleCopiesOne($job, $zdataset, $zdest, $name, &$wait, $hold = n
 // whose Take Over they wait for, those held (zfsmArrayHold), the datasets not read, the first problems, those a switch holds, the first news.
 function zfsmScheduleCopiesSaid($under, $made, $left, $again, $long, $waiting, $awaited, $held, $unread, $problems, $switched = array(), $news = array()) {
 	return 'Scheduled copies under '.$under.': '.$made.' dataset(s) copied'.$left.zfsmScheduleTakenBeforeSaid($again)
-		.($switched ? '. Not copied while part of a switch to an older snapshot, until each is switched back '.zfsmScheduleNamesSaid($switched) : '')
+		.($switched ? '. Not copied while part of a switch to an older snapshot, until each is switched back or made permanent '.zfsmScheduleNamesSaid($switched) : '')
 		.($long ? '. Left out, because the names of each and its copy are too long for a bookmark '.zfsmScheduleNamesSaid($long) : '')
 		// Before the problems, which the log's cut can drop (zfsmSafeText).
 		.($waiting ? '. Not copied yet, because the copy of the dataset above each is missing '.zfsmScheduleNamesSaid($waiting) : '')

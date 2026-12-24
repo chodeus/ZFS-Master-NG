@@ -50,6 +50,8 @@ let keepAnswer = null;
 let promoteAnswer = null;
 let switchBackReview = {};
 let switchBackAnswer = null;
+let permanentReview = {};
+let permanentAnswer = null;
 // Answers held back to arrive late, as a slow plan would.
 const lateAnswers = [];
 let holdReplicate = false;
@@ -69,6 +71,8 @@ window.$.post = (url, data, done) => {
   if (data.cmd === 'promotedataset' && promoteAnswer !== null) done(promoteAnswer);
   if (data.cmd === 'previewswitchback') done(JSON.stringify(switchBackReview));
   if (data.cmd === 'switchback' && switchBackAnswer !== null) done(switchBackAnswer);
+  if (data.cmd === 'previewpermanent') done(JSON.stringify(permanentReview));
+  if (data.cmd === 'makepermanent' && permanentAnswer !== null) done(permanentAnswer);
   const reply = window.$.Deferred();
   replies.push(reply);
   return reply.promise();
@@ -371,18 +375,21 @@ async function confirm() {
     return Array.from(menu, option => option.text).filter(text => ['Discard Preview', 'Keep as Dataset', 'Promote Dataset'].includes(text));
   });
   assert.deepEqual(menus, [['Discard Preview', 'Keep as Dataset'], ['Discard Preview'], [], ['Discard Preview']], 'Keep as Dataset only on the top preview of a tree');
-  // A switch's aside (a clone, marked away) offers Switch Back outside Destructive Mode and no Promote; inside it and the dataset switched
-  // (marked to), neither; a clone made later below the switched dataset keeps Promote, which zfsmSwitchPromoteWhy allows.
+  // A switch's aside (a clone, marked away) offers Switch Back outside Destructive Mode, Make Permanent only in it, and no Promote; inside it
+  // and the dataset switched (marked to), none; a clone made later below the switched dataset keeps Promote, which zfsmSwitchPromoteWhy allows.
   const aside = (name, origin, extra) => ds(name, {'zfs.master:switch': 'away', origin, ...extra});
-  tree.innerHTML = window.generateDatasetArrayRows('tank', aside('tank/data-switched-2026-12-23', 'tank/data@a', {child: {kid: aside('tank/data-switched-2026-12-23/kid', 'tank/data/kid@a',
-    {child: {deep: aside('tank/data-switched-2026-12-23/kid/deep', 'tank/data/kid/deep@a')}})}}), 'zdataset-tank', true, 0, 30, {text: 1})
-    + window.generateDatasetArrayRows('tank', ds('tank/data', {'zfs.master:switch': 'to', child: {made: ds('tank/data/made', {'zfs.master:switch': 'to', origin: 'tank/other@a'})}}),
-      'zdataset-tank', true, 0, 30, {text: 1});
-  const asideMenus = Array.from(tree.querySelectorAll('button[onclick^="addDatasetContext"]'), button => {
-    window.eval(button.getAttribute('onclick'));
-    return Array.from(menu, option => option.text).filter(text => ['Promote Dataset', 'Switch Back'].includes(text));
-  });
-  assert.deepEqual(asideMenus, [['Switch Back'], [], [], [], ['Promote Dataset']], 'Switch Back only on the aside itself, Promote on none of the switch, kept on a clone made below it later');
+  const asideMenus = destructive => {
+    tree.innerHTML = window.generateDatasetArrayRows('tank', aside('tank/data-switched-2026-12-23', 'tank/data@a', {child: {kid: aside('tank/data-switched-2026-12-23/kid', 'tank/data/kid@a',
+      {child: {deep: aside('tank/data-switched-2026-12-23/kid/deep', 'tank/data/kid/deep@a')}})}}), 'zdataset-tank', true, destructive, 30, {text: 1})
+      + window.generateDatasetArrayRows('tank', ds('tank/data', {'zfs.master:switch': 'to', child: {made: ds('tank/data/made', {'zfs.master:switch': 'to', origin: 'tank/other@a'})}}),
+        'zdataset-tank', true, destructive, 30, {text: 1});
+    return Array.from(tree.querySelectorAll('button[onclick^="addDatasetContext"]'), button => {
+      window.eval(button.getAttribute('onclick'));
+      return Array.from(menu, option => option.text).filter(text => ['Promote Dataset', 'Switch Back', 'Make Permanent'].includes(text));
+    });
+  };
+  assert.deepEqual(asideMenus(0), [['Switch Back'], [], [], [], ['Promote Dataset']], 'Switch Back only on the aside itself, Promote on none of the switch, kept on a clone made below it later');
+  assert.deepEqual(asideMenus(1), [['Switch Back', 'Make Permanent'], [], [], [], ['Promote Dataset']], 'in Destructive Mode, Make Permanent beside Switch Back on the aside itself only');
   window.eval(handlers('function discardPreview(', 'function renameDataset('));
   const formatAt = page.indexOf('function formatAnswer(');
   window.eval(page.slice(formatAt, page.indexOf('\n  }\n', formatAt) + 4));
@@ -492,6 +499,61 @@ async function confirm() {
   assert.deepEqual(await outcome('<br>Fatal error'), ['Switch Back Result', 'The answer could not be read. Whether it switched back is not known: reload the page to see.', 'error'], 'an unreadable answer');
   assert.deepEqual(await outcome(null), ['Switch Back Result', 'The request failed. Whether it switched back is not known: reload the page to see.', 'error'], 'a failed request');
   assert.equal(backs().at(-1).passphrase, '', 'a key zfs loads from its location sends no passphrase');
+  // Make Permanent: the review says what stays and what goes, then the copies a run may roll back and those rolled back by hand, with the
+  // guide; a refused review has no button; the button sends the review's token; what failed beside it is said in amber.
+  const permanents = () => sent('makepermanent');
+  const guide = () => window.document.querySelector('.swal2-html-container a');
+  permanentReview = {error: asideName + '/kid is inside ' + asideName + ', set aside by a switch to an older snapshot: Make Permanent on ' + asideName};
+  window.makePermanent(asideName + '/kid');
+  await settle();
+  assert.deepEqual([title(), said(), icon(), window.document.querySelector('.swal2-confirm').style.display], ['Make Permanent' + asideName + '/kid', permanentReview.error, 'error', 'none'],
+    'a refused review says why, with no button');
+  window.Swal2.clickCancel();
+  await settle();
+  const stays = 'tank/data stays as it is, switched to tank/data@a. What it held before the switch, kept in ' + asideName + ', is destroyed.';
+  const goes = asideName + asideName + '/kid' + asideName + '@b';
+  permanentReview = {error: '', dataset: 'tank/data', snapshot: 'tank/data@a', aside: asideName, datasets: [asideName, asideName + '/kid'], snapshots: [asideName + '@b'],
+    reclaim: 3145728, copies: ['backup/data', 'pool/x on server box'], by_hand: ['pool/y on server nas'], token: 'reviewed'};
+  window.makePermanent(asideName);
+  await settle();
+  assert.deepEqual([title(), said(), icon(), window.document.querySelector('.swal2-confirm').textContent], ['Make Permanenttank/data', stays + 'This permanently destroys 3 item(s) and frees about 3 MiB:' + goes
+    + 'These ZFS copies got snapshots taken after tank/data@a. The next run of each may roll it back first, destroying those there:backup/datapool/x on server box'
+    + 'These are on a server with ZFS Master NG, which rolls back nothing it is sent. Their runs stop until you roll each back there. Guidepool/y on server nas', 'warning', 'Make Permanent'], 'the review');
+  assert.equal(guide().href, 'https://github.com/chodeus/ZFS-Master-NG/wiki/Warnings#roll-a-copy-back-on-its-server', 'the guide to rolling back by hand');
+  window.Swal2.clickCancel();
+  await settle();
+  assert.equal(permanents().length, 0, 'Cancel makes nothing permanent');
+  permanentReview = {...permanentReview, reclaim: null, copies: [], by_hand: []};
+  window.makePermanent(asideName);
+  await settle();
+  assert.deepEqual([said(), guide()], [stays + 'This permanently destroys 3 item(s):' + goes, null], 'no copies, and what it frees unread: neither said');
+  const made = 'Made the switch to tank/data@a permanent: ' + asideName + ' is destroyed, and with it what tank/data held before the switch.';
+  permanentAnswer = JSON.stringify({succeeded: {[asideName]: made}, failed: []});
+  await confirm();
+  assert.deepEqual([permanents(), title(), said(), icon()], [[{cmd: 'makepermanent', zdataset: asideName, token: 'reviewed'}], 'Make Permanent Result', made, 'info'],
+    'Make Permanent sends the review\'s token and shows the answer');
+  window.Swal2.close();
+  await settle();
+  const permanentOutcome = async answer => {
+    permanentAnswer = answer;
+    window.makePermanent(asideName);
+    await settle();
+    await confirm();
+    if (answer === null) replies.at(-1).reject();
+    await settle();
+    const amber = window.document.getElementById('zfsm-switch-said');
+    const seen = [title(), said(), icon(), amber ? amber.textContent : null];
+    window.Swal2.close();
+    await settle();
+    return seen;
+  };
+  const left = 'Schedules of ' + asideName + ': not removed (they could not be saved): Remove them in Settings';
+  assert.deepEqual(await permanentOutcome(JSON.stringify({succeeded: {[asideName]: made}, failed: {['Schedules of ' + asideName]: 'not removed (they could not be saved): Remove them in Settings'}})),
+    ['Make Permanent Result', made + ' ' + left, 'warning', ' ' + left], 'schedules it could not remove, in amber beside what it did');
+  assert.deepEqual(await permanentOutcome(JSON.stringify({succeeded: [], failed: {[asideName]: 'Nothing was made permanent: tank/data is busy'}})),
+    ['Make Permanent Result', '\u2003\u2003' + asideName + ': Nothing was made permanent: tank/data is busy', 'error', null], 'a failure, as an error');
+  assert.deepEqual(await permanentOutcome('<br>Fatal error'), ['Make Permanent Result', 'The answer could not be read. Whether it was made permanent is not known: reload the page to see.', 'error', null], 'an unreadable answer');
+  assert.deepEqual(await permanentOutcome(null), ['Make Permanent Result', 'The request failed. Whether it was made permanent is not known: reload the page to see.', 'error', null], 'a failed request');
   // Unlock takes any passphrase ZFS does (512 bytes at most), as Create Dataset sets one.
   window.eval(handlers('function unlockDataset(', 'function lockDataset('));
   window.unlockDataset('tank/enc');

@@ -235,7 +235,7 @@ same('', $refused($aside), 'and as it was');
 
 // Destroy refuses what Switch back needs, before its dry run: the dataset switched and one switched below it, the aside and one inside it, one
 // holding the aside; its confirm too, zfs only read. One that only inherits the mark, moved across or made while switched, goes.
-$first = function($name) { return "$name is part of a switch to an older snapshot: Switch back first"; };
+$first = function($name) { return "$name is part of a switch to an older snapshot: Switch Back or Make Permanent first"; };
 @unlink($work.'/calls.log');
 same(array($first('tank/data'), $first('tank/data/kid/deep'), $first($aside), $first("$aside/kid"), array('tank/data' => $first('tank/data'))),
 	array(zfsmDestroyPreview('tank/data', 1)['error'], zfsmDestroyPreview('tank/data/kid/deep', 0)['error'], zfsmDestroyPreview($aside, 1)['error'],
@@ -243,7 +243,7 @@ same(array($first('tank/data'), $first('tank/data/kid/deep'), $first($aside), $f
 same(array(), array_values(preg_grep('/^(?!get )/', $read('calls.log'))), 'zfs only read the marks');
 runProcess('zfs', array('create', 'tank/box'));
 runProcess('zfs', array('rename', $aside, 'tank/box/aside'));
-same('tank/box/aside, below tank/box, is part of a switch to an older snapshot: Switch back first', zfsmDestroyPreview('tank/box', 1)['error'], 'one holding the aside');
+same('tank/box/aside, below tank/box, is part of a switch to an older snapshot: Switch Back or Make Permanent first', zfsmDestroyPreview('tank/box', 1)['error'], 'one holding the aside');
 $restore();
 putenv('ZFSM_TEST_PREVIEW_GET_FAIL=tank/data/nob');
 same("tank/data/nob could not be read: cannot get property for 'tank/data/nob': Input/output error", zfsmDestroyPreview('tank/data/nob', 1)['error'], 'the marks unread: refused');
