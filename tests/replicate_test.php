@@ -459,6 +459,7 @@ same(array('tank/data@b', array('to' => 'b', 'guid' => '12', 'gone' => 'byhand')
 // The copy copied on (backup/data to tank/chain): its rollback destroys the mark there for tank/chain, so Make Permanent's mark at a takes its place
 // first, and the next run to tank/chain rolls that one back too. One that can't be made stops the rollback: nothing destroyed, nothing sent.
 $chain = 'backup/data#zfsmr_'.bin2hex('tank/chain');
+$about = function($verb) use ($calls, $chain) { return count(array_filter($calls($verb), function($line) use ($chain) { return strpos($line, $chain) !== false; })); };
 $chained = function() use ($permanent, $reset) {
 	$permanent();
 	same(array(0, 0), array(zfsmRunReplicate('backup/data', 'a', 'tank/chain'), zfsmRunReplicate('backup/data', 'byhand', 'tank/chain')), 'the copy copied on: a, then byhand');
@@ -486,12 +487,13 @@ putenv('ZFSM_TEST_DESTROY_FAIL='.$chain);
 same("backup/data could not be rolled back to a: cannot destroy '$chain': Input/output error", zfsmReplicateRollBack(zfsmReplicatePlan('tank/data', 'c', 'backup/data'), 'tank/data', array('server' => '')),
 	'the older one not removed: no rollback');
 putenv('ZFSM_TEST_DESTROY_FAIL');
-same(array(0, array($chain => '11')), array(zfsmRunReplicate('tank/data', 'c', 'backup/data'), array_column(zfsmReplicaMarks('backup/data', 'bookmark') ?? array(), 'guid', 'name')), 'then made again at a');
+$reset();
+same(array(0, array($chain => '11'), 1, 1), array(zfsmRunReplicate('tank/data', 'c', 'backup/data'), array_column(zfsmReplicaMarks('backup/data', 'bookmark') ?? array(), 'guid', 'name'), $about('destroy'), $about('bookmark')),
+	'then made again at a, by one destroy and one bookmark');
 // Marks the rollback leaves are not carried: another copy's at a, and one of Make Permanent's for tank/chain already at a, which stays as it is.
 $chained();
 same(array(0, 0), array(zfsmRunReplicate('backup/data', 'a', 'tank/other'), runProcess('zfs', array('bookmark', 'backup/data@a', $chain))['code']), 'a copy at a, and the mark for tank/chain at a');
 $reset();
-$about = function($verb) use ($calls, $chain) { return count(array_filter($calls($verb), function($line) use ($chain) { return strpos($line, $chain) !== false; })); };
 same(array(0, array('backup/data#'.zfsmReplicaBookmarkPrefix('tank/other').'a', $chain), 0, 0),
 	array(zfsmRunReplicate('tank/data', 'c', 'backup/data'), $names('backup/data', 'bookmark'), $about('bookmark'), $about('destroy')), 'none made or destroyed for them');
 // Its reads: a list that fails, and the snapshot gone since the plan read it.

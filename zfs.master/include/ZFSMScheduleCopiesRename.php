@@ -303,15 +303,18 @@ function zfsmScheduleCopiesInto($to, $old, $jobs, $server = '') {
 	return '';
 }
 
-// '' when the copy at $old on $target is $to's: its newest snapshot is on $to (as zfsmReplicaPlanOnto finds it), or it is a holder;
-// else why it stays.
+// '' when the copy at $old on $target is $to's: its newest snapshot is on $to (as zfsmReplicaPlanOnto finds it), or an older one is and $to holds
+// Make Permanent's mark for it (zfsmReplicaPlanRoll), or it is a holder; else why it stays.
 function zfsmScheduleCopiesWhose($target, $old, $to) {
 	list($held) = zfsmReplicaTargetSnapshots($target, $old);
 	if ($held === null) return 'not renamed with it, as its snapshots could not be read';
 	if (!$held) return zfsmReplicaHolder($target, $old) ? '' : 'left where it is, as it holds no snapshot of the renamed dataset';
 	$marks = zfsmReplicaMarks($to);
 	if ($marks === null) return 'not renamed with it, as the snapshots of the renamed dataset could not be read';
-	return in_array(end($held)['guid'], array_column($marks, 'guid'), true) ? '' : 'left where it is, as its newest snapshot is not on the renamed dataset';
+	$guids = array_column($marks, 'guid');
+	if (in_array(end($held)['guid'], $guids, true)) return '';
+	$roll = in_array(zfsmReplicaRollName($to, zfsmReplicaTargetMark($target, $old)), array_column($marks, 'name'), true);
+	return $roll && array_intersect(array_column($held, 'guid'), $guids) ? '' : 'left where it is, as its newest snapshot is not on the renamed dataset';
 }
 
 // The bookmarks on $to and below, named for their copies on $target (zfsmReplicaMarkKey), Make Permanent's too: those of $old and below,

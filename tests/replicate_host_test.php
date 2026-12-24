@@ -597,7 +597,10 @@ same(array(0, 0, 0), array(runProcess('zfs', array('destroy', 'tank/roll@b'))['c
 runProcess('zfs', array('bookmark', 'backup/roll@b', 'backup/roll#onward'));
 runProcess('zfs', array('snapshot', 'tank/roll@c'));
 $reset();
+putenv('ZFSM_TEST_CALL_LOG='.$work.'/calls.log');
 same(0, zfsmRunReplicate('tank/roll', 'c', 'backup/roll', null, false, 'box'), 'its next run');
+putenv('ZFSM_TEST_CALL_LOG');
+same(array(), array_values(preg_grep('~ -t snapshot,bookmark .* backup/roll$~', $read('calls.log'))), 'nothing read here by the name of the copy, which only box holds');
 $box = $ran($ssh());
 same(array("zfs 'get' '-H' '-p' '-o' 'value' 'guid' 'backup/roll@a'", "zfs 'rollback' '-r' 'backup/roll@a'"), array_values(preg_grep('/^zfs .(get|rollback). .*backup\/roll@/', $box)),
 	'rolls the copy back by zfs on box, once it is the snapshot read');
