@@ -364,6 +364,14 @@ same(array('normal: Replication of tank/data@c to backup/data finished (changes 
 same(1, substr_count((string)file_get_contents(zfsmLogFile()), "Replication of tank/data to backup/data rolls the copy back to a, destroying b, byhand, which this dataset does not have\n"), 'and logged');
 runProcess('zfs', array('snapshot', 'tank/data@d'));
 same(array('incremental', null, null), array_values(array_intersect_key(zfsmReplicatePlan('tank/data', 'd', 'backup/data'), array('mode' => 1, 'roll_mark' => 1, 'rollback' => 1))), 'and nothing to roll back after');
+// By hand, a rollback needs Destructive Mode (README), in the dialog and at the start; with Replace ticked the old copy goes aside instead.
+$permanent();
+$off = 'backup/data could not be rolled back to a: '.ZFSM_DESTRUCTIVE_OFF;
+same(array($off, array('tank/data' => $off), array()), array(zfsmReplicatePreview('tank/data', 'c', 'backup/data', $cfg)['error'] ?? null, zfsmStartReplicate('tank/data', 'c', 'backup/data', $cfg)['failed'], $calls('rollback')),
+	'Destructive Mode off: refused in the dialog and at the start, nothing rolled back');
+$plan = zfsmReplicatePreview('tank/data', 'c', 'backup/data', $cfg, '', false, array('replace' => true));
+same(array(true, true, null), array($plan['can_proceed'], is_string($plan['replace'] ?? null), $plan['rollback']), 'with Replace ticked: replaced instead');
+same('a', zfsmReplicatePreview('tank/data', 'c', 'backup/data', array('destructive_mode' => 1) + $cfg)['rollback']['to'] ?? null, 'Destructive Mode on: the dialog rolls it back');
 // A scheduled run tells it even while its schedule works (zfsmScheduleNotifier's news).
 $permanent();
 $told = array();

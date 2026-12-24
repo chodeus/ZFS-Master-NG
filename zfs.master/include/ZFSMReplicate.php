@@ -11,7 +11,9 @@ function zfsmStartReplicate($zdataset, $snapshot, $zdest, $cfg, $server = '', $k
 	$ticks = zfsmReplicateTicks($choices);
 	$target = zfsmReplicaTargetOpen($server);
 	try {
-		$plan = zfsmReplicatePlan($zdataset, $snapshot !== '' ? $snapshot : null, $zdest, array('new_name' => $new_name, 'estimate' => false, 'target' => $target) + $ticks);
+		// A rollback by hand needs Destructive Mode, as the README says; a scheduled run's is Make Permanent's own, which needed it.
+		$plan = zfsmReplicatePlan($zdataset, $snapshot !== '' ? $snapshot : null, $zdest, array('new_name' => $new_name, 'estimate' => false, 'target' => $target,
+			'may_roll' => zfsmDestructiveMode($cfg)) + $ticks);
 	} finally {
 		zfsmReplicaDisconnect($target);
 	}

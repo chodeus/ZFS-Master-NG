@@ -166,7 +166,7 @@ function zfsmReplicatePlan($zdataset, $snapshot, $zdest, $with = array()) {
 	$roll = zfsmReplicaRollName($zdataset, $key);
 	$plan = array('can_proceed' => true, 'mode' => 'full', 'snapshot' => $from, 'dest' => $zdest, 'server' => $target['server'], 'mark' => $key, 'raw' => $encryption !== 'off' && !($with['decrypt'] ?? false),
 		'how' => $encryption !== 'off' ? 'choice' : '', 'type' => $type, 'base' => null, 'token' => null, 'holder' => false, 'replace' => null,
-		'roll_mark' => in_array($roll, array_column($marks, 'name'), true) ? $roll : null, 'rollback' => null);
+		'roll_mark' => in_array($roll, array_column($marks, 'name'), true) ? $roll : null, 'rollback' => null, 'may_roll' => $with['may_roll'] ?? true);
 	list($token, $why) = $missing ? array('', '') : zfsmReplicaTargetToken($target, $zdest);
 	if ($token === null) return zfsmReplicaRefusal('Could not check whether '.$where.' holds a part-received replication'.$because($why));
 	if ($token !== '') {
@@ -315,7 +315,7 @@ function zfsmReplicaPlanRoll($plan, $target, $marks, $held) {
 		$base = zfsmReplicaPlanBase($marks, $held[$i]);
 		if ($base === null) continue;
 		$newer = array_slice($held, $i + 1);
-		$gone = zfsmReplicaRollGone($target, $plan['dest'], $held[$i], $newer);
+		$gone = $plan['may_roll'] ? zfsmReplicaRollGone($target, $plan['dest'], $held[$i], $newer) : ZFSM_DESTRUCTIVE_OFF;
 		$why = is_string($gone) ? $gone : zfsmReplicaRollWhyNot($target, $plan['dest'], $newer);
 		if ($why !== '') return zfsmReplicaTargetWhere($target, $plan['dest']).' could not be rolled back to '.$short($held[$i]).': '.$why;
 		return array($base, array('to' => $short($held[$i]), 'guid' => $held[$i]['guid'], 'gone' => zfsmKeepFirst($gone, ', ')));
@@ -424,7 +424,8 @@ function zfsmReplicatePreview($zdataset, $snapshot, $zdest, $cfg, $server = '', 
 		$options['area'] = $target['area'] ?? null;
 		if ($zdest === '' && !isset($target['error'])) return array_merge($options, array('can_proceed' => false, 'error' => ''));
 		// No snapshot picked means the run takes one first (zfsmStartReplicate).
-		return array_merge($options, zfsmReplicatePlan($zdataset, $snapshot !== '' ? $snapshot : null, $zdest, array('marks' => $marks, 'new_name' => zfsmNewSnapshotName($cfg, time()), 'target' => $target) + zfsmReplicateTicks($choices)));
+		return array_merge($options, zfsmReplicatePlan($zdataset, $snapshot !== '' ? $snapshot : null, $zdest, array('marks' => $marks, 'new_name' => zfsmNewSnapshotName($cfg, time()), 'target' => $target,
+			'may_roll' => zfsmDestructiveMode($cfg)) + zfsmReplicateTicks($choices)));
 	} finally {
 		zfsmReplicaDisconnect($target);
 	}

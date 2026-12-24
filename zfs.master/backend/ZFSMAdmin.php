@@ -80,7 +80,7 @@ function zfsmWithReadLimit($read) {
 }
 
 function zfsmRequireDestructiveMode($config, $subject) {
-	return zfsmDestructiveMode($config) ? null : zfsmFailure($subject, 'Destructive Mode is disabled in ZFS Master NG settings');
+	return zfsmDestructiveMode($config) ? null : zfsmFailure($subject, ZFSM_DESTRUCTIVE_OFF);
 }
 
 try {

@@ -226,6 +226,8 @@ $k = $name($t + 8100);
 same(array("normal: Scheduled copies under backup: 6 of 6 dataset(s) copied. Replication of tank/data@$k to backup/tank/data finished (changes since $m). The copy was first rolled back to $m, destroying byhand."),
 	$read('notify-detail.log'), 'told, with what it destroyed');
 same(array("backup/tank/data@$k"), array_keys($snaps('backup/tank/data')), 'the copy rolled back, then sent to');
+same("Scheduled copies under backup: 6 of 6 dataset(s) copied. Rolled back. p1; p2; p3; and 1 more",
+	zfsmScheduleCopiesSaid('backup', '6 of 6', '', array(), array(), array(), array(), array(), '', array('p1', 'p2', 'p3', 'p4'), array(), array('Rolled back')), 'the news before the problems, not cut by them');
 // One rolled back whose send then fails is a problem only, not news too: its line says it once.
 runProcess('zfs', array('bookmark', "tank/data@$k", zfsmReplicaRollName('tank/data', 'backup/tank/data')));
 runProcess('zfs', array('snapshot', 'backup/tank/data@byhand'));
