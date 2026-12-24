@@ -95,8 +95,10 @@ $copies = array('backup/data', 'backup/data/kid', 'pool/x on server box');
 same(array($rolls, $copies, false), array(zfsmSwitchPermanentPlan($aside)['marks'], zfsmSwitchPermanentPlan($aside)['copies'], zfsmSwitchPermanentPlan($aside)['token'] === $token),
 	'the copies\' marks, and the token changes');
 same(array(false, $copies), array(isset(zfsmSwitchPermanentReview($aside)['marks']), zfsmSwitchPermanentReview($aside)['copies']), 'the review: where the copies are, not the marks');
+$before = zfsmSwitchPermanentPlan($aside)['token'];
 $zfs('bookmark', 'tank/data@b', "tank/data#zfsmr_$hd");
-same(array(array_slice($rolls, 1), $copies), array(zfsmSwitchPermanentPlan($aside)['marks'], zfsmSwitchPermanentPlan($aside)['copies']), 'one there already: not made again');
+same(array(array_slice($rolls, 1), $copies, false), array(zfsmSwitchPermanentPlan($aside)['marks'], zfsmSwitchPermanentPlan($aside)['copies'], zfsmSwitchPermanentPlan($aside)['token'] === $before),
+	'one there already: not made again, and the token changes');
 $zfs('create', 'tank/else');
 $zfs('snapshot', 'tank/else@b');
 $zfs('clone', 'tank/else@b', "$aside/other");

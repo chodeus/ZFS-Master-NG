@@ -403,6 +403,14 @@ same(array("warning: Replication of tank/data@c to backup/data finished (changes
 	$read('notify-detail.log'), 'the mark that stays is told');
 same(0, zfsmRunReplicate('tank/data', 'd', 'backup/data', null, true), 'the next run');
 same(array('tank/data#'.zfsmReplicaBookmarkPrefix('backup/data').'d'), $names('tank/data', 'bookmark'), 'takes the mark away');
+// Of two snapshots both hold, the newest: only what the dataset no longer has goes.
+$fresh();
+same(array(0, 0), array(zfsmRunReplicate('tank/data', 'a', 'backup/data'), zfsmRunReplicate('tank/data', 'b', 'backup/data')), 'a copy holding a and b');
+runProcess('zfs', array('snapshot', 'backup/data@byhand'));
+runProcess('zfs', array('bookmark', 'tank/data@b', $roll));
+runProcess('zfs', array('snapshot', 'tank/data@c'));
+same(array('tank/data@b', array('to' => 'b', 'guid' => '12', 'gone' => 'byhand')), array_values(array_intersect_key(zfsmReplicatePlan('tank/data', 'c', 'backup/data'), array('base' => 1, 'rollback' => 1))),
+	'back to b, not a');
 
 // When one side fails the other does too; the notification gives the side that failed first.
 $fresh();
@@ -761,6 +769,13 @@ file_put_contents($work.'/pool/datasets', "backup/replicas/tower/empty\tfilesyst
 same($warning('backup/replicas/tower/empty on server nas already exists and has no snapshots', 'Replicate can\'t put a copy there', 'the-name-is-taken'),
 	$guide(zfsmReplicatePreview('tank/data', 'b', 'empty', $cfg, 'nas')), 'and so is a name taken there');
 file_put_contents($work.'/pool/datasets', implode('', array_filter(file($work.'/pool/datasets'), function($line) { return strpos($line, "backup/replicas/tower/empty\t") !== 0; })));
+// A trusted server's checker rolls nothing back: with Make Permanent's mark, a copy there that no longer matches is refused as before.
+$server_roll = zfsmReplicaRollName('tank/data', 'nas@backup/replicas/tower/data');
+runProcess('zfs', array('snapshot', 'backup/replicas/tower/data@byhand'));
+runProcess('zfs', array('bookmark', 'tank/data@c', $server_roll));
+same('backup/replicas/tower/data@byhand is not on this dataset, so backup/replicas/tower/data on server nas can\'t be updated without destroying it',
+	zfsmReplicatePreview('tank/data', 'c', 'data', $cfg, 'nas')['error'], 'a copy on a trusted server: no rollback');
+same(array(0, 0), array(runProcess('zfs', array('destroy', 'backup/replicas/tower/data@byhand'))['code'], runProcess('zfs', array('destroy', $server_roll))['code']), 'both gone again');
 // What stops the plan at nas's hello, or at this server's key before it: the error as the log has it, and the warning.
 $hello = function() use ($cfg, $guide) { $plan = zfsmReplicatePreview('tank/data', 'c', 'data', $cfg, 'nas'); return array($plan['error'], $guide($plan)); };
 putenv('ZFSM_TEST_ACCEPT=');

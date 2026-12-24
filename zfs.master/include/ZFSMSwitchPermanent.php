@@ -124,7 +124,7 @@ function zfsmSwitchPermanentMarks($zdataset, $aside, $away) {
 		$pair = explode('@', $origin, 2)[0];
 		$split = zfsmReplicaBookmarkSplit($name);
 		$copy = $split === null ? null : zfsmReplicaMarkTarget($split[0]);
-		if ($copy === null || !isset($away[$part]) || $pair !== $zdataset.substr($part, strlen($aside))) continue;
+		if ($copy === null || $pair !== $zdataset.substr($part, strlen($aside))) continue;
 		$copies[] = zfsmReplicaTargetWhere($copy, $copy['dest']);
 		$mark = zfsmReplicaRollName($pair, $split[0]);
 		if (!in_array($mark, $names, true)) $marks[$mark] = array($origin, $mark);
