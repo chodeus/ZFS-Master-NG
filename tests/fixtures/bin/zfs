@@ -272,9 +272,10 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		fi
 		# The bookmarks of each dataset named and below; ZFSM_TEST_BOOKMARKS_FAIL=1 fails the read.
 		if [ "$*" = "list -H -p -r -t snapshot,bookmark -o name,guid $last_arg" ]; then
-			# A pool's snapshots and bookmarks, and their guids (zfsmReplicaCloneTwin). ZFSM_TEST_GUIDS_FAIL=1 fails it.
+			# A pool's snapshots and bookmarks, and their guids (zfsmReplicaCloneTwin). ZFSM_TEST_GUIDS_FAIL: 1 fails it, a dataset's name fails that one and exits 0, as zfs does.
 			[ "${ZFSM_TEST_GUIDS_FAIL:-0}" = 1 ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; exit 1; }
-			awk -F'\t' -v d="$last_arg" '$1 ~ /[@#]/ && $1 ~ ("^" d "[/@#]") { print $1 "\t" $2 }' "$R/marks"
+			[ -z "${ZFSM_TEST_GUIDS_FAIL:-}" ] || printf "cannot open '%s': Input/output error\n" "$ZFSM_TEST_GUIDS_FAIL" >&2
+			awk -F'\t' -v d="$last_arg" -v f="${ZFSM_TEST_GUIDS_FAIL:-}" '$1 ~ /[@#]/ && $1 ~ ("^" d "[/@#]") && (f == "" || index($1, f "@") != 1 && index($1, f "#") != 1) { print $1 "\t" $2 }' "$R/marks"
 			exit 0
 		fi
 		if [ "$4" = name,guid ] && [ "$6" = bookmark ] && [ "$7" = -r ]; then

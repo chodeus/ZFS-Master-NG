@@ -210,8 +210,8 @@ function zfsmReplicatePlan($zdataset, $snapshot, $zdest, $with = array()) {
 		foreach ($marks as $mark) if (strncmp($mark['name'], $prefix, strlen($prefix)) === 0 || $mark['name'] === $plan['roll_mark']) return zfsmReplicaRefusal($now.', though this dataset made a copy there before; this schedule sends only changes, so replicate it once by hand to make a new copy');
 	}
 	$plan = zfsmReplicaPlanCrypt($plan, $target, $zdataset);
+	if ($missing && !is_string($plan)) $plan = zfsmReplicaPlanClone($plan, $target, $zdataset);
 	if (is_string($plan)) return zfsmReplicaRefusal($plan);
-	if ($missing) $plan = zfsmReplicaPlanClone($plan, $target, $zdataset);
 	return array_merge($plan, array('size' => $from === null || ($with['estimate'] ?? true) === false ? null : zfsmReplicateEstimate($plan)));
 }
 
@@ -254,7 +254,7 @@ function zfsmReplicaPlanCrypt($plan, $target, $zdataset) {
 	$crypt = false;
 	if ($plan['mode'] === 'incremental' || !$plan['raw']) {
 		list($crypt, $why) = zfsmReplicaTargetCrypt($target, $into);
-		if ($crypt === null) return 'Whether '.zfsmReplicaTargetWhere($target, $into).' is encrypted could not be read'.($why !== '' ? ': '.$why : '');
+		if ($crypt === null) return zfsmReplicaCryptUnread($target, $into, $why);
 	}
 	if ($plan['mode'] === 'incremental') $plan = zfsmReplicaPlanMade($plan, $crypt);
 	if ($plan['raw']) return $plan;
@@ -409,6 +409,11 @@ function zfsmReplicaHolderSaid($where) {
 // Why the snapshots of the copy at $where (zfsmReplicaTargetSnapshots) could not be read.
 function zfsmReplicaUnread($where, $why) {
 	return 'The snapshots of '.$where.' could not be read'.($why !== '' ? ': '.$why : '');
+}
+
+// The refusal when whether $zdest on $target is encrypted (zfsmReplicaTargetCrypt) could not be read.
+function zfsmReplicaCryptUnread($target, $zdest, $why) {
+	return 'The encryption of '.zfsmReplicaTargetWhere($target, $zdest).' could not be read'.($why !== '' ? ': '.$why : '');
 }
 
 // $plan into a copy that holds no snapshot: in full with -F when it is a holder here or on a ZFS host, which keeps the copies below

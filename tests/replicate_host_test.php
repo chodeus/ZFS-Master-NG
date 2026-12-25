@@ -417,13 +417,13 @@ putenv('ZFSM_TEST_SSH_FAIL=ssh: connect to host 10.0.20.12 port 22: Connection r
 $unasked = renameDataset('tank/deep9/cu', 'tank/cu3', 0, $cfg)['failed'];
 putenv('ZFSM_TEST_SSH_FAIL');
 unlink(zfsmReplicaDownFile('box'));
-same(array('Copy backup/cu/tank/deep9/cu on server box' => 'any copy there keeps its name, with those below it, as box could not be asked (Nothing answers SSH at 10.0.20.12 port 22: turn SSH on there, or check the port. ssh said: ssh: connect to host 10.0.20.12 port 22: Connection refused); a run that copies tank/cu3 there sends it in full'),
+same(array('Copy backup/cu/tank/deep9/cu on server box' => 'any copy there keeps its name, with those below it, as box could not be asked (Nothing answers SSH at 10.0.20.12 port 22: turn SSH on there, or check the port. ssh said: ssh: connect to host 10.0.20.12 port 22: Connection refused); a run that copies tank/cu3 there may send everything'),
 	$unasked, 'a box that can\'t be asked');
 same(array(true, false), array(zfsmDatasetExists('backup/cu/tank/deep9/cu'), zfsmDatasetExists('backup/cu/tank/cu3')), 'and nothing is renamed there');
 renameDataset('tank/cu3', 'tank/deep9/cu', 0, $cfg);
 $hosts_json = file_get_contents($work.'/flash/ssh/hosts.json');
 file_put_contents($work.'/flash/ssh/hosts.json', '{');
-same(array('Copy backup/cu/tank/deep9/cu on server box' => 'any copy there keeps its name, with those below it, as box could not be asked ('.rtrim(zfsmReplicaRemotesUnreadable('hosts'), '.').'); a run that copies tank/cu3 there sends it in full'),
+same(array('Copy backup/cu/tank/deep9/cu on server box' => 'any copy there keeps its name, with those below it, as box could not be asked ('.rtrim(zfsmReplicaRemotesUnreadable('hosts'), '.').'); a run that copies tank/cu3 there may send everything'),
 	renameDataset('tank/deep9/cu', 'tank/cu3', 0, $cfg)['failed'], 'nor while hosts.json is unread, as box may be a ZFS host');
 file_put_contents($work.'/flash/ssh/hosts.json', $hosts_json);
 renameDataset('tank/cu3', 'tank/deep9/cu', 0, $cfg);
@@ -630,6 +630,10 @@ runProcess('zfs', array('snapshot', 'tank/kept roll@k'));
 $ssh();
 $plan = zfsmReplicatePreview('tank/kept roll', 'k', 'backup/kept roll', $cfg, 'box');
 same(array('clone', 'tank/roll@c', 'backup/roll@c'), array($plan['mode'] ?? $plan['error'], $plan['base'] ?? null, $plan['origin'] ?? null), 'the preview says so');
+putenv("ZFSM_TEST_HOST_DROP_AT='encryptionroot'");
+same('The encryption root of backup/roll on server box could not be read: The connection to box dropped', zfsmReplicatePreview('tank/kept roll', 'k', 'backup/kept roll', $cfg, 'box')['error'] ?? null, 'the connection lost as its key is read: refused, saying so');
+putenv('ZFSM_TEST_HOST_DROP_AT');
+@unlink(zfsmReplicaDownFile('box'));
 $ssh();
 same(0, zfsmRunReplicate('tank/kept roll', 'k', 'backup/kept roll', null, false, 'box'), 'and it runs');
 same(1, count(preg_grep("~(^|\| )zfs 'receive' '-s' '-u' '-o' 'readonly=on' '-o' 'canmount=noauto' '-o' 'origin=backup/roll@c' 'backup/kept roll'$~", $ran($ssh()))), 'received by zfs on box with its origin named');

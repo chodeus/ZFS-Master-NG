@@ -159,7 +159,7 @@ same(array(array('A'), array('A', 'B')), array(zfsmTakeOverPlansSaid(array('box'
 putenv('ZFSM_TEST_HOST_DENY=rename');
 $taken = $take('tank/data');
 same(array("tank/data taken over, but '".$c."' on server box did not move: cannot rename '".$c."': permission denied. It is unmounted and Read Only where it was. Rolled back already: '".$c."'. "
-	."The first scheduled copy of 'tank/data', and of 'tank/data/kid', sends in full", true, 'on'), array($taken['error'], in_array($c, $box_names(), true), $box_prop($c, 'readonly')),
+	."The first scheduled copy of 'tank/data', and of 'tank/data/kid', may send everything", true, 'on'), array($taken['error'], in_array($c, $box_names(), true), $box_prop($c, 'readonly')),
 	'a step zfs refuses there says zfs\'s line and leaves the copy where it was, Read Only');
 putenv('ZFSM_TEST_HOST_DENY');
 putenv('ZFSM_TEST_HOST_UID');
@@ -231,7 +231,7 @@ $plan = zfsmTakeOverPreview('tank/data', $cfg)['plan'];
 $ssh();
 putenv('ZFSM_TEST_RENAME_FAIL='.$k);
 same("tank/data taken over; moved '".$c."' to 'backup/cu/tank/data' on server box, but '".$k."' on server box did not move: cannot rename '".$k."': dataset is busy. It is unmounted and Read Only where it was. "
-	."The first scheduled copy of 'tank/data/kid' sends in full", zfsmTakeOver('tank/data', $plan, $cfg)['error'], 'Take Over names the one it moved there and the one it did not, each on server box');
+	."The first scheduled copy of 'tank/data/kid' may send everything", zfsmTakeOver('tank/data', $plan, $cfg)['error'], 'Take Over names the one it moved there and the one it did not, each on server box');
 putenv('ZFSM_TEST_RENAME_FAIL');
 same(2, count(preg_grep('/^login$/', $ssh())), 'its review again on one connection to box, then both moves on one more');
 
