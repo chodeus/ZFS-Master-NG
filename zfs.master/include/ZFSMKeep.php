@@ -205,11 +205,11 @@ function zfsmKeepReplica($from, $zdataset, $keep) {
 }
 
 // Before a send: its snapshot and the snapshot it sends the changes since are held for the copy, so nothing removes them before a
-// run carries on one that stops (zfsmKeepRelease). One the copy's hold is on already counts. '' or why not.
+// run carries on one that stops (zfsmKeepRelease). One the copy's hold is on already counts. '' or why not. Not a clone's origin, which zfs keeps.
 function zfsmKeepHold($plan, $tag) {
 	$hold = zfsmKeepHoldTag($tag);
 	$failed = array();
-	foreach (array($plan['snapshot'], $plan['base']) as $snapshot) {
+	foreach (array($plan['snapshot'], $plan['origin'] === null ? $plan['base'] : null) as $snapshot) {
 		if ($snapshot === null || strpos($snapshot, '@') === false) continue;
 		$why = zfsmKeepHoldOne($hold, $snapshot);
 		if ($why !== '') $failed[] = $snapshot.' ('.$why.')';

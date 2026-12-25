@@ -127,7 +127,7 @@ same(array('tank/data#'.zfsmReplicaBookmarkPrefix('box@backup/host copy').'b'), 
 same(array('normal: Replication of tank/data@b to backup/host copy on server box finished (in full).'), $read('notify-detail.log'), 'the notification names box as a server');
 same(array('server' => 'box', 'dest' => 'backup/host copy'), zfsmReplicaLastDestination(zfsmReplicaMarks('tank/data')), 'and the dialog offers that copy next');
 $target = zfsmReplicaTargetOpen('box');
-same("ssh 10.0.20.12 zfs 'receive' '-s' '-u' '-o' 'readonly=on' '-o' 'canmount=noauto' 'backup/host copy'", zfsmReplicaTargetReceiveText($target, array('dest' => 'backup/host copy', 'holder' => false, 'type' => 'filesystem', 'how' => '', 'raw' => false)),
+same("ssh 10.0.20.12 zfs 'receive' '-s' '-u' '-o' 'readonly=on' '-o' 'canmount=noauto' 'backup/host copy'", zfsmReplicaTargetReceiveText($target, array('dest' => 'backup/host copy', 'holder' => false, 'type' => 'filesystem', 'how' => '', 'raw' => false, 'origin' => null, 'restart' => false)),
 	'the log shows the line box ran, after its PATH');
 zfsmReplicaDisconnect($target);
 
@@ -602,13 +602,35 @@ same(0, zfsmRunReplicate('tank/roll', 'c', 'backup/roll', null, false, 'box'), '
 putenv('ZFSM_TEST_CALL_LOG');
 same(array(), array_values(preg_grep('~ -t snapshot,bookmark .* backup/roll$~', $read('calls.log'))), 'nothing read here by the name of the copy, which only box holds');
 $box = $ran($ssh());
-same(array("zfs 'get' '-H' '-p' '-o' 'value' 'guid' 'backup/roll@a'", "zfs 'rollback' '-r' 'backup/roll@a'"), array_values(preg_grep('/^zfs .(get|rollback). .*backup\/roll@/', $box)),
-	'rolls the copy back by zfs on box, once it is the snapshot read');
+same(array("zfs 'get' '-H' '-p' '-o' 'name,value' 'clones' 'backup/roll@b'", "zfs 'get' '-H' '-p' '-o' 'value' 'guid' 'backup/roll@a'", "zfs 'rollback' '-r' 'backup/roll@a'"), array_values(preg_grep('/^zfs .(get|rollback). .*backup\/roll@/', $box)),
+	'rolls the copy back by zfs on box, once what it destroys has no clone and it is the snapshot read');
 same(1, count(preg_grep("/^zfs 'list' .*'bookmark' .*'backup\\/roll'$/", $box)), 'its bookmarks read by zfs on box');
 same(array(array('backup/roll@a', 'backup/roll@c'), array('tank/roll#'.zfsmReplicaBookmarkPrefix('box@backup/roll').'c')), array($names('backup/roll', 'snapshot'), $names('tank/roll', 'bookmark')),
 	'the copy holds a and c; the mark gone');
 same(array(array(), array('normal: Replication of tank/roll@c to backup/roll on server box finished (changes since a). The copy was first rolled back to a, destroying b, #onward.')),
 	array($names('backup/roll', 'bookmark'), $read('notify-detail.log')), 'its bookmark at b gone too; and told');
+$reset();
+
+// Hundreds of newer snapshots there, as hourly ones make, whose clones line by line are a longer answer than ssh's errors get.
+$many = array_map(function($n) { return 'backup/roll@hourly_2026-12-25_'.str_pad((string)$n, 12, '0', STR_PAD_LEFT); }, range(1, 200));
+$marks = file_get_contents($work.'/pool/marks');
+file_put_contents($work.'/pool/marks', implode('', array_map(function($name, $n) { return $name."\t7".$n."\t9".$n."\n"; }, $many, array_keys($many))), FILE_APPEND);
+$box = zfsmReplicaTargetOpen('box');
+same('', zfsmReplicaRollWhyNot($box, 'backup/roll', array_map(function($name) { return array('name' => $name); }, $many)), 'still read, so the copy can roll back');
+zfsmReplicaDisconnect($box);
+file_put_contents($work.'/pool/marks', $marks);
+$reset();
+
+// The first copy of a clone there is a clone too, once box holds a copy of the dataset it was made from (replicate_clone_test.php).
+runProcess('zfs', array('clone', 'tank/roll@c', 'tank/kept roll'));
+runProcess('zfs', array('snapshot', 'tank/kept roll@k'));
+$ssh();
+$plan = zfsmReplicatePreview('tank/kept roll', 'k', 'backup/kept roll', $cfg, 'box');
+same(array('clone', 'tank/roll@c', 'backup/roll@c'), array($plan['mode'] ?? $plan['error'], $plan['base'] ?? null, $plan['origin'] ?? null), 'the preview says so');
+$ssh();
+same(0, zfsmRunReplicate('tank/kept roll', 'k', 'backup/kept roll', null, false, 'box'), 'and it runs');
+same(1, count(preg_grep("~(^|\| )zfs 'receive' '-s' '-u' '-o' 'readonly=on' '-o' 'canmount=noauto' '-o' 'origin=backup/roll@c' 'backup/kept roll'$~", $ran($ssh()))), 'received by zfs on box with its origin named');
+same('backup/roll@c', trim(runProcess('zfs', array('get', '-H', '-p', '-o', 'value', 'origin', 'backup/kept roll'))['output']), 'as a clone');
 $reset();
 
 // A server's copy, one name, is no copy on a ZFS host that took its name since.
