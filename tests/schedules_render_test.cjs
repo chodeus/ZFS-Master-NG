@@ -42,9 +42,9 @@ try {
   const table = execFileSync('php', ['-n', '-d', 'display_errors=stderr', '-r', 'function publish($c, $m) {} require $argv[1]; $GLOBALS["zfsm_root"] = $argv[2]; echo zfsmSchedulesHtml(array());',
     path.join(plugin, 'backend/ZFSMOperations.php'), root], {encoding: 'utf8', env: {...process.env, ZFSM_TEST_JOB_DIR: jobs}});
   assert.equal((table.match(/<tbody/g) || []).length, 7, 'a tbody for each schedule');
-  assert.match(table, /<span class="zfsm-sched-what">Folder copies<\/span><\/td><td>Every dataset<div class="zfsm-sched-note">Leaves out appdata, backup_\*<\/div><\/td><td>\/<wbr>mnt\/<wbr>disk1\/<wbr>backups\/<wbr>a-long-folder-name<\/td><td>every day at 03:00<\/td><td><div>Mirror<\/div><\/td>/,
+  assert.match(table, /<span class="zfsm-sched-what">Folder copies<\/span><\/td><td>Every dataset<div class="zfsm-sched-note">Leaves out appdata, backup_\*<\/div><\/td><td>\/<wbr>mnt\/<wbr>disk1\/<wbr>backups\/<wbr>a-long-folder-name<\/td><td>every day at 03:00<\/td><td><div>Not since the server started<\/div><\/td><td><div>Mirror<\/div><\/td>/,
     'Copy Every Dataset to a Folder: every dataset, its Leave Out, its folder, when, a mirror');
-  assert.match(table, /<span class="zfsm-sched-what">No folder copies<\/span><\/td><td>cache\/<wbr>system and below<\/td><td>\/<wbr>mnt\/<wbr>disk1\/<wbr>backups\/<wbr>a-long-folder-name<\/td><td><\/td><td><\/td>/,
+  assert.match(table, /<span class="zfsm-sched-what">No folder copies<\/span><\/td><td>cache\/<wbr>system and below<\/td><td>\/<wbr>mnt\/<wbr>disk1\/<wbr>backups\/<wbr>a-long-folder-name<\/td><td><\/td><td><\/td><td><\/td>/,
     'a folder\'s None: the folder it is left out of, no time, no Keep');
   assert.match(table, /<tr><td colspan="7"[^>]*>3 run\(s\) in a row with a problem/, 'and the copy\'s warning on a line across');
   // A year before this one, so it says its year.
