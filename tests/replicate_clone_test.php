@@ -121,7 +121,17 @@ same(1, $run('tank/keep', 'k', 'backup/keep'), 'a run cut off');
 putenv('ZFSM_TEST_SEND_CUT');
 same(array(true, 0, 'backup/data@a'), array(zfsmDatasetMissing('backup/keep'), $run('tank/keep', 'k', 'backup/keep'), $get('origin', 'backup/keep')), 'leaves nothing either, and the next one lands');
 
-// With none, a run stopped part-way carries on, and the copy is still that clone.
+// Also with only a bookmark of a left on it, once that snapshot is gone.
+$fresh();
+same(0, $run('tank/data', 'a', 'backup/data'), 'tank/data@a is copied');
+file_put_contents($work.'/pool/datasets', "tank/twin\tfilesystem\n", FILE_APPEND);
+file_put_contents($work.'/pool/marks', "tank/twin#kept\t11\t10\n", FILE_APPEND);
+putenv('ZFSM_TEST_SEND_CUT=1');
+same(1, $run('tank/keep', 'k', 'backup/keep'), 'a run cut off');
+putenv('ZFSM_TEST_SEND_CUT');
+same(array(true, 0, 'backup/data@a'), array(zfsmDatasetMissing('backup/keep'), $run('tank/keep', 'k', 'backup/keep'), $get('origin', 'backup/keep')), 'leaves nothing, and the next one lands');
+
+// With only the bookmark this plugin made on tank/data itself, a run stopped part-way carries on, and the copy is still that clone.
 $fresh();
 same(0, $run('tank/data', 'a', 'backup/data'), 'tank/data@a is copied');
 putenv('ZFSM_TEST_GUIDS_FAIL=1');

@@ -30,11 +30,11 @@ function zfsmReplicaCloneCopies($marks, $server, $beside) {
 	return array_values($copies);
 }
 
-// Whether the pool of $from holds its snapshot $guid on another dataset too, or that can't be read: zfs send -t finds the base by its guid, may
-// pick that one, and then never carries on.
+// Whether another dataset in the pool of $from holds $guid too, as a snapshot or only a bookmark of it, or that can't be read: zfs send -t finds the
+// base by its guid, may pick that one, and then never carries on.
 function zfsmReplicaCloneTwin($from, $guid) {
-	$listed = runProcess('zfs', array('list', '-H', '-p', '-r', '-t', 'snapshot', '-o', 'name,guid', explode('/', $from, 2)[0]));
-	return ($listed['code'] ?? 1) !== 0 || count(preg_grep('/\t'.$guid.'$/D', zfsmLines($listed['output']))) > 1;
+	$listed = runProcess('zfs', array('list', '-H', '-p', '-r', '-t', 'snapshot,bookmark', '-o', 'name,guid', explode('/', $from, 2)[0]));
+	return ($listed['code'] ?? 1) !== 0 || preg_grep('/^(?!'.preg_quote($from, '/').'[@#]).*\t'.$guid.'$/D', zfsmLines($listed['output'])) !== array();
 }
 
 // Whether a clone of $copy, $from's, is locked by the key a copy in full would be: a clone takes its origin's key, or none, wherever it is.
