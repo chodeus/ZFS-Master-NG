@@ -303,6 +303,9 @@ assert.deepEqual([text('zfsm-schedules-status'), window.document.getElementById(
 window.zfsmScheduleRemove('0a1b2c3d');
 posts.pop().done({error: 'The schedules were saved, but Unraid\'s crontab could not be rebuilt (x)', schedules_html: 'tank/a to backup/a'});
 assert.deepEqual([text('zfsm-schedules-status'), text('zfsm-schedules')], ['The schedules were saved, but Unraid\'s crontab could not be rebuilt (x)', 'tank/a to backup/a'], 'one saved whose crontab was not rebuilt says so, and shows the list it saved');
+window.zfsmScheduleRemove('0a1b2c3d');
+posts.pop().done({said: 'A note', error: 'No crontab', schedules_html: 'None yet'});
+assert.deepEqual([text('zfsm-schedules-status'), window.document.getElementById('zfsm-schedules-status').style.color], ['A note. No crontab', 'rgb(226, 40, 40)'], 'its note too, as an error');
 
 // Focus a browser takes from the Remove it turns off comes back after a refusal; after a removal it goes to the Remove of the row now in
 // its place, else of the last row; focus outside the list, or moved while it waits, stays. Rows as the list's: Change Keep, then Remove.

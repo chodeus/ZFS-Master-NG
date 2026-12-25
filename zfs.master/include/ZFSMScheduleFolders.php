@@ -230,7 +230,9 @@ function zfsmFolderGivenUpSaid($was, $jobs, $cfg, $listed = null) {
 	}, ARRAY_FILTER_USE_KEY);
 	if (!$refused) return '';
 	$places = array_map(function($name, $held) use ($job) { return $name.' and below: '.zfsmFolderOf($job, $name).' '.$held; }, array_keys($refused), $refused);
-	return ucfirst($what).' can\'t copy '.zfsmKeepFirst($places).'. Press Leave Out in the Schedules of '.(count($refused) === 1 ? key($refused) : 'each').', or move the dated versions elsewhere';
+	// The Mirror's own dataset has no Leave Out.
+	$leave = isset($refused[$job['dataset']]) ? 'Move' : 'Press Leave Out in the Schedules of '.(count($refused) === 1 ? key($refused) : 'each').', or move';
+	return ucfirst($what).' can\'t copy '.zfsmKeepFirst($places).'. '.$leave.' the dated versions elsewhere';
 }
 
 // Save's note on $job, Dated versions placed in $jobs: the tops it copies ($copying: zfsmFolderPlan's) that hold more than versions, such

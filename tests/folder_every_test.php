@@ -263,6 +263,22 @@ same(array('Copy Every Dataset to a Folder' => 'copies into /mnt/disk1/backup/ca
 file_put_contents(zfsmScheduleFile(), json_encode(array($every, array('id' => 'a1a1a1a1', 'dataset' => 'tank/app') + $base)));
 same(array('the folder copies of tank/apps and below' => 'copies into /mnt/disk1/backup/tank_apps from its next run; the copy of the old name stays as it was until you remove it: '
 	.'/mnt/disk1/backup/tank_app'), $said('tank/app', 'tank/apps'), 'nor of one at the top with its own into the folder: that one says it');
+// Its own Mirror into a place that holds dated versions copies none of it; Dated versions go beside them, and one not mounted is left out, those below copied.
+$own_moves = function($copy, $mounted = true) use ($root, $every, $base, $said) {
+	$table = file_get_contents($root.'/proc/self/mounts');
+	if (!$mounted) file_put_contents($root.'/proc/self/mounts', preg_replace('/^tank\/apps .*\n/m', '', $table, -1, $gone));
+	same($mounted ? null : 1, $gone ?? null, 'the mount table as the case needs it');
+	file_put_contents(zfsmScheduleFile(), json_encode(array($every, array('id' => 'a1a1a1a1', 'dataset' => 'tank/apps', 'folder' => $copy) + $base)));
+	mkdir($root.'/mnt/disk1/backup/tank_app9/2024-01-01_0000', 0755, true);
+	$told = $said('tank/apps', 'tank/app9');
+	exec('rm -rf '.escapeshellarg($root.'/mnt/disk1/backup/tank_app9'));
+	$said('tank/app9', 'tank/apps');
+	file_put_contents($root.'/proc/self/mounts', $table);
+	return $told;
+};
+same(array(array('the folder copies of tank/app9 and below' => 'its next run copies none of tank/app9, as the folder of tank/app9 holds dated versions, which a mirror would remove'),
+	array('the folder copies of tank/app9 and below' => 'copies into /mnt/disk1/backup/tank_app9 from its next run'),
+	array('the folder copies of tank/app9 and below' => 'copies into /mnt/disk1/backup/tank_app9 from its next run')), array($own_moves('mirror'), $own_moves('versions'), $own_moves('mirror', false)), 'its own, renamed into a place that holds dated versions');
 // One with its own into the folder, at its place in the copy above: that copy's next run removes the copy of the old name.
 file_put_contents(zfsmScheduleFile(), json_encode(array($every, $deep)));
 same(array('the folder copies of cache/deep and below' => 'copies into /mnt/disk1/backup/cache_deep from its next run'), $said('cache/appdata/deep', 'cache/deep'),

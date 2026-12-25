@@ -418,7 +418,7 @@ same(array(true, '', $held('tank/web', 'tank_web'), false), $removed('ab00ab00')
 same(array(true, '', '', '/mnt/disk1/up'), array_merge(array_values(array_intersect_key($out = zfsmScheduleFolderLeaveOut('tank/web', '/mnt/disk1/up', $cfg), array('saved' => 0, 'why' => 0, 'said' => 0))),
 	array($above('tank/web')[0]['folder'])), 'Leave Out, as the note says');
 same(array(true, '', $held('tank/web', 'tank_web'), false), $removed($above('tank/web')[0]['left_out']), 'and Put Back');
-// One a run stopped in is a version too; one not complete, one its dataset holds itself, or an empty place is no version it lacks.
+// An empty place holds no version; a version a run did not complete is one.
 rmdir($up.'/tank_web/2024-01-01_0000');
 $records(array($webUp));
 same(array(array(true, $moved), array('/mnt/disk1/up' => '')), array($said($dated('tank/web', '/mnt/disk1/other', 0, 'ab00ab00')), $skipped('tank/web')), 'no versions there: nothing said');
@@ -462,10 +462,18 @@ same(array(array('/mnt/disk1/up' => ''), array('/mnt/disk1/up' => 'the folder of
 $pool('props', array("tank/app/kid\treadonly\ton", "tank/app/kid/deep\treadonly\toff"));
 same(array(array('/mnt/disk1/up' => 'tank/app/kid is Read Only'), array('/mnt/disk1/up' => '')), array($skipped('tank/app/kid'), $skipped('tank/app/kid/deep')), 'one between them left out');
 $pool('props', array());
+// So is one between them left to Sanoid, by its snapshots.
+$pool('marks', array("tank/app/kid@autosnap_2026-11-17_00:00:01_hourly\t13\t30"));
+same(array(array('/mnt/disk1/up' => 'tank/app/kid has Sanoid or Syncoid snapshots'), array('/mnt/disk1/up' => '')), array($skipped('tank/app/kid'), $skipped('tank/app/kid/deep')), 'one between them left to Sanoid');
+$pool('marks', array());
+// The Mirror's own dataset, whose Schedules has no Leave Out for it.
 mkdir($up.'/tank_app/2024-01-01_0000');
+file_put_contents(zfsmScheduleFile(), json_encode(array(array('folder' => 'mirror') + $appUp, $own('tank/app/kid', 'ab33ab33'))));
+same(array(true, '', "The folder copies of tank/app and below can't copy tank/app and below: /mnt/disk1/up/tank_app $fact. Move the dated versions elsewhere", false), $removed('ab33ab33'),
+	'the place of the Mirror\'s own dataset');
+rmdir($up.'/tank_app/2024-01-01_0000');
 rmdir($up.'/tank_app/kid/2024-01-01_0000');
 foreach (array('kid/deep', 'one', 'two') as $place) mkdir($up.'/tank_app/'.$place.'/2024-01-01_0000', 0755, true);
-rmdir($up.'/tank_app/2024-01-01_0000');
 $pool('datasets', array("tank\tfilesystem", "tank/app\tfilesystem", "tank/app/kid\tfilesystem", "tank/app/kid/deep\tfilesystem", "tank/app/one\tfilesystem", "tank/app/two\tfilesystem", "tank/web\tfilesystem"));
 file_put_contents($root.'/proc/self/mounts', $mounts."tank/app/kid/deep /mnt/tank/app/kid/deep zfs rw 0 0\ntank/app/one /mnt/tank/app/one zfs rw 0 0\ntank/app/two /mnt/tank/app/two zfs rw 0 0\n");
 $records(array($appUp));

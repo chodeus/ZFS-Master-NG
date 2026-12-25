@@ -120,7 +120,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			done
 			exit $code
 		fi
-		# And its read of snapshot names alone, sorted, bookmark names too when -t names them; with -d 1 <name> only that one's, with -r each
+		# And its read of snapshot names alone, sorted, bookmark names too when -t names them; with -d 1 each named one's alone, with -r each
 		# named one's and below, as zfs goes on past one that is gone. ZFSM_TEST_NAMES_FAIL=1 fails it, and ZFSM_TEST_COVER_FAIL's dataset fails here too, as zfs does.
 		# ZFSM_TEST_NAMES_PARTIAL=<start> leaves out the names that start so and exits 0, as zfs does past snapshots it can't list.
 		if [ "$4" = name ] && [ "$5" = -s ] && { [ "$8" = snapshot ] || [ "$8" = snapshot,bookmark ]; }; then
@@ -128,7 +128,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			b=0; [ "$8" = snapshot ] || b=1
 			code=0; deep=0
 			if contains_arg '-r' "$@"; then deep=1; while [ "$1" != -r ]; do shift; done; shift
-			elif contains_arg '-d' "$@"; then set -- "$last_arg"
+			elif contains_arg '-d' "$@"; then while [ "$1" != -d ]; do shift; done; shift 2
 			else set -- ''; fi
 			for under in "$@"; do
 			[ "$deep" = 0 ] || exists "$under" || { printf "cannot open '%s': dataset does not exist\n" "$under" >&2; code=1; continue; }

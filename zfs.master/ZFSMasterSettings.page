@@ -679,7 +679,7 @@ function zfsmScheduleLineDialog(button) {
 	}).then(function() { button.focus(); });
 }
 function zfsmSchedulesStatus(answer) {
-	$('#zfsm-schedules-status').text(answer.error || answer.said || '').css('color', answer.error ? '#e22828' : '');
+	$('#zfsm-schedules-status').text([answer.said, answer.error].filter(Boolean).join('. ')).css('color', answer.error ? '#e22828' : '');
 }
 // Snapshot and Replicate Every Dataset and Copy Every Dataset to a Folder, by their rows' id prefix: Days and Starts At for days of the week,
 // Cron Line for Custom (cron), the rest for any repeat.
