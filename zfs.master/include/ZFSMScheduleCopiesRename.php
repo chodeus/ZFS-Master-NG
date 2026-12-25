@@ -178,7 +178,7 @@ function zfsmScheduleCopiesStay($from, $to, $jobs, $as) {
 		$old = zfsmScheduleCopiesDest($job, $from);
 		$held = zfsmScheduleCopiesHolds($old, zfsmScheduleCopiesDest($job, $to), $to, $job['server']);
 		$stayed[zfsmReplicaTargetWhere(array('server' => $job['server']), $old)] = 'any copy there keeps its name, with those below it, as '.$as.'; a run that copies '
-			.$to.' there sends it in full'.($held !== '' ? ', and a stopped run\'s holds on its snapshots move to that copy, but '.$held : '');
+			.$to.' there may send everything'.($held !== '' ? ', and a stopped run\'s holds on its snapshots move to that copy, but '.$held : '');
 	}
 	return $stayed;
 }

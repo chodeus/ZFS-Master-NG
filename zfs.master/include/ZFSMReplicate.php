@@ -386,6 +386,7 @@ function zfsmReplicateLock($lock_file, $schedule) {
 // $tag: the copy's (zfsmKeepTag), whose holds each run puts on before its send and a landed one takes off. $scheduled: a schedule's.
 function zfsmReplicateSent($plan, $zdataset, $snapshot, $take, $target, $tag, $scheduled = false) {
 	$plan['size'] = zfsmReplicateEstimate($plan);
+	$plan['restart'] = $plan['origin'] !== null && zfsmReplicaCloneTwin($plan['base']);
 	$what = $plan['snapshot'].' to '.zfsmReplicaTargetWhere($target, $plan['dest']);
 	$how = $plan['mode'] === 'resume' ? ' (carried on from where it stopped)' : ($plan['base'] !== null ? ' (changes since '.$plan['since'].')' : ' (in full)');
 	zfsmLog('Replication of '.$what.$how.' started: zfs '.implode(' ', zfsmReplicateSendArgs($plan)).' | '.zfsmReplicaTargetReceiveText($target, $plan), LOG_NOTICE);

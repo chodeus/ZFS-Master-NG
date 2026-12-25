@@ -210,8 +210,8 @@ function zfsmReplicatePlan($zdataset, $snapshot, $zdest, $with = array()) {
 		foreach ($marks as $mark) if (strncmp($mark['name'], $prefix, strlen($prefix)) === 0 || $mark['name'] === $plan['roll_mark']) return zfsmReplicaRefusal($now.', though this dataset made a copy there before; this schedule sends only changes, so replicate it once by hand to make a new copy');
 	}
 	$plan = zfsmReplicaPlanCrypt($plan, $target, $zdataset);
+	if ($missing && !is_string($plan)) $plan = zfsmReplicaPlanClone($plan, $target, $zdataset);
 	if (is_string($plan)) return zfsmReplicaRefusal($plan);
-	if ($missing) $plan = zfsmReplicaPlanClone($plan, $target, $zdataset);
 	return array_merge($plan, array('size' => $from === null || ($with['estimate'] ?? true) === false ? null : zfsmReplicateEstimate($plan)));
 }
 

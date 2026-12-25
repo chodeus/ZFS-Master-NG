@@ -60,8 +60,9 @@ same('full', $mode('tank/keep', 'k', 'backup/keep'), 'no copy of the dataset it 
 same(0, $run('tank/data', 'a', 'backup/data'), 'tank/data@a is copied');
 $reset();
 $plan = zfsmReplicatePlan('tank/keep', 'k', 'backup/keep');
-same(array(true, 'clone', 'tank/data@a', 'backup/data@a', false, 1000), array($plan['can_proceed'], $plan['mode'], $plan['base'], $plan['origin'], $plan['restart'], $plan['size']), 'the plan names the snapshot and its copy, with the size of the changes');
+same(array(true, 'clone', 'tank/data@a', 'backup/data@a', 1000), array($plan['can_proceed'], $plan['mode'], $plan['base'], $plan['origin'], $plan['size']), 'the plan names the snapshot and its copy, with the size of the changes');
 same(array('send -P -v -n -L -i tank/data@a tank/keep@k'), array_values(preg_grep('/^send /', $read('calls.log'))), 'estimated as it is sent');
+same(array(), preg_grep('/^list .*snapshot,bookmark .*-r|^list .*-r .*snapshot,bookmark /', $read('calls.log')), 'and the dialog waits for no list of the whole pool');
 $reset();
 same(0, $run('tank/keep', 'k', 'backup/keep'), 'it runs');
 same(array(array('send -P -v -L -i tank/data@a tank/keep@k'), array('receive -s -u -o readonly=on -o canmount=noauto -o origin=backup/data@a backup/keep')), array($calls('send'), $calls('receive')), 'the changes, received with their origin named');
@@ -109,7 +110,8 @@ putenv('ZFSM_TEST_SEND_CUT');
 same(array(array('receive -u -o readonly=on -o canmount=noauto -o origin=tank/copies/data@a tank/copies/keep'), true), array($calls('receive'), zfsmDatasetMissing('tank/copies/keep')), 'leaves nothing there');
 same(array(0, 'tank/copies/data@a'), array($run('tank/keep', 'k', 'tank/copies/keep'), $get('origin', 'tank/copies/keep')), 'and the next one lands, as a clone of that copy, not of tank/data@a');
 same(0, $run('tank/data', 'a', 'backup/data'), 'a copy in the other pool too');
-same(array('clone', true), array_values(array_intersect_key(zfsmReplicatePlan('tank/keep', 'k', 'backup/keep'), array('mode' => 1, 'restart' => 1))), 'a run there starts again as well while the first is there');
+$reset();
+same(array(0, array('receive -u -o readonly=on -o canmount=noauto -o origin=backup/data@a backup/keep')), array($run('tank/keep', 'k', 'backup/keep'), $calls('receive')), 'a run there starts again as well while the first is there');
 
 // A copy of a there that no bookmark names, as another tool makes, or as tank/data is of what it was copied from: found by its guid.
 $fresh();
@@ -135,7 +137,7 @@ same(array(true, 0, 'backup/data@a'), array(zfsmDatasetMissing('backup/keep'), $
 $fresh();
 same(0, $run('tank/data', 'a', 'backup/data'), 'tank/data@a is copied');
 putenv('ZFSM_TEST_GUIDS_FAIL=1');
-same(true, zfsmReplicatePlan('tank/keep', 'k', 'backup/keep')['restart'], 'whether there is one unread: as if there were');
+same(true, zfsmReplicaCloneTwin('tank/data@a'), 'whether there is one unread: as if there were');
 putenv('ZFSM_TEST_GUIDS_FAIL');
 putenv('ZFSM_TEST_SEND_CUT=1');
 same(1, $run('tank/keep', 'k', 'backup/keep'), 'a run cut off');
@@ -170,12 +172,18 @@ same(0, $run('tank/ekeep', 'k', 'backup/locked/ekeep', array('decrypt' => true))
 same(array('receive -s -u -o readonly=on -o canmount=noauto -o zfs.master:raw=off -o origin=backup/locked/enc@e backup/locked/ekeep'), $calls('receive'), 'decrypted, as a clone, and marked');
 same('full', $mode('tank/ekeep', 'k', 'backup/locked/raw'), 'picked Raw, it is no clone of a decrypted copy');
 
-// What can't be read leaves it in full, which needs none of it.
-foreach (array('ZFSM_TEST_PROP_FAIL=tank/keep origin' => 'where it was made from', 'ZFSM_TEST_EACH_FAIL=encryptionroot' => 'either key', 'ZFSM_TEST_CRYPT_FAIL=backup/locked/data' => 'the copy\'s encryption') as $fail => $what) {
+// What can't be read refuses the run: in full it would send everything, though the dialog said only the changes.
+foreach (array('ZFSM_TEST_PROP_FAIL=tank/keep origin' => "What tank/keep was made from could not be read: cannot get property for 'tank/keep': Input/output error",
+	'ZFSM_TEST_MARKS_FAIL=tank/data' => 'The snapshots of tank/data could not be read', 'ZFSM_TEST_MARKS_FAIL=backup/locked/data' => 'The snapshots of backup/locked/data could not be read',
+	'ZFSM_TEST_CRYPT_FAIL=backup/locked/data' => "Whether backup/locked/data is encrypted could not be read: cannot get property for 'backup/locked/data': permission denied",
+	'ZFSM_TEST_EACH_FAIL=encryptionroot' => "Whether backup/locked/data and backup/locked have the same key could not be read: cannot get property for 'backup/locked': Input/output error") as $fail => $why) {
 	putenv($fail);
-	same('full', $mode('tank/keep', 'k', 'backup/locked/keep'), $what.' unread');
+	same($why, $mode('tank/keep', 'k', 'backup/locked/keep'), $fail);
 	putenv(strstr($fail, '=', true));
 }
+// A copy a bookmark still names, gone since, is no copy that can't be read.
+runProcess('zfs', array('destroy', '-r', 'backup/locked/data'));
+same('full', $mode('tank/keep', 'k', 'backup/locked/keep'), 'with that copy destroyed, in full');
 
 // A trusted server's checker takes no clone's stream: its plan stays in full, and nothing is read for it.
 $reset();

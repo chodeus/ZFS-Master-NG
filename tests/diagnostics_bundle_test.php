@@ -306,36 +306,36 @@ $log_lines = array(
 	"tank/CanaryTk Rp could not all be taken over: cannot set property for 'tank/CanaryTk Rp': permission denied. Set Read Only already: tank/CanaryTk Rp/a b, tank/CanaryTk Rp/c, tank/CanaryTk Rp/d, and 1 more",
 	"Moved 'tank/CanaryMv Old below it is mounted' to 'tank/CanaryMv Under/CanaryMv Src', a copy of 'tank/CanaryMv Src' that Syncoid made",
 	"tank/CanaryMv Src taken over, but 'tank/CanaryMv Busy' did not move: cannot rename 'tank/CanaryMv Busy': dataset is busy. It is unmounted and Read Only where it was; 'tank/CanaryMv Two' did not move: "
-		."whether it can move could not be read: cannot open 'tank/CanaryMv Two/kid': Input/output error. The first scheduled copy of 'tank/CanaryMv Src', and of 'tank/CanaryMv Kid', sends in full",
+		."whether it can move could not be read: cannot open 'tank/CanaryMv Two/kid': Input/output error. The first scheduled copy of 'tank/CanaryMv Src', and of 'tank/CanaryMv Kid', may send everything",
 	"tank/CanaryMv One taken over, but 'tank/CanaryMv Cp' did not move: cannot unmount '/mnt/tank/CanaryMv Cp': pool or dataset is busy. Unmounted already: 'tank/CanaryMv Cp/a.b', 'tank/CanaryMv Cp/c d'. "
-		.'The first scheduled copy of \'tank/CanaryMv One\' sends in full',
+		.'The first scheduled copy of \'tank/CanaryMv One\' may send everything',
 	"tank/CanaryMv Mf could not all be taken over: cannot set property for 'tank/CanaryMv Mf': permission denied; moved already: 'tank/CanaryMv Mc' to 'tank/CanaryMv Under/CanaryMv Mf'",
 	"tank/CanaryMv Mg could not all be taken over: cannot set property for 'tank/CanaryMv Mg': permission denied. Set Read Only already: 'tank/CanaryMv Ro x'; moved already: 'tank/CanaryMv Md' to 'tank/CanaryMv Under/CanaryMv Mg'. "
 		."'tank/CanaryMv Me' did not move: cannot rename 'tank/CanaryMv Me': dataset is busy. It is unmounted and Read Only where it was",
 	"tank/CanaryMv Sa taken over, but 'tank/CanaryMv Sb' did not move: 'tank/CanaryMv Sb/c d' below it changed after the review. It is unmounted and Read Only where it was; "
 		."'tank/CanaryMv Sc' did not move: the newest snapshot the review saw of 'tank/CanaryMv Sc/e f' below it could not be found again. It is unmounted and Read Only where it was. "
-		.'The first scheduled copy of \'tank/CanaryMv Sa\' sends in full',
+		.'The first scheduled copy of \'tank/CanaryMv Sa\' may send everything',
 	"tank/CanaryMv Th taken over, but 'tank/CanaryMv At', where the scheduled copies go already, was not set as copies made here are: cannot set property for 'tank/CanaryMv At': permission denied",
 	'tank/CanaryMv Ua taken over; moved \'tank/CanaryMv Uc Moved: 12\' to \'tank/CanaryMv Under/CanaryMv Ua\', \'tank/CanaryMv Ud\' to \'tank/CanaryMv Under/CanaryMv Ue\', '
-		."but 'tank/CanaryMv Ub' did not move: cannot rename 'tank/CanaryMv Ub': dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of 'tank/CanaryMv Ua' sends in full",
+		."but 'tank/CanaryMv Ub' did not move: cannot rename 'tank/CanaryMv Ub': dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of 'tank/CanaryMv Ua' may send everything",
 	'tank/CanaryMv Ti taken over, but \'tank/CanaryMv Au\', where the scheduled copies go already, is unmounted and Read Only, but \'tank/CanaryMv Au/g h\' below it changed after the review',
 	'tank/CanaryMv Tj taken over; moved \'tank/CanaryMv Aw\' to \'tank/CanaryMv Under/CanaryMv Tj\', but \'tank/CanaryMv Av\', where the scheduled copies go already, was not set as copies made here are: '
 		."cannot unmount '/mnt/tank/CanaryMv Av': pool or dataset is busy. Unmounted already: 'tank/CanaryMv Av/i j'",
 	"tank/CanaryMv Sd taken over, but 'tank/CanaryMv Se' did not move: cannot set property for 'tank/CanaryMv Se/k l': permission denied. Unmounted already: 'tank/CanaryMv Se/k l', 'tank/CanaryMv Se'. "
-		.'Set Read Only already: \'tank/CanaryMv Se\'. The first scheduled copy of \'tank/CanaryMv Sd\' sends in full',
+		.'Set Read Only already: \'tank/CanaryMv Se\'. The first scheduled copy of \'tank/CanaryMv Sd\' may send everything',
 	"tank/CanaryMv Sf taken over; moved 'tank/CanaryMv Sg' to 'tank/CanaryMv Under/CanaryMv Sf', but 'tank/CanaryMv Sg' moved with an error: cannot mount '/mnt/tank/CanaryMv Under/CanaryMv Sf': mountpoint is not a directory",
 	"Rolled back 'tank/CanaryMv Rb' to 'tank/CanaryMv Rb@CanaryRbSnap', a copy of 'tank/CanaryMv Rs' that Syncoid made, dropping 85.3 KiB written after it",
 	// And on a ZFS host, each copy named with its server.
 	"Moved 'hostpool/CanaryHostDir/CanaryHm Old' to 'hostpool/CanaryHostCu/CanaryHm Src' on server canaryhostbox, a copy of 'tank/CanaryHm Src' that Syncoid made",
 	"Rolled back 'hostpool/CanaryHostDir/CanaryHm Rb' to 'hostpool/CanaryHostDir/CanaryHm Rb@CanaryHmSnap' on server canaryhostbox, a copy of 'tank/CanaryHm Src' that Syncoid made, dropping 85.3 KiB written after it",
 	"tank/CanaryHm Src taken over, but 'hostpool/CanaryHostDir/CanaryHm Busy' on server canaryhostbox did not move: cannot rename 'hostpool/CanaryHostDir/CanaryHm Busy': permission denied. "
-		."It is unmounted and Read Only where it was. The first scheduled copy of 'tank/CanaryHm Src' sends in full",
+		."It is unmounted and Read Only where it was. The first scheduled copy of 'tank/CanaryHm Src' may send everything",
 	"tank/CanaryMv Rc taken over, but 'tank/CanaryMv Rd' did not move: 'tank/CanaryMv Rd/m n' below it could not be rolled back to its newest snapshot, CanaryRdSnap: "
-		."cannot rollback 'tank/CanaryMv Rd/m n': dataset is busy. It is unmounted and Read Only where it was. Rolled back already: 'tank/CanaryMv Rd'. The first scheduled copy of 'tank/CanaryMv Rc' sends in full",
+		."cannot rollback 'tank/CanaryMv Rd/m n': dataset is busy. It is unmounted and Read Only where it was. Rolled back already: 'tank/CanaryMv Rd'. The first scheduled copy of 'tank/CanaryMv Rc' may send everything",
 	"tank/CanaryFs The first scheduled copy of 123456789 taken over, but 'tank/CanaryFs Cp' did not move: cannot rename 'tank/CanaryFs Cp': dataset is busy. It is unmounted and Read Only where it was. "
-		.'The first scheduled copy of \'tank/CanaryFs The first scheduled copy of 123456789\' sends in full',
+		.'The first scheduled copy of \'tank/CanaryFs The first scheduled copy of 123456789\' may send everything',
 	"tank/CanaryFt. The first scheduled copy of 123456789 taken over, but 'tank/CanaryFt Cp' did not move: cannot rename 'tank/CanaryFt Cp': dataset is busy. It is unmounted and Read Only where it was. "
-		.'The first scheduled copy of \'tank/CanaryFt. The first scheduled copy of 123456789\' sends in full',
+		.'The first scheduled copy of \'tank/CanaryFt. The first scheduled copy of 123456789\' may send everything',
 	'Schedule 0a1b2c3e: Scheduled snapshots of 1 of 1 dataset(s) (tank/CanaryOwnSelf and below) taken. Not taken: '.zfsmScheduleSkipped('tank/CanaryOwnSelf', array('off', '/mnt/tank/CanaryOwnSelf', true)),
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwnOff not taken: its pool is not imported',
 	// An older log says why in its old words; a repeat set in Replicate that leaves its dataset out.
@@ -706,12 +706,12 @@ same("cannot open 'tank/".zfsmDiagToken('CanaryQt Old below it is mounted')."': 
 	'a name zfs quotes is whole to its closing quote, though it holds words the log uses');
 has('Moved ?'.$mv('Old below it is mounted').'? to ?tank/'.$token('CanaryMv Under').'/'.$token('CanaryMv Src').'?, a copy of ?'.$mv('Src')."? that Syncoid made\n", $log, 'a copy Take Over moved, where to, and of which, each name quoted and whole, the old one holding words the log uses');
 has($mv('Src').' taken over, but ?'.$mv('Busy').'? did not move: cannot rename ?'.$mv('Busy').'?: dataset is busy. It is unmounted and Read Only where it was; ?'.$mv('Two').'? did not move: '
-	.'whether it can move could not be read: cannot open ?'.$mv('Two').'/'.$token('kid').'?: Input/output error. The first scheduled copy of ?'.$mv('Src').'?, and of ?'.$mv('Kid')."?, sends in full\n",
+	.'whether it can move could not be read: cannot open ?'.$mv('Two').'/'.$token('kid').'?: Input/output error. The first scheduled copy of ?'.$mv('Src').'?, and of ?'.$mv('Kid')."?, may send everything\n",
 	$log, 'and copies that did not move, each with why');
 has($mv('One').' taken over, but ?'.$mv('Cp').'? did not move: cannot unmount ?/mnt/tank/'.$token('CanaryMv Cp').'?: pool or dataset is busy. Unmounted already: ?'.$mv('Cp').'/'.$token('a.b').'?, ?'
-	.$mv('Cp').'/'.$token('c d').'?. The first scheduled copy of ?'.$mv('One')."? sends in full\n", $log, 'one alone, those below it it unmounted, its source last');
+	.$mv('Cp').'/'.$token('c d').'?. The first scheduled copy of ?'.$mv('One')."? may send everything\n", $log, 'one alone, those below it it unmounted, its source last');
 has($mv('Sa').' taken over, but ?'.$mv('Sb').'? did not move: ?'.$mv('Sb').'/'.$token('c d').'? below it changed after the review. It is unmounted and Read Only where it was; ?'.$mv('Sc').'? did not move: '
-	.'the newest snapshot the review saw of ?'.$mv('Sc').'/'.$token('e f').'? below it could not be found again. It is unmounted and Read Only where it was. The first scheduled copy of ?'.$mv('Sa')."? sends in full\n",
+	.'the newest snapshot the review saw of ?'.$mv('Sc').'/'.$token('e f').'? below it could not be found again. It is unmounted and Read Only where it was. The first scheduled copy of ?'.$mv('Sa')."? may send everything\n",
 	$log, 'and copies not as the review saw them, naming which');
 has($mv('Mf').' could not all be taken over: cannot set property for ?'.$mv('Mf').'?: permission denied; moved already: ?'.$mv('Mc').'? to ?tank/'.$token('CanaryMv Under').'/'.$token('CanaryMv Mf')."?\n",
 	$log, 'and the copies it moved before the mark failed');
@@ -720,20 +720,20 @@ has($mv('Mg').' could not all be taken over: cannot set property for ?'.$mv('Mg'
 has($mv('Th').' taken over, but ?'.$mv('At').'?, where the scheduled copies go already, was not set as copies made here are: cannot set property for ?'.$mv('At')."?: permission denied\n",
 	$log, 'and one there already that could not be set as a copy made here');
 has($mv('Ua').' taken over; moved ?'.$mv('Uc Moved: 12').'? to ?tank/'.$token('CanaryMv Under').'/'.$token('CanaryMv Ua').'?, ?'.$mv('Ud').'? to ?tank/'.$token('CanaryMv Under').'/'.$token('CanaryMv Ue').'?, but '
-	.'?'.$mv('Ub').'? did not move: cannot rename ?'.$mv('Ub').'?: dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of ?'.$mv('Ua')."? sends in full\n", $log,
+	.'?'.$mv('Ub').'? did not move: cannot rename ?'.$mv('Ub').'?: dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of ?'.$mv('Ua')."? may send everything\n", $log,
 	'and each that moved, a name holding words the log uses whole, then those that did not');
 has($mv('Ti').' taken over, but ?'.$mv('Au').'?, where the scheduled copies go already, is unmounted and Read Only, but ?'.$mv('Au').'/'.$token('g h')."? below it changed after the review\n",
 	$log, 'and one there already that changed after the review');
 has($mv('Tj').' taken over; moved ?'.$mv('Aw').'? to ?tank/'.$token('CanaryMv Under').'/'.$token('CanaryMv Tj').'?, but ?'.$mv('Av').'?, where the scheduled copies go already, was not set as copies made here are: '
 	.'cannot unmount ?/mnt/tank/'.$token('CanaryMv Av').'?: pool or dataset is busy. Unmounted already: ?'.$mv('Av').'/'.$token('i j')."?\n", $log, 'and each moved with one there already left unmounted');
 has($mv('Sd').' taken over, but ?'.$mv('Se').'? did not move: cannot set property for ?'.$mv('Se').'/'.$token('k l').'?: permission denied. Unmounted already: ?'.$mv('Se').'/'.$token('k l').'?, ?'.$mv('Se')
-	.'?. Set Read Only already: ?'.$mv('Se').'?. The first scheduled copy of ?'.$mv('Sd')."? sends in full\n", $log, 'and one partly set, each name it set ended where the next sentence starts');
+	.'?. Set Read Only already: ?'.$mv('Se').'?. The first scheduled copy of ?'.$mv('Sd')."? may send everything\n", $log, 'and one partly set, each name it set ended where the next sentence starts');
 has($mv('Sf').' taken over; moved ?'.$mv('Sg').'? to ?tank/'.$token('CanaryMv Under').'/'.$token('CanaryMv Sf').'?, but ?'.$mv('Sg').'? moved with an error: cannot mount ?/mnt/tank/'.$token('CanaryMv Under').'/'
 	.$token('CanaryMv Sf')."?: mountpoint is not a directory\n", $log, 'and one moved with an error');
 has('Rolled back ?'.$mv('Rb').'? to ?'.$mv('Rb').'@'.$token('CanaryRbSnap').'?, a copy of ?'.$mv('Rs')."? that Syncoid made, dropping 85.3 KiB written after it\n", $log,
 	'a copy Take Over rolled back, to which snapshot, and of which, each name quoted and whole');
 has($mv('Rc').' taken over, but ?'.$mv('Rd').'? did not move: ?'.$mv('Rd').'/'.$token('m n').'? below it could not be rolled back to its newest snapshot, '.$token('CanaryRdSnap')
-	.': cannot rollback ?'.$mv('Rd').'/'.$token('m n').'?: dataset is busy. It is unmounted and Read Only where it was. Rolled back already: ?'.$mv('Rd').'?. The first scheduled copy of ?'.$mv('Rc')."? sends in full\n",
+	.': cannot rollback ?'.$mv('Rd').'/'.$token('m n').'?: dataset is busy. It is unmounted and Read Only where it was. Rolled back already: ?'.$mv('Rd').'?. The first scheduled copy of ?'.$mv('Rc')."? may send everything\n",
 	$log, 'and one that could not be rolled back, its snapshot named alone hidden too, with those rolled back already');
 $hm = function($name) use ($token) { return 'hostpool/'.$token('CanaryHostDir').'/'.$token('CanaryHm '.$name); };
 $box = ' on server '.$token('canaryhostbox');
@@ -742,7 +742,7 @@ has('Moved ?'.$hm('Old').'? to ?hostpool/'.$token('CanaryHostCu').'/'.$token('Ca
 has('Rolled back ?'.$hm('Rb').'? to ?'.$hm('Rb').'@'.$token('CanaryHmSnap').'?'.$box.', a copy of ?tank/'.$token('CanaryHm Src')."? that Syncoid made, dropping 85.3 KiB written after it\n", $log,
 	'and one it rolled back there');
 has('tank/'.$token('CanaryHm Src').' taken over, but ?'.$hm('Busy').'?'.$box.' did not move: cannot rename ?'.$hm('Busy').'?: permission denied. It is unmounted and Read Only where it was. '
-	.'The first scheduled copy of ?tank/'.$token('CanaryHm Src')."? sends in full\n", $log, 'and one that did not move there, with why');
+	.'The first scheduled copy of ?tank/'.$token('CanaryHm Src')."? may send everything\n", $log, 'and one that did not move there, with why');
 $rp = 'hostpool/'.$token('CanaryHostDir').'/'.$token('CanaryRp Copy');
 has('Replication of tank/'.$ds.' to '.$rp.$box.' replaces the copy, which no longer matched; the old copy is now hostpool/'.$token('CanaryHostDir').'/'.$token('CanaryRp Copy_replaced_20261216_2015')."\n", $log,
 	'a copy renamed aside on a ZFS host: each name is a token, spaces and all, and its server too');
@@ -816,10 +816,10 @@ has($fd.': 1 of 1 dataset(s) copied. tank/'.$ds.' was copied, but its snapshot c
 	.": dataset is busy\n", $log, 'a snapshot that stays, and zfs\'s reason');
 $fs = 'tank/'.$token('CanaryFs The first scheduled copy of 123456789');
 has($fs.' taken over, but ?tank/'.$token('CanaryFs Cp').'? did not move: cannot rename ?tank/'.$token('CanaryFs Cp').'?: dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of ?'.$fs
-	."? sends in full\n", $log, 'an old source name holding the full-send sentence is whole each time');
+	."? may send everything\n", $log, 'an old source name holding the full-send sentence is whole each time');
 $ft = 'tank/'.$token('CanaryFt. The first scheduled copy of 123456789');
 has($ft.' taken over, but ?tank/'.$token('CanaryFt Cp').'? did not move: cannot rename ?tank/'.$token('CanaryFt Cp').'?: dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of ?'.$ft
-	."? sends in full\n", $log, 'and one with a full stop before that sentence');
+	."? may send everything\n", $log, 'and one with a full stop before that sentence');
 has($own.'of tank/'.$token('CanaryOwnOff')." not taken: its pool is not imported\n", $log, 'of one whose pool is not imported');
 has($own.'of tank/'.$token('CanaryOldRo').' not taken: tank/'.$token('CanaryOldRo').' is read-only, as a copy received here is: a snapshot in it stops the next replication into it; remove its schedule in Settings'."\n",
 	$log, 'and one in the old words');

@@ -243,7 +243,7 @@ $pool('props', array_merge($read('pool/props'), array("copies\treadonly\ton")));
 $last = 'tank/data@'.$name($t + 15000);
 $pool('holds', array("$last\t".$tag('copies/tank/data'), "$last\tkeep"));
 $reset();
-same(array('succeeded' => array('tank/moved' => 0), 'failed' => array('Copy copies/tank/data on server nas' => 'any copy there keeps its name, with those below it, as a server with ZFS Master NG renames no copy; a run that copies tank/moved there sends it in full')),
+same(array('succeeded' => array('tank/moved' => 0), 'failed' => array('Copy copies/tank/data on server nas' => 'any copy there keeps its name, with those below it, as a server with ZFS Master NG renames no copy; a run that copies tank/moved there may send everything')),
 	renameDataset('tank/data', 'tank/moved', 0, $cfg), 'the rename says the copy on nas keeps its name');
 same(array(true, false), array(in_array('copies/tank/data', array_map(function($line) { return explode("\t", $line)[0]; }, $read('pool/datasets')), true), in_array('copies/tank/moved', array_map(function($line) { return explode("\t", $line)[0]; }, $read('pool/datasets')), true)),
 	'the dataset here at that path stays');
@@ -257,7 +257,7 @@ same(array("$moved\tkeep"), $holds('tank/moved'), 'which takes the hold off');
 $held = 'tank/moved@'.$name($t + 18000);
 $pool('holds', array_merge($read('pool/holds'), array("$held\t".$tag('copies/tank/moved'))));
 putenv('ZFSM_TEST_HOLD_FAIL=1');
-same(array('Copy copies/tank/moved on server nas' => 'any copy there keeps its name, with those below it, as a server with ZFS Master NG renames no copy; a run that copies tank/again there sends it in full, and a stopped run\'s holds on its snapshots move to that copy, but not all its holds were: tank/again@'.$name($t + 18000).' (cannot hold snapshot \'tank/again@'.$name($t + 18000).'\': permission denied)'),
+same(array('Copy copies/tank/moved on server nas' => 'any copy there keeps its name, with those below it, as a server with ZFS Master NG renames no copy; a run that copies tank/again there may send everything, and a stopped run\'s holds on its snapshots move to that copy, but not all its holds were: tank/again@'.$name($t + 18000).' (cannot hold snapshot \'tank/again@'.$name($t + 18000).'\': permission denied)'),
 	renameDataset('tank/moved', 'tank/again', 0, $cfg)['failed'], 'a hold not moved is said');
 putenv('ZFSM_TEST_HOLD_FAIL');
 
@@ -283,7 +283,7 @@ same(array(array('default', 'copies', 'nas'), array('hourly', 'copies', '')), ar
 // A stale copy here of tank/zz2, whose copies go on nas: as no schedule copies it here, a rename leaves it.
 $pool('datasets', array_merge($read('pool/datasets'), array("tank/zz2\tfilesystem", "copies/tank/zz2\tfilesystem")));
 $reset();
-same(array('Copy copies/tank/zz2 on server nas' => 'any copy there keeps its name, with those below it, as a server with ZFS Master NG renames no copy; a run that copies tank/zz3 there sends it in full',
+same(array('Copy copies/tank/zz2 on server nas' => 'any copy there keeps its name, with those below it, as a server with ZFS Master NG renames no copy; a run that copies tank/zz3 there may send everything',
 	'Copy copies/tank/zz2' => 'left where it is, as no schedule copies the renamed dataset or one below it there'), renameDataset('tank/zz2', 'tank/zz3', 0, $cfg)['failed'], 'a copy here of a dataset whose copies go on nas stays');
 
 // tank/san/kid's own copies on nas under other: renaming tank/san says each copy on nas keeps its name.
