@@ -54,6 +54,15 @@ function zfsnotify($subject, $description, $message, $type = 'normal') {
 	return (runProcess($notify, $args)['code'] ?? 1) === 0;
 }
 
+// $text in a notification: as zfsmSafeText has it, but with its apostrophes, and one over $max ends at a word and with [...], as callers add
+// a full stop, or take those at its end off.
+function zfsmNotifyText($text, $max = 500) {
+	$text = preg_replace('/[^\x20-\x7E]|[<>&"]/', '?', zfsmOneLine($text));
+	if (strlen($text) <= $max) return $text;
+	$end = strrpos(substr($text, 0, $max - 5), ' ');
+	return substr($text, 0, $end !== false ? $end : $max - 6).' [...]';
+}
+
 // Plain text: notification agents such as Discord and email show HTML tags as typed.
 function zfsmNotifyAnswer($title, $answer, $success_text, $failed_text) {
 	if ($answer['succeeded']) zfsnotify($title, $success_text.': '.implode(', ', array_keys($answer['succeeded'])), '', 'normal');

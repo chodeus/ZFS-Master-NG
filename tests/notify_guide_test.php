@@ -101,4 +101,9 @@ foreach (array('Scheduled copies under backup: 6 of 6 dataset(s) copied. Snapsho
 same(array(array('alert: ZFS pool tank has errors', 'normal: Resolved: ZFS pool tank has errors', 'normal: ZFS Replication', 'normal: ZFS Replication'), array('alert: https://github.com/chodeus/ZFS-Master-NG/wiki/Warnings#pool-has-errors', 'normal: -', 'normal: -', 'normal: -')),
 	array(file($tmp.'/notify.log', FILE_IGNORE_NEW_LINES), file($tmp.'/link.log', FILE_IGNORE_NEW_LINES)), 'a View link to its section for the problem, none once resolved nor for a normal one');
 
+// zfs's words keep their apostrophes, and a text over 500 characters ends at a word, inside one only when it is a single word.
+same(array("cannot open 'tank/data': ?no?", str_repeat('word ', 99).'words', str_repeat('word ', 98).'word [...]', 'An '.str_repeat('word ', 97).'word [...]', str_repeat('x', 494).' [...]'),
+	array(zfsmNotifyText("cannot open 'tank/data': <no>"), zfsmNotifyText(str_repeat('word ', 99).'words'), zfsmNotifyText(str_repeat('word ', 101)),
+		zfsmNotifyText('An '.str_repeat('word ', 101)), zfsmNotifyText(str_repeat('x', 600))), 'a notification\'s text');
+
 echo "notify guide tests passed\n";

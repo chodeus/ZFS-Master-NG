@@ -547,7 +547,7 @@ same(1, $replace(), 'a rename box refuses fails the run');
 putenv('ZFSM_TEST_RENAME_FAIL');
 $told_rp = $read('notify-detail.log');
 same(array(1, array(), $stray), array(preg_match('/^warning: Replication of tank\/data to backup\/rp on server box not started: backup\/rp on server box could not be renamed to backup\/rp_replaced_\d{8}_\d{4}, '
-	.'so it is not replaced: cannot rename \?backup\/rp\?: dataset is busy$/D', $told_rp[0] ?? ''), preg_grep("/'receive' /", $ran($ssh())), $names('backup/rp', 'snapshot')),
+	.'so it is not replaced: cannot rename \'backup\/rp\': dataset is busy$/D', $told_rp[0] ?? ''), preg_grep("/'receive' /", $ran($ssh())), $names('backup/rp', 'snapshot')),
 	'before it sends, saying box\'s why, and the copy stays as it was: '.implode(' | ', $told_rp));
 $reset();
 putenv('ZFSM_TEST_SEND_FAIL=1');
@@ -562,7 +562,7 @@ same(1, $replace(), 'and one whose rename back box refuses');
 putenv('ZFSM_TEST_RENAME_FAIL');
 putenv('ZFSM_TEST_SEND_FAIL');
 $told_rp = $read('notify-detail.log');
-same(1, preg_match('/ The old copy is now (backup\/rp_replaced_\d{8}_\d{4}) on server box, as renaming it back failed: cannot rename \?\1\?: dataset is busy\.$/D', $told_rp[0] ?? '', $match),
+same(1, preg_match('/ The old copy is now (backup\/rp_replaced_\d{8}_\d{4}) on server box, as renaming it back failed: cannot rename \'\1\': dataset is busy\.$/D', $told_rp[0] ?? '', $match),
 	'says where the old copy is there: '.implode(' | ', $told_rp));
 runProcess('zfs', array('rename', $match[1], 'backup/rp'));
 // Box unread after the send: the rename back is tried, and zfs there refuses a name that is taken.
@@ -574,7 +574,7 @@ $free = zfsmReplicateAsideAfter(array('replace' => 'backup/rp_replaced_x', 'dest
 $taken = zfsmReplicateAsideAfter(array('replace' => 'backup/rp_replaced_y', 'dest' => 'backup/rp'), 'tank/data', $target, 1, 'It failed.');
 putenv('ZFSM_TEST_HOST_LIST_FAIL');
 zfsmReplicaDisconnect($target);
-same(array('It failed. The old copy is back at backup/rp on server box.', 'It failed. The old copy is now backup/rp_replaced_y on server box, as renaming it back failed: cannot rename ?backup/rp_replaced_y?: dataset already exists.', $stray),
+same(array('It failed. The old copy is back at backup/rp on server box.', 'It failed. The old copy is now backup/rp_replaced_y on server box, as renaming it back failed: cannot rename \'backup/rp_replaced_y\': dataset already exists.', $stray),
 	array($free, $taken, $names('backup/rp', 'snapshot')), 'whether its name is free not read on box: renamed back where it is free, kept aside where it is not');
 // Cut off part-way: the new copy stays at the name for the next run to carry on, the old one aside.
 $reset();
@@ -637,7 +637,7 @@ $reset();
 same(array('', ''), array(zfsmReplicaRemoteRemove('nas'), zfsmReplicaHostAdd('nas', '10.0.20.12', 22, 'backup', $host_key, zfsmKeyFingerprint($host_key))), 'nas removed, and a ZFS host named nas added');
 same(1, zfsmRunReplicate('tank/data', 'sched2', 'sched copy', null, true, 'nas', $scheduled, 0), 'a scheduled run of a copy on the server nas');
 same(array(array(), array(
-	'warning: Replication of tank/data to backup/deep/rep on server box not started: Whether backup/deep on server box exists could not be read: cannot open ?backup/deep?: Input/output error',
+	'warning: Replication of tank/data to backup/deep/rep on server box not started: Whether backup/deep on server box exists could not be read: cannot open \'backup/deep\': Input/output error',
 	'normal: Replication of tank/data@sched3 to backup/deep/rep on server box finished (in full). Made to hold the copy: backup/deep.',
 	'warning: Replication of tank/data to sched copy on server nas not started: The copy needs a dataset name inside a pool, such as backup/data')),
 	array(preg_grep("/'(receive|create)' /", $ran($ssh())), $told), 'each says what it did, or why not');

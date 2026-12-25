@@ -213,6 +213,8 @@ $ran = function($id, $at) use ($work, $cfg, $read) {
 	$logged = preg_grep('/ Schedule '.$id.': /', file(zfsmLogFile(), FILE_IGNORE_NEW_LINES));
 	return array($code, preg_replace('/^.* Schedule '.$id.': /', '', (string)end($logged)), $told, count(preg_grep('/^snapshot /', $read('calls.log'))));
 };
+// The log writes a quote as ?, a notification as it is.
+$logged_as = function($text) { return str_replace("'", '?', $text); };
 $t = 1800000000;
 $all = 'Scheduled copies under backup: 4 of 4 dataset(s) copied';
 same(array(0, $all, array('normal: '.$all.'.'), 4), $ran('0b1c2d3e', $t), 'before the switch, each copied');
@@ -231,8 +233,8 @@ $add('datasets', array("fresh\tfilesystem", "tank/data/kid/sub\tfilesystem"));
 $set('tank/data/kid', ZFSM_SWITCH_MARK, 'to');
 putenv('ZFSM_TEST_SWITCH_SOURCE_FAIL=tank/data/kid');
 $with = 'Scheduled copies under fresh: 1 of 2 dataset(s) copied. Not copied while part of a switch to an older snapshot, until each is switched back or made permanent (tank/data/nob, tank/data/nob/later, tank/data/nob/under)'
-	.'. Not copied yet, because the copy of the dataset above each is missing (tank/data/kid/sub). Not every dataset could be read: whether each of (tank/data/kid) is part of a switch to an older snapshot: cannot get property for ?tank/data/kid?: Input/output error';
-same(array(1, $with, array('warning: '.$with.'.'), 1), $ran('0b1c2d3e', $t + 4500), 'those below the switched one, under a new Copy Under');
+	.'. Not copied yet, because the copy of the dataset above each is missing (tank/data/kid/sub). Not every dataset could be read: whether each of (tank/data/kid) is part of a switch to an older snapshot: cannot get property for \'tank/data/kid\': Input/output error';
+same(array(1, $logged_as($with), array('warning: '.$with.'.'), 1), $ran('0b1c2d3e', $t + 4500), 'those below the switched one, under a new Copy Under');
 putenv('ZFSM_TEST_SWITCH_SOURCE_FAIL');
 $unset('tank/data/kid', ZFSM_SWITCH_MARK);
 $pool('datasets', array_values(preg_grep('~^tank/data/kid/sub\t~', $read('pool/datasets'), PREG_GREP_INVERT)));
@@ -240,7 +242,7 @@ file_put_contents(zfsmScheduleFile(), json_encode(array(array('dest' => 'backup/
 // Where each mark comes from unread: those marked wait, said as not read.
 putenv('ZFSM_TEST_SWITCH_SOURCE_FAIL=1');
 $unsure = 'Scheduled copies under backup: 2 of 2 dataset(s) copied. Not every dataset could be read: whether each of (tank/data/nob, tank/data/nob/later, tank/data/nob/under) is part of a switch to an older snapshot: cannot iterate filesystems: Input/output error';
-same(array(1, $unsure, array('warning: '.$unsure.'.'), 2), $ran('0b1c2d3e', $t + 5400), 'the marks\' sources unread');
+same(array(1, $logged_as($unsure), array('warning: '.$unsure.'.'), 2), $ran('0b1c2d3e', $t + 5400), 'the marks\' sources unread');
 putenv('ZFSM_TEST_SWITCH_SOURCE_FAIL');
 foreach (array('tank/data', 'tank/data/kid', 'tank/data/nob/under', 'tank/data/nob/later') as $switched) $set($switched, ZFSM_SWITCH_MARK, 'to');
 $held = 'Scheduled copies under backup: 0 of 0 dataset(s) copied. Not copied while part of a switch to an older snapshot, until each is switched back or made permanent (tank/data, tank/data/kid, tank/data/nob, and 2 more)';
@@ -252,8 +254,8 @@ file_put_contents(zfsmScheduleFile(), json_encode(array($repeat, $below)));
 $waits = 'Replication of tank/data to backup/data not started: tank/data is part of a switch to an older snapshot, so its ZFS copies wait until it is switched back or made permanent';
 same(array(0, $waits, array('skipped: '.$waits.'.'), 0), $ran('0c1d2e3f', $t + 10800), 'a repeat of a switched dataset');
 putenv('ZFSM_TEST_SWITCH_SOURCE_FAIL=tank/data');
-$unsure = 'Replication of tank/data to backup/data not started: whether tank/data is part of a switch to an older snapshot could not be read: cannot get property for ?tank/data?: Input/output error';
-same(array(1, $unsure, array('warning: '.$unsure.'.'), 0), $ran('0c1d2e3f', $t + 14400), 'its mark\'s source unread');
+$unsure = 'Replication of tank/data to backup/data not started: whether tank/data is part of a switch to an older snapshot could not be read: cannot get property for \'tank/data\': Input/output error';
+same(array(1, $logged_as($unsure), array('warning: '.$unsure.'.'), 0), $ran('0c1d2e3f', $t + 14400), 'its mark\'s source unread');
 putenv('ZFSM_TEST_SWITCH_SOURCE_FAIL');
 $unset('tank/data/kid', ZFSM_SWITCH_MARK);
 same(array(0, 1), array(zfsmScheduleRun('0c1d2e40', $cfg, $t + 18000), count(preg_grep('/^send -P -v -L tank\/data\/kid@/', $read('calls.log')))), 'one below that only inherits the mark sends');

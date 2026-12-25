@@ -352,7 +352,7 @@ $reset();
 putenv('ZFSM_TEST_INHERIT_FAIL=1');
 same(0, zfsmRunReplicate('tank/mark', 'a', 'backup/tank/mark'), 'a first copy onto a holder whose mark stays');
 putenv('ZFSM_TEST_INHERIT_FAIL');
-same(array('warning: Replication of tank/mark@a to backup/tank/mark finished (in full). The copy still has the mark of the empty dataset it replaced: cannot inherit zfs.master:holder for ?backup/tank/mark?: permission denied. If the copy ever loses all its snapshots, a run could write over it.'), $read('notify-detail.log'), 'says so');
+same(array('warning: Replication of tank/mark@a to backup/tank/mark finished (in full). The copy still has the mark of the empty dataset it replaced: cannot inherit zfs.master:holder for \'backup/tank/mark\': permission denied. If the copy ever loses all its snapshots, a run could write over it.'), $read('notify-detail.log'), 'says so');
 same('warning: '.$wiki.'the-copy-still-has-the-holder-mark', $linked(), 'with its View link');
 $reset();
 putenv('ZFSM_TEST_SEND_CUT=1');
@@ -602,7 +602,7 @@ $pool('datasets', array_merge($made, array("tank/bad\tfilesystem")));
 $reset();
 @unlink(zfsmScheduleStateFile($id));
 putenv('ZFSM_TEST_COVER_FAIL=tank/bad');
-same(array(1, array('warning: Scheduled copies under backup: 0 of 0 dataset(s) copied. Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank/data). Not every dataset could be read: cannot open ?tank/bad?: Input/output error. Later problems of its runs are logged in /var/log/zfs.master.log, not notified, until a run works again; Run Now still notifies.')),
+same(array(1, array('warning: Scheduled copies under backup: 0 of 0 dataset(s) copied. Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank/data). Not every dataset could be read: cannot open \'tank/bad\': Input/output error. Later problems of this schedule are only logged until a run works again; Run Now still notifies.')),
 	array(zfsmScheduleRun($id, $local, 1806769801), $read('notify-detail.log')), 'one cron starts then with tank/bad unreadable warns');
 putenv('ZFSM_TEST_COVER_FAIL');
 $pool('datasets', array_merge($made, array("tank/new\tfilesystem")));
@@ -619,7 +619,7 @@ $pool('marks', array());
 @unlink(zfsmScheduleStateFile($id));
 $reset();
 putenv('ZFSM_TEST_LIST_FAIL=tank/gone');
-same(array(1, array('warning: Scheduled copies under backup: 0 of 1 dataset(s) copied. whether tank/gone is still there could not be read, so it was not copied. Later problems of its runs are logged in /var/log/zfs.master.log, not notified, until a run works again; Run Now still notifies.'), array('tank', 'tank/gone', 'backup')),
+same(array(1, array('warning: Scheduled copies under backup: 0 of 1 dataset(s) copied. whether tank/gone is still there could not be read, so it was not copied. Later problems of this schedule are only logged until a run works again; Run Now still notifies.'), array('tank', 'tank/gone', 'backup')),
 	array(zfsmScheduleRun($id, $cfg, 1806780000), $read('notify-detail.log'), $datasets()), 'a run that can\'t read whether a dataset is there does not copy it');
 putenv('ZFSM_TEST_LIST_FAIL');
 same('warning: '.$wiki.'scheduled-copies', $linked(), 'with its View link');

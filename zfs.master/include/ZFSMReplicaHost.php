@@ -119,7 +119,7 @@ function zfsmReplicaHostHeld($link, $plan) {
 		.zfsmReplicaHostTyped(substr($plan['dest'], 0, strrpos($plan['dest'], '/'))).', then zfs set '.str_replace(', ', ' ', $pairs($missed)).' '.zfsmReplicaHostTyped($plan['dest']);
 }
 
-// $name as a line to type at the host's shell names it: its spaces escaped, as quotes in a log or notification become ? (zfsmSafeText), and a
+// $name as a line to type at the host's shell names it: its spaces escaped, as quotes in the log become ? (zfsmSafeText), and a
 // name holds no other character sh reads.
 function zfsmReplicaHostTyped($name) {
 	return str_replace(' ', '\\ ', $name);

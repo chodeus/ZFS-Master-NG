@@ -105,13 +105,13 @@ $going = array(1, array(), array('Not started: a run of this schedule is still g
 same(array($going, $going), array($script('call', '0c0c0c0c'), $script('call', '0c0c0c0c')), 'twice while a run of it goes');
 zfsmJobUnlock($held);
 $problem = 'warning: A script asked for a run of the copy to backup/data, but it did not start: a run of this schedule is still going';
-same(array(array($problem.'. Later problems of its runs are logged in /var/log/zfs.master.log, not notified, until a run works again; Run Now still notifies.'), 2),
+same(array(array($problem.'. Later problems of this schedule are only logged until a run works again; Run Now still notifies.'), 2),
 	array($read('notify-detail.log'), zfsmScheduleFailures('0c0c0c0c')), 'both count as problems of its runs, the first told');
 same(1, substr_count(zfsmSchedulesHtml($cfg), '2 run(s) in a row with a problem: /var/log/zfs.master.log says why'), 'and its row in Settings says so');
 $reset();
 same(array(1, array(), array('Not started: this schedule is None now')), $script('call', '0d0d0d0d'), 'a None one');
 same(array('warning: A script asked for a run of the snapshot schedule of tank/other, but it did not start: this schedule is None now.'
-	.' Later problems of its runs are logged in /var/log/zfs.master.log, not notified, until a run works again; Run Now still notifies.'), $read('notify-detail.log'), 'told as a problem of it');
+	.' Later problems of this schedule are only logged until a run works again; Run Now still notifies.'), $read('notify-detail.log'), 'told as a problem of it');
 // Off: logged and counted, told none, though no schedule counts one with no such id.
 file_put_contents($settings, "[general]\r\nschedule_notify=\"none\"\r\n");
 $reset();

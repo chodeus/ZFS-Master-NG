@@ -309,7 +309,7 @@ function zfsmScheduleLockedSkip($job, $title, $not, $notify, $file, $grace, $now
 	$minutes = intdiv($now, 60) - intdiv((int)@filemtime($file), 60);
 	if ($minutes >= 0 && $minutes * 60 < $grace) {
 		zfsmLog('Schedule '.$job['id'].': '.$not.'the run before is still going', LOG_NOTICE);
-		$notify($title, zfsmSafeText($not.'the run before is still going'), 'skipped');
+		$notify($title, zfsmNotifyText($not.'the run before is still going'), 'skipped');
 		return 0;
 	}
 	return zfsmScheduleSnapshotTell($job, $not.'the run before is still going'.($minutes >= 0 ? ', '.(int)round($minutes / 60).' hour(s) after it started' : '').'. This run was skipped', true, $notify, $title);
@@ -368,6 +368,6 @@ function zfsmScheduleSnapshotTell($job, $text, $problem, $notify, $title = 'ZFS 
 	// A run an array stop ended (zfsmJobsStop) is no problem.
 	if (zfsmJobStopping()) $problem = null;
 	zfsmLog('Schedule '.$job['id'].': '.$text, $problem ? LOG_WARNING : LOG_NOTICE);
-	$notify($title, zfsmSafeText($text).'.', $problem === null ? 'skipped' : ($problem ? 'warning' : 'normal'), $news);
+	$notify($title, zfsmNotifyText($text.'.'), $problem === null ? 'skipped' : ($problem ? 'warning' : 'normal'), $news);
 	return $problem ? 1 : 0;
 }

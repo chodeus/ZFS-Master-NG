@@ -195,7 +195,7 @@ file_put_contents($work.'/pool/datasets', "backup/data/sub\tfilesystem\n", FILE_
 $below = $replacing('c');
 file_put_contents($work.'/pool/datasets', "backup/data/vol\tvolume\n", FILE_APPEND);
 $reset();
-same(array(1, array(), array('warning: Replication of tank/data to backup/data not started: '.str_replace("'", '?', $unmatched).'; backup/data/sub and 1 more are below it, so it is not replaced: only a copy with nothing below it is')),
+same(array(1, array(), array('warning: Replication of tank/data to backup/data not started: '.$unmatched.'; backup/data/sub and 1 more are below it, so it is not replaced: only a copy with nothing below it is')),
 	array($replace('c'), $calls('rename'), $read('notify-detail.log')), 'a run that would take datasets below the copy renames nothing, and says so');
 file_put_contents($work.'/pool/datasets', str_replace(array("backup/data/sub\tfilesystem\n", "backup/data/vol\tvolume\n"), '', file_get_contents($work.'/pool/datasets')));
 putenv('ZFSM_TEST_PROP_FAIL=backup/data readonly');
@@ -226,7 +226,7 @@ putenv('ZFSM_TEST_RENAME_FAIL=backup/data');
 same(1, $replace('c'), 'a rename that fails fails the run');
 $to = $aside();
 putenv('ZFSM_TEST_RENAME_FAIL');
-same(array(array('warning: Replication of tank/data to backup/data not started: backup/data could not be renamed to '.$to.', so it is not replaced: cannot rename ?backup/data?: dataset is busy'), array(), $stray),
+same(array(array('warning: Replication of tank/data to backup/data not started: backup/data could not be renamed to '.$to.', so it is not replaced: cannot rename \'backup/data\': dataset is busy'), array(), $stray),
 	array($read('notify-detail.log'), $calls('send'), $names('backup/data', 'snapshot')), 'before it sends, and the copy stays as it was');
 $reset();
 putenv('ZFSM_TEST_SEND_FAIL=1');
@@ -239,8 +239,8 @@ same(1, $replace('c'), 'and one whose rename back fails too');
 $to = $aside();
 putenv('ZFSM_TEST_RENAME_FAIL');
 putenv('ZFSM_TEST_SEND_FAIL');
-$failed = 'warning: Replication of tank/data@c to backup/data failed: warning: cannot send ?tank/data@c?: Input/output error. ';
-same(array(array(array($failed.'The old copy is back at backup/data.'), $stray), array($failed.'The old copy is now '.$to.', as renaming it back failed: cannot rename ?'.$to.'?: dataset is busy.'), false, array($to.'@c', $to.'@stray2')),
+$failed = 'warning: Replication of tank/data@c to backup/data failed: warning: cannot send \'tank/data@c\': Input/output error. ';
+same(array(array(array($failed.'The old copy is back at backup/data.'), $stray), array($failed.'The old copy is now '.$to.', as renaming it back failed: cannot rename \''.$to.'\': dataset is busy.'), false, array($to.'@c', $to.'@stray2')),
 	array($back, $read('notify-detail.log'), zfsmDatasetExists('backup/data'), $names($to, 'snapshot')), 'gives the copy its name back, or says where it is');
 runProcess('zfs', array('rename', $to, 'backup/data'));
 $reset();
@@ -444,7 +444,7 @@ runProcess('zfs', array('snapshot', 'tank/data@a'));
 putenv('ZFSM_TEST_DESTROY_FAIL='.$roll);
 same(0, zfsmRunReplicate('tank/data', 'c', 'backup/data'), 'a run lands');
 putenv('ZFSM_TEST_DESTROY_FAIL');
-same(array("warning: Replication of tank/data@c to backup/data finished (changes since a). The mark that let this copy roll back could not be removed: cannot destroy ?$roll?: Input/output error."),
+same(array("warning: Replication of tank/data@c to backup/data finished (changes since a). The mark that let this copy roll back could not be removed: cannot destroy '$roll': Input/output error."),
 	$read('notify-detail.log'), 'the mark that stays is told');
 same(0, zfsmRunReplicate('tank/data', 'd', 'backup/data', null, true), 'the next run');
 same(array('tank/data#'.zfsmReplicaBookmarkPrefix('backup/data').'d'), $names('tank/data', 'bookmark'), 'takes the mark away');
@@ -470,7 +470,7 @@ putenv('ZFSM_TEST_BOOKMARK_FAIL=1');
 same(array(1, array(), array('backup/data@a', 'backup/data@b', 'backup/data@byhand'), array('backup/data#'.zfsmReplicaBookmarkPrefix('tank/chain').'byhand')),
 	array(zfsmRunReplicate('tank/data', 'c', 'backup/data'), $calls('send'), $names('backup/data', 'snapshot'), $names('backup/data', 'bookmark')), 'its mark not made: nothing rolled back or sent');
 putenv('ZFSM_TEST_BOOKMARK_FAIL');
-same(array("warning: Replication of tank/data to backup/data not started: backup/data could not be rolled back to a: cannot create bookmark ?$chain?: permission denied"),
+same(array("warning: Replication of tank/data to backup/data not started: backup/data could not be rolled back to a: cannot create bookmark '$chain': permission denied"),
 	$read('notify-detail.log'), 'and says why');
 $reset();
 same(array(0, array('backup/data@a', 'backup/data@c'), array($chain)), array(zfsmRunReplicate('tank/data', 'c', 'backup/data'), $names('backup/data', 'snapshot'), $names('backup/data', 'bookmark')),
@@ -513,7 +513,7 @@ $fresh();
 putenv('ZFSM_TEST_SEND_FAIL=1');
 same(1, zfsmRunReplicate('tank/data', 'b', 'backup/data'), 'a send that fails fails the run');
 putenv('ZFSM_TEST_SEND_FAIL');
-same(true, strpos($read('notify-detail.log')[0] ?? '', "failed: warning: cannot send ?tank/data@b?: Input/output error.") !== false, 'with send\'s error, not receive\'s short stream: '.($read('notify-detail.log')[0] ?? ''));
+same(true, strpos($read('notify-detail.log')[0] ?? '', "failed: warning: cannot send 'tank/data@b': Input/output error.") !== false, 'with send\'s error, not receive\'s short stream: '.($read('notify-detail.log')[0] ?? ''));
 $reset();
 putenv('ZFSM_TEST_RECV_FAIL=1');
 same(1, zfsmRunReplicate('tank/data', 'b', 'backup/data'), 'a receive that fails fails the run');
@@ -533,7 +533,7 @@ $fresh();
 putenv('ZFSM_TEST_SEND_FAIL_PART=1');
 same(1, zfsmRunReplicate('tank/data', 'b', 'backup/data'), 'a send that fails part-way fails the run');
 putenv('ZFSM_TEST_SEND_FAIL_PART');
-same(true, strpos($read('notify-detail.log')[0] ?? '', "failed: warning: cannot send ?tank/data@b?: Input/output error.") !== false, 'with send\'s error, not receive\'s incomplete stream: '.($read('notify-detail.log')[0] ?? ''));
+same(true, strpos($read('notify-detail.log')[0] ?? '', "failed: warning: cannot send 'tank/data@b': Input/output error.") !== false, 'with send\'s error, not receive\'s incomplete stream: '.($read('notify-detail.log')[0] ?? ''));
 // A snapshot the run took for itself goes when nothing can carry the run on, and stays while a stopped run needs it.
 $fresh();
 putenv('ZFSM_TEST_RECV_FAIL=1');
@@ -675,7 +675,7 @@ $noted = function($snapshot, $note, $env) use ($reset, $read) {
 	putenv(strtok($env, '='));
 	return array($code, $read('notify-detail.log'), zfsmSnapshotNotes('backup/data', false)['backup/data@'.$snapshot] ?? null);
 };
-same(array(0, array('warning: Replication of tank/data@d to backup/data finished (changes since c). The note of the snapshot could not be put on the copy: cannot set property for ?backup/data@d?: permission denied.'), null),
+same(array(0, array('warning: Replication of tank/data@d to backup/data finished (changes since c). The note of the snapshot could not be put on the copy: cannot set property for \'backup/data@d\': permission denied.'), null),
 	$noted('d', 'Kept here', 'ZFSM_TEST_SET_FAIL_PROP=zfs.master:note'), 'a note zfs set refuses');
 same(array(0, array('warning: Replication of tank/data@e to backup/data finished (changes since d). The notes of tank/data could not be read, so the copy has no note.'), null),
 	$noted('e', 'Kept here', 'ZFSM_TEST_NOTES_FAIL=1'), 'notes that could not be read');
@@ -762,7 +762,7 @@ fclose($held);
 $reset();
 same(1, zfsmRunReplicate('tank/data', 'repl-2', 'nowhere/data', null, true), 'a run whose copy has nowhere to go does not start');
 same(false, in_array('tank/data@repl-2', $names('tank/data', 'snapshot'), true), 'and removes the snapshot it took');
-same(array('warning: Replication of tank/data to nowhere/data not started: The copy goes inside nowhere, which doesn?t exist'), $read('notify-detail.log'), 'saying why, made safe for notification agents');
+same(array('warning: Replication of tank/data to nowhere/data not started: The copy goes inside nowhere, which doesn\'t exist'), $read('notify-detail.log'), 'saying why');
 
 // A start takes the snapshot, runs scripts/replicate.php in a session of its own and answers once it holds the lock.
 $docroot = getenv('ZFSM_TEST_DOCROOT');
@@ -954,7 +954,7 @@ $reset();
 putenv('ZFSM_TEST_SEND_FAIL=1');
 same(1, zfsmRunReplicate('tank/data', 'e', 'data', null, false, 'nas'), 'a send that fails at once');
 putenv('ZFSM_TEST_SEND_FAIL');
-same(true, strpos($read('notify-detail.log')[0] ?? '', "failed: warning: cannot send ?tank/data@e?: Input/output error.") !== false, 'says send\'s error, not that the checker got no stream: '.($read('notify-detail.log')[0] ?? ''));
+same(true, strpos($read('notify-detail.log')[0] ?? '', "failed: warning: cannot send 'tank/data@e': Input/output error.") !== false, 'says send\'s error, not that the checker got no stream: '.($read('notify-detail.log')[0] ?? ''));
 $reset();
 putenv('ZFSM_TEST_SSH_DROP=100');
 same(1, zfsmRunReplicate('tank/data', 'e', 'data', null, false, 'nas'), 'a connection that drops part-way');
@@ -1195,7 +1195,7 @@ runProcess('zfs', array('set', 'zfs.master:note=Off site', 'tank/data@z6'));
 putenv('ZFSM_TEST_SET_FAIL_PROP=zfs.master:note');
 same(0, zfsmRunReplicate('tank/data', 'z6', 'zdata', null, false, 'nas'), 'nas whose zfs set fails');
 putenv('ZFSM_TEST_SET_FAIL_PROP');
-same(array('warning: Replication of tank/data@z6 to '.$z.' on server nas finished (changes since z5). The note of the snapshot could not be put on the copy: cannot set property for ?'.$z.'@z6?: permission denied.'), $read('notify-detail.log'), 'says the reason nas gave');
+same(array('warning: Replication of tank/data@z6 to '.$z.' on server nas finished (changes since z5). The note of the snapshot could not be put on the copy: cannot set property for \''.$z.'@z6\': permission denied.'), $read('notify-detail.log'), 'says the reason nas gave');
 $ssh();
 $target = zfsmReplicaTargetOpen('nas');
 file_put_contents($work.'/unread_serve.php', '<?php fwrite(STDERR, "cannot open backup/replicas/tower: Input/output error\n"); exit(1);');

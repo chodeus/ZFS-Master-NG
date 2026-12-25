@@ -112,12 +112,12 @@ $reset();
 putenv('ZFSM_TEST_PHYSICAL=disabled');
 same(1, zfsmRunRewrite('tank/data', true), '-P on a pool without the feature does not run');
 same(array(), $read('rewrite.log'), 'and never runs zfs rewrite');
-same(array("warning: Rewrite of tank/data not started: the pool?s physical_rewrite feature is not enabled"), $read('notify-detail.log'), 'and says why');
+same(array("warning: Rewrite of tank/data not started: the pool's physical_rewrite feature is not enabled"), $read('notify-detail.log'), 'and says why');
 $reset();
 putenv('ZFSM_TEST_MOUNTED=no');
 same(1, zfsmRunRewrite('tank/data', false), 'a dataset unmounted since the start does not run');
 putenv('ZFSM_TEST_MOUNTED');
-same(array("warning: Rewrite of tank/data not started: The dataset is not mounted, so its files can?t be reached"), $read('notify-detail.log'), 'and says why');
+same(array("warning: Rewrite of tank/data not started: The dataset is not mounted, so its files can't be reached"), $read('notify-detail.log'), 'and says why');
 $reset();
 putenv('ZFSM_TEST_GUID=fail');
 same(array('can_proceed' => false, 'error' => "The dataset's guid could not be read"), zfsmRewritePreview('tank/data'), 'without a guid there is no lock, so no rewrite');
@@ -130,7 +130,7 @@ putenv('ZFSM_TEST_REWRITE_FAIL=1');
 same(1, zfsmRunRewrite('tank/data', false), 'a failed rewrite returns 1');
 putenv('ZFSM_TEST_REWRITE_FAIL');
 // zfsmSafeText turns quotes into ?, as for every name a notification carries.
-same(array('warning: Rewrite of tank/data failed after 5 files rewritten: failed to rewrite ?'.$work.'/data/locked?: Device or resource busy'), $read('notify-detail.log'), 'the warning names the failure');
+same(array('warning: Rewrite of tank/data failed after 5 files rewritten: failed to rewrite \''.$work.'/data/locked\': Device or resource busy'), $read('notify-detail.log'), 'the warning names the failure');
 same(array('rewrite_start', 'rewrite_stop'), $GLOBALS['zfsm_feed'], 'a failed run still clears the row');
 
 // A long name still runs: the lock file is named by the guid.

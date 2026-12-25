@@ -274,7 +274,7 @@ same(1, preg_match('/tank\/app was not copied: a link is in the place of its cop
 
 // What else stops one dataset's copy, the others' going on: its snapshot not taken, another replication of it running, a dataset gone.
 putenv('ZFSM_TEST_SNAP_FAIL=tank/app');
-same(array(1, 'tank/app was not copied: its snapshot could not be taken: cannot create snapshot ?tank/app@zfsm-folder-0f0f0f0f?: out of space.'), array($run(), $cut()), 'a snapshot zfs refuses');
+same(array(1, 'tank/app was not copied: its snapshot could not be taken: cannot create snapshot \'tank/app@zfsm-folder-0f0f0f0f\': out of space.'), array($run(), $cut()), 'a snapshot zfs refuses');
 putenv('ZFSM_TEST_SNAP_FAIL');
 $held = zfsmJobLock(zfsmJobLockFile('tank/app/kid', 'replicate'));
 same(array(1, 'tank/app/kid was not copied: another replication of it was still running.'), array($run(), $cut()), 'a replication of it running');
@@ -285,7 +285,7 @@ mkdir($lockfile);
 same(array(1, 'tank/app/kid was not copied: its lock could not be opened.'), array($run(), $cut()), 'a lock that could not be opened');
 rmdir($lockfile);
 putenv('ZFSM_TEST_SNAP_GET_FAIL=tank/app@zfsm-folder-0f0f0f0f');
-same(array(1, 'tank/app was not copied: whether its snapshot is there could not be read: cannot get property for ?tank/app@zfsm-folder-0f0f0f0f?: Input/output error.'),
+same(array(1, 'tank/app was not copied: whether its snapshot is there could not be read: cannot get property for \'tank/app@zfsm-folder-0f0f0f0f\': Input/output error.'),
 	array($run(), $cut()), 'whether its snapshot is there could not be read');
 putenv('ZFSM_TEST_SNAP_GET_FAIL');
 file_put_contents(zfsmScheduleFile(), json_encode(array(array('dataset' => 'tank/gone') + $job)));
@@ -293,8 +293,8 @@ same(array(1, array('warning: Folder copies of tank/gone and below not made: tan
 	array(zfsmScheduleRun($job['id'], $cfg, time(), 0, function($title, $text, $type) use (&$told) { $told = array($type.': '.$text); }), $told), 'a dataset gone');
 // Its snapshot that can't be destroyed stays, and holds the next run's copy of that dataset.
 putenv('ZFSM_TEST_DESTROY_FAIL=tank/app@zfsm-folder-0f0f0f0f');
-same(array(1, 'tank/app was copied, but its snapshot could not be destroyed: cannot destroy ?tank/app@zfsm-folder-0f0f0f0f?: Input/output error.'), array($run(), $cut()), 'a snapshot that stays');
-same(array(1, 'tank/app was not copied: its snapshot could not be destroyed: cannot destroy ?tank/app@zfsm-folder-0f0f0f0f?: Input/output error.'), array($run(), $cut()), 'the next run');
+same(array(1, 'tank/app was copied, but its snapshot could not be destroyed: cannot destroy \'tank/app@zfsm-folder-0f0f0f0f\': Input/output error.'), array($run(), $cut()), 'a snapshot that stays');
+same(array(1, 'tank/app was not copied: its snapshot could not be destroyed: cannot destroy \'tank/app@zfsm-folder-0f0f0f0f\': Input/output error.'), array($run(), $cut()), 'the next run');
 putenv('ZFSM_TEST_DESTROY_FAIL');
 same(array(0, array()), array($run(), $ours()), 'and the one after that');
 // Run Now and a script skip the Snapshots Pattern checks for it, and still refuse while a run of it is going.
