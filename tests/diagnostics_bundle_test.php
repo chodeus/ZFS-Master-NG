@@ -344,6 +344,10 @@ $log_lines = array(
 	'Schedule 0a1b2c42: Replication of tank/CanaryRepUn to tank/CanaryRepTo not started: '.zfsmScheduleSnapshotNot('tank/CanaryRepUn', array('code' => 1, 'output' => "cannot open 'tank/CanaryRepUn': Input/output error")),
 	'Schedule 0a1b2c43: Replication of tank/CanaryRepNm to tank/CanaryRepTo not started: '.zfsmScheduleNamesUnreadText('tank/CanaryRepNm'),
 	// One a switch holds: a repeat's, and those under a dataset.
+	// What a clone's first copy could not read (ZFSMReplicaClone.php).
+	"Replication of tank/CanaryRep Sw to tank/CanaryRepTo not started: The origin of tank/CanaryRep Sw could not be read: cannot get property for 'tank/CanaryRep Sw': Input/output error",
+	'Replication of tank/CanaryRep Sw to tank/CanaryRepTo not started: The encryption of tank/CanaryRepTo could not be read: permission denied',
+	'Replication of tank/CanaryRep Sw to tank/CanaryRepTo not started: The encryption root of tank/CanaryRep Sw could not be read: zfs get failed (exit 1)',
 	'Schedule 0a1b2c41: Replication of tank/CanaryRep Sw to tank/CanaryRepTo not started: tank/CanaryRep Sw is part of a switch to an older snapshot, so its ZFS copies wait until it is switched back or made permanent',
 	'Schedule 0a1b2c41: Replication of tank/CanaryRep Sw to tank/CanaryRepTo not started: whether tank/CanaryRep Sw is part of a switch to an older snapshot could not be read: cannot get property: Input/output error',
 	'Schedule 0a1b2c40: '.zfsmScheduleCopiesSaid('tank/CanaryUnder', '1 of 1', '', zfsmScheduleCopiesReasons(array(), array(), array(), array('tank/CanaryOver A', 'tank/CanaryOverB'), array(), '', array('tank/CanarySw A', 'tank/CanarySwB')), array()),
@@ -829,6 +833,8 @@ has('Schedule '.zfsmDiagToken('0a1b2c42').': Replication of tank/'.$token('Canar
 	.' could not be read: cannot open ?tank/'.$token('CanaryRepUn')."?: Input/output error\n", $log, 'one whose dataset could not be read');
 has('Schedule '.zfsmDiagToken('0a1b2c43').': Replication of tank/'.$token('CanaryRepNm').' to tank/'.$token('CanaryRepTo').' not started: the snapshots of tank/'
 	.$token('CanaryRepNm')." could not be read, so it may be left to Sanoid or Syncoid\n", $log, 'and one whose snapshot names could not be read');
+foreach (array('The origin of tank/'.$token('CanaryRep Sw'), 'The encryption of tank/'.$token('CanaryRepTo'), 'The encryption root of tank/'.$token('CanaryRep Sw')) as $what)
+	has('Replication of tank/'.$token('CanaryRep Sw').' to tank/'.$token('CanaryRepTo').' not started: '.$what.' could not be read: ', $log, 'what a clone\'s first copy could not read');
 has('Schedule '.zfsmDiagToken('0a1b2c41').': Replication of tank/'.$token('CanaryRep Sw').' to tank/'.$token('CanaryRepTo').' not started: tank/'.$token('CanaryRep Sw')
 	." is part of a switch to an older snapshot, so its ZFS copies wait until it is switched back or made permanent\n", $log, 'a repeat a switch holds');
 has('Schedule '.zfsmDiagToken('0a1b2c41').': Replication of tank/'.$token('CanaryRep Sw').' to tank/'.$token('CanaryRepTo').' not started: whether tank/'.$token('CanaryRep Sw')

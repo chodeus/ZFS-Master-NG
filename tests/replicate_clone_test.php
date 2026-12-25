@@ -82,6 +82,11 @@ same(array('', array('backup/data@a', 'backup/data@b')), array(zfsmKeepEvery('ba
 same(0, $run('tank/data', 'b', 'backup/newer'), 'a second copy, of b alone');
 same('backup/data@a', zfsmReplicatePlan('tank/keep', 'k', 'backup/keep2')['origin'], 'the copy that holds a is the one used');
 
+// One of them that can't be read is passed over while another serves.
+putenv('ZFSM_TEST_MARKS_FAIL=backup/newer');
+same('clone', $mode('tank/keep', 'k', 'backup/keep2'), 'the newer copy unread');
+putenv('ZFSM_TEST_MARKS_FAIL');
+
 // Make Permanent's mark lets backup/data roll back to a, but not over a snapshot a clone there was made from.
 runProcess('zfs', array('clone', 'backup/data@b', 'backup/made'));
 runProcess('zfs', array('destroy', 'tank/data#'.zfsmReplicaBookmarkPrefix('backup/data').'b'));
@@ -133,12 +138,24 @@ same(1, $run('tank/keep', 'k', 'backup/keep'), 'a run cut off');
 putenv('ZFSM_TEST_SEND_CUT');
 same(array(true, 0, 'backup/data@a'), array(zfsmDatasetMissing('backup/keep'), $run('tank/keep', 'k', 'backup/keep'), $get('origin', 'backup/keep')), 'leaves nothing, and the next one lands');
 
+// A snapshot's name may end in a space, as a dataset's may.
+$fresh();
+runProcess('zfs', array('snapshot', 'tank/data@sp '));
+runProcess('zfs', array('clone', 'tank/data@sp ', 'tank/spaced'));
+runProcess('zfs', array('snapshot', 'tank/spaced@k'));
+same(0, $run('tank/data', 'sp ', 'backup/data'), 'tank/data@"sp " is copied');
+$plan = zfsmReplicatePlan('tank/spaced', 'k', 'backup/spaced');
+same(array('clone', 'backup/data@sp '), array($plan['mode'] ?? $plan['error'], $plan['origin'] ?? null), 'its clone goes as one');
+
 // With only the bookmark this plugin made on tank/data itself, a run stopped part-way carries on, and the copy is still that clone.
 $fresh();
 same(0, $run('tank/data', 'a', 'backup/data'), 'tank/data@a is copied');
 putenv('ZFSM_TEST_GUIDS_FAIL=1');
 same(true, zfsmReplicaCloneTwin('tank/data@a'), 'whether there is one unread: as if there were');
+putenv('ZFSM_TEST_GUIDS_FAIL=tank/copies');
+same(true, zfsmReplicaCloneTwin('tank/data@a'), 'one dataset there unread, which zfs passes over: the same');
 putenv('ZFSM_TEST_GUIDS_FAIL');
+same(false, zfsmReplicaCloneTwin('tank/data@a'), 'all read: none');
 putenv('ZFSM_TEST_SEND_CUT=1');
 same(1, $run('tank/keep', 'k', 'backup/keep'), 'a run cut off');
 putenv('ZFSM_TEST_SEND_CUT');
@@ -173,10 +190,10 @@ same(array('receive -s -u -o readonly=on -o canmount=noauto -o zfs.master:raw=of
 same('full', $mode('tank/ekeep', 'k', 'backup/locked/raw'), 'picked Raw, it is no clone of a decrypted copy');
 
 // What can't be read refuses the run: in full it would send everything, though the dialog said only the changes.
-foreach (array('ZFSM_TEST_PROP_FAIL=tank/keep origin' => "What tank/keep was made from could not be read: cannot get property for 'tank/keep': Input/output error",
+foreach (array('ZFSM_TEST_PROP_FAIL=tank/keep origin' => "The origin of tank/keep could not be read: cannot get property for 'tank/keep': Input/output error",
 	'ZFSM_TEST_MARKS_FAIL=tank/data' => 'The snapshots of tank/data could not be read', 'ZFSM_TEST_MARKS_FAIL=backup/locked/data' => 'The snapshots of backup/locked/data could not be read',
-	'ZFSM_TEST_CRYPT_FAIL=backup/locked/data' => "Whether backup/locked/data is encrypted could not be read: cannot get property for 'backup/locked/data': permission denied",
-	'ZFSM_TEST_EACH_FAIL=encryptionroot' => "Whether backup/locked/data and backup/locked have the same key could not be read: cannot get property for 'backup/locked': Input/output error") as $fail => $why) {
+	'ZFSM_TEST_CRYPT_FAIL=backup/locked/data' => "The encryption of backup/locked/data could not be read: cannot get property for 'backup/locked/data': permission denied",
+	'ZFSM_TEST_EACH_FAIL=encryptionroot' => "The encryption root of backup/locked/data could not be read: cannot get property for 'backup/locked': Input/output error") as $fail => $why) {
 	putenv($fail);
 	same($why, $mode('tank/keep', 'k', 'backup/locked/keep'), $fail);
 	putenv(strstr($fail, '=', true));
