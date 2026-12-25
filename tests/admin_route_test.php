@@ -355,7 +355,7 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 		// Make Permanent's review: the aside goes, what that frees; nothing changed.
 		'previewpermanent' => preg_match('/^[0-9a-f]{64}$/', (string)($answer['token'] ?? '')) === 1 && array_diff_key($answer, array('token' => true))
 			=== array('error' => '', 'dataset' => 'tank/data', 'snapshot' => 'tank/data@b', 'aside' => 'tank/data-switched-2026-12-22', 'datasets' => array('tank/data-switched-2026-12-22'),
-				'snapshots' => array(), 'reclaim' => 4096, 'copies' => array())
+				'snapshots' => array(), 'reclaim' => 4096, 'copies' => array(), 'by_hand' => array())
 			&& preg_grep('/^(?!list |get )/', file(getenv('ZFSM_TEST_CALL_LOG'), FILE_IGNORE_NEW_LINES)) === array(),
 		// Switch back: what tank/data held before its switch back in its place, what it held until now a preview.
 		'switchback' => $answer === array('succeeded' => array('tank/data-switched-2026-12-22' => 'Switched tank/data back. What it held until now is in tank/data-preview-b, '
@@ -368,13 +368,13 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 		// Switch: tank/data back at b, what it held aside under the previews; tank/data busy, with who uses it, or a review not this one's, changes nothing;
 		// a refusal naming one whose name holds zfs's busy words gets no busy note.
 		'switchsnapshot' => $answer === array('succeeded' => array('tank/data@b' => 'Switched to tank/data@b. What tank/data held until now is in tank/data-switched-'.date('Y-m-d')
-			.', at /mnt/zfsm-preview/tank/data-switched-'.date('Y-m-d').'. Scheduled ZFS copies of each dataset switched wait until it is switched back.'), 'failed' => array())
+			.', at /mnt/zfsm-preview/tank/data-switched-'.date('Y-m-d').'. Scheduled ZFS copies of each dataset switched wait until it is switched back or made permanent.'), 'failed' => array())
 			&& strpos(file_get_contents(getenv('ZFSM_TEST_REPL_DIR').'/datasets'), 'tank/data-switched-'.date('Y-m-d')."\tfilesystem\n") !== false,
 		'switchsnapshotbusy' => $answer === array('succeeded' => array(), 'failed' => array('tank/data@b' => "cannot unmount '/mnt/tank/data': pool or dataset is busy. "
 			.'No process using it could be found; a reboot may clear a stale mount. Nothing was switched')) && strpos(file_get_contents(getenv('ZFSM_TEST_REPL_DIR').'/datasets'), 'switched') === false,
 		'switchsnapshotwrong' => $answer === array('succeeded' => array(), 'failed' => array('tank/data@b' => 'What this would switch has changed since you reviewed it. Nothing was switched; please review it again.'))
 			&& strpos(file_get_contents(getenv('ZFSM_TEST_REPL_DIR').'/datasets'), 'switched') === false,
-		'switchsnapshotmarked' => $answer === array('succeeded' => array(), 'failed' => array('tank/data@b' => 'Nothing was switched: tank/data/my dataset is busy, below tank/data, is part of a switch to an older snapshot: Switch back first')),
+		'switchsnapshotmarked' => $answer === array('succeeded' => array(), 'failed' => array('tank/data@b' => 'Nothing was switched: tank/data/my dataset is busy, below tank/data, is part of a switch to an older snapshot: Switch Back or Make Permanent first')),
 		// An encryption root switched back with the passphrase it posts, which loads the aside's key.
 		'switchbackkey' => array_keys($answer['succeeded'] ?? array()) === array('tank/data-switched-2026-12-22'),
 		// An encryption root, switched with the passphrase it posts.

@@ -105,11 +105,24 @@ function zfsmSwitchHtml(review, back) {
 	const across = back ? review.across || [] : Object.entries(review.across || {}).map(([name, why]) => name+' ('+why+')');
 	let html = back
 		? say(review.dataset+' gets back what it held before the switch to '+review.snapshot+'. What it holds now is kept as the snapshot preview '+review.preview+'. Keep as Dataset or Discard Preview on the Main tab.')
-		: say(review.dataset+' goes back to this snapshot. What it holds now is kept in '+review.aside+', outside your shares. Switch Back on the Main tab returns it.');
+		: say(review.dataset+' goes back to this snapshot. What it holds now is kept in '+review.aside+', outside your shares. Switch Back on the Main tab returns it; Make Permanent there destroys it.');
 	html += listed(back ? 'These switch back too:' : 'These go back to the snapshot too:', below);
 	html += listed(back ? 'These move back unchanged:' : 'These move across unchanged:', across);
 	html += listed('These use its key. They are unmounted and mounted again:', review.sharing || []);
-	return back ? html : html+say('Scheduled ZFS copies of each dataset switched wait until you switch back.');
+	return back ? html : html+say('Scheduled ZFS copies of each dataset switched wait until you switch back or make it permanent.');
+}
+
+// The review of a Make Permanent (zfsmSwitchPermanentReview): what it destroys, then the copies a run may roll back and those rolled back by hand.
+function zfsmSwitchPermanentHtml(review) {
+	const say = (text, link = '') => '<p style="margin:.5em 0">'+zfsmEscape(text)+link+'</p>';
+	if (review.error) return '<p style="color:#e22828;margin:.5em 0">'+zfsmEscape(review.error)+'</p>';
+	const listed = (heading, items, link) => items.length ? say(heading, link)+zfsmImpactList(items) : '';
+	const objects = (review.datasets || []).concat(review.snapshots || []);
+	return say(review.dataset+' stays as it is, switched to '+review.snapshot+'. What it held before the switch, kept in '+review.aside+', is destroyed.')
+		+listed(zfsmImpactSummary({objects, reclaim: review.reclaim}, 'destroys'), objects)
+		+listed('These ZFS copies got snapshots taken after '+review.snapshot+'. The next run of each may roll it back first, destroying those there:', review.copies || [])
+		+listed('These are on a server with ZFS Master NG, which rolls back nothing it is sent. Their runs stop until you roll each back there.', review.by_hand || [],
+			' '+zfsmGuideLink('roll-a-copy-back-on-its-server', 'Warnings'));
 }
 
 // A passphrase box that takes any passphrase ZFS does: 512 bytes at most (libzfs_crypto.c MAX_PASSPHRASE_LEN), spaces at its ends kept, as Create
@@ -129,10 +142,11 @@ function zfsmSwitchPassphrase(review, result) {
 	return review.key === 'prompt' ? result.value : '';
 }
 
-// A Switch or Switch Back answer's dialog: its sentence, then what it left undone (said: a key still loaded) in amber; a failure, as fallback shows it.
+// A Switch, Switch Back or Make Permanent answer's dialog: its sentence, then in amber what failed beside it (Make Permanent's schedules not removed)
+// and what it left undone (said: a key still loaded); a failure, as fallback shows it.
 function zfsmSwitchAnswer(answer, fallback) {
 	const done = Object.values(answer.succeeded || {});
 	if (!done.length) return {icon: 'error', html: fallback(answer)};
-	const said = Object.values(answer.said || {});
-	return {icon: said.length ? 'warning' : 'info', html: done.map(zfsmEscape).join('<br>')+said.map(text => zfsmAmberHtml('zfsm-switch-said', text, '')).join('')};
+	const left = Object.entries(answer.failed || {}).map(([what, why]) => what+': '+why).concat(Object.values(answer.said || {}));
+	return {icon: left.length ? 'warning' : 'info', html: done.map(zfsmEscape).join('<br>')+left.map(text => zfsmAmberHtml('zfsm-switch-said', text, '')).join('')};
 }

@@ -372,7 +372,7 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
 	else said(older());
   }
 
-  // Switch (zfsmSwitchReview): the dataset goes back to the snapshot; what it holds now is kept aside, for Switch Back on the Main tab.
+  // Switch (zfsmSwitchReview): the dataset goes back to the snapshot; what it holds now is kept aside, for Switch Back or Make Permanent on the Main tab.
   function switchSnapshot(snapshot) {
 	zfsmFetchReview('<?=$urlzmadmin?>', {cmd: 'previewswitch', snapshot: snapshot, csrf_token: zfsm_csrf_token}, function(review) {
 		Swal2.fire(Object.assign({

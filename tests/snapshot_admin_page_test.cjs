@@ -377,14 +377,14 @@ const switchRun = async (review, answer, passphrase) => {
 };
 const switched = await switchRun(switchReview, {succeeded: {'tank/data@a': 'Switched to tank/data@a. What tank/data held until now is in tank/data-switched-2026-12-24.'}, failed: []});
 assert.deepEqual(switched.reviewed, {title: 'Switch to tank/data@a', body: 'tank/data goes back to this snapshot. What it holds now is kept in tank/data-switched-2026-12-24, outside your shares. '
-  + 'Switch Back on the Main tab returns it.These go back to the snapshot too:tank/data/kidThese move across unchanged:tank/data/vm (a volume)'
-  + 'Scheduled ZFS copies of each dataset switched wait until you switch back.', icon: 'warning', button: 'Switch', passphrase: false}, 'the review, with no passphrase box');
+  + 'Switch Back on the Main tab returns it; Make Permanent there destroys it.These go back to the snapshot too:tank/data/kidThese move across unchanged:tank/data/vm (a volume)'
+  + 'Scheduled ZFS copies of each dataset switched wait until you switch back or make it permanent.', icon: 'warning', button: 'Switch', passphrase: false}, 'the review, with no passphrase box');
 assert.deepEqual(switched.sent, [{url: '/zfsm-admin', cmd: 'switchsnapshot', snapshot: 'tank/data@a', token: 'reviewed', passphrase: '', csrf_token: 'token'}], 'Switch sends the review\'s token');
 assert.deepEqual([switched.result.title, switched.result.body, switched.result.icon, switched.said], ['Switch Result', 'Switched to tank/data@a. What tank/data held until now is in tank/data-switched-2026-12-24.', 'info', null], 'and shows the answer');
 const keyed = await switchRun({...switchReview, switched: ['tank/data'], across: [], key: 'prompt', sharing: ['tank/other']}, {succeeded: {'tank/data@a': 'Switched to tank/data@a.'}, failed: [],
   said: {'tank/data@a': 'The key of tank/data could not be unloaded, so tank/data-switched-2026-12-24 still opens after Lock, until a reboot: dataset is busy.'}}, ' spaced at both ends ');
 assert.deepEqual([keyed.reviewed.body, keyed.reviewed.passphrase], ['tank/data goes back to this snapshot. What it holds now is kept in tank/data-switched-2026-12-24, outside your shares. '
-  + 'Switch Back on the Main tab returns it.These use its key. They are unmounted and mounted again:tank/otherScheduled ZFS copies of each dataset switched wait until you switch back.',
+  + 'Switch Back on the Main tab returns it; Make Permanent there destroys it.These use its key. They are unmounted and mounted again:tank/otherScheduled ZFS copies of each dataset switched wait until you switch back or make it permanent.',
   ['password', 'Passphrase of tank/data']], 'an encryption root zfs asks the key of: its passphrase box');
 assert.deepEqual([keyed.sent.map(post => post.passphrase), keyed.result.icon, keyed.said], [[' spaced at both ends '], 'warning',
   ' The key of tank/data could not be unloaded, so tank/data-switched-2026-12-24 still opens after Lock, until a reboot: dataset is busy.'], 'the passphrase as typed; the key left loaded, in amber');

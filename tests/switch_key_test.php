@@ -92,7 +92,7 @@ $after = function() use ($read) {
 	$clones = array_keys(preg_grep('/^clone /', $calls));
 	return array_values(preg_grep('/^(rename|unmount|unload-key|promote|load-key) /', array_slice($calls, end($clones) + 1)));
 };
-$switched = "Switched to tank/data@b. What tank/data held until now is in $aside, at $path. Scheduled ZFS copies of each dataset switched wait until it is switched back.";
+$switched = "Switched to tank/data@b. What tank/data held until now is in $aside, at $path. Scheduled ZFS copies of each dataset switched wait until it is switched back or made permanent.";
 
 // The plan names those elsewhere that use its key, and each mounted below them, and its token holds them: one unmounted since changes it.
 $fresh('prompt');

@@ -424,7 +424,7 @@ function usageCell(text, percent, free, display) {
 }
 
 // in_preview: a dataset above it is a snapshot preview, so its menu leaves Keep as Dataset to that one; in_aside: the one above is a
-// switch's aside or inside one, so its menu leaves Switch Back to the aside.
+// switch's aside or inside one, so its menu leaves Switch Back and Make Permanent to the aside.
 function generateDatasetRow(zpool, zdataset, parent, show_status, destructive_mode, snap_max_days_alert, display, in_preview = false, in_aside = false) {
 	var tr = '<tr id="'+datasetRowId(zdataset['name'])+'" class="zdataset-'+escapeHtml(zpool)+' '+escapeHtml(parent)+'" style="display: '+(show_status ? 'table-row' : 'none')+'">';
 	tr += rowLeadCell(zdataset['mountpoint']);
