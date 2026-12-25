@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- New: Switch, in Snapshots Admin, takes a dataset back to a snapshot and keeps its current contents aside
+- New: Switch Back undoes a switch; Make Permanent keeps it (needs Destructive Mode)
+- New: While switched, schedules skip the set-aside dataset; the dataset's ZFS copies wait
+- New: Keep as Dataset turns a snapshot preview into a regular dataset
+- New: Settings shows each schedule's Last Run
+- Improved: Promote asks first
+- Improved: Snapshots Admin guards a copy's newest snapshot
+- Fixed: Unlock no longer hides a dataset mounted in its folder
+- Fixed: Unlock keeps spaces at the ends of a passphrase
+- Note: before going back to an older version, Switch Back or Make Permanent each switch
+
 ## 2026.12.19.2 (beta)
 
 - Snapshots Admin: Preview opens a snapshot as a writable copy under `/mnt/zfsm-preview`, outside your shares, to look through, copy files from or point a container at. Include child datasets previews the datasets below it at the same snapshot
