@@ -39,32 +39,48 @@ function zfsmScheduleNotifyHow($level, $hand) {
 }
 
 // $type 'skipped': a run that did not start, had nothing to do, or had its send held by a check; told only when every result is.
-function zfsmScheduleNotifier($id, $hand = false) {
+// Each result is saved as the Last Run of the run that started at $now, else when this is called (zfsmScheduleLastSave).
+function zfsmScheduleNotifier($id, $hand = false, $now = null) {
 	$level = zfsmScheduleNotifyLevel();
 	list($every, $quiet) = zfsmScheduleNotifyHow($level, $hand);
-	return function($title, $text, $type, $news = false) use ($id, $level, $hand, $every, $quiet) {
+	$started = $now ?? time();
+	// A check that holds a send or folder copy tells it as 'skipped' in this run's process before the result (zfsmReplicateHeld, ZFSMFolder.php).
+	$told = count(zfsmJobToldTypes());
+	return function($title, $text, $type, $news = false, $notice = null) use ($id, $level, $hand, $every, $quiet, $started, $told) {
 		// An array stop's run (zfsmJobsStop) logs its own result: none is told or counted.
-		if (zfsmJobStopping()) return;
+		if (zfsmJobStopping()) {
+			zfsmScheduleLastSave($id, $started, 'stopped');
+			return;
+		}
+		zfsmScheduleLastSave($id, $started, zfsmScheduleLastResult($type, in_array('skipped', array_slice(zfsmJobToldTypes(), $told), true)));
 		zfsmJobTold($type);
 		if ($type === 'skipped') {
-			if ($every) zfsnotify($title, $text, '', 'normal');
+			if ($every) zfsmScheduleNotice($title, $text, 'normal', $notice);
 			return;
 		}
 		$state = zfsmScheduleState($id);
 		if ($type !== 'normal') {
-			zfsmScheduleProblem($id, $state, $level, $hand, array($title, $text, $type));
+			zfsmScheduleProblem($id, $state, $level, $hand, array($title, $text, $type, $notice));
 			return;
 		}
-		if ($state['failures'] === 0 && ($every || ($news && !$quiet))) zfsnotify($title, $text, '', 'normal');
+		if ($state['failures'] === 0 && ($every || ($news && !$quiet))) zfsmScheduleNotice($title, $text, 'normal', $notice);
 		if ($state['failures'] === 0) return;
 		@unlink(zfsmScheduleStateFile($id));
-		if (!$quiet) zfsnotify($title, $text.' It works again after '.$state['failures'].' run(s) with a problem.', '', 'normal');
+		if (!$quiet) zfsmScheduleNotice($title, $text, 'normal', $notice, 'It works again after '.$state['failures'].' run(s) with a problem.');
 	};
+}
+
+// Tells a run's $text, or its $notice instead: array(a short text, its lines, each told after "- ", as Unraid's notify drops what isn't ASCII on its
+// way to an agent). $more ends the text, or the short one, which is all most agents show. Whether Unraid took it.
+function zfsmScheduleNotice($title, $text, $type, $notice, $more = '') {
+	$said = $notice === null ? $text : zfsmNotifyText($notice[0].'.');
+	if ($more !== '') $said .= (substr($said, -1) === '.' ? ' ' : '. ').$more;
+	return zfsnotify($title, $said, implode("\n", array_map(function($line) { return '- '.zfsmNotifyText($line); }, $notice[1] ?? array())), $type, $text);
 }
 
 // Logged always, counted when its file can be written, and told as zfsmScheduleProblemSaid says.
 function zfsmScheduleProblem($id, $state, $level, $hand, $said) {
-	list($title, $text, $type) = $said;
+	list($title, $text, $type, $notice) = $said;
 	$file = zfsmScheduleStateFile($id);
 	$failures = $state['failures'] + 1;
 	$told = $failures > 1 && $state['told'];
@@ -74,7 +90,7 @@ function zfsmScheduleProblem($id, $state, $level, $hand, $said) {
 	zfsmLog('Schedule '.$id.': '.$failures.' run(s) in a row with a problem');
 	$later = zfsmScheduleProblemSaid($level, $hand, $kept, $told);
 	if ($later === null) return;
-	if (zfsnotify($title, $later !== '' ? rtrim($text, '.').'.'.$later : $text, '', $type) && $later !== '') $save(true);
+	if (zfsmScheduleNotice($title, $text, $type, $notice, $later) && $later !== '') $save(true);
 }
 
 // What a problem's notification adds; null: not told. Never at 'none' (not by hand); each when every result is or it isn't counted, else
@@ -82,7 +98,7 @@ function zfsmScheduleProblem($id, $state, $level, $hand, $said) {
 function zfsmScheduleProblemSaid($level, $hand, $kept, $told) {
 	list($every, $quiet) = zfsmScheduleNotifyHow($level, $hand);
 	if ($quiet || (!$every && $kept && $told)) return null;
-	return $kept && !$told && $level === 'problems' ? ' Later problems of its runs are logged in /var/log/zfs.master.log, not notified, until a run works again; Run Now still notifies.' : '';
+	return $kept && !$told && $level === 'problems' ? 'Later problems of this schedule are only logged until a run works again; Run Now still notifies.' : '';
 }
 
 // Of $datasets, each $listed (zfsmScheduleCoverRead) shows has the name of a run cron starts at $now again, as the clock went back.
@@ -111,11 +127,11 @@ function zfsmScheduleTakenBeforeSaid($again) {
 // Cron's run of one schedule: the job read by its id; a copy's run takes its snapshot first, as Replicate's "Take one now" does.
 // $notify: zfsmScheduleNotifier's, null for cron's.
 function zfsmScheduleRun($id, $cfg, $now, $wait = ZFSM_SCHEDULE_WAIT, $notify = null) {
-	$notify = $notify ?? zfsmScheduleNotifier($id);
+	$notify = $notify ?? zfsmScheduleNotifier($id, false, $now);
 	$read = zfsmScheduleRead();
 	if ($read === null) {
 		zfsmLog('Schedule '.$id.' not started: '.zfsmScheduleUnreadable());
-		$notify('ZFS Schedule', 'Scheduled run not started: '.zfsmSafeText(zfsmScheduleUnreadable()), 'warning');
+		$notify('ZFS Schedule', 'Scheduled run not started: '.zfsmNotifyText(zfsmScheduleUnreadable()), 'warning');
 		return 1;
 	}
 	$job = $read['valid'][$id] ?? null;
@@ -143,6 +159,8 @@ function zfsmScheduleRun($id, $cfg, $now, $wait = ZFSM_SCHEDULE_WAIT, $notify = 
 		$repeat = zfsmScheduleRepeatRead($job['dataset'], $cfg, ZFSM_SCHEDULE_COVER_WAIT);
 		$not = $repeat['warning'] !== null ? zfsmScheduleSkippedText($repeat['warning']).'. Remove its schedule in Settings' : $repeat['unread'];
 		if ($not !== null) return zfsmScheduleSnapshotTell($job, $what.' not started: '.$not, true, $notify, 'ZFS Replication');
+		list($waits, $problem) = zfsmSwitchCopyWaits($job['dataset'], $repeat['row'] ?? array());
+		if ($waits !== '') return zfsmScheduleSnapshotTell($job, $what.' not started: '.$waits, $problem, $notify, 'ZFS Replication');
 		return zfsmScheduleLockedRun($job, 'ZFS Replication', $what.' not started: ', $notify, function() use ($job, $cfg, $now, $notify, $wait) {
 			return zfsmRunReplicate($job['dataset'], zfsmNewSnapshotName($cfg, $now), $job['dest'], null, true, $job['server'], array('notify' => $notify, 'wait' => $wait, 'gone' => 'remove its schedule in Settings', 'copy_keeps' => $job['copy_keeps'] ?? null, 'remake' => ($job['remake'] ?? false) === true), $job['keep'],
 				array('decrypt' => ($job['decrypted'] ?? false) === true, 'replace' => ($job['replace'] ?? false) === true));
@@ -150,7 +168,7 @@ function zfsmScheduleRun($id, $cfg, $now, $wait = ZFSM_SCHEDULE_WAIT, $notify = 
 	} catch (Throwable $error) {
 		// Cron drops what PHP prints: an error that ends a run is a problem like any other.
 		zfsmLog($what.' failed: '.zfsmOneLine($error->getMessage()));
-		$notify(zfsmScheduleSnapshotsOnly($job) ? 'ZFS Snapshot' : (zfsmScheduleFolders($job) ? ZFSM_FOLDER_TITLE : 'ZFS Replication'), $what.' failed: '.zfsmSafeText(zfsmOneLine($error->getMessage())), 'warning');
+		$notify(zfsmScheduleSnapshotsOnly($job) ? 'ZFS Snapshot' : (zfsmScheduleFolders($job) ? ZFSM_FOLDER_TITLE : 'ZFS Replication'), $what.' failed: '.zfsmNotifyText(zfsmOneLine($error->getMessage())), 'warning');
 		return 1;
 	}
 }
@@ -277,7 +295,7 @@ function zfsmSnapshotByHand($zdataset, $recursive, $cfg, $now, $note = '') {
 // Run Now's run (scripts/schedule.php now): cron's, with each result notified (zfsmScheduleNotifier).
 function zfsmScheduleRunByHand($id, $cfg, $now) {
 	zfsmLog('Schedule '.$id.': started by Run Now in Settings', LOG_NOTICE);
-	return zfsmScheduleRun($id, $cfg, $now, ZFSM_SCHEDULE_WAIT, zfsmScheduleNotifier($id, true));
+	return zfsmScheduleRun($id, $cfg, $now, ZFSM_SCHEDULE_WAIT, zfsmScheduleNotifier($id, true, $now));
 }
 
 // Unraid runs it at each array start (emhttp_event disks_mounted); it starts zfsmScheduleStartRuns. Must stay executable: pkg_build.sh.
@@ -296,7 +314,7 @@ function zfsmScheduleStartRuns() {
 	if ($read === null) {
 		$not = 'Schedules not read when the array started, so no run for When the array starts started: ';
 		zfsmLog($not.zfsmScheduleUnreadable());
-		if (!zfsmScheduleNotifyHow(zfsmScheduleNotifyLevel(), false)[1]) zfsnotify('ZFS Schedule', $not.zfsmSafeText(zfsmScheduleUnreadable()), '', 'warning');
+		if (!zfsmScheduleNotifyHow(zfsmScheduleNotifyLevel(), false)[1]) zfsnotify('ZFS Schedule', $not.zfsmNotifyText(zfsmScheduleUnreadable()), '', 'warning');
 		return 1;
 	}
 	$code = 0;

@@ -224,6 +224,198 @@ noting.window.Swal2.clickCancel();
 await settle();
 assert.equal(sent.length, 2, 'Cancel sends nothing');
 
+// Preview on the bundled SweetAlert2: the box shows only for a dataset with some below, starts unticked, and sends children '1' only ticked.
+const previewing = load([['a', 1, 1]]);
+previewing.window.matchMedia = noting.window.matchMedia;
+previewing.window.scrollTo = () => {};
+previewing.window.eval(fs.readFileSync(path.resolve(__dirname, '../zfs.master/assets/sweetalert2.all.min.js'), 'utf8'));
+const asked = [];
+previewing.window.$.post = (url, data) => { asked.push({url, ...data}); return previewing.window.$.Deferred().promise(); };
+previewing.window.zfsm_csrf_token = 'token';
+previewing.window.eval(helpers + '\n' + ['function previewSnapshot(', 'function previewAnswer('].map(pageFunction).join('\n'));
+const previewSettle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => previewing.window.setTimeout(resolve, 0)); };
+for (const [below, tick] of [[true, false], [true, true], [false, false]]) {
+  previewing.window.previewSnapshot('tank/data@a', below);
+  await previewSettle();
+  const box = previewing.window.document.querySelector('.swal2-checkbox input');
+  const shown = previewing.window.getComputedStyle(previewing.window.document.querySelector('.swal2-checkbox')).display !== 'none';
+  const body = previewing.window.document.querySelector('.swal2-html-container').textContent;
+  assert.deepEqual([previewing.window.document.querySelector('.swal2-title').textContent, body, shown, shown && box.checked], ['Preview tank/data@a', 'A writable copy you can look through or try, outside your shares. Schedules and Replicate repeats leave it alone.', below, false], 'the dialog names the snapshot and what a preview is; the box shows unticked, only with datasets below');
+  if (tick) box.checked = true;
+  previewing.window.Swal2.clickConfirm();
+  await previewSettle();
+}
+previewing.window.previewSnapshot('tank/data@a', true);
+await previewSettle();
+previewing.window.Swal2.clickCancel();
+await previewSettle();
+assert.deepEqual(asked, ['', '1', ''].map(children => ({url: '/zfsm-admin', cmd: 'previewsnapshot', snapshot: 'tank/data@a', children, csrf_token: 'token'})), 'Preview sends the box as ticked; Cancel sends nothing');
+
+// Delete on the bundled SweetAlert2: the newest snapshot of a Read Only dataset (the review's copy_base) goes only once its box is ticked.
+const pruning = load([['a', 1, 1], ['b', 1, 2]]);
+pruning.window.matchMedia = noting.window.matchMedia;
+pruning.window.scrollTo = () => {};
+pruning.window.eval(fs.readFileSync(path.resolve(__dirname, '../zfs.master/assets/sweetalert2.all.min.js'), 'utf8'));
+pruning.window.eval(fs.readFileSync(path.join(frontend, 'ZFSMImpact.js'), 'utf8'));
+const pruned = [];
+pruning.window.$.post = (url, data) => { pruned.push(data.snapshot); return pruning.window.$.Deferred().promise(); };
+pruning.window.zfsm_csrf_token = 'token';
+let reviewed = null;
+pruning.window.zfsmFetchReview = (url, data, show) => show(reviewed);
+pruning.window.eval(helpers + '\n' + pageFunction('function deleteSnapshots('));
+const pruneSettle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => pruning.window.setTimeout(resolve, 0)); };
+const pruneDialog = () => {
+  const row = pruning.window.document.querySelector('.swal2-checkbox');
+  const message = pruning.window.Swal2.getValidationMessage();
+  return {box: pruning.window.getComputedStyle(row).display !== 'none' && row.textContent.trim(), ticked: row.querySelector('input').checked,
+    refused: message && pruning.window.getComputedStyle(message).display !== 'none' ? message.textContent : '', confirm: pruning.window.Swal2.getConfirmButton().style.display !== 'none'};
+};
+const pruneReview = (name, more) => ({objects: ['tank/data@'+name], clones: [], held: [], reclaim: null, error: '', can_proceed: true, copy_base: '', token: 't', ...more});
+pruning.tick('a');
+reviewed = pruneReview('a');
+pruning.window.deleteSnapshots();
+await pruneSettle();
+assert.deepEqual(pruneDialog(), {box: false, ticked: false, refused: '', confirm: true}, 'another snapshot: no box');
+pruning.window.Swal2.clickConfirm();
+await pruneSettle();
+assert.deepEqual(pruned, ['tank/data@a'], 'and Delete sends it');
+pruning.untick('a');
+pruning.tick('b');
+reviewed = pruneReview('b', {copy_base: 'tank/data@b'});
+pruning.window.deleteSnapshots();
+await pruneSettle();
+assert.match(pruning.window.document.querySelector('.swal2-html-container').textContent, /tank\/data@b is the newest snapshot of this Read Only dataset\./, 'the newest of a Read Only dataset says what a copy loses');
+assert.deepEqual(pruneDialog(), {box: 'Delete it anyway', ticked: false, refused: '', confirm: true}, 'with its box, unticked');
+pruning.window.Swal2.clickConfirm();
+await pruneSettle();
+assert.deepEqual([pruneDialog().refused, pruned.length], ['Tick the box to delete it', 1], 'Delete without the tick says so, and sends nothing');
+pruning.window.document.querySelector('.swal2-checkbox input').checked = true;
+pruning.window.Swal2.clickConfirm();
+await pruneSettle();
+assert.deepEqual(pruned, ['tank/data@a', 'tank/data@b'], 'ticked, Delete sends it');
+reviewed = pruneReview('b', {copy_base: 'tank/data@b', held: ['tank/data@b'], can_proceed: false});
+pruning.window.deleteSnapshots();
+await pruneSettle();
+assert.deepEqual(pruneDialog(), {box: false, ticked: false, refused: '', confirm: false}, 'one a hold blocks has no Delete, so no box');
+pruning.window.Swal2.clickCancel();
+await pruneSettle();
+
+// Its result as the route answers it: the sentence, the path to copy and browse, what was left out; a refusal as any other answer.
+results.window.eval(pageFunction('function previewAnswer('));
+const previewed = (data, at = shown.length) => {
+  const request = results.window.$.Deferred();
+  results.window.showResult('Preview Result', request.promise(), results.window.previewAnswer);
+  request.resolve(data);
+  const view = results.window.document.createElement('div');
+  view.innerHTML = shown[at][1];
+  return view;
+};
+const ready = 'Preview ready at /mnt/zfsm-preview/tank/<b>da"ta-preview-a. Discard it from Main when you are done.';
+const one = previewed(JSON.stringify({succeeded: {'tank/<b>da"ta-preview-a': ready}, failed: [], path: '/mnt/zfsm-preview/tank/<b>da"ta-preview-a', left: []}));
+assert.deepEqual([one.querySelector('b'), one.textContent.split('Copy')[0], one.querySelector('#zfsm-preview-path').value, one.querySelector('a').getAttribute('href')],
+  [null, ready+' ', '/mnt/zfsm-preview/tank/<b>da"ta-preview-a', '/Main/Browse?dir=%2Fmnt%2Fzfsm-preview%2Ftank%2F%3Cb%3Eda%22ta-preview-a'], 'the sentence and path as text, the path whole in the field and the Browse link');
+assert.ok(!one.textContent.includes('Left out'), 'nothing left out, nothing said');
+const leftOut = previewed(JSON.stringify({succeeded: {'tank/data-preview-a': 'Preview ready at /mnt/zfsm-preview/tank/data-preview-a. Discard it from Main when you are done.'}, failed: [], path: '/mnt/zfsm-preview/tank/data-preview-a', left: {'tank/data/vm': 'a volume', 'tank/data/<i>x': 'no snapshot a'}}));
+assert.deepEqual(leftOut.textContent.split('Browse')[1].split('Left out: ').slice(1), ['tank/data/vm (a volume)', 'tank/data/<i>x (no snapshot a)'], 'each child dataset left out, with why, as text');
+const refused = previewed(JSON.stringify({succeeded: [], failed: {'tank/data@a': 'tank/data is locked. Unlock it first'}}));
+assert.deepEqual([refused.querySelector('input'), refused.textContent], [null, '  tank/data@a: tank/data is locked. Unlock it first'], 'a refusal shows as any answer does, with no path');
+
+// Switch on the bundled SweetAlert2: the review lists what goes back and what moves across with why, asks the passphrase only when zfs
+// would, and sends the review's token; a refused one has no button. The result shows a key left loaded in amber, with a warning icon.
+const switchPage = review => {
+  const {window} = load([['a', 1, 1]]);
+  window.matchMedia = noting.window.matchMedia;
+  window.scrollTo = () => {};
+  window.eval(fs.readFileSync(path.resolve(__dirname, '../zfs.master/assets/sweetalert2.all.min.js'), 'utf8'));
+  window.eval(fs.readFileSync(path.join(frontend, 'ZFSMImpact.js'), 'utf8'));
+  window.zfsm_csrf_token = 'token';
+  const posted = [];
+  const runs = [];
+  window.$.post = (url, data, done) => {
+    posted.push({url, ...data});
+    const request = window.$.Deferred();
+    if (data.cmd === 'previewswitch') done(JSON.stringify(review));
+    else runs.push(request);
+    return request.promise();
+  };
+  window.eval(helpers + '\n' + pageFunction('function switchSnapshot('));
+  const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => window.setTimeout(resolve, 0)); };
+  const popup = () => window.document.querySelector('.swal2-popup');
+  const input = () => popup().querySelector('input.swal2-input');
+  const dialog = () => ({title: window.document.querySelector('.swal2-title').textContent, body: window.document.querySelector('.swal2-html-container').textContent,
+    icon: ['info', 'warning', 'error'].find(name => popup().classList.contains('swal2-icon-' + name)),
+    button: window.Swal2.getConfirmButton().style.display !== 'none' && window.Swal2.getConfirmButton().textContent,
+    passphrase: input().style.display !== 'none' && [input().type, input().placeholder]});
+  return {window, posted, runs, settle, dialog, input};
+};
+const refusedSwitch = switchPage({error: 'tank/data is set aside by a switch to an older snapshot'});
+refusedSwitch.window.switchSnapshot('tank/data@a');
+await refusedSwitch.settle();
+assert.deepEqual(refusedSwitch.dialog(), {title: 'Switch to tank/data@a', body: 'tank/data is set aside by a switch to an older snapshot', icon: 'error', button: false, passphrase: false}, 'a refused review says why, with no button');
+refusedSwitch.window.Swal2.clickCancel();
+await refusedSwitch.settle();
+assert.deepEqual(refusedSwitch.posted, [{url: '/zfsm-admin', cmd: 'previewswitch', snapshot: 'tank/data@a', csrf_token: 'token'}], 'the review is asked for the snapshot; Cancel sends nothing more');
+const switchReview = {error: '', dataset: 'tank/data', aside: 'tank/data-switched-2026-12-24', switched: ['tank/data', 'tank/data/kid'], across: {'tank/data/vm': 'a volume'},
+  key: '', sharing: [], token: 'reviewed'};
+const switchRun = async (review, answer, passphrase) => {
+  const switching = switchPage(review);
+  switching.window.switchSnapshot('tank/data@a');
+  await switching.settle();
+  const reviewed = switching.dialog();
+  if (passphrase !== undefined) {
+    switching.window.Swal2.clickConfirm();
+    await switching.settle();
+    assert.deepEqual([switching.posted.length, switching.window.Swal2.getValidationMessage().textContent], [1, 'Enter its passphrase'], 'no passphrase, nothing sent');
+    switching.input().value = passphrase;
+  }
+  switching.window.Swal2.clickConfirm();
+  await switching.settle();
+  switching.runs[0].resolve(JSON.stringify(answer));
+  await switching.settle();
+  const said = switching.window.document.getElementById('zfsm-switch-said');
+  return {reviewed, sent: switching.posted.slice(1), result: switching.dialog(), said: said && said.textContent};
+};
+const switched = await switchRun(switchReview, {succeeded: {'tank/data@a': 'Switched to tank/data@a. What tank/data held until now is in tank/data-switched-2026-12-24.'}, failed: []});
+assert.deepEqual(switched.reviewed, {title: 'Switch to tank/data@a', body: 'tank/data goes back to this snapshot. What it holds now is kept in tank/data-switched-2026-12-24, outside your shares. '
+  + 'Switch Back on the Main tab returns it; Make Permanent there destroys it.These go back to the snapshot too:tank/data/kidThese move across unchanged:tank/data/vm (a volume)'
+  + 'Scheduled ZFS copies of each dataset switched wait until you switch back or make it permanent.', icon: 'warning', button: 'Switch', passphrase: false}, 'the review, with no passphrase box');
+assert.deepEqual(switched.sent, [{url: '/zfsm-admin', cmd: 'switchsnapshot', snapshot: 'tank/data@a', token: 'reviewed', passphrase: '', csrf_token: 'token'}], 'Switch sends the review\'s token');
+assert.deepEqual([switched.result.title, switched.result.body, switched.result.icon, switched.said], ['Switch Result', 'Switched to tank/data@a. What tank/data held until now is in tank/data-switched-2026-12-24.', 'info', null], 'and shows the answer');
+const keyed = await switchRun({...switchReview, switched: ['tank/data'], across: [], key: 'prompt', sharing: ['tank/other']}, {succeeded: {'tank/data@a': 'Switched to tank/data@a.'}, failed: [],
+  said: {'tank/data@a': 'The key of tank/data could not be unloaded, so tank/data-switched-2026-12-24 still opens after Lock, until a reboot: dataset is busy.'}}, ' spaced at both ends ');
+assert.deepEqual([keyed.reviewed.body, keyed.reviewed.passphrase], ['tank/data goes back to this snapshot. What it holds now is kept in tank/data-switched-2026-12-24, outside your shares. '
+  + 'Switch Back on the Main tab returns it; Make Permanent there destroys it.These use its key. They are unmounted and mounted again:tank/otherScheduled ZFS copies of each dataset switched wait until you switch back or make it permanent.',
+  ['password', 'Passphrase of tank/data']], 'an encryption root zfs asks the key of: its passphrase box');
+assert.deepEqual([keyed.sent.map(post => post.passphrase), keyed.result.icon, keyed.said], [[' spaced at both ends '], 'warning',
+  ' The key of tank/data could not be unloaded, so tank/data-switched-2026-12-24 still opens after Lock, until a reboot: dataset is busy.'], 'the passphrase as typed; the key left loaded, in amber');
+const failedSwitch = await switchRun(switchReview, {succeeded: [], failed: {'tank/data@a': 'Nothing was switched: tank/data is busy'}});
+assert.deepEqual([failedSwitch.result.body, failedSwitch.result.icon], ['  tank/data@a: Nothing was switched: tank/data is busy', 'error'], 'a failure, as an error');
+
+// Copy: the clipboard API where the page is secure, the older copy command where it is plain HTTP or the API fails; the field stays selected.
+const copying = load([]);
+copying.window.eval(pageFunction('function copyPreviewPath('));
+const copyCase = async ({secure, api, older}) => {
+  const {window} = copying;
+  window.document.body.insertAdjacentHTML('beforeend', '<div id="copy-case"><input id="zfsm-preview-path" readonly value="/mnt/zfsm-preview/tank/data-preview-a"> <button type="button">Copy</button></div>');
+  const writes = [];
+  Object.defineProperty(window, 'isSecureContext', {value: secure, configurable: true});
+  Object.defineProperty(window.navigator, 'clipboard', {value: api && {writeText: text => { writes.push(text); return api === 'ok' ? Promise.resolve() : Promise.reject(new Error('denied')); }}, configurable: true});
+  window.document.execCommand = command => { if (older === 'throws') throw new Error(command); writes.push(command); return older; };
+  const button = window.document.querySelector('#copy-case button');
+  window.copyPreviewPath(button);
+  await new Promise(resolve => window.setTimeout(resolve, 0));
+  const field = window.document.getElementById('zfsm-preview-path');
+  const said = [button.textContent, writes, field.selectionStart === 0 && field.selectionEnd === field.value.length];
+  window.document.getElementById('copy-case').remove();
+  return said;
+};
+const copied = '/mnt/zfsm-preview/tank/data-preview-a';
+assert.deepEqual(await copyCase({secure: true, api: 'ok', older: true}), ['Copied', [copied], true], 'a secure page copies through the clipboard API');
+assert.deepEqual(await copyCase({secure: true, api: 'denied', older: true}), ['Copied', [copied, 'copy'], true], 'a refused API falls back to the copy command');
+assert.deepEqual(await copyCase({secure: false, api: 'ok', older: true}), ['Copied', ['copy'], true], 'plain HTTP uses the copy command');
+assert.deepEqual(await copyCase({secure: false, api: null, older: false}), ['Select it and copy', ['copy'], true], 'a copy command that did nothing says so, the path selected');
+assert.deepEqual(await copyCase({secure: false, api: null, older: 'throws'}), ['Select it and copy', [], true], 'and so does one that throws');
+
 // The row's icons act as buttons: Enter and Space press them, other keys pass through.
 const keys = load([['a', 1, 1]]);
 keys.window.eval(fs.readFileSync(path.join(frontend, 'ZFSMKeys.js'), 'utf8'));

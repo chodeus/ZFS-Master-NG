@@ -52,7 +52,7 @@ function zfsmScheduleCallRefused($id, $why) {
 	$label = $known ? 'schedule '.$id : 'a schedule';
 	zfsmLog(ucfirst($label).' not started by a script: '.$why);
 	$job = $known ? (zfsmScheduleRead()['valid'][$id] ?? null) : null;
-	$said = 'A script asked for a run of '.($job !== null ? zfsmScheduleWhat($job) : $label).', but it did not start: '.zfsmSafeText($why);
+	$said = 'A script asked for a run of '.($job !== null ? zfsmScheduleWhat($job) : $label).', but it did not start: '.zfsmNotifyText($why);
 	if ($job !== null) zfsmScheduleNotifier($id)('ZFS Schedule', $said, 'warning');
 	elseif (!zfsmScheduleNotifyHow(zfsmScheduleNotifyLevel(), false)[1]) zfsnotify('ZFS Schedule', $said, '', 'warning');
 }

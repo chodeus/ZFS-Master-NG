@@ -66,9 +66,11 @@ same("cannot destroy 'tank/data': filesystem has children; use '-r' to destroy t
 env(array('ZFSM_TEST_DESTROY_REFUSED' => '0'));
 
 env(array('ZFSM_TEST_CLONE' => 'tank/data@daily'));
-$cloned = zfsmDestroyPreview('tank/data', 1);
-same(false, $cloned['can_proceed'], 'a dependent clone blocks');
-same(array('tank/clone (from tank/data@daily)'), $cloned['clones'], 'the clone is named');
+foreach (array(array('tank/data', 1), array('tank/data@daily', 0)) as list($target, $recursive)) {
+	$cloned = zfsmDestroyPreview($target, $recursive);
+	same(array(false, '', array('tank/clone')), array($cloned['can_proceed'], $cloned['error'], $cloned['clones']), $target.': a clone blocks and is named, without ZFS\'s advice to destroy it (-R)');
+}
+same('Clones or holds block this. Nothing was changed; please review it again.', zfsmDeleteSnapshotsReviewed('tank/data@daily', 0, '')['failed']['tank/data@daily'], 'and no token deletes it');
 env(array('ZFSM_TEST_CLONE' => ''));
 
 env(array('ZFSM_TEST_HOLDS' => '1'));
@@ -118,6 +120,26 @@ foreach (array('tank/data,x', 'tank/a@b,c@d') as $bad) same(true, empty(deleteDa
 $dataset_token = zfsmDestroyPreview('tank/data', 0)['token'];
 same(true, empty(zfsmDeleteSnapshotsReviewed('tank/data', 0, $dataset_token)['succeeded']), 'a dataset is refused by the snapshot path');
 same('', (string)@file_get_contents($log), 'and nothing is destroyed');
+
+// Deleting the newest snapshot of a Read Only dataset: the review names it, as a copy builds on it (zfsmCopyBases); unread, it refuses.
+same('', zfsmDestroyPreview('tank/data@daily', 0)['copy_base'], 'a dataset that is not Read Only has none');
+env(array('ZFSM_TEST_READONLY' => 'on'));
+$newest = zfsmDestroyPreview('tank/data@a,daily', 0);
+same(array('tank/data@daily', true), array($newest['copy_base'], $newest['can_proceed']), 'a Read Only one names its newest among those deleted, and may go ahead');
+env(array('ZFSM_TEST_NEWER' => 'later'));
+same('', zfsmDestroyPreview('tank/data@daily', 0)['copy_base'], 'not while a newer snapshot stays');
+env(array('ZFSM_TEST_NEWER' => '', 'ZFSM_TEST_READONLY' => ''));
+$plain_token = zfsmDestroyPreview('tank/data@daily', 0)['token'];
+env(array('ZFSM_TEST_COPY_READ_FAIL' => '1'));
+$unread = zfsmDestroyPreview('tank/data@daily', 0);
+same(array('Unable to check whether this is the newest snapshot of a copy', false, ''), array($unread['error'], $unread['can_proceed'], $unread['token']), 'a check that fails blocks, with no token');
+@unlink($log);
+same(true, empty(zfsmDeleteSnapshotsReviewed('tank/data@daily', 0, $plain_token)['succeeded']), 'nor goes ahead with one from before');
+same('', (string)@file_get_contents($log), 'so nothing is deleted');
+same(true, zfsmDestroyPreview('tank/data', 0)['can_proceed'], 'a dataset\'s destroy does not check');
+env(array('ZFSM_TEST_ORIGIN_FAIL' => '1'));
+same('Unable to check for clones and holds', zfsmDestroyPreview('tank/data@daily', 0)['error'], 'a review that failed first says why');
+env(array('ZFSM_TEST_COPY_READ_FAIL' => '0', 'ZFSM_TEST_ORIGIN_FAIL' => '0'));
 
 // A review counts the Sanoid and Syncoid snapshots it would remove, by how their names start.
 same(2, zfsmDestroyPreview('tank/data@autosnap_2026-11-06_00:00:01_hourly,manual,syncoid_tower_2026-11-06:00:00:01-GMT08:00', 0)['automatic'], 'a bulk delete counts its Sanoid and Syncoid snapshots');
@@ -218,6 +240,7 @@ same(array(array("/mnt/cache/da\rta", "/mnt/user/da\rta"), array("/da\rta")), zf
 env(array('ZFSM_TEST_USERS_MOUNT' => ''));
 same(array(array('name' => 'tank/a', 'mountpoint' => "/mnt/a\rb"), array('name' => 'tank/c', 'mountpoint' => "/mnt/c\r")), zfsmParseTable("tank/a\t/mnt/a\rb\ntank/c\t/mnt/c\r\n", array('name', 'mountpoint')), 'a carriage return stays in its row, as a value\'s last byte too');
 same(array('/data', '/data/tv'), zfsmShareViews(array('/mnt/cache/data', '/mnt/cache/data/tv', '/mnt/cache', '/elsewhere/data')), 'share views: a pool root is no share');
+same(array(), zfsmShareViews(array('/mnt/zfsm-preview/tank/data-preview-b', '/mnt/zfsm-preview/tank/data-preview-b/kid')), 'a snapshot preview\'s folder is no share');
 same('a?b?; c?d', zfsmSafeText("a<b>\nc'd"), 'unsafe characters, and a new line becomes a separator');
 same(500, strlen(zfsmSafeText(str_repeat('x', 900))), 'length cap');
 same(array('T: tank succeeded', 'T: tank/x failed: nope', 'T: tank/y failed: see the dialog', 'T: tank/z: moved'),
@@ -270,19 +293,62 @@ same(true, strpos(reset($quiet['failed']), 'No process') !== false, 'and says so
 env(array('ZFSM_TEST_DESTROY_BUSY' => '0', 'ZFSM_TEST_USERS_MOUNT' => ''));
 $other = zfsmExplainBusy(array('succeeded' => array(), 'failed' => array('x' => 'permission denied')), 'tank/data');
 same('permission denied', $other['failed']['x'], 'other failures are left alone');
+$named = zfsmExplainBusy(array('succeeded' => array(), 'failed' => array('tank/busybox' => "cannot unmount '/mnt/tank/busybox': permission denied")), 'tank/busybox');
+same("cannot unmount '/mnt/tank/busybox': permission denied", $named['failed']['tank/busybox'], 'and one whose name holds busy');
+$quoted = zfsmExplainBusy(array('succeeded' => array(), 'failed' => array('tank/my dataset is busy' => "Key load error: Incorrect key provided for 'tank/my dataset is busy'.")), 'tank/my dataset is busy');
+same("Key load error: Incorrect key provided for 'tank/my dataset is busy'.", $quoted['failed']['tank/my dataset is busy'], 'and one whose name holds dataset is busy');
+$plain = zfsmExplainBusy(array('succeeded' => array(), 'failed' => array('tank/my is busy@b' => 'Nothing was switched: tank/my is busy is locked. Unlock it first')), 'tank/my is busy');
+same('Nothing was switched: tank/my is busy is locked. Unlock it first', $plain['failed']['tank/my is busy@b'], 'and the plugin\'s own words naming it');
+foreach (array("Key unload error: 'tank/data' is busy.", 'cannot destroy snapshot tank/data@s: dataset is busy', "cannot mount 'tank/data': mountpoint or dataset is busy") as $said) {
+	$explained = zfsmExplainBusy(array('succeeded' => array(), 'failed' => array('tank/data' => $said)), 'tank/data');
+	same(1, preg_match('/^'.preg_quote(rtrim($said, '.'), '/').'\. (?:Using it now|No process)/', $explained['failed']['tank/data']), 'zfs\'s busy is explained: '.json_encode($explained));
+}
+// Nobody found: a key unload says what else holds a key; an unmount names a dataset mounted inside the folder but not below it by name (Edit
+// Dataset can put one there), as the host's mounts list it.
+env(array('ZFSM_TEST_USERS_MOUNT' => $mount.'/z'));
+same("Key unload error: 'tank/data/z' is busy. No process using its files could be found: a volume that uses its key may be open, such as a running VM's disk.",
+	zfsmBusyExplained("Key unload error: 'tank/data/z' is busy.", 'tank/data/z'), 'a busy key unload: what else may hold its key');
+$GLOBALS['zfsm_root'] = $mount.'/root';
+mkdir($mount.'/root/proc/self', 0777, true);
+$mountinfo = function($lines) use ($mount) { file_put_contents($mount.'/root/proc/self/mountinfo', implode("\n", $lines)."\n"); };
+$ours = array('40 30 0:40 / /mnt/tank/data/z rw - zfs tank/data/z rw', '41 40 0:41 / /mnt/tank/data/z/c rw - zfs tank/data/z/c rw',
+	'42 40 0:42 / /mnt/tank/data/z/.zfs/snapshot/s ro - zfs tank/data/z@s ro', '43 30 0:43 / /mnt/tank/data/zz rw - zfs tank/data/zz rw');
+$busy = "cannot unmount '/mnt/tank/data/z/c': pool or dataset is busy";
+$nobody = $busy.'. No process using it could be found; a reboot may clear a stale mount.';
+$mountinfo(array_merge($ours, array('44 41 0:44 / /mnt/tank/data/z/c/my\\040a rw - zfs tank/data/my\\040a rw')));
+same($busy.'. tank/data/my a is mounted inside the folder of tank/data/z/c, but is not below it by name, so zfs leaves it mounted: move its mountpoint or unmount it first.',
+	zfsmBusyExplained($busy, 'tank/data/z'), 'one mounted inside its folder, not below it by name, is named with the nearest folder');
+same("cannot destroy snapshot tank/data/z@s: dataset is busy. No process using it could be found; a reboot may clear a stale mount.",
+	zfsmBusyExplained('cannot destroy snapshot tank/data/z@s: dataset is busy', 'tank/data/z'), 'a busy destroy, as of a held snapshot: none named');
+$elsewhere = "cannot unmount '/mnt/tank/data/z/d': pool or dataset is busy";
+same($elsewhere.'. No process using it could be found; a reboot may clear a stale mount.', zfsmBusyExplained($elsewhere, 'tank/data/z'), 'one mounted inside another folder than the busy one is not named');
+$mountinfo(array("40 30 0:40 / /mnt/tank/Dean's\\040Files rw - zfs tank/data/z rw", "44 41 0:44 / /mnt/tank/Dean's\\040Files/a rw - zfs tank/a rw"));
+same(1, preg_match('/busy\. tank\/a is mounted inside the folder of tank\/data\/z, /', zfsmBusyExplained("cannot unmount '/mnt/tank/Dean's Files': pool or dataset is busy", 'tank/data/z')), 'a folder with an apostrophe');
+env(array('ZFSM_TEST_DESTROY_BUSY' => '1'));
+$mountinfo(array('40 30 0:40 / /mnt/tank/data/z/child rw - zfs tank/data/z/child rw', '44 41 0:44 / /mnt/tank/data/z/child/a rw - zfs tank/a rw'));
+same("cannot unmount '/mnt/tank/data/z/child': pool or dataset is busy; cannot destroy 'tank/data/z': dataset is busy. tank/a is mounted inside the folder of tank/data/z/child, but is not below it by name, so zfs leaves it mounted: move its mountpoint or unmount it first.",
+	zfsmExplainBusy(destroyDataset('tank/data/z', 1), 'tank/data/z')['failed']['tank/data/z'], 'a destroy that zfs itself found busy names it');
+env(array('ZFSM_TEST_DESTROY_BUSY' => '0'));
+$mountinfo($ours);
+same($nobody, zfsmBusyExplained($busy, 'tank/data/z'), 'those below it by name, its snapshots and a folder whose name only starts the same are not');
+unlink($mount.'/root/proc/self/mountinfo');
+same($nobody, zfsmBusyExplained($busy, 'tank/data/z'), 'the mounts unread: none named');
+unset($GLOBALS['zfsm_root']);
+env(array('ZFSM_TEST_USERS_MOUNT' => ''));
 
-// A process that exits between its two /proc reads must not hide the rest of its namespace.
+// A process that exits between its two /proc reads must not hide the rest of its namespace. Fake pids above Linux's pid_max (4194304), so
+// none is this PHP's own (zfsmDatasetUsers skips getmypid()).
 $proc = sys_get_temp_dir().'/zfsm-proc-'.getmypid();
-foreach (array('999990', '999991') as $fake_pid) {
+foreach (array('4194400', '4194401') as $fake_pid) {
 	mkdir($proc.'/'.$fake_pid.'/ns', 0777, true);
 	symlink('mnt:[4026999999]', $proc.'/'.$fake_pid.'/ns/mnt');
 	file_put_contents($proc.'/'.$fake_pid.'/comm', "app\n");
 }
-file_put_contents($proc.'/999991/mountinfo', "36 25 0:32 / /mnt/tank/data rw,relatime - zfs tank/data rw\n");
-same(array('process app (pid 999991) has it mounted'), zfsmDatasetUsers('tank/data', $proc), 'the next process in a namespace answers for one that exited');
+file_put_contents($proc.'/4194401/mountinfo', "36 25 0:32 / /mnt/tank/data rw,relatime - zfs tank/data rw\n");
+same(array('process app (pid 4194401) has it mounted'), zfsmDatasetUsers('tank/data', $proc), 'the next process in a namespace answers for one that exited');
 // A failed mountpoint list is not an empty one.
 env(array('ZFSM_TEST_USERS_LIST_FAIL' => '1'));
-same(array('(zfs could not list its mountpoints, so open files were not checked)', 'process app (pid 999991) has it mounted'), zfsmDatasetUsers('tank/data', $proc), 'a failed mountpoint list says so');
+same(array('(zfs could not list its mountpoints, so open files were not checked)', 'process app (pid 4194401) has it mounted'), zfsmDatasetUsers('tank/data', $proc), 'a failed mountpoint list says so');
 env(array('ZFSM_TEST_DESTROY_BUSY' => '1'));
 $unlisted = zfsmExplainBusy(destroyDataset('tank/data', 0), 'tank/data');
 same(false, strpos(reset($unlisted['failed']), 'No process'), 'a failed list must not report that nobody uses it: '.json_encode($unlisted));

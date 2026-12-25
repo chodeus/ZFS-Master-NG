@@ -9,6 +9,8 @@ const jquery = [path.join(tree, 'emhttp/plugins/dynamix/javascript/dynamix.js'),
 assert.ok(jquery, 'no dynamix.js (Unraid jQuery) under ' + tree);
 const root = path.resolve(process.argv[3] || path.join(__dirname, '../zfs.master'));
 const page = fs.readFileSync(path.join(root, 'ZFSMaster.page'), 'utf8');
+const base = fs.readFileSync(path.join(root, 'include/ZFSMBase.php'), 'utf8');
+const adminUrl = '/plugins/' + base.match(/\$plugin = "([^"]+)"/)[1] + base.match(/\$urlzmadmin = "\/plugins\/"\.\$plugin\."([^"]+)"/)[1];
 
 function handlers(from, to) {
   const start = page.indexOf(from);
@@ -35,7 +37,7 @@ window.eval(handlers('function getPropertyEditHTML(', 'function adminDatasetSnap
 window.eval(handlers('function renameDataset(', 'function addDirectoryListing('));
 window.eval(handlers('function moveDirectory(', 'function convertDirectory('));
 
-const posts = [], replies = [];
+const posts = [], replies = [], urls = [];
 let properties = {};
 let convertPreview = {can_proceed: true, clones: true, blocker: '', turns_on: ''};
 let rewritePreview = {};
@@ -45,11 +47,19 @@ let scheduleAnswer = null;
 let takeOverPreview = {};
 let takeOverAnswer = {};
 let folderAnswer = null;
+let discardAnswer = null;
+let keepAnswer = null;
+let promoteAnswer = null;
+let switchBackReview = {};
+let switchBackAnswer = null;
+let permanentReview = {};
+let permanentAnswer = null;
 // Answers held back to arrive late, as a slow plan would.
 const lateAnswers = [];
 let holdReplicate = false;
 window.$.post = (url, data, done) => {
   posts.push({...data});
+  urls.push([url, data.cmd]);
   if (data.cmd === 'getdatasetproperties') done(JSON.stringify(properties));
   if (data.cmd === 'previewrewrite') done(JSON.stringify(rewritePreview));
   if (data.cmd === 'previewreplicate') { const answer = () => done(JSON.stringify(replicateAnswer(data))); if (holdReplicate) lateAnswers.push(answer); else answer(); }
@@ -59,6 +69,13 @@ window.$.post = (url, data, done) => {
   if (data.cmd === 'previewtakeover') done(JSON.stringify(takeOverPreview));
   if (data.cmd === 'takeover') done(JSON.stringify(takeOverAnswer));
   if (['schedulefolder', 'schedulefolderout', 'scheduleremove'].includes(data.cmd) && folderAnswer !== null) done(folderAnswer);
+  if (data.cmd === 'discardpreview' && discardAnswer !== null) done(discardAnswer);
+  if (data.cmd === 'keeppreview' && keepAnswer !== null) done(keepAnswer);
+  if (data.cmd === 'promotedataset' && promoteAnswer !== null) done(promoteAnswer);
+  if (data.cmd === 'previewswitchback') done(JSON.stringify(switchBackReview));
+  if (data.cmd === 'switchback' && switchBackAnswer !== null) done(switchBackAnswer);
+  if (data.cmd === 'previewpermanent') done(JSON.stringify(permanentReview));
+  if (data.cmd === 'makepermanent' && permanentAnswer !== null) done(permanentAnswer);
   const reply = window.$.Deferred();
   replies.push(reply);
   return reply.promise();
@@ -133,6 +150,23 @@ async function confirm() {
 
   (await open('editDatasetProperty', 'tank/data', 'mountpoint')).querySelector('input').value = '/mnt/tank/moved';
   assert.deepEqual(await confirm(), {cmd: 'editdatasetproperty', zdataset: 'tank/data', property: 'mountpoint', value: '/mnt/tank/moved'});
+
+  // Can Mount, of a dataset brought back from a copy: opens on Noauto; each choice says when it is mounted.
+  properties = {canmount: 'noauto'};
+  select = (await open('editDatasetProperty', 'tank/data', 'canmount')).querySelector('select');
+  assert.deepEqual([select.value, Array.from(select.options, option => option.value + ': ' + option.textContent)],
+    ['noauto', ['on: On: mount it now and at every start', 'noauto: Noauto: mount it only when asked', 'off: Off: unmount it, and never mount it']]);
+  select.value = 'on';
+  assert.deepEqual(await confirm(), {cmd: 'editdatasetproperty', zdataset: 'tank/data', property: 'canmount', value: 'on'});
+  // On again, though it reads On already: its mount may have failed, or waited for a key.
+  properties = {canmount: 'on'};
+  assert.equal((await open('editDatasetProperty', 'tank/data', 'canmount')).querySelector('select').value, 'on');
+  assert.deepEqual(await confirm(), {cmd: 'editdatasetproperty', zdataset: 'tank/data', property: 'canmount', value: 'on'}, 'On is sent again');
+  properties = {canmount: 'off'};
+  await open('editDatasetProperty', 'tank/data', 'canmount');
+  posts.length = 0;
+  await confirm();
+  assert.deepEqual(posts, [], 'an unchanged Off was sent');
 
   (await open('moveDirectory', '/mnt/tank/data/dir')).querySelector('input').value = '/mnt/tank/data/moved';
   assert.deepEqual(await confirm(), {cmd: 'movedirectory', directory: '/mnt/tank/data/dir', newname: '/mnt/tank/data/moved'});
@@ -339,6 +373,219 @@ async function confirm() {
   snapshotsAdmin(0, 3).action({preventDefault() {}});
   snapshotsAdmin(2, 3).action({preventDefault() {}});
   assert.deepEqual(opened, ['/zfsm-snaps?zpool=tank&zdataset=tank&children=1', '/zfsm-snaps?zpool=tank&zdataset=tank'], 'only snapshots under it: the list opens with the child datasets');
+  // A row's Actions, as Main draws it: a preview (marked and a clone) offers Discard Preview and Keep as Dataset outside Destructive Mode, and no Promote.
+  const rowMenu = extra => {
+    const body = window.document.createElement('tbody');
+    body.innerHTML = window.generateDatasetRow('tank', {name: 'tank/data-preview-a', type: 'filesystem', creation: 1, used: 1, available: 1, referenced: 1, mountpoint: '/mnt/zfsm-preview/tank/data-preview-a', keystatus: 'none', child: {}, snapshots: [], directories: [], ...extra}, 'zdataset-tank', true, 0, 30, {text: 1});
+    window.eval(body.querySelector('button').getAttribute('onclick'));
+    return Array.from(menu, option => option.text).filter(text => ['Discard Preview', 'Keep as Dataset', 'Promote Dataset', 'Switch Back', 'Destroy'].includes(text));
+  };
+  assert.deepEqual(rowMenu({origin: 'tank/data@a', 'zfs.master:preview': '1766000000'}), ['Discard Preview', 'Keep as Dataset'], 'a preview offers Discard Preview and Keep as Dataset, not Promote');
+  assert.deepEqual(rowMenu({origin: 'tank/data@a'}), ['Promote Dataset'], 'a plain clone keeps Promote, as does one made by hand in a preview: the inventory drops its inherited mark');
+  assert.deepEqual(rowMenu({'zfs.master:preview': '1766000000'}), [], 'the mark without an origin: neither');
+  // Through Main's own row tree: a child preview made with it offers Discard Preview but leaves Keep as Dataset to the top one, as does
+  // anything deeper; one made by hand below (its inherited mark dropped by the inventory) offers neither.
+  const ds = (name, extra) => ({name, type: 'filesystem', creation: 1, used: 1, available: 1, referenced: 1, mountpoint: '/mnt/zfsm-preview/' + name, keystatus: 'none', child: {}, snapshots: [], directories: [], ...extra});
+  const marked = origin => ({'zfs.master:preview': '1766000000', origin});
+  const tree = window.document.createElement('tbody');
+  tree.innerHTML = window.generateDatasetArrayRows('tank', ds('tank/data-preview-a', {...marked('tank/data@a'), child: {kid: ds('tank/data-preview-a/kid', {...marked('tank/data/kid@a'),
+    child: {mine: ds('tank/data-preview-a/kid/mine', {child: {deep: ds('tank/data-preview-a/kid/mine/deep', marked('tank/data/kid/mine@a'))}})}})}}), 'zdataset-tank', true, 0, 30, {text: 1});
+  const menus = Array.from(tree.querySelectorAll('button[onclick^="addDatasetContext"]'), button => {
+    window.eval(button.getAttribute('onclick'));
+    return Array.from(menu, option => option.text).filter(text => ['Discard Preview', 'Keep as Dataset', 'Promote Dataset'].includes(text));
+  });
+  assert.deepEqual(menus, [['Discard Preview', 'Keep as Dataset'], ['Discard Preview'], [], ['Discard Preview']], 'Keep as Dataset only on the top preview of a tree');
+  // A switch's aside (a clone, marked away) offers Switch Back outside Destructive Mode, Make Permanent only in it, and no Promote; inside it
+  // and the dataset switched (marked to), none; a clone made later below the switched dataset keeps Promote, which zfsmSwitchPromoteWhy allows.
+  const aside = (name, origin, extra) => ds(name, {'zfs.master:switch': 'away', origin, ...extra});
+  const asideMenus = destructive => {
+    tree.innerHTML = window.generateDatasetArrayRows('tank', aside('tank/data-switched-2026-12-23', 'tank/data@a', {child: {kid: aside('tank/data-switched-2026-12-23/kid', 'tank/data/kid@a',
+      {child: {deep: aside('tank/data-switched-2026-12-23/kid/deep', 'tank/data/kid/deep@a')}})}}), 'zdataset-tank', true, destructive, 30, {text: 1})
+      + window.generateDatasetArrayRows('tank', ds('tank/data', {'zfs.master:switch': 'to', child: {made: ds('tank/data/made', {'zfs.master:switch': 'to', origin: 'tank/other@a'})}}),
+        'zdataset-tank', true, destructive, 30, {text: 1});
+    return Array.from(tree.querySelectorAll('button[onclick^="addDatasetContext"]'), button => {
+      window.eval(button.getAttribute('onclick'));
+      return Array.from(menu, option => option.text).filter(text => ['Promote Dataset', 'Switch Back', 'Make Permanent'].includes(text));
+    });
+  };
+  assert.deepEqual(asideMenus(0), [['Switch Back'], [], [], [], ['Promote Dataset']], 'Switch Back only on the aside itself, Promote on none of the switch, kept on a clone made below it later');
+  assert.deepEqual(asideMenus(1), [['Switch Back', 'Make Permanent'], [], [], [], ['Promote Dataset']], 'in Destructive Mode, Make Permanent beside Switch Back on the aside itself only');
+  window.eval(handlers('function discardPreview(', 'function renameDataset('));
+  const formatAt = page.indexOf('function formatAnswer(');
+  window.eval(page.slice(formatAt, page.indexOf('\n  }\n', formatAt) + 4));
+  // Its confirm says what goes and that changes in it are lost; Cancel sends nothing, Discard sends the dataset and shows the answer.
+  const discards = () => posts.filter(post => post.cmd === 'discardpreview');
+  const said = () => window.document.querySelector('.swal2-html-container').textContent;
+  window.discardPreview('tank/data-preview-a');
+  await settle();
+  assert.deepEqual([window.document.querySelector('.swal2-title').textContent, said()], ['Discard Previewtank/data-preview-a', 'This removes the preview, the previews of its child datasets made with it, and their snapshots. Anything changed in the preview is lost.'], 'the confirm names the preview and what is lost');
+  window.Swal2.clickCancel();
+  await settle();
+  assert.equal(discards().length, 0, 'Cancel discards nothing');
+  discardAnswer = JSON.stringify({succeeded: {'tank/data-preview-a': 'Success'}, failed: []});
+  window.discardPreview('tank/data-preview-a');
+  await settle();
+  await confirm();
+  assert.deepEqual([discards(), window.document.querySelector('.swal2-title').textContent, said()], [[{cmd: 'discardpreview', zdataset: 'tank/data-preview-a'}], 'Discard Result', '\u2003\u2003tank/data-preview-a: Success'], 'Discard sends the dataset and shows the answer');
+  window.Swal2.close();
+  await settle();
+  // Keep's confirm says what it makes and which snapshot stays; Promote's says what moves (zfs-promote(8)). Cancel sends nothing; the
+  // button sends the dataset and shows the answer.
+  const title = () => window.document.querySelector('.swal2-title').textContent;
+  const sent = cmd => posts.filter(post => post.cmd === cmd);
+  const asks = [
+    ['keepPreview', 'tank/data-preview-a', 'keeppreview', 'Keep as Datasettank/data-preview-a', 'This makes the preview and everything below it regular datasets, mounted where they are now. '
+      + 'Schedules and Replicate no longer leave them out, and their first copy may send all of their data. Snapshots to keep can\'t remove tank/data@a while this dataset is there.', 'Keep Result'],
+    ['promoteDataset', 'tank/clone', 'promotedataset', 'Promote Datasettank/clone', 'This moves tank/data@a, and every snapshot of tank/data older than it, to tank/clone, and makes tank/data a clone of it.', 'Promote Result'],
+  ];
+  for (const [handler, zdataset, cmd, heading, words, resultTitle] of asks) {
+    window[handler](zdataset, 'tank/data@a');
+    await settle();
+    assert.deepEqual([title(), said()], [heading, words], handler + '\'s confirm');
+    window.Swal2.clickCancel();
+    await settle();
+    assert.equal(sent(cmd).length, 0, 'Cancel sends nothing for ' + handler);
+    keepAnswer = promoteAnswer = JSON.stringify({succeeded: {[zdataset]: 'Done'}, failed: []});
+    window[handler](zdataset, 'tank/data@a');
+    await settle();
+    await confirm();
+    assert.deepEqual([sent(cmd), title(), said()], [[{cmd, zdataset}], resultTitle, '\u2003\u2003' + zdataset + ': Done'], handler + ' sends the dataset and shows the answer');
+    window.Swal2.close();
+    await settle();
+  }
+  // Switch Back: the review says what it gets back and what is kept, lists the rest, asks for the passphrase only when zfs would,
+  // and sends the review's token; a refused review has no button.
+  const backs = () => sent('switchback');
+  const popup = () => window.document.querySelector('.swal2-popup');
+  const icon = () => ['info', 'warning', 'error'].find(name => popup().classList.contains('swal2-icon-' + name));
+  const asideName = 'tank/data-switched-2026-12-23';
+  switchBackReview = {error: asideName + '/kid is inside ' + asideName + ', set aside by a switch to an older snapshot: Switch back on ' + asideName};
+  window.switchBack(asideName + '/kid');
+  await settle();
+  assert.deepEqual([title(), said(), icon(), window.document.querySelector('.swal2-confirm').style.display], ['Switch Back' + asideName + '/kid', switchBackReview.error, 'error', 'none'], 'a refused review says why, with no button');
+  window.Swal2.clickCancel();
+  await settle();
+  switchBackReview = {error: '', dataset: 'tank/data', snapshot: 'tank/data@a', aside: asideName, preview: 'tank/data-preview-a', switched: ['tank/data', 'tank/data/kid'],
+    across: ['tank/data/other'], key: '', sharing: [], token: 'reviewed'};
+  window.switchBack(asideName);
+  await settle();
+  assert.deepEqual([title(), said(), icon(), popup().querySelector('.swal2-input').style.display],
+    ['Switch Backtank/data', 'tank/data gets back what it held before the switch to tank/data@a. What it holds now is kept as the snapshot preview tank/data-preview-a. '
+      + 'Keep as Dataset or Discard Preview on the Main tab.These switch back too:tank/data/kidThese move back unchanged:tank/data/other', 'warning', 'none'], 'the review, with no passphrase box');
+  window.Swal2.clickCancel();
+  await settle();
+  assert.equal(backs().length, 0, 'Cancel switches nothing back');
+  switchBackAnswer = JSON.stringify({succeeded: {[asideName]: 'Switched tank/data back. What it held until now is in tank/data-preview-a.'}, failed: []});
+  window.switchBack(asideName);
+  await settle();
+  await confirm();
+  assert.deepEqual([backs(), title(), said(), icon()], [[{cmd: 'switchback', zdataset: asideName, token: 'reviewed', passphrase: ''}], 'Switch Back Result',
+    'Switched tank/data back. What it held until now is in tank/data-preview-a.', 'info'], 'Switch Back sends the review\'s token and shows the answer');
+  window.Swal2.close();
+  await settle();
+  // An encryption root zfs asks the key of: the passphrase is asked and sent; a key it could not unload is said in amber.
+  switchBackReview = {...switchBackReview, switched: ['tank/data'], across: [], key: 'prompt', sharing: ['tank/other']};
+  switchBackAnswer = JSON.stringify({succeeded: {[asideName]: 'Switched tank/data back.'}, failed: [],
+    said: {[asideName]: 'The key of tank/data could not be unloaded, so tank/data-preview-a still opens after Lock, until a reboot: dataset is busy.'}});
+  window.switchBack(asideName);
+  await settle();
+  const passphrase = popup().querySelector('input.swal2-input');
+  assert.deepEqual([said(), passphrase.type, passphrase.placeholder, passphrase.maxLength], ['tank/data gets back what it held before the switch to tank/data@a. What it holds now is kept as the snapshot preview '
+    + 'tank/data-preview-a. Keep as Dataset or Discard Preview on the Main tab.These use its key. They are unmounted and mounted again:tank/other', 'password', 'Passphrase of tank/data', 512], 'the passphrase box');
+  await confirm();
+  assert.deepEqual([backs().length, window.document.querySelector('.swal2-validation-message').textContent], [1, 'Enter its passphrase'], 'no passphrase, nothing sent');
+  passphrase.value = ' a long passphrase ';
+  await confirm();
+  assert.deepEqual([backs().at(-1).passphrase, title(), icon(), window.document.getElementById('zfsm-switch-said').textContent],
+    [' a long passphrase ', 'Switch Back Result', 'warning', ' The key of tank/data could not be unloaded, so tank/data-preview-a still opens after Lock, until a reboot: dataset is busy.'], 'the key left loaded, in amber');
+  window.Swal2.close();
+  await settle();
+  // A failure shows zfs's words as an error; an answer that can't be read, or a request that failed, says it is not known.
+  const outcome = async answer => {
+    switchBackAnswer = answer;
+    switchBackReview = {...switchBackReview, key: 'location'};
+    window.switchBack(asideName);
+    await settle();
+    await confirm();
+    if (answer === null) replies.at(-1).reject();
+    await settle();
+    const seen = [title(), said(), icon()];
+    window.Swal2.close();
+    await settle();
+    return seen;
+  };
+  assert.deepEqual(await outcome(JSON.stringify({succeeded: [], failed: {[asideName]: 'Nothing was switched back: tank/data is busy'}})),
+    ['Switch Back Result', '\u2003\u2003' + asideName + ': Nothing was switched back: tank/data is busy', 'error'], 'a failure, as an error');
+  assert.deepEqual(await outcome('<br>Fatal error'), ['Switch Back Result', 'The answer could not be read. Whether it switched back is not known: reload the page to see.', 'error'], 'an unreadable answer');
+  assert.deepEqual(await outcome(null), ['Switch Back Result', 'The request failed. Whether it switched back is not known: reload the page to see.', 'error'], 'a failed request');
+  assert.equal(backs().at(-1).passphrase, '', 'a key zfs loads from its location sends no passphrase');
+  // Make Permanent: the review says what stays and what goes, then the copies a run may roll back and those rolled back by hand, with the
+  // guide; a refused review has no button; the button sends the review's token; what failed beside it is said in amber.
+  const permanents = () => sent('makepermanent');
+  const guide = () => window.document.querySelector('.swal2-html-container a');
+  permanentReview = {error: asideName + '/kid is inside ' + asideName + ', set aside by a switch to an older snapshot: Make Permanent on ' + asideName};
+  window.makePermanent(asideName + '/kid');
+  await settle();
+  assert.deepEqual([title(), said(), icon(), window.document.querySelector('.swal2-confirm').style.display], ['Make Permanent' + asideName + '/kid', permanentReview.error, 'error', 'none'],
+    'a refused review says why, with no button');
+  window.Swal2.clickCancel();
+  await settle();
+  const stays = 'tank/data stays as it is, switched to tank/data@a. What it held before the switch, kept in ' + asideName + ', is destroyed.';
+  const goes = asideName + asideName + '/kid' + asideName + '@b';
+  permanentReview = {error: '', dataset: 'tank/data', snapshot: 'tank/data@a', aside: asideName, datasets: [asideName, asideName + '/kid'], snapshots: [asideName + '@b'],
+    reclaim: 3145728, copies: ['backup/data', 'pool/x on server box'], by_hand: ['pool/y on server nas'], token: 'reviewed'};
+  window.makePermanent(asideName);
+  await settle();
+  assert.deepEqual([title(), said(), icon(), window.document.querySelector('.swal2-confirm').textContent], ['Make Permanenttank/data', stays + 'This permanently destroys 3 item(s) and frees about 3 MiB:' + goes
+    + 'These ZFS copies got snapshots taken after tank/data@a. The next run of each may roll it back first, destroying those there:backup/datapool/x on server box'
+    + 'These are on a server with ZFS Master NG, which rolls back nothing it is sent. Their runs stop until you roll each back there. Guidepool/y on server nas', 'warning', 'Make Permanent'], 'the review');
+  assert.equal(guide().href, 'https://github.com/chodeus/ZFS-Master-NG/wiki/Warnings#roll-a-copy-back-on-its-server', 'the guide to rolling back by hand');
+  window.Swal2.clickCancel();
+  await settle();
+  assert.equal(permanents().length, 0, 'Cancel makes nothing permanent');
+  permanentReview = {...permanentReview, reclaim: null, copies: [], by_hand: []};
+  window.makePermanent(asideName);
+  await settle();
+  assert.deepEqual([said(), guide()], [stays + 'This permanently destroys 3 item(s):' + goes, null], 'no copies, and what it frees unread: neither said');
+  const made = 'Made the switch to tank/data@a permanent: ' + asideName + ' is destroyed, and with it what tank/data held before the switch.';
+  permanentAnswer = JSON.stringify({succeeded: {[asideName]: made}, failed: []});
+  await confirm();
+  assert.deepEqual([permanents(), title(), said(), icon()], [[{cmd: 'makepermanent', zdataset: asideName, token: 'reviewed'}], 'Make Permanent Result', made, 'info'],
+    'Make Permanent sends the review\'s token and shows the answer');
+  window.Swal2.close();
+  await settle();
+  const permanentOutcome = async answer => {
+    permanentAnswer = answer;
+    window.makePermanent(asideName);
+    await settle();
+    await confirm();
+    if (answer === null) replies.at(-1).reject();
+    await settle();
+    const amber = window.document.getElementById('zfsm-switch-said');
+    const seen = [title(), said(), icon(), amber ? amber.textContent : null];
+    window.Swal2.close();
+    await settle();
+    return seen;
+  };
+  const left = 'Schedules of ' + asideName + ': not removed (they could not be saved): Remove them in Settings';
+  assert.deepEqual(await permanentOutcome(JSON.stringify({succeeded: {[asideName]: made}, failed: {['Schedules of ' + asideName]: 'not removed (they could not be saved): Remove them in Settings'}})),
+    ['Make Permanent Result', made + ' ' + left, 'warning', ' ' + left], 'schedules it could not remove, in amber beside what it did');
+  assert.deepEqual(await permanentOutcome(JSON.stringify({succeeded: [], failed: {[asideName]: 'Nothing was made permanent: tank/data is busy'}})),
+    ['Make Permanent Result', '\u2003\u2003' + asideName + ': Nothing was made permanent: tank/data is busy', 'error', null], 'a failure, as an error');
+  assert.deepEqual(await permanentOutcome('<br>Fatal error'), ['Make Permanent Result', 'The answer could not be read. Whether it was made permanent is not known: reload the page to see.', 'error', null], 'an unreadable answer');
+  assert.deepEqual(await permanentOutcome('1'), ['Make Permanent Result', 'The answer could not be read. Whether it was made permanent is not known: reload the page to see.', 'error', null], 'an answer that is no object');
+  assert.deepEqual(await permanentOutcome(null), ['Make Permanent Result', 'The request failed. Whether it was made permanent is not known: reload the page to see.', 'error', null], 'a failed request');
+  // Unlock takes any passphrase ZFS does (512 bytes at most), as Create Dataset sets one.
+  window.eval(handlers('function unlockDataset(', 'function lockDataset('));
+  window.unlockDataset('tank/enc');
+  await settle();
+  assert.equal(popup().querySelector('input.swal2-input').maxLength, 512, 'Unlock cuts no passphrase ZFS takes');
+  popup().querySelector('input.swal2-input').value = '  spaced at both ends  ';
+  await confirm();
+  assert.equal(sent('unlockdataset').at(-1).passphrase, '  spaced at both ends  ', 'Unlock sends the passphrase as typed, as Create Dataset set it');
+  window.Swal2.close();
+  await settle();
+
   // Pool Info opens the pool it was asked for, its name encoded in the address.
   window.eval(handlers('function poolInfo(', 'function addDirectoryContext('));
   const boxes = [];
@@ -745,7 +992,7 @@ async function confirm() {
       [{cmd: 'previewtakeover', zdataset: 'tank/data'}, 'Take over tank/data?', 'Scheduled snapshots and copies no longer skip tank/data, or these below it with Sanoid or Syncoid snapshots: tank/data/kid.'
         + 'These below it are copies Syncoid made of other datasets here, so they are set Read Only and the schedules leave them out: tank/data/copy (a copy of tank/src).'
         + 'Their 3 Sanoid and Syncoid snapshots join the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes them as they age past its rules: the copies of tank/data and below (tank/data, tank/data/kid). Stop whatever takes them first: one taken after this has the schedules skip it again.'
-        + 'Copies on ZFS Master NG servers, and on ZFS hosts this dataset\'s scheduled copies don\'t go to, stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and in full where there is none.', 'Take Over', true], 'Take Over asks first, naming those below it that runs then no longer skip, the copies it sets Read Only, and whose Keep their snapshots join');
+        + 'Copies on ZFS Master NG servers, and on ZFS hosts this dataset\'s scheduled copies don\'t go to, stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and may send everything where there is none.', 'Take Over', true], 'Take Over asks first, naming those below it that runs then no longer skip, the copies it sets Read Only, and whose Keep their snapshots join');
     const plain = window.document.createElement('div');
     plain.innerHTML = window.zfsmTakeOverHtml('tank/data', {can_proceed: true, below: '', datasets: ['tank/data'], read_only: '', copies: [], keep: 'Their 1 Sanoid or Syncoid snapshot joins the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes it as it ages past its rules: snapshot schedules (tank/data).', allow: []});
     assert.equal(plain.textContent.includes('These below it'), false, 'with no copies below it, no line for them');
@@ -764,7 +1011,7 @@ async function confirm() {
       'These move with the copy above them: backup/tank_data/kid: the scheduled copies of tank/data/kid go to backup/elsewhere/tank/data/kid.',
       'On server box, backup runs zfs without sudo, so zfs refuses each step of Take Over that backup has no zfs allow for, and that copy stays where it is. If you have not yet, Cancel and run this there as root: zfs allow backup mount,canmount,volmode,readonly,userprop,rollback,rename backup/zfs_backups',
       'On server box2, backup runs zfs without sudo, so zfs refuses each step of Take Over that backup has no zfs allow for, and that copy stays where it is. If you have not yet, Cancel and run this there as root: zfs allow backup mount,canmount,volmode,readonly,userprop,rollback,rename tank/zfs_backups',
-      'Copies on ZFS Master NG servers, and on ZFS hosts this dataset\'s scheduled copies don\'t go to, stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and in full where there is none.'], 'copies Syncoid made here or on a ZFS host that move, those rolled back first with how much changed, those that stay, those that go along but send in full, with why, and the zfs allow line of each host in a paragraph of its own');
+      'Copies on ZFS Master NG servers, and on ZFS hosts this dataset\'s scheduled copies don\'t go to, stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and may send everything where there is none.'], 'copies Syncoid made here or on a ZFS host that move, those rolled back first with how much changed, those that stay, those that go along but send in full, with why, and the zfs allow line of each host in a paragraph of its own');
     takeOverAnswer = {said: 'tank/data taken over from Sanoid and Syncoid, with 1 dataset(s) below it', error: ''};
     schedulePreview = Object.assign(warned(false), {warning: null});
     posts.length = 0;
@@ -801,10 +1048,10 @@ async function confirm() {
     await schedules();
     takeOverButton().click();
     await settle();
-    takeOverAnswer = {said: 'tank/data taken over from Sanoid and Syncoid', error: "tank/data taken over, but 'backup/tank_data' did not move: cannot rename 'backup/tank_data': dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of 'tank/data' sends in full"};
+    takeOverAnswer = {said: 'tank/data taken over from Sanoid and Syncoid', error: "tank/data taken over, but 'backup/tank_data' did not move: cannot rename 'backup/tank_data': dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of 'tank/data' may send everything"};
     await confirm();
     assert.deepEqual([window.Swal2.getIcon().classList.contains('swal2-warning'), text(), window.Swal2.getHtmlContainer().querySelector('p').style.color],
-      [true, "tank/data taken over, but 'backup/tank_data' did not move: cannot rename 'backup/tank_data': dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of 'tank/data' sends in full.", ''],
+      [true, "tank/data taken over, but 'backup/tank_data' did not move: cannot rename 'backup/tank_data': dataset is busy. It is unmounted and Read Only where it was. The first scheduled copy of 'tank/data' may send everything.", ''],
       'taken over, but a copy did not move: a warning that says which and why, not in red');
     window.Swal2.close();
     await settle();
@@ -926,6 +1173,9 @@ async function confirm() {
     await settle();
     assert.deepEqual([copy('server'), field('keep').value, thrown.slice(before)], [null, '6', []], 'a field the fresh read no longer has, Server with none left to pick, is passed over; the rest are kept');
     window.Swal2.close();
+    const asked = ['previewschedules', 'scheduledataset', 'previewtakeover', 'takeover', 'schedulefolder', 'schedulefolderout', 'scheduleremove'];
+    assert.deepEqual(asked.map(cmd => [cmd, [...new Set(urls.filter(post => post[1] === cmd).map(post => post[0]))]]), asked.map(cmd => [cmd, [adminUrl]]),
+      'Schedules, Take Over and Folder Copy each sent, to $urlzmadmin of include/ZFSMBase.php');
   }
   // With a trusted server: picking it fills in the dataset's name for its area, plans it there and starts it there; a name typed in stays.
   const remoteOptions = {snapshots: ['b'], last_destination: {server: '', dest: 'backup/data'}, servers: ['nas', 'box'], hosts: ['box']};
@@ -1034,6 +1284,19 @@ async function confirm() {
       'Replace shows for This server and the ZFS host box, and ticking it plans with it; for nas it is hidden, and not sent though still ticked');
     window.Swal2.close();
   }
+
+  // Edit Dataset offers Can Mount for a filesystem; a volume has none, and Unraid mounts a pool's own.
+  const editItems = (type, dataset = 'tank/new') => {
+    window.addDatasetContext('tank', dataset, 0, 'menu', 1, 'none', '', type);
+    return menu.find(option => option.text === 'Edit Dataset').subMenu;
+  };
+  assert.equal(editItems('volume').find(option => option.text === 'Can Mount'), undefined);
+  assert.deepEqual(['Can Mount', 'Mountpoint'].map(text => editItems('filesystem', 'tank').some(option => option.text === text)), [false, true], "a pool's own dataset");
+  properties = {canmount: 'off'};
+  editItems('filesystem').find(option => option.text === 'Can Mount').action({preventDefault() {}});
+  await settle();
+  assert.equal(window.document.querySelector('.swal2-html-container select[name="canmount"]').value, 'off', 'the menu opens its dialog');
+  window.Swal2.close();
 
   // Rewrite Files: offered on a filesystem where zfs rewrite exists, reviewed, then started.
   const rewriteItem = (type, available) => {

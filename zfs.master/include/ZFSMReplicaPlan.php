@@ -12,6 +12,43 @@ function zfsmReplicaBookmarkSplit($mark) {
 	return preg_match('/#zfsm_((?:[0-9a-f]{2})+)_(.+)$/', $mark, $match) ? array(hex2bin($match[1]), $match[2]) : null;
 }
 
+// The copy a mark (zfsmReplicaTargetMark) names: array('server' => '' for this one, 'dest'); null when it names none, as another tool's zfsm_ab_daily.
+function zfsmReplicaMarkTarget($mark) {
+	$named = explode('@', $mark);
+	$copy = count($named) === 2 ? array('server' => $named[0], 'dest' => $named[1]) : array('server' => '', 'dest' => $named[0]);
+	return count($named) <= 2 && zfsmValidDatasetName($copy['dest']) && ($copy['server'] === '' || zfsmReplicaSenderName($copy['server'])) ? $copy : null;
+}
+
+// Make Permanent's bookmark on $zdataset (ZFSMSwitchPermanent.php) for the copy $mark names: that copy's next run may roll it back (zfsmReplicaPlanRoll).
+// Shorter than the copy's own bookmark there (zfsmReplicaBookmarkPrefix), so it fits wherever that one does.
+function zfsmReplicaRollName($zdataset, $mark) {
+	return $zdataset.'#zfsmr_'.bin2hex($mark);
+}
+
+// That bookmark (zfsmReplicaRollName) when $marks, $zdataset's, hold it; else null.
+function zfsmReplicaRollHeld($marks, $zdataset, $mark) {
+	$roll = zfsmReplicaRollName($zdataset, $mark);
+	return in_array($roll, array_column($marks, 'name'), true) ? $roll : null;
+}
+
+// The copy's mark (zfsmReplicaTargetMark) that Make Permanent's bookmark $name names (zfsmReplicaRollName); null for any other.
+function zfsmReplicaRollSplit($name) {
+	return preg_match('/#zfsmr_((?:[0-9a-f]{2})+)$/D', $name, $match) ? hex2bin($match[1]) : null;
+}
+
+// The copy's mark that a bookmark $name of this plugin names, a run's (zfsmReplicaBookmarkSplit) or Make Permanent's (zfsmReplicaRollSplit); null for another's.
+function zfsmReplicaMarkKey($name) {
+	$split = zfsmReplicaBookmarkSplit($name);
+	return $split === null ? zfsmReplicaRollSplit($name) : $split[0];
+}
+
+// That bookmark $name (zfsmReplicaMarkKey) as it is named for the copy $key.
+function zfsmReplicaMarkRenamed($name, $key) {
+	$zdataset = strstr($name, '#', true);
+	$split = zfsmReplicaBookmarkSplit($name);
+	return $split === null ? zfsmReplicaRollName($zdataset, $key) : $zdataset.'#'.zfsmReplicaBookmarkPrefix($key).$split[1];
+}
+
 // The dataset's snapshots (and bookmarks), oldest first, with their guid, createtxg and the $extra properties by name; null when
 // they can't be read.
 function zfsmReplicaMarks($zdataset, $types = 'snapshot,bookmark', $extra = array()) {
@@ -34,16 +71,13 @@ function zfsmReplicaMarksIn($zdataset, $output, $extra = array()) {
 	return $marks;
 }
 
-// The newest destination this dataset was replicated to, from its newest replication bookmark: array('server' => '' for this one,
-// 'dest'); null when none.
+// The newest destination this dataset was replicated to, from its newest bookmark that names a copy (zfsmReplicaMarkKey), Make Permanent's too:
+// array('server' => '' for this one, 'dest'); null when none.
 function zfsmReplicaLastDestination($marks) {
 	foreach (array_reverse($marks) as $mark) {
-		$split = zfsmReplicaBookmarkSplit($mark['name']);
-		if ($split === null) continue;
-		$named = explode('@', $split[0]);
-		$last = count($named) === 2 ? array('server' => $named[0], 'dest' => $named[1]) : array('server' => '', 'dest' => $named[0]);
-		// Only a name that decodes to a dataset (on a server) is one of these bookmarks; another tool's zfsm_ab_daily isn't.
-		if (count($named) <= 2 && zfsmValidDatasetName($last['dest']) && ($last['server'] === '' || zfsmReplicaSenderName($last['server']))) return $last;
+		$key = zfsmReplicaMarkKey($mark['name']);
+		$last = $key === null ? null : zfsmReplicaMarkTarget($key);
+		if ($last !== null) return $last;
 	}
 	return null;
 }
@@ -66,13 +100,14 @@ function zfsmReplicateSendArgs($plan, $dry_run = false) {
 }
 
 // -s: a stopped run resumes. -u and canmount=noauto keep a filesystem's copy unmounted, even after a reboot; volmode=none keeps a volume's
-// copy from being a second block device of the same data. Resumed and incremental receives apply them too. -F only onto a holder.
+// copy from being a second block device of the same data. Resumed and incremental receives apply them too. -F only onto a holder. No -s: zfsmReplicaCloneTwin.
 function zfsmReplicateReceiveArgs($plan) {
-	$args = array('receive', '-s', '-u', '-o', 'readonly=on');
+	$args = array_merge(array('receive'), $plan['restart'] ? array() : array('-s'), array('-u', '-o', 'readonly=on'));
 	if ($plan['holder']) $args[] = '-F';
 	array_push($args, '-o', $plan['type'] === 'filesystem' ? 'canmount=noauto' : 'volmode=none');
 	// An encrypted dataset's copy received decrypted is marked so, as a server's checker marks one (zfsmReplicaReceiveMarked).
 	if ($plan['how'] !== '' && !$plan['raw']) array_push($args, '-o', ZFSM_REPLICA_RAW.'=off');
+	if ($plan['origin'] !== null) array_push($args, '-o', 'origin='.$plan['origin']);
 	$args[] = $plan['dest'];
 	return $args;
 }
@@ -125,7 +160,7 @@ function zfsmReplicaBookmarkFits($zdataset, $mark, $snapshot) {
 	return strlen($zdataset.'#'.zfsmReplicaBookmarkPrefix($mark).$snapshot) <= 255;
 }
 
-// What a run from $snapshot to $zdest would do, or why it can't: mode 'full', 'incremental' (from 'base') or 'resume' (from 'token'), with an estimated size.
+// What a run from $snapshot to $zdest would do, or why it can't: mode 'full', 'clone' (zfsmReplicaPlanClone), 'incremental' (from 'base') or 'resume' (from 'token'), with an estimated size.
 // A null $snapshot is one the run takes first, named $with['new_name']: newer than all the others, its size unknown until then.
 // $with['marks'] passes the dataset's marks already read; $with['estimate'] false skips the zfs send -n; $with['target'] is where the copy lives (zfsmReplicaTargetDest), $with['under'] a copy under a dataset; $with['decrypt'] true sends a new copy decrypted (zfsmReplicaPlanCrypt); $with['replace'] true replaces a copy here or on a ZFS host that no longer matches (zfsmReplicaPlanReplace).
 function zfsmReplicatePlan($zdataset, $snapshot, $zdest, $with = array()) {
@@ -149,7 +184,8 @@ function zfsmReplicatePlan($zdataset, $snapshot, $zdest, $with = array()) {
 	if ($missing === null) return zfsmReplicaRefusal('Could not check whether '.$where.' exists'.$because($why));
 	$key = zfsmReplicaTargetMark($target, $zdest);
 	$plan = array('can_proceed' => true, 'mode' => 'full', 'snapshot' => $from, 'dest' => $zdest, 'server' => $target['server'], 'mark' => $key, 'raw' => $encryption !== 'off' && !($with['decrypt'] ?? false),
-		'how' => $encryption !== 'off' ? 'choice' : '', 'type' => $type, 'base' => null, 'token' => null, 'holder' => false, 'replace' => null);
+		'how' => $encryption !== 'off' ? 'choice' : '', 'type' => $type, 'base' => null, 'origin' => null, 'restart' => false, 'token' => null, 'holder' => false, 'replace' => null,
+		'roll_mark' => zfsmReplicaRollHeld($marks, $zdataset, $key), 'rollback' => null, 'may_roll' => $with['may_roll'] ?? true);
 	list($token, $why) = $missing ? array('', '') : zfsmReplicaTargetToken($target, $zdest);
 	if ($token === null) return zfsmReplicaRefusal('Could not check whether '.$where.' holds a part-received replication'.$because($why));
 	if ($token !== '') {
@@ -171,9 +207,10 @@ function zfsmReplicatePlan($zdataset, $snapshot, $zdest, $with = array()) {
 	if (($missing || $plan['holder']) && ($with['scheduled'] ?? false)) {
 		$prefix = $zdataset.'#'.zfsmReplicaBookmarkPrefix($key);
 		$now = $missing ? $where.' is gone' : zfsmReplicaHolderSaid($where);
-		foreach ($marks as $mark) if (strncmp($mark['name'], $prefix, strlen($prefix)) === 0) return zfsmReplicaRefusal($now.', though this dataset made a copy there before; this schedule sends only changes, so replicate it once by hand to make a new copy');
+		foreach ($marks as $mark) if (strncmp($mark['name'], $prefix, strlen($prefix)) === 0 || $mark['name'] === $plan['roll_mark']) return zfsmReplicaRefusal($now.', though this dataset made a copy there before; this schedule sends only changes, so replicate it once by hand to make a new copy');
 	}
 	$plan = zfsmReplicaPlanCrypt($plan, $target, $zdataset);
+	if ($missing && !is_string($plan)) $plan = zfsmReplicaPlanClone($plan, $target, $zdataset);
 	if (is_string($plan)) return zfsmReplicaRefusal($plan);
 	return array_merge($plan, array('size' => $from === null || ($with['estimate'] ?? true) === false ? null : zfsmReplicateEstimate($plan)));
 }
@@ -217,7 +254,7 @@ function zfsmReplicaPlanCrypt($plan, $target, $zdataset) {
 	$crypt = false;
 	if ($plan['mode'] === 'incremental' || !$plan['raw']) {
 		list($crypt, $why) = zfsmReplicaTargetCrypt($target, $into);
-		if ($crypt === null) return 'Whether '.zfsmReplicaTargetWhere($target, $into).' is encrypted could not be read'.($why !== '' ? ': '.$why : '');
+		if ($crypt === null) return zfsmReplicaCryptUnread($target, $into, $why);
 	}
 	if ($plan['mode'] === 'incremental') $plan = zfsmReplicaPlanMade($plan, $crypt);
 	if ($plan['raw']) return $plan;
@@ -251,19 +288,23 @@ function zfsmReplicaResumeSnapshot($output) {
 	return preg_match('/^(?:full|incremental\t[^\t\n]+)\t([^\t\n]+)\t[0-9]+\s*$/m', (string)$output, $match) ? $match[1] : null;
 }
 
-// $plan into a copy that is there: the changes since the snapshot or bookmark its newest snapshot came from, else in full onto a holder
-// (zfsmReplicaPlanHolder), or in place of one here that no longer matches when $replace; or why not. $snap: the mark it sends.
+// $plan into a copy that is there: the changes since the mark its newest snapshot, or one it rolls back to, came from (zfsmReplicaPlanFrom),
+// else in full onto a holder (zfsmReplicaPlanHolder), or in place of one that no longer matches when $replace; or why not. $snap: the mark it sends.
 function zfsmReplicaPlanOnto($plan, $target, $zdataset, $marks, $snap, $replace = false) {
 	$where = zfsmReplicaTargetWhere($target, $plan['dest']);
 	list($held, $why) = zfsmReplicaTargetSnapshots($target, $plan['dest']);
 	if ($held === null) return zfsmReplicaUnread($where, $why);
 	if (!$held) return zfsmReplicaPlanHolder($plan, $target);
 	$newest = end($held);
-	$base = zfsmReplicaPlanBase($marks, $newest);
+	$from = zfsmReplicaPlanFrom($plan, $target, $marks, $held);
+	if (isset($from['can_proceed'])) return $from;
+	// A rollback refused leaves Replace, which keeps the old copy aside, as one held asks.
+	if (is_string($from) && !$replace) return zfsmReplicaRefusal($from);
+	list($base, $rollback) = is_string($from) ? array(null, null) : $from;
 	if ($base !== null && $base['guid'] === $snap['guid']) return $where.' already holds '.$snap['name'];
 	$newer = $base !== null && $base['txg'] > $snap['txg'] ? $where.' already holds '.$base['name'].', which is newer than '.$snap['name'] : '';
 	$unmatched = $base === null ? $newest['name'].' is not on this dataset, so '.$where.' can\'t be updated without destroying it' : $newer;
-	if ($unmatched === '') return array_merge($plan, array('mode' => 'incremental', 'base' => $base['name'], 'since' => zfsmReplicaShortName($zdataset, $base['name'])));
+	if ($unmatched === '') return array_merge($plan, array('mode' => 'incremental', 'base' => $base['name'], 'since' => $rollback['to'] ?? substr(strrchr($newest['name'], '@'), 1), 'rollback' => $rollback));
 	if ($replace) return zfsmReplicaPlanReplace($plan, $target, $zdataset, $unmatched, $newer);
 	if ($newer === '') return zfsmReplicaRefusal($unmatched, $where.' no longer matches this dataset', 'Replicate can\'t add to it', 'the-copy-no-longer-matches');
 	// By short names: the copy's own, as $base may be another tool's bookmark, and the one picked, as the Snapshot list shows it.
@@ -279,13 +320,74 @@ function zfsmReplicaPlanBase($marks, $newest) {
 	return $base;
 }
 
+// array(the mark in $marks that the newest of $held, the copy's snapshots, came from, null), else one older Make Permanent's mark lets the copy
+// roll back to and that rollback (zfsmReplicaPlanRoll), else array(null, null); or why not, or a trusted server's refusal (zfsmReplicaRollThere).
+function zfsmReplicaPlanFrom($plan, $target, $marks, $held) {
+	$base = zfsmReplicaPlanBase($marks, end($held));
+	return $base !== null ? array($base, null) : (zfsmReplicaPlanRoll($plan, $target, $marks, $held) ?? array(null, null));
+}
+
+// With Make Permanent's mark ('roll_mark'), here or on a ZFS host: array(the mark the newest of $held on this dataset came from, the rollback:
+// 'to' and 'guid' of that one there, 'gone' naming those newer (zfsmKeepFirst)); else null, why not (zfsmReplicaRollWhyNot), or a trusted server's refusal (zfsmReplicaRollThere).
+function zfsmReplicaPlanRoll($plan, $target, $marks, $held) {
+	if ($plan['roll_mark'] === null) return null;
+	$short = function($snapshot) { return substr(strrchr($snapshot['name'], '@'), 1); };
+	for ($i = count($held) - 1; $i >= 0; $i--) {
+		$base = zfsmReplicaPlanBase($marks, $held[$i]);
+		if ($base === null) continue;
+		$newer = array_slice($held, $i + 1);
+		if (!zfsmReplicaTargetKept($target)) return zfsmReplicaRollThere($target, $plan['dest'], $short($held[$i]), array_map($short, $newer));
+		$gone = $plan['may_roll'] ? zfsmReplicaRollGone($target, $plan['dest'], $held[$i], $newer) : ZFSM_DESTRUCTIVE_OFF;
+		$why = is_string($gone) ? $gone : zfsmReplicaRollWhyNot($target, $plan['dest'], $newer);
+		if ($why !== '') return zfsmReplicaTargetWhere($target, $plan['dest']).' could not be rolled back to '.$short($held[$i]).': '.$why;
+		return array($base, array('to' => $short($held[$i]), 'guid' => $held[$i]['guid'], 'gone' => zfsmKeepFirst($gone, ', ')));
+	}
+	return null;
+}
+
+// The refusal for a copy on a trusted server, whose checker rolls nothing back, that holds $gone newer than $to, its newest snapshot on this dataset.
+function zfsmReplicaRollThere($target, $zdest, $to, $gone) {
+	$where = zfsmReplicaTargetWhere($target, $zdest);
+	return zfsmReplicaRefusal($where.' could not be rolled back to '.$to.': a server with ZFS Master NG rolls back nothing it is sent, so roll it back there, destroying '
+		.zfsmKeepFirst($gone, ', ').', and the next replication adds to it', $where.' holds snapshots this dataset does not have: '.zfsmKeepFirst($gone, ', '),
+		'Replicate can\'t add to it until it is rolled back to '.$to.' on '.$target['server'], 'roll-a-copy-back-on-its-server');
+}
+
+// What rolling the copy $zdest on $target back to $to destroys, by short name: $newer, its snapshots, then its bookmarks as new, which libzfs
+// zfs_rollback destroys too (a bookmark's name keeps its #); or why those could not be read.
+function zfsmReplicaRollGone($target, $zdest, $to, $newer) {
+	$listed = zfsmReplicaTargetZfs($target, array('list', '-H', '-p', '-d', '1', '-t', 'bookmark', '-o', 'name,guid,createtxg', '-s', 'createtxg', $zdest), ZFSM_REPLICA_LIST_BYTES);
+	if (($listed['code'] ?? 1) !== 0) return 'its bookmarks could not be read: '.zfsmKeepError($listed, 'zfs list failed');
+	$marks = array_filter(zfsmReplicaMarksIn($zdest, $listed['output']), function($mark) use ($to) { return $mark['txg'] > $to['txg']; });
+	return array_map(function($mark) use ($zdest) { return ltrim(substr($mark['name'], strlen($zdest)), '@'); }, array_merge($newer, $marks));
+}
+
+// Why the copy $zdest on $target is not rolled back, destroying $newer (its snapshots): not read-only, one of those held, which zfs keeps
+// once it destroyed the others (libzfs rollback_destroy), or cloned, as a clone's copy is (zfsmReplicaPlanClone), or one unread; '' when it can be.
+function zfsmReplicaRollWhyNot($target, $zdest, $newer) {
+	$readonly = zfsmReplicaReadOnly($target, $zdest);
+	if ($readonly === false) return 'it is not read-only, and a rollback would lose what was written to it';
+	if ($readonly !== true) return 'whether it is read-only could not be read: '.$readonly;
+	$holds = zfsmReplicaTargetZfs($target, array_merge(array('holds', '-H'), array_column($newer, 'name')));
+	if (($holds['code'] ?? 1) !== 0) return 'whether its newer snapshots are held could not be read: '.zfsmKeepError($holds, 'zfs holds failed');
+	$held = zfsmLines($holds['output']);
+	if ($held !== array()) return zfsmReplicaTargetWhere($target, explode("\t", $held[0])[0]).' is held, and the rollback would destroy it: release its hold first';
+	$clones = zfsmReplicaTargetZfs($target, array_merge(array('get', '-H', '-p', '-o', 'name,value', 'clones'), array_column($newer, 'name')), ZFSM_REPLICA_LIST_BYTES);
+	if (($clones['code'] ?? 1) !== 0) return 'whether its newer snapshots have clones could not be read: '.zfsmKeepError($clones, 'zfs get failed');
+	foreach (zfsmLines($clones['output']) as $line) {
+		list($snapshot, $clone) = array_pad(explode("\t", $line, 2), 2, '');
+		if (trim($clone, "- \t") !== '') return zfsmReplicaTargetWhere($target, $snapshot).' has a clone, '.str_replace(',', ', ', $clone).', and the rollback would destroy it: delete that first';
+	}
+	return '';
+}
+
 // $plan to send in full once the run renames aside the copy that no longer matches on $target (zfsmReplicateAside), with $newer when the
 // copy is only ahead of the snapshot; else $unmatched and why it stays. A trusted server's checker renames nothing.
 function zfsmReplicaPlanReplace($plan, $target, $zdataset, $unmatched, $newer) {
 	if (!zfsmReplicaTargetKept($target)) return $unmatched.'; only a copy on this server or a ZFS host is replaced';
-	$readonly = zfsmReplicaTargetZfs($target, array('get', '-H', '-p', '-o', 'value', 'readonly', $plan['dest']));
-	if (($readonly['code'] ?? 1) !== 0) return $unmatched.'; whether it is read-only could not be read: '.zfsmKeepError($readonly, 'zfs get failed');
-	if (trim((string)$readonly['output']) !== 'on') return $unmatched.'; it is not read-only, so it is not replaced: only a read-only copy is';
+	$readonly = zfsmReplicaReadOnly($target, $plan['dest']);
+	if (is_string($readonly)) return $unmatched.'; whether it is read-only could not be read: '.$readonly;
+	if (!$readonly) return $unmatched.'; it is not read-only, so it is not replaced: only a read-only copy is';
 	list($listed, $why) = zfsmReplicaListed($target, $plan['dest']);
 	if ($listed === null) return $unmatched.'; whether it is mounted or has datasets below it could not be read: '.$why;
 	// The rename would take a dataset below it, which may be another schedule's copy.
@@ -309,6 +411,11 @@ function zfsmReplicaUnread($where, $why) {
 	return 'The snapshots of '.$where.' could not be read'.($why !== '' ? ': '.$why : '');
 }
 
+// The refusal when whether $zdest on $target is encrypted (zfsmReplicaTargetCrypt) could not be read.
+function zfsmReplicaCryptUnread($target, $zdest, $why) {
+	return 'The encryption of '.zfsmReplicaTargetWhere($target, $zdest).' could not be read'.($why !== '' ? ': '.$why : '');
+}
+
 // $plan into a copy that holds no snapshot: in full with -F when it is a holder here or on a ZFS host, which keeps the copies below
 // it; zfs refuses a raw stream there, and any stream onto an encrypted holder. Else (and on a trusted server) why not.
 function zfsmReplicaPlanHolder($plan, $target) {
@@ -330,9 +437,10 @@ function zfsmReplicaPlanHolder($plan, $target) {
 	return $mounted === '' ? array_merge($plan, array('holder' => true)) : $fact.', and '.$mounted;
 }
 
-// The ticks of $choices (zfsmPostChoices) a plan takes in its $with: 'decrypt' (zfsmReplicaPlanCrypt) and 'replace' (zfsmReplicaPlanReplace).
+// The ticks of $choices (zfsmPostChoices) a plan takes in its $with: 'decrypt' (zfsmReplicaPlanCrypt), 'replace' (zfsmReplicaPlanReplace), and
+// 'may_roll', false only from a run by hand without Destructive Mode (zfsmStartReplicate), which refuses a rollback (zfsmReplicaPlanRoll).
 function zfsmReplicateTicks($choices) {
-	return array('decrypt' => ($choices['decrypt'] ?? false) === true, 'replace' => ($choices['replace'] ?? false) === true);
+	return array('decrypt' => ($choices['decrypt'] ?? false) === true, 'replace' => ($choices['replace'] ?? false) === true, 'may_roll' => ($choices['may_roll'] ?? true) !== false);
 }
 
 // What the Replicate dialog shows: snapshots newest first, the last destination, the trusted servers and ZFS hosts, on $opening the warning if a repeat
@@ -359,7 +467,8 @@ function zfsmReplicatePreview($zdataset, $snapshot, $zdest, $cfg, $server = '', 
 		$options['area'] = $target['area'] ?? null;
 		if ($zdest === '' && !isset($target['error'])) return array_merge($options, array('can_proceed' => false, 'error' => ''));
 		// No snapshot picked means the run takes one first (zfsmStartReplicate).
-		return array_merge($options, zfsmReplicatePlan($zdataset, $snapshot !== '' ? $snapshot : null, $zdest, array('marks' => $marks, 'new_name' => zfsmNewSnapshotName($cfg, time()), 'target' => $target) + zfsmReplicateTicks($choices)));
+		return array_merge($options, zfsmReplicatePlan($zdataset, $snapshot !== '' ? $snapshot : null, $zdest, array('marks' => $marks, 'new_name' => zfsmNewSnapshotName($cfg, time()), 'target' => $target)
+			+ zfsmReplicateTicks(array('may_roll' => zfsmDestructiveMode($cfg)) + $choices)));
 	} finally {
 		zfsmReplicaDisconnect($target);
 	}

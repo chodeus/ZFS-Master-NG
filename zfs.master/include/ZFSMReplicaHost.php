@@ -74,7 +74,7 @@ function zfsmReplicaHostTest($host) {
 	if ($link['run'] === 'sudo') return array('said' => $ready.' through sudo');
 	if ($link['run'] === 'root') return array('said' => $ready);
 	return array('said' => $ready.', without sudo (sudo -n zfs version said: '.$link['sudo'].'): give '.$host['user'].' zfs allow create,mount,receive,'
-		.'readonly,canmount,volmode,userprop,destroy,rename on each dataset copies go into there');
+		.'readonly,canmount,volmode,userprop,destroy,rename,rollback on each dataset copies go into there');
 }
 
 // The line that runs zfs with $args in the user's shell on the host $link reached, as its probe found zfs runs there; $before is a step
@@ -119,7 +119,7 @@ function zfsmReplicaHostHeld($link, $plan) {
 		.zfsmReplicaHostTyped(substr($plan['dest'], 0, strrpos($plan['dest'], '/'))).', then zfs set '.str_replace(', ', ' ', $pairs($missed)).' '.zfsmReplicaHostTyped($plan['dest']);
 }
 
-// $name as a line to type at the host's shell names it: its spaces escaped, as quotes in a log or notification become ? (zfsmSafeText), and a
+// $name as a line to type at the host's shell names it: its spaces escaped, as quotes in the log become ? (zfsmSafeText), and a
 // name holds no other character sh reads.
 function zfsmReplicaHostTyped($name) {
 	return str_replace(' ', '\\ ', $name);

@@ -1,5 +1,37 @@
 # Changelog
 
+## 2026.12.26.1 (beta)
+
+- New: Edit Dataset has Can Mount: On, Noauto or Off
+- Improved: The first copy of a clone, or of a preview kept as a dataset, sends only its changes when it can
+- Improved: Notifications are shorter and show one problem per line
+- Improved: Dialogs have rounded corners and more space around checkboxes
+- Improved: A busy dataset's message names what uses it, also after Edit Dataset
+- Improved: The Delete review names the clones that block it
+- Fixed: Stopping the array ends a running Rewrite or Convert, so its pool can unmount
+
+## 2026.12.25.1 (beta)
+
+- New: Switch, in Snapshots Admin, takes a dataset back to a snapshot and keeps its current contents aside
+- New: Switch Back undoes a switch; Make Permanent keeps it (needs Destructive Mode)
+- New: While switched, schedules skip the set-aside dataset; the dataset's ZFS copies wait
+- New: Keep as Dataset turns a snapshot preview into a regular dataset
+- New: Settings shows each schedule's Last Run
+- Improved: Promote asks first
+- Improved: Snapshots Admin guards a copy's newest snapshot
+- Fixed: Unlock no longer hides a dataset mounted in its folder
+- Fixed: Unlock keeps spaces at the ends of a passphrase
+- Note: before going back to an older version, Switch Back or Make Permanent each switch
+
+## 2026.12.19.2 (beta)
+
+- Snapshots Admin: Preview opens a snapshot as a writable copy under `/mnt/zfsm-preview`, outside your shares, to look through, copy files from or point a container at. Include child datasets previews the datasets below it at the same snapshot
+- The Preview result gives the preview's path, with Copy and Browse, and lists the child datasets left out, with why
+- Main: Discard Preview, in a preview's Actions, removes it and the previews of its child datasets made with it, with their snapshots. It needs no Destructive Mode, and names any container or process still using it
+- Schedules and Replicate repeats skip a preview and the datasets inside one; Promote is refused on a preview
+- Snapshots Admin on a volume no longer says its mount details could not be read
+- Going back to an older version: discard previews first, as its runs don't skip them
+
 ## 2026.12.19
 
 - Take Over moves a dataset from the Sanoid/Syncoid script to your schedules, which skip it until then

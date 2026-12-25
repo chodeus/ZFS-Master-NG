@@ -309,7 +309,7 @@ function zfsmScheduleLockedSkip($job, $title, $not, $notify, $file, $grace, $now
 	$minutes = intdiv($now, 60) - intdiv((int)@filemtime($file), 60);
 	if ($minutes >= 0 && $minutes * 60 < $grace) {
 		zfsmLog('Schedule '.$job['id'].': '.$not.'the run before is still going', LOG_NOTICE);
-		$notify($title, zfsmSafeText($not.'the run before is still going'), 'skipped');
+		$notify($title, zfsmNotifyText($not.'the run before is still going'), 'skipped');
 		return 0;
 	}
 	return zfsmScheduleSnapshotTell($job, $not.'the run before is still going'.($minutes >= 0 ? ', '.(int)round($minutes / 60).' hour(s) after it started' : '').'. This run was skipped', true, $notify, $title);
@@ -362,12 +362,12 @@ function zfsmScheduleSnapshotNone($job, $listed, $unread) {
 	return array('Scheduled snapshots of '.$job['dataset'].' not taken: '.zfsmScheduleSnapshotNot($job['dataset'], $listed).'. '.$fix.' its schedule in Settings', true);
 }
 
-// Logs a run's $text and has $notify tell it under $title; 1 for a problem. A null $problem (each caller says when) is told as 'skipped':
-// no run that works again.
-function zfsmScheduleSnapshotTell($job, $text, $problem, $notify, $title = 'ZFS Snapshot') {
+// Logs a run's $text and has $notify tell it, or $notice, under $title, as $news (zfsmScheduleNotifier); 1 for a problem. A null $problem (each caller says
+// when) is told as 'skipped': no run that works again.
+function zfsmScheduleSnapshotTell($job, $text, $problem, $notify, $title = 'ZFS Snapshot', $news = false, $notice = null) {
 	// A run an array stop ended (zfsmJobsStop) is no problem.
 	if (zfsmJobStopping()) $problem = null;
 	zfsmLog('Schedule '.$job['id'].': '.$text, $problem ? LOG_WARNING : LOG_NOTICE);
-	$notify($title, zfsmSafeText($text).'.', $problem === null ? 'skipped' : ($problem ? 'warning' : 'normal'));
+	$notify($title, zfsmNotifyText($text.'.'), $problem === null ? 'skipped' : ($problem ? 'warning' : 'normal'), $news, $notice);
 	return $problem ? 1 : 0;
 }

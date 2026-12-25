@@ -13,6 +13,7 @@ require_once __ROOT__."/include/ZFSMJobs.php";
 require_once __ROOT__."/include/ZFSMRewrite.php";
 require_once __ROOT__."/include/ZFSMKeys.php";
 require_once __ROOT__."/include/ZFSMReplicaPlan.php";
+require_once __ROOT__."/include/ZFSMReplicaClone.php";
 require_once __ROOT__."/include/ZFSMReplicate.php";
 require_once __ROOT__."/include/ZFSMKeep.php";
 require_once __ROOT__."/include/ZFSMReplicaServe.php";
@@ -88,7 +89,7 @@ function zfsmSnapshotExists($name) {
 }
 
 function zfsmDatasetColumns() {
-	return array('name', 'type', 'used', 'available', 'referenced', 'encryption', 'keystatus', 'mountpoint', 'compression', 'compressratio', 'usedbysnapshots', 'quota', 'recordsize', 'atime', 'xattr', 'primarycache', 'readonly', 'casesensitivity', 'sync', 'creation', 'origin', 'volblocksize');
+	return array('name', 'type', 'used', 'available', 'referenced', 'encryption', 'keystatus', 'mountpoint', 'compression', 'compressratio', 'usedbysnapshots', 'quota', 'recordsize', 'atime', 'xattr', 'primarycache', 'readonly', 'casesensitivity', 'sync', 'creation', 'origin', 'volblocksize', ZFSM_PREVIEW_MARK, ZFSM_SWITCH_MARK);
 }
 
 function zfsmSnapshotColumns() {
@@ -294,6 +295,8 @@ function zfsmLoadPoolTree($pool, $include_snapshots, $exclusion_pattern, $extend
 	$datasets = zfsmIncludedDatasets(zfsmParseTable($result['output'], $columns), $exclusion_pattern);
 	if (!isset($datasets[$pool])) return zfsmEmptyDatasetTree($pool, 'Pool root dataset was not returned by zfs list');
 	if ((int)$extended === 1) zfsmLoadUserProperties($pool, $datasets);
+	// After the user properties, which bring an inherited mark back.
+	zfsmPreviewOwnMarks($datasets);
 
 	$total_snapshots = $include_snapshots ? zfsmAttachSnapshots($pool, $datasets) : 0;
 	$tree = zfsmBuildDatasetNode($pool, $datasets, zfsmDatasetChildren($datasets, $pool));
@@ -512,7 +515,7 @@ function getDatasetProperty($zpool, $zdataset, $zproperty) {
 
 function getAllDatasetProperties($zdataset, $ext) {
 	if (!zfsmDatasetExists($zdataset)) return array('_error' => 'Dataset does not exist');
-	$columns = zfsmDatasetColumns();
+	$columns = array_merge(zfsmDatasetColumns(), array('canmount'));
 	$result = runProcess('zfs', array('list', '-H', '-p', '-o', implode(',', $columns), $zdataset));
 	if (($result['code'] ?? 1) !== 0) return array('_error' => zfsmCommandError($result, 'Unable to read dataset properties'));
 	$rows = zfsmParseTable($result['output'], $columns);
@@ -555,7 +558,7 @@ function zfsmHasChildDatasets($zdataset, $exclusion_pattern = '') {
 }
 
 function zfsmAllowedDatasetProperties() {
-	return array('mountpoint', 'compression', 'quota', 'recordsize', 'atime', 'xattr', 'primarycache', 'readonly', 'casesensitivity', 'sync');
+	return array('mountpoint', 'canmount', 'compression', 'quota', 'recordsize', 'atime', 'xattr', 'primarycache', 'readonly', 'casesensitivity', 'sync');
 }
 
 function zfsmSafePropertyValue($property, $value) {
@@ -672,12 +675,38 @@ function renameDataset($zdataset, $new_name, $force, $cfg) {
 
 function setDatasetProperty($zdataset, $property, $value) {
 	if (!zfsmDatasetExists($zdataset) || !in_array($property, zfsmAllowedDatasetProperties(), true) || !zfsmSafePropertyValue($property, (string)$value)) return zfsmFailure($property, 'Invalid dataset, property, or value');
+	// emhttpd's own zfs mount <pool> fails while it is off, and the pool then shows as unmountable.
+	if ($property === 'canmount' && strpos($zdataset, '/') === false) return zfsmFailure($property, "Unraid mounts a pool's own dataset itself, so its Can Mount stays as it is");
 	$result = $value === 'inherit' ? runProcess('zfs', array('inherit', $property, $zdataset)) : runProcess('zfs', array('set', $property.'='.$value, $zdataset));
-	return commandAnswer($property, $result);
+	if ($property === 'canmount' && $value === 'on' && ($result['code'] ?? 1) === 0) return zfsmExplainBusy(zfsmMountCanMount($zdataset), $zdataset);
+	$answer = commandAnswer($property, $result);
+	foreach ($answer['failed'] as $subject => $why) $answer['failed'][$subject] = zfsmBusyExplained($why, $zdataset);
+	return $answer;
+}
+
+// Mounts $zdataset once its canmount is on, as zfs set does not (libzfs_dataset.c zfs_prop_set_list), or it would show only after the next start.
+function zfsmMountCanMount($zdataset) {
+	$done = 'Can Mount is on';
+	$rows = zfsmKeyRows($zdataset);
+	if (!isset($rows[$zdataset])) return zfsmFailure($zdataset, $done.', but whether it is mounted could not be read'.(is_string($rows) ? ': '.$rows : ''));
+	$row = $rows[$zdataset];
+	$where = $row['mountpoint'];
+	if ($where === 'none' || $where === 'legacy') return array('succeeded' => array($zdataset => $done.'; zfs does not mount it while its mountpoint is '.$where), 'failed' => array());
+	$locked = $row['key'] === 'unavailable' ? $row['root'] : zfsmLockedAbove($zdataset, $rows);
+	$waits = $locked === null ? array() : array($zdataset => $locked);
+	$answer = array('succeeded' => array($zdataset => 0), 'failed' => array());
+	if ($row['mounted'] !== 'yes') $answer = zfsmMountPicked($zdataset, $done, $rows, $waits ? array() : array($zdataset => $row), $waits);
+	if (($answer['succeeded'][$zdataset] ?? '') !== 0) return $answer;
+	// Each receive sets it (zfsmReplicateReceiveArgs).
+	$copy = getDatasetProperty(explode('/', $zdataset, 2)[0], $zdataset, 'readonly') === 'on' ? '. It is Read Only: if it is a copy, the next copy into it sets Can Mount to noauto again' : '';
+	$answer['succeeded'][$zdataset] = $done.', and it is mounted at '.$where.$copy;
+	return $answer;
 }
 
 function promoteDataset($zdataset, $zforce = 0) {
 	if (!zfsmDatasetExists($zdataset)) return zfsmFailure($zdataset, 'Dataset does not exist');
+	$why = zfsmPreviewPromoteWhy($zdataset) ?: zfsmSwitchPromoteWhy($zdataset);
+	if ($why !== '') return zfsmFailure($zdataset, 'Nothing was promoted: '.$why);
 	return commandAnswer($zdataset, runProcess('zfs', array('promote', $zdataset)));
 }
 
@@ -818,9 +847,10 @@ function zfsmConvertPutBack($made, $dataset_name, $temp, $path) {
 	return $made === $removed && !empty(moveDirectory($temp, $path)['succeeded']);
 }
 
-function zfsmConvertUndo($dataset_name, $temp, $path) {
-	if (zfsmConvertPutBack(true, $dataset_name, $temp, $path)) return 'Dataset mountpoint was unavailable; the new dataset was removed and the original directory was restored';
-	return 'Dataset mountpoint is unavailable; original data remains at '.$temp.' and manual recovery is required';
+// $why the copy into the new dataset did not start, and what was undone.
+function zfsmConvertUndo($why, $dataset_name, $temp, $path) {
+	if (zfsmConvertPutBack(true, $dataset_name, $temp, $path)) return $why.'; the new dataset was removed and the original directory was restored';
+	return $why.'; original data remains at '.$temp.' and manual recovery is required';
 }
 
 // Why files can't be cloned into $dataset: '' when they can, null when that can't be read. OpenZFS 2.2+ with cloning
@@ -859,24 +889,28 @@ function zfsmConvertPreview($directory, $pool) {
 function zfsmCloneTree($from, $to, $dataset_name) {
 	zfsmCopyProgress('clone_directory', array('dataset' => $dataset_name));
 	$result = runProcess('cp', array('-a', '--reflink=auto', '--one-file-system', '--', rtrim($from, '/').'/.', rtrim($to, '/').'/'), null, 0, ZFSM_KEEP_OUTPUT);
-	if (($result['code'] ?? 1) !== 0) zfsmLog('Convert: cloning '.$from.' failed, so rsync copies it: '.zfsmCommandError($result, 'cp failed'), LOG_WARNING);
+	if (($result['code'] ?? 1) !== 0 && !zfsmArrayStopping()) zfsmLog('Convert: cloning '.$from.' failed, so rsync copies it: '.zfsmCommandError($result, 'cp failed'), LOG_WARNING);
 }
 
-// Copies the moved-aside directory into the dataset, verifies the copy, then removes the original; '' when all of it worked.
-// $clone is the review's answer: the convert never clones where its review said the files would be copied.
+// Copies the moved-aside directory into the dataset, verifies the copy, then removes the original; '' when all of it worked. $clone is the review's
+// answer: it never clones where its review said copied. An array stop ends the command that runs (zfsmJobHolders), and both copies stay.
 function zfsmConvertCopy($temp, $mountpoint, $dataset_name, $clone = true) {
 	$retained = 'original data remains at '.$temp.' and the partial dataset was retained for inspection';
+	$stopped = 'The array is stopping, so the copy stopped; '.$retained.'. To start again, destroy the dataset, rename that directory back and convert it';
 	$rsync_args = zfsmRsyncArgs();
+	if (zfsmArrayStopping()) return $stopped;
 	if ($rsync_args === null) return 'Unable to run rsync; '.$retained;
 	zfsmCopyProgress('start_directory_copy', array('dataset' => $dataset_name));
-	if ($clone && zfsmBlockCloning($dataset_name)) zfsmCloneTree($temp, $mountpoint, $dataset_name);
-	$exit_code = zfsmCopyWithProgress($rsync_args, $temp, $mountpoint, $dataset_name);
+	if ($clone && zfsmBlockCloning($dataset_name) && !zfsmArrayStopping()) zfsmCloneTree($temp, $mountpoint, $dataset_name);
+	$exit_code = zfsmArrayStopping() ? -1 : zfsmCopyWithProgress($rsync_args, $temp, $mountpoint, $dataset_name);
 	zfsmCopyProgress('stop_directory_copy', array('dataset' => $dataset_name));
+	if (zfsmArrayStopping()) return $stopped;
 	if ($exit_code !== 0) return 'rsync failed with exit code '.$exit_code.'; '.$retained;
 	$differences = zfsmCopyDifferences($rsync_args, $temp, $mountpoint);
+	if (zfsmArrayStopping()) return $differences !== '' ? $stopped : 'Copy completed: the dataset has every file. The array is stopping, so the temporary source was not removed: '.$temp;
 	if ($differences !== '') return 'The copy did not verify ('.$differences.'); '.$retained;
 	$deleted = deleteDirectory($temp, 1);
-	if (!$deleted['succeeded']) return 'Copy completed, but temporary source could not be removed: '.$temp;
+	if (!$deleted['succeeded']) return 'Copy completed: the dataset has every file. The temporary source could not be removed, or only in part: '.$temp;
 	return '';
 }
 
@@ -899,6 +933,7 @@ function zfsmConvertCreateFailed($directory, $created, $made, $dataset_name, $te
 function convertDirectory($directory, $pool, $clone = true) {
 	$target = zfsmConvertTarget($directory, $pool);
 	if (is_string($target)) return zfsmFailure($directory, $target);
+	if (zfsmArrayStopping()) return zfsmFailure($directory, 'The array is stopping');
 	list($path, $dataset_name) = $target;
 	$temp = $path.'_zfsm_tmp_'.date('YmdHis');
 	$moved = moveDirectory($path, $temp);
@@ -906,10 +941,17 @@ function convertDirectory($directory, $pool, $clone = true) {
 	$created = createDataset($dataset_name, array(), $made);
 	if (!$created['succeeded']) return zfsmConvertCreateFailed($directory, $created, $made, $dataset_name, $temp, $path);
 	$mountpoint = getDatasetProperty($pool, $dataset_name, 'mountpoint');
-	if (!is_string($mountpoint) || !is_dir($mountpoint)) return zfsmFailure($directory, zfsmConvertUndo($dataset_name, $temp, $path));
+	if (!is_string($mountpoint) || !is_dir($mountpoint)) return zfsmFailure($directory, zfsmConvertUndo('Dataset mountpoint was unavailable', $dataset_name, $temp, $path));
+	// The copy's commands hold it too, so an array stop finds them (zfsmJobHolders).
+	$lock = zfsmJobLock(zfsmJobDir('convert').'/'.md5($path).'.lock');
+	if (!$lock) return zfsmFailure($directory, zfsmConvertUndo('Its lock file could not be opened', $dataset_name, $temp, $path));
 	// Before the copy can stop part-way, so a dataset kept then is as closed as the folder, not createDataset's 777.
 	zfsmKeepFolderAccess($temp, $mountpoint);
-	$copy = zfsmConvertCopy($temp, $mountpoint, $dataset_name, $clone);
+	try {
+		$copy = zfsmConvertCopy($temp, $mountpoint, $dataset_name, $clone);
+	} finally {
+		zfsmJobUnlock($lock);
+	}
 	if ($copy !== '') return zfsmFailure($directory, $copy);
 	$ret = buildArrayRet();
 	$ret['succeeded'][$directory] = 0;
@@ -944,8 +986,6 @@ function renameDatasetSnapshot($zpool, $snapshot, $new_name) {
 	if (!zfsmValidSnapshotName($destination)) return zfsmFailure($snapshot, 'Invalid snapshot rename request');
 	return commandAnswer($destination, runProcess('zfs', array('rename', $snapshot, $destination)));
 }
-
-define('ZFSM_HOLD', 'zfsmaster');
 
 function holdDatasetSnapshot($snapshot) {
 	if (!zfsmSnapshotExists($snapshot)) return zfsmFailure($snapshot, 'Snapshot does not exist');

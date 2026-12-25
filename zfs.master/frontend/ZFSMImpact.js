@@ -3,23 +3,31 @@ function zfsmEscape(value) {
 	return String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[char]));
 }
 
+// A checkbox in a dialog's own HTML, marked up as the library's so zfsm-dialogs.css sets both out alike; text is HTML.
+function zfsmCheckbox(id, text, checked = false) {
+	return '<label class="swal2-checkbox"><input type="checkbox" id="'+id+'"'+(checked ? ' checked' : '')+'><span class="swal2-label">'+text+'</span></label>';
+}
+
+// A review's list of names, the first 50 shown.
+function zfsmImpactList(items) {
+	const shown = items.slice(0, 50).map(item => '<li style="overflow-wrap:anywhere">'+zfsmEscape(item)+'</li>').join('');
+	const more = items.length > 50 ? '<li>…and '+(items.length - 50)+' more</li>' : '';
+	return '<ul style="text-align:left;max-height:12em;overflow:auto;margin:.5em 0;padding-left:1.5em">'+shown+more+'</ul>';
+}
+
 // The review shown before a destroy or rollback. Names are user-controlled, so everything is escaped here.
 function zfsmImpactHtml(preview, heading) {
 	const esc = zfsmEscape;
-	const list = items => {
-		const shown = items.slice(0, 50).map(item => '<li style="overflow-wrap:anywhere">'+esc(item)+'</li>').join('');
-		const more = items.length > 50 ? '<li>…and '+(items.length - 50)+' more</li>' : '';
-		return '<ul style="text-align:left;max-height:12em;overflow:auto;margin:.5em 0;padding-left:1.5em">'+shown+more+'</ul>';
-	};
 	const warn = text => '<p style="color:#e22828;margin:.5em 0">'+text+'</p>';
 	if (preview.error) return warn(esc(preview.error));
 	let html = preview.boot_pool ? warn('This is on '+esc(preview.boot_pool)+', the pool Unraid boots from. A mistake here can stop the server from starting.') : '';
 	html += heading ? '<p style="margin:.5em 0">'+esc(heading)+'</p>' : '';
 	const items = preview.objects || preview.newer || [];
-	if (items.length) html += list(items);
+	if (items.length) html += zfsmImpactList(items);
 	if (preview.automatic > 0) html += warn(esc(preview.automatic)+' of these '+(preview.automatic === 1 ? 'was' : 'were')+' made by Sanoid or Syncoid. Replication may need them.');
-	if (preview.clones && preview.clones.length) html += warn('These clones depend on it. Promote or remove them first:')+list(preview.clones);
-	if (preview.held && preview.held.length) html += warn('These snapshots have a hold. Release them first:')+list(preview.held);
+	if (preview.copy_base) html += warn(esc(preview.copy_base)+' is the newest snapshot of this Read Only dataset. If the dataset is a copy, the next copy into it builds on this snapshot and usually fails without it.');
+	if (preview.clones && preview.clones.length) html += warn('These clones depend on it. Promote or remove them first:')+zfsmImpactList(preview.clones);
+	if (preview.held && preview.held.length) html += warn('These snapshots have a hold. Release them first:')+zfsmImpactList(preview.held);
 	return html;
 }
 
@@ -49,7 +57,7 @@ function zfsmRewriteHtml(preview) {
 	html += warn('Snapshots and clones keep the old blocks, so the pool can use up to the size of these files again until those snapshots are deleted. This dataset\'s snapshots hold '+held+' now.');
 	// -P is the user's choice: its first use turns the pool's feature on for good (zfsmRewriteFeature).
 	if (preview.physical_feature) {
-		html += say('<label><input type="checkbox" id="zfsm-rewrite-physical"'+(preview.physical_feature === 'active' ? ' checked' : '')+'> Keep blocks\' birth times (-P), so the next incremental send stays small</label>');
+		html += say(zfsmCheckbox('zfsm-rewrite-physical', 'Keep blocks\' birth times (-P), so the next incremental send stays small', preview.physical_feature === 'active'));
 		if (preview.physical_feature === 'enabled') html += warn('This turns the pool\'s physical_rewrite feature on for good: Unraid before 7.3 (OpenZFS before 2.4) could then import this pool read-only only.', 'zfsm-rewrite-activate');
 	}
 	html += warn('Without kept birth times, the next incremental send of this dataset carries all of its data again.', 'zfsm-rewrite-resend');
@@ -84,4 +92,66 @@ function zfsmConvertHtml(preview) {
 		html += '<p id="zfsm-convert-turns-on">This pool hasn\'t cloned files before, so this can turn on its block cloning. While cloned blocks remain, for example while a snapshot holds the original files, Unraid before '+escapeHtml(preview.turns_on)+' can import this pool read-only only. Copying files within the pool, such as with cp, does the same.</p>';
 	}
 	return html;
+}
+
+// An amber box, as only errors are red: its bold first line, then rest (HTML, escaped by the caller).
+function zfsmAmberHtml(id, heading, rest) {
+	return '<div id="'+id+'" style="border-left:4px solid #f0a30a;padding:.2em .6em;margin:.5em 0"><b><i class="fa fa-exclamation-triangle" style="color:#f0a30a" aria-hidden="true"></i> '
+		+zfsmEscape(heading)+'</b>'+rest+'</div>';
+}
+
+// The review of a Switch (zfsmSwitchReview) or, with back, of a Switch Back (zfsmSwitchBackReview).
+function zfsmSwitchHtml(review, back) {
+	const say = text => '<p style="margin:.5em 0">'+zfsmEscape(text)+'</p>';
+	if (review.error) return '<p style="color:#e22828;margin:.5em 0">'+zfsmEscape(review.error)+'</p>';
+	const listed = (heading, items) => items.length ? say(heading)+zfsmImpactList(items) : '';
+	const below = (review.switched || []).filter(name => name !== review.dataset);
+	// Switch's review gives each one moved across with why; Switch Back's, the names alone.
+	const across = back ? review.across || [] : Object.entries(review.across || {}).map(([name, why]) => name+' ('+why+')');
+	let html = back
+		? say(review.dataset+' gets back what it held before the switch to '+review.snapshot+'. What it holds now is kept as the snapshot preview '+review.preview+'. Keep as Dataset or Discard Preview on the Main tab.')
+		: say(review.dataset+' goes back to this snapshot. What it holds now is kept in '+review.aside+', outside your shares. Switch Back on the Main tab returns it; Make Permanent there destroys it.');
+	html += listed(back ? 'These switch back too:' : 'These go back to the snapshot too:', below);
+	html += listed(back ? 'These move back unchanged:' : 'These move across unchanged:', across);
+	html += listed('These use its key. They are unmounted and mounted again:', review.sharing || []);
+	return back ? html : html+say('Scheduled ZFS copies of each dataset switched wait until you switch back or make it permanent.');
+}
+
+// The review of a Make Permanent (zfsmSwitchPermanentReview): what it destroys, then the copies a run may roll back and those rolled back by hand.
+function zfsmSwitchPermanentHtml(review) {
+	const say = (text, link = '') => '<p style="margin:.5em 0">'+zfsmEscape(text)+link+'</p>';
+	if (review.error) return '<p style="color:#e22828;margin:.5em 0">'+zfsmEscape(review.error)+'</p>';
+	const listed = (heading, items, link) => items.length ? say(heading, link)+zfsmImpactList(items) : '';
+	const objects = (review.datasets || []).concat(review.snapshots || []);
+	return say(review.dataset+' stays as it is, switched to '+review.snapshot+'. What it held before the switch, kept in '+review.aside+', is destroyed.')
+		+listed(zfsmImpactSummary({objects, reclaim: review.reclaim}, 'destroys'), objects)
+		+listed('These ZFS copies got snapshots taken after '+review.snapshot+'. The next run of each may roll it back first, destroying those there:', review.copies || [])
+		+listed('These are on a server with ZFS Master NG, which rolls back nothing it is sent. Their runs stop until you roll each back there.', review.by_hand || [],
+			' '+zfsmGuideLink('roll-a-copy-back-on-its-server', 'Warnings'));
+}
+
+// A passphrase box that takes any passphrase ZFS does: 512 bytes at most (libzfs_crypto.c MAX_PASSPHRASE_LEN), spaces at its ends kept, as Create
+// Dataset sends them.
+function zfsmPassphraseOptions(placeholder) {
+	return {input: 'password', inputPlaceholder: placeholder, inputAutoTrim: false, inputAttributes: {maxlength: 512, autocapitalize: 'off', autocorrect: 'off'}};
+}
+
+// A Switch or Switch Back review's own dialog options: its passphrase, when zfs asks for the key of the dataset switched.
+function zfsmSwitchKeyOptions(review) {
+	if (review.error || review.key !== 'prompt') return {};
+	return Object.assign(zfsmPassphraseOptions('Passphrase of '+review.dataset), {inputValidator: value => value ? undefined : 'Enter its passphrase'});
+}
+
+// What a Switch or Switch Back run sends as the passphrase: the one typed, when zfsmSwitchKeyOptions asked for it.
+function zfsmSwitchPassphrase(review, result) {
+	return review.key === 'prompt' ? result.value : '';
+}
+
+// A Switch, Switch Back or Make Permanent answer's dialog: its sentence, then in amber what failed beside it (Make Permanent's schedules not removed)
+// and what it left undone (said: a key still loaded); a failure, as fallback shows it.
+function zfsmSwitchAnswer(answer, fallback) {
+	const done = Object.values(answer.succeeded || {});
+	if (!done.length) return {icon: 'error', html: fallback(answer)};
+	const left = Object.entries(answer.failed || {}).map(([what, why]) => what+': '+why).concat(Object.values(answer.said || {}));
+	return {icon: left.length ? 'warning' : 'info', html: done.map(zfsmEscape).join('<br>')+left.map(text => zfsmAmberHtml('zfsm-switch-said', text, '')).join('')};
 }

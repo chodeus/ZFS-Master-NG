@@ -503,12 +503,39 @@ switch ($check) {
 		if (strpos($html, 'id="zfsm-hide-auto"') !== false) { fwrite(STDERR, "snapshot popup offers to hide automatic snapshots it does not have\n"); exit(1); }
 		if (strpos($html, '<a title="Browse files in this snapshot" href="/Main/Browse?dir=%2Fmnt%2Ftank%2Fdata%2F.zfs%2Fsnapshot%2Fdaily" target="_blank" rel="noopener">') === false) { fwrite(STDERR, "snapshot row does not open the snapshot in the file browser\n"); exit(1); }
 		if (strpos($html, 'onclick="diffSnapshot(') === false || strpos($html, 'ZFSMSnapshotDiff.js') === false) { fwrite(STDERR, "snapshot row does not offer its changes\n"); exit(1); }
+		if (strpos($html, '<a title="Preview: a copy you can look through or try, then discard" role="button" tabindex="0" onclick="previewSnapshot(&quot;tank\\/data@daily&quot;, false)"><i class="fa fa-eye"></i></a>') === false) { fwrite(STDERR, "a filesystem's snapshot does not offer Preview, or offers a child datasets box it has none for\n"); exit(1); }
+		if (strpos($html, '<a title="Switch to this snapshot, keeping what the dataset holds now" role="button" tabindex="0" onclick="switchSnapshot(&quot;tank\\/data@daily&quot;)"><i class="fa fa-exchange"></i></a>') === false) { fwrite(STDERR, "a filesystem's snapshot does not offer Switch\n"); exit(1); }
 		// An <a> without href never takes keyboard focus, so each click-only icon is a button.
 		preg_match_all('#<a [^>]*onclick=[^>]*>#', $html, $icons);
-		if (count($icons[0]) !== 6) { fwrite(STDERR, 'the snapshot row has '.count($icons[0])." click-only icons, not the fixture's 6\n"); exit(1); }
-		if (count(preg_grep('#role="button" tabindex="0"#', $icons[0])) !== 6) { fwrite(STDERR, "a snapshot row icon cannot take keyboard focus\n"); exit(1); }
+		if (count($icons[0]) !== 8) { fwrite(STDERR, 'the snapshot row has '.count($icons[0])." click-only icons, not the fixture's 8\n"); exit(1); }
+		if (count(preg_grep('#role="button" tabindex="0"#', $icons[0])) !== 8) { fwrite(STDERR, "a snapshot row icon cannot take keyboard focus\n"); exit(1); }
 		if (strpos($html, 'id="zfsm-children"') !== false) { fwrite(STDERR, "snapshot popup offers child datasets the dataset does not have\n"); exit(1); }
 		popup_styles($html, $docroot);
+		break;
+
+	// The newest snapshot of a Read Only dataset is marked (zfsmCopyBases), no other: the fixture's dataset is Read Only here, its
+	// Sanoid snapshot the newest. One that could not be read marks none and says so.
+	case 'snapshot_popup_newest':
+	case 'snapshot_popup_newest_unread':
+		$unread = $check === 'snapshot_popup_newest_unread';
+		if ($unread) putenv('ZFSM_TEST_COPY_READ_FAIL=1');
+		putenv('ZFSM_TEST_READONLY=on');
+		putenv('ZFSM_TEST_SNAPSHOT_AUTO=1');
+		putenv('ZFSM_TEST_NEWER=autosnap_2023-11-14_22:15:00_hourly');
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		$_GET = array('zpool' => 'tank', 'zdataset' => 'tank/data');
+		ob_start();
+		require $docroot.'/plugins/zfs.master/frontend/ZFSMAdminDatasetSnaps.php';
+		$html = ob_get_clean();
+		$auto = 'autosnap_2023-11-14_22:15:00_hourly';
+		$said = strpos($html, '<span id="zfsm-newest-unread" class="zfsm-status zfsm-error">Newest marks are off: they could not be read.</span>') !== false;
+		if ($unread) {
+			if (!$said || strpos($html, 'zfsm-badge" title="The newest') !== false || strpos($html, 'tank/data@'.$auto) === false) { fwrite(STDERR, "newest marks that could not be read are not said to be off, or one is marked\n"); exit(1); }
+			break;
+		}
+		if ($said) { fwrite(STDERR, "newest marks that were read are said to be off\n"); exit(1); }
+		if (strpos($html, '<td class="zfsm-snap-name" title="tank/data@'.$auto.'" data-text="'.$auto.'">'.$auto.'<span class="zfsm-badge" title="The newest snapshot of this Read Only dataset. If the dataset is a copy, the next copy into it builds on this snapshot.">newest</span></td>') === false) { fwrite(STDERR, "the newest snapshot of a Read Only dataset is not marked\n"); exit(1); }
+		if (strpos($html, '<td class="zfsm-snap-name" title="tank/data@daily" data-text="daily">daily</td>') === false) { fwrite(STDERR, "an older snapshot of a Read Only dataset is marked\n"); exit(1); }
 		break;
 
 	// A note as the page prints it in the row, its Note cell and its Note action; one that could not be read turns notes off and says so.
@@ -597,6 +624,34 @@ switch ($check) {
 		if (strpos($html, 'tank/data@daily') === false) { fwrite(STDERR, "snapshot popup did not list the snapshot\n"); exit(1); }
 		if (strpos($html, 'Browse files in this snapshot') !== false || strpos($html, 'onclick="diffSnapshot(') !== false) { fwrite(STDERR, "unread mount details still offered browse or changes\n"); exit(1); }
 		if (strpos($html, 'id="zfsm-access-unread"') === false) { fwrite(STDERR, "unread mount details hid the icons without saying why\n"); exit(1); }
+		// Whether it is a volume is unread too: Preview and Switch stay, and each refuses a volume.
+		if (strpos($html, 'onclick="previewSnapshot(&quot;tank\\/data@daily&quot;, '.($children ? 'true' : 'false').')"') === false) { fwrite(STDERR, "unread mount details hid Preview, or its child datasets box\n"); exit(1); }
+		if (strpos($html, 'onclick="switchSnapshot(&quot;tank\\/data@daily&quot;)"') === false) { fwrite(STDERR, "unread mount details hid Switch\n"); exit(1); }
+		break;
+
+	// A volume has nothing to browse, diff, preview or switch to, and nothing unread (zfs gives its mounted as -): opened alone or below a parent.
+	case 'snapshot_popup_volume':
+	case 'snapshot_popup_children_volume':
+		$children = $check === 'snapshot_popup_children_volume';
+		@mkdir('/mnt/tank/.zfs/snapshot', 0755, true);
+		@mkdir('/mnt/tank/data/.zfs/snapshot', 0755, true);
+		putenv('ZFSM_TEST_MOUNT_ROOT=/mnt');
+		putenv('ZFSM_TEST_VOLUME_SNAPSHOT=1');
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		$_GET = $children ? array('zpool' => 'tank', 'zdataset' => 'tank', 'children' => '1') : array('zpool' => 'tank', 'zdataset' => 'tank/vol');
+		ob_start();
+		require $docroot.'/plugins/zfs.master/frontend/ZFSMAdminDatasetSnaps.php';
+		$html = ob_get_clean();
+		if (strpos($html, 'value="tank/vol@daily"') === false) { fwrite(STDERR, "snapshot popup did not list the volume's snapshot\n"); exit(1); }
+		if (strpos($html, 'id="zfsm-access-unread"') !== false) { fwrite(STDERR, "a volume's mount details are said to be unread\n"); exit(1); }
+		if (strpos($html, 'previewSnapshot(&quot;tank\\/vol@daily&quot;') !== false || strpos($html, 'diffSnapshot(&quot;tank\\/vol@daily&quot;') !== false) { fwrite(STDERR, "a volume's snapshot offers Preview or its changes\n"); exit(1); }
+		if (strpos($html, 'switchSnapshot(&quot;tank\\/vol@daily&quot;') !== false) { fwrite(STDERR, "a volume's snapshot offers Switch\n"); exit(1); }
+		if (!$children) break;
+		// tank has tank/data below it to include; tank/data has none.
+		foreach (array('tank@root' => 'true', 'tank\\/data@daily' => 'false') as $name => $below) {
+			if (strpos($html, 'onclick="previewSnapshot(&quot;'.$name.'&quot;, '.$below.')"') === false) { fwrite(STDERR, "$name does not offer Preview with its child datasets box $below\n"); exit(1); }
+			if (strpos($html, 'onclick="switchSnapshot(&quot;'.$name.'&quot;)"') === false) { fwrite(STDERR, "$name does not offer Switch\n"); exit(1); }
+		}
 		break;
 
 	// Both icons need the dataset mounted with a .zfs folder; Unraid's file browser also needs /mnt or /boot.

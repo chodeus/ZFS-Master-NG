@@ -99,7 +99,7 @@ same(array(1, array()), array(count($read('cron.log')), preg_grep('/^(snapshot|s
 same($fields('hourly', '00:00', null, '2') + array('under' => 'usb', 'server' => '', 'servers' => array(), 'hosts' => array(), 'inherited' => $every, 'skipped' => ''), $copies('tank/data'), 'the dialog starts at its own');
 same(array('default', 'usb', 'the copies of tank/data and below, under usb every hour at '.$at.'; it keeps the newest 2 of the snapshots of each dataset it copies'),
 	array($copies('tank/data/sub')['every'], $copies('tank/data/sub')['under'], $copies('tank/data/sub')['inherited']), 'the one below follows it');
-same(array(array('Snapshots', 'tank/data and below', '', 'every Monday at '.$free, 'the newest 1', '[Run Now] [Remove]'), array('Copies', 'tank/data and below', 'under usb', 'every hour at '.$at, 'the newest 2', '[Run Now] [Remove]')),
+same(array(array('Snapshots', 'tank/data and below', '', 'every Monday at '.$free, 'Not since the server started', 'the newest 1', '[Run Now] [Remove]'), array('Copies', 'tank/data and below', 'under usb', 'every hour at '.$at, 'Not since the server started', 'the newest 2', '[Run Now] [Remove]')),
 	zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), 'tank/data and below'), 'Settings lists both, snapshots first');
 // Snapshots' note goes on its record alone, trimmed, and the dialog starts at it; a save with none, or None, leaves none.
 $noteOf = function() use ($stored) { return array_column(array_filter($stored(), function($job) { return $job['dataset'] === 'tank/data'; }), 'note', 'dest'); };
@@ -684,7 +684,7 @@ $pool('props', array_merge($read('pool/props'), array("backup/tank/p\tzfs.master
 same(array(true, true), array($save('tank/p', $part('default'), $part('none'))['saved'], $save('tank/p/kid', $part('default'), $part('hourly', '', '', 0, 'backup'))['saved']), 'None above, its own below');
 $logged = count($read('calls.log'));
 same(array('succeeded' => array('tank/p2' => 0), 'failed' => array()), renameDataset('tank/p', 'tank/p2', 0, $cfg), 'a rename of the one above');
-same(array(), preg_grep('/^list -H -o name,readonly,zfs.master:takeover,mountpoint -t filesystem,volume -r /', array_slice($read('calls.log'), $logged)), 'whose names fit: the datasets below it are not listed');
+same(array(), preg_grep('/^list -H -o name,readonly,zfs.master:takeover,zfs.master:preview,zfs.master:switch,mountpoint -t filesystem,volume -r /', array_slice($read('calls.log'), $logged)), 'whose names fit: the datasets below it are not listed');
 same(array('backup/tank/p2', 'backup/tank/p2/kid'), array_values(preg_grep('~^backup/tank/p~', $datasets())), 'its copy and the one below follow it');
 // Its schedules not moved, as another change holds them: its copies follow as they would have, ready for its schedules set again.
 $lock = zfsmJobLock(zfsmJobDir('schedule').'/settings.lock', false);
@@ -735,6 +735,24 @@ $marked('tank/b4', 91);
 $pool('marks', preg_replace('~^(tank/b4#[^\t]*s)\t~', "$1 \t", $read('pool/marks')));
 same(array(array(), array('tank/b4x#'.zfsmReplicaBookmarkPrefix('backup/tank/b4x').'s ')), array(renameDataset('tank/b4', 'tank/b4x', 0, $cfg)['failed'], $bookmarks('tank/b4x')),
 	'a bookmark whose name ends in a space takes the copy\'s new name');
+// A copy Make Permanent left to roll back (its newest snapshot not on the dataset, an older one is, and the dataset holds Make Permanent's mark for
+// it) is the dataset's: it moves, and the mark takes its new name, so its next run still rolls it back; another copy's mark stays. Without the mark, or sharing no snapshot with it, it stays.
+$ahead = function($zdataset, $guid) use ($pool, $read) { $pool('marks', array_merge($read('pool/marks'), array("backup/$zdataset@later\t$guid\t600"))); };
+$marked('tank/b5', 92);
+$ahead('tank/b5', 93);
+$pool('marks', array_merge($read('pool/marks'), array(zfsmReplicaRollName('tank/b5', 'backup/tank/b5')."\t92\t500", zfsmReplicaRollName('tank/b5', 'usb/elsewhere')."\t92\t500")));
+same(array(array(), array('backup/tank/b5x'), array(zfsmReplicaRollName('tank/b5x', 'usb/elsewhere'), 'tank/b5x#'.zfsmReplicaBookmarkPrefix('backup/tank/b5x').'s', zfsmReplicaRollName('tank/b5x', 'backup/tank/b5x'))),
+	array(renameDataset('tank/b5', 'tank/b5x', 0, $cfg)['failed'], array_values(preg_grep('~^backup/tank/b5~', $datasets())), $bookmarks('tank/b5x')), 'the copy moves, and Make Permanent\'s mark takes its new name');
+$pool('marks', array_merge($read('pool/marks'), array("tank/b5x@t\t96\t700")));
+$pool('props', array_merge($read('pool/props'), array("backup/tank/b5x\treadonly\ton")));
+same(array('to' => 's', 'guid' => '92', 'gone' => 'later'), zfsmReplicatePlan('tank/b5x', 't', 'backup/tank/b5x', array('estimate' => false))['rollback'] ?? null, 'so its next run rolls it back');
+$marked('tank/b6', 94);
+$ahead('tank/b6', 95);
+same(array($copy('tank/b6') => 'left where it is, as its newest snapshot is not on the renamed dataset'), renameDataset('tank/b6', 'tank/b6x', 0, $cfg)['failed'], 'without the mark, it stays');
+$add(array('tank/b7', 'backup/tank/b7'));
+$pool('marks', array_merge($read('pool/marks'), array("tank/b7@s\t97\t500", zfsmReplicaRollName('tank/b7', 'backup/tank/b7')."\t97\t500", "backup/tank/b7@old\t98\t400")));
+same(array($copy('tank/b7') => 'left where it is, as its newest snapshot is not on the renamed dataset'), renameDataset('tank/b7', 'tank/b7x', 0, $cfg)['failed'],
+	'with the mark but no snapshot of the dataset (another dataset\'s copy made there since), it stays');
 // A stopped run's holds take the copy's new name, so the run that carries it on takes them off; another hold stays.
 $tag = function($zdest) { return zfsmKeepHoldTag(zfsmKeepTag('', $zdest)); };
 $held = function($zdataset, $guid) use ($pool, $read, $marked, $tag) {

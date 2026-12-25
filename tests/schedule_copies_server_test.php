@@ -32,6 +32,7 @@ chmod($work.'/docroot/plugins/dynamix/scripts/notify', 0755);
 $GLOBALS['docroot'] = $work.'/docroot';
 putenv('ZFSM_TEST_NOTIFY_LOG='.$work.'/notify.log');
 putenv('ZFSM_TEST_NOTIFY_DETAIL_LOG='.$work.'/notify-detail.log');
+putenv('ZFSM_TEST_NOTIFY_MESSAGE_LOG='.$work.'/notify-message.log');
 $root = $work.'/root';
 $GLOBALS['zfsm_root'] = $root;
 mkdir($root.'/boot/config/plugins/zfs.master', 0700, true);
@@ -60,7 +61,7 @@ same('', zfsmReplicaRemoteAdd('nas', '10.0.20.11', 22, $host_key, zfsmKeyFingerp
 
 $pool = function($file, $lines) use ($work) { file_put_contents($work.'/pool/'.$file, $lines ? implode("\n", $lines)."\n" : ''); };
 $read = function($name) use ($work) { return is_file($work.'/'.$name) ? file($work.'/'.$name, FILE_IGNORE_NEW_LINES) : array(); };
-$reset = function() use ($work) { foreach (array('notify.log', 'notify-detail.log', 'calls.log', 'cron.log', 'ssh.log') as $name) @unlink($work.'/'.$name); };
+$reset = function() use ($work) { foreach (array('notify.log', 'notify-detail.log', 'notify-message.log', 'calls.log', 'cron.log', 'ssh.log') as $name) @unlink($work.'/'.$name); };
 require_once __DIR__.'/fixtures/schedules_stored.php';
 require_once __DIR__.'/fixtures/schedule_rows.php';
 $stored = 'zfsmTestStored';
@@ -107,7 +108,7 @@ same(array('saved' => true, 'why' => '', 'said' => 'Saved: a copy of each of 2 d
 same(array('dataset' => '', 'dest' => 'copies/', 'server' => 'nas', 'every' => 'hourly', 'keep' => 1), array_intersect_key($job, array_flip(array('dataset', 'dest', 'server', 'every', 'keep'))), 'as the record');
 same(array('copies/', 'nas'), array(zfsmScheduleShown('zfsmScheduleCopiesUnder')['dest'], zfsmScheduleShown('zfsmScheduleCopiesUnder')['server']), 'Settings shows it');
 same('', zfsmScheduleCopiesNot(array('dest' => 'tank/') + $job, array(), 'tank/data', array('off', '/mnt/tank/data', false), $name(1800000000)), 'a pool here named as its Copy Under is copied: the copies go on nas');
-same(array(array('Copies', 'Every dataset', 'under copies on server nas', 'every hour at :'.sprintf('%02d', $job['minute']), 'the newest 1', '[Run Now]')), zfsmTestScheduleRows(zfsmSchedulesHtml($cfg)), 'the list names the server');
+same(array(array('Copies', 'Every dataset', 'under copies on server nas', 'every hour at :'.sprintf('%02d', $job['minute']), 'Not since the server started', 'the newest 1', '[Run Now]')), zfsmTestScheduleRows(zfsmSchedulesHtml($cfg)), 'the list names the server');
 same(array(array(), array()), array($read('ssh.log'), $calls('(snapshot|send|receive|create)')), 'no ssh, and nothing copied on saving');
 // Inside nas's area Copy Under's first part is no pool: it takes the names a repeat to nas takes (zfsmReplicaTargetDest).
 same(array('', '', ''), array_map(function($under) use ($cfg) { return zfsmScheduleCopiesSave($under, 'hourly', '', '', 1, $cfg, null, 'nas')['why']; }, array('2026', 'my copies', '_copies')), 'Copy Under on nas named as no pool is');
@@ -164,7 +165,7 @@ exit($code);
 putenv('ZFSM_TEST_SERVE='.$work.'/old_serve.php');
 $reset();
 same(1, zfsmScheduleRun($id, $cfg, $t + 7200), 'a run to an older nas');
-same(array('warning: Scheduled copies not made: nas runs an older ZFS Master NG, which takes no copies under a dataset: update it there. Later problems of its runs are logged in /var/log/zfs.master.log, not notified, until a run works again; Run Now still notifies.'),
+same(array('warning: Scheduled copies not made: nas runs an older ZFS Master NG, which takes no copies under a dataset: update it there. Later problems of this schedule are only logged until a run works again; Run Now still notifies.'),
 	$read('notify-detail.log'), 'says to update it');
 same(array(), $calls('(snapshot|send|receive|create)'), 'and copies nothing');
 same(array(1, 1), array(count(array_keys($read('ssh.log'), 'login', true)), count(array_keys($read('ssh.log'), 'connection ends', true))), 'one connection, ended');
@@ -209,14 +210,16 @@ file_put_contents(zfsmScheduleFile(), json_encode(array_merge(array_values($stor
 $reset();
 same(0, zfsmScheduleRun($id, $cfg, $t + 14400), 'the next run works');
 same(array('backup/replicas/tower/copies/tank/new', 'backup/replicas/tower/copies/tank/new/kid'), array_values(preg_grep('~/tank/new~', $area())), 'tank/new held there, its child copied');
-same(array('normal: Scheduled copies under copies on server nas: 3 of 3 dataset(s) copied. It works again after 3 run(s) with a problem.'), $read('notify-detail.log'), 'none waits');
+same(array('normal: 3 of 3 datasets copied to copies on server nas. It works again after 3 run(s) with a problem.'), $read('notify-detail.log'), 'none waits');
 file_put_contents(zfsmScheduleFile(), json_encode(array_values(array_filter($stored(), function($job) { return $job['id'] !== '1a2b3c4d'; }))));
 
 // A dataset whose bookmark fits with its copy's name but not once nas's area is in it: left out, and said.
 $long = 'tank/'.str_repeat('l', 55);
 $pool('datasets', array_merge($read('pool/datasets'), array("$long\tfilesystem")));
 $reset();
-same(0, zfsmScheduleRun($id, $cfg, $t + 14700), 'a run with a name too long there');
+$short = null;
+same(0, zfsmScheduleRun($id, $cfg, $t + 14700, 0, function($title, $text, $type, $news = false, $notice = null) use (&$short) { $short = $notice[0]; }), 'a run with a name too long there');
+same('3 of 3 datasets copied to copies on server nas. Skipped: '.$long, $short, 'which its notification\'s short text names');
 same(1, $logged('/ Schedule '.$id.': Scheduled copies under copies on server nas: 3 of 3 dataset\(s\) copied\. Left out, because the names of each and its copy are too long for a bookmark \('.preg_quote($long, '/').'\)$/'), 'leaves it out, and says so');
 same(array(array(), array()), array(preg_grep('~/'.$long.'$~', $area()), preg_grep('~^'.$long.'@~', array_keys($snaps($long)))), 'nothing of it copied or taken');
 $pool('datasets', array_values(preg_grep('~^'.$long.'~', $read('pool/datasets'), PREG_GREP_INVERT)));
@@ -240,7 +243,7 @@ $pool('props', array_merge($read('pool/props'), array("copies\treadonly\ton")));
 $last = 'tank/data@'.$name($t + 15000);
 $pool('holds', array("$last\t".$tag('copies/tank/data'), "$last\tkeep"));
 $reset();
-same(array('succeeded' => array('tank/moved' => 0), 'failed' => array('Copy copies/tank/data on server nas' => 'any copy there keeps its name, with those below it, as a server with ZFS Master NG renames no copy; a run that copies tank/moved there sends it in full')),
+same(array('succeeded' => array('tank/moved' => 0), 'failed' => array('Copy copies/tank/data on server nas' => 'any copy there keeps its name, with those below it, as a server with ZFS Master NG renames no copy; a run that copies tank/moved there may send everything')),
 	renameDataset('tank/data', 'tank/moved', 0, $cfg), 'the rename says the copy on nas keeps its name');
 same(array(true, false), array(in_array('copies/tank/data', array_map(function($line) { return explode("\t", $line)[0]; }, $read('pool/datasets')), true), in_array('copies/tank/moved', array_map(function($line) { return explode("\t", $line)[0]; }, $read('pool/datasets')), true)),
 	'the dataset here at that path stays');
@@ -254,7 +257,7 @@ same(array("$moved\tkeep"), $holds('tank/moved'), 'which takes the hold off');
 $held = 'tank/moved@'.$name($t + 18000);
 $pool('holds', array_merge($read('pool/holds'), array("$held\t".$tag('copies/tank/moved'))));
 putenv('ZFSM_TEST_HOLD_FAIL=1');
-same(array('Copy copies/tank/moved on server nas' => 'any copy there keeps its name, with those below it, as a server with ZFS Master NG renames no copy; a run that copies tank/again there sends it in full, and a stopped run\'s holds on its snapshots move to that copy, but not all its holds were: tank/again@'.$name($t + 18000).' (cannot hold snapshot \'tank/again@'.$name($t + 18000).'\': permission denied)'),
+same(array('Copy copies/tank/moved on server nas' => 'any copy there keeps its name, with those below it, as a server with ZFS Master NG renames no copy; a run that copies tank/again there may send everything, and a stopped run\'s holds on its snapshots move to that copy, but not all its holds were: tank/again@'.$name($t + 18000).' (cannot hold snapshot \'tank/again@'.$name($t + 18000).'\': permission denied)'),
 	renameDataset('tank/moved', 'tank/again', 0, $cfg)['failed'], 'a hold not moved is said');
 putenv('ZFSM_TEST_HOLD_FAIL');
 
@@ -280,7 +283,7 @@ same(array(array('default', 'copies', 'nas'), array('hourly', 'copies', '')), ar
 // A stale copy here of tank/zz2, whose copies go on nas: as no schedule copies it here, a rename leaves it.
 $pool('datasets', array_merge($read('pool/datasets'), array("tank/zz2\tfilesystem", "copies/tank/zz2\tfilesystem")));
 $reset();
-same(array('Copy copies/tank/zz2 on server nas' => 'any copy there keeps its name, with those below it, as a server with ZFS Master NG renames no copy; a run that copies tank/zz3 there sends it in full',
+same(array('Copy copies/tank/zz2 on server nas' => 'any copy there keeps its name, with those below it, as a server with ZFS Master NG renames no copy; a run that copies tank/zz3 there may send everything',
 	'Copy copies/tank/zz2' => 'left where it is, as no schedule copies the renamed dataset or one below it there'), renameDataset('tank/zz2', 'tank/zz3', 0, $cfg)['failed'], 'a copy here of a dataset whose copies go on nas stays');
 
 // tank/san/kid's own copies on nas under other: renaming tank/san says each copy on nas keeps its name.
@@ -325,6 +328,12 @@ same(0, zfsmScheduleRun($solo()[0]['id'], $cfg, $t + 28800), 'a run to nas');
 same(array('backup/replicas/tower/mine', 'backup/replicas/tower/mine/tank', 'backup/replicas/tower/mine/tank/solo'), array_values(preg_grep('~/mine~', $area())), 'copies tank/solo inside nas\'s area');
 same(array('create -o canmount=off -o readonly=on -o zfs.master:holder=on backup/replicas/tower/mine', 'create -o canmount=off -o readonly=on -o zfs.master:holder=on backup/replicas/tower/mine/tank'),
 	array_values(preg_grep('/holder=on/', $calls('create'))), 'holders made for Copy Under and tank');
+putenv('ZFSM_TEST_RECV_FAIL=1');
+$reset();
+same(1, zfsmScheduleRun($solo()[0]['id'], $cfg, $t + 30600), 'a run whose copy fails');
+putenv('ZFSM_TEST_RECV_FAIL');
+same(array('- tank/solo: failed: cannot receive new filesystem stream: out of space'),
+	$read('notify-message.log'), 'its line says why, naming neither the dataset again nor its copy inside the area');
 
 // nas's array stopped: nas says so, and the run counts a problem, notified once.
 $nas = $work.'/nas';
@@ -336,7 +345,7 @@ putenv('ZFSM_TEST_SERVE='.$work.'/stopped_serve.php');
 @unlink(zfsmScheduleStateFile($id));
 $reset();
 same(array(1, 1), array(zfsmScheduleRun($id, $cfg, $t + 32400), zfsmScheduleRun($id, $cfg, $t + 36000)), 'two runs while nas\'s array is stopped');
-same(array('warning: Scheduled copies not made: The array on the receiving server is stopped. Later problems of its runs are logged in /var/log/zfs.master.log, not notified, until a run works again; Run Now still notifies.'),
+same(array('warning: Scheduled copies not made: The array on the receiving server is stopped. Later problems of this schedule are only logged until a run works again; Run Now still notifies.'),
 	$read('notify-detail.log'), 'said as nas says it, notified once');
 same(array(2, 1, array()), array(preg_match_all('/ Schedule '.$id.': Scheduled copies not made: The array on the receiving server is stopped$/m', (string)file_get_contents(zfsmLogFile())),
 	$logged('/ Schedule '.$id.': 2 run\(s\) in a row with a problem$/'), $calls('(snapshot|send|receive|create)')), 'both runs logged, the second counted, and nothing copied');

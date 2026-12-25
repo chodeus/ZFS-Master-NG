@@ -8,6 +8,8 @@ define('ZFSM_KEEP_TAG', 'zfs.master:schedule');
 // The tag on every snapshot a snapshot schedule takes: no copy's (16 hex), and one value for all, so a rename keeps counting them.
 define('ZFSM_KEEP_SNAPSHOTS', 'snapshots');
 define('ZFSM_KEEP_HOLD', 'zfsm-resume-');
+// Snapshots Admin's Hold.
+define('ZFSM_HOLD', 'zfsmaster');
 // Between a copy's snapshot that stayed and its source, which stays with it (zfsmKeepRemove); zfsmKeepStayed counts such a line as two.
 define('ZFSM_KEEP_TWIN', ', so its source stays too: ');
 // A run or receive removes at most this many of a dataset's snapshots, oldest first, and their twins in a copy here; the next
@@ -199,15 +201,15 @@ function zfsmKeepReplica($from, $zdataset, $keep) {
 	$kept = zfsmKeepEvery($zdataset, $keep, 'Keep Replicas', 'receive');
 	if ($kept === '') return;
 	zfsmLog('Replication from '.$from.' into '.$zdataset.' received: '.$kept, LOG_WARNING);
-	zfsnotify('ZFS Replication', 'Replication from '.$from.' into '.$zdataset.' received. '.zfsmSafeText($kept).'.', '', 'warning');
+	zfsnotify('ZFS Replication', 'Replication from '.$from.' into '.$zdataset.' received. '.zfsmNotifyText($kept).'.', '', 'warning');
 }
 
 // Before a send: its snapshot and the snapshot it sends the changes since are held for the copy, so nothing removes them before a
-// run carries on one that stops (zfsmKeepRelease). One the copy's hold is on already counts. '' or why not.
+// run carries on one that stops (zfsmKeepRelease). One the copy's hold is on already counts. '' or why not. Not a clone's origin, which zfs keeps.
 function zfsmKeepHold($plan, $tag) {
 	$hold = zfsmKeepHoldTag($tag);
 	$failed = array();
-	foreach (array($plan['snapshot'], $plan['base']) as $snapshot) {
+	foreach (array($plan['snapshot'], $plan['origin'] === null ? $plan['base'] : null) as $snapshot) {
 		if ($snapshot === null || strpos($snapshot, '@') === false) continue;
 		$why = zfsmKeepHoldOne($hold, $snapshot);
 		if ($why !== '') $failed[] = $snapshot.' ('.$why.')';
@@ -265,5 +267,5 @@ function zfsmKeepAfter($code, $zdataset, $plan, $keep, $tag, $to, $text, $type, 
 	$kept = $code !== 0 || $keep === null ? '' : zfsmKeepPrune($zdataset, $plan, $keep, $tag, $copy_keeps, $target);
 	if ($kept === '') return array($text, $type);
 	zfsmLog('Replication of '.$zdataset.' to '.$to.': '.$kept);
-	return array(rtrim($text, '.').'. '.zfsmSafeText($kept).'.', 'warning');
+	return array(rtrim($text, '.').'. '.zfsmNotifyText($kept).'.', 'warning');
 }

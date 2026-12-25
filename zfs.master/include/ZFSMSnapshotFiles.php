@@ -15,13 +15,15 @@ function zfsmSnapshotAccessFrom($mounted, $mountpoint) {
 	return array('diff' => $has_zfs, 'browse' => $has_zfs ? zfsmSnapshotBrowseRoot($mountpoint) : '');
 }
 
-// A failed read also sets 'unread', so the page can say why the icons are missing.
+// zfsmSnapshotAccessTree's answer for $zdataset alone, none for a volume (whose mounted zfs gives as -); a failed read sets 'unread' in
+// its entry, so the page can say why the icons are missing.
 function zfsmSnapshotAccess($zpool, $zdataset) {
 	$mounted = getDatasetProperty($zpool, $zdataset, 'mounted');
+	if ($mounted === null && getDatasetProperty($zpool, $zdataset, 'type') === 'volume') return array();
 	$mountpoint = $mounted === 'yes' ? getDatasetProperty($zpool, $zdataset, 'mountpoint') : null;
 	$access = zfsmSnapshotAccessFrom($mounted, $mountpoint);
 	if ($mounted === null || ($mounted === 'yes' && $mountpoint === null)) $access['unread'] = true;
-	return $access;
+	return array($zdataset => $access);
 }
 
 // The same for the dataset and every filesystem under it, from one zfs get; null when that read failed.

@@ -268,7 +268,9 @@ function zfsmDiagReplicaSchedules($ctx) {
 		$what = zfsmScheduleFolders($job) ? array($whose.' (folder copies, '.$job['folder'].')', $job['dest']) : $what;
 		$runs = zfsmScheduleTimed($job['every']);
 		$failures = zfsmScheduleProblems($job);
-		$rows .= implode("\t", array_merge(array($id), $what, array(zfsmScheduleWhen($job), zfsmDiagKeepCell($job), $failures)))."\n";
+		$last = zfsmScheduleLast($id);
+		$last = $last === null ? '(none since the server started)' : date('Y-m-d H:i', $last['at']).' '.ZFSM_SCHEDULE_LAST_SAID[$last['result']];
+		$rows .= implode("\t", array_merge(array($id), $what, array(zfsmScheduleWhen($job), zfsmDiagKeepCell($job), $failures, $last)))."\n";
 		$wrong = array(
 			'schedule '.$id.' has no line in the live crontab, so it does not run' => $runs && !$live_unread && !zfsmDiagCronLine($live, 'schedule\.php run '.$id),
 			'schedule '.$id.' has no line in schedules.cron on the flash drive, so it stops at the next restart' => $runs && !$kept_unread && !zfsmDiagCronLine($kept, 'schedule\.php run '.$id),
@@ -283,7 +285,7 @@ function zfsmDiagReplicaSchedules($ctx) {
 	if ($unused > 0) zfsmDiagFinding($unused.' record(s) in schedules.json are not schedules the plugin can use');
 	$listed = $read === null ? ($unread ? zfsmDiagUnread('(schedules.json could not be read)') : '(schedules.json is not a list of schedules)') : ($rows !== '' ? $rows : '(none)');
 	return 'records in schedules.json the plugin does not use: '.$unused."\n".$covers."\n"
-		.zfsmDiagSection('schedules (id, dataset, copy, when, keep (0: all) and copy keeps if set, runs in a row with a problem)', $listed)
+		.zfsmDiagSection('schedules (id, dataset, copy, when, keep (0: all) and copy keeps if set, runs in a row with a problem, last run)', $listed)
 		.zfsmDiagSection($cron, zfsmDiagFile($cron))
 		.zfsmDiagSection('their lines in the live crontab', $live_unread ? '(unreadable)' : ($live ? implode("\n", $live) : '(none)'));
 }

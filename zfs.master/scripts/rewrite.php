@@ -14,4 +14,5 @@ if (($argv[1] ?? '') === '') {
 	fwrite(STDERR, "Usage: rewrite.php <dataset> [physical]\n");
 	exit(2);
 }
+zfsmJobStoppable();
 exit(zfsmRunRewrite($argv[1], ($argv[2] ?? '') === 'physical', 'zfsmJobStarted'));

@@ -152,6 +152,7 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 <script type="text/javascript" src="<?php autov('/plugins/zfs.master/frontend/ZFSMForm.js'); ?>"></script>
 <script type="text/javascript" src="<?php autov('/plugins/zfs.master/frontend/ZFSMReplicateDialog.js'); ?>"></script>
 <script type="text/javascript" src="<?php autov('/plugins/zfs.master/frontend/ZFSMScheduleDialog.js'); ?>"></script>
+<script type="text/javascript" src="<?php autov('/plugins/zfs.master/frontend/ZFSMScheduleOpen.js'); ?>"></script>
 <script type="text/javascript" src="<?php autov('/plugins/zfs.master/frontend/ZFSMKeys.js'); ?>"></script>
 
 <script>
@@ -560,10 +561,14 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
     context.attach('#' + id, opts);
   }
 
-  function addDatasetContext(zpool, zdataset, snapscount, id, destructive_mode, encryption, origin, datasetType, childSnapscount) {
+  // preview: zfs.master:preview, cleared where zfsmPreviewOwnMarks reads it as inherited; Discard Preview checks it again. in_preview: a
+  // dataset above it has it (generateDatasetArrayRows). switch_mark: zfs.master:switch as zfs lists it, inherited too; in_aside: the one above reads 'away'.
+  function addDatasetContext(zpool, zdataset, snapscount, id, destructive_mode, encryption, origin, datasetType, childSnapscount, preview = '', in_preview = 0, switch_mark = '', in_aside = 0) {
 	var opts = [];
 	var edit_opts = [];
 
+	// Unraid mounts a pool's own dataset itself (setDatasetProperty).
+	if (datasetType === 'filesystem' && zdataset !== zpool) edit_opts.push({text: _('Can Mount'), action: function(e) { e.preventDefault(); editDatasetProperty(zdataset, 'canmount'); }});
 	if (datasetType === 'filesystem') {
 		edit_opts.push(
 			{text: _('Mountpoint'), action: function(e) { e.preventDefault(); editDatasetProperty(zdataset, 'mountpoint'); }},
@@ -693,13 +698,55 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		});
 	}
 
-	if (origin) {
+	// Promote would move the origin's older snapshots into a preview; Discard removes only Preview's own set and its snapshots, and Keep removes
+	// nothing, so neither needs Destructive Mode.
+	if (origin && preview) {
+		opts.push({
+			text: _('Discard Preview'),
+			icon: 'fa-eye-slash',
+			action: function(e) {
+				e.preventDefault();
+				discardPreview(zdataset);
+			},
+		});
+		// Inside another preview Keep would leave it that one's mark (zfsmKeepPreview refuses): the top one keeps them all.
+		if (!in_preview) opts.push({
+			text: _('Keep as Dataset'),
+			icon: 'fa-check',
+			action: function(e) {
+				e.preventDefault();
+				keepPreview(zdataset, origin);
+			},
+		});
+	} else if (origin && switch_mark !== 'away') {
+		// An aside, and all inside it, hold what the switched dataset gets back (zfsmSwitchPromoteWhy refuses).
 		opts.push({
 			text: _('Promote Dataset'),
 			icon: 'fa-upload',
 			action: function(e) {
 				e.preventDefault();
-				promoteDataset(zdataset);
+				promoteDataset(zdataset, origin);
+			},
+		});
+	}
+
+	// Only on the aside itself: those inside it inherit its mark. Switch Back destroys no dataset, so it needs no Destructive Mode; Make Permanent
+	// destroys the aside, so it does (makepermanent refuses without it).
+	if (switch_mark === 'away' && !in_aside) {
+		opts.push({
+			text: _('Switch Back'),
+			icon: 'fa-exchange',
+			action: function(e) {
+				e.preventDefault();
+				switchBack(zdataset);
+			},
+		});
+		if (destructive_mode != 0) opts.push({
+			text: _('Make Permanent'),
+			icon: 'fa-thumb-tack',
+			action: function(e) {
+				e.preventDefault();
+				makePermanent(zdataset);
 			},
 		});
 	}
@@ -841,112 +888,13 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 	});
   }
 
-  // The server checks the dataset again on Save, and answers what it follows or takes now. typed (zfsmScheduleDialogTyped): what was typed
-  // there before a folder copy's dialog or Take Over, put back over the fresh read.
-  function scheduleDataset(zdataset, typed = []) {
-	const title = '<strong>Schedules<br>'+escapeHtml(zdataset)+'</strong>';
-	zfsmFetchReview('<?=$urlzmadmin?>', {cmd: 'previewschedules', zdataset: zdataset}, function(preview) {
-		if (preview.error) return Swal2.fire({title: title, icon: 'error', html: zfsmEscape(preview.error)});
-		zfsmFormDialog({
-			title: title,
-			html: zfsmScheduleDialogHtml(preview),
-			showCancelButton: true,
-			confirmButtonText: 'Save',
-			didOpen: (popup) => {
-				zfsmScheduleDialogCarry(popup, typed);
-				// Only with a server to pick is there a Server select.
-				['#zfsm-schedules-every', '#zfsm-copies-every', '#zfsm-copies-server'].forEach(id => {
-					const field = popup.querySelector(id);
-					if (field) field.addEventListener('change', () => zfsmScheduleDialogSync(popup, preview.copies.hosts));
-				});
-				const takeOver = popup.querySelector('#zfsm-schedules-take-over');
-				if (takeOver) takeOver.addEventListener('click', () => takeOverDataset(zdataset, zfsmScheduleDialogTyped(popup)));
-				folderCopyButtons(popup, zdataset, preview.folders);
-				zfsmScheduleDialogSync(popup, preview.copies.hosts);
-			},
-			preConfirm: () => zfsmScheduleDialogChoices(Swal2.getPopup())
-		}).then((result) => {
-			if (!result.isConfirmed) return;
-			zfsmFetchReview('<?=$urlzmadmin?>', $.extend({cmd: 'scheduledataset', zdataset: zdataset}, result.value), function(answer) {
-				const text = [answer.said, answer.error].filter(Boolean).join('. ') || 'The answer could not be read.';
-				Swal2.fire({title: 'Schedules Result', icon: answer.error || !answer.said ? 'error' : 'info', html: zfsmEscape(text)});
-			}, ' Reload the page and open Schedules to see what was saved.');
-		});
-	}, '');
-  }
-
-  // Schedules opens again after, from a fresh read, with what was typed there (typed).
-  function takeOverDataset(zdataset, typed) {
-	const title = '<strong>Take over '+escapeHtml(zdataset)+'?</strong>';
-	zfsmFetchReview('<?=$urlzmadmin?>', {cmd: 'previewtakeover', zdataset: zdataset}, function(preview) {
-		Swal2.fire({
-			title: title,
-			icon: preview.can_proceed === true ? 'warning' : 'error',
-			html: zfsmTakeOverHtml(zdataset, preview),
-			showConfirmButton: preview.can_proceed === true,
-			confirmButtonText: 'Take Over',
-			showCancelButton: true
-		}).then((result) => {
-			if (!result.isConfirmed) return scheduleDataset(zdataset, typed);
-			zfsmFetchReview('<?=$urlzmadmin?>', {cmd: 'takeover', zdataset: zdataset, plan: preview.plan}, function(answer) {
-				if (answer.said && !answer.error) return scheduleDataset(zdataset, typed);
-				// Taken over, but a copy did not move: said as a warning.
-				Swal2.fire({title: title, icon: answer.said ? 'warning' : 'error', html: zfsmTakeOverHtml(zdataset, {error: answer.error, said: answer.said})}).then(() => scheduleDataset(zdataset, typed));
-			}, '');
-		});
-	});
-  }
-
-  // Schedules' Folder Copies (zfsmScheduleDialogHtml): Add and Edit open the Folder Copy dialog, Leave Out and Put Back act at once; each
-  // then opens Schedules again with what was typed there.
-  function folderCopyButtons(popup, zdataset, folders) {
-	const on = (selector, act) => popup.querySelectorAll(selector).forEach(button => button.addEventListener('click', () => act(button.dataset.index, zfsmScheduleDialogTyped(popup))));
-	on('#zfsm-folder-add', (index, typed) => folderCopyDataset(zdataset, null, typed));
-	on('.zfsm-folder-edit', (index, typed) => folderCopyDataset(zdataset, folders.own[index], typed));
-	on('.zfsm-folder-out', (index, typed) => folderCopyAct(zdataset, {cmd: 'schedulefolderout', zdataset: zdataset, folder: folders.above[index].folder}, typed));
-	on('.zfsm-folder-back', (index, typed) => folderCopyAct(zdataset, {cmd: 'scheduleremove', id: folders.above[index].left_out}, typed));
-  }
-
-  // Add (own null) or Edit a folder copy, Remove too for Edit; Save's answer, then Schedules again with typed.
-  function folderCopyDataset(zdataset, own, typed) {
-	const back = () => scheduleDataset(zdataset, typed);
-	zfsmFormDialog({
-		title: '<strong>Folder Copy<br>'+escapeHtml(zdataset)+'</strong>',
-		html: zfsmFolderCopyHtml(own),
-		showCancelButton: true,
-		showDenyButton: own !== null,
-		confirmButtonText: 'Save',
-		denyButtonText: 'Remove',
-		didOpen: (popup) => {
-			popup.querySelectorAll('#zfsm-folder-every, #zfsm-folder-copy').forEach(field => field.addEventListener('change', () => zfsmFolderCopySync(popup)));
-			zfsmFolderCopySync(popup);
-		},
-		preConfirm: () => zfsmFolderCopyChoices(Swal2.getPopup())
-	}).then((result) => {
-		if (result.isDenied) return folderCopyAct(zdataset, {cmd: 'scheduleremove', id: own.id}, typed);
-		if (!result.isConfirmed) return back();
-		zfsmFetchReview('<?=$urlzmadmin?>', $.extend({cmd: 'schedulefolder', zdataset: zdataset, id: own ? own.id : ''}, result.value), function(answer) {
-			const text = [answer.said, answer.error].filter(Boolean).join('. ') || 'The answer could not be read.';
-			Swal2.fire({title: 'Folder Copy Result', icon: answer.error || !answer.said ? 'error' : 'info', html: zfsmEscape(text)}).then(back);
-		}, '');
-	});
-  }
-
-  // Leave Out, Put Back and Remove act at once, then Schedules opens again with typed, once any error shown is closed.
-  function folderCopyAct(zdataset, data, typed) {
-	zfsmFetchReview('<?=$urlzmadmin?>', data, function(answer) {
-		if (!answer.error) return scheduleDataset(zdataset, typed);
-		Swal2.fire({title: 'Folder Copy Result', icon: 'error', html: zfsmEscape(answer.error)}).then(() => scheduleDataset(zdataset, typed));
-	}, '');
-  }
-
   function takeDatasetSnapshot(zdataset) {
 	  Swal2.fire({
 		  title: '<strong>Take Dataset <br>'+escapeHtml(zdataset)+'</strong> Snapshot',
 		  icon: 'question',
 		  html: '<p style="margin:.5em 0">This operation will take a Snapshot of the Dataset, are you sure?</p>'
 			  +'<p style="margin:.5em 0"><label style="display:block">Note:<input id="zfsm-snapshot-note" type="text" maxlength="255" style="width:100%" placeholder="Optional, such as: before the Nextcloud update"></label></p>'
-			  +'<p style="margin:.5em 0"><label style="display:flex;align-items:center;gap:.5em"><input type="checkbox" id="zfsm-snapshot-recursive" style="margin:0">Recursively create snapshots of all descendant datasets</label></p>',
+			  +zfsmCheckbox('zfsm-snapshot-recursive', 'Recursively create snapshots of all descendant datasets'),
 		  showConfirmButton: true,
 		  confirmButtonText: 'Snapshot',
 		  showCancelButton: true,
@@ -984,7 +932,7 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 
 			return '<input id="zfsm-swal-input" name="quota" class="swal2-input zfsm-w10" maxlength="16" value="'+escapeHtml(value)+'">';
 		case 'compression':
-			tmpHTML = '<select id="zfsm-swal-input" name="compression" class="swal2-input"><option value="inherit">Inherit</option><option value="off">Off</option><option value="lz4">lz4</option><option value="gzip">gzip</option><option value="zstd">zstd</option></select>';
+			tmpHTML = '<select id="zfsm-swal-input" name="compression" class="zfsm-input"><option value="inherit">Inherit</option><option value="off">Off</option><option value="lz4">lz4</option><option value="gzip">gzip</option><option value="zstd">zstd</option></select>';
 			break;
 		case 'recordsize':
 			tmpHTML ='<select id="zfsm-swal-input" name="recordsize" class="zfsm-input"><option value="inherit">Inherit</option><option value="512">512 B</option><option value="4096">4 KiB</option><option value="8192">8 KiB</option><option value="16384">16 KiB</option><option value="65536">64 KiB</option><option value="131072">128 KiB</option><option value="1048576">1 MiB</option></select>';
@@ -997,6 +945,9 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 			break;
 		case 'primarycache':
 			tmpHTML = '<select id="zfsm-swal-input" name="primarycache" class="zfsm-input"><option value="inherit">Inherit</option><option value="all">All</option><option value="metadata">Metadata</option><option value="none">None</option></select>';
+			break;
+		case 'canmount':
+			tmpHTML = '<select id="zfsm-swal-input" name="canmount" class="zfsm-input"><option value="on">On: mount it now and at every start</option><option value="noauto">Noauto: mount it only when asked</option><option value="off">Off: unmount it, and never mount it</option></select>';
 			break;
 		case 'readonly':
 			tmpHTML = '<select id="zfsm-swal-input" name="readonly" class="zfsm-input"><option value="off">Off</option><option value="on">On</option></select>';
@@ -1044,8 +995,8 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 				return [control.val(), shown];
 			}
 		}).then((result) => {
-			// Sending the value it opened with would round a quota or make an inherited value local.
-			if (result.isConfirmed && result.value[0] !== result.value[1]) {
+			// Sending the value it opened with would round a quota or make an inherited value local; Can Mount's On also mounts one that is not mounted.
+			if (result.isConfirmed && (result.value[0] !== result.value[1] || (property === 'canmount' && result.value[0] === 'on'))) {
 				$.post('<?=$urlzmadmin?>',{cmd: 'editdatasetproperty', zdataset: zdataset, property: property, value: result.value[0]}, function(data) {
 					Swal2.fire({
 						title: 'Edit Result',
@@ -1063,18 +1014,11 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
   }
 
   function unlockDataset(zdataset) {
-	  Swal2.fire({
+	  Swal2.fire(Object.assign({
 		  title: '<strong>Passphrase for '+escapeHtml(zdataset)+'</strong>',
-		  input: 'password',
-		  inputPlaceholder: 'Enter your Passphrase',
-		  inputAttributes: {
-			maxlength: 128,
-			autocapitalize: 'off',
-			autocorrect: 'off'
-		  },
 		  showConfirmButton: true,
 		  showCancelButton: true
-	  }).then((result) => {
+	  }, zfsmPassphraseOptions('Enter your Passphrase'))).then((result) => {
 		  if (result.isConfirmed) {
 			  $.post('<?=$urlzmadmin?>',{cmd: 'unlockdataset', zdataset: zdataset, passphrase: result.value}, function(data) {
 				Swal2.fire({
@@ -1097,13 +1041,96 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 	  });
   }
 
-  function promoteDataset(zdataset) {
-	  $.post('<?=$urlzmadmin?>',{cmd: 'promotedataset', zdataset: zdataset},function(data) {
-		Swal2.fire({
-			title: 'Promote Result',
-			icon: 'info',
-			html: formatAnswer(parseJSONResponse(data))
-		});
+  function discardPreview(zdataset) {
+	  Swal2.fire({
+		  title: '<strong>Discard Preview<br>'+escapeHtml(zdataset)+'</strong>',
+		  icon: 'warning',
+		  html: 'This removes the preview, the previews of its child datasets made with it, and their snapshots. Anything changed in the preview is lost.',
+		  confirmButtonText: 'Discard',
+		  showCancelButton: true
+	  }).then((result) => {
+		  if (!result.isConfirmed) return;
+		  $.post('<?=$urlzmadmin?>', {cmd: 'discardpreview', zdataset: zdataset}, function(data) {
+			  Swal2.fire({title: 'Discard Result', icon: 'info', html: formatAnswer(parseJSONResponse(data))});
+		  });
+	  });
+  }
+
+  function keepPreview(zdataset, origin) {
+	  Swal2.fire({
+		  title: '<strong>Keep as Dataset<br>'+escapeHtml(zdataset)+'</strong>',
+		  icon: 'warning',
+		  html: 'This makes the preview and everything below it regular datasets, mounted where they are now. Schedules and Replicate no longer leave them out, and their first copy may send all of their data. '
+			+'Snapshots to keep can\'t remove '+escapeHtml(origin)+' while this dataset is there.',
+		  confirmButtonText: 'Keep',
+		  showCancelButton: true
+	  }).then((result) => {
+		  if (!result.isConfirmed) return;
+		  $.post('<?=$urlzmadmin?>', {cmd: 'keeppreview', zdataset: zdataset}, function(data) {
+			  Swal2.fire({title: 'Keep Result', icon: 'info', html: formatAnswer(parseJSONResponse(data))});
+		  });
+	  });
+  }
+
+  // Switch Back of an aside (zfsmSwitchBackReview), with its passphrase when zfs asks for one; the run checks the review's token.
+  function switchBack(aside) {
+	  zfsmFetchReview('<?=$urlzmadmin?>', {cmd: 'previewswitchback', zdataset: aside}, function(review) {
+		  Swal2.fire(Object.assign({
+			  title: '<strong>Switch Back<br>'+escapeHtml(review.dataset || aside)+'</strong>',
+			  icon: review.error ? 'error' : 'warning',
+			  html: zfsmSwitchHtml(review, true),
+			  showConfirmButton: !review.error,
+			  confirmButtonText: 'Switch Back',
+			  showCancelButton: true
+		  }, zfsmSwitchKeyOptions(review))).then((result) => {
+			  if (result.isConfirmed) postSwitchRun('Switch Back', 'it switched back', {cmd: 'switchback', zdataset: aside, token: review.token, passphrase: zfsmSwitchPassphrase(review, result)});
+		  });
+	  });
+  }
+
+  // Make Permanent of an aside (zfsmSwitchPermanentReview); the run checks the review's token.
+  function makePermanent(aside) {
+	  zfsmFetchReview('<?=$urlzmadmin?>', {cmd: 'previewpermanent', zdataset: aside}, function(review) {
+		  Swal2.fire({
+			  title: '<strong>Make Permanent<br>'+escapeHtml(review.dataset || aside)+'</strong>',
+			  icon: review.error ? 'error' : 'warning',
+			  html: zfsmSwitchPermanentHtml(review),
+			  showConfirmButton: !review.error,
+			  confirmButtonText: 'Make Permanent',
+			  showCancelButton: true
+		  }).then((result) => {
+			  if (result.isConfirmed) postSwitchRun('Make Permanent', 'it was made permanent', {cmd: 'makepermanent', zdataset: aside, token: review.token});
+		  });
+	  });
+  }
+
+  // Sends a Switch Back or Make Permanent run and shows its answer (zfsmSwitchAnswer); an answer that can't be read, or a failed request,
+  // says whether it was done is not known.
+  function postSwitchRun(what, done, data) {
+	  const title = what+' Result';
+	  const unknown = reason => Swal2.fire({title: title, icon: 'error', text: reason+' Whether '+done+' is not known: reload the page to see.'});
+	  $.post('<?=$urlzmadmin?>', data, function(reply) {
+		  let answer = null;
+		  try { answer = parseJSONResponse(reply); } catch (error) { answer = null; }
+		  if (!answer || typeof answer !== 'object') return unknown('The answer could not be read.');
+		  Swal2.fire(Object.assign({title: title}, zfsmSwitchAnswer(answer, formatAnswer)));
+	  }).fail(() => unknown('The request failed.'));
+  }
+
+  // zfs-promote(8): the origin snapshot and those before it move to the clone, and the origin's dataset becomes its clone.
+  function promoteDataset(zdataset, origin) {
+	  var source = origin.split('@')[0];
+	  Swal2.fire({
+		  title: '<strong>Promote Dataset<br>'+escapeHtml(zdataset)+'</strong>',
+		  icon: 'warning',
+		  html: 'This moves '+escapeHtml(origin)+', and every snapshot of '+escapeHtml(source)+' older than it, to '+escapeHtml(zdataset)+', and makes '+escapeHtml(source)+' a clone of it.',
+		  confirmButtonText: 'Promote',
+		  showCancelButton: true
+	  }).then((result) => {
+		  if (!result.isConfirmed) return;
+		  $.post('<?=$urlzmadmin?>', {cmd: 'promotedataset', zdataset: zdataset}, function(data) {
+			  Swal2.fire({title: 'Promote Result', icon: 'info', html: formatAnswer(parseJSONResponse(data))});
+		  });
 	  });
   }
 
@@ -1111,10 +1138,7 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 	  Swal2.fire({
 		  title: '<strong>New name for '+escapeHtml(zdataset)+'</strong>',
 		  html: '<input id="zfsm-swal-input" maxlength="256" autocapitalize="off" autocorrect="off" class="swal2-input" placeholder="Dataset new name (Full name)" value="'+escapeHtml(zdataset)+'" type="mytext" style="display: flex;">'+
-				'<label for="zfsm-swal-checkbox" class="swal2-checkbox" style="display: flex;">'+
-				'<input type="checkbox" id="zfsm-swal-checkbox">'+
-				'<span class="swal2-label">Force unmount any file systems that need to be unmounted in the process</span>'+
-				'</label>',
+				zfsmCheckbox('zfsm-swal-checkbox', 'Force unmount any file systems that need to be unmounted in the process'),
 		  didOpen: zfsmGridBody,
 		  showConfirmButton: true,
 		  showCancelButton: true,
