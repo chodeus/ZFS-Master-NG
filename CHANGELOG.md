@@ -2,14 +2,13 @@
 
 ## Unreleased
 
-- A busy unmount names the dataset mounted inside; a Delete review blocked by clones names them (#226) (74a3d62)
-- Dialogs: rounded frame, icon beside the title, room between a checkbox and its text (#228) (d486452)
-- A clone's first copy sends only the changes since the snapshot it was made from (#229) (2fa633c)
-- Notifications reach older Discord agents, and long ones read better (#230) (a1b5042)
-- A Copy Under run's notification: a short text, and a line for each problem (#231) (96b1364)
-- A clone's first copy: a failed read refuses the run, and the review lists no whole pool (#232) (f957720)
-- An array stop ends Rewrite and Convert, and says what was left (#233) (54e3b4d)
-- Edit Dataset offers Can Mount (#234) (14e403a)
+- New: Edit Dataset has Can Mount: On, Noauto or Off
+- Improved: The first copy of a clone, or of a preview kept as a dataset, sends only its changes when it can
+- Improved: Notifications are shorter and show one problem per line
+- Improved: Dialogs have rounded corners and more space around checkboxes
+- Improved: A busy dataset's message names what uses it, also after Edit Dataset
+- Improved: The Delete review names the clones that block it
+- Fixed: Stopping the array ends a running Rewrite or Convert, so its pool can unmount
 
 ## 2026.12.25.1 (beta)
 
