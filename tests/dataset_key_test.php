@@ -113,15 +113,122 @@ same(array('succeeded' => array('tank/vault/docs/own' => "unlocked; not mounted 
 same(array('tank/vault/raw' => 'no', 'tank/vault/raw/inner' => 'no'), $state('mounted', array('tank/vault/raw', 'tank/vault/raw/inner')), 'Unlock of a dataset below a locked one leaves it unmounted');
 same(array('succeeded' => $mounted + array('tank/vault/docs/own' => 0, 'tank/vault/raw' => 0, 'tank/vault/raw/inner' => 0, 'tank/box/vclone' => 0), 'failed' => array()), unlockDataset('tank/vault', 'secret-pass'),
 	'Unlock of the one above mounts them after');
-// One mounted already, its key loaded, as an earlier version could leave it: passed over.
+// Ones mounted already in its folder, as an earlier version's Unlock or zfs mount -a could leave them, plain not using its key: unmounted deepest
+// first and mounted again after it, with raw/out that zfs unmount takes along by name (not raw/leg, legacy); none hidden under its mount.
+$hidden = function() use ($work) { return array_values(preg_grep('/\tzfsm_test_hidden\tyes$/', file($work.'/pool/props', FILE_IGNORE_NEW_LINES))); };
+$early = function() {
+	lockDataset('tank/vault');
+	runProcess('zfs', array('set', 'keystatus=available', 'mounted=yes', 'tank/vault/raw'));
+};
+$fresh();
+$early();
+runProcess('zfs', array('set', 'keystatus=available', 'tank/vault/raw/inner'));
+runProcess('zfs', array('set', 'mountpoint=/mnt/tank/vault/inner', 'tank/vault/raw/inner'));
+runProcess('zfs', array('set', 'mountpoint=/mnt/tank/vault/raw/plain', 'tank/plain'));
+file_put_contents($work.'/pool/datasets', "tank/vault/raw/leg\tfilesystem\ntank/vault/raw/out\tfilesystem\n", FILE_APPEND);
+foreach (array('leg' => 'legacy', 'out' => '/mnt/out') as $kid => $where) {
+	file_put_contents($work.'/pool/props', "tank/vault/raw/$kid\tencryption\taes-256-gcm\ntank/vault/raw/$kid\tencryptionroot\ttank/vault/raw\ntank/vault/raw/$kid\tmountpoint\t$where\n"
+		."tank/vault/raw/$kid\tmounted\tyes\n", FILE_APPEND);
+}
+$again = array('tank/plain', 'tank/vault/raw', 'tank/vault/raw/inner', 'tank/vault/raw/leg', 'tank/vault/raw/out');
+same(array(array_fill_keys($again, 'yes'), array()), array($state('mounted', $again), $hidden()), 'Ones mounted in the folder of a locked dataset, none hidden yet');
+same(array('succeeded' => array('tank/vault' => 0, 'tank/vault/raw/out' => 0, 'tank/rawclone' => 0) + $mounted + array('tank/vault/raw/inner' => 0, 'tank/vault/raw' => 0, 'tank/plain' => 0,
+	'tank/box/vclone' => 0), 'failed' => array()), unlockDataset('tank/vault', 'secret-pass'), 'Unlock mounts again each already mounted in its folder, after it');
+same(array(array_fill_keys($again, 'yes'), array()), array($state('mounted', $again), $hidden()), 'Unlock leaves each already mounted in its folder mounted, none hidden');
+
+// One there busy: the one above stays unmounted, so none is hidden, and says which, with who uses it as the admin route explains it; another
+// it unmounted there is mounted again.
+$fresh();
+runProcess('zfs', array('set', 'mountpoint='.$work.'/vault', 'tank/vault'));
+$early();
+runProcess('zfs', array('set', 'mountpoint='.$work.'/vault/plain', 'tank/plain'));
+mkdir($work.'/vault/raw', 0700, true);
+$holder = proc_open(array('sleep', '30'), array(), $pipes, $work.'/vault/raw');
+usleep(200000);
+putenv('ZFSM_TEST_UNMOUNT_FAIL=tank/vault/raw');
+$busy = zfsmExplainBusy(unlockDataset('tank/vault', 'secret-pass'), 'tank/vault');
+putenv('ZFSM_TEST_UNMOUNT_FAIL');
+proc_terminate($holder);
+proc_close($holder);
+same(array(array('tank/rawclone' => 0, 'tank/restore' => 0, 'tank/vault/a' => 0, 'tank/box/vclone' => 0, 'tank/plain' => 0), array('tank/vault/raw', 'tank/vault', 'tank/vault/docs', 'tank/vault/docs/deep'),
+	array('unlocked, but not mounted, as a dataset mounted in its folder could not be unmounted', "not mounted, as 'tank/vault' could not be mounted"), 1),
+	array($busy['succeeded'], array_keys($busy['failed']), array($busy['failed']['tank/vault'] ?? '', $busy['failed']['tank/vault/docs'] ?? ''),
+	preg_match("/^cannot unmount '\\/mnt\\/tank\\/vault\\/raw': pool or dataset is busy\\. Using it now: process sleep \\(pid \\d+\\) is using ".preg_quote($work.'/vault/raw', '/').'$/',
+	$busy['failed']['tank/vault/raw'] ?? '')), 'Unlock with one busy in its folder mounts the rest, and says which one kept it unmounted and who uses that one');
+same(array(array('tank/plain' => 'yes', 'tank/vault' => 'no', 'tank/vault/raw' => 'yes'), array(), 'available'),
+	array($state('mounted', array('tank/plain', 'tank/vault', 'tank/vault/raw')), $hidden(), $state('keystatus', array('tank/vault'))['tank/vault']),
+	'Unlock with one busy in its folder hides none and leaves its key loaded');
+
+// Its own mount failing: the one unmounted there is mounted again where it was.
+$fresh();
+$early();
+putenv('ZFSM_TEST_MOUNT_FAIL=tank/vault');
+same(array('succeeded' => array('tank/rawclone' => 0, 'tank/restore' => 0, 'tank/vault/raw' => 0, 'tank/box/vclone' => 0), 'failed' => array(
+	'tank/vault' => "unlocked, but not mounted: cannot mount '/mnt/tank/vault': directory is not empty", 'tank/vault/docs' => "not mounted, as 'tank/vault' could not be mounted",
+	'tank/vault/a' => "not mounted, as 'tank/vault' could not be mounted", 'tank/vault/docs/deep' => "not mounted, as 'tank/vault' could not be mounted")),
+	unlockDataset('tank/vault', 'secret-pass'), 'Unlock whose own mount fails mounts again the one it unmounted in its folder');
+putenv('ZFSM_TEST_MOUNT_FAIL');
+same(array(array('tank/vault' => 'no', 'tank/vault/raw' => 'yes'), array()), array($state('mounted', array('tank/vault', 'tank/vault/raw')), $hidden()),
+	'Unlock whose own mount fails leaves the one in its folder mounted');
+
+// One unmounted there that won't mount again is said, and so is the one inside it, left unmounted.
+$fresh();
+$early();
+runProcess('zfs', array('set', 'keystatus=available', 'mounted=yes', 'tank/vault/raw/inner'));
+putenv('ZFSM_TEST_MOUNT_FAIL=tank/vault/raw');
+same(array('succeeded' => array('tank/vault' => 0, 'tank/rawclone' => 0) + $mounted + array('tank/box/vclone' => 0), 'failed' => array(
+	'tank/vault/raw' => "unmounted, but not mounted again: cannot mount '/mnt/tank/vault/raw': directory is not empty",
+	'tank/vault/raw/inner' => 'unmounted, and not mounted again, as the one whose folder holds it could not be mounted')),
+	unlockDataset('tank/vault', 'secret-pass'), 'Unlock says which one it unmounted in its folder could not be mounted again');
+putenv('ZFSM_TEST_MOUNT_FAIL');
+
+// One of another pool there, as a mountpoint set in Edit Dataset puts it: found in the host's mounts, that pool is read once (not this one
+// again, nor a pool or tmpfs mounted elsewhere) and it too is unmounted first and mounted again after; unread, Unlock says so and mounts none.
+$other = function() use ($work) {
+	file_put_contents($work.'/pool/datasets', "pool2\tfilesystem\npool2/media\tfilesystem\npool2/media/kid\tfilesystem\n", FILE_APPEND);
+	file_put_contents($work.'/pool/props', "pool2\tmountpoint\tnone\npool2/media\tmountpoint\t/mnt/tank/vault/media\npool2/media\tmounted\tyes\npool2/media/kid\tmounted\tyes\n", FILE_APPEND);
+	@mkdir($work.'/root/proc/self', 0700, true);
+	@mkdir($work.'/root/var/log', 0700, true);
+	file_put_contents($work.'/root/proc/self/mountinfo', "120 1 0:60 / /mnt/tank/vault/media rw shared:70 - zfs pool2/media rw\n121 120 0:61 / /mnt/tank/vault/media/kid rw shared:71 - zfs pool2/media/kid rw\n"
+		."122 1 0:62 / /mnt/tank/vault/raw rw shared:72 - zfs tank/vault/raw rw\n123 1 0:63 / /mnt/pool3/x rw shared:73 - zfs pool3/x rw\n"
+		."124 1 0:64 / /mnt/tank/vault/scratch rw shared:74 - tmpfs tmpfs rw\n");
+	$GLOBALS['zfsm_root'] = $work.'/root';
+	@unlink($work.'/calls.log');
+};
+$fresh();
+$early();
+$other();
+same(array('succeeded' => array('tank/vault' => 0, 'tank/rawclone' => 0) + $mounted + array('pool2/media' => 0, 'pool2/media/kid' => 0, 'tank/vault/raw' => 0, 'tank/box/vclone' => 0),
+	'failed' => array()), unlockDataset('tank/vault', 'secret-pass'), 'Unlock mounts again, after it, one of another pool mounted in its folder');
+$read = array_map(function($line) { return preg_replace('/^.* -r /', '', $line); }, array_values(preg_grep('/ -r \S+$/', $ran('list'))));
+same(array(array('pool2/media' => 'yes', 'pool2/media/kid' => 'yes'), array(), array('tank', 'tank', 'pool2')), array($state('mounted', array('pool2/media', 'pool2/media/kid')), $hidden(), $read),
+	'Unlock reads that pool once, leaves none hidden');
+$fresh();
+$early();
+$other();
+putenv('ZFSM_TEST_BELOW_FAIL=pool2/media/kid');
+same(array('succeeded' => array(), 'failed' => array('tank/vault' => "unlocked, but which datasets are mounted in its folder could not be read: cannot open 'pool2/media/kid': Input/output error")),
+	unlockDataset('tank/vault', 'secret-pass'), 'Unlock says when another pool mounted in its folder could not be read');
+putenv('ZFSM_TEST_BELOW_FAIL');
+same(array(array('tank/vault' => 'no', 'pool2/media' => 'yes'), array()), array($state('mounted', array('tank/vault', 'pool2/media')), $hidden()),
+	'Unlock with another pool unread mounts none, so none is hidden');
+unlink($work.'/root/proc/self/mountinfo');
+lockDataset('tank/vault');
+same(array('succeeded' => array(), 'failed' => array('tank/vault' => 'unlocked, but which datasets are mounted in its folder could not be read: the mounts in /proc/self/mountinfo could not be read')),
+	unlockDataset('tank/vault', 'secret-pass'), 'Unlock says when the host\'s mounts could not be read');
+unset($GLOBALS['zfsm_root']);
+
+// One set to the same folder is left as it is: whichever mounts there, the other is under it.
 $fresh();
 lockDataset('tank/vault');
+runProcess('zfs', array('set', 'mountpoint=/mnt/tank/vault', 'tank/plain'));
 runProcess('zfs', array('set', 'keystatus=available', 'mounted=yes', 'tank/vault/raw'));
-same(array('succeeded' => array('tank/vault' => 0, 'tank/rawclone' => 0) + $mounted + array('tank/box/vclone' => 0), 'failed' => array()), unlockDataset('tank/vault', 'secret-pass'),
-	'Unlock passes over one already mounted, and mounts the clone made elsewhere of its key');
+same(array('succeeded' => array('tank/vault' => 0, 'tank/rawclone' => 0) + $mounted + array('tank/vault/raw' => 0, 'tank/box/vclone' => 0), 'failed' => array()),
+	unlockDataset('tank/vault', 'secret-pass'), 'Unlock leaves one mounted at its own folder as it is');
+same(array('tank/plain' => 'yes'), $state('mounted', array('tank/plain')), 'Unlock leaves one mounted at its own folder mounted');
 
 // A key's dataset with no mountpoint: Lock unmounts those below mounted elsewhere and Unlock mounts them again, as zfs refuses to unmount or
-// mount the dataset itself. One there using a key still locked waits for it. A fresh pool: the one passed over above is under vault's mount now.
+// mount the dataset itself. One there using a key still locked waits for it.
 $fresh();
 same(array('succeeded' => array('tank/box' => 0), 'failed' => array()), lockDataset('tank/box'), 'Lock of a key\'s dataset with no mountpoint works');
 same(array('tank/box' => 'unavailable', 'tank/box/media' => 'unavailable'), $state('keystatus', array('tank/box', 'tank/box/media')), 'Lock of a key\'s dataset with no mountpoint unloads its key');

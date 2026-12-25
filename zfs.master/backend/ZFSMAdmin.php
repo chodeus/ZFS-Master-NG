@@ -244,7 +244,7 @@ try {
 			break;
 
 		case 'unlockdataset':
-			zfsmReturnAnswer(unlockDataset(zfsmPostString('zdataset'), zfsmPostString('passphrase')), 'ZFS Dataset Unlock', 'Dataset unlocked successfully', 'Unable to unlock dataset');
+			zfsmReturnAnswer(zfsmExplainBusy(unlockDataset(zfsmPostString('zdataset'), zfsmPostString('passphrase')), zfsmPostString('zdataset')), 'ZFS Dataset Unlock', 'Dataset unlocked successfully', 'Unable to unlock dataset');
 			break;
 
 		case 'promotedataset':
