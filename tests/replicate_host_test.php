@@ -294,7 +294,7 @@ same(0, zfsmScheduleRun($kid, $cfg, $t + 21600), 'the run once box has backup/cu
 $lines = $ran($ssh());
 same(array("zfs 'create' '-o' 'canmount=off' '-o' 'readonly=on' '-o' 'zfs.master:holder=on' 'backup/cu/tank'", "zfs 'create' '-o' 'canmount=off' '-o' 'readonly=on' '-o' 'zfs.master:holder=on' 'backup/cu/tank/cu'"),
 	array_values(preg_grep("/'create' /", $lines)), 'box makes the two holders above it');
-same(array(1, array('backup/cu/tank/cu/kid@'.zfsmNewSnapshotName($cfg, $t + 21600)), 'normal: Scheduled copies under backup/cu on server box: 1 of 1 dataset(s) copied. It works again after 2 run(s) with a problem.'),
+same(array(1, array('backup/cu/tank/cu/kid@'.zfsmNewSnapshotName($cfg, $t + 21600)), 'normal: 1 of 1 datasets copied to backup/cu on server box. It works again after 2 run(s) with a problem.'),
 	array(count(preg_grep("/'receive' .*'backup\/cu\/tank\/cu\/kid'$/", $lines)), $names('backup/cu/tank/cu/kid', 'snapshot'), $failed()), 'and receives the copy below them, and says it works again');
 $box = zfsmReplicaTargetOpen('box');
 same(array(true, true, false), array(zfsmReplicaHolder($box, 'backup/cu/tank'), zfsmReplicaHolder($box, 'backup/cu/tank/cu'), zfsmReplicaHolder($box, 'backup/cu/tank/cu/kid')), 'holders read there: the levels, not the copy');
@@ -347,7 +347,7 @@ $reset();
 same(0, zfsmScheduleRun($cu, $cfg, $t + 27000), 'a run once it is not');
 same(array($read_mounted, "zstd -d -q -c | zfs 'receive' '-s' '-u' '-o' 'readonly=on' '-F' '-o' 'canmount=noauto' 'backup/cu/tank/cu'", "zfs 'inherit' 'zfs.master:holder' 'backup/cu/tank/cu'",
 	"zstd -d -q -c | zfs 'receive' '-s' '-u' '-o' 'readonly=on' '-o' 'canmount=noauto' 'backup/cu/tank/cu'"), $holderLines(), 'carries on into the holder with -F, clears its mark there, then sends the newer snapshot');
-same(array(array('backup/cu/tank/cu@'.zfsmNewSnapshotName($cfg, $t + 27000)), true, 'normal: Scheduled copies under backup/cu on server box: 1 of 1 dataset(s) copied. It works again after 5 run(s) with a problem.'),
+same(array(array('backup/cu/tank/cu@'.zfsmNewSnapshotName($cfg, $t + 27000)), true, 'normal: 1 of 1 datasets copied to backup/cu on server box. It works again after 5 run(s) with a problem.'),
 	array($names('backup/cu/tank/cu', 'snapshot'), zfsmDatasetExists('backup/cu/tank/cu/kid'), $failed()), 'the copy landed, keeping what its source keeps, and the one below stays');
 
 // A rename: the copy on box follows it there, as here, and a level box lacks is made a holder first. Its bookmarks take the new names,

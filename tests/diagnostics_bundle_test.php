@@ -346,7 +346,7 @@ $log_lines = array(
 	// One a switch holds: a repeat's, and those under a dataset.
 	'Schedule 0a1b2c41: Replication of tank/CanaryRep Sw to tank/CanaryRepTo not started: tank/CanaryRep Sw is part of a switch to an older snapshot, so its ZFS copies wait until it is switched back or made permanent',
 	'Schedule 0a1b2c41: Replication of tank/CanaryRep Sw to tank/CanaryRepTo not started: whether tank/CanaryRep Sw is part of a switch to an older snapshot could not be read: cannot get property: Input/output error',
-	'Schedule 0a1b2c40: '.zfsmScheduleCopiesSaid('tank/CanaryUnder', '1 of 1', '', array(), array(), array(), array(), array(), '', array(), array('tank/CanarySw A', 'tank/CanarySwB')),
+	'Schedule 0a1b2c40: '.zfsmScheduleCopiesSaid('tank/CanaryUnder', '1 of 1', '', zfsmScheduleCopiesReasons(array(), array(), array(), array('tank/CanaryOver A', 'tank/CanaryOverB'), array(), '', array('tank/CanarySw A', 'tank/CanarySwB')), array()),
 	'Schedule 0a1b2c40: Scheduled copies under tank/CanaryUnder: 1 of 1 dataset(s) copied. Not every dataset could be read: whether each of (tank/CanarySwU A, tank/CanarySwUB) is part of a switch to an older snapshot: cannot iterate filesystems: Input/output error',
 	// Replicate Every Dataset: how many it copied, those waiting for the copy above them, a holder it could not make, one in a copy's place.
 	'Schedule 0a1b2c40: Scheduled copies under tank/CanaryUnder: 1 of 8 dataset(s) copied. Not copied yet, because the copy of the dataset above each is missing (tank/CanaryWaitA, tank/CanaryWait B, tank/CanaryWaitC, and 2 more). '
@@ -847,7 +847,7 @@ has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of
 	$log, 'and in a run of copies\' line');
 has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 8 dataset(s) copied. Snapshot taken, not sent while a parity operation runs; the first run after the check sends the changes (tank/".$token('CanaryWaitA').', tank/'.$token('CanaryWait B').")\n", $log, 'copies under it a check held');
 has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 1 dataset(s) copied. Not copied while part of a switch to an older snapshot, until each is switched back or made permanent (tank/".$token('CanarySw A')
-	.', tank/'.$token('CanarySwB').")\n", $log, 'copies under it a switch holds');
+	.', tank/'.$token('CanarySwB').'); waiting for Take Over: tank/'.$token('CanaryOver A').', tank/'.$token('CanaryOverB')."\n", $log, 'copies under it a switch holds, and the datasets whose Take Over they wait for');
 has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 1 dataset(s) copied. Not every dataset could be read: whether each of (tank/".$token('CanarySwU A')
 	.', tank/'.$token('CanarySwUB').") is part of a switch to an older snapshot: cannot iterate filesystems: Input/output error\n", $log, 'and those whose marks could not be read');
 has('ZFS Dataset Rename: Snapshot Every Dataset: its Leave Out ('.$token('CanaryLoName').') matched only the old name, so it no longer leaves out tank/'.$token('CanaryLoOut')."\n",
