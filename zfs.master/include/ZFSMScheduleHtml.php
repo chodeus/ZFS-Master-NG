@@ -22,8 +22,9 @@ function zfsmSchedulesHtml($cfg) {
 			?: strcmp($a['dest'], $b['dest']) ?: strcmp($a['id'], $b['id']);
 	});
 	$rows = '';
-	foreach ($jobs as $job) $rows .= zfsmScheduleRowHtml($job, $read['valid'], $cfg);
-	if ($rows !== '') $html = '<div class="zfsm-table-scroll"><table class="zfsm-sched-table"><thead><tr><th>What</th><th>Dataset</th><th>Copy To</th><th>When</th><th>Keep</th><th></th></tr></thead>'
+	$now = time();
+	foreach ($jobs as $job) $rows .= zfsmScheduleRowHtml($job, $read['valid'], $cfg, $now);
+	if ($rows !== '') $html = '<div class="zfsm-table-scroll"><table class="zfsm-sched-table"><thead><tr><th>What</th><th>Dataset</th><th>Copy To</th><th>When</th><th>Last Run</th><th>Keep</th><th></th></tr></thead>'
 		.$rows.'</table></div>';
 	if ($read['other']) $html .= '<span style="display:block;color:#e22828">'.count($read['other']).' record(s) in '.zfsmHtml(zfsmScheduleFile()).' are not schedules the plugin can use</span>';
 	return $html;
@@ -43,6 +44,17 @@ function zfsmScheduleCells($job) {
 	if ($copy_keeps !== '') $keep[] = 'Copy Keeps: '.$copy_keeps;
 	$to = $snapshots ? '' : ($covers ? 'under '.zfsmScheduleCopiesUnderText($job) : zfsmReplicaTargetWhere(array('server' => $job['server']), $job['dest']));
 	return array($snapshots ? 'Snapshots' : ($covers ? 'Copies' : 'Copy'), $dataset, $to, zfsmScheduleWhen($job), $keep);
+}
+
+// Last Run's lines for $job: since when its run goes, else when its last since the server started began (zfsmScheduleLast) and how it
+// ended; none for a None.
+function zfsmScheduleLastLines($job, $now) {
+	if (!zfsmScheduleRepeats($job['every'])) return array();
+	$lock = zfsmScheduleLockFile($job['id']);
+	$started = @filemtime($lock);
+	if ($started !== false && zfsmJobRunning($lock)) return array('Running since '.zfsmScheduleDateText($started, $now));
+	$last = zfsmScheduleLast($job['id']);
+	return $last === null ? array('Not since the server started') : array(zfsmScheduleDateText($last['at'], $now), ZFSM_SCHEDULE_LAST_SAID[$last['result']]);
 }
 
 function zfsmHtmlData($data) {
@@ -71,9 +83,9 @@ function zfsmScheduleLineButton($job, $dataset, $to, $when) {
 		.' onclick="zfsmScheduleLineDialog(this)">';
 }
 
-// Settings' rows of $job, one of $jobs, in a tbody of its own: its cells, with what else it does as notes under Dataset and Copy To,
-// and its buttons; then a line across for each warning.
-function zfsmScheduleRowHtml($job, $jobs, $cfg) {
+// Settings' rows of $job, one of $jobs, in a tbody of its own: its cells, with what else it does as notes under Dataset and Copy To and
+// how its last run ended under Last Run, and its buttons; then a line across for each warning.
+function zfsmScheduleRowHtml($job, $jobs, $cfg, $now) {
 	$id = $job['id'];
 	list($what, $dataset, $to, $when, $keep) = zfsmScheduleCells($job);
 	// The default changes and turns off in its own row above; a dataset's goes here too, as one whose dataset is gone can't be opened.
@@ -84,17 +96,18 @@ function zfsmScheduleRowHtml($job, $jobs, $cfg) {
 		return implode('', array_map(function($line) use ($class) { return '<div'.$class.'>'.zfsmHtml($line).'</div>'; }, array_filter($lines, 'strlen')));
 	};
 	$note = ' class="zfsm-sched-note"';
+	$last = zfsmScheduleLastLines($job, $now);
 	// A name may break after each / rather than widen its column past Keep's.
 	$name = function($name) { return str_replace('/', '/<wbr>', zfsmHtml($name)); };
 	$cells = '<td><span class="zfsm-sched-what">'.zfsmHtml($what).'</span></td><td>'.$name($dataset).$lines(array(empty($job['leave_out']) ? '' : 'Leaves out '.zfsmLeaveOutField($job)), $note).'</td>'
 		.'<td>'.$name($to).$lines(array(($job['remake'] ?? false) ? 'Makes its copy again if it is gone' : '', ($job['replace'] ?? false) ? 'Replaces its copy if it no longer matches' : ''), $note).'</td>'
-		.'<td>'.zfsmHtml($when).'</td><td>'.$lines($keep).'</td><td class="zfsm-sched-buttons">'.$buttons.'</td>';
+		.'<td>'.zfsmHtml($when).'</td><td>'.$lines(array_slice($last, 0, 1)).$lines(array_slice($last, 1), $note).'</td><td>'.$lines($keep).'</td><td class="zfsm-sched-buttons">'.$buttons.'</td>';
 	$warnings = array();
-	$clash = zfsmScheduleClash($job, $jobs, $cfg, time(), false);
+	$clash = zfsmScheduleClash($job, $jobs, $cfg, $now, false);
 	// Each clash starts with the plugin's own words ("the copy to", "this schedule"), never a dataset's name.
 	if ($clash !== '') $warnings[] = ucfirst($clash).', so that run fails: add the time to Snapshots Pattern';
 	$failures = zfsmScheduleProblems($job);
 	if ($failures > 0) $warnings[] = $failures.' run(s) in a row with a problem: /var/log/zfs.master.log says why';
-	$warnings = implode('', array_map(function($warning) { return '<tr><td colspan="6" style="color:#e22828">'.zfsmHtml($warning).'</td></tr>'; }, $warnings));
+	$warnings = implode('', array_map(function($warning) { return '<tr><td colspan="7" style="color:#e22828">'.zfsmHtml($warning).'</td></tr>'; }, $warnings));
 	return '<tbody'.($job['every'] === 'none' ? ' class="zfsm-sched-off"' : '').'><tr>'.$cells.'</tr>'.$warnings.'</tbody>';
 }

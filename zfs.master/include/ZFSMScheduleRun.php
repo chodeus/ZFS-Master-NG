@@ -39,12 +39,20 @@ function zfsmScheduleNotifyHow($level, $hand) {
 }
 
 // $type 'skipped': a run that did not start, had nothing to do, or had its send held by a check; told only when every result is.
-function zfsmScheduleNotifier($id, $hand = false) {
+// Each result is saved as the Last Run of the run that started at $now, else when this is called (zfsmScheduleLastSave).
+function zfsmScheduleNotifier($id, $hand = false, $now = null) {
 	$level = zfsmScheduleNotifyLevel();
 	list($every, $quiet) = zfsmScheduleNotifyHow($level, $hand);
-	return function($title, $text, $type, $news = false) use ($id, $level, $hand, $every, $quiet) {
+	$started = $now ?? time();
+	// A check that holds a send or folder copy tells it as 'skipped' in this run's process before the result (zfsmReplicateHeld, ZFSMFolder.php).
+	$told = count(zfsmJobToldTypes());
+	return function($title, $text, $type, $news = false) use ($id, $level, $hand, $every, $quiet, $started, $told) {
 		// An array stop's run (zfsmJobsStop) logs its own result: none is told or counted.
-		if (zfsmJobStopping()) return;
+		if (zfsmJobStopping()) {
+			zfsmScheduleLastSave($id, $started, 'stopped');
+			return;
+		}
+		zfsmScheduleLastSave($id, $started, zfsmScheduleLastResult($type, in_array('skipped', array_slice(zfsmJobToldTypes(), $told), true)));
 		zfsmJobTold($type);
 		if ($type === 'skipped') {
 			if ($every) zfsnotify($title, $text, '', 'normal');
@@ -111,7 +119,7 @@ function zfsmScheduleTakenBeforeSaid($again) {
 // Cron's run of one schedule: the job read by its id; a copy's run takes its snapshot first, as Replicate's "Take one now" does.
 // $notify: zfsmScheduleNotifier's, null for cron's.
 function zfsmScheduleRun($id, $cfg, $now, $wait = ZFSM_SCHEDULE_WAIT, $notify = null) {
-	$notify = $notify ?? zfsmScheduleNotifier($id);
+	$notify = $notify ?? zfsmScheduleNotifier($id, false, $now);
 	$read = zfsmScheduleRead();
 	if ($read === null) {
 		zfsmLog('Schedule '.$id.' not started: '.zfsmScheduleUnreadable());
@@ -279,7 +287,7 @@ function zfsmSnapshotByHand($zdataset, $recursive, $cfg, $now, $note = '') {
 // Run Now's run (scripts/schedule.php now): cron's, with each result notified (zfsmScheduleNotifier).
 function zfsmScheduleRunByHand($id, $cfg, $now) {
 	zfsmLog('Schedule '.$id.': started by Run Now in Settings', LOG_NOTICE);
-	return zfsmScheduleRun($id, $cfg, $now, ZFSM_SCHEDULE_WAIT, zfsmScheduleNotifier($id, true));
+	return zfsmScheduleRun($id, $cfg, $now, ZFSM_SCHEDULE_WAIT, zfsmScheduleNotifier($id, true, $now));
 }
 
 // Unraid runs it at each array start (emhttp_event disks_mounted); it starts zfsmScheduleStartRuns. Must stay executable: pkg_build.sh.

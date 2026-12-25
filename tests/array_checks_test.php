@@ -191,6 +191,9 @@ same(0, zfsmScheduleRun('cc000001', $cfg, $held), 'a copy from an array disk dur
 same(array(1, array(), array(), array('disk1/data@'.$name($held)), false), array(zfsmScheduleFailures('cc000001'), $read('notify-detail.log'), $calls('send'), $snapshots('disk1/data'),
 	in_array('backup/d1data', $datasets(), true)), 'its snapshot taken, nothing sent or notified, its problem still counted');
 same(1, $logged('/ notice \[\d+\] Replication of disk1\/data to backup\/d1data: snapshot taken, not sent while a Parity-Check runs; the first run after the check sends the changes$/'), 'logged');
+// Settings' Last Run of schedule $id: when its last run started, and how it ended in words.
+$lastRun = function($id) { $last = zfsmScheduleLast($id); return $last === null ? null : array($last['at'], ZFSM_SCHEDULE_LAST_SAID[$last['result']]); };
+same(array($held, 'held by an array check'), $lastRun('cc000001'), 'Last Run says the check held it');
 // A script's call with --wait of such a copy, through the real script, which reads this test's root and pool (root.php).
 file_put_contents($work.'/root.php', '<?php $GLOBALS["zfsm_root"] = '.var_export($root, true).'; $GLOBALS["zfsm_php"] = '.var_export($work.'/php-root', true).';');
 file_put_contents($work.'/php-root', "#!/bin/sh\nexec ".escapeshellarg(PHP_BINARY).' -n -d '.escapeshellarg('auto_prepend_file='.$work.'/root.php')." \"\$@\"\n");
@@ -212,6 +215,7 @@ same(array(0, array(), array()), array(zfsmScheduleRun('cc000002', $cfg, $t += 6
 same(1, $logged('/ Replication of cache\/data to disk2\/cdata: snapshot taken, not sent while a Read-Check runs; /'), 'named as Unraid names it');
 $reset();
 same(array(0, true), array(zfsmScheduleRun('cc000003', $cfg, $t += 600), in_array('backup/other', $datasets(), true)), 'a copy on no array disk goes on');
+same(array($t, 'worked'), $lastRun('cc000003'), 'Last Run: it worked, the holds of runs before it in this process left out');
 $reset();
 same(0, zfsmScheduleRunByHand('cc000002', $cfg, $t += 600), 'Run Now during the check');
 same(array('normal: Replication of cache/data to disk2/cdata: snapshot taken, not sent while a Read-Check runs; the first run after the check sends the changes'), $read('notify-detail.log'), 'Run Now notifies the hold');
@@ -236,6 +240,7 @@ same(0, zfsmScheduleRun('dd000001', $cfg, $n), 'copies under backup during a Dat
 same(array(array('backup/cache', 'backup/cache/data', 'backup/cache/other'), array('disk1/data@'.$name($n)), array('disk1/data/kid@'.$name($n))),
 	array(array_values(preg_grep('~^backup/(?!replicas)~', $datasets())), $snapshots('disk1/data'), $snapshots('disk1/data/kid')), 'cache\'s copied; disk1\'s snapshots taken, no level made for them');
 same(array(0, array()), array(zfsmScheduleFailures('dd000001'), $read('notify-detail.log')), 'no problem, nothing notified');
+same(array($n, 'worked, some held by an array check'), $lastRun('dd000001'), 'Last Run: it worked, and the check held some');
 same(1, $logged('/ Schedule dd000001: Scheduled copies under backup: 2 of 4 dataset\(s\) copied\. Snapshot taken, not sent while a parity operation runs; the first run after the check sends the changes \(disk1\/data, disk1\/data\/kid\)$/'), 'its line says which wait');
 same(1, $logged('/ Replication of disk1\/data\/kid to backup\/disk1\/data\/kid: snapshot taken, not sent while a Data-Rebuild runs; /'), 'each one logged');
 // The same copies started by a script's call with --wait: cache's sent, disk1's held, so not all of it done.
@@ -258,6 +263,7 @@ $save($job('dd000002', '', 'disk2/'));
 $failed('dd000002', 1);
 $reset();
 same(array(0, 1, array()), array(zfsmScheduleRun('dd000002', $cfg, $t += 600), zfsmScheduleFailures('dd000002'), $read('notify-detail.log')), 'copies into disk2: held, the problem still counted');
+same(array($t, 'held by an array check'), $lastRun('dd000002'), 'Last Run: the check held them all');
 same(1, $logged('/ Schedule dd000002: Scheduled copies under disk2: 0 of 5 dataset\(s\) copied\. Snapshot taken, not sent while a parity operation runs; the first run after the check sends the changes \(backup\/replicas, cache\/data, cache\/other, and 2 more\)$/'), 'all of them, backup\'s too');
 same(array(), array_values(preg_grep('~^disk2/~', $datasets())), 'nothing made in disk2');
 // Paused: each is copied.
@@ -362,6 +368,7 @@ putenv('ZFSM_TEST_SEND_HANG');
 $GLOBALS['zfsm_stop_mid_send'] = false;
 $stop(false);
 same(array(2, array()), array(zfsmScheduleFailures('ee000001'), $read('notify-detail.log')), 'not notified, its problems in a row as they were');
+same(array($at, 'stopped by an array stop'), $lastRun('ee000001'), 'Last Run: the array stop ended it');
 same(1, $logged('/ notice \[\d+\] Replication of cache\/data@'.$name($at).' to backup\/edata \(in full\) stopped: the array is stopping\. The next run carries on from where it stopped\.$/'), 'logged as a notice');
 // The next run carries on from the token; a stop as that pass lands begins no second pass, and the snapshot it took goes.
 $reset();

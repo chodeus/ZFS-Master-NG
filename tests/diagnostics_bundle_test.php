@@ -659,7 +659,7 @@ has("could not be held: tank/$ds@".zfsmDiagToken('CanarySnapA')." (cannot hold s
 $snap = zfsmDiagToken('CanaryPrefix_1');
 has("Schedule ".zfsmDiagToken('0a1b2c3f').": Scheduled snapshots of 3 of 5 dataset(s) taken. Could not take tank/".$token('CanarySnapSched')."@$snap (cannot create snapshot ?tank/".$token('CanarySnapSched')."@$snap?: out of space); tank/$ds@$snap (cannot create snapshot ?tank/$ds@$snap?: dataset is busy). "
 	."Keep could not remove the snapshots of tank (they could not be read: cannot open ?tank?: Input/output error). They stay, and the next run tries again\n", $log, 'a snapshot run\'s line');
-has("\n0a1b2c3f\t(every dataset)\t(snapshots only)\tevery hour at :30\t2\t0\n", $files['plugin/replication-schedules.txt'], 'its row');
+has("\n0a1b2c3f\t(every dataset)\t(snapshots only)\tevery hour at :30\t2\t0\t(none since the server started)\n", $files['plugin/replication-schedules.txt'], 'its row');
 // A dataset's own: its name a token, and the plugin's words after it in clear.
 $own = 'Schedule '.zfsmDiagToken('0a1b2c3e').': Scheduled snapshots ';
 has($own.'of 2 of 2 dataset(s) (tank/'.$token('CanaryOwn Ds')." and below) taken\n", $log, 'an own schedule\'s run says whose datasets it took');
@@ -745,8 +745,8 @@ $rp = 'hostpool/'.$token('CanaryHostDir').'/'.$token('CanaryRp Mnt');
 has('Replication of tank/'.$ds.' to '.$rp.$box.' not started: '.$rp.'@'.$token('CanaryStray').' is not on this dataset, so '.$rp.$box.' can?t be updated without destroying it; '.$rp.$box
 	." is mounted, so it is not replaced: unmount it first\n", $log, 'and one mounted there, its snapshot read as one though its name has a space');
 // A folder copy's row: its folder's path alone in its field, a disk's name in clear and each name below it a token.
-has("\n0a1b2c60\ttank/$ds (folder copies, mirror)\t/mnt/disk1/".$token('Canary Backup')."\tevery hour at :00\t0\t0\n", $files['plugin/replication-schedules.txt'], 'a folder copy\'s row');
-has("\n0a1b2c61\t(every dataset) (folder copies, mirror)\t/mnt/disk1/".$token('Canary Every')."\tevery hour at :00\t0\t0\n", $files['plugin/replication-schedules.txt'], 'and Copy Every Dataset to a Folder\'s');
+has("\n0a1b2c60\ttank/$ds (folder copies, mirror)\t/mnt/disk1/".$token('Canary Backup')."\tevery hour at :00\t0\t0\t(none since the server started)\n", $files['plugin/replication-schedules.txt'], 'a folder copy\'s row');
+has("\n0a1b2c61\t(every dataset) (folder copies, mirror)\t/mnt/disk1/".$token('Canary Every')."\tevery hour at :00\t0\t0\t(none since the server started)\n", $files['plugin/replication-schedules.txt'], 'and Copy Every Dataset to a Folder\'s');
 // Folder copies: each dataset a token and the plugin's words after it in clear, a folder on a disk its disk and tokens, rsync's quoted path ends at its quote.
 $fd = 'Schedule '.zfsmDiagToken('0a1b2c60').': Folder copies of tank/'.$ds.' and below';
 has($fd.': 2 of 3 dataset(s) copied. Left out: tank/'.$ds.'/'.$token('CanaryFdVol').' is a volume, which holds no files; tank/'.$ds.'/'.$token('CanaryFd Away')

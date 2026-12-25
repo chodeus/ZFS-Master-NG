@@ -76,8 +76,8 @@ same(0, zfsmRunReplicate('tank/data', 'a', 'backup/data'), 'the copy, made once 
 
 // Settings: Script Line in the row of the one a script starts, beside Run Now; none in the others.
 $html = zfsmSchedulesHtml($cfg);
-same(array(array(array('Copy', 'tank/data', 'backup/data', 'when a script starts it', 'all', '[Run Now] [Script Line] [Change Keep] [Remove]')),
-	array(array('No snapshots', 'tank/other and below', '', '', '', '[Remove]')), array(array('Copy', 'tank/other', 'backup/other', 'every hour at :30', 'all', '[Run Now] [Change Keep] [Remove]'))),
+same(array(array(array('Copy', 'tank/data', 'backup/data', 'when a script starts it', 'Not since the server started', 'all', '[Run Now] [Script Line] [Change Keep] [Remove]')),
+	array(array('No snapshots', 'tank/other and below', '', '', '', '', '[Remove]')), array(array('Copy', 'tank/other', 'backup/other', 'every hour at :30', 'Not since the server started', 'all', '[Run Now] [Change Keep] [Remove]'))),
 	array(zfsmTestScheduleRowsOf($html, 'tank/data'), zfsmTestScheduleRowsOf($html, 'tank/other and below'), zfsmTestScheduleRowsOf($html, 'tank/other')), 'Script Line only in the row a script starts: '.$html);
 same(1, substr_count($html, '<input type="button" value="Script Line" data-dataset="tank/data" data-what="The copy to backup/data, when a script starts it"'
 	.' data-line="/usr/local/emhttp/plugins/zfs.master/scripts/schedule.php call 0c0c0c0c" onclick="zfsmScheduleLineDialog(this)">'), 'its dialog\'s words and the line');
