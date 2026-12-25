@@ -251,6 +251,8 @@ same(array($undone, array($had[0] + 1, $had[1] + 1), array()), array($waited('dd
 	array_values(preg_grep('~^backup/disk1~', $datasets()))), 'a call with --wait of copies under a dataset, some held: not all of it done, exit 1; the rest sent');
 putenv('ZFSM_TEST_SEND_FAIL=1');
 same(1, zfsmScheduleRunByScript('dd000001', $cfg, $t += 600), 'one with a problem besides the held: the problem, as cron\'s');
+same(array('warning: 0 of 4 datasets copied to backup. Waiting for a parity operation to end: 2. Not copied: cache/data and 1 more. Later problems of this schedule are only logged until a run works again; Run Now still notifies.'),
+	$read('notify-detail.log'), 'the held are counted, not named as not copied');
 putenv('ZFSM_TEST_SEND_FAIL');
 // A run its notifier tells as skipped, here snapshots of a pool not imported: not all of it done, as a call that waits reads it.
 $save($job('dd000006', 'gone/data', '', 'called'), $job('cc000003', 'cache/other', 'backup/other', 'called'));
@@ -323,9 +325,8 @@ putenv('ZFSM_TEST_SNAP_RACE_INI='.$ini);
 $reset();
 $valid = zfsmScheduleRead()['valid'];
 $n = $name($t += 600);
-same(array(array(1, 3, array(), array(), array('disk1/data', 'disk1/data/kid'), array(), array()), array(false, false)),
-	array(zfsmScheduleCopiesEach(zfsmReplicaTargetOpen(''), $valid['dd000005'], $valid, $cfg, array('disk1/data', 'cache/data', 'disk1/data/kid'), zfsmScheduleCoverRead($cfg, ZFSM_SCHEDULE_COVER_WAIT), $n, 0),
-	array(is_file($ini.'.next'), is_file($ini.'.later'))), 'a check that starts and ends between two copies: cache/data copied, both of disk1\'s held');
+$each = zfsmScheduleCopiesEach(zfsmReplicaTargetOpen(''), $valid['dd000005'], $valid, $cfg, array('disk1/data', 'cache/data', 'disk1/data/kid'), zfsmScheduleCoverRead($cfg, ZFSM_SCHEDULE_COVER_WAIT), $n, 0);
+same(array(array('cache/data' => true), array(array(), array(), array('disk1/data', 'disk1/data/kid'), array()), array(false, false)), array(array_column($each[0], 1, 0), array_slice($each, 1), array(is_file($ini.'.next'), is_file($ini.'.later'))), 'a check that starts and ends between two copies: cache/data copied, both of disk1\'s held');
 same(array(), array_values(preg_grep('~^send .* disk1/~', $read('calls.log'))), 'none of disk1\'s sent');
 putenv('ZFSM_TEST_SNAP_RACE');
 putenv('ZFSM_TEST_SNAP_RACE_INI');

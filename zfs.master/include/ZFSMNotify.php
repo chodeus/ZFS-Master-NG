@@ -43,15 +43,15 @@ function zfsmNotifyGuide($subject, $description) {
 	return $guide;
 }
 
-// Whether Unraid's notify script took the notification. The link mirrors zfsmGuideLink (frontend/ZFSMForm.js).
-function zfsnotify($subject, $description, $message, $type = 'normal') {
+// Whether Unraid's notify script took the notification. The link mirrors zfsmGuideLink (frontend/ZFSMForm.js); $guide: the text it goes by, else $description.
+function zfsnotify($subject, $description, $message, $type = 'normal', $guide = null) {
 	// A run an array stop ends (zfsmJobsStop) only logs.
 	if (zfsmJobStopping()) return false;
 	$notify = ($GLOBALS['docroot'] ?? '/usr/local/emhttp').'/plugins/dynamix/scripts/notify';
 	list($said, $more) = zfsmNotifyUncut(zfsmNotifyTyped($description), zfsmNotifyTyped((string)$message));
 	$args = array('-e', 'ZFS Master NG', '-s', $subject, '-d', $said, '-m', $more, '-i', $type);
-	$guide = $type === 'normal' ? '' : zfsmNotifyGuide($subject, $description);
-	if ($guide !== '') array_push($args, '-l', 'https://github.com/chodeus/ZFS-Master-NG/wiki/Warnings#'.$guide);
+	$section = $type === 'normal' ? '' : zfsmNotifyGuide($subject, $guide ?? $description);
+	if ($section !== '') array_push($args, '-l', 'https://github.com/chodeus/ZFS-Master-NG/wiki/Warnings#'.$section);
 	return (runProcess($notify, $args)['code'] ?? 1) === 0;
 }
 

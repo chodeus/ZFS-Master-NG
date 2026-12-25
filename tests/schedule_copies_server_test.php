@@ -32,6 +32,7 @@ chmod($work.'/docroot/plugins/dynamix/scripts/notify', 0755);
 $GLOBALS['docroot'] = $work.'/docroot';
 putenv('ZFSM_TEST_NOTIFY_LOG='.$work.'/notify.log');
 putenv('ZFSM_TEST_NOTIFY_DETAIL_LOG='.$work.'/notify-detail.log');
+putenv('ZFSM_TEST_NOTIFY_MESSAGE_LOG='.$work.'/notify-message.log');
 $root = $work.'/root';
 $GLOBALS['zfsm_root'] = $root;
 mkdir($root.'/boot/config/plugins/zfs.master', 0700, true);
@@ -60,7 +61,7 @@ same('', zfsmReplicaRemoteAdd('nas', '10.0.20.11', 22, $host_key, zfsmKeyFingerp
 
 $pool = function($file, $lines) use ($work) { file_put_contents($work.'/pool/'.$file, $lines ? implode("\n", $lines)."\n" : ''); };
 $read = function($name) use ($work) { return is_file($work.'/'.$name) ? file($work.'/'.$name, FILE_IGNORE_NEW_LINES) : array(); };
-$reset = function() use ($work) { foreach (array('notify.log', 'notify-detail.log', 'calls.log', 'cron.log', 'ssh.log') as $name) @unlink($work.'/'.$name); };
+$reset = function() use ($work) { foreach (array('notify.log', 'notify-detail.log', 'notify-message.log', 'calls.log', 'cron.log', 'ssh.log') as $name) @unlink($work.'/'.$name); };
 require_once __DIR__.'/fixtures/schedules_stored.php';
 require_once __DIR__.'/fixtures/schedule_rows.php';
 $stored = 'zfsmTestStored';
@@ -209,14 +210,16 @@ file_put_contents(zfsmScheduleFile(), json_encode(array_merge(array_values($stor
 $reset();
 same(0, zfsmScheduleRun($id, $cfg, $t + 14400), 'the next run works');
 same(array('backup/replicas/tower/copies/tank/new', 'backup/replicas/tower/copies/tank/new/kid'), array_values(preg_grep('~/tank/new~', $area())), 'tank/new held there, its child copied');
-same(array('normal: Scheduled copies under copies on server nas: 3 of 3 dataset(s) copied. It works again after 3 run(s) with a problem.'), $read('notify-detail.log'), 'none waits');
+same(array('normal: 3 of 3 datasets copied to copies on server nas. It works again after 3 run(s) with a problem.'), $read('notify-detail.log'), 'none waits');
 file_put_contents(zfsmScheduleFile(), json_encode(array_values(array_filter($stored(), function($job) { return $job['id'] !== '1a2b3c4d'; }))));
 
 // A dataset whose bookmark fits with its copy's name but not once nas's area is in it: left out, and said.
 $long = 'tank/'.str_repeat('l', 55);
 $pool('datasets', array_merge($read('pool/datasets'), array("$long\tfilesystem")));
 $reset();
-same(0, zfsmScheduleRun($id, $cfg, $t + 14700), 'a run with a name too long there');
+$short = null;
+same(0, zfsmScheduleRun($id, $cfg, $t + 14700, 0, function($title, $text, $type, $news = false, $notice = null) use (&$short) { $short = $notice[0]; }), 'a run with a name too long there');
+same('3 of 3 datasets copied to copies on server nas. Skipped: '.$long, $short, 'which its notification\'s short text names');
 same(1, $logged('/ Schedule '.$id.': Scheduled copies under copies on server nas: 3 of 3 dataset\(s\) copied\. Left out, because the names of each and its copy are too long for a bookmark \('.preg_quote($long, '/').'\)$/'), 'leaves it out, and says so');
 same(array(array(), array()), array(preg_grep('~/'.$long.'$~', $area()), preg_grep('~^'.$long.'@~', array_keys($snaps($long)))), 'nothing of it copied or taken');
 $pool('datasets', array_values(preg_grep('~^'.$long.'~', $read('pool/datasets'), PREG_GREP_INVERT)));
@@ -325,6 +328,12 @@ same(0, zfsmScheduleRun($solo()[0]['id'], $cfg, $t + 28800), 'a run to nas');
 same(array('backup/replicas/tower/mine', 'backup/replicas/tower/mine/tank', 'backup/replicas/tower/mine/tank/solo'), array_values(preg_grep('~/mine~', $area())), 'copies tank/solo inside nas\'s area');
 same(array('create -o canmount=off -o readonly=on -o zfs.master:holder=on backup/replicas/tower/mine', 'create -o canmount=off -o readonly=on -o zfs.master:holder=on backup/replicas/tower/mine/tank'),
 	array_values(preg_grep('/holder=on/', $calls('create'))), 'holders made for Copy Under and tank');
+putenv('ZFSM_TEST_RECV_FAIL=1');
+$reset();
+same(1, zfsmScheduleRun($solo()[0]['id'], $cfg, $t + 30600), 'a run whose copy fails');
+putenv('ZFSM_TEST_RECV_FAIL');
+same(array('- tank/solo: failed: cannot receive new filesystem stream: out of space'),
+	$read('notify-message.log'), 'its line says why, naming neither the dataset again nor its copy inside the area');
 
 // nas's array stopped: nas says so, and the run counts a problem, notified once.
 $nas = $work.'/nas';

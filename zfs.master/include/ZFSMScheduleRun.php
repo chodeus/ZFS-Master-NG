@@ -46,7 +46,7 @@ function zfsmScheduleNotifier($id, $hand = false, $now = null) {
 	$started = $now ?? time();
 	// A check that holds a send or folder copy tells it as 'skipped' in this run's process before the result (zfsmReplicateHeld, ZFSMFolder.php).
 	$told = count(zfsmJobToldTypes());
-	return function($title, $text, $type, $news = false) use ($id, $level, $hand, $every, $quiet, $started, $told) {
+	return function($title, $text, $type, $news = false, $notice = null) use ($id, $level, $hand, $every, $quiet, $started, $told) {
 		// An array stop's run (zfsmJobsStop) logs its own result: none is told or counted.
 		if (zfsmJobStopping()) {
 			zfsmScheduleLastSave($id, $started, 'stopped');
@@ -55,24 +55,32 @@ function zfsmScheduleNotifier($id, $hand = false, $now = null) {
 		zfsmScheduleLastSave($id, $started, zfsmScheduleLastResult($type, in_array('skipped', array_slice(zfsmJobToldTypes(), $told), true)));
 		zfsmJobTold($type);
 		if ($type === 'skipped') {
-			if ($every) zfsnotify($title, $text, '', 'normal');
+			if ($every) zfsmScheduleNotice($title, $text, 'normal', $notice);
 			return;
 		}
 		$state = zfsmScheduleState($id);
 		if ($type !== 'normal') {
-			zfsmScheduleProblem($id, $state, $level, $hand, array($title, $text, $type));
+			zfsmScheduleProblem($id, $state, $level, $hand, array($title, $text, $type, $notice));
 			return;
 		}
-		if ($state['failures'] === 0 && ($every || ($news && !$quiet))) zfsnotify($title, $text, '', 'normal');
+		if ($state['failures'] === 0 && ($every || ($news && !$quiet))) zfsmScheduleNotice($title, $text, 'normal', $notice);
 		if ($state['failures'] === 0) return;
 		@unlink(zfsmScheduleStateFile($id));
-		if (!$quiet) zfsnotify($title, $text.' It works again after '.$state['failures'].' run(s) with a problem.', '', 'normal');
+		if (!$quiet) zfsmScheduleNotice($title, $text, 'normal', $notice, 'It works again after '.$state['failures'].' run(s) with a problem.');
 	};
+}
+
+// Tells a run's $text, or its $notice instead: array(a short text, its lines, each told after "- ", as Unraid's notify drops what isn't ASCII on its
+// way to an agent). $more ends the text, or the short one, which is all most agents show. Whether Unraid took it.
+function zfsmScheduleNotice($title, $text, $type, $notice, $more = '') {
+	$said = $notice === null ? $text : zfsmNotifyText($notice[0].'.');
+	if ($more !== '') $said .= (substr($said, -1) === '.' ? ' ' : '. ').$more;
+	return zfsnotify($title, $said, implode("\n", array_map(function($line) { return '- '.zfsmNotifyText($line); }, $notice[1] ?? array())), $type, $text);
 }
 
 // Logged always, counted when its file can be written, and told as zfsmScheduleProblemSaid says.
 function zfsmScheduleProblem($id, $state, $level, $hand, $said) {
-	list($title, $text, $type) = $said;
+	list($title, $text, $type, $notice) = $said;
 	$file = zfsmScheduleStateFile($id);
 	$failures = $state['failures'] + 1;
 	$told = $failures > 1 && $state['told'];
@@ -82,7 +90,7 @@ function zfsmScheduleProblem($id, $state, $level, $hand, $said) {
 	zfsmLog('Schedule '.$id.': '.$failures.' run(s) in a row with a problem');
 	$later = zfsmScheduleProblemSaid($level, $hand, $kept, $told);
 	if ($later === null) return;
-	if (zfsnotify($title, $later !== '' ? rtrim($text, '.').'.'.$later : $text, '', $type) && $later !== '') $save(true);
+	if (zfsmScheduleNotice($title, $text, $type, $notice, $later) && $later !== '') $save(true);
 }
 
 // What a problem's notification adds; null: not told. Never at 'none' (not by hand); each when every result is or it isn't counted, else
@@ -90,7 +98,7 @@ function zfsmScheduleProblem($id, $state, $level, $hand, $said) {
 function zfsmScheduleProblemSaid($level, $hand, $kept, $told) {
 	list($every, $quiet) = zfsmScheduleNotifyHow($level, $hand);
 	if ($quiet || (!$every && $kept && $told)) return null;
-	return $kept && !$told && $level === 'problems' ? ' Later problems of this schedule are only logged until a run works again; Run Now still notifies.' : '';
+	return $kept && !$told && $level === 'problems' ? 'Later problems of this schedule are only logged until a run works again; Run Now still notifies.' : '';
 }
 
 // Of $datasets, each $listed (zfsmScheduleCoverRead) shows has the name of a run cron starts at $now again, as the clock went back.

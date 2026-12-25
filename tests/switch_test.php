@@ -205,11 +205,14 @@ same(array('tank/aside is set aside by a switch to an older snapshot. Scheduled 
 // Copies under a dataset: one switched waits, saying so; one below it that only inherits the mark, moved across or made since, copies on.
 $copies = array('id' => '0b1c2d3e', 'dataset' => 'tank/data', 'dest' => 'backup/') + $every;
 file_put_contents(zfsmScheduleFile(), json_encode(array($copies)));
-// A run's code, its log line, what it told (by type, as each notification level then sends or not) and how many snapshots it took.
-$ran = function($id, $at) use ($work, $cfg, $read) {
+// A run's code, its log line, what it told (by type, as each notification level then sends or not) and how many snapshots it took; $short: its notification's short text.
+$ran = function($id, $at) use ($work, $cfg, $read, &$short) {
 	@unlink($work.'/calls.log');
 	$told = array();
-	$code = zfsmScheduleRun($id, $cfg, $at, 0, function($title, $text, $type) use (&$told) { $told[] = $type.': '.$text; });
+	$code = zfsmScheduleRun($id, $cfg, $at, 0, function($title, $text, $type, $news = false, $notice = null) use (&$told, &$short) {
+		$told[] = $type.': '.$text;
+		$short = $notice[0] ?? null;
+	});
 	$logged = preg_grep('/ Schedule '.$id.': /', file(zfsmLogFile(), FILE_IGNORE_NEW_LINES));
 	return array($code, preg_replace('/^.* Schedule '.$id.': /', '', (string)end($logged)), $told, count(preg_grep('/^snapshot /', $read('calls.log'))));
 };
@@ -235,6 +238,7 @@ putenv('ZFSM_TEST_SWITCH_SOURCE_FAIL=tank/data/kid');
 $with = 'Scheduled copies under fresh: 1 of 2 dataset(s) copied. Not copied while part of a switch to an older snapshot, until each is switched back or made permanent (tank/data/nob, tank/data/nob/later, tank/data/nob/under)'
 	.'. Not copied yet, because the copy of the dataset above each is missing (tank/data/kid/sub). Not every dataset could be read: whether each of (tank/data/kid) is part of a switch to an older snapshot: cannot get property for \'tank/data/kid\': Input/output error';
 same(array(1, $logged_as($with), array('warning: '.$with.'.'), 1), $ran('0b1c2d3e', $t + 4500), 'those below the switched one, under a new Copy Under');
+same('1 of 2 datasets copied to fresh. Not every dataset could be read. Not copied: tank/data/kid/sub. Skipped: tank/data/nob and 2 more', $short, 'its short text tells the one not copied from those a switch leaves out');
 putenv('ZFSM_TEST_SWITCH_SOURCE_FAIL');
 $unset('tank/data/kid', ZFSM_SWITCH_MARK);
 $pool('datasets', array_values(preg_grep('~^tank/data/kid/sub\t~', $read('pool/datasets'), PREG_GREP_INVERT)));
