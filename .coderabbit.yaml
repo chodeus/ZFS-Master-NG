@@ -61,7 +61,7 @@ reviews:
     - path: "zfs.master/frontend/**/*.js"
       instructions: |
         Runs on Unraid's shared Main tab next to other plugins.
-        - Dataset, snapshot and directory names are user-controlled, and directories can contain any character. They must go through escapeHtml, or the encoded handler helper for inline onclick. Never use them raw as a CSS class or id: a pool named `red` collides with Unraid's theme classes.
+        - Dataset, snapshot and directory names are user-controlled, and directories can contain any character. They must go through escapeHtml or zfsmEscape (ZFSMImpact.js, the same escape), or the encoded handler helper for inline onclick. Never use them raw as a CSS class or id: a pool named `red` collides with Unraid's theme classes.
         - No global $.ajaxSetup or other page-wide changes. A bare same-origin $.post is fine because the webGUI prefilter adds the token. Popups (openBox iframes) must send csrf_token in the POST body.
         - Treat 0 as a valid value (refresh interval, counts). Timers and in-flight requests must stop on pagehide and must not overlap.
     - path: "zfs.master.plg"
