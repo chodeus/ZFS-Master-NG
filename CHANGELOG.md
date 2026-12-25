@@ -2,98 +2,16 @@
 
 ## Unreleased
 
-- fix(preview): Keep refuses a preview inside another; Main offers it on the top one only
-- refactor(preview): one owner for the mark set here
-- feat(preview): Keep as Dataset makes a snapshot preview a regular dataset; Promote asks first
-- fix(snapshots): Snapshots Admin says when its newest marks could not be read
-- fix(replicate): a copy whose newest snapshot was deleted says how to fix it; Snapshots Admin guards that snapshot
-- fix(switch): a Read Only or preview dataset below moves across, with those below it
-- fix(switch): the plan measures snapshot names too, as zfs rename does
-- feat(switch): a switch's plan and review; runs skip its aside and hold the switched datasets' ZFS copies; Promote refuses an aside
-- fix(diagnostics): zfs's 'cannot iterate' stays in clear; Switch's below check uses zfsmUnderAny
-- fix(switch): one below a switched dataset whose copy was never made waits with it, not as a problem
-- feat(switch): only a dataset switched itself holds its ZFS copies
-- fix(switch): explain a busy step on zfs's own words, not the whole answer
-- fix(busy): match zfs's own busy phrases, not the plugin's words naming a dataset
-- fix(busy): zfs's 'is busy' is matched outside the names it quotes
-- fix(diagnostics): zfs's key-file and hex-key words stay in clear
-- fix(switch): OpenZFS 2.1's set mounts nothing unmounted; one period before Nothing was switched; step list split from the run; the fake clone mounts as zfs does
-- fix(diagnostics): zfs's wrong-passphrase words stay in clear
-- fix(busy): who uses it is added only to zfs's own 'is busy', not to a name holding busy
-- fix(switch): the answer names the aside's path only where it is mounted
-- fix(switch): a wrong passphrase is said without zfs's count of keys checked
-- feat(switch): an encryption root's key is loaded again after the promote
-- fix(switch): the end mounts and checks the aside too, where the answer says it is
-- feat(switch): Switch runs: sets the dataset aside and takes it and each below with the snapshot back to it, undoing all on a failure
-- fix(switch back): the aside's names must fit the dataset's name too
-- refactor(switch back): one owner for the properties both reads take
-- fix(switch): Promote refuses a clone of a snapshot a switch holds
-- fix(switch back): pair each aside part by its origin's marked dataset
-- fix(switch back): a tab in a property value; refuse a name the aside already holds
-- feat(switch): Switch back's plan and review (route previewswitchback)
-- Destroy refuses what Switch back needs; switch steps in their own file (fcc7715)
-- Test comment: OpenZFS 2.1's zfs set mounts one whose mountpoint was none or legacy (598fe2e)
-- Diagnostics: a name ends at 'and' before the next name's pool, not at any 'and'; fake zfs comment in two lines (296e56c)
-- Fake zfs: mounted read from each dataset's last line, as prop reads it (59696da)
-- Switch: its none comment says why it keeps none (13d761d)
-- Switch back: one with its own path below one kept at none or legacy gets its path below the preview, not none by inheriting (1f4bb24)
-- Switch and Switch back: a child whose mountpoint is none keeps it, and the end mounts none with none or legacy (0e139ea)
-- Switch and Switch back: an undo that sets a mountpoint unmounts what zfs mounted, so the end mounts parents first (17b3fd3)
-- Switch and Switch back mount parents first: one zfs set mounted below one not yet mounted is unmounted first, or the later mount hides it (ca27e8b)
-- Switch back: Tidy's folders tested (a parent not mounted, nested, moved by hand), its unreachable checks gone; dataset locks, mount order, unmark undo, Keep after Discard (78a8f13)
-- Switch test: a mountpoint set that fails as zfs's can; the fake's remount failure, which no zfs has, goes (92e07fe)
-- Switch back: the aside takes the dataset's place again, what it held until now a preview (fb454aa)
-- Comments: the aside's key is loaded unless it is, in the boot of its switch; the step skip noted where it runs (f6b0a67)
-- Switch back loads the aside's key when it is not loaded: an encryption root switched back, its passphrase checked first (dcb25db)
-- Comments of two lines: the busy hint, the undo, the fake zfs keys; switch_test no longer says the key loads before the moves across (48ad2de)
-- Comments of two lines: Switch's step list, zfsmSwitchKeyed, the switch key test (dead09c)
-- Comment: Switch's step list in three lines (d7329e0)
-- Switch moves those across back before the key's unload, which removes the device nodes of volumes below the aside; a refused unload goes on and is said (8009ffc)
-- The nested-mount hint only for a busy unmount, not a held snapshot's destroy (e398f66)
-- Users of each dataset elsewhere checked; a child with its own key is not unmounted for the unload (test) (8a38ddf)
-- Switch unloads the aside's key before the promote, each dataset using it unmounted first; a busy unload or unmount says what may hold it (5b5aef7)
-- A switch's steps are keyed (run, undo, undo_first, input, skip, left, undo_input) in place of positional [0]-[5]; an undo carries its own input (10a13af)
-- zfsmSwitchUnmountSteps: one owner of the unmounts deepest first, each passed over when not mounted, for a key's unload and for an undo after a failed mount (0a41e86)
-- A switch whose last mount fails unmounts what it mounted before the undo, so the undo's unload of the aside's key is not busy with one elsewhere still mounted (9f27029)
-- Switch back checks the names of those across under the aside, where they move first, and no longer under the preview; one mounted legacy below one elsewhere using the key is refused, in Switch too (4c8a5c3)
-- Switch back unloads the dataset's key before the promotes, so no key is left loaded under the preview; those across move into the aside first, and what uses the key elsewhere is unmounted for it (782de5b)
-- Switch back: the undo_last comment says when the nodes go (2125c40)
-- Switch back's undo loads the dataset's key after those across are back (9f0ac35)
-- page_dialog_test: the switch menu comment in two lines, its label names the clone kept (731b64d)
-- Passphrase boxes keep spaces at the ends, as Create Dataset sends them (d2b4849)
-- Main: Switch Back on a switch's aside, and no Promote there (ca4fa71)
-- showResult: its render may give the icon, else info (84eacc6)
-- Snapshots Admin: Switch to a snapshot (aa765c1)
-- Make Permanent: a mark is this switch's by its own place in the aside (fb664bf)
-- Switch back: its plan's comment in two lines (099a4e4)
-- Make Permanent and Switch back keep another switch's marks (38589f1)
-- Make Permanent: its plan and review (aa05fbe)
-- Make Permanent: an aside inside its dataset is locked once, with it (c4d31c8)
-- Make Permanent: its run, behind Destructive Mode (7fdd7bb)
-- replicate.php's usage test names roll; a bad roll word is refused (d7f51d6)
-- Make Permanent's rollback by hand: the replicate job keeps the Destructive Mode gate the start planned with (77d3b31)
-- Make Permanent's rollback by hand needs Destructive Mode; Copy Under tells it before the problems (0a2109d)
-- Make Permanent's rollback refused: Replace still keeps the old copy aside; since names the copy's snapshot (2cd445f)
-- Make Permanent's rollback: names the copy's newer bookmarks it destroys; a second Make Permanent carries the earlier mark (8e7d395)
-- Comments of two lines (40b9c6f)
-- zfsmReplicaRollWhyNot's comment names each why (60d54b4)
-- Copy Under: a failed run is not news too (8e74cfe)
-- Make Permanent's rollback: refused before zfs destroys any when one is held; says the snapshot it sends since (98d8e05)
-- zfsmReplicaReadOnly beside the copy's other reads (b1ee1fa)
-- Make Permanent's rollback: only a read-only copy; Copy Under tells it (837b697)
-- Make Permanent's marks: tests of the newest shared snapshot, a trusted server, the token (540634b)
-- Make Permanent: its copies roll back at their next run (785d100)
-- The Replicate dialog offers a copy whose only mark is Make Permanent's; one check for that mark (0725ce0)
-- A copy with Make Permanent's mark that shares no snapshot with the renamed dataset stays (5bfdfe7)
-- A rename moves a copy Make Permanent left to roll back, with its mark (680bc87)
-- After Make Permanent: a trusted server's copy says what to roll it back to there; a rename carries Make Permanent's marks; a copy's own copies keep a mark through its rollback (03a2891)
-- Tests: a by-hand copy alone changes the token; a switched dataset says either end lifts it; an answer that is no object is not known (8385b44)
-- The admin route test expects Make Permanent's by_hand list (52e8ed2)
-- A switch of a dataset inside an aside says Switch back first: Make Permanent would destroy it (0b12039)
-- Make Permanent on Main: the button beside Switch Back, its review and answer; refusals and copy waits name it (b5dee3c)
-- Settings' schedule list shows each schedule's Last Run (#222) (61181b1)
-- The Schedules dialog moves into frontend/ZFSMScheduleOpen.js, no behaviour change (#223) (0d34303)
-- Unlock no longer mounts a dataset over one already mounted in its folder (#224) (00407af)
+- New: Switch, in Snapshots Admin, takes a dataset back to a snapshot and keeps its current contents aside
+- New: Switch Back undoes a switch; Make Permanent keeps it (needs Destructive Mode)
+- New: While switched, schedules skip the set-aside dataset; the dataset's ZFS copies wait
+- New: Keep as Dataset turns a snapshot preview into a regular dataset
+- New: Settings shows each schedule's Last Run
+- Improved: Promote asks first
+- Improved: Snapshots Admin guards a copy's newest snapshot
+- Fixed: Unlock no longer hides a dataset mounted in its folder
+- Fixed: Unlock keeps spaces at the ends of a passphrase
+- Note: before going back to an older version, Switch Back or Make Permanent each switch
 
 ## 2026.12.19.2 (beta)
 
