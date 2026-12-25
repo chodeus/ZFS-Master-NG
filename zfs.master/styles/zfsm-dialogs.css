@@ -34,7 +34,7 @@
 /* Unraid 7 justifies every <p>, which stretches the gaps on a phone. */
 .zfsm-dialog p{text-align:left}
 /* Unraid 6 gives each box a right margin and sizes it without its padding, which puts a full-width one past the dialog, and caps a select at 300px. */
-.zfsm-dialog label>select,.zfsm-dialog label>input[type=text],.zfsm-dialog select.zfsm-input{margin-right:0;box-sizing:border-box;max-width:100%}
+.zfsm-dialog label>select,.zfsm-dialog label>input[type=text],.zfsm-dialog .swal2-html-container>input[type=text],.zfsm-dialog select.zfsm-input{margin-right:0;box-sizing:border-box;max-width:100%}
 /* Unraid 7's input[type=text] rule, which leaves time boxes out, at the dialogs' box size; the grey clock shows on light and dark themes. */
 .zfsm-dialog input[type=time]{color:inherit;font-family:clear-sans;font-size:1.5rem;background-color:transparent;border:0 solid var(--input-border-color,currentColor);border-bottom-width:1px;padding:.5rem;min-height:2rem;line-height:2rem;outline:none;margin:0;box-shadow:none;border-radius:0;box-sizing:border-box}
 .zfsm-dialog input[type=time]:focus{background-color:var(--focus-input-bg-color,rgba(128,128,128,.2))}
