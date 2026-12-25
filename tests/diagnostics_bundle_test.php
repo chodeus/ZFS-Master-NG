@@ -94,7 +94,7 @@ define('ZFSM_TEST_SWITCH_SAID', array_merge(array_map(function($said) { return '
 	"Key load error: Incorrect key provided for 'tank/CanarySw One'. Nothing was switched",
 	"cannot promote 'tank/CanarySw One/CanarySw Kid': permission denied. Undoing it stopped at tank/CanarySw One (zfs destroy: cannot destroy 'tank/CanarySw One': Input/output error), and what the switch did before that is not undone",
 	"tank/CanarySw One/CanarySw Kid could not be mounted: cannot mount '/mnt/tank/CanarySw One/CanarySw Kid': directory is not empty. Nothing was switched, but tank/CanarySw One/CanarySw Kid could not be mounted",
-	"cannot unmount '/mnt/tank/CanarySw One': dataset is busy. tank/CanarySw Keep is mounted inside the folder of tank/CanarySw One, but is not below it by name, so zfs leaves it mounted: move its mountpoint or unmount it first. Nothing was switched")));
+	"cannot unmount '/mnt/tank/CanarySw One': pool or dataset is busy. tank/CanarySw Keep is mounted inside the folder of tank/CanarySw One, but is not below it by name, so zfs leaves it mounted: move its mountpoint or unmount it first. Nothing was switched")));
 // Switch's note on a key it could not unload, as zfsmSwitchRun gives it.
 define('ZFSM_TEST_SWITCH_NOTE', "The key of tank/CanarySw One-switched-2026-12-22 could not be unloaded, so what it holds still opens after Lock, until a reboot: "
 	."Key unload error: 'tank/CanarySw One-switched-2026-12-22' is busy. No process using its files could be found: a volume that uses its key may be open, such as a running VM's disk.");

@@ -59,17 +59,23 @@ function zfsmDestroyTargetRefusal($target) {
 	return '';
 }
 
-// [what it would destroy, what it would reclaim or null] from `zfs destroy -n -v -p` output.
+// [what it would destroy, what it would reclaim or null, its other lines: why zfs refused] from `zfs destroy -n -v -p` output.
 function zfsmDestroyDryRun($output) {
 	$objects = array();
 	$reclaim = null;
+	$said = array();
 	foreach (zfsmLines($output) as $row) {
 		$parts = explode("\t", $row);
-		if (count($parts) !== 2) continue;
-		if ($parts[0] === 'destroy') $objects[] = $parts[1];
-		if ($parts[0] === 'reclaim') $reclaim = (float)$parts[1];
+		if (count($parts) === 2 && $parts[0] === 'destroy') $objects[] = $parts[1];
+		elseif (count($parts) === 2 && $parts[0] === 'reclaim') $reclaim = (float)$parts[1];
+		else $said[] = $row;
 	}
-	return array($objects, $reclaim);
+	return array($objects, $reclaim, $said);
+}
+
+// The clones, and the datasets below them, that made zfs refuse a destroy (destroy_check_dependent, zfs_main.c); array() for any other refusal.
+function zfsmRefusedByClones($said) {
+	return preg_grep('/ has dependent clones$/D', $said) ? array_values(array_unique(array_filter($said, 'zfsmValidDatasetName'))) : array();
 }
 
 // How Sanoid and Syncoid name snapshots; a Syncoid bookmark takes its snapshot's name. Snapshots Admin and every review use this rule.
@@ -141,7 +147,7 @@ function zfsmPreviewCopyBase($preview, $dataset) {
 
 function zfsmDestroyPreview($target, $recursive) {
 	$preview = array('objects' => array(), 'reclaim' => null, 'clones' => array(), 'held' => array(), 'automatic' => 0, 'boot_pool' => '', 'copy_base' => '', 'error' => '', 'can_proceed' => false, 'token' => '');
-	// A snapshot needs none: its review stops at its clones (zfsmPreviewFinish), and the aside is a clone of the one a switch went to.
+	// A snapshot needs none: its review stops at its clones, and the aside is a clone of the one a switch went to.
 	$preview['error'] = zfsmDestroyTargetRefusal($target) ?: (strpos($target, '@') === false ? zfsmSwitchDestroyWhy($target) : '');
 	if ($preview['error'] !== '') return $preview;
 	$force = (string)$recursive === '1';
@@ -149,9 +155,10 @@ function zfsmDestroyPreview($target, $recursive) {
 	if ($force) $args[] = '-r';
 	$args[] = $target;
 	$result = runProcess('zfs', $args);
-	list($preview['objects'], $preview['reclaim']) = zfsmDestroyDryRun($result['output'] ?? '');
+	list($preview['objects'], $preview['reclaim'], $said) = zfsmDestroyDryRun($result['output'] ?? '');
 	if (($result['code'] ?? 1) !== 0) {
-		$preview['error'] = zfsmCommandError($result, 'ZFS refused the dry run');
+		$preview['clones'] = zfsmRefusedByClones($said);
+		if (!$preview['clones']) $preview['error'] = zfsmCommandError(array_merge($result, array('output' => implode("\n", $said))), 'ZFS refused the dry run');
 		return $preview;
 	}
 	if (!$preview['objects']) {
@@ -360,17 +367,18 @@ function zfsmBusyExplained($message, $dataset) {
 	// Lock and a switch unmount each dataset using the key before zfs unload-key: what still holds it is likely an open volume.
 	if (strpos($plain, "Key unload error: '' is busy") === 0) return rtrim($message, '. ').'. No process using its files could be found: a volume that uses its key may be open, such as a running VM\'s disk.';
 	// Only an unmount: a held snapshot's destroy is busy too (dsl_destroy.c).
-	$inside = strpos($plain, "cannot unmount '': dataset is busy") !== false ? zfsmMountedInside($dataset) : array();
+	$inside = preg_match("/cannot unmount '(.*?)': pool or dataset is busy/", $message, $busy) === 1 ? zfsmMountedInside($dataset, $busy[1]) : array();
 	return rtrim($message, '. ').'. '.($inside ? $inside[0].' is mounted inside the folder of '.$inside[1].', but is not below it by name, so zfs leaves it mounted: move its mountpoint or unmount it first.' : 'No process using it could be found; a reboot may clear a stale mount.');
 }
 
-// Of the host's mounts, a dataset mounted in the folder of $dataset or one below it but not below it by name, which zfs unmount leaves (zfs_unmountall
+// Of the host's mounts, a dataset mounted in $folder, that of $dataset or one below it, but not below it by name, which zfs unmount leaves (zfs_unmountall
 // takes those below by name) and so finds busy: array(it, the nearest whose folder holds it); array() when none, or the mounts could not be read.
-function zfsmMountedInside($dataset) {
+function zfsmMountedInside($dataset, $folder) {
 	$mountinfo = @file_get_contents(zfsmStatePath('/proc/self/mountinfo'));
 	$rows = array_filter(zfsmMountinfoRows(is_string($mountinfo) ? $mountinfo : ''), function($row) { return $row[0] === 'zfs'; });
 	$ours = array_filter($rows, function($row) use ($dataset) { return zfsmUnderAny(explode('@', $row[1], 2)[0], array($dataset)); });
 	foreach (array_diff_key($rows, $ours) as $row) {
+		if (!zfsmStartsWith($row[3], rtrim($folder, '/').'/')) continue;
 		$holders = array_filter($ours, function($owner) use ($row) { return zfsmStartsWith($row[3], rtrim($owner[3], '/').'/'); });
 		usort($holders, function($left, $right) { return strlen($right[3]) <=> strlen($left[3]); });
 		if ($holders) return array($row[1], $holders[0][1]);

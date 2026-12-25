@@ -909,6 +909,12 @@ if [ "$1" = "destroy" ] && contains_arg '-n' "$@"; then
 		printf "cannot destroy '%s': filesystem has children\nuse '-r' to destroy the following datasets:\n%s/child\n" "$last_arg" "$last_arg" >&2
 		exit 1
 	fi
+	# Like ZFS (destroy_check_dependent, zfs_main.c), a clone elsewhere refuses it, named with its own snapshots; a snapshot's row still follows.
+	case "${ZFSM_TEST_CLONE:--}" in "$last_arg"|"$last_arg"@*)
+		case "$last_arg" in *@*) type=snapshot; printf 'destroy\t%s\n' "$last_arg" ;; *) type=filesystem ;; esac
+		printf "cannot destroy '%s': %s has dependent clones\nuse '-R' to destroy the following datasets:\ntank/clone@kept\ntank/clone\n" "$last_arg" "$type" >&2
+		exit 1 ;;
+	esac
 	# Like ZFS, a snapshot list (tank/data@a,b) prints one line per snapshot.
 	case "$last_arg" in
 		*@*,*) old_ifs=$IFS; IFS=,; for snap in ${last_arg#*@}; do printf 'destroy\t%s@%s\n' "${last_arg%%@*}" "$snap"; done; IFS=$old_ifs ;;
