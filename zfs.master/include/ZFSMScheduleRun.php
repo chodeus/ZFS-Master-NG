@@ -28,27 +28,6 @@ function zfsmScheduleFailures($id) {
 	return zfsmScheduleState($id)['failures'];
 }
 
-// Settings' Last Run of each result zfsmScheduleLastSave keeps, as words.
-define('ZFSM_SCHEDULE_LAST_SAID', array('worked' => 'worked', 'problem' => 'had a problem', 'skipped' => 'skipped', 'stopped' => 'stopped by an array stop'));
-
-// In RAM, beside the count: a restart forgets it. A removed schedule's stays, as no id comes back (zfsmScheduleNewId).
-function zfsmScheduleLastFile($id) {
-	return zfsmJobDir('schedule').'/'.$id.'.last.json';
-}
-
-// The start ('at') and 'result' (a key of ZFSM_SCHEDULE_LAST_SAID) of schedule $id's last run since the server started; null when none or unread.
-function zfsmScheduleLast($id) {
-	$last = json_decode((string)@file_get_contents(zfsmScheduleLastFile($id)), true);
-	return is_array($last) && is_int($last['at'] ?? null) && is_string($last['result'] ?? null) && isset(ZFSM_SCHEDULE_LAST_SAID[$last['result']]) ? $last : null;
-}
-
-// Keeps how schedule $id's run that started at $at ended; logged when it can't, as Settings then shows an older run.
-function zfsmScheduleLastSave($id, $at, $result) {
-	$file = zfsmScheduleLastFile($id);
-	if (!is_dir(dirname($file))) @mkdir(dirname($file), 0700, true);
-	if (!zfsmWriteFileAtomic($file, zfsmJson(array('at' => $at, 'result' => $result))."\n")) zfsmLog('Schedule '.$id.': Last Run in Settings could not be updated, so it may show an older run');
-}
-
 // Settings' Schedule Notifications: 'problems', 'all' or 'none'.
 function zfsmScheduleNotifyLevel() {
 	return zfsmSavedConfig()['schedule_notify'];
