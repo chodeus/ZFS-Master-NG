@@ -460,6 +460,11 @@ $log_lines = array(
 	$note('Copy Every Dataset to a Folder', 'its next run copies none of tank/CanaryEv_Cd e, as tank/CanaryEv_Cd e and tank_CanaryEv/Cd e would go into one folder: rename one, or leave one out'),
 	$note('Copy Every Dataset to a Folder', 'its next run copies none of tank/CanaryEv_Ro g, as tank/CanaryEv_Ro g is Read Only'),
 	$note('Copy Every Dataset to a Folder', 'its next run copies none of tank/CanaryEv_Vh h, as the folder of tank/CanaryEv_Vh h holds dated versions, which a mirror would remove'),
+	$note('the folder copies of tank/CanaryFm Kids and below', 'copies into /mnt/user/CanaryFm Share/tank_CanaryFm Kids from its next run, but not tank/CanaryFm Kids/CanaryKa a and below, as the folder of '
+		.'tank/CanaryFm Kids/CanaryKa a holds dated versions, which a mirror would remove; tank/CanaryFm Kids/CanaryKb b and below, as the folder of tank/CanaryFm Kids/CanaryKb b could not be read, so it may '
+		.'hold dated versions a mirror would remove'),
+	$note('the folder copies of tank/CanaryFm Kid and below', 'copies into /mnt/user/CanaryFm Share/tank_CanaryFm Kid from its next run, but not tank/CanaryFm Kid/CanaryKc c and below, as the folder of '
+		.'tank/CanaryFm Kid/CanaryKc c holds dated versions, which a mirror would remove; the copy of the old name stays as it was until you remove it: /mnt/user/CanaryFm Share/tank_CanaryFm Kin'),
 	$note('Copy Every Dataset to a Folder', 'its next run copies none of tank/CanaryEv_Vu i, as the folder of tank/CanaryEv_Vu i could not be read, so it may hold dated versions a mirror would remove'),
 	$note('Copy Every Dataset to a Folder', 'its next run copies none of tank/CanaryEv_De f, as tank/CanaryEv_De f and the folder copy of tank_CanaryEv/De f would go into one folder: rename one, '
 		.'or leave tank/CanaryEv_De f out; the copy of the old name stays as it was until you remove it: /mnt/disk1/Canary Every/tank_CanaryEv Old'),
@@ -821,6 +826,16 @@ $ro = 'tank/'.$token('CanaryEv_Ro g');
 has('Copy Every Dataset to a Folder: its next run copies none of '.$ro.', as '.$ro." is Read Only\n", $log, 'and on one the run leaves out');
 $vh = 'tank/'.$token('CanaryEv_Vh h');
 has('Copy Every Dataset to a Folder: its next run copies none of '.$vh.', as the folder of '.$vh." holds dated versions, which a mirror would remove\n", $log, 'and on one whose place holds dated versions');
+$kids = 'tank/'.$token('CanaryFm Kids');
+$ka = $kids.'/'.$token('CanaryKa a');
+$kb = $kids.'/'.$token('CanaryKb b');
+has('the folder copies of '.$kids.' and below: copies into /mnt/user/'.$token('CanaryFm Share').'/'.$token('tank_CanaryFm Kids').' from its next run, but not '.$ka.' and below, as the folder of '.$ka
+	.' holds dated versions, which a mirror would remove; '.$kb.' and below, as the folder of '.$kb.' could not be read, so it may hold dated versions a mirror would remove'."\n", $log, 'and those below it a Mirror can\'t copy');
+$kid = 'tank/'.$token('CanaryFm Kid');
+$kc = $kid.'/'.$token('CanaryKc c');
+has('the folder copies of '.$kid.' and below: copies into /mnt/user/'.$token('CanaryFm Share').'/'.$token('tank_CanaryFm Kid').' from its next run, but not '.$kc.' and below, as the folder of '.$kc
+	.' holds dated versions, which a mirror would remove; the copy of the old name stays as it was until you remove it: /mnt/user/'.$token('CanaryFm Share').'/'.$token('tank_CanaryFm Kin')."\n",
+	$log, 'with an old copy that stays');
 $vu = 'tank/'.$token('CanaryEv_Vu i');
 has('Copy Every Dataset to a Folder: its next run copies none of '.$vu.', as the folder of '.$vu." could not be read, so it may hold dated versions a mirror would remove\n", $log, 'or can\'t be read');
 $de = 'tank/'.$token('CanaryEv_De f');

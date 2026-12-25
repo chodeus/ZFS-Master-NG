@@ -141,7 +141,7 @@ function zfsmFolderMirrorOf($zdataset, &$versions, $place, $rows) {
 	return false;
 }
 
-// Where $job, a folder copy, mirrors into now by the kernel's $mounts; null when its folder is not there, and for Dated versions.
+// Where $job, a folder copy, mirrors into now by the kernel's $mounts; null when no run copies there (zfsmFolderPlace), and for Dated versions.
 function zfsmFolderMirrorInto($job, $mounts) {
 	return $job['folder'] === 'mirror' ? zfsmFolderPlace($job['dest'], $mounts)[0] : null;
 }
@@ -153,13 +153,18 @@ function zfsmFolderMirrorRefused($job, $datasets, $folder, $rows) {
 	return array_map(function($version) { return $version['held']; }, $refused);
 }
 
+// $held (zfsmFolderMirrorRefused's) of $zdataset in words. No path in it: diagnostics read a path to the end of its line.
+function zfsmFolderRefusedSaid($zdataset, $held) {
+	return 'the folder of '.$zdataset.' '.$held;
+}
+
 // Why a run of $job would refuse to mirror $zdataset, one of those it copies ($copying: zfsmFolderPlan's): its place or one above it
-// (zfsmFolderMirrorRefused); '' when it would not. No path in it: diagnostics read a path to the end of its line.
+// (zfsmFolderMirrorRefused); '' when it would not.
 function zfsmFolderMirrorWhy($job, $copying, $zdataset, $mounts, $rows) {
 	$folder = zfsmFolderMirrorInto($job, $mounts);
 	if ($folder === null) return '';
 	$above = array_filter($copying, function($name) use ($zdataset) { return zfsmUnderAny($zdataset, array($name)); });
-	foreach (zfsmFolderMirrorRefused($job, $above, $folder, $rows) as $at => $held) return 'the folder of '.$at.' '.$held;
+	foreach (zfsmFolderMirrorRefused($job, $above, $folder, $rows) as $at => $held) return zfsmFolderRefusedSaid($at, $held);
 	return '';
 }
 

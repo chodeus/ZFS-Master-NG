@@ -36,7 +36,7 @@ function zfsmFolderMoved($before, $after, $from, $to, $cfg) {
 		$was = $before[$id] ?? null;
 		if (!zfsmScheduleFolders($job) || $job['every'] === 'none' || $was === null) continue;
 		$places = $job['dataset'] === '' ? zfsmFolderEveryMoved($was, $job, $before, $after, $from, $to, $cfg)
-			: ($was['dataset'] === $job['dataset'] ? null : array(zfsmFolderTop($was), zfsmFolderMovedInto($job, $job['dataset'], zfsmFolderMirrorMoved($job, $after, $cfg))));
+			: ($was['dataset'] === $job['dataset'] ? null : array(zfsmFolderTop($was), zfsmFolderOwnMoved($job, $after, $cfg)));
 		if ($places === null) continue;
 		$stays = is_dir(zfsmStatePath($places[0])) && !zfsmFolderOldGoes($job, $from, $places[0], $after);
 		$note = !is_dir(zfsmStatePath($job['dest'])) ? 'its folder is not there now, so it copies nothing until you set its folder again: '.$job['dest']
@@ -54,23 +54,26 @@ function zfsmFolderEveryMoved($was, $job, $before, $after, $from, $to, $cfg) {
 	if (substr_count($from, '/') !== 1 || (zfsmScheduleFollowed($from, $before, $kind)['id'] ?? null) !== $job['id']) return null;
 	if ((zfsmScheduleFollowed($to, $after, $kind)['id'] ?? null) !== $job['id'] || zfsmScheduleLeaveOutBy($job, $to) !== null) return null;
 	$mounts = zfsmFolderMounts();
-	$why = $mounts === null ? '' : zfsmFolderEveryNot($job, $after, $to, $mounts, $cfg, ZFSM_SCHEDULE_COUNT_WAIT);
-	return array(zfsmFolderOf($was, $from), zfsmFolderMovedInto($job, $to, $why));
+	$listed = $mounts === null ? null : zfsmFolderEveryRead($job, $to, $cfg, ZFSM_SCHEDULE_COUNT_WAIT);
+	$why = $listed === null ? '' : zfsmFolderEveryNot($job, $after, $to, $mounts, $listed);
+	return array(zfsmFolderOf($was, $from), zfsmFolderMovedInto($job, $to, $why, $listed === null ? array() : zfsmFolderPlanRefused($job, $after, $listed, $mounts)));
 }
 
-// Where $job copies $to, a dataset's new name, or $why its next run does not.
-function zfsmFolderMovedInto($job, $to, $why) {
-	return $why === '' ? 'copies into '.zfsmFolderOf($job, $to).' from its next run' : 'its next run copies none of '.$to.', as '.$why;
-}
-
-// Why the next run of $job, a renamed dataset's own folder copy placed in $jobs, would refuse to mirror it (zfsmFolderMirrorWhy); '' when it
-// would not, or leaves that dataset out: it still copies those below.
-function zfsmFolderMirrorMoved($job, $jobs, $cfg) {
+// What the next run of $job, a renamed dataset's own folder copy placed in $jobs, does with it (zfsmFolderMovedInto).
+function zfsmFolderOwnMoved($job, $jobs, $cfg) {
+	$to = $job['dataset'];
 	$mounts = zfsmFolderMounts();
-	if (zfsmFolderMirrorInto($job, $mounts) === null) return '';
-	$rows = zfsmScheduleListed(zfsmScheduleCoverRead($cfg, ZFSM_SCHEDULE_COUNT_WAIT, array('-d', '1', $job['dataset'])))[0];
-	$left = zfsmFolderLeft($job, $jobs, array_keys($rows), $rows, zfsmFolderMounted($mounts));
-	return zfsmFolderMirrorWhy($job, array_keys(array_diff_key($rows, $left)), $job['dataset'], $mounts, $rows);
+	// Nothing to read for Dated versions, which no place refuses, or a folder no run copies into now.
+	$refused = zfsmFolderMirrorInto($job, $mounts) === null ? array() : zfsmFolderPlanRefused($job, $jobs, zfsmScheduleCoverRead($cfg, ZFSM_SCHEDULE_COUNT_WAIT, array('-r', $to)), $mounts);
+	return zfsmFolderMovedInto($job, $to, isset($refused[$to]) ? zfsmFolderRefusedSaid($to, $refused[$to]) : '', $refused);
+}
+
+// Where $job copies $to, a dataset's new name, but for those below it in $refused (zfsmFolderPlanRefused's); or $why its next run copies none of it.
+function zfsmFolderMovedInto($job, $to, $why, $refused) {
+	if ($why !== '') return 'its next run copies none of '.$to.', as '.$why;
+	$not = array();
+	foreach ($refused as $zdataset => $held) if (zfsmStartsWith($zdataset, $to.'/')) $not[] = $zdataset.' and below, as '.zfsmFolderRefusedSaid($zdataset, $held);
+	return 'copies into '.zfsmFolderOf($job, $to).' from its next run'.($not ? ', but not '.zfsmKeepFirst($not) : '');
 }
 
 // Whether $old, $job's copy of $from before a rename, is inside the place in $job's folder of the dataset above $from ($jobs after it), which
@@ -200,7 +203,7 @@ function zfsmFolderSkipped($job, $jobs, $rows) {
 function zfsmFolderNotTaken($job, $jobs, $zdataset, $row, $mounts, $cfg, $wait) {
 	$place = zfsmFolderPlace($job['dest'], $mounts)[1];
 	if ($place !== '' || $row === null) return $place;
-	if ($job['dataset'] === '') return zfsmFolderEveryNot($job, $jobs, $zdataset, $mounts, $cfg, $wait);
+	if ($job['dataset'] === '') return zfsmFolderEveryNot($job, $jobs, $zdataset, $mounts, zfsmFolderEveryRead($job, $zdataset, $cfg, $wait));
 	$top = zfsmFolderTopOf($job, $zdataset);
 	$above = array();
 	for ($at = $zdataset; $at !== $top; array_unshift($above, $at)) $at = dirname($at);
@@ -211,14 +214,19 @@ function zfsmFolderNotTaken($job, $jobs, $zdataset, $row, $mounts, $cfg, $wait) 
 	return $left[$zdataset] ?? zfsmFolderMirrorWhy($job, array_keys(array_diff_key($rows, $left)), $zdataset, $mounts, $rows);
 }
 
-// Why Copy Every Dataset to a Folder's next run would copy none of $zdataset: its run's plan (zfsmFolderPlan) of what holds it and of each other
-// at the top of a pool whose copy gets that one's name, read as a run reads them; zfsmFolderMirrorWhy's; why that top could not be read; '' if none.
-function zfsmFolderEveryNot($job, $jobs, $zdataset, $mounts, $cfg, $wait) {
-	$top = zfsmFolderTopOf($job, $zdataset);
-	$name = zfsmFolderName($top);
+// What Copy Every Dataset to a Folder ($job) copies with $zdataset, read as a run reads it: the one at the top of its pool that holds it, each
+// other there whose copy gets that one's name, and those below them.
+function zfsmFolderEveryRead($job, $zdataset, $cfg, $wait) {
+	$name = zfsmFolderName(zfsmFolderTopOf($job, $zdataset));
 	$tops = array();
 	for ($at = strpos($name, '_'); $at !== false; $at = strpos($name, '_', $at + 1)) $tops[] = substr_replace($name, '/', $at, 1);
-	$listed = zfsmScheduleCoverRead($cfg, $wait, array_merge(array('-r'), $tops));
+	return zfsmScheduleCoverRead($cfg, $wait, array_merge(array('-r'), $tops));
+}
+
+// Why Copy Every Dataset to a Folder's next run would copy none of $zdataset, by its plan (zfsmFolderPlan) of $listed (zfsmFolderEveryRead's):
+// left out, a clash, or zfsmFolderMirrorWhy's; why the one that holds it could not be read; '' if none.
+function zfsmFolderEveryNot($job, $jobs, $zdataset, $mounts, $listed) {
+	$top = zfsmFolderTopOf($job, $zdataset);
 	$rows = zfsmScheduleListed($listed)[0];
 	if (!isset($rows[$top])) return zfsmScheduleSnapshotNot($top, $listed);
 	list($left, , $clashes, $copying) = zfsmFolderPlan($job, $jobs, zfsmScheduleCovered($listed, $job, $jobs)[0], $rows, zfsmFolderMounted($mounts));

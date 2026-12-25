@@ -26,7 +26,7 @@ define('ZFSM_DIAG_SWITCH', 'uses the key of |(?<=: )The key of |is (?:locked\\. 
 define('ZFSM_DIAG_AFTER', ZFSM_DIAG_DONE.'|'.ZFSM_DIAG_FAILED.'|'.ZFSM_DIAG_KEEP.'|'.ZFSM_DIAG_HELD.'|'.ZFSM_DIAG_SCHEDULE.'|'.ZFSM_DIAG_SWITCH.'|is not inside |is not on this dataset$|is mounted inside the folder of |(?:to [^/\s]+(?: [^/\s]+)*? )?on server |\((?:in full|changes since|carried on)|\| ');
 // And after a folder's path: an action's result (zfsmActionLogLines), Convert's fallback to rsync and a nested mount's refusal (backend/ZFSMOperations.php),
 // a rename's notes on folder copies (zfsmFolderMoved), rm's skip of a mount in a Dated version (zfsmFolderVersionsPrune).
-define('ZFSM_DIAG_FOLDER_AFTER', '[?\'], since it[?\']s on a different device(?:; |$)| succeeded$| failed(?:: |, so rsync copies it: )|; unmount or move it first$| from its next run(?:; |$)|; (?:copies into|its folder is) ');
+define('ZFSM_DIAG_FOLDER_AFTER', '[?\'], since it[?\']s on a different device(?:; |$)| succeeded$| failed(?:: |, so rsync copies it: )|; unmount or move it first$| from its next run(?:; |, but not |$)|; (?:copies into|its folder is) ');
 
 // A run's map: its salt, each name's token, each token's shape, and what the collectors told it of this server.
 function zfsmDiagNamesStart() {
