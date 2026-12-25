@@ -322,6 +322,13 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			done
 			exit 0
 		fi
+		# Edit Dataset's read of one dataset: canmount, the last column, as zfs has it (else on), - in the others.
+		if [ "$3" = -p ] && case "$5" in name,type,*,canmount) true ;; *) false ;; esac; then
+			exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
+			printf '%s\tfilesystem' "$last_arg"; printf '%s' "${5#name,type,}" | tr ',' '\n' | sed '$d' | while IFS= read -r c; do printf '\t-'; done
+			printf '\t%s\n' "$(prop "$last_arg" canmount on)"
+			exit 0
+		fi
 		# Lock's and Unlock's read of a pool's filesystems: encryptionroot (- when unencrypted, else set or its own name), canmount (else on),
 		# mounted (else no), keystatus, mountpoint. ZFSM_TEST_BELOW_FAIL: quiet fails it saying nothing, a dataset's name fails that one and
 		# exits 0, as zfs goes on past it; ZFSM_TEST_BELOW_FAIL_LATER: the same from the second of these reads on.
@@ -610,9 +617,12 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			{ exists "$d" || [ -n "$(mark "$d" 1)" ]; } || { printf "cannot open '%s': dataset does not exist\n" "$d" >&2; code=1; continue; }
 			[ "${ZFSM_TEST_SET_FAIL:-0}" = 1 ] && { printf "cannot set property for '%s': permission denied\n" "$d" >&2; exit 1; }
 			[ "${ZFSM_TEST_SET_FAIL:-0}" = "$d" ] && { printf "cannot set property for '%s': permission denied\n" "$d" >&2; code=1; continue; }
+			case " $* " in *" canmount=off "*) [ "${ZFSM_TEST_UNMOUNT_FAIL:-}" = "$d" ] && { printf "cannot unmount '/mnt/%s': pool or dataset is busy\n" "$d" >&2; exit 1; } ;; esac
 			was=$(inherited "$d" mountpoint "/mnt/$d")
 			j=0; for p in "$@"; do j=$((j + 1)); [ "$j" -gt "$n" ] && break; set_prop "$d" "${p%%=*}" "${p#*=}"; done
 			case " $* " in *" mountpoint="*) remount "$d" "$was" ;; esac
+			# off unmounts it; on and noauto mount nothing (libzfs_dataset.c zfs_prop_set_list).
+			case " $* " in *" canmount=off "*) set_prop "$d" mounted no ;; esac
 			# ZFSM_TEST_MKDIR: a path a mountpoint set to it makes, as its mount's mkdirp does (libzfs_mount.c).
 			[ -n "${ZFSM_TEST_MKDIR:-}" ] && case " $* " in *" mountpoint=$ZFSM_TEST_MKDIR "*) mkdir -p "$ZFSM_TEST_MKDIR" ;; esac
 		done

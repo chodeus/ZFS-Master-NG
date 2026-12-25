@@ -567,6 +567,8 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 	var opts = [];
 	var edit_opts = [];
 
+	// Unraid mounts a pool's own dataset itself (setDatasetProperty).
+	if (datasetType === 'filesystem' && zdataset !== zpool) edit_opts.push({text: _('Can Mount'), action: function(e) { e.preventDefault(); editDatasetProperty(zdataset, 'canmount'); }});
 	if (datasetType === 'filesystem') {
 		edit_opts.push(
 			{text: _('Mountpoint'), action: function(e) { e.preventDefault(); editDatasetProperty(zdataset, 'mountpoint'); }},
@@ -944,6 +946,9 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		case 'primarycache':
 			tmpHTML = '<select id="zfsm-swal-input" name="primarycache" class="zfsm-input"><option value="inherit">Inherit</option><option value="all">All</option><option value="metadata">Metadata</option><option value="none">None</option></select>';
 			break;
+		case 'canmount':
+			tmpHTML = '<select id="zfsm-swal-input" name="canmount" class="zfsm-input"><option value="on">On: mount it now and at every start</option><option value="noauto">Noauto: mount it only when asked</option><option value="off">Off: unmount it, and never mount it</option></select>';
+			break;
 		case 'readonly':
 			tmpHTML = '<select id="zfsm-swal-input" name="readonly" class="zfsm-input"><option value="off">Off</option><option value="on">On</option></select>';
 			break;
@@ -990,8 +995,8 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 				return [control.val(), shown];
 			}
 		}).then((result) => {
-			// Sending the value it opened with would round a quota or make an inherited value local.
-			if (result.isConfirmed && result.value[0] !== result.value[1]) {
+			// Sending the value it opened with would round a quota or make an inherited value local; Can Mount's On also mounts one that is not mounted.
+			if (result.isConfirmed && (result.value[0] !== result.value[1] || (property === 'canmount' && result.value[0] === 'on'))) {
 				$.post('<?=$urlzmadmin?>',{cmd: 'editdatasetproperty', zdataset: zdataset, property: property, value: result.value[0]}, function(data) {
 					Swal2.fire({
 						title: 'Edit Result',

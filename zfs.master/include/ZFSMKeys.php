@@ -77,15 +77,20 @@ function zfsmLockedAbove($name, $rows) {
 	return null;
 }
 
-// Unlock's mounts, parent mountpoint first: those zfsmMountsAtUnlock picks, none below one still locked, over one in its folder that would not unmount
-// or inside one that failed (zfs_foreach_mountpoint); and again those zfsmUnmountInside unmounted, inside a picked one that failed too, where they were.
+// Unlock's mounts: those zfsmMountsAtUnlock picks, none below one still locked.
 function zfsmMountUnlocked($zdataset) {
 	$rows = zfsmKeyRows($zdataset);
 	if (is_string($rows)) return zfsmFailure($zdataset, 'unlocked, but which datasets to mount could not be read: '.$rows);
 	list($picked, $waits) = zfsmUnlockPicks($rows, $zdataset);
+	return zfsmMountPicked($zdataset, 'unlocked', $rows, $picked, $waits);
+}
+
+// Mounts $picked of $rows, parent mountpoint first, none over one in its folder that would not unmount or inside one that failed (zfs_foreach_mountpoint);
+// and again those zfsmUnmountInside unmounted, where they were. $zdataset is $done already ('unlocked'); $waits: as zfsmUnlockPicks gives them.
+function zfsmMountPicked($zdataset, $done, $rows, $picked, $waits) {
 	$paths = array_column($picked, 'mountpoint');
 	$rows = zfsmWithPoolsInside($rows, $paths);
-	if (is_string($rows)) return zfsmFailure($zdataset, 'unlocked, but which datasets are mounted in its folder could not be read: '.$rows);
+	if (is_string($rows)) return zfsmFailure($zdataset, $done.', but which datasets are mounted in its folder could not be read: '.$rows);
 	list($down, $stuck) = zfsmUnmountInside($paths, $rows);
 	$busy = array_map(function($name) use ($rows) { return $rows[$name]['mountpoint']; }, array_keys($stuck));
 	$order = array_intersect_key($rows, $picked + $waits + array_flip($down));
@@ -95,7 +100,7 @@ function zfsmMountUnlocked($zdataset) {
 	$lost = array();
 	foreach ($order as $name => $row) {
 		if (isset($waits[$name])) {
-			$answer['succeeded'][$name] = ($name === $zdataset ? 'unlocked; ' : '')."not mounted while '".$waits[$name]."' is locked";
+			$answer['succeeded'][$name] = ($name === $zdataset ? $done.'; ' : '')."not mounted while '".$waits[$name]."' is locked";
 			continue;
 		}
 		$back = !isset($picked[$name]);
@@ -112,7 +117,7 @@ function zfsmMountUnlocked($zdataset) {
 		}
 		$failed[$row['mountpoint']] = $name;
 		if ($back) $lost[$row['mountpoint']] = $name;
-		$answer['failed'][$name] = zfsmUnlockMountFailed($name, $zdataset, $back, $held, $mount);
+		$answer['failed'][$name] = zfsmMountPickedWhy($name, $zdataset, $done, $back, $held, $mount);
 	}
 	if (isset($answer['failed'][$zdataset])) unset($answer['succeeded'][$zdataset]);
 	return $answer;
@@ -132,11 +137,11 @@ function zfsmUnlockPicks($rows, $zdataset) {
 	return array($picked, $waits);
 }
 
-// Why Unlock of $zdataset left $name unmounted: one in its folder would not unmount ($held), else $mount failed; $back when zfsmUnmountInside unmounted it.
-function zfsmUnlockMountFailed($name, $zdataset, $back, $held, $mount) {
+// Why zfsmMountPicked left $name unmounted: one in its folder would not unmount ($held), else $mount failed; $back when zfsmUnmountInside unmounted it.
+function zfsmMountPickedWhy($name, $zdataset, $done, $back, $held, $mount) {
 	if ($held) $why = 'not mounted, as a dataset mounted in its folder could not be unmounted';
 	else $why = ($back ? 'unmounted, but not mounted again: ' : ($name === $zdataset ? 'not mounted: ' : '')).zfsmCommandError($mount, 'zfs mount failed');
-	return ($name === $zdataset ? 'unlocked, but ' : '').$why;
+	return ($name === $zdataset ? $done.', but ' : '').$why;
 }
 
 // $rows (zfsmKeyRows) and those of each other pool the host's mounts show mounted in a folder below one of $paths, as a mountpoint set in Edit
