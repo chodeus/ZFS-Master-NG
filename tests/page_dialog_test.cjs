@@ -9,6 +9,8 @@ const jquery = [path.join(tree, 'emhttp/plugins/dynamix/javascript/dynamix.js'),
 assert.ok(jquery, 'no dynamix.js (Unraid jQuery) under ' + tree);
 const root = path.resolve(process.argv[3] || path.join(__dirname, '../zfs.master'));
 const page = fs.readFileSync(path.join(root, 'ZFSMaster.page'), 'utf8');
+const base = fs.readFileSync(path.join(root, 'include/ZFSMBase.php'), 'utf8');
+const adminUrl = '/plugins/' + base.match(/\$plugin = "([^"]+)"/)[1] + base.match(/\$urlzmadmin = "\/plugins\/"\.\$plugin\."([^"]+)"/)[1];
 
 function handlers(from, to) {
   const start = page.indexOf(from);
@@ -35,7 +37,7 @@ window.eval(handlers('function getPropertyEditHTML(', 'function adminDatasetSnap
 window.eval(handlers('function renameDataset(', 'function addDirectoryListing('));
 window.eval(handlers('function moveDirectory(', 'function convertDirectory('));
 
-const posts = [], replies = [];
+const posts = [], replies = [], urls = [];
 let properties = {};
 let convertPreview = {can_proceed: true, clones: true, blocker: '', turns_on: ''};
 let rewritePreview = {};
@@ -57,6 +59,7 @@ const lateAnswers = [];
 let holdReplicate = false;
 window.$.post = (url, data, done) => {
   posts.push({...data});
+  urls.push([url, data.cmd]);
   if (data.cmd === 'getdatasetproperties') done(JSON.stringify(properties));
   if (data.cmd === 'previewrewrite') done(JSON.stringify(rewritePreview));
   if (data.cmd === 'previewreplicate') { const answer = () => done(JSON.stringify(replicateAnswer(data))); if (holdReplicate) lateAnswers.push(answer); else answer(); }
@@ -1153,6 +1156,9 @@ async function confirm() {
     await settle();
     assert.deepEqual([copy('server'), field('keep').value, thrown.slice(before)], [null, '6', []], 'a field the fresh read no longer has, Server with none left to pick, is passed over; the rest are kept');
     window.Swal2.close();
+    const asked = ['previewschedules', 'scheduledataset', 'previewtakeover', 'takeover', 'schedulefolder', 'schedulefolderout', 'scheduleremove'];
+    assert.deepEqual(asked.map(cmd => [cmd, [...new Set(urls.filter(post => post[1] === cmd).map(post => post[0]))]]), asked.map(cmd => [cmd, [adminUrl]]),
+      'Schedules, Take Over and Folder Copy each sent, to $urlzmadmin of include/ZFSMBase.php');
   }
   // With a trusted server: picking it fills in the dataset's name for its area, plans it there and starts it there; a name typed in stays.
   const remoteOptions = {snapshots: ['b'], last_destination: {server: '', dest: 'backup/data'}, servers: ['nas', 'box'], hosts: ['box']};
