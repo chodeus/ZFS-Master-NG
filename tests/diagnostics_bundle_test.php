@@ -173,6 +173,9 @@ $rp_line = function($id, $named) {
 $log_lines = array(
 	$action('ZFS Snapshot Destroy', 'tank/CanaryGone@CanarySnap', "cannot destroy 'tank/CanaryGone@CanarySnap': dataset is busy"),
 	'Rewrite of tank/CanaryDs One started: zfs rewrite -r tank/CanaryDs One',
+	'Rewrite of tank/CanaryDs One stopped: the array is stopping. Start it again once the array is up: it begins with the first file',
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'The array is stopping, so the copy stopped; original data remains at /mnt/tank/CanaryDs One/Canary Old Folder_zfsm_tmp_20260102030405 and the partial dataset was retained for inspection. To start again, destroy the dataset, rename that directory back and convert it'),
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'Copy completed: the dataset has every file. The array is stopping, so the temporary source was not removed: /mnt/tank/CanaryDs One/Canary Old Folder_zfsm_tmp_20260102030405'),
 	$action('ZFS Dataset Destroy', 'tank/Canary Old Stuff'),
 	'Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryKept (changes since tank/CanaryOrigin@CanaryMade, as a clone of tank/CanaryOrigCopy@CanaryMade) started: zfs send -i tank/CanaryOrigin@CanaryMade tank/CanaryDs One@CanarySnapA | zfs receive -s -o origin=tank/CanaryOrigCopy@CanaryMade tank/CanaryKept',
 	'Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryCopy (changes since CanaryBase) started: zfs send -i tank/CanaryDs One@CanaryBase tank/CanaryDs One@CanarySnapA | zfs receive -s tank/CanaryCopy',
@@ -577,6 +580,7 @@ has('Jan  2 10:00:00 '.$token('CanaryTower').' zfs.master[41]: ZFS Snapshot Dest
 $noted = "tank/$ds@".$token('CanaryNoted');
 has("ZFS Snapshot Note: $noted failed: cannot set property for ?$noted?: permission denied\n", $log, 'a note zfs refused names its snapshot by tokens, as any other action');
 has("Rewrite of tank/$ds started: zfs rewrite -r tank/$ds\n", $log, 'a known name with a space ends where it ends');
+has("Rewrite of tank/$ds stopped: the array is stopping. Start it again", $log, 'and before what an array stop left undone');
 has(": started by Run Now in Settings\n", $log, 'the words of Run Now\'s start stay as logged');
 has(": Run Now is done\n", $log, 'and those of its end');
 has(": started by a script\n", $log, 'and of a script\'s');
@@ -1063,7 +1067,7 @@ same(array('/boot'.$tokens('/config/plugins/ClientA/notes'), '/var'.$tokens('/lo
 $plugins_own = '/boot/config/plugins/ /boot/config/plugins/zfs.master/zfs.master-2026.11.11.3-x86_64-1.txz /var/log/syslog.2 /var/run/zfs.master.rewrite/123.lock /tmp/zfs.master-diag.0123456789abcdef/plugin/log.txt /boot/logs'
 	.' /var/log/packages/zfs.master-2026.11.11.3-x86_64-1 /var/run/zfs.master.alerts.json.lock /var/run/zfs.master.diagnostics/pack.lock'
 	.' /boot/config/plugins/zfs.master/ssh/remotes.json /boot/config/plugins/zfs.master/ssh/new-0123abcd.pub /var/run/zfs.master.replica-send/settings.lock /var/run/zfs.master.replica-send/ssh-0123456789ab/known_hosts'
-	.' /var/run/zfs.master.replica-send/ssh-0123456789ab/cm /boot/config/plugins/zfs.master/schedules.json /boot/config/plugins/zfs.master/schedules.cron /var/run/zfs.master.schedule/0a1b2c3d.json /var/run/zfs.master.schedule/0a1b2c3d.lock /var/run/zfs.master.schedule/settings.lock';
+	.' /var/run/zfs.master.replica-send/ssh-0123456789ab/cm /boot/config/plugins/zfs.master/schedules.json /boot/config/plugins/zfs.master/schedules.cron /var/run/zfs.master.schedule/0a1b2c3d.json /var/run/zfs.master.schedule/0a1b2c3d.lock /var/run/zfs.master.schedule/settings.lock /var/run/zfs.master.convert/'.md5('/mnt/tank/ClientA').'.lock';
 same(explode(' ', $plugins_own), array_map('zfsmDiagAnonText', explode(' ', $plugins_own)), 'the plugin\'s own paths stay, each a field of its own');
 // In a row a field is the whole path: one of the plugin's names with a space and more after it is a folder's, not the plugin's.
 same('/var/'.zfsmDiagToken('run').'/'.zfsmDiagToken('zfs.master.rewrite ClientA')."\tlocal", zfsmDiagAnonText("/var/run/zfs.master.rewrite ClientA\tlocal"), 'a field that only starts with one of the plugin\'s names is a folder\'s');

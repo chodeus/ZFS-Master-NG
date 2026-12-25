@@ -99,7 +99,7 @@ function zfsmJobStopping() {
 // For a run that has just taken its lock: whether to give it back unused, as an array stop asked it to end, or the array is stopping
 // already and zfsmJobsStop may have looked before the lock was taken. zfsmJobStopping says so from then on.
 function zfsmJobStopNow() {
-	if (zfsmArrayWhyNot(zfsmArrayVar()) === ZFSM_ARRAY_NOT['Stopping']) $GLOBALS['zfsm_stopping'] = true;
+	if (zfsmArrayStopping()) $GLOBALS['zfsm_stopping'] = true;
 	return zfsmJobStopping();
 }
 

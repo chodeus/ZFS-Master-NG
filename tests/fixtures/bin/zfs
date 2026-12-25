@@ -930,10 +930,11 @@ if [ "$1" = "rewrite" ]; then
 	[ "$#" -eq 1 ] && { printf 'usage:\n\trewrite [-Prvx] [-o <offset>] [-l <length>] <directory|file ...>\n' >&2; exit 2; }
 	[ -n "${ZFSM_TEST_REWRITE_LOG:-}" ] && printf '%s\n' "$*" >> "$ZFSM_TEST_REWRITE_LOG"
 	i=0
+	trap 'kill $!; exit 143' TERM
 	while [ "$i" -lt "${ZFSM_TEST_REWRITE_FILES:-3}" ]; do
 		printf '%s/file%s\n' "$last_arg" "$i"
 		i=$((i + 1))
-		[ "$i" = 1 ] && [ -n "${ZFSM_TEST_REWRITE_PAUSE:-}" ] && sleep "$ZFSM_TEST_REWRITE_PAUSE"
+		[ "$i" = 1 ] && [ -n "${ZFSM_TEST_REWRITE_PAUSE:-}" ] && { sleep "$ZFSM_TEST_REWRITE_PAUSE" & wait $!; }
 	done
 	[ "${ZFSM_TEST_REWRITE_FAIL:-0}" = 1 ] && { printf "failed to rewrite '%s/locked': Device or resource busy\n" "$last_arg" >&2; exit 1; }
 	exit 0
