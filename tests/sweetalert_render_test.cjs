@@ -76,15 +76,16 @@ window.addEventListener('load', () => {
     assert.equal(set.border, '1px solid', `${context} ${theme}: the dialog has a border: ${match[1]}`);
     assert.ok(set.radius >= 10, `${context} ${theme}: and round corners: ${match[1]}`);
     assert.ok(set.title.left > set.icon.right && set.title.top < set.icon.bottom && set.icon.top < set.title.bottom, `${context} ${theme}: the icon sits beside the title: ${match[1]}`);
-    assert.ok(set.plain.title.left - set.plain.popup.left < 40, `${context} ${theme}: without an icon the title starts at the edge: ${match[1]}`);
-    assert.ok(set.plain.select.left - set.plain.popup.left < 40 && set.plain.popup.right - set.plain.select.right < 40, `${context} ${theme}: a select fills the dialog: ${match[1]}`);
+    const near = (gap) => gap >= 0 && gap < 40;
+    assert.ok(near(set.plain.title.left - set.plain.popup.left), `${context} ${theme}: without an icon the title starts at the edge: ${match[1]}`);
+    assert.ok(near(set.plain.select.left - set.plain.popup.left) && near(set.plain.popup.right - set.plain.select.right), `${context} ${theme}: a select fills the dialog: ${match[1]}`);
     assert.ok(set.text.left - set.box.right >= 10, `${context} ${theme}: the checkbox stands clear of its text: ${match[1]}`);
     assert.ok(set.library.text.left - set.library.box.right >= 10, `${context} ${theme}: and one of the plugin's own (zfsmCheckbox): ${match[1]}`);
-    assert.ok(Math.abs(set.library.input.left - set.library.title.left) < 1 && set.library.popup.right - set.library.input.right < 40, `${context} ${theme}: the library's text box lines up with the title and fills the dialog: ${match[1]}`);
+    assert.ok(Math.abs(set.library.input.left - set.library.title.left) < 1 && near(set.library.popup.right - set.library.input.right), `${context} ${theme}: the library's text box lines up with the title and fills the dialog: ${match[1]}`);
     assert.equal(set.library.footer, 'left', `${context} ${theme}: the footer reads from the left: ${match[1]}`);
     const room = [set.own.input.left - set.own.body.left, set.own.body.right - set.own.input.right, set.own.body.bottom - set.own.input.bottom];
     assert.ok(Math.min(...room) >= 3, `${context} ${theme}: the body leaves room for the 3px focus ring of a text box: ${room}`);
-    assert.ok(set.popup.right - set.cancel.right < 40, `${context} ${theme}: the buttons end at the right edge: ${match[1]}`);
+    assert.ok(near(set.popup.right - set.cancel.right), `${context} ${theme}: the buttons end at the right edge: ${match[1]}`);
     for (const [name, button] of [['Destroy', confirm], ['Cancel', cancel]]) {
       const look = ({background, image, border, transform}) => ({background, image, border, transform});
       assert.deepEqual(look(button), look(plain), `${context} ${theme}: ${name} must look like the page's own button: ${match[1]}`);
