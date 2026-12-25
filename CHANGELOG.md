@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.26
 
 - New: Preview, in Snapshots Admin, opens a snapshot as a writable copy to look through or copy files from
 - New: Discard Preview removes a preview; Keep as Dataset turns it into a regular dataset
