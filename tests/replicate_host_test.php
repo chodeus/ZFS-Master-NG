@@ -247,9 +247,10 @@ same(1, preg_match('/^warning: .*Keep could not read the snapshots of backup\/re
 // NG refuses; it asks box nothing.
 $pool('datasets', array_merge($read('pool/datasets'), array("tank/cu\tfilesystem", "tank/cu/kid\tfilesystem")));
 $reset();
+// A minute to read the datasets: on a busy machine the fake zfs is slower than a page's limit.
 $dialog = function($zdataset, $copies) use ($cfg) {
 	return zfsmScheduleDialogSave($zdataset, array('every' => 'default', 'time' => '', 'days' => '', 'keep' => 0),
-		$copies + array('every' => 'hourly', 'time' => '', 'days' => '', 'keep' => 1, 'copy_keeps' => null, 'under' => 'backup/cu', 'server' => 'box'), $cfg);
+		$copies + array('every' => 'hourly', 'time' => '', 'days' => '', 'keep' => 1, 'copy_keeps' => null, 'under' => 'backup/cu', 'server' => 'box'), $cfg, 60);
 };
 $own = function($zdataset) { foreach (zfsmScheduleRead()['valid'] as $job) if ($job['dataset'] === $zdataset && zfsmScheduleCopiesUnder($job)) return $job; return null; };
 same(array('Nothing was saved: Replication: under Copy Under, name a dataset on box by its full name, such as backup',
@@ -304,7 +305,8 @@ same(array(array('backup/cu/tank/cu/kid@'.zfsmNewSnapshotName($cfg, $t + 23400))
 	'its Copy Keeps of 1 keeps the newest copy on box, destroyed there, as here');
 
 // tank/cu's own copies, under the same Copy Under: its copy lands over its holder with -F, the copy below stays, the mark is cleared there.
-same(true, $dialog('tank/cu', array())['saved'], 'tank/cu gets copies on box');
+$saved = $dialog('tank/cu', array());
+same(true, $saved['saved'], 'tank/cu gets copies on box: '.$saved['why']);
 $cu = $own('tank/cu')['id'];
 // Many copies below its holder, as Replicate Every Dataset leaves when a pool's own copy comes after its datasets': box lists past 4 KB.
 $pool('datasets', array_merge($read('pool/datasets'), array_map(function($i) { return sprintf("backup/cu/tank/cu/c%03d\tfilesystem", $i); }, range(1, 200))));
@@ -359,7 +361,8 @@ $pool('marks', array_merge($read('pool/marks'), array("tank/cu#syncoid_box_2026-
 $pool('holds', array($hold('tank/cu', 'backup/cu/tank/cu'), $kid."\t".zfsmKeepHoldTag(zfsmKeepTag('box', 'backup/cu/tank/cu/x'))));
 // tank/deep9's own copies due on box, so the level is read for encryption there; this server's own backup/cu/tank/cu, sent on, is no reason
 // to keep box's copy of that name.
-same(true, $dialog('tank/deep9', array())['saved'], 'tank/deep9 gets copies on box');
+$saved = $dialog('tank/deep9', array());
+same(true, $saved['saved'], 'tank/deep9 gets copies on box: '.$saved['why']);
 $repeat = function($id, $zdataset, $dest, $server) { return array($id => array('id' => $id, 'dataset' => $zdataset, 'dest' => $dest, 'server' => $server, 'every' => 'daily', 'hour' => 3, 'day' => 0)); };
 zfsmScheduleChange(function($jobs) use ($repeat) { return $jobs + $repeat('4f5a6b7c', 'tank/cu/kid', 'backup/cu/tank/cu/x', 'box') + $repeat('4f5a6b7d', 'backup/cu/tank/cu', 'usb/cu', ''); });
 $reset();
