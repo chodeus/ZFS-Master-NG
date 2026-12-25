@@ -190,6 +190,14 @@ $log_lines = array(
 	// Destroy's refusal of what a switch needs (zfsmSwitchDestroyWhy): the dataset, and one below it.
 	$action('ZFS Dataset Destroy', 'tank/CanaryDes Sw', 'tank/CanaryDes Sw is part of a switch to an older snapshot: Switch Back or Make Permanent first'),
 	$action('ZFS Dataset Destroy', 'tank/CanaryDes Box', 'tank/CanaryDes Box/CanaryDes Aside, below tank/CanaryDes Box, is part of a switch to an older snapshot: Switch Back or Make Permanent first'),
+	// Unlock's, as zfsmMountUnlocked gives them, with a busy one in its folder as the route explains it.
+	$action('ZFS Dataset Unlock', 'tank/CanaryUl One', 'unlocked, but not mounted, as a dataset mounted in its folder could not be unmounted'),
+	$action('ZFS Dataset Unlock', 'tank/CanaryUl One', "unlocked, but which datasets are mounted in its folder could not be read: cannot open 'canarypool/CanaryUl Other': Input/output error"),
+	$action('ZFS Dataset Unlock', 'tank/CanaryUl One', 'unlocked, but which datasets are mounted in its folder could not be read: the mounts in /proc/self/mountinfo could not be read'),
+	$action('ZFS Dataset Unlock', 'tank/CanaryUl One/CanaryUl Kid', "cannot unmount '/mnt/tank/CanaryUl One/CanaryUl Kid': pool or dataset is busy. Using it now: process canary_ul.sh (pid 9) "
+		.'is using /mnt/tank/CanaryUl One/CanaryUl Kid'),
+	$action('ZFS Dataset Unlock', 'tank/CanaryUl One/CanaryUl Kid', "unmounted, but not mounted again: cannot mount '/mnt/tank/CanaryUl One/CanaryUl Kid': directory is not empty"),
+	$action('ZFS Dataset Unlock', 'tank/CanaryUl One/CanaryUl Kid/CanaryUl In', 'unmounted, and not mounted again, as the one whose folder holds it could not be mounted'),
 	// Switch's refusals, failures and undo (zfsmSwitchRun), naming the dataset, one below it and the aside.
 	...array_map(function($said) use ($action) { return $action('ZFS Snapshot Switch', 'tank/CanarySw One@CanarySwSnap', $said); }, ZFSM_TEST_SWITCH_SAID),
 	zfsmActionLogLines('ZFS Snapshot Switch', array('said' => array('tank/CanarySw One@CanarySwSnap' => ZFSM_TEST_SWITCH_NOTE)))[0],
