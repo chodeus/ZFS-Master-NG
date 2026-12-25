@@ -23,6 +23,25 @@
 - Improved: The Delete review names the clones that block it
 - Fixed: Stopping the array ends a running Rewrite or Convert, so its pool can unmount
 
+###2026.12.26
+- New: Preview, in Snapshots Admin, opens a snapshot as a writable copy to look through or copy files from
+- New: Discard Preview removes a preview; Keep as Dataset turns it into a regular dataset
+- New: Switch takes a dataset back to a snapshot and keeps its current contents aside
+- New: Switch Back undoes a switch; Make Permanent keeps it (needs Destructive Mode)
+- New: Schedules skip previews and datasets a switch set aside; a switched dataset's ZFS copies wait
+- New: Edit Dataset has Can Mount: On, Noauto or Off
+- New: Settings shows each schedule's Last Run
+- Improved: A clone's first copy sends only its changes when it can
+- Improved: Notifications are shorter; scheduled copies give each problem its own line
+- Improved: A busy dataset's message names what uses it; the Delete review names the clones that block it
+- Improved: Promote asks first, and Snapshots Admin guards a copy's newest snapshot
+- Improved: Dialogs have rounded corners and more space around checkboxes
+- Fixed: Stopping the array ends a running Rewrite or Convert, so its pool can unmount
+- Fixed: Unlock no longer hides a dataset mounted in its folder, and keeps spaces at the ends of a passphrase
+- Fixed: Discord agents from before Unraid 7.2 get every notification
+- Fixed: Snapshots Admin on a volume no longer says its mount details could not be read
+- Note: before going back to an older version, discard each preview, and Switch Back or Make Permanent each switch
+
 ###2026.12.25.1
 - New: Switch, in Snapshots Admin, takes a dataset back to a snapshot and keeps its current contents aside
 - New: Switch Back undoes a switch; Make Permanent keeps it (needs Destructive Mode)
