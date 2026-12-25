@@ -66,9 +66,11 @@ same("cannot destroy 'tank/data': filesystem has children; use '-r' to destroy t
 env(array('ZFSM_TEST_DESTROY_REFUSED' => '0'));
 
 env(array('ZFSM_TEST_CLONE' => 'tank/data@daily'));
-$cloned = zfsmDestroyPreview('tank/data', 1);
-same(false, $cloned['can_proceed'], 'a dependent clone blocks');
-same(array('tank/clone (from tank/data@daily)'), $cloned['clones'], 'the clone is named');
+foreach (array(array('tank/data', 1), array('tank/data@daily', 0)) as list($target, $recursive)) {
+	$cloned = zfsmDestroyPreview($target, $recursive);
+	same(array(false, '', array('tank/clone')), array($cloned['can_proceed'], $cloned['error'], $cloned['clones']), $target.': a clone blocks and is named, without ZFS\'s advice to destroy it (-R)');
+}
+same('Clones or holds block this. Nothing was changed; please review it again.', zfsmDeleteSnapshotsReviewed('tank/data@daily', 0, '')['failed']['tank/data@daily'], 'and no token deletes it');
 env(array('ZFSM_TEST_CLONE' => ''));
 
 env(array('ZFSM_TEST_HOLDS' => '1'));
@@ -311,13 +313,22 @@ mkdir($mount.'/root/proc/self', 0777, true);
 $mountinfo = function($lines) use ($mount) { file_put_contents($mount.'/root/proc/self/mountinfo', implode("\n", $lines)."\n"); };
 $ours = array('40 30 0:40 / /mnt/tank/data/z rw - zfs tank/data/z rw', '41 40 0:41 / /mnt/tank/data/z/c rw - zfs tank/data/z/c rw',
 	'42 40 0:42 / /mnt/tank/data/z/.zfs/snapshot/s ro - zfs tank/data/z@s ro', '43 30 0:43 / /mnt/tank/data/zz rw - zfs tank/data/zz rw');
-$busy = "cannot unmount '/mnt/tank/data/z/c': dataset is busy";
+$busy = "cannot unmount '/mnt/tank/data/z/c': pool or dataset is busy";
 $nobody = $busy.'. No process using it could be found; a reboot may clear a stale mount.';
 $mountinfo(array_merge($ours, array('44 41 0:44 / /mnt/tank/data/z/c/my\\040a rw - zfs tank/data/my\\040a rw')));
 same($busy.'. tank/data/my a is mounted inside the folder of tank/data/z/c, but is not below it by name, so zfs leaves it mounted: move its mountpoint or unmount it first.',
 	zfsmBusyExplained($busy, 'tank/data/z'), 'one mounted inside its folder, not below it by name, is named with the nearest folder');
 same("cannot destroy snapshot tank/data/z@s: dataset is busy. No process using it could be found; a reboot may clear a stale mount.",
 	zfsmBusyExplained('cannot destroy snapshot tank/data/z@s: dataset is busy', 'tank/data/z'), 'a busy destroy, as of a held snapshot: none named');
+$elsewhere = "cannot unmount '/mnt/tank/data/z/d': pool or dataset is busy";
+same($elsewhere.'. No process using it could be found; a reboot may clear a stale mount.', zfsmBusyExplained($elsewhere, 'tank/data/z'), 'one mounted inside another folder than the busy one is not named');
+$mountinfo(array("40 30 0:40 / /mnt/tank/Dean's\\040Files rw - zfs tank/data/z rw", "44 41 0:44 / /mnt/tank/Dean's\\040Files/a rw - zfs tank/a rw"));
+same(1, preg_match('/busy\. tank\/a is mounted inside the folder of tank\/data\/z, /', zfsmBusyExplained("cannot unmount '/mnt/tank/Dean's Files': pool or dataset is busy", 'tank/data/z')), 'a folder with an apostrophe');
+env(array('ZFSM_TEST_DESTROY_BUSY' => '1'));
+$mountinfo(array('40 30 0:40 / /mnt/tank/data/z/child rw - zfs tank/data/z/child rw', '44 41 0:44 / /mnt/tank/data/z/child/a rw - zfs tank/a rw'));
+same("cannot unmount '/mnt/tank/data/z/child': pool or dataset is busy; cannot destroy 'tank/data/z': dataset is busy. tank/a is mounted inside the folder of tank/data/z/child, but is not below it by name, so zfs leaves it mounted: move its mountpoint or unmount it first.",
+	zfsmExplainBusy(destroyDataset('tank/data/z', 1), 'tank/data/z')['failed']['tank/data/z'], 'a destroy that zfs itself found busy names it');
+env(array('ZFSM_TEST_DESTROY_BUSY' => '0'));
 $mountinfo($ours);
 same($nobody, zfsmBusyExplained($busy, 'tank/data/z'), 'those below it by name, its snapshots and a folder whose name only starts the same are not');
 unlink($mount.'/root/proc/self/mountinfo');
