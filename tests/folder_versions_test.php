@@ -160,12 +160,12 @@ foreach ($stuck as $version) {
 	mkdir($top.'/'.$version.'/x', 0755, true);
 	exec('mount -t tmpfs tmpfs '.escapeshellarg($top.'/'.$version.'/x'));
 }
-// rm's own words differ by coreutils (Unraid 6.9.2's 8.32: Device or resource busy).
+// rm's own words differ by coreutils (Unraid 6.9.2's 8.32: Device or resource busy), and the longer ones are cut at 500 characters.
 $rc = $run($t[11], array('keep' => 2));
 same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/app and below: 2 of 2 dataset(s) copied. Versions to keep removed 1 version(s) of tank/app; 2 more at the next runs. '
-	.'Version 2025-02-01_0000 of tank/app was not removed: rm: ?'.$top.'/2025-02-01_0000/x?; Version 2025-02-02_0000 of tank/app was not removed: rm: ?'.$top.'/2025-02-02_0000/x?.'),
+	.'Version 2025-02-01_0000 of tank/app was not removed: rm: \''.$top.'/2025-02-01_0000/x\'; Version 2025-02-02_0000 of tank/app was not removed: rm: \''.$top.'/2025-02-02_0000/x\'.'),
 	array_merge(array('2024-01-01_0000'), $stuck, array($name(10), $name(11), 'notes.txt'))),
-	array($rc, preg_replace('/rm: [^?]*(\?[^?]*\?)[^;]*?(?=; |\.$)/', 'rm: $1', $told), $in()), 'versions rm can\'t remove');
+	array($rc, preg_replace('/rm: [^;]*?(\'\/[^\']*\')[^;]*?(?=; |\.$)/', 'rm: $1', str_replace(' [...]', '.', $told)), $in()), 'versions rm can\'t remove');
 foreach ($stuck as $version) exec('umount '.escapeshellarg($top.'/'.$version.'/x').' && rm -rf '.escapeshellarg($top.'/'.$version));
 
 // Versions to keep never removes the newest copy of a dataset a run left out (not mounted: its key not loaded), nor of the top's own files.

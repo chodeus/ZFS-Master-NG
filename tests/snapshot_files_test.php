@@ -48,7 +48,7 @@ $cases = array(
 );
 foreach ($cases as $message => list($settings, $expected)) {
 	foreach ($settings as $setting) putenv($setting);
-	same($expected, zfsmSnapshotAccess('tank', 'tank/data'), $message);
+	same(array('tank/data' => $expected), zfsmSnapshotAccess('tank', 'tank/data'), $message);
 	foreach ($settings as $setting) putenv(explode('=', $setting)[0]);
 }
 
@@ -144,11 +144,16 @@ putenv('ZFSM_TEST_MOUNT_ROOT=/mnt/user/zfsm-tree');
 @mkdir('/mnt/user/zfsm-tree/tank/data', 0755, true);
 $tree = zfsmSnapshotAccessTree('tank');
 same(array('tank' => array('diff' => true, 'browse' => '/mnt/user/zfsm-tree/tank/.zfs/snapshot'), 'tank/data' => array('diff' => false, 'browse' => '')), $tree, 'each dataset in the read gets its own access');
-same(zfsmSnapshotAccess('tank', 'tank'), $tree['tank'], 'the same as reading the dataset alone');
+same(zfsmSnapshotAccess('tank', 'tank'), array('tank' => $tree['tank']), 'the same as reading the dataset alone');
 same(array_keys(zfsmSnapshotAccessTree('tank/data')), array('tank/data'), 'only the dataset asked for and those under it');
 putenv('ZFSM_TEST_GET_FAIL=tank');
 same(null, zfsmSnapshotAccessTree('tank'), 'a failed read is not a list of datasets without access');
-same(array('diff' => false, 'browse' => '', 'unread' => true), zfsmSnapshotAccess('tank', 'tank'), 'a failed read of one dataset offers neither, and says it was not read');
+same(array('tank' => array('diff' => false, 'browse' => '', 'unread' => true)), zfsmSnapshotAccess('tank', 'tank'), 'a failed read of one dataset offers neither, and says it was not read');
+putenv('ZFSM_TEST_GET_FAIL');
+// zfs gives a volume's mounted as -: no mount to browse, and no failed read to report.
+same(array(), zfsmSnapshotAccess('tank', 'tank/vol'), 'a volume has no entry, as in the tree read');
+putenv('ZFSM_TEST_GET_FAIL=tank/vol');
+same(array('tank/vol' => array('diff' => false, 'browse' => '', 'unread' => true)), zfsmSnapshotAccess('tank', 'tank/vol'), 'a failed read of a volume is unread too: its type is not known');
 putenv('ZFSM_TEST_GET_FAIL');
 putenv('ZFSM_TEST_MOUNT_ROOT');
 

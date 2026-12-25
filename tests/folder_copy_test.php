@@ -104,16 +104,16 @@ unset($snapshots['folder']);
 same(array(false, false, '', array()), array(zfsmScheduleShare($job, $snapshots, array()), zfsmScheduleShare($snapshots, $job, array()), zfsmScheduleClash($job, array($snapshots), $cfg, time(), true),
 	array_keys(zfsmScheduleTaking(array($job['id'] => $job), 'tank/app', true, 'x'))), 'it shares no snapshot name');
 same('<tbody><tr><td><span class="zfsm-sched-what">Folder copies</span></td><td>tank/<wbr>app and below</td><td>/<wbr>mnt/<wbr>disk1/<wbr>backup/<wbr>tank_app</td>'
-	.'<td>every hour at :00</td><td><div>Mirror</div></td><td class="zfsm-sched-buttons"><input type="button" value="Run Now" data-id="0f0f0f0f" data-dataset="tank/app and below" '
+	.'<td>every hour at :00</td><td><div>Not since the server started</div></td><td><div>Mirror</div></td><td class="zfsm-sched-buttons"><input type="button" value="Run Now" data-id="0f0f0f0f" data-dataset="tank/app and below" '
 	.'data-what="The folder copies of tank/app and below into /mnt/disk1/backup/tank_app, every hour at :00" onclick="zfsmScheduleRunDialog(this)"> <input type="button" value="Remove" onclick="zfsmScheduleRemove(\'0f0f0f0f\')"></td></tr></tbody>',
-	zfsmScheduleRowHtml($job, array($job), $cfg), 'its row in Settings, with no Change Keep');
+	zfsmScheduleRowHtml($job, array($job), $cfg, time()), 'its row in Settings, with no Change Keep');
 // Dated versions have a Keep, which Run Now says it runs.
 $dated = array('folder' => 'versions', 'keep' => 3) + $job;
-same(1, substr_count(zfsmScheduleRowHtml($dated, array($dated), $cfg), ' data-what="The folder copies of tank/app and below into /mnt/disk1/backup/tank_app, every hour at :00"'
+same(1, substr_count(zfsmScheduleRowHtml($dated, array($dated), $cfg, time()), ' data-what="The folder copies of tank/app and below into /mnt/disk1/backup/tank_app, every hour at :00"'
 	.' data-with-keep="1" onclick="zfsmScheduleRunDialog(this)">'), 'Run Now of dated versions runs Keep too');
 same('<tbody class="zfsm-sched-off"><tr><td><span class="zfsm-sched-what">No folder copies</span></td><td>tank/<wbr>app and below</td><td>/<wbr>mnt/<wbr>disk1/<wbr>backup</td>'
-	.'<td></td><td></td><td class="zfsm-sched-buttons"><input type="button" value="Remove" onclick="zfsmScheduleRemove(\'0f0f0f0f\')"></td></tr></tbody>',
-	zfsmScheduleRowHtml($out, array($out), $cfg), 'and of its None there');
+	.'<td></td><td></td><td></td><td class="zfsm-sched-buttons"><input type="button" value="Remove" onclick="zfsmScheduleRemove(\'0f0f0f0f\')"></td></tr></tbody>',
+	zfsmScheduleRowHtml($out, array($out), $cfg, time()), 'and of its None there');
 // Folder copies of two datasets share a folder, each in its own; a copy's schedule beside them meets neither.
 $other = array('id' => '0e0e0e0e', 'dataset' => 'tank/web') + $job;
 $under = array('id' => '0d0d0d0d', 'dataset' => 'tank', 'dest' => 'backup/', 'folder' => null) + $job;
@@ -274,7 +274,7 @@ same(1, preg_match('/tank\/app was not copied: a link is in the place of its cop
 
 // What else stops one dataset's copy, the others' going on: its snapshot not taken, another replication of it running, a dataset gone.
 putenv('ZFSM_TEST_SNAP_FAIL=tank/app');
-same(array(1, 'tank/app was not copied: its snapshot could not be taken: cannot create snapshot ?tank/app@zfsm-folder-0f0f0f0f?: out of space.'), array($run(), $cut()), 'a snapshot zfs refuses');
+same(array(1, 'tank/app was not copied: its snapshot could not be taken: cannot create snapshot \'tank/app@zfsm-folder-0f0f0f0f\': out of space.'), array($run(), $cut()), 'a snapshot zfs refuses');
 putenv('ZFSM_TEST_SNAP_FAIL');
 $held = zfsmJobLock(zfsmJobLockFile('tank/app/kid', 'replicate'));
 same(array(1, 'tank/app/kid was not copied: another replication of it was still running.'), array($run(), $cut()), 'a replication of it running');
@@ -285,7 +285,7 @@ mkdir($lockfile);
 same(array(1, 'tank/app/kid was not copied: its lock could not be opened.'), array($run(), $cut()), 'a lock that could not be opened');
 rmdir($lockfile);
 putenv('ZFSM_TEST_SNAP_GET_FAIL=tank/app@zfsm-folder-0f0f0f0f');
-same(array(1, 'tank/app was not copied: whether its snapshot is there could not be read: cannot get property for ?tank/app@zfsm-folder-0f0f0f0f?: Input/output error.'),
+same(array(1, 'tank/app was not copied: whether its snapshot is there could not be read: cannot get property for \'tank/app@zfsm-folder-0f0f0f0f\': Input/output error.'),
 	array($run(), $cut()), 'whether its snapshot is there could not be read');
 putenv('ZFSM_TEST_SNAP_GET_FAIL');
 file_put_contents(zfsmScheduleFile(), json_encode(array(array('dataset' => 'tank/gone') + $job)));
@@ -293,8 +293,8 @@ same(array(1, array('warning: Folder copies of tank/gone and below not made: tan
 	array(zfsmScheduleRun($job['id'], $cfg, time(), 0, function($title, $text, $type) use (&$told) { $told = array($type.': '.$text); }), $told), 'a dataset gone');
 // Its snapshot that can't be destroyed stays, and holds the next run's copy of that dataset.
 putenv('ZFSM_TEST_DESTROY_FAIL=tank/app@zfsm-folder-0f0f0f0f');
-same(array(1, 'tank/app was copied, but its snapshot could not be destroyed: cannot destroy ?tank/app@zfsm-folder-0f0f0f0f?: Input/output error.'), array($run(), $cut()), 'a snapshot that stays');
-same(array(1, 'tank/app was not copied: its snapshot could not be destroyed: cannot destroy ?tank/app@zfsm-folder-0f0f0f0f?: Input/output error.'), array($run(), $cut()), 'the next run');
+same(array(1, 'tank/app was copied, but its snapshot could not be destroyed: cannot destroy \'tank/app@zfsm-folder-0f0f0f0f\': Input/output error.'), array($run(), $cut()), 'a snapshot that stays');
+same(array(1, 'tank/app was not copied: its snapshot could not be destroyed: cannot destroy \'tank/app@zfsm-folder-0f0f0f0f\': Input/output error.'), array($run(), $cut()), 'the next run');
 putenv('ZFSM_TEST_DESTROY_FAIL');
 same(array(0, array()), array($run(), $ours()), 'and the one after that');
 // Run Now and a script skip the Snapshots Pattern checks for it, and still refuse while a run of it is going.

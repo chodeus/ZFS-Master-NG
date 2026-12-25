@@ -330,7 +330,7 @@ function zfsmTakeOverMoves($moving, $taken, $cfg, $on = array('server' => '')) {
 }
 
 // zfsmTakeOverMoves' entry for $copy, whose $move (zfsmTakeOverMovesPlan's) zfsmTakeOverMove left as $done says: array(sources whose first scheduled
-// copy sends in full, what went wrong, what it changed where it stayed).
+// copy may send everything, what went wrong, what it changed where it stayed).
 function zfsmTakeOverFailed($copy, $move, $done) {
 	list($source, $target, , $along) = $move;
 	if ($done['moved']) return array(array(), ' moved with an error: '.$done['why'], '');
@@ -338,7 +338,7 @@ function zfsmTakeOverFailed($copy, $move, $done) {
 	return array(array_merge(array($source), $along), ' did not move: '.$done['why'], zfsmTakeOverLeft($done));
 }
 
-// zfsmTakeOverMoves' entry for a copy there already that zfsmTakeOverMove left ($done): no source sends in full, as the scheduled copies go there.
+// zfsmTakeOverMoves' entry for a copy there already that zfsmTakeOverMove left ($done): no source sends everything, as the scheduled copies go there.
 function zfsmTakeOverThereNot($done) {
 	if ($done['settled']) return array(array(), ', where the scheduled copies go already, is unmounted and Read Only, but '.$done['why'], zfsmTakeOverRolledSaid($done));
 	return array(array(), ', where the scheduled copies go already, was not set as copies made here are: '.$done['why'], zfsmTakeOverLeft($done));
@@ -364,12 +364,12 @@ function zfsmTakeOverDidNot($failed) {
 }
 
 // What Take Over of $zdataset says of $failed (zfsmTakeOverMovesAll's), '' when none: zfsmTakeOverDidNot, the sources whose first scheduled copy
-// is a full one, and each of $moved.
+// may send everything, and each of $moved.
 function zfsmTakeOverUnmoved($zdataset, $moved, $failed) {
 	if (!$failed) return '';
 	$sources = array();
 	foreach ($failed as $copies) foreach ($copies as list($of)) $sources = array_merge($sources, $of);
-	$full = $sources ? '. The first scheduled copy of '.implode(', and of ', zfsmTakeOverQuoted($sources)).(count($sources) > 1 ? ',' : '').' sends in full' : '';
+	$full = $sources ? '. The first scheduled copy of '.implode(', and of ', zfsmTakeOverQuoted($sources)).(count($sources) > 1 ? ',' : '').' may send everything' : '';
 	// '; ': no dataset's name holds it, so diagnostics end the name before it there.
 	return $zdataset.' taken over'.($moved ? '; moved '.implode(', ', $moved) : '').', but '.zfsmTakeOverDidNot($failed).$full;
 }

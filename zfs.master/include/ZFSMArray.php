@@ -20,6 +20,11 @@ function zfsmArrayWhyNot($var, $start = false) {
 	return ($var['startMode'] ?? '') === 'Maintenance' ? 'is in Maintenance mode' : '';
 }
 
+// Whether the array is stopping: Unraid says so before its stopping event (zfsmJobsStop) runs.
+function zfsmArrayStopping() {
+	return zfsmArrayWhyNot(zfsmArrayVar()) === ZFSM_ARRAY_NOT['Stopping'];
+}
+
 // The check running now, as Unraid's Main page names it (nchan/update_2), or 'parity operation' for one it doesn't; '' when none runs,
 // paused included.
 function zfsmArrayCheck($var) {

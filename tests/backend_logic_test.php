@@ -29,7 +29,7 @@ assertSameValue(true, zfsmValidSnapshotName('tank/appdata@daily-1'), 'Valid snap
 assertSameValue(false, zfsmValidSnapshotName('tank/appdata@bad/name'), 'Invalid snapshot name accepted');
 
 $columns = zfsmDatasetColumns();
-$values = array('tank/data', 'filesystem', '1024', '2048', '512', 'off', '-', '/mnt/tank/data', 'lz4', '1.25', '256', 'none', '131072', 'on', 'sa', 'all', 'off', 'sensitive', 'standard', '1700000000', '-', '-');
+$values = array('tank/data', 'filesystem', '1024', '2048', '512', 'off', '-', '/mnt/tank/data', 'lz4', '1.25', '256', 'none', '131072', 'on', 'sa', 'all', 'off', 'sensitive', 'standard', '1700000000', '-', '-', '-', '-');
 $rows = zfsmParseTable(implode("\t", $values), $columns);
 assertSameValue(1, count($rows), 'Dataset TSV row was not parsed');
 assertSameValue(125, $rows[0]['compressratio'], 'Compression ratio normalization failed');

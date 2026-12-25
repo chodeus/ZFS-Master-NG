@@ -10,12 +10,12 @@ require_once "$docroot/webGui/include/Helpers.php";
 require_once "$docroot/plugins/zfs.master/backend/ZFSMOperations.php";
 zfsmInstallDone($zfsm_install_hold, $zfsm_install_waited);
 
-// "new": take the snapshot first (zfsmStartReplicate names it). A trusted server's name sends the copy there; keep is a schedule's
-// first run's, empty for none; "decrypted" is Send's Decrypted, "replace" Replace a copy that no longer matches.
+// "new": take the snapshot first (zfsmStartReplicate names it). A trusted server's name sends the copy there; keep is a schedule's first run's,
+// empty for none; "decrypted" is Send's Decrypted, "replace" Replace a copy that no longer matches, "roll" lets it roll a copy back.
 $keep = $argv[6] ?? '';
-if (($argv[1] ?? '') === '' || ($argv[2] ?? '') === '' || ($argv[3] ?? '') === '' || ($keep !== '' && !(ctype_digit($keep) && zfsmKeepValid((int)$keep))) || !in_array($argv[7] ?? '', array('', 'decrypted'), true) || !in_array($argv[8] ?? '', array('', 'replace'), true)) {
-	fwrite(STDERR, "Usage: replicate.php <dataset> <snapshot> <destination> [new|existing [server [keep [decrypted [replace]]]]]\n");
+if (($argv[1] ?? '') === '' || ($argv[2] ?? '') === '' || ($argv[3] ?? '') === '' || ($keep !== '' && !(ctype_digit($keep) && zfsmKeepValid((int)$keep))) || !in_array($argv[7] ?? '', array('', 'decrypted'), true) || !in_array($argv[8] ?? '', array('', 'replace'), true) || !in_array($argv[9] ?? '', array('', 'roll'), true)) {
+	fwrite(STDERR, "Usage: replicate.php <dataset> <snapshot> <destination> [new|existing [server [keep [decrypted [replace [roll]]]]]]\n");
 	exit(2);
 }
 zfsmJobStoppable();
-exit(zfsmRunReplicate($argv[1], $argv[2], $argv[3], 'zfsmJobStarted', ($argv[4] ?? '') === 'new', $argv[5] ?? '', null, $keep !== '' ? (int)$keep : null, array('decrypt' => ($argv[7] ?? '') === 'decrypted', 'replace' => ($argv[8] ?? '') === 'replace')));
+exit(zfsmRunReplicate($argv[1], $argv[2], $argv[3], 'zfsmJobStarted', ($argv[4] ?? '') === 'new', $argv[5] ?? '', null, $keep !== '' ? (int)$keep : null, array('decrypt' => ($argv[7] ?? '') === 'decrypted', 'replace' => ($argv[8] ?? '') === 'replace', 'may_roll' => ($argv[9] ?? '') === 'roll')));

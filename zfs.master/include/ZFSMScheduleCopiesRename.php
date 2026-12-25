@@ -178,7 +178,7 @@ function zfsmScheduleCopiesStay($from, $to, $jobs, $as) {
 		$old = zfsmScheduleCopiesDest($job, $from);
 		$held = zfsmScheduleCopiesHolds($old, zfsmScheduleCopiesDest($job, $to), $to, $job['server']);
 		$stayed[zfsmReplicaTargetWhere(array('server' => $job['server']), $old)] = 'any copy there keeps its name, with those below it, as '.$as.'; a run that copies '
-			.$to.' there sends it in full'.($held !== '' ? ', and a stopped run\'s holds on its snapshots move to that copy, but '.$held : '');
+			.$to.' there may send everything'.($held !== '' ? ', and a stopped run\'s holds on its snapshots move to that copy, but '.$held : '');
 	}
 	return $stayed;
 }
@@ -303,19 +303,22 @@ function zfsmScheduleCopiesInto($to, $old, $jobs, $server = '') {
 	return '';
 }
 
-// '' when the copy at $old on $target is $to's: its newest snapshot is on $to (as zfsmReplicaPlanOnto finds it), or it is a holder;
-// else why it stays.
+// '' when the copy at $old on $target is $to's: its newest snapshot is on $to (as zfsmReplicaPlanOnto finds it), or an older one is and $to holds
+// Make Permanent's mark for it (zfsmReplicaPlanRoll), or it is a holder; else why it stays.
 function zfsmScheduleCopiesWhose($target, $old, $to) {
 	list($held) = zfsmReplicaTargetSnapshots($target, $old);
 	if ($held === null) return 'not renamed with it, as its snapshots could not be read';
 	if (!$held) return zfsmReplicaHolder($target, $old) ? '' : 'left where it is, as it holds no snapshot of the renamed dataset';
 	$marks = zfsmReplicaMarks($to);
 	if ($marks === null) return 'not renamed with it, as the snapshots of the renamed dataset could not be read';
-	return in_array(end($held)['guid'], array_column($marks, 'guid'), true) ? '' : 'left where it is, as its newest snapshot is not on the renamed dataset';
+	$guids = array_column($marks, 'guid');
+	if (in_array(end($held)['guid'], $guids, true)) return '';
+	$roll = zfsmReplicaRollHeld($marks, $to, zfsmReplicaTargetMark($target, $old)) !== null;
+	return $roll && array_intersect(array_column($held, 'guid'), $guids) ? '' : 'left where it is, as its newest snapshot is not on the renamed dataset';
 }
 
-// The bookmarks on $to and below, named for their copies on $target (zfsmReplicaTargetMark): those of $old and below, a repeat's into
-// it too, take $new's. '' or what went wrong.
+// The bookmarks on $to and below, named for their copies on $target (zfsmReplicaMarkKey), Make Permanent's too: those of $old and below,
+// a repeat's into it too, take $new's. '' or what went wrong.
 function zfsmScheduleCopiesMarks($old, $new, $to, $target) {
 	$listed = runProcess('zfs', array('list', '-H', '-o', 'name,guid', '-t', 'bookmark', '-r', $to));
 	$why = zfsmListUnread($listed, function($line) { return zfsmListNumberLine($line, 'zfsmValidBookmarkName'); });
@@ -324,10 +327,9 @@ function zfsmScheduleCopiesMarks($old, $new, $to, $target) {
 	$from = zfsmReplicaTargetMark($target, $old);
 	foreach (zfsmLines($listed['output']) as $line) {
 		$mark = explode("\t", $line, 2)[0];
-		$split = zfsmReplicaBookmarkSplit($mark);
-		if ($split === null || !zfsmUnderAny($split[0], array($from))) continue;
-		$now = zfsmReplicaTargetMark($target, $new).substr($split[0], strlen($from));
-		$why = zfsmScheduleCopiesMarkMove($mark, strstr($mark, '#', true).'#'.zfsmReplicaBookmarkPrefix($now).$split[1]);
+		$key = zfsmReplicaMarkKey($mark);
+		if ($key === null || !zfsmUnderAny($key, array($from))) continue;
+		$why = zfsmScheduleCopiesMarkMove($mark, zfsmReplicaMarkRenamed($mark, zfsmReplicaTargetMark($target, $new).substr($key, strlen($from))));
 		if ($why !== '') $failed[] = $why;
 	}
 	return $failed ? 'not all its bookmarks were: '.zfsmKeepFirst($failed) : '';

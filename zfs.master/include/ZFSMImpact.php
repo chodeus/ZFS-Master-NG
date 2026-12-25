@@ -59,17 +59,23 @@ function zfsmDestroyTargetRefusal($target) {
 	return '';
 }
 
-// [what it would destroy, what it would reclaim or null] from `zfs destroy -n -v -p` output.
+// [what it would destroy, what it would reclaim or null, its other lines: why zfs refused] from `zfs destroy -n -v -p` output.
 function zfsmDestroyDryRun($output) {
 	$objects = array();
 	$reclaim = null;
+	$said = array();
 	foreach (zfsmLines($output) as $row) {
 		$parts = explode("\t", $row);
-		if (count($parts) !== 2) continue;
-		if ($parts[0] === 'destroy') $objects[] = $parts[1];
-		if ($parts[0] === 'reclaim') $reclaim = (float)$parts[1];
+		if (count($parts) === 2 && $parts[0] === 'destroy') $objects[] = $parts[1];
+		elseif (count($parts) === 2 && $parts[0] === 'reclaim') $reclaim = (float)$parts[1];
+		else $said[] = $row;
 	}
-	return array($objects, $reclaim);
+	return array($objects, $reclaim, $said);
+}
+
+// The clones, and the datasets below them, that made zfs refuse a destroy (destroy_check_dependent, zfs_main.c); array() for any other refusal.
+function zfsmRefusedByClones($said) {
+	return preg_grep('/ has dependent clones$/D', $said) ? array_values(array_unique(array_filter($said, 'zfsmValidDatasetName'))) : array();
 }
 
 // How Sanoid and Syncoid name snapshots; a Syncoid bookmark takes its snapshot's name. Snapshots Admin and every review use this rule.
@@ -112,18 +118,47 @@ function zfsmPreviewFinish($preview, $target, $mode, $objects, $dataset) {
 	return $preview;
 }
 
+// The newest snapshot of each Read Only dataset, by dataset: if it is a copy, the next copy into it builds on that one (wiki Warnings,
+// the copy changed after its newest snapshot). $children: those below too, else its own. null when that can't be read.
+function zfsmCopyBases($zdataset, $children) {
+	$result = runProcess('zfs', array_merge(array('list', '-H', '-p', '-o', 'name,readonly,createtxg', '-t', 'filesystem,volume,snapshot'), $children ? array('-r') : array('-d', '1'), array($zdataset)));
+	if (($result['code'] ?? 1) !== 0) return null;
+	$readonly = $newest = array();
+	foreach (zfsmLines($result['output'] ?? '') as $row) {
+		$parts = explode("\t", $row);
+		if (count($parts) !== 3) continue;
+		$dataset = explode('@', $parts[0], 2)[0];
+		if ($dataset === $parts[0]) $readonly[$dataset] = $parts[1] === 'on';
+		elseif (!isset($newest[$dataset]) || zfsmTxgIsNewer($parts[2], $newest[$dataset][1])) $newest[$dataset] = array($parts[0], $parts[2]);
+	}
+	$bases = array();
+	foreach ($newest as $dataset => $snapshot) if ($readonly[$dataset] ?? false) $bases[$dataset] = $snapshot[0];
+	return $bases;
+}
+
+// $preview of deleting snapshots of $dataset with 'copy_base', the one of them a copy may build on (zfsmCopyBases); its error set when unread.
+function zfsmPreviewCopyBase($preview, $dataset) {
+	if ($preview['error'] !== '') return $preview;
+	$bases = zfsmCopyBases($dataset, false);
+	if ($bases === null) return array_merge($preview, array('error' => 'Unable to check whether this is the newest snapshot of a copy', 'can_proceed' => false, 'token' => ''));
+	$preview['copy_base'] = in_array($bases[$dataset] ?? '', $preview['objects'], true) ? $bases[$dataset] : '';
+	return $preview;
+}
+
 function zfsmDestroyPreview($target, $recursive) {
-	$preview = array('objects' => array(), 'reclaim' => null, 'clones' => array(), 'held' => array(), 'automatic' => 0, 'boot_pool' => '', 'error' => '', 'can_proceed' => false, 'token' => '');
-	$preview['error'] = zfsmDestroyTargetRefusal($target);
+	$preview = array('objects' => array(), 'reclaim' => null, 'clones' => array(), 'held' => array(), 'automatic' => 0, 'boot_pool' => '', 'copy_base' => '', 'error' => '', 'can_proceed' => false, 'token' => '');
+	// A snapshot needs none: its review stops at its clones, and the aside is a clone of the one a switch went to.
+	$preview['error'] = zfsmDestroyTargetRefusal($target) ?: (strpos($target, '@') === false ? zfsmSwitchDestroyWhy($target) : '');
 	if ($preview['error'] !== '') return $preview;
 	$force = (string)$recursive === '1';
 	$args = array('destroy', '-n', '-v', '-p');
 	if ($force) $args[] = '-r';
 	$args[] = $target;
 	$result = runProcess('zfs', $args);
-	list($preview['objects'], $preview['reclaim']) = zfsmDestroyDryRun($result['output'] ?? '');
+	list($preview['objects'], $preview['reclaim'], $said) = zfsmDestroyDryRun($result['output'] ?? '');
 	if (($result['code'] ?? 1) !== 0) {
-		$preview['error'] = zfsmCommandError($result, 'ZFS refused the dry run');
+		$preview['clones'] = zfsmRefusedByClones($said);
+		if (!$preview['clones']) $preview['error'] = zfsmCommandError(array_merge($result, array('output' => implode("\n", $said))), 'ZFS refused the dry run');
 		return $preview;
 	}
 	if (!$preview['objects']) {
@@ -132,7 +167,8 @@ function zfsmDestroyPreview($target, $recursive) {
 	}
 	if ($preview['reclaim'] === null) $preview['reclaim'] = zfsmDatasetUsed($target);
 	// A leaf lists the same with or without force, but force also unmounts: the mode is part of what was reviewed.
-	return zfsmPreviewFinish($preview, $target, $force ? 'force' : 'plain', $preview['objects'], explode('@', $target, 2)[0]);
+	$preview = zfsmPreviewFinish($preview, $target, $force ? 'force' : 'plain', $preview['objects'], explode('@', $target, 2)[0]);
+	return strpos($target, '@') === false ? $preview : zfsmPreviewCopyBase($preview, explode('@', $target, 2)[0]);
 }
 
 // createtxg is 64-bit, so compare it as a decimal string.
@@ -195,13 +231,14 @@ function zfsmUnescapeMount($field) {
 	return preg_replace_callback('/\\\\([0-7]{3})/', function($match) { return chr(octdec($match[1])); }, $field);
 }
 
-// [filesystem type, source, root inside that filesystem] for each mountinfo line.
+// [filesystem type, source, root inside that filesystem, mount point] for each mountinfo line.
 function zfsmMountinfoRows($mountinfo) {
 	$rows = array();
 	foreach (zfsmLines($mountinfo) as $line) {
 		$sides = explode(' - ', $line, 2);
 		$after = explode(' ', $sides[1] ?? '');
-		if (isset($after[1])) $rows[] = array($after[0], zfsmUnescapeMount($after[1]), zfsmUnescapeMount(explode(' ', $sides[0])[3] ?? ''));
+		$before = explode(' ', $sides[0]);
+		if (isset($after[1])) $rows[] = array($after[0], zfsmUnescapeMount($after[1]), zfsmUnescapeMount($before[3] ?? ''), zfsmUnescapeMount($before[4] ?? ''));
 	}
 	return $rows;
 }
@@ -219,10 +256,10 @@ function zfsmMountinfoHasShare($mountinfo, $shares) {
 	return false;
 }
 
-// /mnt/<pool>/<share> as Unraid's user shares see it: '/<share>'.
+// /mnt/<pool>/<share> as Unraid's user shares see it: '/<share>'. A snapshot preview's folder is none.
 function zfsmShareViews($paths) {
 	$shares = array();
-	foreach ($paths as $path) if (preg_match('~^/mnt/[^/]+(/.+)$~', $path, $match) === 1) $shares[] = $match[1];
+	foreach ($paths as $path) if (!zfsmUnderAny($path, array(ZFSM_PREVIEW_ROOT)) && preg_match('~^/mnt/[^/]+(/.+)$~', $path, $match) === 1) $shares[] = $match[1];
 	return $shares;
 }
 
@@ -314,14 +351,39 @@ function zfsmActionLogLines($title, $answer) {
 	return $lines;
 }
 
-// Who uses each busy subject: the subject when it names a dataset (Lock names the one that was busy), else $dataset.
+// Who uses each busy subject (zfsmBusyExplained): the subject when it names a dataset (Lock names the one that was busy), else $dataset.
 function zfsmExplainBusy($answer, $dataset) {
-	foreach ($answer['failed'] ?? array() as $subject => $message) {
-		if (!is_string($message) || stripos($message, 'busy') === false) continue;
-		$users = zfsmDatasetUsers(zfsmValidDatasetName($subject) ? $subject : $dataset);
-		$answer['failed'][$subject] = rtrim($message, '. ').'. '.($users ? 'Using it now: '.implode('; ', array_slice($users, 0, 10)) : 'No process using it could be found; a reboot may clear a stale mount.');
-	}
+	foreach ($answer['failed'] ?? array() as $subject => $message) $answer['failed'][$subject] = zfsmBusyExplained($message, zfsmValidDatasetName($subject) ? $subject : $dataset);
 	return $answer;
+}
+
+// $message, with who uses $dataset when zfs says 'dataset is busy' (libzfs_util.c, libzfs_mount.c) or a name it quotes 'is busy' (libzfs_crypto.c), else
+// what may hold it. Give it zfs's words only: a dataset named in the plugin's may hold them.
+function zfsmBusyExplained($message, $dataset) {
+	$plain = is_string($message) ? preg_replace("/'[^']*'/", "''", $message) : '';
+	if (preg_match("/\\bdataset is busy\\b|'' is busy\\b/", $plain) !== 1) return $message;
+	$users = zfsmDatasetUsers($dataset);
+	if ($users) return rtrim($message, '. ').'. Using it now: '.implode('; ', array_slice($users, 0, 10));
+	// Lock and a switch unmount each dataset using the key before zfs unload-key: what still holds it is likely an open volume.
+	if (strpos($plain, "Key unload error: '' is busy") === 0) return rtrim($message, '. ').'. No process using its files could be found: a volume that uses its key may be open, such as a running VM\'s disk.';
+	// Only an unmount: a held snapshot's destroy is busy too (dsl_destroy.c).
+	$inside = preg_match("/cannot unmount '(.*?)': pool or dataset is busy/", $message, $busy) === 1 ? zfsmMountedInside($dataset, $busy[1]) : array();
+	return rtrim($message, '. ').'. '.($inside ? $inside[0].' is mounted inside the folder of '.$inside[1].', but is not below it by name, so zfs leaves it mounted: move its mountpoint or unmount it first.' : 'No process using it could be found; a reboot may clear a stale mount.');
+}
+
+// Of the host's mounts, a dataset mounted in $folder, that of $dataset or one below it, but not below it by name, which zfs unmount leaves (zfs_unmountall
+// takes those below by name) and so finds busy: array(it, the nearest whose folder holds it); array() when none, or the mounts could not be read.
+function zfsmMountedInside($dataset, $folder) {
+	$mountinfo = @file_get_contents(zfsmStatePath('/proc/self/mountinfo'));
+	$rows = array_filter(zfsmMountinfoRows(is_string($mountinfo) ? $mountinfo : ''), function($row) { return $row[0] === 'zfs'; });
+	$ours = array_filter($rows, function($row) use ($dataset) { return zfsmUnderAny(explode('@', $row[1], 2)[0], array($dataset)); });
+	foreach (array_diff_key($rows, $ours) as $row) {
+		if (!zfsmStartsWith($row[3], rtrim($folder, '/').'/')) continue;
+		$holders = array_filter($ours, function($owner) use ($row) { return zfsmStartsWith($row[3], rtrim($owner[3], '/').'/'); });
+		usort($holders, function($left, $right) { return strlen($right[3]) <=> strlen($left[3]); });
+		if ($holders) return array($row[1], $holders[0][1]);
+	}
+	return array();
 }
 
 ?>

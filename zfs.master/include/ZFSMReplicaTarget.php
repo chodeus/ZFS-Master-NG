@@ -144,6 +144,13 @@ function zfsmReplicaHolder($target, $zdest) {
 	return zfsmReplicaHolderRead($target, $zdest)[0] === true;
 }
 
+// Whether the copy $zdest on $target is read-only: true or false, or why that could not be read.
+function zfsmReplicaReadOnly($target, $zdest) {
+	$readonly = zfsmReplicaTargetZfs($target, array('get', '-H', '-p', '-o', 'value', 'readonly', $zdest));
+	if (($readonly['code'] ?? 1) !== 0) return zfsmKeepError($readonly, 'zfs get failed');
+	return trim((string)$readonly['output']) === 'on';
+}
+
 // The copy as messages name it. "on server <name>" is how diagnostics learn a server's name (zfsmDiagLearnPools).
 function zfsmReplicaTargetWhere($target, $zdest) {
 	return $zdest.zfsmReplicaTargetOn($target);

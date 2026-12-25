@@ -11,6 +11,7 @@ require __DIR__.'/fixtures/fake_bin_guard.php';
 // Everything this run makes lives in its own folder. On any exit, a failed check too, its tmpfs mounts come off and the folder goes.
 $work = sys_get_temp_dir().'/zfsm-real-fs-'.getmypid().'-'.bin2hex(random_bytes(4));
 mkdir($work, 0700);
+putenv('ZFSM_TEST_JOB_DIR='.$work.'/state');
 $GLOBALS['zfsm_mounted'] = array();
 register_shutdown_function(function() use ($work) {
 	foreach (array_reverse($GLOBALS['zfsm_mounted']) as $at) exec('umount '.escapeshellarg($at).' 2>/dev/null');
@@ -25,6 +26,8 @@ function publish($channel, $message) {
 	global $mount;
 	$held = is_dir($mount) ? count(scandir($mount)) - 2 : -1;
 	$GLOBALS['zfsm_feed'][] = array(json_decode($message, true)['op'], $held);
+	// The array starts stopping as this message goes out, when a test arms it.
+	if (end($GLOBALS['zfsm_feed'])[0] === ($GLOBALS['zfsm_stop_at'] ?? '')) $GLOBALS['array']('Stopping');
 }
 
 require_once __DIR__.'/../zfs.master/backend/ZFSMOperations.php';
@@ -373,5 +376,93 @@ check(count($kept) === 1 && is_file($kept[0].'/sub dir/file'), 'a failed move ba
 $said = reset($result['failed']) ?: '';
 check(strpos($said, 'Created, but the share owner and permissions (nobody:users, 777) could not be set') === 0, 'this case must fail inside createDataset: '.json_encode($result));
 check(strpos($said, 'manual recovery is required') !== false && strpos($said, $kept[0]) !== false, 'a failed move back must say where the data is: '.json_encode($result));
+
+// An array stop (zfsmJobsStop, in a process of its own as Unraid runs it) ends the command a convert runs, not the page's PHP, here this test; no
+// other command starts, and both copies stay. var.ini says so first, as Unraid writes it before its stopping event.
+$GLOBALS['zfsm_root'] = $work.'/root';
+mkdir($work.'/root/var/local/emhttp', 0700, true);
+mkdir($work.'/root/var/log', 0700, true);
+$array = function($state) use ($work) { file_put_contents($work.'/root/var/local/emhttp/var.ini', 'fsState="'.$state."\"\n"); };
+$busy = $work.'/busy';
+file_put_contents($work.'/stop.php', '<?php $GLOBALS["zfsm_root"] = '.var_export($work.'/root', true).'; require '.var_export(realpath(__DIR__.'/../zfs.master/include/ZFSMLog.php'), true).'; require '
+	.var_export(realpath(__DIR__.'/../zfs.master/include/ZFSMJobsStop.php'), true).'; for ($i = 0; $i < 400 && !file_exists($argv[1]); $i++) usleep(50000);'
+	.' file_put_contents('.var_export($work.'/root/var/local/emhttp/var.ini', true).', "fsState=\"Stopping\"\n"); exit(zfsmJobsStop(5));');
+$version = 'case "$*" in *--version*) exec '.escapeshellarg($real_rsync).' "$@";; esac; ';
+$hang = ': > '.escapeshellarg($busy).'; exec sleep 30';
+$ran = $work.'/ran';
+$stopped = function($clone) use ($target, $mount, $root, $work, $array, $busy, $ran) {
+	reset_tree($target, $mount, $root);
+	$array('Started');
+	foreach (array($busy, $ran) as $file) @unlink($file);
+	$stop = proc_open(array(PHP_BINARY, '-n', $work.'/stop.php', $busy), array(), $pipes);
+	$began = microtime(true);
+	$result = convertDirectory($target, 'tank', $clone);
+	$took = microtime(true) - $began;
+	$code = proc_close($stop);
+	$kept = glob($root.'/*_zfsm_tmp_*');
+	return array($code, $took < 15, reset($result['failed']), count($kept) === 1 && is_file($kept[0].'/sub dir/file'), is_dir($mount), array_map('zfsmJobRunning', glob($work.'/state/convert/*.lock')), file_exists($ran), $kept[0] ?? '');
+};
+$said = function($temp) { return 'The array is stopping, so the copy stopped; original data remains at '.$temp.' and the partial dataset was retained for inspection. To start again, destroy the dataset, rename that directory back and convert it'; };
+shim($version.$hang);
+$end = $stopped(false);
+check(array_slice($end, 0, 7) === array(0, true, $said($end[7]), true, true, array(false), false), 'a stop during the copy: '.json_encode($end));
+// During the check of a finished copy.
+shim($version.'case "$*" in *--dry-run*) '.$hang.';; esac; exec '.escapeshellarg($real_rsync).' "$@"');
+$end = $stopped(false);
+check(array_slice($end, 0, 7) === array(0, true, $said($end[7]), true, true, array(false), false), 'a stop during the check: '.json_encode($end));
+// During the clone: rsync, which carries on what cp missed, does not start.
+file_put_contents($bclone, "1\n");
+putenv('ZFSM_TEST_BCLONE=active');
+shim($version.': > '.escapeshellarg($ran).'; exit 0');
+shim($hang, 'cp');
+$end = $stopped(true);
+check(array_slice($end, 0, 7) === array(0, true, $said($end[7]), true, true, array(false), false), 'a stop during the clone: '.json_encode($end));
+check(!is_file($work.'/root/var/log/zfs.master.log'), 'the log does not say that rsync copies what a stopped clone missed');
+// The array stopping as the checked copy ends: the original stays, said so. And as rsync is asked for its version: nothing is cloned or copied.
+$stopping = 'printf \'fsState="Stopping"\\n\' > '.escapeshellarg($work.'/root/var/local/emhttp/var.ini');
+reset_tree($target, $mount, $root);
+$array('Started');
+shim('case "$*" in *--dry-run*) '.$stopping.';; esac; exec '.escapeshellarg($real_rsync).' "$@"');
+$result = convertDirectory($target, 'tank', false);
+$kept = glob($root.'/*_zfsm_tmp_*');
+check(count($kept) === 1 && $result['failed'] === array($target => 'Copy completed: the dataset has every file. The array is stopping, so the temporary source was not removed: '.$kept[0]) && is_file($kept[0].'/sub dir/file') && is_file($mount.'/sub dir/file'),
+	'a stop once the copy is checked: '.json_encode($result));
+reset_tree($target, $mount, $root);
+$array('Started');
+shim($stopping.'; kill -USR1 $$');
+shim(': > '.escapeshellarg($ran), 'cp');
+@unlink($ran);
+$result = convertDirectory($target, 'tank', true);
+$kept = glob($root.'/*_zfsm_tmp_*');
+check(count($kept) === 1 && $result['failed'] === array($target => $said($kept[0])) && !file_exists($ran), 'a stop as rsync is asked for its version: '.json_encode($result));
+// As the pool is asked whether it can clone: no command holds the lock for the stop to end, so cp must not start.
+reset_tree($target, $mount, $root);
+$array('Started');
+shim($version.': > '.escapeshellarg($ran).'; exit 0');
+$GLOBALS['zfsm_stop_at'] = 'start_directory_copy';
+$result = convertDirectory($target, 'tank', true);
+unset($GLOBALS['zfsm_stop_at']);
+unlink($work.'/shim/cp');
+unlink($bclone);
+putenv('ZFSM_TEST_BCLONE');
+$kept = glob($root.'/*_zfsm_tmp_*');
+check(count($kept) === 1 && $result['failed'] === array($target => $said($kept[0])) && !file_exists($ran), 'a stop just before the clone: '.json_encode($result));
+// While the original is removed: the dataset is the whole one, so nothing says to destroy it.
+shim('exec '.escapeshellarg($real_rsync).' "$@"');
+shim('case "$*" in *--one-file-system*) '.$hang.';; esac; exec /bin/rm "$@"', 'rm');
+$end = $stopped(false);
+unlink($work.'/shim/rm');
+check(array_slice($end, 0, 7) === array(0, true, 'Copy completed: the dataset has every file. The temporary source could not be removed, or only in part: '.$end[7], true, true, array(false), false), 'a stop during the removal: '.json_encode($end));
+// Asked for once the array is stopping, it changes nothing; nor without its lock, which leaves nothing behind.
+shim('exec '.escapeshellarg($real_rsync).' "$@"');
+reset_tree($target, $mount, $root);
+$result = convertDirectory($target, 'tank', false);
+check($result['failed'] === array($target => 'The array is stopping') && is_file($target.'/sub dir/file') && glob($root.'/*_zfsm_tmp_*') === array(), 'a convert while the array is stopping: '.json_encode($result));
+$array('Started');
+putenv('ZFSM_TEST_JOB_DIR=/dev/null');
+$result = convertDirectory($target, 'tank', false);
+putenv('ZFSM_TEST_JOB_DIR='.$work.'/state');
+check($result['failed'] === array($target => 'Its lock file could not be opened; the new dataset was removed and the original directory was restored') && is_file($target.'/sub dir/file'), 'no lock: '.json_encode($result));
+unset($GLOBALS['zfsm_root']);
 
 echo "real filesystem directory tests passed\n";

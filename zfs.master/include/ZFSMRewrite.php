@@ -59,11 +59,18 @@ function zfsmRewriteFiles($args, $zdataset) {
 	$files = 0;
 	$errors = '';
 	$reported = microtime(true);
+	$ended = false;
 	while (true) {
+		// zfsmJobsStop may have looked before zfs started.
+		if (!$ended && zfsmJobStopping()) $ended = proc_terminate($process);
 		$open = array_values(array_filter(array($pipes[1], $pipes[2]), function($pipe) { return !feof($pipe); }));
 		if (!$open) break;
 		$write = $except = null;
-		if (@stream_select($open, $write, $except, 1) === false) break;
+		if (@stream_select($open, $write, $except, 1) === false) {
+			// SIGUSR1 (zfsmJobStoppable) ends the wait: zfs may have more to say.
+			if (zfsmJobStopping()) continue;
+			break;
+		}
 		foreach ($open as $pipe) {
 			$chunk = (string)fread($pipe, 65536);
 			if ($pipe === $pipes[1]) $files += substr_count($chunk, "\n");
@@ -79,12 +86,12 @@ function zfsmRewriteFiles($args, $zdataset) {
 	return array('code' => proc_close($process), 'files' => $files, 'errors' => trim($errors));
 }
 
-// The background run: one per dataset at a time, its progress on the row, a notification at the end, or saying why it didn't start.
-// $started runs once the lock is held, before zfs rewrite.
+// The background run: one per dataset at a time, its progress on the row, a notification at the end, or saying why it didn't start; one an array
+// stop ends is told too (zfsmNotifySend), as nothing carries it on. $started runs once the lock is held, before zfs rewrite.
 function zfsmRunRewrite($zdataset, $physical, $started = null) {
 	$not_started = function($why) use ($zdataset) {
 		zfsmLog('Rewrite of '.$zdataset.' not started: '.$why);
-		zfsnotify('ZFS Dataset Rewrite', 'Rewrite of '.$zdataset.' not started: '.zfsmSafeText($why), '', 'warning');
+		zfsmNotifySend('ZFS Dataset Rewrite', 'Rewrite of '.$zdataset.' not started: '.zfsmNotifyText($why), '', 'warning');
 		return 1;
 	};
 	$target = zfsmRewriteTarget($zdataset);
@@ -97,6 +104,10 @@ function zfsmRunRewrite($zdataset, $physical, $started = null) {
 	if ($lock === null) return $not_started('its lock file could not be opened');
 	// Another run holds it: two starts at once leave one rewrite, and that one sends the notification.
 	if ($lock === false) return 0;
+	if (zfsmJobStopNow()) {
+		zfsmJobUnlock($lock);
+		return $not_started(ZFSM_JOBS_STOP_WHY);
+	}
 	$args = array_merge(array('rewrite', '-r', '-x', '-v'), $physical ? array('-P') : array(), array($target[0]));
 	if ($started !== null) $started();
 	zfsmLog('Rewrite of '.$zdataset.' started: zfs '.implode(' ', $args), LOG_NOTICE);
@@ -110,11 +121,19 @@ function zfsmRunRewrite($zdataset, $physical, $started = null) {
 	$done = $result['files'].' file'.($result['files'] === 1 ? '' : 's').' rewritten';
 	if ($result['code'] === 0) {
 		zfsmLog('Rewrite of '.$zdataset.' finished: '.$done, LOG_NOTICE);
-		zfsnotify('ZFS Dataset Rewrite', 'Rewrite of '.$zdataset.' finished: '.$done, '', 'normal');
+		zfsmNotifySend('ZFS Dataset Rewrite', 'Rewrite of '.$zdataset.' finished: '.$done, '', 'normal');
 		return 0;
+	}
+	// A signal ends zfs rewrite between two transactions (OpenZFS zfs_rewrite): every file keeps its data.
+	if (zfsmJobStopping()) {
+		$said = 'Rewrite of '.$zdataset.' stopped: '.ZFSM_JOBS_STOP_WHY.'. Start it again once the array is up: it begins with the first file'
+			.($result['errors'] !== '' ? '. Before the stop: '.zfsmNotifyText($result['errors']) : '');
+		zfsmLog($said, LOG_NOTICE);
+		zfsmNotifySend('ZFS Dataset Rewrite', $said, '', 'warning');
+		return 1;
 	}
 	$why = zfsmOneLine($result['errors'] !== '' ? $result['errors'] : 'zfs rewrite exit code '.$result['code']);
 	zfsmLog('Rewrite of '.$zdataset.' failed after '.$done.': '.$why);
-	zfsnotify('ZFS Dataset Rewrite', 'Rewrite of '.$zdataset.' failed after '.$done.': '.zfsmSafeText($why), '', 'warning');
+	zfsmNotifySend('ZFS Dataset Rewrite', 'Rewrite of '.$zdataset.' failed after '.$done.': '.zfsmNotifyText($why), '', 'warning');
 	return 1;
 }

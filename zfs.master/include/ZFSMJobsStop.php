@@ -8,8 +8,8 @@ function zfsmJobDir($job) {
 	return $test_dir ? rtrim($test_dir, '/').'/'.$job : '/var/run/zfs.master.'.$job;
 }
 
-// The runs an array stop ends (zfsmJobsStop), as /proc/<pid>/cmdline names their scripts; Rewrite and Convert finish as they would.
-define('ZFSM_JOBS_STOPPED', '~/plugins/zfs\.master/scripts/(schedule\.php\x00(run|now|called)|replicate\.php|replica-serve\.php)\x00~');
+// The runs an array stop ends (zfsmJobsStop), as /proc/<pid>/cmdline names their scripts. Convert runs in its page: zfsmJobHolders.
+define('ZFSM_JOBS_STOPPED', '~/plugins/zfs\.master/scripts/(schedule\.php\x00(run|now|called)|replicate\.php|replica-serve\.php|rewrite\.php)\x00~');
 
 // Unraid's stopping event (event/stopping): each run and its commands get SIGUSR1 (zfsmJobStoppable), and what is left of them after
 // $grace seconds is killed, logged. 0, or 1 when one was killed.
@@ -37,14 +37,14 @@ function zfsmJobsLeft($pids, $seconds) {
 	return $pids;
 }
 
-// The processes of the runs ZFSM_JOBS_STOPPED names that hold a job lock (zfsmJobDir), and the commands below them that hold it too
-// (zfsmJobLock; ssh closes it); $known stay among them once their script has ended. A page that holds a lock is not one of them.
+// The processes of the runs ZFSM_JOBS_STOPPED names that hold a job lock (zfsmJobDir), and the commands below them that hold it too (zfsmJobLock; ssh
+// closes it); $known stay among them once their script has ended. A page that holds a lock is not one, but the commands it runs for Convert are.
 function zfsmJobHolders($known = array()) {
 	// /proc names a file by its real path, so a link on the way (such as /var/run to /run) is followed here too.
 	$base = zfsmJobDir('');
 	$dir = dirname($base.'-');
 	$prefix = (realpath($dir) ?: $dir).substr($base, strlen($dir));
-	$parents = array();
+	$parents = $converting = array();
 	foreach (glob('/proc/[0-9]*/fd/*', GLOB_NOSORT) ?: array() as $fd) {
 		$file = (string)@readlink($fd);
 		$pid = (int)explode('/', $fd)[2];
@@ -52,10 +52,11 @@ function zfsmJobHolders($known = array()) {
 		// stat's fourth field, after the name in parentheses, which may hold any character.
 		$stat = (string)@file_get_contents('/proc/'.$pid.'/stat');
 		$parents[$pid] = (int)(explode(' ', (string)substr($stat, (int)strrpos($stat, ')') + 2))[1] ?? 0);
+		if (strpos($file, $prefix.'convert/') === 0) $converting[$pid] = true;
 	}
 	$ours = array();
 	foreach ($parents as $pid => $parent) {
-		if (in_array($pid, $known, true) || preg_match(ZFSM_JOBS_STOPPED, (string)@file_get_contents('/proc/'.$pid.'/cmdline'))) $ours[$pid] = true;
+		if (in_array($pid, $known, true) || isset($converting[$pid], $parents[$parent]) || preg_match(ZFSM_JOBS_STOPPED, (string)@file_get_contents('/proc/'.$pid.'/cmdline'))) $ours[$pid] = true;
 	}
 	for ($more = true; $more; ) {
 		$more = false;

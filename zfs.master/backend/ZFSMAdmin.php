@@ -80,7 +80,7 @@ function zfsmWithReadLimit($read) {
 }
 
 function zfsmRequireDestructiveMode($config, $subject) {
-	return zfsmDestructiveMode($config) ? null : zfsmFailure($subject, 'Destructive Mode is disabled in ZFS Master NG settings');
+	return zfsmDestructiveMode($config) ? null : zfsmFailure($subject, ZFSM_DESTRUCTIVE_OFF);
 }
 
 try {
@@ -131,6 +131,21 @@ try {
 		case 'previewrollback':
 			$snapshot = zfsmPostString('snapshot');
 			echo zfsmJson(zfsmWithReadLimit(function() use ($snapshot) { return zfsmRollbackPreview($snapshot); }), JSON_UNESCAPED_SLASHES);
+			break;
+
+		case 'previewswitch':
+			$snapshot = zfsmPostString('snapshot');
+			echo zfsmJson(zfsmWithReadLimit(function() use ($snapshot) { return zfsmSwitchReview($snapshot, time()); }), JSON_UNESCAPED_SLASHES);
+			break;
+
+		case 'previewswitchback':
+			$aside = zfsmPostString('zdataset');
+			echo zfsmJson(zfsmWithReadLimit(function() use ($aside) { return zfsmSwitchBackReview($aside); }), JSON_UNESCAPED_SLASHES);
+			break;
+
+		case 'previewpermanent':
+			$aside = zfsmPostString('zdataset');
+			echo zfsmJson(zfsmWithReadLimit(function() use ($aside) { return zfsmSwitchPermanentReview($aside); }), JSON_UNESCAPED_SLASHES);
 			break;
 
 		case 'previewconvert':
@@ -229,7 +244,7 @@ try {
 			break;
 
 		case 'unlockdataset':
-			zfsmReturnAnswer(unlockDataset(zfsmPostString('zdataset'), zfsmPostString('passphrase')), 'ZFS Dataset Unlock', 'Dataset unlocked successfully', 'Unable to unlock dataset');
+			zfsmReturnAnswer(zfsmExplainBusy(unlockDataset(zfsmPostString('zdataset'), zfsmPostString('passphrase')), zfsmPostString('zdataset')), 'ZFS Dataset Unlock', 'Dataset unlocked successfully', 'Unable to unlock dataset');
 			break;
 
 		case 'promotedataset':
@@ -371,6 +386,34 @@ try {
 
 		case 'releasesnapshot':
 			zfsmReturnAnswer(releaseDatasetSnapshot(zfsmPostString('snapshot')), 'ZFS Snapshot Release', 'Snapshot reference removed successfully', 'Unable to remove reference');
+			break;
+
+		case 'previewsnapshot':
+			$children = zfsmPostYes('children', 'Include child datasets');
+			zfsmReturnAnswer(is_string($children) ? zfsmFailure(zfsmPostString('snapshot'), $children) : zfsmSnapshotPreview(zfsmPostString('snapshot'), $children, time()), 'ZFS Snapshot Preview', 'Preview ready', 'Unable to preview snapshot');
+			break;
+
+		case 'switchsnapshot':
+			$snapshot = zfsmPostString('snapshot');
+			zfsmReturnAnswer(zfsmSwitchRun($snapshot, zfsmPostString('token'), time(), zfsmPostString('passphrase')), 'ZFS Snapshot Switch', 'Switched to the snapshot', 'Unable to switch to the snapshot');
+			break;
+
+		case 'switchback':
+			zfsmReturnAnswer(zfsmSwitchBackRun(zfsmPostString('zdataset'), zfsmPostString('token'), time(), zfsmPostString('passphrase')), 'ZFS Snapshot Switch Back', 'Switched back', 'Unable to switch back');
+			break;
+
+		case 'makepermanent':
+			$aside = zfsmPostString('zdataset');
+			$blocked = zfsmRequireDestructiveMode($zfsm_cfg, $aside);
+			zfsmReturnAnswer($blocked ?? zfsmSwitchPermanentRun($aside, zfsmPostString('token')), 'ZFS Make Permanent', 'Made permanent', 'Unable to make permanent');
+			break;
+
+		case 'discardpreview':
+			zfsmReturnAnswer(zfsmDiscardPreview(zfsmPostString('zdataset')), 'ZFS Discard Preview', 'Preview discarded', 'Unable to discard preview');
+			break;
+
+		case 'keeppreview':
+			zfsmReturnAnswer(zfsmKeepPreview(zfsmPostString('zdataset')), 'ZFS Keep Preview', 'Preview kept as a dataset', 'Unable to keep preview');
 			break;
 
 		case 'clonesnapshot':

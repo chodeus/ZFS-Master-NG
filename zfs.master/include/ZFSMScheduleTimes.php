@@ -137,7 +137,12 @@ function zfsmScheduleSavedNow($changed) {
 function zfsmScheduleWhenNext($job, $now) {
 	if ($job['every'] === 'called') return zfsmScheduleWhen($job).' (its Script Line is in Settings, Schedules)';
 	$next = $job['every'] === 'cron' && $now !== null ? zfsmScheduleNext($job, $now) : null;
-	return zfsmScheduleWhen($job).($next !== null ? ', next at '.date(date('Y', $next) === date('Y', $now) ? 'D j M H:i' : 'D j M Y H:i', $next) : '');
+	return zfsmScheduleWhen($job).($next !== null ? ', next at '.zfsmScheduleDateText($next, $now) : '');
+}
+
+// $at as Save's answers and Settings' Last Run say it: with its year only when that is not $now's.
+function zfsmScheduleDateText($at, $now) {
+	return date(date('Y', $at) === date('Y', $now) ? 'D j M H:i' : 'D j M Y H:i', $at);
 }
 
 // When cron next runs at $sets after $now, in this server's time zone as cron reads it, so it skips a summer-time gap and runs a repeated

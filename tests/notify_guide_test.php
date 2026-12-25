@@ -51,9 +51,12 @@ $notices = array(
 	array('ZFS Replication', 'Replication of tank/data to backup/data not started: backup/data holds a stopped replication that can?t carry on: the names are too long for the bookmark that keeps the next replication incremental', 'a-stopped-replication-that-cant-carry-on'),
 	array('ZFS Replication', 'Replication of tank/data to backup/data not started: backup/data@x is not on this dataset, so backup/data can?t be updated without destroying it', 'the-copy-no-longer-matches'),
 	array('ZFS Replication', 'Replication of tank/data to backup/data not started: backup/data already holds tank/data@d, which is newer than tank/data@b', 'the-copy-holds-a-newer-snapshot'),
+	array('ZFS Replication', 'Replication of tank/data@c to backup/data failed: cannot receive incremental stream: destination backup/data has been modified. The copy changed after its newest snapshot, usually because a newer one was deleted from it. Roll the copy back to its newest snapshot, then replicate again.', 'the-copy-changed-after-its-newest-snapshot'),
+	array('ZFS Replication', 'Scheduled copies under backup: 1 of 2 dataset(s) copied. Replication of tank/my data@c to backup/my data failed: cannot receive incremental stream: destination backup/my data has been modified. The copy changed after its newest snapshot, usually because a newer one was deleted from it. Roll the copy back to its newest snapshot, and the next run sends the changes', 'scheduled-copies'),
 	array('ZFS Replication', 'Replication of tank/my data to backup/my data not started: backup/my data already holds tank/my data@d, which is newer than tank/my data@b', 'the-copy-holds-a-newer-snapshot'),
 	array('ZFS Replication', 'Replication of tank/my data to backup/my data not started: backup/my data holds a part-received replication of tank/my vol@v, not of this dataset', 'a-stopped-replication-of-another-dataset'),
 	array('ZFS Replication', 'Replication of tank/data to backup/data not started: backup/data already exists and holds no snapshot, so it can?t be updated without destroying it', 'the-name-is-taken'),
+	array('ZFS Replication', 'Replication of tank/data to data on server nas not started: backup/replicas/tower/data on server nas could not be rolled back to c: a server with ZFS Master NG rolls back nothing it is sent, so roll it back there, destroying byhand, and the next replication adds to it', 'roll-a-copy-back-on-its-server'),
 );
 $covered = array();
 foreach ($notices as list($subject, $description, $section)) {
@@ -97,5 +100,41 @@ foreach (array('Scheduled copies under backup: 6 of 6 dataset(s) copied. Snapsho
 }
 same(array(array('alert: ZFS pool tank has errors', 'normal: Resolved: ZFS pool tank has errors', 'normal: ZFS Replication', 'normal: ZFS Replication'), array('alert: https://github.com/chodeus/ZFS-Master-NG/wiki/Warnings#pool-has-errors', 'normal: -', 'normal: -', 'normal: -')),
 	array(file($tmp.'/notify.log', FILE_IGNORE_NEW_LINES), file($tmp.'/link.log', FILE_IGNORE_NEW_LINES)), 'a View link to its section for the problem, none once resolved nor for a normal one');
+
+// zfs's words keep their apostrophes, and a text over 500 characters ends at a word, inside one only when it is a single word.
+same(array("cannot open 'tank/data': ?no?", str_repeat('word ', 99).'words', str_repeat('word ', 98).'word [...]', 'An '.str_repeat('word ', 97).'word [...]', str_repeat('x', 494).' [...]',
+		str_repeat('word ', 90).'word zfs [...]'),
+	array(zfsmNotifyText("cannot open 'tank/data': <no>"), zfsmNotifyText(str_repeat('word ', 99).'words'), zfsmNotifyText(str_repeat('word ', 101)),
+		zfsmNotifyText('An '.str_repeat('word ', 101)), zfsmNotifyText(str_repeat('x', 600)), zfsmNotifyText(str_repeat('word ', 91).'zfs '.zfsmReplicaHostTyped('backup/my films of '.str_repeat('x', 60)))),
+	'a notification\'s text');
+
+// Discord's agent from before Unraid 7.2, which an upgrade keeps: the description, a blank line and the message, put in JSON as they are in up to three
+// parts of 1024 characters. What Discord shows of the notification zfsnotify sent, or null when a part breaks the JSON, as Discord then drops it all.
+putenv('ZFSM_TEST_NOTIFY_DETAIL_LOG='.$tmp.'/detail.log');
+putenv('ZFSM_TEST_NOTIFY_MESSAGE_LOG='.$tmp.'/message.log');
+$discord = function($description, $message) use ($tmp) {
+	@unlink($tmp.'/detail.log');
+	@unlink($tmp.'/message.log');
+	same(true, zfsnotify('ZFS Replication', $description, $message, 'warning'), 'sent');
+	$said = substr(file_get_contents($tmp.'/detail.log'), strlen('warning: '), -1);
+	$message = substr(file_get_contents($tmp.'/message.log'), 0, -1);
+	$parts = array_map(function($part) { return json_decode('"'.$part.'"'); }, str_split(substr($message === '' ? $said : $said.'\n\n'.$message, 0, 3072), 1024));
+	return in_array(null, $parts, true) ? null : implode('', $parts);
+};
+same("errors: 2 data errors.\n\n  pool: tank\n state: DEGRADED\nconfig:\n\n NAME  STATE\n   sda 'x' ?y", $discord('errors: 2 data errors.', "  pool: tank\n state: DEGRADED\nconfig:\n\n\tNAME  STATE\n\t  sda \"x\" \\y"),
+	'a pool\'s status keeps its lines');
+same("Run zfs allow backup mount 'backup/my films', then zfs unmount 'backup/my films/a b'.", $discord('Run zfs allow backup mount '.zfsmReplicaHostTyped('backup/my films').', then zfs unmount '.zfsmReplicaHostTyped('backup/my films/a b').'.', ''),
+	'a name to type at a shell goes in quotes');
+foreach (array(1024, 2048, 3072) as $cut) foreach (range(0, 3) as $before) {
+	$line = str_repeat('x', $cut - strlen('Said.\n\n') - $before);
+	$said = (string)$discord('Said.', $line."\nlast");
+	same(array(true, $cut < 3072), array(strpos($said, "Said.\n\n".$line) === 0, substr($said, -5) === "\nlast"), 'a line break '.$before.' before the cut at '.$cut);
+}
+// The blank line before the message on a cut, and a break in the description, with a message and without one: a space at most is added.
+$shown = function($description, $message) use ($discord) { return str_replace(' ', '', (string)$discord($description, $message)); };
+foreach (range(1018, 1025) as $length) {
+	$x = str_repeat('x', $length);
+	same(array("$x\n\nlast", "$x\ny\n\nlast", "$x\ny"), array($shown($x, 'last'), $shown("$x\ny", 'last'), $shown("$x\ny", '')), 'a description of '.$length.' characters');
+}
 
 echo "notify guide tests passed\n";

@@ -23,6 +23,10 @@ assert.match(html({objects: ['a', 'b'], clones: [], held: [], automatic: 2}, 'h'
 assert.match(html({newer: ['a'], clones: [], automatic: 1}, 'h'), /1 of these was made by Sanoid or Syncoid/, 'rollback too, in the singular');
 assert.doesNotMatch(html({objects: ['a'], clones: [], held: [], automatic: 0}, 'h'), /Sanoid/, 'none counted, no line');
 assert.doesNotMatch(html({error: 'nope', boot_pool: 'flash', automatic: 3}, 'h'), /boots from|Sanoid/, 'an error shows only itself');
+// The newest snapshot of a Read Only dataset (zfsmCopyBases): what a copy loses without it, the name escaped.
+assert.match(html({objects: ['backup/a@x', 'backup/<b>@y'], clones: [], held: [], copy_base: 'backup/<b>@y'}, 'h'),
+  /<\/ul><p style="color:#e22828;margin:\.5em 0">backup\/&lt;b&gt;@y is the newest snapshot of this Read Only dataset\. If the dataset is a copy, the next copy into it builds on this snapshot and usually fails without it\.<\/p>$/);
+assert.doesNotMatch(html({objects: ['backup/a@x'], clones: [], held: [], copy_base: ''}, 'h'), /newest/, 'none, no line');
 
 const many = html({objects: Array.from({length: 60}, (_, n) => `tank@${n}`), clones: [], held: []}, 'h');
 assert.equal((many.match(/<li/g) || []).length, 51, 'a long list is capped');
@@ -113,6 +117,9 @@ assert.equal(context.zfsmReplicatePlanHtml({can_proceed: false, error: '', serve
 assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'full', size: 1, raw: false, server: 'nas', area: 'a/b'}), /^<p[^>]*>On nas, copies go inside a\/b\.<\/p><p[^>]*>The first replication/, 'and above the plan');
 assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'incremental', since: 'v', size: 1, raw: false, type: 'volume', server: 'nas', area: 'a/b'}), /has no \/dev\/zvol device, so/, 'a volume\'s copy there never had a device to remove');
 assert.equal(context.zfsmReplicatePlanHtml({can_proceed: false, error: ''}), '', 'no destination yet: no plan');
+assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'incremental', since: 'a', size: 1, raw: false, rollback: {to: 'a<1', guid: '9', gone: 'b, c&d'}}),
+  /^<p[^>]*>First it rolls the copy back to a&lt;1, destroying b, c&amp;d there, which this dataset does not have\.<\/p><p[^>]*>Sends only the changes since a, /,
+  'Make Permanent\'s rollback: said first in the plan, escaped');
 assert.match(context.zfsmReplicatePlanHtml({can_proceed: false, error: 'The copy goes <inside>'}), /color:#e22828[\s\S]*The copy goes &lt;inside&gt;/, 'a refusal shows, escaped');
 assert.equal(context.zfsmReplicatePlanHtml({can_proceed: false, error: 'b/<x> already holds d', server: 'nas', area: 'a/b',
   refusal: {fact: 'b/<x> already holds d, which is newer than b', impact: 'Replicate can\'t send an older snapshot to it', guide: 'the-copy-holds-a-newer-snapshot'}}),
@@ -123,6 +130,8 @@ assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'full', siz
 assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'full', size: null, holder: true}), /It replaces the empty dataset there, made to hold the copies below it, which stay\./, 'a copy onto a holder says it replaces it');
 assert.doesNotMatch(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'full', size: null, holder: false}), /replaces the empty dataset/, 'only onto a holder');
 assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'incremental', since: 'a<b', size: null, raw: true, how: 'copy'}), /changes since a&lt;b\.<\/p>[\s\S]*Sent raw/, 'a size not yet known is left out; an encrypted dataset\'s copy goes raw');
+assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'clone', base: 'tank/a<1@k', origin: 'backup/a&1@k', size: 2048, type: 'volume'}),
+  /^<p[^>]*>Sends only the changes since tank\/a&lt;1@k, which this dataset was made from, about 2 KiB\. The copy is a clone of backup\/a&amp;1@k, which can't be removed while this copy is there\.<\/p>[\s\S]*has no \/dev\/zvol device, so nothing/, 'a clone\'s first copy names both, and has no device to remove');
 // How an encrypted dataset goes, and why: as picked (only Raw needs saying), as its copy was made, as the stopped run went, or as picked
 // on a server that can't say how its copy was made. An unencrypted one says nothing.
 const sent = how => (context.zfsmReplicatePlanHtml(Object.assign({can_proceed: true, mode: 'incremental', since: 'a', size: null, server: 'n<s'}, how)).match(/<p[^>]*>((?:Sent|n&lt;s runs)[^<]*)<\/p>/) || [])[1] || '';
@@ -186,7 +195,7 @@ assert.match(schedules, /^<div style="text-align:left"><div role="group" aria-la
   'Snapshots and Replication each have their own labelled part');
 assert.match(replicate, /<p id="zfsm-replicate-repeat-help" style="[^"]*display:none">A repeat runs now, then as Repeat says, and takes a new snapshot each run; Settings lists it\. A ZFS Master NG server's Keep Replicas decides what its copy keeps\. <a [^>]*#replicate-repeats"[^>]*>Guide<\/a><\/p><\/div>$/,
   'Replicate says what a repeat does in one line, hidden until one is picked');
-assert.match(replicate, /id="zfsm-replicate-copy-keeps-row"[\s\S]*<\/p><p id="zfsm-replicate-remake-row" style="[^"]*display:none"><label><input id="zfsm-replicate-remake" type="checkbox"> If the copy is gone, make it again \(sends everything\)<\/label><\/p><p id="zfsm-replicate-replace-row" style="margin:\.5em 0"><label><input id="zfsm-replicate-replace" type="checkbox"> Replace a copy that no longer matches \(it is renamed, not destroyed\)<\/label><\/p><div id="zfsm-replicate-plan"/,
+assert.match(replicate, /id="zfsm-replicate-copy-keeps-row"[\s\S]*<\/p><p id="zfsm-replicate-remake-row" style="[^"]*display:none"><label class="swal2-checkbox"><input type="checkbox" id="zfsm-replicate-remake"><span class="swal2-label">If the copy is gone, make it again \(may send everything\)<\/span><\/label><\/p><p id="zfsm-replicate-replace-row" style="margin:\.5em 0"><label class="swal2-checkbox"><input type="checkbox" id="zfsm-replicate-replace"><span class="swal2-label">Replace a copy that no longer matches \(it is renamed, not destroyed\)<\/span><\/label><\/p><div id="zfsm-replicate-plan"/,
   'If the copy is gone, after Copy Keeps, unticked and hidden until a repeat is picked; then Replace, unticked and shown for This server; each named by its label');
 
 console.log('destroy and rollback dialog tests passed');
