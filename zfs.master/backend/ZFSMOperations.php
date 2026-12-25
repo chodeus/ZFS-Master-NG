@@ -515,7 +515,7 @@ function getDatasetProperty($zpool, $zdataset, $zproperty) {
 
 function getAllDatasetProperties($zdataset, $ext) {
 	if (!zfsmDatasetExists($zdataset)) return array('_error' => 'Dataset does not exist');
-	$columns = zfsmDatasetColumns();
+	$columns = array_merge(zfsmDatasetColumns(), array('canmount'));
 	$result = runProcess('zfs', array('list', '-H', '-p', '-o', implode(',', $columns), $zdataset));
 	if (($result['code'] ?? 1) !== 0) return array('_error' => zfsmCommandError($result, 'Unable to read dataset properties'));
 	$rows = zfsmParseTable($result['output'], $columns);
@@ -558,7 +558,7 @@ function zfsmHasChildDatasets($zdataset, $exclusion_pattern = '') {
 }
 
 function zfsmAllowedDatasetProperties() {
-	return array('mountpoint', 'compression', 'quota', 'recordsize', 'atime', 'xattr', 'primarycache', 'readonly', 'casesensitivity', 'sync');
+	return array('mountpoint', 'canmount', 'compression', 'quota', 'recordsize', 'atime', 'xattr', 'primarycache', 'readonly', 'casesensitivity', 'sync');
 }
 
 function zfsmSafePropertyValue($property, $value) {
@@ -675,8 +675,32 @@ function renameDataset($zdataset, $new_name, $force, $cfg) {
 
 function setDatasetProperty($zdataset, $property, $value) {
 	if (!zfsmDatasetExists($zdataset) || !in_array($property, zfsmAllowedDatasetProperties(), true) || !zfsmSafePropertyValue($property, (string)$value)) return zfsmFailure($property, 'Invalid dataset, property, or value');
+	// emhttpd's own zfs mount <pool> fails while it is off, and the pool then shows as unmountable.
+	if ($property === 'canmount' && strpos($zdataset, '/') === false) return zfsmFailure($property, "Unraid mounts a pool's own dataset itself, so its Can Mount stays as it is");
 	$result = $value === 'inherit' ? runProcess('zfs', array('inherit', $property, $zdataset)) : runProcess('zfs', array('set', $property.'='.$value, $zdataset));
-	return commandAnswer($property, $result);
+	if ($property === 'canmount' && $value === 'on' && ($result['code'] ?? 1) === 0) return zfsmExplainBusy(zfsmMountCanMount($zdataset), $zdataset);
+	$answer = commandAnswer($property, $result);
+	foreach ($answer['failed'] as $subject => $why) $answer['failed'][$subject] = zfsmBusyExplained($why, $zdataset);
+	return $answer;
+}
+
+// Mounts $zdataset once its canmount is on, as zfs set does not (libzfs_dataset.c zfs_prop_set_list), or it would show only after the next start.
+function zfsmMountCanMount($zdataset) {
+	$done = 'Can Mount is on';
+	$rows = zfsmKeyRows($zdataset);
+	if (!isset($rows[$zdataset])) return zfsmFailure($zdataset, $done.', but whether it is mounted could not be read'.(is_string($rows) ? ': '.$rows : ''));
+	$row = $rows[$zdataset];
+	$where = $row['mountpoint'];
+	if ($where === 'none' || $where === 'legacy') return array('succeeded' => array($zdataset => $done.'; zfs does not mount it while its mountpoint is '.$where), 'failed' => array());
+	$locked = $row['key'] === 'unavailable' ? $row['root'] : zfsmLockedAbove($zdataset, $rows);
+	$waits = $locked === null ? array() : array($zdataset => $locked);
+	$answer = array('succeeded' => array($zdataset => 0), 'failed' => array());
+	if ($row['mounted'] !== 'yes') $answer = zfsmMountPicked($zdataset, $done, $rows, $waits ? array() : array($zdataset => $row), $waits);
+	if (($answer['succeeded'][$zdataset] ?? '') !== 0) return $answer;
+	// Each receive sets it (zfsmReplicateReceiveArgs).
+	$copy = getDatasetProperty(explode('/', $zdataset, 2)[0], $zdataset, 'readonly') === 'on' ? '. It is Read Only: if it is a copy, the next copy into it sets Can Mount to noauto again' : '';
+	$answer['succeeded'][$zdataset] = $done.', and it is mounted at '.$where.$copy;
+	return $answer;
 }
 
 function promoteDataset($zdataset, $zforce = 0) {

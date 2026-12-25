@@ -1,5 +1,5 @@
 <?php
-// Lock and Unlock (include/ZFSMKeys.php) as the Actions menu posts them, through the fake zfs's small pool (ZFSM_TEST_REPL_DIR).
+// Lock, Unlock (include/ZFSMKeys.php) and Edit Dataset's Can Mount as the Actions menu posts them, through the fake zfs's small pool (ZFSM_TEST_REPL_DIR).
 
 error_reporting(E_ALL);
 set_error_handler(function($severity, $message, $file, $line) {
@@ -279,5 +279,68 @@ same(array(array('tank/restore/private' => 'no'), array('tank/restore/private' =
 same(array('succeeded' => array('tank/vault' => 0, 'tank/restore' => 0, 'tank/restore/private' => 0, 'tank/vault/docs' => 0, 'tank/vault/a' => 0, 'tank/vault/docs/deep' => 0,
 	'tank/box/vclone' => 0), 'failed' => array()), unlockDataset('tank/vault', 'secret-pass'), 'Unlock names one with its own key below a clone made elsewhere');
 same(array('tank/restore/private' => 'yes'), $state('mounted', $private), 'Unlock mounts again one with its own key below a clone made elsewhere');
+
+// Can Mount: On mounts it too, as zfs set does not, and says where, or why it is not mounted; Noauto leaves it as it is; Off unmounts it.
+$back = 'tank/plain/back';
+$comes = function($props = array()) use ($fresh, $work, $back) {
+	$fresh();
+	file_put_contents($work.'/pool/datasets', $back."\tfilesystem\n", FILE_APPEND);
+	file_put_contents($work.'/pool/props', implode("\n", array_merge(array("$back\tcanmount\tnoauto", "$back\tmounted\tno"), $props))."\n", FILE_APPEND);
+};
+$can = function($value) use ($state, $ran, $back) {
+	$answer = setDatasetProperty($back, 'canmount', $value);
+	return array($answer['succeeded'], $answer['failed'], $state('canmount', array($back))[$back], $state('mounted', array($back))[$back], $ran('mount'));
+};
+$on = array($back => 'Can Mount is on, and it is mounted at /mnt/'.$back);
+$comes();
+same('noauto', getAllDatasetProperties($back, 0)['canmount'] ?? null, 'the dialog opens on what it is now');
+same(array($on, array(), 'on', 'yes', array('mount '.$back)), $can('on'), 'a dataset brought back from a copy is mounted by On');
+same(array($on, array(), 'on', 'yes', array('mount '.$back)), $can('on'), 'one mounted already is not mounted again');
+same(array(array('canmount' => 0), array(), 'noauto', 'yes', array('mount '.$back)), $can('noauto'), 'Noauto leaves it mounted');
+same(array(array('canmount' => 0), array(), 'off', 'no', array('mount '.$back)), $can('off'), 'Off unmounts it');
+$comes(array("$back\treadonly\ton"));
+same(array(array($back => $on[$back].'. It is Read Only: if it is a copy, the next copy into it sets Can Mount to noauto again'), array(), 'on', 'yes', array('mount '.$back)), $can('on'), 'On of what may be a copy');
+foreach (array('none', 'legacy') as $where) {
+	$comes(array("$back\tmountpoint\t$where"));
+	same(array(array($back => 'Can Mount is on; zfs does not mount it while its mountpoint is '.$where), array(), 'on', 'no', array()), $can('on'), "On with its mountpoint $where");
+}
+$comes(array("$back\tencryption\taes-256-gcm", "$back\tkeystatus\tunavailable"));
+same(array(array($back => "Can Mount is on; not mounted while '$back' is locked"), array(), 'on', 'no', array()), $can('on'), 'On of a locked one');
+$comes(array("tank/plain\tencryption\taes-256-gcm", "tank/plain\tkeystatus\tunavailable"));
+same(array(array($back => "Can Mount is on; not mounted while 'tank/plain' is locked"), array(), 'on', 'no', array()), $can('on'), 'On of one below a locked one, whose mount would hide it');
+// One mounted in its folder, as one below it mounted first or left by Off: unmounted first and mounted again after, as Unlock does, so its files stay in sight.
+$inside = function() use ($comes, $work, $back) {
+	$comes(array("$back/kid\tmounted\tyes"));
+	file_put_contents($work.'/pool/datasets', "$back/kid\tfilesystem\n", FILE_APPEND);
+};
+$inside();
+same(array($on + array($back.'/kid' => 0), array(), 'on', 'yes', array('mount '.$back, 'mount '.$back.'/kid')), $can('on'), 'On mounts one inside its folder again after it');
+same(array('unmount '.$back.'/kid'), $ran('unmount'), 'having unmounted it first');
+$inside();
+putenv('ZFSM_TEST_UNMOUNT_FAIL='.$back.'/kid');
+list($done, $failed, $value, $mounted_now, $mounts) = $can('on');
+putenv('ZFSM_TEST_UNMOUNT_FAIL');
+same(array(array(), array($back.'/kid', $back), 'on', 'no', array(), 'Can Mount is on, but not mounted, as a dataset mounted in its folder could not be unmounted',
+	"cannot unmount '/mnt/$back/kid': pool or dataset is busy. No process using it could be found; a reboot may clear a stale mount."),
+	array($done, array_keys($failed), $value, $mounted_now, $mounts, $failed[$back], $failed[$back.'/kid']), 'one there that is busy is not hidden, and is told');
+$comes();
+putenv('ZFSM_TEST_MOUNT_FAIL='.$back);
+same(array(array(), array($back => "Can Mount is on, but not mounted: cannot mount '/mnt/$back': directory is not empty"), 'on', 'no', array('mount '.$back)), $can('on'), 'a mount that fails is told, with what was set');
+putenv('ZFSM_TEST_MOUNT_FAIL');
+$comes();
+putenv('ZFSM_TEST_BELOW_FAIL=quiet');
+same(array(array(), array($back => 'Can Mount is on, but whether it is mounted could not be read: zfs list failed (exit 1)'), 'on', 'no', array()), $can('on'), 'a pool that could not be read');
+putenv('ZFSM_TEST_BELOW_FAIL');
+$comes();
+putenv('ZFSM_TEST_SET_FAIL=1');
+same(array(array(), array('canmount' => "cannot set property for '$back': permission denied"), 'noauto', 'no', array()), $can('on'), 'a set zfs refuses mounts nothing');
+putenv('ZFSM_TEST_SET_FAIL');
+// Off of one in use: zfs only says busy.
+$comes(array("$back\tmounted\tyes"));
+putenv('ZFSM_TEST_UNMOUNT_FAIL='.$back);
+same(array('canmount' => "cannot unmount '/mnt/$back': pool or dataset is busy. No process using it could be found; a reboot may clear a stale mount."), setDatasetProperty($back, 'canmount', 'off')['failed'], 'Off of a busy one says what uses it');
+putenv('ZFSM_TEST_UNMOUNT_FAIL');
+// Unraid's zfs mount <pool> would fail at the next start.
+same(array(array('canmount' => "Unraid mounts a pool's own dataset itself, so its Can Mount stays as it is"), array()), array(setDatasetProperty('tank', 'canmount', 'off')['failed'], $ran('set canmount=off tank')), "a pool's own dataset is refused");
 
 echo "dataset key tests passed\n";

@@ -151,6 +151,23 @@ async function confirm() {
   (await open('editDatasetProperty', 'tank/data', 'mountpoint')).querySelector('input').value = '/mnt/tank/moved';
   assert.deepEqual(await confirm(), {cmd: 'editdatasetproperty', zdataset: 'tank/data', property: 'mountpoint', value: '/mnt/tank/moved'});
 
+  // Can Mount, of a dataset brought back from a copy: opens on Noauto; each choice says when it is mounted.
+  properties = {canmount: 'noauto'};
+  select = (await open('editDatasetProperty', 'tank/data', 'canmount')).querySelector('select');
+  assert.deepEqual([select.value, Array.from(select.options, option => option.value + ': ' + option.textContent)],
+    ['noauto', ['on: On: mount it now and at every start', 'noauto: Noauto: mount it only when asked', 'off: Off: unmount it, and never mount it']]);
+  select.value = 'on';
+  assert.deepEqual(await confirm(), {cmd: 'editdatasetproperty', zdataset: 'tank/data', property: 'canmount', value: 'on'});
+  // On again, though it reads On already: its mount may have failed, or waited for a key.
+  properties = {canmount: 'on'};
+  assert.equal((await open('editDatasetProperty', 'tank/data', 'canmount')).querySelector('select').value, 'on');
+  assert.deepEqual(await confirm(), {cmd: 'editdatasetproperty', zdataset: 'tank/data', property: 'canmount', value: 'on'}, 'On is sent again');
+  properties = {canmount: 'off'};
+  await open('editDatasetProperty', 'tank/data', 'canmount');
+  posts.length = 0;
+  await confirm();
+  assert.deepEqual(posts, [], 'an unchanged Off was sent');
+
   (await open('moveDirectory', '/mnt/tank/data/dir')).querySelector('input').value = '/mnt/tank/data/moved';
   assert.deepEqual(await confirm(), {cmd: 'movedirectory', directory: '/mnt/tank/data/dir', newname: '/mnt/tank/data/moved'});
 
@@ -1267,6 +1284,19 @@ async function confirm() {
       'Replace shows for This server and the ZFS host box, and ticking it plans with it; for nas it is hidden, and not sent though still ticked');
     window.Swal2.close();
   }
+
+  // Edit Dataset offers Can Mount for a filesystem; a volume has none, and Unraid mounts a pool's own.
+  const editItems = (type, dataset = 'tank/new') => {
+    window.addDatasetContext('tank', dataset, 0, 'menu', 1, 'none', '', type);
+    return menu.find(option => option.text === 'Edit Dataset').subMenu;
+  };
+  assert.equal(editItems('volume').find(option => option.text === 'Can Mount'), undefined);
+  assert.deepEqual(['Can Mount', 'Mountpoint'].map(text => editItems('filesystem', 'tank').some(option => option.text === text)), [false, true], "a pool's own dataset");
+  properties = {canmount: 'off'};
+  editItems('filesystem').find(option => option.text === 'Can Mount').action({preventDefault() {}});
+  await settle();
+  assert.equal(window.document.querySelector('.swal2-html-container select[name="canmount"]').value, 'off', 'the menu opens its dialog');
+  window.Swal2.close();
 
   // Rewrite Files: offered on a filesystem where zfs rewrite exists, reviewed, then started.
   const rewriteItem = (type, available) => {
