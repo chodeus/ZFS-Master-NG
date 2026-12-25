@@ -212,5 +212,14 @@ mkdir(zfsmScheduleLastFile('cc000001').'.tmp'.getmypid());
 $ran();
 rmdir(zfsmScheduleLastFile('cc000001').'.tmp'.getmypid());
 same(1, $logged('/ Schedule cc000001: Last Run in Settings could not be updated, so it may show an older run$/'), 'a Last Run that could not be kept is logged');
+// After a restart, a script's call refused before any run's lock makes the folder (zfsmJobLock) is the first to write there.
+array_map('unlink', glob(zfsmJobDir('schedule').'/*'));
+rmdir(zfsmJobDir('schedule'));
+file_put_contents($root.'/var/local/emhttp/var.ini', "mdState=\"STOPPED\"\nfsState=\"Stopped\"\n");
+$before = time();
+same(1, zfsmScheduleCall('cc000001', $cfg, $before)[0], 'a script\'s call while the array is stopped, the folder not there yet');
+unlink($root.'/var/local/emhttp/var.ini');
+$kept = zfsmScheduleLast('cc000001');
+same(array('problem', true), array($kept['result'] ?? null, ($kept['at'] ?? 0) >= $before && $kept['at'] <= time()), 'its Last Run: had a problem, when it was refused');
 
 echo "schedule notify tests passed\n";
