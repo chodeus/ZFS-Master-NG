@@ -108,6 +108,14 @@ $trusted = $where();
 same(array(array('backup/data', 'backup/data/kid'), array('pool/x on server box'), false), array($trusted[0], $trusted[1], $trusted[2] === $unknown[2]),
 	'a trusted server\'s copy: by hand, and the token changes');
 same(array('pool/x on server box'), zfsmSwitchPermanentReview($aside)['by_hand'], 'and the review says so');
+$marks_now = $read('pool/marks');
+$hy = bin2hex('box@pool/y');
+$zfs('bookmark', 'tank/data@b', "tank/data#zfsmr_$hy");
+$add('marks', array("$aside#zfsm_{$hy}_c\t3\t3"));
+$another = $where();
+same(array($trusted[0], array('pool/x on server box', 'pool/y on server box'), false), array($another[0], $another[1], $another[2] === $trusted[2]),
+	'another copy there, its mark made already: only the list by hand grows, and the token changes');
+$pool('marks', $marks_now);
 same(array('', ''), array(zfsmReplicaRemoteRemove('box'), zfsmReplicaHostAdd('box', '10.0.20.11', 22, 'backup', $host_key, zfsmKeyFingerprint($host_key))), 'box made a ZFS host');
 same($unknown, $where(), 'a ZFS host\'s copy: a run may roll it back');
 file_put_contents($work.'/ssh/remotes.json', 'not json');

@@ -553,6 +553,7 @@ async function confirm() {
   assert.deepEqual(await permanentOutcome(JSON.stringify({succeeded: [], failed: {[asideName]: 'Nothing was made permanent: tank/data is busy'}})),
     ['Make Permanent Result', '\u2003\u2003' + asideName + ': Nothing was made permanent: tank/data is busy', 'error', null], 'a failure, as an error');
   assert.deepEqual(await permanentOutcome('<br>Fatal error'), ['Make Permanent Result', 'The answer could not be read. Whether it was made permanent is not known: reload the page to see.', 'error', null], 'an unreadable answer');
+  assert.deepEqual(await permanentOutcome('1'), ['Make Permanent Result', 'The answer could not be read. Whether it was made permanent is not known: reload the page to see.', 'error', null], 'an answer that is no object');
   assert.deepEqual(await permanentOutcome(null), ['Make Permanent Result', 'The request failed. Whether it was made permanent is not known: reload the page to see.', 'error', null], 'a failed request');
   // Unlock takes any passphrase ZFS does (512 bytes at most), as Create Dataset sets one.
   window.eval(handlers('function unlockDataset(', 'function lockDataset('));
