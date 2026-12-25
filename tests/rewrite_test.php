@@ -13,6 +13,8 @@ require __DIR__.'/fixtures/fake_bin_guard.php';
 $GLOBALS['zfsm_feed'] = array();
 function publish($channel, $message) {
 	$sent = json_decode($message, true);
+	// An array stop's SIGUSR1, as it lands with this message, when a test arms it.
+	if ($sent['op'] === ($GLOBALS['zfsm_stop_at'] ?? '')) $GLOBALS['zfsm_stopping'] = true;
 	$GLOBALS['zfsm_feed'][] = $sent['op'].(isset($sent['data']['files']) ? ' '.$sent['data']['files'] : '');
 }
 
@@ -132,6 +134,37 @@ putenv('ZFSM_TEST_REWRITE_FAIL');
 // zfsmSafeText turns quotes into ?, as for every name a notification carries.
 same(array('warning: Rewrite of tank/data failed after 5 files rewritten: failed to rewrite \''.$work.'/data/locked\': Device or resource busy'), $read('notify-detail.log'), 'the warning names the failure');
 same(array('rewrite_start', 'rewrite_stop'), $GLOBALS['zfsm_feed'], 'a failed run still clears the row');
+
+// One an array stop ends (array_checks_test.php ends a real one) is told, as nothing carries it on: a stop that came before zfs started, which it ends too.
+$GLOBALS['zfsm_stop_at'] = 'rewrite_start';
+$reset();
+putenv('ZFSM_TEST_REWRITE_PAUSE=30');
+$began = microtime(true);
+same(array(1, true), array(zfsmRunRewrite('tank/data', false), microtime(true) - $began < 10), 'a stopped rewrite returns 1, and its zfs ends');
+putenv('ZFSM_TEST_REWRITE_PAUSE');
+$stopped = 'warning: Rewrite of tank/data stopped: the array is stopping. Start it again once the array is up: it begins with the first file';
+same(array(array($stopped), false), array($read('notify-detail.log'), zfsmJobRunning(zfsmJobLockFile('tank/data', 'rewrite'))), 'the warning says what to do, its lock free');
+// One that failed as the stop came says that too; one that was done by then finished.
+$GLOBALS['zfsm_stop_at'] = 'rewrite_stop';
+$GLOBALS['zfsm_stopping'] = false;
+$reset();
+putenv('ZFSM_TEST_REWRITE_FAIL=1');
+same(array(1, array($stopped.". Before the stop: failed to rewrite '".$work."/data/locked': Device or resource busy")), array(zfsmRunRewrite('tank/data', false), $read('notify-detail.log')), 'what failed before the stop');
+putenv('ZFSM_TEST_REWRITE_FAIL');
+$GLOBALS['zfsm_stopping'] = false;
+$reset();
+same(array(0, array('normal: Rewrite of tank/data finished: 5 files rewritten')), array(zfsmRunRewrite('tank/data', false), $read('notify-detail.log')), 'done as the stop came: finished, and told');
+$GLOBALS['zfsm_stop_at'] = '';
+$GLOBALS['zfsm_stopping'] = false;
+// Started as the array stops: it gives its lock back, unused.
+$GLOBALS['zfsm_root'] = $work.'/root';
+mkdir($work.'/root/var/local/emhttp', 0700, true);
+mkdir($work.'/root/var/log', 0700, true);
+file_put_contents($work.'/root/var/local/emhttp/var.ini', "fsState=\"Stopping\"\n");
+$reset();
+same(1, zfsmRunRewrite('tank/data', false), 'one while the array is stopping does not run');
+same(array(array(), array('warning: Rewrite of tank/data not started: the array is stopping'), false), array($read('rewrite.log'), $read('notify-detail.log'), zfsmJobRunning(zfsmJobLockFile('tank/data', 'rewrite'))), 'says why, its lock free');
+unset($GLOBALS['zfsm_root'], $GLOBALS['zfsm_stopping']);
 
 // A long name still runs: the lock file is named by the guid.
 $reset();

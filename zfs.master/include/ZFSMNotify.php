@@ -43,10 +43,13 @@ function zfsmNotifyGuide($subject, $description) {
 	return $guide;
 }
 
-// Whether Unraid's notify script took the notification. The link mirrors zfsmGuideLink (frontend/ZFSMForm.js); $guide: the text it goes by, else $description.
+// zfsmNotifySend for a run that the next one carries on: one an array stop ends (zfsmJobsStop) only logs.
 function zfsnotify($subject, $description, $message, $type = 'normal', $guide = null) {
-	// A run an array stop ends (zfsmJobsStop) only logs.
-	if (zfsmJobStopping()) return false;
+	return !zfsmJobStopping() && zfsmNotifySend($subject, $description, $message, $type, $guide);
+}
+
+// Whether Unraid's notify script took the notification. The link mirrors zfsmGuideLink (frontend/ZFSMForm.js); $guide: the text it goes by, else $description.
+function zfsmNotifySend($subject, $description, $message, $type, $guide = null) {
 	$notify = ($GLOBALS['docroot'] ?? '/usr/local/emhttp').'/plugins/dynamix/scripts/notify';
 	list($said, $more) = zfsmNotifyUncut(zfsmNotifyTyped($description), zfsmNotifyTyped((string)$message));
 	$args = array('-e', 'ZFS Master NG', '-s', $subject, '-d', $said, '-m', $more, '-i', $type);

@@ -460,7 +460,7 @@ $scripts = array(
 	array('/usr/bin/php', '-q', '/usr/local/emhttp/plugins/zfs.master/scripts/rewrite.php', 'tank/data'),
 	array('php-fpm: pool www'),
 );
-same(array(1, 1, 1, 1, 1, 0, 0, 0, 0, 0), array_map(function($words) { return preg_match(ZFSM_JOBS_STOPPED, implode("\0", $words)."\0"); }, $scripts), 'the runs an array stop ends, by their command line');
+same(array(1, 1, 1, 1, 1, 0, 0, 0, 1, 0), array_map(function($words) { return preg_match(ZFSM_JOBS_STOPPED, implode("\0", $words)."\0"); }, $scripts), 'the runs an array stop ends, by their command line');
 same(array(0, 0), array(zfsmJobsStop(1), $logged('/ Array stop: /')), 'none running: nothing to do');
 // Only a zfs stuck on a disk outlives SIGKILL, so its line is checked here alone.
 same('Array stop: 2 process(es) of ZFS Master NG runs had not ended after 20 seconds, so they were killed; 1 was still ending 5 seconds later and may keep a pool from being released', zfsmJobsKilledSaid(2, 1, 20), 'one the kill has not ended yet is told');
@@ -552,6 +552,32 @@ if ($pcntl) {
 	same(array(true, false, array()), array(microtime(true) - $begin < 5, zfsmJobRunning(zfsmJobLockFile('cache/data', 'replicate')), $read('notify-detail.log')), 'in seconds, its lock free, nothing notified');
 	same(1, preg_match('/ notice \[\d+\] Replication of cache\/data@s to backup\/hand \(in full\) stopped: the array is stopping\. Replicate it again to carry on from where it stopped\.$/m', $job_log()), 'it logged why, for a run by hand');
 	same(1, count(preg_grep('/^backup\/hand\treceive_resume_token\ttok:cache\/data@s$/', $read('pool/props'))), 'and its copy can carry on');
+	// Rewrite, which no run carries on: its notification says to start it again.
+	mkdir($work.'/data');
+	putenv('ZFSM_TEST_REWRITE_LOG='.$work.'/rewrite.log');
+	putenv('ZFSM_TEST_REWRITE_PAUSE=30');
+	$props = $read('pool/props');
+	$pool('props', array_merge($props, array("cache/data\tmounted\tyes", "cache/data\tmountpoint\t".$work.'/data')));
+	$reset();
+	same(array('cache/data' => 'Rewrite started; a notification says when it is done'), zfsmStartRewrite('cache/data', false)['succeeded'], 'a rewrite');
+	for ($i = 0; $i < 200 && $read('rewrite.log') === array(); $i++) usleep(50000);
+	usleep(300000);
+	$begin = microtime(true);
+	same(array(0, true), array(zfsmJobsStop(10), microtime(true) - $begin < 5), 'an array stop ends it, in seconds');
+	for ($i = 0; $i < 100 && $read('notify-detail.log') === array(); $i++) usleep(50000);
+	same(array(false, array('warning: Rewrite of cache/data stopped: the array is stopping. Start it again once the array is up: it begins with the first file')),
+		array(zfsmJobRunning(zfsmJobLockFile('cache/data', 'rewrite')), $read('notify-detail.log')), 'its lock free, and told');
+	same(1, preg_match('/ notice \[\d+\] Rewrite of cache\/data stopped: the array is stopping\./m', $job_log()), 'and logged');
+	// Its zfs started after the stop looked, so only the run got the signal: it ends zfs itself.
+	$reset();
+	$run = proc_open(array($work.'/php', '-d', 'auto_prepend_file='.$work.'/php.php', '-q', $docroot.'/plugins/zfs.master/scripts/rewrite.php', 'cache/data'), array(1 => array('file', '/dev/null', 'w')), $pipes);
+	for ($i = 0; $i < 200 && $read('rewrite.log') === array(); $i++) usleep(50000);
+	usleep(300000);
+	$begin = microtime(true);
+	proc_terminate($run, 10);
+	same(array(1, true, 1), array(proc_close($run), microtime(true) - $begin < 5, count(preg_grep('/^warning: Rewrite of cache\/data stopped: /', $read('notify-detail.log')))), 'a rewrite whose zfs the stop missed ends too, and is told');
+	putenv('ZFSM_TEST_REWRITE_PAUSE');
+	$pool('props', $props);
 	// A run that does not end, here a PHP without pcntl, which SIGUSR1 ends at once: what it started is killed.
 	file_put_contents($work.'/php-plain', "#!/bin/sh\nexec ".escapeshellarg(PHP_BINARY)." -n \"\$@\"\n");
 	chmod($work.'/php-plain', 0755);
