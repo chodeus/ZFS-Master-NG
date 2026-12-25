@@ -236,7 +236,7 @@ same(1, preg_match('/^Not removed: for .*, Snapshots Pattern would give the run 
 $removed = array(zfsmScheduleRemove($own, array('snap_pattern' => 'Ymd') + $cfg));
 $removed[] = in_array($own, array_column($stored(), 'id'), true);
 $removed[] = zfsmScheduleRemove($own, array('snap_pattern' => 'Y/m/d-His') + $cfg)['saved'];
-same(array(array('why' => 1, 'saved' => false), true, true), array(array('why' => preg_match('/^Not removed: for (the copies of tank\/apps\/db and below|the snapshot schedule of tank\/apps), Snapshots Pattern would give the run at .* the same snapshot name as .*; add the time to Snapshots Pattern$/',
+same(array(array('why' => 1, 'saved' => false, 'said' => ''), true, true), array(array('why' => preg_match('/^Not removed: for (the copies of tank\/apps\/db and below|the snapshot schedule of tank\/apps), Snapshots Pattern would give the run at .* the same snapshot name as .*; add the time to Snapshots Pattern$/',
 	$removed[0]['why'])) + $removed[0], $removed[1], $removed[2]), 'Remove in Settings is refused where Default would clash, and allowed where not, though ZFS refuses the names');
 // Three repeats set in Replicate of one dataset on Mondays, a pattern of days naming them alike: Remove of one clashes nothing new.
 $repeats = array();

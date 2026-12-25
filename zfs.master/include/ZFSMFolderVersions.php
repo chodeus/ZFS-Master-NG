@@ -101,8 +101,8 @@ function zfsmFolderLeftOf($job, $top, $left, $rows, $mounted) {
 	return $places;
 }
 
-// After a place a mirror would not copy into (a run) or Save refuses (zfsmFolderMirrorHeld).
-define('ZFSM_FOLDER_MIRROR_NOT', 'holds dated versions, which a mirror would remove: pick Dated versions, or another Folder');
+// After a place a mirror would not copy into (zfsmFolderMirrorHeld). A run and a Save it refuses add what to pick (zfsmFolderMirrorPick).
+define('ZFSM_FOLDER_MIRROR_NOT', 'holds dated versions, which a mirror would remove');
 define('ZFSM_FOLDER_MIRROR_UNREAD', 'could not be read, so it may hold dated versions a mirror would remove');
 
 // Why a mirror's --delete into $to could remove a dated version, complete or not (.part), the dataset mounted at $mount does not have,
@@ -113,6 +113,11 @@ function zfsmFolderMirrorHeld($to, $mount) {
 		if (@lstat($mount.'/'.$name) === false) return ZFSM_FOLDER_MIRROR_NOT;
 	}
 	return '';
+}
+
+// $held (zfsmFolderMirrorHeld's) and, for versions found there, what to pick instead.
+function zfsmFolderMirrorPick($held) {
+	return $held.($held === ZFSM_FOLDER_MIRROR_NOT ? ': pick Dated versions, or another Folder' : '');
 }
 
 // The version a run of $job started at $now makes of the dataset at the top of $zdataset's copy in $folder, decided at its first dataset
@@ -132,8 +137,30 @@ function zfsmFolderMirrorOf($zdataset, &$versions, $place, $rows) {
 	if (zfsmUnderAny($zdataset, array_keys($versions))) return false;
 	$held = zfsmFolderMirrorHeld($place, rtrim($rows[$zdataset][1], '/'));
 	if ($held === '') return null;
-	$versions[$zdataset] = array('part' => null, 'why' => $zdataset.' and below were not copied: its folder '.$held, 'problem' => true, 'held' => $held);
+	$versions[$zdataset] = array('part' => null, 'why' => $zdataset.' and below were not copied: its folder '.zfsmFolderMirrorPick($held), 'problem' => true, 'held' => $held);
 	return false;
+}
+
+// Where $job, a folder copy, mirrors into now by the kernel's $mounts; null when its folder is not there, and for Dated versions.
+function zfsmFolderMirrorInto($job, $mounts) {
+	return $job['folder'] === 'mirror' ? zfsmFolderPlace($job['dest'], $mounts)[0] : null;
+}
+
+// Of $datasets, a run's of $job into $folder with parents first, each a mirror refuses (zfsmFolderMirrorOf), none below another: by name, why.
+function zfsmFolderMirrorRefused($job, $datasets, $folder, $rows) {
+	$refused = array();
+	foreach ($datasets as $zdataset) zfsmFolderMirrorOf($zdataset, $refused, zfsmFolderOf($job, $zdataset, $folder), $rows);
+	return array_map(function($version) { return $version['held']; }, $refused);
+}
+
+// Why a run of $job would refuse to mirror $zdataset, one of those it copies ($copying: zfsmFolderPlan's): its place or one above it
+// (zfsmFolderMirrorRefused); '' when it would not. No path in it: diagnostics read a path to the end of its line.
+function zfsmFolderMirrorWhy($job, $copying, $zdataset, $mounts, $rows) {
+	$folder = zfsmFolderMirrorInto($job, $mounts);
+	if ($folder === null) return '';
+	$above = array_filter($copying, function($name) use ($zdataset) { return zfsmUnderAny($zdataset, array($name)); });
+	foreach (zfsmFolderMirrorRefused($job, $above, $folder, $rows) as $at => $held) return 'the folder of '.$at.' '.$held;
+	return '';
 }
 
 // Each version a run of $job began, by top: named, then Versions to keep, when none of its datasets is $missed; else carried on next run.

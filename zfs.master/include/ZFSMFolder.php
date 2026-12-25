@@ -181,21 +181,24 @@ function zfsmFolderSkipped($job, $jobs, $rows) {
 }
 
 // Why a run of $job, a folder copy, would copy nothing of $zdataset now (listed as $row, zfsmScheduleListed's; null when unread: only its
-// folder's reason): as a run says it (zfsmFolderLeft, zfsmFolderEveryNot), or why the dataset whose copy holds it could not be read; '' if none.
+// folder's reason): as a run says it (zfsmFolderLeft, zfsmFolderMirrorWhy, zfsmFolderEveryNot), or why its copy's top could not be read; '' if none.
 function zfsmFolderNotTaken($job, $jobs, $zdataset, $row, $mounts, $cfg, $wait) {
 	$place = zfsmFolderPlace($job['dest'], $mounts)[1];
 	if ($place !== '' || $row === null) return $place;
 	if ($job['dataset'] === '') return zfsmFolderEveryNot($job, $jobs, $zdataset, $mounts, $cfg, $wait);
 	$top = zfsmFolderTopOf($job, $zdataset);
-	$read = $top === $zdataset ? array() : zfsmReadWithin($wait, 'zfs', array_merge(ZFSM_SCHEDULE_COVERED, array('-d', '0', $top)));
+	$above = array();
+	for ($at = $zdataset; $at !== $top; array_unshift($above, $at)) $at = dirname($at);
+	$read = $above ? zfsmReadWithin($wait, 'zfs', array_merge(ZFSM_SCHEDULE_COVERED, array('-d', '0'), $above)) : array();
 	$read = array('code' => zfsmListCode($read, 'zfsmScheduleCoveredLine')) + $read;
-	$rows = array($zdataset => $row) + zfsmScheduleListed($read)[0];
+	$rows = zfsmScheduleListed($read)[0] + array($zdataset => $row);
 	if (!isset($rows[$top])) return zfsmScheduleSnapshotNot($top, $read);
-	return zfsmFolderLeft($job, $jobs, array($zdataset), $rows, zfsmFolderMounted($mounts))[$zdataset] ?? '';
+	$left = zfsmFolderLeft($job, $jobs, array_keys($rows), $rows, zfsmFolderMounted($mounts));
+	return $left[$zdataset] ?? zfsmFolderMirrorWhy($job, array_keys(array_diff_key($rows, $left)), $zdataset, $mounts, $rows);
 }
 
 // Why Copy Every Dataset to a Folder's next run would copy none of $zdataset: its run's plan (zfsmFolderPlan) of what holds it and of each other
-// at the top of a pool whose copy gets that one's name, read as a run reads them; why the one holding it could not be read; '' when it would.
+// at the top of a pool whose copy gets that one's name, read as a run reads them; zfsmFolderMirrorWhy's; why that top could not be read; '' if none.
 function zfsmFolderEveryNot($job, $jobs, $zdataset, $mounts, $cfg, $wait) {
 	$top = zfsmFolderTopOf($job, $zdataset);
 	$name = zfsmFolderName($top);
@@ -204,8 +207,8 @@ function zfsmFolderEveryNot($job, $jobs, $zdataset, $mounts, $cfg, $wait) {
 	$listed = zfsmScheduleCoverRead($cfg, $wait, array_merge(array('-r'), $tops));
 	$rows = zfsmScheduleListed($listed)[0];
 	if (!isset($rows[$top])) return zfsmScheduleSnapshotNot($top, $listed);
-	list($left, , $clashes) = zfsmFolderPlan($job, $jobs, zfsmScheduleCovered($listed, $job, $jobs)[0], $rows, zfsmFolderMounted($mounts));
-	return $left[$zdataset] ?? (isset($clashes[$top]) ? zfsmFolderClashSaid($top, $clashes[$top]) : '');
+	list($left, , $clashes, $copying) = zfsmFolderPlan($job, $jobs, zfsmScheduleCovered($listed, $job, $jobs)[0], $rows, zfsmFolderMounted($mounts));
+	return $left[$zdataset] ?? (isset($clashes[$top]) ? zfsmFolderClashSaid($top, $clashes[$top]) : zfsmFolderMirrorWhy($job, $copying, $zdataset, $mounts, $rows));
 }
 
 // Why a run copies no files of $zdataset, at or below $top in $rows (zfsmScheduleListed); '' when it copies them. No path in it:

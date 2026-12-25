@@ -297,6 +297,10 @@ window.zfsmScheduleRemove('0a1b2c3d');
 posts.pop().done({schedules_html: 'None yet'});
 assert.deepEqual([text('zfsm-schedules-status'), text('zfsm-schedules')], ['', 'None yet'], 'a removal shows the list it answers, and clears the last refusal');
 window.zfsmScheduleRemove('0a1b2c3d');
+posts.pop().done({said: 'Copy Every Dataset to a Folder can\'t copy tank/a and below', schedules_html: 'tank/b to backup/b'});
+assert.deepEqual([text('zfsm-schedules-status'), window.document.getElementById('zfsm-schedules-status').style.color, text('zfsm-schedules')],
+  ['Copy Every Dataset to a Folder can\'t copy tank/a and below', '', 'tank/b to backup/b'], 'one with a note shows it, not as an error, and the list');
+window.zfsmScheduleRemove('0a1b2c3d');
 posts.pop().done({error: 'The schedules were saved, but Unraid\'s crontab could not be rebuilt (x)', schedules_html: 'tank/a to backup/a'});
 assert.deepEqual([text('zfsm-schedules-status'), text('zfsm-schedules')], ['The schedules were saved, but Unraid\'s crontab could not be rebuilt (x)', 'tank/a to backup/a'], 'one saved whose crontab was not rebuilt says so, and shows the list it saved');
 

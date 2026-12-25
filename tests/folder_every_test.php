@@ -248,6 +248,12 @@ $said('cache/a_b', 'cache/ab');
 same(array('Copy Every Dataset to a Folder' => 'its next run copies none of cache/a_b, as cache/a_b and the folder copy of cache_a/b would go into one folder: rename one, or leave cache/a_b out'),
 	$said('cache/ab', 'cache/a_b'), 'and into one with a dataset\'s own');
 file_put_contents(zfsmScheduleFile(), json_encode(array($every, $system)));
+// A new name whose place holds dated versions, as a dataset's own copy once left there: the Mirror copies none of it.
+mkdir($root.'/mnt/disk1/backup/cache_ab/2024-01-01_0000', 0755, true);
+$held = $said('cache/a_b', 'cache/ab');
+exec('rm -rf '.escapeshellarg($root.'/mnt/disk1/backup/cache_ab'));
+$said('cache/ab', 'cache/a_b');
+same(array('Copy Every Dataset to a Folder' => 'its next run copies none of cache/ab, as the folder of cache/ab holds dated versions, which a mirror would remove'), $held, 'a rename into a place that holds dated versions');
 // The mounts unread: none of the others counts as mounted, so no clash is said.
 rename($root.'/proc/self/mounts', $root.'/proc/self/mounts.off');
 $said('cache/a_b', 'cache/ab');

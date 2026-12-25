@@ -459,6 +459,8 @@ $log_lines = array(
 	$note('Copy Every Dataset to a Folder', 'its Leave Out (CanaryLoEv) matched only the old name, so it no longer leaves out tank/CanaryLoEv Was; copies into /mnt/disk1/Canary Every/tank_CanaryLoEv Now from its next run'),
 	$note('Copy Every Dataset to a Folder', 'its next run copies none of tank/CanaryEv_Cd e, as tank/CanaryEv_Cd e and tank_CanaryEv/Cd e would go into one folder: rename one, or leave one out'),
 	$note('Copy Every Dataset to a Folder', 'its next run copies none of tank/CanaryEv_Ro g, as tank/CanaryEv_Ro g is Read Only'),
+	$note('Copy Every Dataset to a Folder', 'its next run copies none of tank/CanaryEv_Vh h, as the folder of tank/CanaryEv_Vh h holds dated versions, which a mirror would remove'),
+	$note('Copy Every Dataset to a Folder', 'its next run copies none of tank/CanaryEv_Vu i, as the folder of tank/CanaryEv_Vu i could not be read, so it may hold dated versions a mirror would remove'),
 	$note('Copy Every Dataset to a Folder', 'its next run copies none of tank/CanaryEv_De f, as tank/CanaryEv_De f and the folder copy of tank_CanaryEv/De f would go into one folder: rename one, '
 		.'or leave tank/CanaryEv_De f out; the copy of the old name stays as it was until you remove it: /mnt/disk1/Canary Every/tank_CanaryEv Old'),
 );
@@ -817,6 +819,10 @@ has('Copy Every Dataset to a Folder: its next run copies none of '.$cd.', as '.$
 	'and a rename\'s note on a clash');
 $ro = 'tank/'.$token('CanaryEv_Ro g');
 has('Copy Every Dataset to a Folder: its next run copies none of '.$ro.', as '.$ro." is Read Only\n", $log, 'and on one the run leaves out');
+$vh = 'tank/'.$token('CanaryEv_Vh h');
+has('Copy Every Dataset to a Folder: its next run copies none of '.$vh.', as the folder of '.$vh." holds dated versions, which a mirror would remove\n", $log, 'and on one whose place holds dated versions');
+$vu = 'tank/'.$token('CanaryEv_Vu i');
+has('Copy Every Dataset to a Folder: its next run copies none of '.$vu.', as the folder of '.$vu." could not be read, so it may hold dated versions a mirror would remove\n", $log, 'or can\'t be read');
 $de = 'tank/'.$token('CanaryEv_De f');
 has('Copy Every Dataset to a Folder: its next run copies none of '.$de.', as '.$de.' and the folder copy of '.$ev.'/'.$token('De f').' would go into one folder: rename one, or leave '.$de
 	.' out; the copy of the old name stays as it was until you remove it: /mnt/disk1/'.$token('Canary Every').'/'.$token('tank_CanaryEv Old')."\n", $log, 'and on one with a dataset\'s own');

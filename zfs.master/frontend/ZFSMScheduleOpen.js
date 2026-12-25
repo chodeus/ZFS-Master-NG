@@ -88,16 +88,21 @@ function folderCopyDataset(zdataset, own, typed) {
 		if (result.isDenied) return folderCopyAct(zdataset, {cmd: 'scheduleremove', id: own.id}, typed);
 		if (!result.isConfirmed) return back();
 		zfsmFetchReview(zfsmAdminUrl, $.extend({cmd: 'schedulefolder', zdataset: zdataset, id: own ? own.id : ''}, result.value), function(answer) {
-			const text = [answer.said, answer.error].filter(Boolean).join('. ') || 'The answer could not be read.';
-			Swal2.fire({title: 'Folder Copy Result', icon: answer.error || !answer.said ? 'error' : 'info', html: zfsmEscape(text)}).then(back);
+			folderCopyResult(answer, back);
 		}, '');
 	});
 }
 
-// Leave Out, Put Back and Remove act at once, then Schedules opens again with typed, once any error shown is closed.
+function folderCopyResult(answer, back) {
+	const text = [answer.said, answer.error].filter(Boolean).join('. ') || 'The answer could not be read.';
+	Swal2.fire({title: 'Folder Copy Result', icon: answer.error || !answer.said ? 'error' : 'info', html: zfsmEscape(text)}).then(back);
+}
+
+// Leave Out, Put Back and Remove act at once, then Schedules opens again with typed, once any error or note shown is closed.
 function folderCopyAct(zdataset, data, typed) {
 	zfsmFetchReview(zfsmAdminUrl, data, function(answer) {
-		if (!answer.error) return scheduleDataset(zdataset, typed);
-		Swal2.fire({title: 'Folder Copy Result', icon: 'error', html: zfsmEscape(answer.error)}).then(() => scheduleDataset(zdataset, typed));
+		const back = () => scheduleDataset(zdataset, typed);
+		if (answer.error || answer.said) folderCopyResult(answer, back);
+		else back();
 	}, '');
 }
