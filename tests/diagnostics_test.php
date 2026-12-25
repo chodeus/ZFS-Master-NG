@@ -448,7 +448,7 @@ same(array('schedule 0a1b2c3d has had 3 run(s) in a row with a problem'), $found
 	mkdir($work.'/jobs/schedule', 0700, true);
 	file_put_contents($work.'/jobs/schedule/0a1b2c3d.json', '{"failures":3}');
 })[0], 'a schedule whose runs keep failing');
-// Its Last Run as Settings shows it (zfsmScheduleLast), by this server's clock.
+// Its Last Run (zfsmScheduleLast): when it started as Y-m-d H:i by this server's clock, and how it ended.
 same(1, preg_match('~^0a1b2c3d\t.*\t3\t'.date('Y-m-d H:i', 1800000000).' had a problem$~m', $found('zfsmDiagReplicaSchedules', function($root) use ($scheduled, $work) {
 	$scheduled()($root);
 	@mkdir($work.'/jobs/schedule', 0700, true);
