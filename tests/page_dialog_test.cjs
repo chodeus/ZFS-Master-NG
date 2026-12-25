@@ -418,7 +418,7 @@ async function confirm() {
   const sent = cmd => posts.filter(post => post.cmd === cmd);
   const asks = [
     ['keepPreview', 'tank/data-preview-a', 'keeppreview', 'Keep as Datasettank/data-preview-a', 'This makes the preview and everything below it regular datasets, mounted where they are now. '
-      + 'Schedules and Replicate no longer leave them out, and a first copy of them sends all of their data. Snapshots to keep can\'t remove tank/data@a while this dataset is there.', 'Keep Result'],
+      + 'Schedules and Replicate no longer leave them out, and their first copy may send all of their data. Snapshots to keep can\'t remove tank/data@a while this dataset is there.', 'Keep Result'],
     ['promoteDataset', 'tank/clone', 'promotedataset', 'Promote Datasettank/clone', 'This moves tank/data@a, and every snapshot of tank/data older than it, to tank/clone, and makes tank/data a clone of it.', 'Promote Result'],
   ];
   for (const [handler, zdataset, cmd, heading, words, resultTitle] of asks) {
@@ -975,7 +975,7 @@ async function confirm() {
       [{cmd: 'previewtakeover', zdataset: 'tank/data'}, 'Take over tank/data?', 'Scheduled snapshots and copies no longer skip tank/data, or these below it with Sanoid or Syncoid snapshots: tank/data/kid.'
         + 'These below it are copies Syncoid made of other datasets here, so they are set Read Only and the schedules leave them out: tank/data/copy (a copy of tank/src).'
         + 'Their 3 Sanoid and Syncoid snapshots join the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes them as they age past its rules: the copies of tank/data and below (tank/data, tank/data/kid). Stop whatever takes them first: one taken after this has the schedules skip it again.'
-        + 'Copies on ZFS Master NG servers, and on ZFS hosts this dataset\'s scheduled copies don\'t go to, stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and in full where there is none.', 'Take Over', true], 'Take Over asks first, naming those below it that runs then no longer skip, the copies it sets Read Only, and whose Keep their snapshots join');
+        + 'Copies on ZFS Master NG servers, and on ZFS hosts this dataset\'s scheduled copies don\'t go to, stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and may send everything where there is none.', 'Take Over', true], 'Take Over asks first, naming those below it that runs then no longer skip, the copies it sets Read Only, and whose Keep their snapshots join');
     const plain = window.document.createElement('div');
     plain.innerHTML = window.zfsmTakeOverHtml('tank/data', {can_proceed: true, below: '', datasets: ['tank/data'], read_only: '', copies: [], keep: 'Their 1 Sanoid or Syncoid snapshot joins the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes it as it ages past its rules: snapshot schedules (tank/data).', allow: []});
     assert.equal(plain.textContent.includes('These below it'), false, 'with no copies below it, no line for them');
@@ -994,7 +994,7 @@ async function confirm() {
       'These move with the copy above them: backup/tank_data/kid: the scheduled copies of tank/data/kid go to backup/elsewhere/tank/data/kid.',
       'On server box, backup runs zfs without sudo, so zfs refuses each step of Take Over that backup has no zfs allow for, and that copy stays where it is. If you have not yet, Cancel and run this there as root: zfs allow backup mount,canmount,volmode,readonly,userprop,rollback,rename backup/zfs_backups',
       'On server box2, backup runs zfs without sudo, so zfs refuses each step of Take Over that backup has no zfs allow for, and that copy stays where it is. If you have not yet, Cancel and run this there as root: zfs allow backup mount,canmount,volmode,readonly,userprop,rollback,rename tank/zfs_backups',
-      'Copies on ZFS Master NG servers, and on ZFS hosts this dataset\'s scheduled copies don\'t go to, stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and in full where there is none.'], 'copies Syncoid made here or on a ZFS host that move, those rolled back first with how much changed, those that stay, those that go along but send in full, with why, and the zfs allow line of each host in a paragraph of its own');
+      'Copies on ZFS Master NG servers, and on ZFS hosts this dataset\'s scheduled copies don\'t go to, stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and may send everything where there is none.'], 'copies Syncoid made here or on a ZFS host that move, those rolled back first with how much changed, those that stay, those that go along but send in full, with why, and the zfs allow line of each host in a paragraph of its own');
     takeOverAnswer = {said: 'tank/data taken over from Sanoid and Syncoid, with 1 dataset(s) below it', error: ''};
     schedulePreview = Object.assign(warned(false), {warning: null});
     posts.length = 0;

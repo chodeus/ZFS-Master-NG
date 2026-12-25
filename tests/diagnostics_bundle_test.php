@@ -174,6 +174,7 @@ $log_lines = array(
 	$action('ZFS Snapshot Destroy', 'tank/CanaryGone@CanarySnap', "cannot destroy 'tank/CanaryGone@CanarySnap': dataset is busy"),
 	'Rewrite of tank/CanaryDs One started: zfs rewrite -r tank/CanaryDs One',
 	$action('ZFS Dataset Destroy', 'tank/Canary Old Stuff'),
+	'Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryKept (changes since tank/CanaryOrigin@CanaryMade, as a clone of tank/CanaryOrigCopy@CanaryMade) started: zfs send -i tank/CanaryOrigin@CanaryMade tank/CanaryDs One@CanarySnapA | zfs receive -s -o origin=tank/CanaryOrigCopy@CanaryMade tank/CanaryKept',
 	'Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryCopy (changes since CanaryBase) started: zfs send -i tank/CanaryDs One@CanaryBase tank/CanaryDs One@CanarySnapA | zfs receive -s tank/CanaryCopy',
 	'Replication request from 203.0.113.77 refused: tank/CanaryElse/x is not inside tank/CanaryDs One/canarysender (zfsm-replica 1 exists '.bin2hex('tank/CanaryDs One/CanaryHex').')',
 	'Convert: cloning /mnt/tank/CanaryDs One/Canary Artist - Album (2019) failed, so rsync copies it: cp failed',
@@ -249,7 +250,7 @@ $log_lines = array(
 	$action('ZFS Replication', 'tank/CanaryDs One', 'Replication to CanaryTyped/Name on server canary.backup not started: On canary.backup the copy goes inside remotepool/CanaryArea/CanaryTower, so give it one name with no slash, such as Canary Name'),
 	// To a ZFS host (hosts.json): its receive line as the run logs it, quoted, and lines that name the user it logs in as.
 	'Replication of tank/CanaryDs One@CanarySnapA to hostpool/CanaryHostDir/CanaryHost Copy on server canaryhostbox (in full) started: zfs send -P -v -L tank/CanaryDs One@CanarySnapA | '
-		.zfsmReplicaTargetReceiveText(array('server' => 'canaryhostbox', 'run' => 'sudo', 'remote' => array('host' => '203.0.113.7')), array('dest' => 'hostpool/CanaryHostDir/CanaryHost Copy', 'holder' => false, 'type' => 'filesystem', 'how' => '', 'raw' => false)),
+		.zfsmReplicaTargetReceiveText(array('server' => 'canaryhostbox', 'run' => 'sudo', 'remote' => array('host' => '203.0.113.7')), array('dest' => 'hostpool/CanaryHostDir/CanaryHost Copy', 'holder' => false, 'type' => 'filesystem', 'how' => '', 'raw' => false, 'origin' => null, 'restart' => false)),
 	'Replication of tank/CanaryDs One@CanarySnapA to hostpool/CanaryHostDir/CanaryHost Copy on server canaryhostbox finished (in full). hostpool/CanaryHostDir/CanaryHost Copy on server canaryhostbox did not get canmount=noauto, '
 		.'which its user may not set there: on the host run zfs allow canaryuser canmount hostpool/CanaryHostDir, then zfs set canmount=noauto hostpool/CanaryHostDir/CanaryHost\\ Copy',
 	'Replication of tank/CanarySrc to hostpool/CanaryHostDir on server canaryhostbox not started: '.zfsmReplicaHostShellError(array('user' => 'canaryuser', 'name' => 'canaryhostbox'), array('Welcome to canaryhostbox', ZFSM_REPLICA_HOST_PROBE)),

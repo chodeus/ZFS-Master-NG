@@ -56,6 +56,10 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 	source_of() { s=$(setter "$1" "$2"); if [ -z "$s" ]; then echo default; elif [ "$s" = "$1" ]; then echo local; else echo "inherited from $s"; fi; }
 	# $1's encryption (off unless set) or keystatus as zfs gets it: its key's (encryptionroot, else its own), else available; - when off.
 	cprop() { e=$(prop "$1" encryption off); case "$2:$e" in encryption:*) echo "$e" ;; keystatus:off) echo - ;; *) prop "$(prop "$1" encryptionroot "$1")" keystatus available ;; esac; }
+	# $1's encryptionroot as zfs gives it: - when unencrypted, else its key's dataset (encryptionroot, else its own name).
+	root_of() { if [ "$(cprop "$1" encryption)" = off ]; then echo -; else prop "$1" encryptionroot "$1"; fi; }
+	# $2 made a clone of snapshot $1.
+	cloned() { set_prop "$2" origin "$1"; c=$(prop "$1" clones -); if [ "$c" = - ]; then set_prop "$1" clones "$2"; else set_prop "$1" clones "$c,$2"; fi; }
 	# Each mounted one in a folder below path $1 is hidden under the mount just made there, as the kernel stacks mounts (zfs mounts over a folder, overlay);
 	# not those below $2 taking their mountpoint from $3, which zfs unmounted first and mounts after (libzfs_changelist.c changelist_prefix).
 	hide() { mounted_names | while IFS= read -r n; do
@@ -267,6 +271,12 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			exit 0
 		fi
 		# The bookmarks of each dataset named and below; ZFSM_TEST_BOOKMARKS_FAIL=1 fails the read.
+		if [ "$*" = "list -H -p -r -t snapshot -o name,guid $last_arg" ]; then
+			# A pool's snapshots and their guids (zfsmReplicaCloneTwin). ZFSM_TEST_GUIDS_FAIL=1 fails it.
+			[ "${ZFSM_TEST_GUIDS_FAIL:-0}" = 1 ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; exit 1; }
+			awk -F'\t' -v d="$last_arg" 'index($1, "@") && (index($1, d "@") == 1 || index($1, d "/") == 1) { print $1 "\t" $2 }' "$R/marks"
+			exit 0
+		fi
 		if [ "$4" = name,guid ] && [ "$6" = bookmark ] && [ "$7" = -r ]; then
 			[ "${ZFSM_TEST_BOOKMARKS_FAIL:-0}" = 1 ] && { printf "cannot open '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
 			# ZFSM_TEST_BOOKMARKS_PARTIAL=<dataset> leaves its bookmarks out and exits 0, as zfs does past one it can't list.
@@ -353,6 +363,16 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1
 		fi ;;
 	get)
+		# One property of each named, encryptionroot or a snapshot's clones; ZFSM_TEST_EACH_FAIL names a property whose read fails.
+		if [ "$5" = name,value ]; then
+			[ "${ZFSM_TEST_EACH_FAIL:-}" = "$6" ] && { printf "cannot get property for '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
+			p=$6; shift 6; code=0
+			for n in "$@"; do
+				exists "$n" || [ -n "$(mark "$n" 2)" ] || { printf "cannot open '%s': dataset does not exist\n" "$n" >&2; code=1; continue; }
+				if [ "$p" = encryptionroot ]; then printf '%s\t%s\n' "$n" "$(root_of "$n")"; else printf '%s\t%s\n' "$n" "$(prop "$n" "$p" -)"; fi
+			done
+			exit $code
+		fi
 		# A snapshot's guid or property; ZFSM_TEST_GUID_SWAP names one that is now another snapshot of that name, ZFSM_TEST_SNAP_GET_FAIL one whose read fails.
 		case "$last_arg" in *@*)
 			[ "${ZFSM_TEST_SNAP_GET_FAIL:-}" = "$last_arg" ] && { printf "cannot get property for '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
@@ -453,8 +473,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		type) awk -F'\t' -v n="$last_arg" '$1 == n { print $2 }' "$R/datasets" ;;
 		guid) guid_of "$last_arg" ;;
 		keystatus) cprop "$last_arg" keystatus ;;
-		# As zfs gives it: - when unencrypted, else its key's dataset (encryptionroot, else its own name).
-		encryptionroot) if [ "$(cprop "$last_arg" encryption)" = off ]; then echo -; else prop "$last_arg" encryptionroot "$last_arg"; fi ;;
+		encryptionroot) root_of "$last_arg" ;;
 		encryption)
 			[ "${ZFSM_TEST_CRYPT_FAIL:-}" = "$last_arg" ] && { printf "cannot get property for '%s': permission denied\n" "$last_arg" >&2; exit 1; }
 			prop "$last_arg" encryption off ;;
@@ -481,6 +500,10 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			[ "$(awk -F'\t' -v t="$token" '$1 == t { r = $3 } END { print r }' "$R/tokens" 2>/dev/null)" = 1 ] && raw=1
 			[ -z "$g" ] || snap=$(awk -F'\t' -v g="$g" -v n="$toname" -v p="${toname%%[/@]*}" '$2 == g && $1 == n { e = $1 } $2 == g && index($1, "@") && (index($1, p "/") == 1 || index($1, p "@") == 1) && f == "" { f = $1 } END { print e != "" ? e : f }' "$R/marks")
 			[ -n "$snap" ] || { printf "cannot resume send: '%s' used in the initial send no longer exists\n" "$toname" >&2; exit 255; }
+			# A clone's base is found by its guid in the pool, where a copy of it may come first (zfs 2.4.4): here it always does.
+			b=$(awk -F'\t' -v t="$token" '$1 == t { b = $4 } END { print b }' "$R/tokens" 2>/dev/null)
+			case "$b" in *@*) [ "${b%@*}" = "${toname%@*}" ] || awk -F'\t' -v b="$b" -v g="$(mark "$b" 2)" -v p="${b%%[/@]*}" '$1 != b && $2 == g && index($1, "@") && (index($1, p "/") == 1 || index($1, p "@") == 1) { f = 1 } END { exit f }' "$R/marks" \
+				|| { printf 'cannot resume send: Invalid cross-device link\n' >&2; exit 255; } ;; esac
 		fi
 		guid=$(mark "$snap" 2)
 		[ -n "$guid" ] || { printf "cannot open '%s': dataset does not exist\n" "$snap" >&2; exit 1; }
@@ -530,13 +553,20 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		exists "$dest" || exists "${dest%/*}" || { printf "cannot receive new filesystem stream: parent of '%s' does not exist\n" "$dest" >&2; exit 1; }
 		# As zfs 2.4.4 refuses: raw onto a plain copy or one first received decrypted; decrypted into a copy, or a new one's parent, whose key is not loaded.
 		new=1; into=${dest%/*}; exists "$dest" && { new=0; into=$dest; }
+		based=$(printf '%s' "$header" | cut -f8); [ -n "$based" ] || based=$(mark "$base" 2)
+		# -o origin=: only for a new copy, a clone of that snapshot, which must be the one the stream was sent from; it takes that one's key (zfs 2.4.4).
+		origin=''; for a in "$@"; do case "$a" in origin=*) origin=${a#origin=} ;; esac; done
+		if [ -n "$origin" ]; then
+			[ "$new" = 1 ] || { printf "cannot receive new filesystem stream: destination '%s' exists\n" "$dest" >&2; exit 1; }
+			[ "$(mark "$origin" 2)" = "$based" ] || { printf 'cannot receive new filesystem stream: most recent snapshot of %s does not\nmatch incremental source\n' "$dest" >&2; exit 1; }
+			into=${origin%@*}
+		fi
 		if [ "$new" = 0 ] && [ "$base" != - ] && [ "$base" != RESUME ] && [ "$raw" = 1 ]; then
 			[ "$(cprop "$dest" encryption)" = off ] && { printf 'cannot receive incremental stream: cannot perform raw receive on top of existing unencrypted dataset\n' >&2; exit 1; }
 			[ "$(prop "$dest" zfsm_test_first -)" = decrypted ] && { printf "cannot receive incremental stream: IV set guid mismatch. See the 'zfs receive' man page section\n discussing the limitations of raw encrypted send streams.\n" >&2; exit 1; }
 		fi
 		if [ "$raw" = 0 ] && [ "$(cprop "$into" keystatus)" = unavailable ]; then printf 'cannot receive %s stream: inherited key must be loaded\n' "$([ "$new" = 1 ] && echo 'new filesystem' || echo incremental)" >&2; exit 1; fi
-		based=$(printf '%s' "$header" | cut -f8); [ -n "$based" ] || based=$(mark "$base" 2)
-		if [ "$base" != - ] && [ "$base" != RESUME ] && [ "$(newest "$dest")" != "$based" ]; then
+		if [ "$base" != - ] && [ "$base" != RESUME ] && [ -z "$origin" ] && [ "$(newest "$dest")" != "$based" ]; then
 			printf 'cannot receive incremental stream: most recent snapshot of %s does not match incremental source\n' "$dest" >&2; exit 1
 		fi
 		# Nor, without -F, into one written to since its newest snapshot, but for the intent log block a rollback leaves (dsl_dataset_modified_since_snap).
@@ -544,17 +574,20 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			printf 'cannot receive incremental stream: destination %s has been modified\nsince most recent snapshot\n' "$dest" >&2; exit 1
 		fi
 		type=$(printf '%s' "$header" | cut -f7); [ -n "$type" ] || type=$(awk -F'\t' -v n="${snap%@*}" '$1 == n { print $2 }' "$R/datasets")
+		# Without -s a stream cut off leaves nothing.
+		if ! contains_arg -s "$@" && ! printf '%s\n' "$stream" | grep -q '^ZFSMEND$'; then printf 'cannot receive new filesystem stream: incomplete stream\n' >&2; exit 1; fi
 		exists "$dest" || printf '%s\t%s\n' "$dest" "$type" >> "$R/datasets"
 		# A raw copy is its own encryption root, its key not loaded; a decrypted one takes its parent's key.
-		if [ "$new" = 1 ] && [ "$raw" = 1 ]; then set_prop "$dest" encryption "$(cprop "${snap%@*}" encryption)"; set_prop "$dest" keystatus unavailable
+		if [ "$new" = 1 ] && [ "$raw" = 1 ] && [ -z "$origin" ]; then set_prop "$dest" encryption "$(cprop "${snap%@*}" encryption)"; set_prop "$dest" keystatus unavailable
 		elif [ "$new" = 1 ] && [ "$(cprop "$into" encryption)" != off ]; then
-			set_prop "$dest" encryption "$(cprop "$into" encryption)"; set_prop "$dest" encryptionroot "$(prop "$into" encryptionroot "$into")"; set_prop "$dest" zfsm_test_first decrypted
+			set_prop "$dest" encryption "$(cprop "$into" encryption)"; set_prop "$dest" encryptionroot "$(prop "$into" encryptionroot "$into")"; [ "$raw" = 1 ] || set_prop "$dest" zfsm_test_first decrypted
 		fi
+		[ -z "$origin" ] || cloned "$origin" "$dest"
 		# Each -o prop=value lands on the copy, as readonly=on keeps a run from snapshotting it.
 		o=0; for a in "$@"; do [ "$o" = 1 ] && set_prop "$dest" "${a%%=*}" "${a#*=}"; o=0; [ "$a" = -o ] && o=1; done
 		if ! printf '%s\n' "$stream" | grep -q '^ZFSMEND$'; then
 			set_prop "$dest" receive_resume_token "tok:$snap"
-			printf 'tok:%s\t%s\t%s\n' "$snap" "$guid" "$raw" >> "$R/tokens"
+			printf 'tok:%s\t%s\t%s\t%s\n' "$snap" "$guid" "$raw" "$base" >> "$R/tokens"
 			[ "$onto" = 1 ] && set_prop "$dest" zfsm_test_onto 1
 			printf 'cannot receive incremental stream: checksum mismatch or incomplete stream.\nPartially received snapshot is saved.\n' >&2; exit 1
 		fi
@@ -590,6 +623,9 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		d=${last_arg%%@*}; t=$(mark "$last_arg" 3)
 		[ -n "$t" ] || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
 		newer=$(awk -F'\t' -v d="$d" -v t="$t" '(index($1, d "@") == 1 || index($1, d "#") == 1) && $3 + 0 > t + 0 { print $1 }' "$R/marks")
+		# One cloned refuses it before anything goes, with or without -r (zfs_do_rollback).
+		b=$(printf '%s\n' "$newer" | while IFS= read -r n; do [ -n "$n" ] && [ "$(prop "$n" clones -)" != - ] && prop "$n" clones -; done)
+		[ -n "$b" ] && { printf "cannot rollback to '%s': clones of previous snapshots exist\nuse '-R' to force deletion of the following clones and dependents:\n%s\n" "$last_arg" "$b" >&2; exit 1; }
 		# With -r each goes first, as zfs destroys each it can (libzfs rollback_destroy); a held one stays, and then the rollback fails.
 		if [ -n "$newer" ] && contains_arg -r "$@"; then
 			kept=$(printf '%s\n' "$newer" | while IFS= read -r n; do held "$n" '' && printf '%s\n' "$n"; done)
@@ -738,10 +774,9 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		[ "${ZFSM_TEST_CLONE_FAIL:-}" = "$last_arg" ] && { printf "cannot create '%s': out of space\n" "$last_arg" >&2; exit 1; }
 		printf '%s\tfilesystem\n' "$last_arg" >> "$R/datasets"
 		prev=''; for a in "$@"; do [ "$prev" = -o ] && set_prop "$last_arg" "${a%%=*}" "${a#*=}"; prev=$a; done
-		set_prop "$last_arg" origin "$snap"
+		cloned "$snap" "$last_arg"
 		# Encrypted as its origin, by its key (zfs_crypto_clone_check).
 		e=$(prop "${snap%@*}" encryption off); [ "$e" = off ] || { set_prop "$last_arg" encryption "$e"; set_prop "$last_arg" encryptionroot "$(prop "${snap%@*}" encryptionroot "${snap%@*}")"; }
-		c=$(prop "$snap" clones -); if [ "$c" = - ]; then set_prop "$snap" clones "$last_arg"; else set_prop "$snap" clones "$c,$last_arg"; fi
 		[ "${ZFSM_TEST_CLONE_UNMOUNTED:-}" = "$last_arg" ] && { printf "cannot mount '%s': directory is not empty\nfilesystem successfully created, but not mounted\n" "$(inherited "$last_arg" mountpoint "/mnt/$last_arg")" >&2; exit "${ZFSM_TEST_CLONE_OLD:-0}"; }
 		# Mounted only with canmount on and a path (zfs_main.c zfs_mount_and_share, libzfs_mount.c zfs_is_mountable), and its key loaded.
 		[ "$(prop "$last_arg" canmount on)" = on ] && [ "$(cprop "$last_arg" keystatus)" = unavailable ] && case $(inherited "$last_arg" mountpoint "/mnt/$last_arg") in legacy|none) ;; *)

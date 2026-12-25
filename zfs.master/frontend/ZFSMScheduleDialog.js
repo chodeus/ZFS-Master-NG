@@ -60,7 +60,7 @@ function zfsmTakeOverHtml(zdataset, preview) {
 		+(preview.stays ? say('These stay where they are: '+preview.stays+'.') : '')
 		+(preview.along ? say('These move with the copy above them: '+preview.along+'.') : '')
 		+preview.allow.map(say).join('')
-		+say('Copies on ZFS Master NG servers, and on ZFS hosts this dataset\'s scheduled copies don\'t go to, stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and in full where there is none.')+'</div>';
+		+say('Copies on ZFS Master NG servers, and on ZFS hosts this dataset\'s scheduled copies don\'t go to, stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and may send everything where there is none.')+'</div>';
 }
 
 // Shows the rows that fit each choice, Copy Keeps for copies here or on one of hosts (the ZFS hosts' names); Snapshots' value.

@@ -1055,7 +1055,7 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 	  Swal2.fire({
 		  title: '<strong>Keep as Dataset<br>'+escapeHtml(zdataset)+'</strong>',
 		  icon: 'warning',
-		  html: 'This makes the preview and everything below it regular datasets, mounted where they are now. Schedules and Replicate no longer leave them out, and a first copy of them sends all of their data. '
+		  html: 'This makes the preview and everything below it regular datasets, mounted where they are now. Schedules and Replicate no longer leave them out, and their first copy may send all of their data. '
 			+'Snapshots to keep can\'t remove '+escapeHtml(origin)+' while this dataset is there.',
 		  confirmButtonText: 'Keep',
 		  showCancelButton: true

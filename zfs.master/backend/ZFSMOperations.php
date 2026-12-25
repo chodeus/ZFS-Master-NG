@@ -13,6 +13,7 @@ require_once __ROOT__."/include/ZFSMJobs.php";
 require_once __ROOT__."/include/ZFSMRewrite.php";
 require_once __ROOT__."/include/ZFSMKeys.php";
 require_once __ROOT__."/include/ZFSMReplicaPlan.php";
+require_once __ROOT__."/include/ZFSMReplicaClone.php";
 require_once __ROOT__."/include/ZFSMReplicate.php";
 require_once __ROOT__."/include/ZFSMKeep.php";
 require_once __ROOT__."/include/ZFSMReplicaServe.php";
