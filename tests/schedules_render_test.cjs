@@ -83,7 +83,7 @@ window.addEventListener('load', () => {
   const copy = document.querySelector('input[data-id="3c4d5e6f"]').closest('tr');
   const buttons = [...copy.querySelectorAll('input[type=button]')];
   const list = {page: document.documentElement.scrollWidth - document.documentElement.clientWidth, scroll: scroll.scrollWidth - scroll.clientWidth,
-    keep: lines(rows[0].cells[4].firstElementChild), buttons: buttons.map(button => Math.round(button.getBoundingClientRect().top)),
+    keep: lines(rows[0].cells[5].firstElementChild), buttons: buttons.map(button => Math.round(button.getBoundingClientRect().top)),
     dash: getComputedStyle(rows[0].cells[2], '::before').content, warning: Math.round(document.querySelector('td[colspan="7"]').getBoundingClientRect().width - copy.getBoundingClientRect().width)};
   buttons.find(button => button.value === 'Change Keep').click();
   setTimeout(() => {

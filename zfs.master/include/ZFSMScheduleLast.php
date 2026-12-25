@@ -2,7 +2,15 @@
 // A schedule's Last Run in Settings and diagnostics: when its last run started and how it ended, as zfsmScheduleNotifier keeps it.
 
 // Settings' Last Run of each result zfsmScheduleLastSave keeps, as words.
-define('ZFSM_SCHEDULE_LAST_SAID', array('worked' => 'worked', 'problem' => 'had a problem', 'skipped' => 'skipped', 'stopped' => 'stopped by an array stop'));
+define('ZFSM_SCHEDULE_LAST_SAID', array('worked' => 'worked', 'some_held' => 'worked, some held by an array check', 'held' => 'held by an array check',
+	'problem' => 'had a problem', 'skipped' => 'skipped', 'stopped' => 'stopped by an array stop'));
+
+// The key of ZFSM_SCHEDULE_LAST_SAID for a run told as $type ('normal', 'skipped' or a problem's), $held: a check on the array held a send or copy of it.
+function zfsmScheduleLastResult($type, $held) {
+	if ($type !== 'normal' && $type !== 'skipped') return 'problem';
+	if ($held) return $type === 'normal' ? 'some_held' : 'held';
+	return $type === 'normal' ? 'worked' : 'skipped';
+}
 
 // In RAM, beside the count: a restart forgets it. A removed schedule's stays, as no id comes back (zfsmScheduleNewId).
 function zfsmScheduleLastFile($id) {

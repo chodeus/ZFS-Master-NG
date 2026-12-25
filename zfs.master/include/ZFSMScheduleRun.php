@@ -44,13 +44,15 @@ function zfsmScheduleNotifier($id, $hand = false, $now = null) {
 	$level = zfsmScheduleNotifyLevel();
 	list($every, $quiet) = zfsmScheduleNotifyHow($level, $hand);
 	$started = $now ?? time();
-	return function($title, $text, $type, $news = false) use ($id, $level, $hand, $every, $quiet, $started) {
+	// A check that holds a send or folder copy tells it as 'skipped' in this run's process before the result (zfsmReplicateHeld, ZFSMFolder.php).
+	$told = count(zfsmJobToldTypes());
+	return function($title, $text, $type, $news = false) use ($id, $level, $hand, $every, $quiet, $started, $told) {
 		// An array stop's run (zfsmJobsStop) logs its own result: none is told or counted.
 		if (zfsmJobStopping()) {
 			zfsmScheduleLastSave($id, $started, 'stopped');
 			return;
 		}
-		zfsmScheduleLastSave($id, $started, $type === 'normal' ? 'worked' : ($type === 'skipped' ? 'skipped' : 'problem'));
+		zfsmScheduleLastSave($id, $started, zfsmScheduleLastResult($type, in_array('skipped', array_slice(zfsmJobToldTypes(), $told), true)));
 		zfsmJobTold($type);
 		if ($type === 'skipped') {
 			if ($every) zfsnotify($title, $text, '', 'normal');
