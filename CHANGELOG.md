@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- New: Edit Dataset has Can Mount: On, Noauto or Off
+- Improved: The first copy of a clone, or of a preview kept as a dataset, sends only its changes when it can
+- Improved: Notifications are shorter and show one problem per line
+- Improved: Dialogs have rounded corners and more space around checkboxes
+- Improved: A busy dataset's message names what uses it, also after Edit Dataset
+- Improved: The Delete review names the clones that block it
+- Fixed: Stopping the array ends a running Rewrite or Convert, so its pool can unmount
+
 ## 2026.12.25.1 (beta)
 
 - New: Switch, in Snapshots Admin, takes a dataset back to a snapshot and keeps its current contents aside
