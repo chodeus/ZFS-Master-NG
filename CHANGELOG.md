@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.25.1 (beta)
 
 - New: Switch, in Snapshots Admin, takes a dataset back to a snapshot and keeps its current contents aside
 - New: Switch Back undoes a switch; Make Permanent keeps it (needs Destructive Mode)
