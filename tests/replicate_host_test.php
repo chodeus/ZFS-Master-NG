@@ -159,7 +159,7 @@ putenv('ZFSM_TEST_HOST_REFUSE=zfs.master:raw');
 same(0, zfsmRunReplicate('tank/enc', 'e', 'backup/enc copy', null, false, 'box', null, null, array('decrypt' => true)), 'an encrypted dataset sent decrypted, on zfs allow without userprop');
 putenv('ZFSM_TEST_HOST_REFUSE');
 same(array('warning: Replication of tank/enc@e to backup/enc copy on server box finished (in full). backup/enc copy on server box did not get zfs.master:raw=off, which its user may not set there: '
-	.'on the host run zfs allow backup userprop backup, then zfs set zfs.master:raw=off backup/enc\\ copy.'), $read('notify-detail.log'), 'the copy lacks the mark of a decrypted copy, and the run says so, its name typed as sh reads it');
+	.'on the host run zfs allow backup userprop backup, then zfs set zfs.master:raw=off \'backup/enc copy\'.'), $read('notify-detail.log'), 'the copy lacks the mark of a decrypted copy, and the run says so, its name typed as sh reads it');
 $reset();
 same(0, zfsmRunReplicate('tank/vol', 'v', 'backup/vol', null, false, 'box'), 'a volume\'s copy, with every setting taken');
 same(array('normal: Replication of tank/vol@v to backup/vol on server box finished (in full).'), $read('notify-detail.log'), 'is read back as a volume: volmode, not canmount');

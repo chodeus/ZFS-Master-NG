@@ -106,4 +106,27 @@ same(array("cannot open 'tank/data': ?no?", str_repeat('word ', 99).'words', str
 	array(zfsmNotifyText("cannot open 'tank/data': <no>"), zfsmNotifyText(str_repeat('word ', 99).'words'), zfsmNotifyText(str_repeat('word ', 101)),
 		zfsmNotifyText('An '.str_repeat('word ', 101)), zfsmNotifyText(str_repeat('x', 600))), 'a notification\'s text');
 
+// Discord's agent from before Unraid 7.2, which an upgrade keeps: the description, a blank line and the message, put in JSON as they are in up to three
+// parts of 1024 characters. What Discord shows of the notification zfsnotify sent, or null when a part breaks the JSON, as Discord then drops it all.
+putenv('ZFSM_TEST_NOTIFY_DETAIL_LOG='.$tmp.'/detail.log');
+putenv('ZFSM_TEST_NOTIFY_MESSAGE_LOG='.$tmp.'/message.log');
+$discord = function($description, $message) use ($tmp) {
+	@unlink($tmp.'/detail.log');
+	@unlink($tmp.'/message.log');
+	same(true, zfsnotify('ZFS Replication', $description, $message, 'warning'), 'sent');
+	$said = substr(file_get_contents($tmp.'/detail.log'), strlen('warning: '), -1);
+	$message = substr(file_get_contents($tmp.'/message.log'), 0, -1);
+	$parts = array_map(function($part) { return json_decode('"'.$part.'"'); }, str_split(substr($message === '' ? $said : $said.'\n\n'.$message, 0, 3072), 1024));
+	return in_array(null, $parts, true) ? null : implode('', $parts);
+};
+same("errors: 2 data errors.\n\n  pool: tank\n state: DEGRADED\nconfig:\n\n NAME  STATE\n   sda 'x' ?y", $discord('errors: 2 data errors.', "  pool: tank\n state: DEGRADED\nconfig:\n\n\tNAME  STATE\n\t  sda \"x\" \\y"),
+	'a pool\'s status keeps its lines');
+same("Run zfs allow backup mount 'backup/my films', then zfs unmount 'backup/my films/a b'.", $discord('Run zfs allow backup mount '.zfsmReplicaHostTyped('backup/my films').', then zfs unmount '.zfsmReplicaHostTyped('backup/my films/a b').'.', ''),
+	'a name to type at a shell goes in quotes');
+foreach (array(1024, 2048, 3072) as $cut) foreach (range(0, 3) as $before) {
+	$line = str_repeat('x', $cut - strlen('Said.\n\n') - $before);
+	$said = (string)$discord('Said.', $line."\nlast");
+	same(array(true, $cut < 3072), array(strpos($said, "Said.\n\n".$line) === 0, substr($said, -5) === "\nlast"), 'a line break '.$before.' before the cut at '.$cut);
+}
+
 echo "notify guide tests passed\n";

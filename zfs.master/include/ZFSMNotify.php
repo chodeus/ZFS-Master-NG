@@ -48,10 +48,27 @@ function zfsnotify($subject, $description, $message, $type = 'normal') {
 	// A run an array stop ends (zfsmJobsStop) only logs.
 	if (zfsmJobStopping()) return false;
 	$notify = ($GLOBALS['docroot'] ?? '/usr/local/emhttp').'/plugins/dynamix/scripts/notify';
-	$args = array('-e', 'ZFS Master NG', '-s', $subject, '-d', $description, '-m', (string)$message, '-i', $type);
+	$said = zfsmNotifyTyped($description);
+	$args = array('-e', 'ZFS Master NG', '-s', $subject, '-d', $said, '-m', zfsmNotifyUncut($said, zfsmNotifyTyped((string)$message)), '-i', $type);
 	$guide = $type === 'normal' ? '' : zfsmNotifyGuide($subject, $description);
 	if ($guide !== '') array_push($args, '-l', 'https://github.com/chodeus/ZFS-Master-NG/wiki/Warnings#'.$guide);
 	return (runProcess($notify, $args)['code'] ?? 1) === 0;
+}
+
+// $text as every agent takes it. Discord's from before Unraid 7.2, which stays after an upgrade, puts it in JSON as it is, and Discord drops one that
+// breaks. Line breaks are typed, as Unraid's own are; a name typed for a shell (zfsmReplicaHostTyped) goes in quotes.
+function zfsmNotifyTyped($text) {
+	$text = preg_replace_callback('~[\w.:/-]*(?:\\\\ [\w.:/-]*)+(?<![.:])~', function($name) { return "'".str_replace('\\ ', ' ', $name[0])."'"; }, $text);
+	return preg_replace('/[\x00-\x1F\x7F]/', '?', strtr($text, array('\\' => '?', '"' => "'", "\t" => ' ', "\n" => '\n')));
+}
+
+// $message with no typed line break where that agent cuts what it shows, every 1024 characters of $description, a blank line and $message: half a
+// break would break its JSON too.
+function zfsmNotifyUncut($description, $message) {
+	for ($cut = 1024; ($at = $cut - strlen($description.'\n\n') - 1) < strlen($message); $cut += 1024) {
+		if ($at >= 0 && substr($message, $at, 2) === '\n') $message = substr_replace($message, ' ', $at, 0);
+	}
+	return $message;
 }
 
 // $text in a notification: as zfsmSafeText has it, but with its apostrophes, and one over $max ends at a word and with [...], as callers add
