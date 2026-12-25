@@ -19,8 +19,9 @@ See and manage your ZFS pools, datasets and snapshots from Unraid's **Main** tab
 - **Snapshot schedules** — snapshot every dataset hourly, on chosen days, on a cron line, when the array starts or when a script starts it, and keep the newest, plus the newest of each of the last days, weeks, months or years you choose; a dataset can have its own (not a read-only, legacy-mounted or Sanoid/Syncoid one), or none
 - **Replication** — copy datasets to another pool, a ZFS Master NG server or any ZFS server over SSH (TrueNAS, Proxmox, Linux), once or on a schedule, or every dataset into one dataset, here or on another server, on a schedule (Replicate Every Dataset)
 - **Already using a Sanoid/Syncoid User Script?** It keeps working: scheduled snapshots and copies leave its datasets alone. When you're ready, **Take Over** in the dataset's Schedules moves them over, and each copy that still matches carries on without sending everything again. Where each script setting lives here: the [guide](https://github.com/chodeus/ZFS-Master-NG/wiki/Move-from-a-replication-script).
+- **Folder copies** — keep a dataset's files as plain files in a folder on any disk, such as an array or USB disk, as a mirror or as dated versions; for one dataset, or for every pool's top datasets ([guide](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#folder-copies))
 - **Run Now** — run a schedule straight away from Settings
-- **Array checks** — schedules wait while the array is stopped or starting (a When the array starts schedule runs as it starts), and scheduled copies that use one of this server's array disks wait during its parity check or rebuild, and a stop ends the runs still going so the array can stop; a copy carries on at its next run
+- **Array checks** — schedules wait while the array is stopped or starting (a When the array starts schedule runs as it starts), and scheduled copies that use one of this server's array disks wait during its parity check or rebuild, and a stop ends the runs still going, Rewrite Files and Convert to Dataset too, so the array can stop; a copy carries on at its next run
 - **Reviews** — destroy, rollback and bulk delete show what they'll remove first
 - **Encryption** — create encrypted datasets, lock and unlock them
 - **Directories** — list, move or delete folders, or convert one to a dataset (cloned instead of copied where it can)
@@ -49,7 +50,7 @@ Each dataset row has an **Actions** menu. These items do more than their name sa
 
 ## Coming next
 
-- **More places to copy to** — a folder on a disk without ZFS, as a mirror or as dated versions
+- **Monthly schedules** — repeat on a day of the month, without writing a cron line
 - **Skip empty snapshots** — no new snapshot when nothing changed since the last one
 
 ## Requirements
