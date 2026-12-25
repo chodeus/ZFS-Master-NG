@@ -72,11 +72,11 @@ same(0, zfsmRunReplicate('tank/data', 'a', 'backup/data'), 'the copy, made once 
 
 // Settings: Run Now in a row that repeats, with what its dialog says; none in a None row.
 $html = zfsmSchedulesHtml($cfg);
-same(array(1, array(array('No snapshots', 'tank/data and below', '', '', '', '[Remove]'))), array(substr_count($html, '<input type="button" value="Run Now" data-id="0c0c0c0c" data-dataset="tank/data"'
+same(array(1, array(array('No snapshots', 'tank/data and below', '', '', '', '', '[Remove]'))), array(substr_count($html, '<input type="button" value="Run Now" data-id="0c0c0c0c" data-dataset="tank/data"'
 	.' data-what="The copy to backup/data, every hour at :30" data-with-keep="1" onclick="zfsmScheduleRunDialog(this)">'), zfsmTestScheduleRowsOf($html, 'tank/data and below')), 'Run Now in the copy\'s row; none in the None row: '.$html);
 // Copies under a dataset: Run Now's dialog names it.
 $under = array('id' => '0e0e0e0e', 'dataset' => 'tank/data', 'dest' => 'backup/', 'server' => '', 'every' => 'hourly', 'minute' => 30, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0);
-same(1, substr_count(zfsmScheduleRowHtml($under, array($under), $cfg), ' data-what="The copies of tank/data and below under backup, every hour at :30" data-with-keep="1"'), 'Run Now of copies under a dataset names it');
+same(1, substr_count(zfsmScheduleRowHtml($under, array($under), $cfg, time()), ' data-what="The copies of tank/data and below under backup, every hour at :30" data-with-keep="1"'), 'Run Now of copies under a dataset names it');
 same(' data-id="a&quot;b" data-what="&lt;i&gt; &amp; &#039;"', zfsmHtmlData(array('id' => 'a"b', 'what' => '<i> & \'')), 'each value of a button\'s data is escaped');
 
 // Refusals, in the order it checks: none starts a run. A press at 10:00, half an hour from the copy's runs.

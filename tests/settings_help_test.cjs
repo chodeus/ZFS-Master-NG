@@ -46,9 +46,9 @@ for (const dt of $('dt').get().filter(dt => dt.style.cursor === 'help')) {
   for (const help of opened) labels.get(help).push(dt.textContent.trim());
   assert.ok(opened.length <= 1, `${dt.textContent.trim()} opens ${opened.length} helps: ${opened.map(words).join(' / ')}`);
 }
-const schedules = helps.find(help => words(help) === 'Every schedule on this server.');
+const schedules = helps.find(help => words(help) === 'Every schedule on this server,');
 assert.ok(schedules, 'no Schedules help');
-assert.deepEqual([...labels].filter(([, by]) => by.length !== 1).map(([help, by]) => [words(help), by]), [['Every schedule on this server.', []]],
+assert.deepEqual([...labels].filter(([, by]) => by.length !== 1).map(([help, by]) => [words(help), by]), [['Every schedule on this server,', []]],
   'every help but the Schedules help opens from one label, and that one from none');
 // Each help under Schedules opens from the setting it is about, and no help is over 40 words.
 const section = [...$('#zfsm-snapsched-every').closest('details').find('blockquote.inline_help').get()];
@@ -58,7 +58,7 @@ assert.deepEqual(section.map(help => [labels.get(help)[0] ?? null, words(help)])
   ['Cron Line:', 'Five fields, as in the'], ['Snapshots To Keep:', 'A number keeps the newest'], ['Copy Keeps:', 'What each copy keeps. Empty'],
   ['Leave Out:', 'Datasets at the top of'], ['Copy Every Dataset to a Folder:', 'Copies the files of every'], ['Folder:', 'A folder already there under'],
   ['Copy:', 'Mirror: the folder matches the'], ['Cron Line:', 'Five fields, as in the'], ['Versions To Keep:', 'As Snapshots To Keep, counted'], ['Leave Out:', 'Datasets at the top of'],
-  [null, 'Every schedule on this server.']], 'each Schedules help opens from its own setting');
+  [null, 'Every schedule on this server,']], 'each Schedules help opens from its own setting');
 assert.deepEqual([...helps.filter(help => help.textContent.trim().split(/\s+/).length > 40).map(words)], [], 'no help is over 40 words');
 
 // The page's own script on that render: each help hides with its row, even once Unraid's Help button has shown every help.

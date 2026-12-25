@@ -38,6 +38,7 @@ try {
     {...every, id: '6f708192', dataset: 'cache/system', dest: '/mnt/disk1/backups/a-long-folder-name', server: '', every: 'none', keep: 0, folder: 'none'},
     {...every, id: '708192a3', dataset: '', dest: '/mnt/disk1/backups/a-long-folder-name', server: '', every: 'days', hour: 3, keep: 0, folder: 'mirror', leave_out: ['appdata', 'backup_*']}]));
   fs.writeFileSync(path.join(jobs, 'schedule/3c4d5e6f.json'), JSON.stringify({failures: 3, told: true}));
+  fs.writeFileSync(path.join(jobs, 'schedule/3c4d5e6f.last.json'), JSON.stringify({at: 1700000000, result: 'problem'}));
   const table = execFileSync('php', ['-n', '-d', 'display_errors=stderr', '-r', 'function publish($c, $m) {} require $argv[1]; $GLOBALS["zfsm_root"] = $argv[2]; echo zfsmSchedulesHtml(array());',
     path.join(plugin, 'backend/ZFSMOperations.php'), root], {encoding: 'utf8', env: {...process.env, ZFSM_TEST_JOB_DIR: jobs}});
   assert.equal((table.match(/<tbody/g) || []).length, 7, 'a tbody for each schedule');
@@ -45,7 +46,12 @@ try {
     'Copy Every Dataset to a Folder: every dataset, its Leave Out, its folder, when, a mirror');
   assert.match(table, /<span class="zfsm-sched-what">No folder copies<\/span><\/td><td>cache\/<wbr>system and below<\/td><td>\/<wbr>mnt\/<wbr>disk1\/<wbr>backups\/<wbr>a-long-folder-name<\/td><td><\/td><td><\/td>/,
     'a folder\'s None: the folder it is left out of, no time, no Keep');
-  assert.match(table, /<tr><td colspan="6"[^>]*>3 run\(s\) in a row with a problem/, 'and the copy\'s warning on a line across');
+  assert.match(table, /<tr><td colspan="7"[^>]*>3 run\(s\) in a row with a problem/, 'and the copy\'s warning on a line across');
+  // A year before this one, so it says its year.
+  const last = execFileSync('php', ['-n', '-r', 'echo date("D j M Y H:i", 1700000000);'], {encoding: 'utf8'});
+  assert.ok(table.includes('<td>on the cron line 30 */6 * * 1-5</td><td><div>Not since the server started</div></td>'), 'Last Run of a schedule with no run since the server started');
+  assert.ok(table.includes('<td>when a script starts it</td><td><div>'+last+'</div><div class="zfsm-sched-note">had a problem</div></td>'), 'and of one whose last run had a problem, when it started: '+last);
+  assert.match(table, /No snapshots<\/span><\/td><td>cache\/<wbr>isos and below<\/td><td><\/td><td><\/td><td><\/td><td><\/td><td class/, 'and none for a None');
   assert.deepEqual(table.match(/(?<=value="Run Now" data-id=")\w+/g), ['1a2b3c4d', '708192a3', '2b3c4d5e', '3c4d5e6f', '4d5e6f70'], 'Run Now on each schedule that repeats, a cron line\'s too, and not on the None');
   assert.deepEqual(table.match(/(?<=schedule\.php call )\w+(?=" onclick="zfsmScheduleLineDialog)/g), ['3c4d5e6f'], 'Script Line only on the one a script starts');
 
@@ -78,7 +84,7 @@ window.addEventListener('load', () => {
   const buttons = [...copy.querySelectorAll('input[type=button]')];
   const list = {page: document.documentElement.scrollWidth - document.documentElement.clientWidth, scroll: scroll.scrollWidth - scroll.clientWidth,
     keep: lines(rows[0].cells[4].firstElementChild), buttons: buttons.map(button => Math.round(button.getBoundingClientRect().top)),
-    dash: getComputedStyle(rows[0].cells[2], '::before').content, warning: Math.round(document.querySelector('td[colspan="6"]').getBoundingClientRect().width - copy.getBoundingClientRect().width)};
+    dash: getComputedStyle(rows[0].cells[2], '::before').content, warning: Math.round(document.querySelector('td[colspan="7"]').getBoundingClientRect().width - copy.getBoundingClientRect().width)};
   buttons.find(button => button.value === 'Change Keep').click();
   setTimeout(() => {
     const size = selector => Math.round(1000 * parseFloat(getComputedStyle(document.querySelector(selector)).fontSize) / parseFloat(getComputedStyle(document.documentElement).fontSize)) / 1000;

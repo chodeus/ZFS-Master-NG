@@ -412,18 +412,18 @@ $scheduled = function($cron = true, $live = true, $list = null) use ($job) {
 		if ($live) file_put_contents($root.'/etc/cron.d/root', $line, FILE_APPEND);
 	};
 };
-has("== schedules (id, dataset, copy, when, keep (0: all) and copy keeps if set, runs in a row with a problem)\n(none)\n", $found('zfsmDiagReplicaSchedules')[1], 'a server with no schedules');
+has("== schedules (id, dataset, copy, when, keep (0: all) and copy keeps if set, runs in a row with a problem, last run)\n(none)\n", $found('zfsmDiagReplicaSchedules')[1], 'a server with no schedules');
 same(array(), $found('zfsmDiagReplicaSchedules', $scheduled())[0], 'a schedule with its lines in both has no findings');
 // Through a whole run: its pools are read first, so a dataset there is named by its pool.
 $build();
 $scheduled()($root);
 zfsmDiagRun($work.'/out-schedules', $context());
 $text = (string)@file_get_contents($work.'/out-schedules/plugin/replication-schedules.txt');
-same(1, preg_match('~^0a1b2c3d\ttank/name-[0-9a-f]{8}\tname-[0-9a-f]{8} on server nas3\tevery day at 03:07\t0\t0$~m', $text), 'each schedule by its id, with its dataset and copy as tokens and its server as a word the bundle replaces; one saved before Keep keeps all: '.$text);
-same(1, preg_match('~\tevery day at 03:07\t7\t0$~m', $found('zfsmDiagReplicaSchedules', $scheduled(true, true, json_encode(array(array('keep' => 7) + $job))))[1]), 'and one that keeps 7 says so');
+same(1, preg_match('~^0a1b2c3d\ttank/name-[0-9a-f]{8}\tname-[0-9a-f]{8} on server nas3\tevery day at 03:07\t0\t0\t\(none since the server started\)$~m', $text), 'each schedule by its id, with its dataset and copy as tokens and its server as a word the bundle replaces; one saved before Keep keeps all: '.$text);
+same(1, preg_match('~\tevery day at 03:07\t7\t0\t\(none since the server started\)$~m', $found('zfsmDiagReplicaSchedules', $scheduled(true, true, json_encode(array(array('keep' => 7) + $job))))[1]), 'and one that keeps 7 says so');
 same(1, preg_match('~^0a1b2c3d\t[^\t]+\tname-[0-9a-f]{8}/name-[0-9a-f]{8} on server box3\t~m', $found('zfsmDiagReplicaSchedules', $scheduled(true, true, json_encode(array(array('dest' => 'far/private copy', 'server' => 'box3') + $job))))[1]),
 	'a copy on a ZFS host, a dataset there, is named part by part as one here is');
-same(1, preg_match('~\tevery Monday and Friday at 03:07\t0\t0$~m', $found('zfsmDiagReplicaSchedules', $scheduled(true, true, json_encode(array(array('days' => array(1, 5), 'keep' => 0) + zfsmScheduleUpgrade($job)))))[1]),
+same(1, preg_match('~\tevery Monday and Friday at 03:07\t0\t0\t\(none since the server started\)$~m', $found('zfsmDiagReplicaSchedules', $scheduled(true, true, json_encode(array(array('days' => array(1, 5), 'keep' => 0) + zfsmScheduleUpgrade($job)))))[1]),
 	'and one saved with its days says them');
 same(false, strpos($text, 'private'), 'no name of the copy');
 same(array('schedule 0a1b2c3d has no line in the live crontab, so it does not run', 'schedule 0a1b2c3d has no line in schedules.cron on the flash drive, so it stops at the next restart'),
@@ -436,7 +436,7 @@ mkdir(dirname($hook), 0700, true);
 file_put_contents($hook, "#!/bin/bash\n");
 chmod($hook, 0755);
 list($findings, $text) = $found('zfsmDiagReplicaSchedules', $scheduled(false, false, $start));
-same(array(array(), 1), array($findings, preg_match('~\twhen the array starts\t0\t0$~m', $text)), 'one that runs when the array starts needs no cron line, and says when it runs');
+same(array(array(), 1), array($findings, preg_match('~\twhen the array starts\t0\t0\t\(none since the server started\)$~m', $text)), 'one that runs when the array starts needs no cron line, and says when it runs');
 $unrun = array('schedule 0a1b2c3d runs when the array starts, but event/disks_mounted is missing or can\'t run, so it does not run');
 chmod($hook, 0644);
 same($unrun, $found('zfsmDiagReplicaSchedules', $scheduled(false, false, $start))[0], 'one whose event script can\'t run');
@@ -448,6 +448,13 @@ same(array('schedule 0a1b2c3d has had 3 run(s) in a row with a problem'), $found
 	mkdir($work.'/jobs/schedule', 0700, true);
 	file_put_contents($work.'/jobs/schedule/0a1b2c3d.json', '{"failures":3}');
 })[0], 'a schedule whose runs keep failing');
+// Its Last Run as Settings shows it (zfsmScheduleLast), by this server's clock.
+same(1, preg_match('~^0a1b2c3d\t.*\t3\t'.date('Y-m-d H:i', 1800000000).' had a problem$~m', $found('zfsmDiagReplicaSchedules', function($root) use ($scheduled, $work) {
+	$scheduled()($root);
+	@mkdir($work.'/jobs/schedule', 0700, true);
+	file_put_contents($work.'/jobs/schedule/0a1b2c3d.json', '{"failures":3}');
+	file_put_contents($work.'/jobs/schedule/0a1b2c3d.last.json', '{"at":1800000000,"result":"problem"}');
+})[1]), 'and when its last run started, and how it ended');
 list($findings, $text) = $found('zfsmDiagReplicaSchedules', $scheduled(true, true, '{"id":"0a1b2c3d"}'));
 same(array('schedules.json is not a list of schedules, so none run: '.$root.'/boot/config/plugins/zfs.master/schedules.json'), $findings, 'a list of schedules that is no list');
 has("(schedules.json is not a list of schedules)\n", $text, 'is not "no schedules"');
@@ -466,7 +473,7 @@ putenv('ZFSM_TEST_REPL_DIR='.$work.'/pool');
 list($findings, $text) = $found('zfsmDiagReplicaSchedules', $snapped);
 same(array(array(), false), array($findings, $GLOBALS['zfsm_diag']['unread']), 'Snapshot Every Dataset with its lines in both has no findings');
 has("records in schedules.json the plugin does not use: 0\ndatasets each schedule of snapshots or of copies under a dataset covers now: 0b0b0b0b 2\n\n", $text, 'how many datasets it takes, read-only ones and each pool\'s own left out');
-has("\n0b0b0b0b\t(every dataset)\t(snapshots only)\tevery hour at :30\t2\t0\n", $text, 'its row');
+has("\n0b0b0b0b\t(every dataset)\t(snapshots only)\tevery hour at :30\t2\t0\t(none since the server started)\n", $text, 'its row');
 putenv('ZFSM_TEST_COVER_FAIL=1');
 $text = $found('zfsmDiagReplicaSchedules', $snapped)[1];
 putenv('ZFSM_TEST_COVER_FAIL');
@@ -489,7 +496,7 @@ list($findings, $text) = $found('zfsmDiagReplicaSchedules', function($root) use 
 });
 same(array(), $findings, 'own schedules and a None with their lines have no findings');
 has("datasets each schedule of snapshots or of copies under a dataset covers now: 0b0b0b0b 0, 0c0c0c0c 1\n", $text, 'each counts only the datasets that follow it');
-same(1, preg_match('~^0c0c0c0c\t(name-[0-9a-f]{8})/name-[0-9a-f]{8}\t\(snapshots only\)\tevery hour at :45\t2\t0\n0d0d0d0d\t\1\t\(snapshots only\)\tnever\t0\t0$~m', $text), 'their rows, the datasets as tokens');
+same(1, preg_match('~^0c0c0c0c\t(name-[0-9a-f]{8})/name-[0-9a-f]{8}\t\(snapshots only\)\tevery hour at :45\t2\t0\t\(none since the server started\)\n0d0d0d0d\t\1\t\(snapshots only\)\tnever\t0\t0\t\(none since the server started\)$~m', $text), 'their rows, the datasets as tokens');
 // Replicate Every Dataset and a dataset's None of copies: rows named, where the copies go; counted apart from the snapshot schedule's.
 $copies = array('id' => '0e0e0e0e', 'dest' => 'backup/', 'minute' => 50, 'keep' => 0) + $every;
 $nocopy = array('id' => '0f0f0f0f', 'dataset' => 'tank/data', 'dest' => '/', 'every' => 'none', 'minute' => 0, 'keep' => 0) + $every;
@@ -500,11 +507,11 @@ list($findings, $text) = $found('zfsmDiagReplicaSchedules', function($root) use 
 });
 same(array(), $findings, 'Replicate Every Dataset and a None with their lines have no findings');
 has("datasets each schedule of snapshots or of copies under a dataset covers now: 0b0b0b0b 2, 0e0e0e0e 1\n", $text, 'each counts its own: the copies leave out the dataset with None');
-same(1, preg_match('~^0e0e0e0e\t\(every dataset\)\tname-[0-9a-f]{8}/ \(each dataset under it\)\tevery hour at :50\t0\t0\n0f0f0f0f\tname-[0-9a-f]{8}/name-[0-9a-f]{8}\t\(no copies\)\tnever\t0\t0$~m', $text), 'their rows, where the copies go a token');
-same(1, preg_match('~^0e0e0e0e\t.*\tevery hour at :50\t0, copy 30d\t0$~m', $found('zfsmDiagReplicaSchedules', function($root) use ($copies) {
+same(1, preg_match('~^0e0e0e0e\t\(every dataset\)\tname-[0-9a-f]{8}/ \(each dataset under it\)\tevery hour at :50\t0\t0\t\(none since the server started\)\n0f0f0f0f\tname-[0-9a-f]{8}/name-[0-9a-f]{8}\t\(no copies\)\tnever\t0\t0\t\(none since the server started\)$~m', $text), 'their rows, where the copies go a token');
+same(1, preg_match('~^0e0e0e0e\t.*\tevery hour at :50\t0, copy 30d\t0\t\(none since the server started\)$~m', $found('zfsmDiagReplicaSchedules', function($root) use ($copies) {
 	file_put_contents($root.'/boot/config/plugins/zfs.master/schedules.json', json_encode(array(array('copy_keeps' => '30d') + $copies)));
 })[1]), 'and copies with their own Copy Keeps say it after their keep');
-same(1, preg_match('~^0e0e0e0e\t\(every dataset\)\tname-[0-9a-f]{8}/ \(each dataset under it\) on server nas4\tevery hour at :50\t0\t0$~m', $found('zfsmDiagReplicaSchedules', function($root) use ($copies) {
+same(1, preg_match('~^0e0e0e0e\t\(every dataset\)\tname-[0-9a-f]{8}/ \(each dataset under it\) on server nas4\tevery hour at :50\t0\t0\t\(none since the server started\)$~m', $found('zfsmDiagReplicaSchedules', function($root) use ($copies) {
 	file_put_contents($root.'/boot/config/plugins/zfs.master/schedules.json', json_encode(array(array('server' => 'nas4') + $copies)));
 })[1]), 'and copies on a server name it, as a word the bundle replaces');
 // A dataset only the default takes can't be read: a dataset's own after it, which never takes it, doesn't hide that.
@@ -525,7 +532,7 @@ list($findings, $text) = $found('zfsmDiagReplicaSchedules', function($root) use 
 	file_put_contents($work.'/jobs/schedule/0c0c0c0c.json', '{"failures":2}');
 	file_put_contents($work.'/jobs/schedule/0d0d0d0d.json', '{"failures":3}');
 });
-same(array(array('schedule 0c0c0c0c has had 2 run(s) in a row with a problem'), 1, 1), array($findings, preg_match('~^0c0c0c0c\t.*\t2\t2$~m', $text), preg_match('~^0d0d0d0d\t.*\tnever\t0\t0$~m', $text)),
+same(array(array('schedule 0c0c0c0c has had 2 run(s) in a row with a problem'), 1, 1), array($findings, preg_match('~^0c0c0c0c\t.*\t2\t2\t\(none since the server started\)$~m', $text), preg_match('~^0d0d0d0d\t.*\tnever\t0\t0\t\(none since the server started\)$~m', $text)),
 	'a None with a count left: no finding, its row 0');
 putenv('ZFSM_TEST_REPL_DIR');
 // A flash drive's read that fails once: plain files through this wrapper, whose one open of $fail fails.
@@ -634,7 +641,7 @@ putenv('ZFSM_TEST_LIST_HANG');
 same(array('plugin/replication-schedules.txt', 'timed out'), array_slice(explode("\t", file($work.'/hung-schedules/collectors.txt', FILE_IGNORE_NEW_LINES)[1]), 0, 2), 'the count\'s read times out');
 $text = file_get_contents($work.'/hung-schedules/plugin/replication-schedules.txt');
 has("datasets each schedule of snapshots or of copies under a dataset covers now: (could not be read: zfs timed out)\n", $text, 'and says so');
-has("\n0b0b0b0b\t(every dataset)\t(snapshots only)\tevery hour at :30\t2\t0\n", $text, 'with the rest of the file');
+has("\n0b0b0b0b\t(every dataset)\t(snapshots only)\tevery hour at :30\t2\t0\t(none since the server started)\n", $text, 'with the rest of the file');
 
 // A read its collector's limit cut short says nothing about the pool; one that ran its whole limit does.
 $build();

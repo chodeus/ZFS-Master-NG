@@ -672,7 +672,7 @@ same(array('saved' => true, 'why' => ''), zfsmScheduleKeepChange($id, '7d', '30d
 same(array(array_merge($job, array('keep' => '7d', 'copy_keeps' => '30d 12m')), true, $cron_before, array()),
 	array($mine(), in_array(array('id' => 'zz'), $stored(), true), $cron(), preg_grep('/^(snapshot|send) /', $read('calls.log'))),
 	'only Keep and Copy Keeps change: its id, time and cron line stay, the record it can\'t use too, and no run starts');
-same(array('7 daily | Copy Keeps: 30 daily and 12 monthly', '[Run Now] [Change Keep] [Remove]'), array_slice(zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), $job['dataset'])[0] ?? array(), 4), 'Settings says it');
+same(array('7 daily | Copy Keeps: 30 daily and 12 monthly', '[Run Now] [Change Keep] [Remove]'), array_slice(zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), $job['dataset'])[0] ?? array(), 5), 'Settings says it');
 same(array(1, 0, 1), array(substr_count(zfsmSchedulesHtml($cfg), '<input type="button" value="Change Keep" data-id="'.$id.'" data-dataset="'.$job['dataset'].'" data-to="'.$job['dest'].'" data-when="'
 	.zfsmScheduleWhen($job).'" data-keep="7d" data-copy-keeps="30d 12m" onclick="zfsmScheduleKeepDialog(this)">'), substr_count(zfsmScheduleKeepButton(array('server' => 'nas', 'dest' => 'data') + $mine(), '', ''), 'data-copy-keeps'),
 	substr_count(zfsmScheduleKeepButton(array('server' => 'box') + $mine(), '', ''), 'data-copy-keeps="30d 12m"')),
@@ -745,7 +745,7 @@ file_put_contents(zfsmScheduleFile(), '[]');
 $reset();
 $answer = $add('tank/re', '', 'backup/a/b/c/re', '', 'hourly', '', '', 0, $cfg, null, array('remake' => true));
 $job = $stored()[0] ?? array();
-same(array(array(), true, 1, array(array('Copy', 'tank/re', 'backup/a/b/c/re | Makes its copy again if it is gone', 'every hour at :'.sprintf('%02d', $job['minute'] ?? -1), 'all', '[Run Now] [Change Keep] [Remove]'))),
+same(array(array(), true, 1, array(array('Copy', 'tank/re', 'backup/a/b/c/re | Makes its copy again if it is gone', 'every hour at :'.sprintf('%02d', $job['minute'] ?? -1), 'Not since the server started', 'all', '[Run Now] [Change Keep] [Remove]'))),
 	array($answer['failed'] ?? null, $job['remake'] ?? null, count($sends()), zfsmTestScheduleRows(zfsmSchedulesHtml($cfg))),
 	'saved with the schedule and said in Settings; its first run sends: '.zfsmSchedulesHtml($cfg));
 $taken = count($names('tank/re', 'snapshot'));
@@ -832,7 +832,7 @@ file_put_contents(zfsmScheduleFile(), '[]');
 $reset();
 $answer = $add('tank/re', '', 'backup/re', '', 'hourly', '', '', 0, $cfg, null, array('replace' => true));
 $job = $stored()[0] ?? array();
-same(array(array(), true, 1, array(array('Copy', 'tank/re', 'backup/re | Replaces its copy if it no longer matches', 'every hour at :'.sprintf('%02d', $job['minute'] ?? -1), 'all', '[Run Now] [Change Keep] [Remove]'))),
+same(array(array(), true, 1, array(array('Copy', 'tank/re', 'backup/re | Replaces its copy if it no longer matches', 'every hour at :'.sprintf('%02d', $job['minute'] ?? -1), 'Not since the server started', 'all', '[Run Now] [Change Keep] [Remove]'))),
 	array($answer['failed'] ?? null, $job['replace'] ?? null, count($sends()), zfsmTestScheduleRows(zfsmSchedulesHtml($cfg))),
 	'saved with the schedule and said in Settings; its first run sends: '.zfsmSchedulesHtml($cfg));
 file_put_contents($work.'/pool/marks', "backup/re@stray\t998\t900\n", FILE_APPEND);
@@ -854,7 +854,7 @@ $said = function($now) use ($job, $nextAt) { return isset($job['cron']) ? 'Repli
 same(array(array('every' => 'cron', 'minute' => 0, 'hour' => 0, 'days' => range(0, 6), 'cron' => '*/15 2 * * 1-5', 'keep' => 0), array(), true, "# Generated ZFS Master NG schedules:\n0,15,30,45 2 * * 1,2,3,4,5 $script run ".($job['id'] ?? '')." &> /dev/null\n\n"),
 	array(array_intersect_key($job, array_flip(array('every', 'minute', 'hour', 'days', 'cron', 'keep'))), $answer['failed'], in_array($answer['succeeded']['tank/cr'] ?? '', array($said($from), $said(time())), true), $cron()),
 	'saved with its line, said with its next run, and its numbers in the cron file: '.var_export($answer, true));
-same(array(array('Copy', 'tank/cr', 'backup/cron', 'on the cron line */15 2 * * 1-5', 'all', '[Run Now] [Change Keep] [Remove]')), zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), 'tank/cr'), 'Settings says it');
+same(array(array('Copy', 'tank/cr', 'backup/cron', 'on the cron line */15 2 * * 1-5', 'Not since the server started', 'all', '[Run Now] [Change Keep] [Remove]')), zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), 'tank/cr'), 'Settings says it');
 same(null, zfsmScheduleHeal(), 'the install leaves both files as they are');
 unlink(zfsmScheduleCronFile());
 same(array(array('saved' => true, 'why' => ''), "# Generated ZFS Master NG schedules:\n0,15,30,45 2 * * 1,2,3,4,5 $script run ".($job['id'] ?? '')." &> /dev/null\n\n"), array(zfsmScheduleHeal(), $cron()),
@@ -874,7 +874,7 @@ $job = array_values(array_filter($stored(), function($job) { return $job['datase
 same(array(array('every' => 'start', 'minute' => 0, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0), array(), 'Replication to backup/start started; a notification says when it is done. It runs again when the array starts', $lines, 1),
 	array(array_intersect_key($job, array_flip(array('every', 'minute', 'hour', 'days', 'cron', 'keep'))), $answer['failed'], $answer['succeeded']['tank/st'] ?? '', $cron(), count($names('backup/start', 'snapshot'))),
 	'saved with no time, said as when the array starts, its first run sent, and no line in the cron file: '.var_export($answer, true));
-same(array(array('Copy', 'tank/st', 'backup/start', 'when the array starts', 'all', '[Run Now] [Change Keep] [Remove]')), zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), 'tank/st'), 'Settings says it');
+same(array(array('Copy', 'tank/st', 'backup/start', 'when the array starts', 'Not since the server started', 'all', '[Run Now] [Change Keep] [Remove]')), zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), 'tank/st'), 'Settings says it');
 same(array('tank/st' => 'Nothing was scheduled: the copy to backup/start (when the array starts) starts then too; pick another Repeat for one of them'),
 	$add('tank/st', '', 'backup/start2', '', 'start', '', '', 0, $cfg)['failed'], 'a second copy of tank/st when the array starts is refused');
 // A copy of tank/st at a time: with no seconds in Snapshots Pattern the two can get one name, so Save refuses it and Settings says so.
@@ -905,7 +905,7 @@ same(array(array('every' => 'called', 'minute' => 0, 'hour' => 0, 'days' => rang
 	'Replication to backup/called started; a notification says when it is done. It runs again when a script starts it (its Script Line is in Settings, Schedules)', $lines, 1),
 	array(array_intersect_key($job, array_flip(array('every', 'minute', 'hour', 'days', 'cron', 'keep'))), $answer['failed'], $answer['succeeded']['tank/sc'] ?? '', $cron(), count($names('backup/called', 'snapshot'))),
 	'saved with no time, said with where its line is, its first run sent, and no line in the cron file: '.var_export($answer, true));
-same(array(array('Copy', 'tank/sc', 'backup/called', 'when a script starts it', 'all', '[Run Now] [Script Line] [Change Keep] [Remove]')), zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), 'tank/sc'), 'Settings says it');
+same(array(array('Copy', 'tank/sc', 'backup/called', 'when a script starts it', 'Not since the server started', 'all', '[Run Now] [Script Line] [Change Keep] [Remove]')), zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), 'tank/sc'), 'Settings says it');
 $sc_start = array('id' => 'c0ffee01', 'dest' => 'backup/sc-start', 'every' => 'start') + $job;
 same(array('', '', ''), array(zfsmScheduleClash($sc_start, zfsmScheduleRead()['valid'], $no_seconds, time(), false), zfsmScheduleSame(zfsmScheduleRead()['valid'], array('id' => 'c0ffee02', 'dest' => 'backup/called2') + $job),
 	zfsmScheduleSame(zfsmScheduleRead()['valid'], $sc_start)), 'beside it, one when the array starts and with no seconds clashes with none, and neither it nor a second copy a script starts is refused');

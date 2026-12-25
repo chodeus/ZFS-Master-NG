@@ -167,4 +167,50 @@ zfsmScheduleRunByHand('cc000001', $cfg, $t += 3600);
 putenv('ZFSM_TEST_SEND_FAIL=0');
 same(array(array('warning'), 1), array($told($read('notify-detail.log')), zfsmScheduleFailures('cc000001')), 'Run Now at Off: its problem, counted');
 
+// Settings' Last Run through the real runs: when each run started and how it ended, a run going now, and none since the server started.
+require_once __DIR__.'/fixtures/schedule_rows.php';
+$fresh();
+$level('problems');
+$last = function() use ($cfg) { return zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), 'cache/data')[0][4] ?? null; };
+@unlink(zfsmScheduleLastFile('cc000001'));
+same('Not since the server started', $last(), 'Last Run before any run');
+// Runs in a year before this one, so each says its year.
+$at = 1700000000;
+$ran = function($hand = false) use (&$at, $cfg, $reset) {
+	$reset();
+	$at += 3600;
+	return $hand ? zfsmScheduleRunByHand('cc000001', $cfg, $at) : zfsmScheduleRun('cc000001', $cfg, $at);
+};
+same(0, $ran(), 'a run that works');
+same(date('D j M Y H:i', $at).' | worked', $last(), 'Last Run: when it started, and that it worked');
+putenv('ZFSM_TEST_SEND_FAIL=1');
+same(1, $ran(true), 'Run Now with a problem');
+putenv('ZFSM_TEST_SEND_FAIL=0');
+same(date('D j M Y H:i', $at).' | had a problem', $last(), 'Last Run: from the time Run Now started it, and that it had a problem');
+file_put_contents($root.'/var/local/emhttp/var.ini', "mdState=\"STOPPED\"\nfsState=\"Stopped\"\n");
+$ran();
+unlink($root.'/var/local/emhttp/var.ini');
+same(date('D j M Y H:i', $at).' | skipped', $last(), 'Last Run of one that did not start, as the array is stopped');
+$GLOBALS['zfsm_stopping'] = true;
+$ran();
+unset($GLOBALS['zfsm_stopping']);
+same(date('D j M Y H:i', $at).' | stopped by an array stop', $last(), 'Last Run of one an array stop ended');
+// A run going now: since its lock's time, which its start sets (zfsmScheduleLockedRun).
+$lock = zfsmScheduleLockFile('cc000001');
+touch($lock, $at + 600);
+$holder = proc_open(array(PHP_BINARY, '-r', '$f = fopen($argv[1], "c"); flock($f, LOCK_EX); echo "held\n"; sleep(5);', $lock), array(1 => array('pipe', 'w')), $pipes);
+same("held\n", fgets($pipes[1]), 'a run holds the schedule\'s lock');
+same('Running since '.date('D j M Y H:i', $at + 600), $last(), 'Last Run while it goes');
+proc_terminate($holder);
+proc_close($holder);
+// A record no version writes, such as a result that is a list, reads as none.
+file_put_contents(zfsmScheduleLastFile('cc000001'), '{"at":1700000000,"result":["worked"]}');
+same('Not since the server started', $last(), 'Last Run of a record it can\'t read');
+// One that can't be kept (a folder where the atomic write's temp file goes) is logged.
+@unlink(zfsmLogFile());
+mkdir(zfsmScheduleLastFile('cc000001').'.tmp'.getmypid());
+$ran();
+rmdir(zfsmScheduleLastFile('cc000001').'.tmp'.getmypid());
+same(1, $logged('/ Schedule cc000001: Last Run in Settings could not be updated, so it may show an older run$/'), 'a Last Run that could not be kept is logged');
+
 echo "schedule notify tests passed\n";

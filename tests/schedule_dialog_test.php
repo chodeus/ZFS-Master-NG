@@ -99,7 +99,7 @@ same(array(1, array()), array(count($read('cron.log')), preg_grep('/^(snapshot|s
 same($fields('hourly', '00:00', null, '2') + array('under' => 'usb', 'server' => '', 'servers' => array(), 'hosts' => array(), 'inherited' => $every, 'skipped' => ''), $copies('tank/data'), 'the dialog starts at its own');
 same(array('default', 'usb', 'the copies of tank/data and below, under usb every hour at '.$at.'; it keeps the newest 2 of the snapshots of each dataset it copies'),
 	array($copies('tank/data/sub')['every'], $copies('tank/data/sub')['under'], $copies('tank/data/sub')['inherited']), 'the one below follows it');
-same(array(array('Snapshots', 'tank/data and below', '', 'every Monday at '.$free, 'the newest 1', '[Run Now] [Remove]'), array('Copies', 'tank/data and below', 'under usb', 'every hour at '.$at, 'the newest 2', '[Run Now] [Remove]')),
+same(array(array('Snapshots', 'tank/data and below', '', 'every Monday at '.$free, 'Not since the server started', 'the newest 1', '[Run Now] [Remove]'), array('Copies', 'tank/data and below', 'under usb', 'every hour at '.$at, 'Not since the server started', 'the newest 2', '[Run Now] [Remove]')),
 	zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), 'tank/data and below'), 'Settings lists both, snapshots first');
 // Snapshots' note goes on its record alone, trimmed, and the dialog starts at it; a save with none, or None, leaves none.
 $noteOf = function() use ($stored) { return array_column(array_filter($stored(), function($job) { return $job['dataset'] === 'tank/data'; }), 'note', 'dest'); };

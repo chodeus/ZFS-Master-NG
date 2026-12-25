@@ -146,7 +146,7 @@ same(array_replace($every, array('id' => $job['id'], 'minute' => $job['minute'])
 same(true, $job['minute'] !== $taken, 'at a minute of its own');
 same(array(), preg_grep('/^(snapshot|send|receive|create) /', $read('calls.log')), 'nothing copied on saving');
 same(array('hourly', 'backup/'), array(zfsmScheduleShown('zfsmScheduleCopiesUnder')['every'], zfsmScheduleShown('zfsmScheduleCopiesUnder')['dest']), 'Settings shows it');
-same(array(array('Snapshots', 'Every dataset', '', 'every hour at :'.sprintf('%02d', $taken), 'all', '[Run Now]'), array('Copies', 'Every dataset', 'under backup', 'every hour at :'.sprintf('%02d', $job['minute']), 'all', '[Run Now]')),
+same(array(array('Snapshots', 'Every dataset', '', 'every hour at :'.sprintf('%02d', $taken), 'Not since the server started', 'all', '[Run Now]'), array('Copies', 'Every dataset', 'under backup', 'every hour at :'.sprintf('%02d', $job['minute']), 'Not since the server started', 'all', '[Run Now]')),
 	zfsmTestScheduleRows(zfsmSchedulesHtml($cfg)), 'the list names it, after Snapshot Every Dataset');
 // On days at the time Snapshot Every Dataset runs then: refused; saved again it keeps its id.
 $at = sprintf('04:%02d', ($job['minute'] + 1) % 60);
@@ -171,7 +171,7 @@ same(array('saved' => true, 'why' => '', 'said' => 'Replicate Every Dataset is o
 same(array(''), array_column($stored(), 'dest'), 'only the snapshot schedule stays');
 // A dataset's copies set to None: its row says so, with no time or Keep, and its Remove.
 file_put_contents(zfsmScheduleFile(), json_encode(array($every, array('id' => 'eeee0000', 'dataset' => 'tank/data', 'dest' => '/', 'every' => 'none') + $every)));
-same(array(array('No copies', 'tank/data and below', '', '', '', '[Remove]')), zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), 'tank/data and below'), 'a dataset\'s copies set to None');
+same(array(array('No copies', 'tank/data and below', '', '', '', '', '[Remove]')), zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), 'tank/data and below'), 'a dataset\'s copies set to None');
 
 // Runs: Replicate Every Dataset alone, keeping the newest 1.
 $id = '0a1b2c3d';

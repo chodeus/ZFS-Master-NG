@@ -28,6 +28,27 @@ function zfsmScheduleFailures($id) {
 	return zfsmScheduleState($id)['failures'];
 }
 
+// Settings' Last Run of each result zfsmScheduleLastSave keeps, as words.
+define('ZFSM_SCHEDULE_LAST_SAID', array('worked' => 'worked', 'problem' => 'had a problem', 'skipped' => 'skipped', 'stopped' => 'stopped by an array stop'));
+
+// In RAM, beside the count: a restart forgets it. A removed schedule's stays, as no id comes back (zfsmScheduleNewId).
+function zfsmScheduleLastFile($id) {
+	return zfsmJobDir('schedule').'/'.$id.'.last.json';
+}
+
+// The start ('at') and 'result' (a key of ZFSM_SCHEDULE_LAST_SAID) of schedule $id's last run since the server started; null when none or unread.
+function zfsmScheduleLast($id) {
+	$last = json_decode((string)@file_get_contents(zfsmScheduleLastFile($id)), true);
+	return is_array($last) && is_int($last['at'] ?? null) && is_string($last['result'] ?? null) && isset(ZFSM_SCHEDULE_LAST_SAID[$last['result']]) ? $last : null;
+}
+
+// Keeps how schedule $id's run that started at $at ended; logged when it can't, as Settings then shows an older run.
+function zfsmScheduleLastSave($id, $at, $result) {
+	$file = zfsmScheduleLastFile($id);
+	if (!is_dir(dirname($file))) @mkdir(dirname($file), 0700, true);
+	if (!zfsmWriteFileAtomic($file, zfsmJson(array('at' => $at, 'result' => $result))."\n")) zfsmLog('Schedule '.$id.': Last Run in Settings could not be updated, so it may show an older run');
+}
+
 // Settings' Schedule Notifications: 'problems', 'all' or 'none'.
 function zfsmScheduleNotifyLevel() {
 	return zfsmSavedConfig()['schedule_notify'];
@@ -39,12 +60,18 @@ function zfsmScheduleNotifyHow($level, $hand) {
 }
 
 // $type 'skipped': a run that did not start, had nothing to do, or had its send held by a check; told only when every result is.
-function zfsmScheduleNotifier($id, $hand = false) {
+// Each result is saved as the Last Run of the run that started at $now, else when this is called (zfsmScheduleLastSave).
+function zfsmScheduleNotifier($id, $hand = false, $now = null) {
 	$level = zfsmScheduleNotifyLevel();
 	list($every, $quiet) = zfsmScheduleNotifyHow($level, $hand);
-	return function($title, $text, $type, $news = false) use ($id, $level, $hand, $every, $quiet) {
+	$started = $now ?? time();
+	return function($title, $text, $type, $news = false) use ($id, $level, $hand, $every, $quiet, $started) {
 		// An array stop's run (zfsmJobsStop) logs its own result: none is told or counted.
-		if (zfsmJobStopping()) return;
+		if (zfsmJobStopping()) {
+			zfsmScheduleLastSave($id, $started, 'stopped');
+			return;
+		}
+		zfsmScheduleLastSave($id, $started, $type === 'normal' ? 'worked' : ($type === 'skipped' ? 'skipped' : 'problem'));
 		zfsmJobTold($type);
 		if ($type === 'skipped') {
 			if ($every) zfsnotify($title, $text, '', 'normal');
@@ -111,7 +138,7 @@ function zfsmScheduleTakenBeforeSaid($again) {
 // Cron's run of one schedule: the job read by its id; a copy's run takes its snapshot first, as Replicate's "Take one now" does.
 // $notify: zfsmScheduleNotifier's, null for cron's.
 function zfsmScheduleRun($id, $cfg, $now, $wait = ZFSM_SCHEDULE_WAIT, $notify = null) {
-	$notify = $notify ?? zfsmScheduleNotifier($id);
+	$notify = $notify ?? zfsmScheduleNotifier($id, false, $now);
 	$read = zfsmScheduleRead();
 	if ($read === null) {
 		zfsmLog('Schedule '.$id.' not started: '.zfsmScheduleUnreadable());
@@ -279,7 +306,7 @@ function zfsmSnapshotByHand($zdataset, $recursive, $cfg, $now, $note = '') {
 // Run Now's run (scripts/schedule.php now): cron's, with each result notified (zfsmScheduleNotifier).
 function zfsmScheduleRunByHand($id, $cfg, $now) {
 	zfsmLog('Schedule '.$id.': started by Run Now in Settings', LOG_NOTICE);
-	return zfsmScheduleRun($id, $cfg, $now, ZFSM_SCHEDULE_WAIT, zfsmScheduleNotifier($id, true));
+	return zfsmScheduleRun($id, $cfg, $now, ZFSM_SCHEDULE_WAIT, zfsmScheduleNotifier($id, true, $now));
 }
 
 // Unraid runs it at each array start (emhttp_event disks_mounted); it starts zfsmScheduleStartRuns. Must stay executable: pkg_build.sh.
