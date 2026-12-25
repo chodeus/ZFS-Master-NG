@@ -102,9 +102,11 @@ same(array(array('alert: ZFS pool tank has errors', 'normal: Resolved: ZFS pool 
 	array(file($tmp.'/notify.log', FILE_IGNORE_NEW_LINES), file($tmp.'/link.log', FILE_IGNORE_NEW_LINES)), 'a View link to its section for the problem, none once resolved nor for a normal one');
 
 // zfs's words keep their apostrophes, and a text over 500 characters ends at a word, inside one only when it is a single word.
-same(array("cannot open 'tank/data': ?no?", str_repeat('word ', 99).'words', str_repeat('word ', 98).'word [...]', 'An '.str_repeat('word ', 97).'word [...]', str_repeat('x', 494).' [...]'),
+same(array("cannot open 'tank/data': ?no?", str_repeat('word ', 99).'words', str_repeat('word ', 98).'word [...]', 'An '.str_repeat('word ', 97).'word [...]', str_repeat('x', 494).' [...]',
+		str_repeat('word ', 90).'word zfs [...]'),
 	array(zfsmNotifyText("cannot open 'tank/data': <no>"), zfsmNotifyText(str_repeat('word ', 99).'words'), zfsmNotifyText(str_repeat('word ', 101)),
-		zfsmNotifyText('An '.str_repeat('word ', 101)), zfsmNotifyText(str_repeat('x', 600))), 'a notification\'s text');
+		zfsmNotifyText('An '.str_repeat('word ', 101)), zfsmNotifyText(str_repeat('x', 600)), zfsmNotifyText(str_repeat('word ', 91).'zfs '.zfsmReplicaHostTyped('backup/my films of '.str_repeat('x', 60)))),
+	'a notification\'s text');
 
 // Discord's agent from before Unraid 7.2, which an upgrade keeps: the description, a blank line and the message, put in JSON as they are in up to three
 // parts of 1024 characters. What Discord shows of the notification zfsnotify sent, or null when a part breaks the JSON, as Discord then drops it all.
@@ -127,6 +129,12 @@ foreach (array(1024, 2048, 3072) as $cut) foreach (range(0, 3) as $before) {
 	$line = str_repeat('x', $cut - strlen('Said.\n\n') - $before);
 	$said = (string)$discord('Said.', $line."\nlast");
 	same(array(true, $cut < 3072), array(strpos($said, "Said.\n\n".$line) === 0, substr($said, -5) === "\nlast"), 'a line break '.$before.' before the cut at '.$cut);
+}
+// The blank line before the message on a cut, and a break in the description, with a message and without one: a space at most is added.
+$shown = function($description, $message) use ($discord) { return str_replace(' ', '', (string)$discord($description, $message)); };
+foreach (range(1018, 1025) as $length) {
+	$x = str_repeat('x', $length);
+	same(array("$x\n\nlast", "$x\ny\n\nlast", "$x\ny"), array($shown($x, 'last'), $shown("$x\ny", 'last'), $shown("$x\ny", '')), 'a description of '.$length.' characters');
 }
 
 echo "notify guide tests passed\n";
