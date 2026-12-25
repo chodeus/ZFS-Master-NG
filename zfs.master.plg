@@ -6,13 +6,22 @@
 <!ENTITY launch "Settings/ZFSMasterSettings">
 <!ENTITY plugdir "/usr/local/emhttp/plugins/&name;">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/beta/&name;.plg">
-<!ENTITY version "2026.12.25.1">
-<!ENTITY md5 "68cd2a311e3ae8c365a961e1b160ef3f">
+<!ENTITY version "2026.12.26.1">
+<!ENTITY md5 "fad92fdbb481eb94ad14aebc8e676094">
 <!ENTITY pkgname "&name;-&version;-x86_64-1">
 ]>
 
 <PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" support="https://forums.unraid.net/topic/122261-plugin-zfs-master/" icon="database" min="6.9.2">
 <CHANGES>
+
+###2026.12.26.1
+- New: Edit Dataset has Can Mount: On, Noauto or Off
+- Improved: The first copy of a clone, or of a preview kept as a dataset, sends only its changes when it can
+- Improved: Notifications are shorter and show one problem per line
+- Improved: Dialogs have rounded corners and more space around checkboxes
+- Improved: A busy dataset's message names what uses it, also after Edit Dataset
+- Improved: The Delete review names the clones that block it
+- Fixed: Stopping the array ends a running Rewrite or Convert, so its pool can unmount
 
 ###2026.12.25.1
 - New: Switch, in Snapshots Admin, takes a dataset back to a snapshot and keeps its current contents aside

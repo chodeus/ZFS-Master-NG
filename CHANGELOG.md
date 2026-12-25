@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.26.1 (beta)
 
 - New: Edit Dataset has Can Mount: On, Noauto or Off
 - Improved: The first copy of a clone, or of a preview kept as a dataset, sends only its changes when it can
