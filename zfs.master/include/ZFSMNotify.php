@@ -48,10 +48,38 @@ function zfsnotify($subject, $description, $message, $type = 'normal') {
 	// A run an array stop ends (zfsmJobsStop) only logs.
 	if (zfsmJobStopping()) return false;
 	$notify = ($GLOBALS['docroot'] ?? '/usr/local/emhttp').'/plugins/dynamix/scripts/notify';
-	$args = array('-e', 'ZFS Master NG', '-s', $subject, '-d', $description, '-m', (string)$message, '-i', $type);
+	list($said, $more) = zfsmNotifyUncut(zfsmNotifyTyped($description), zfsmNotifyTyped((string)$message));
+	$args = array('-e', 'ZFS Master NG', '-s', $subject, '-d', $said, '-m', $more, '-i', $type);
 	$guide = $type === 'normal' ? '' : zfsmNotifyGuide($subject, $description);
 	if ($guide !== '') array_push($args, '-l', 'https://github.com/chodeus/ZFS-Master-NG/wiki/Warnings#'.$guide);
 	return (runProcess($notify, $args)['code'] ?? 1) === 0;
+}
+
+// $text as every agent takes it. Discord's from before Unraid 7.2, which stays after an upgrade, puts it in JSON as it is, and Discord drops one that
+// breaks. Line breaks are typed, as Unraid's own are; a name typed for a shell (zfsmReplicaHostTyped) goes in quotes.
+function zfsmNotifyTyped($text) {
+	$text = preg_replace_callback('~[\w.:/-]*(?:\\\\ [\w.:/-]*)+(?<![.:])~', function($name) { return "'".str_replace('\\ ', ' ', $name[0])."'"; }, $text);
+	return preg_replace('/[\x00-\x1F\x7F]/', '?', strtr($text, array('\\' => '?', '"' => "'", "\t" => ' ', "\n" => '\n')));
+}
+
+// Both with no typed line break where that agent cuts what it shows, every 1024 characters of $description, a blank line and $message: half a break
+// would break its JSON too. A cut in the blank line puts the space at the end of $description.
+function zfsmNotifyUncut($description, $message) {
+	for ($cut = 1024; $cut < strlen($all = $description.'\n\n'.$message); $cut += 1024) {
+		if (substr($all, $cut - 1, 2) !== '\n') continue;
+		$in = $cut - 1 - strlen($description.'\n\n');
+		if ($in < 0) $description = substr_replace($description, ' ', $cut - 1, 0);
+		else $message = substr_replace($message, ' ', $in, 0);
+	}
+	return array($description, $message);
+}
+
+// $text in a notification: as zfsmSafeText has it, but with its apostrophes, and one over 500 characters ends at a word and with [...], as callers
+// add a full stop, or take those at its end off. A space zfsmReplicaHostTyped escaped ends no word.
+function zfsmNotifyText($text) {
+	$text = preg_replace('/[^\x20-\x7E]|[<>&"]/', '?', zfsmOneLine($text));
+	if (strlen($text) <= 500) return $text;
+	return (preg_match('/^.*[^\\\\](?= )/', substr($text, 0, 495), $words) === 1 ? $words[0] : substr($text, 0, 494)).' [...]';
 }
 
 // Plain text: notification agents such as Discord and email show HTML tags as typed.

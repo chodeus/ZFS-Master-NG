@@ -84,7 +84,7 @@ function zfsmRewriteFiles($args, $zdataset) {
 function zfsmRunRewrite($zdataset, $physical, $started = null) {
 	$not_started = function($why) use ($zdataset) {
 		zfsmLog('Rewrite of '.$zdataset.' not started: '.$why);
-		zfsnotify('ZFS Dataset Rewrite', 'Rewrite of '.$zdataset.' not started: '.zfsmSafeText($why), '', 'warning');
+		zfsnotify('ZFS Dataset Rewrite', 'Rewrite of '.$zdataset.' not started: '.zfsmNotifyText($why), '', 'warning');
 		return 1;
 	};
 	$target = zfsmRewriteTarget($zdataset);
@@ -115,6 +115,6 @@ function zfsmRunRewrite($zdataset, $physical, $started = null) {
 	}
 	$why = zfsmOneLine($result['errors'] !== '' ? $result['errors'] : 'zfs rewrite exit code '.$result['code']);
 	zfsmLog('Rewrite of '.$zdataset.' failed after '.$done.': '.$why);
-	zfsnotify('ZFS Dataset Rewrite', 'Rewrite of '.$zdataset.' failed after '.$done.': '.zfsmSafeText($why), '', 'warning');
+	zfsnotify('ZFS Dataset Rewrite', 'Rewrite of '.$zdataset.' failed after '.$done.': '.zfsmNotifyText($why), '', 'warning');
 	return 1;
 }

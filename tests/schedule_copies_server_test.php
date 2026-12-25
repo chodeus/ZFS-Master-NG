@@ -164,7 +164,7 @@ exit($code);
 putenv('ZFSM_TEST_SERVE='.$work.'/old_serve.php');
 $reset();
 same(1, zfsmScheduleRun($id, $cfg, $t + 7200), 'a run to an older nas');
-same(array('warning: Scheduled copies not made: nas runs an older ZFS Master NG, which takes no copies under a dataset: update it there. Later problems of its runs are logged in /var/log/zfs.master.log, not notified, until a run works again; Run Now still notifies.'),
+same(array('warning: Scheduled copies not made: nas runs an older ZFS Master NG, which takes no copies under a dataset: update it there. Later problems of this schedule are only logged until a run works again; Run Now still notifies.'),
 	$read('notify-detail.log'), 'says to update it');
 same(array(), $calls('(snapshot|send|receive|create)'), 'and copies nothing');
 same(array(1, 1), array(count(array_keys($read('ssh.log'), 'login', true)), count(array_keys($read('ssh.log'), 'connection ends', true))), 'one connection, ended');
@@ -336,7 +336,7 @@ putenv('ZFSM_TEST_SERVE='.$work.'/stopped_serve.php');
 @unlink(zfsmScheduleStateFile($id));
 $reset();
 same(array(1, 1), array(zfsmScheduleRun($id, $cfg, $t + 32400), zfsmScheduleRun($id, $cfg, $t + 36000)), 'two runs while nas\'s array is stopped');
-same(array('warning: Scheduled copies not made: The array on the receiving server is stopped. Later problems of its runs are logged in /var/log/zfs.master.log, not notified, until a run works again; Run Now still notifies.'),
+same(array('warning: Scheduled copies not made: The array on the receiving server is stopped. Later problems of this schedule are only logged until a run works again; Run Now still notifies.'),
 	$read('notify-detail.log'), 'said as nas says it, notified once');
 same(array(2, 1, array()), array(preg_match_all('/ Schedule '.$id.': Scheduled copies not made: The array on the receiving server is stopped$/m', (string)file_get_contents(zfsmLogFile())),
 	$logged('/ Schedule '.$id.': 2 run\(s\) in a row with a problem$/'), $calls('(snapshot|send|receive|create)')), 'both runs logged, the second counted, and nothing copied');

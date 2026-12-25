@@ -169,7 +169,7 @@ $drop('backup/data');
 $copy_gone = 'warning: Replication of tank/data to backup/data not started: backup/data is gone, though this dataset made a copy there before; this schedule sends only changes, so replicate it once by hand to make a new copy';
 same(array(1, 1, 1), array(zfsmScheduleRunByHand('0c0c0c0c', $cfg, time() + 3600), zfsmScheduleRun('0c0c0c0c', $cfg, time() + 7200), zfsmScheduleRunByHand('0c0c0c0c', $cfg, time() + 10800)),
 	'by hand, by cron, by hand: each a problem');
-same(array(array($copy_gone.'. Later problems of its runs are logged in /var/log/zfs.master.log, not notified, until a run works again; Run Now still notifies.', $copy_gone), 3),
+same(array(array($copy_gone.'. Later problems of this schedule are only logged until a run works again; Run Now still notifies.', $copy_gone), 3),
 	array($read('notify-detail.log'), zfsmScheduleFailures('0c0c0c0c')), 'both runs by hand notify, cron\'s does not, and all three count');
 same(0, zfsmRunReplicate('tank/data', 'a', 'backup/data'), 'the copy, made again by hand');
 $reset();

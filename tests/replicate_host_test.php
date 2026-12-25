@@ -159,7 +159,7 @@ putenv('ZFSM_TEST_HOST_REFUSE=zfs.master:raw');
 same(0, zfsmRunReplicate('tank/enc', 'e', 'backup/enc copy', null, false, 'box', null, null, array('decrypt' => true)), 'an encrypted dataset sent decrypted, on zfs allow without userprop');
 putenv('ZFSM_TEST_HOST_REFUSE');
 same(array('warning: Replication of tank/enc@e to backup/enc copy on server box finished (in full). backup/enc copy on server box did not get zfs.master:raw=off, which its user may not set there: '
-	.'on the host run zfs allow backup userprop backup, then zfs set zfs.master:raw=off backup/enc\\ copy.'), $read('notify-detail.log'), 'the copy lacks the mark of a decrypted copy, and the run says so, its name typed as sh reads it');
+	.'on the host run zfs allow backup userprop backup, then zfs set zfs.master:raw=off \'backup/enc copy\'.'), $read('notify-detail.log'), 'the copy lacks the mark of a decrypted copy, and the run says so, its name typed as sh reads it');
 $reset();
 same(0, zfsmRunReplicate('tank/vol', 'v', 'backup/vol', null, false, 'box'), 'a volume\'s copy, with every setting taken');
 same(array('normal: Replication of tank/vol@v to backup/vol on server box finished (in full).'), $read('notify-detail.log'), 'is read back as a volume: volmode, not canmount');
@@ -247,9 +247,10 @@ same(1, preg_match('/^warning: .*Keep could not read the snapshots of backup\/re
 // NG refuses; it asks box nothing.
 $pool('datasets', array_merge($read('pool/datasets'), array("tank/cu\tfilesystem", "tank/cu/kid\tfilesystem")));
 $reset();
+// A minute to read the datasets: on a busy machine the fake zfs is slower than a page's limit.
 $dialog = function($zdataset, $copies) use ($cfg) {
 	return zfsmScheduleDialogSave($zdataset, array('every' => 'default', 'time' => '', 'days' => '', 'keep' => 0),
-		$copies + array('every' => 'hourly', 'time' => '', 'days' => '', 'keep' => 1, 'copy_keeps' => null, 'under' => 'backup/cu', 'server' => 'box'), $cfg);
+		$copies + array('every' => 'hourly', 'time' => '', 'days' => '', 'keep' => 1, 'copy_keeps' => null, 'under' => 'backup/cu', 'server' => 'box'), $cfg, 60);
 };
 $own = function($zdataset) { foreach (zfsmScheduleRead()['valid'] as $job) if ($job['dataset'] === $zdataset && zfsmScheduleCopiesUnder($job)) return $job; return null; };
 same(array('Nothing was saved: Replication: under Copy Under, name a dataset on box by its full name, such as backup',
@@ -304,7 +305,8 @@ same(array(array('backup/cu/tank/cu/kid@'.zfsmNewSnapshotName($cfg, $t + 23400))
 	'its Copy Keeps of 1 keeps the newest copy on box, destroyed there, as here');
 
 // tank/cu's own copies, under the same Copy Under: its copy lands over its holder with -F, the copy below stays, the mark is cleared there.
-same(true, $dialog('tank/cu', array())['saved'], 'tank/cu gets copies on box');
+$saved = $dialog('tank/cu', array());
+same(true, $saved['saved'], 'tank/cu gets copies on box: '.$saved['why']);
 $cu = $own('tank/cu')['id'];
 // Many copies below its holder, as Replicate Every Dataset leaves when a pool's own copy comes after its datasets': box lists past 4 KB.
 $pool('datasets', array_merge($read('pool/datasets'), array_map(function($i) { return sprintf("backup/cu/tank/cu/c%03d\tfilesystem", $i); }, range(1, 200))));
@@ -359,7 +361,8 @@ $pool('marks', array_merge($read('pool/marks'), array("tank/cu#syncoid_box_2026-
 $pool('holds', array($hold('tank/cu', 'backup/cu/tank/cu'), $kid."\t".zfsmKeepHoldTag(zfsmKeepTag('box', 'backup/cu/tank/cu/x'))));
 // tank/deep9's own copies due on box, so the level is read for encryption there; this server's own backup/cu/tank/cu, sent on, is no reason
 // to keep box's copy of that name.
-same(true, $dialog('tank/deep9', array())['saved'], 'tank/deep9 gets copies on box');
+$saved = $dialog('tank/deep9', array());
+same(true, $saved['saved'], 'tank/deep9 gets copies on box: '.$saved['why']);
 $repeat = function($id, $zdataset, $dest, $server) { return array($id => array('id' => $id, 'dataset' => $zdataset, 'dest' => $dest, 'server' => $server, 'every' => 'daily', 'hour' => 3, 'day' => 0)); };
 zfsmScheduleChange(function($jobs) use ($repeat) { return $jobs + $repeat('4f5a6b7c', 'tank/cu/kid', 'backup/cu/tank/cu/x', 'box') + $repeat('4f5a6b7d', 'backup/cu/tank/cu', 'usb/cu', ''); });
 $reset();
@@ -547,7 +550,7 @@ same(1, $replace(), 'a rename box refuses fails the run');
 putenv('ZFSM_TEST_RENAME_FAIL');
 $told_rp = $read('notify-detail.log');
 same(array(1, array(), $stray), array(preg_match('/^warning: Replication of tank\/data to backup\/rp on server box not started: backup\/rp on server box could not be renamed to backup\/rp_replaced_\d{8}_\d{4}, '
-	.'so it is not replaced: cannot rename \?backup\/rp\?: dataset is busy$/D', $told_rp[0] ?? ''), preg_grep("/'receive' /", $ran($ssh())), $names('backup/rp', 'snapshot')),
+	.'so it is not replaced: cannot rename \'backup\/rp\': dataset is busy$/D', $told_rp[0] ?? ''), preg_grep("/'receive' /", $ran($ssh())), $names('backup/rp', 'snapshot')),
 	'before it sends, saying box\'s why, and the copy stays as it was: '.implode(' | ', $told_rp));
 $reset();
 putenv('ZFSM_TEST_SEND_FAIL=1');
@@ -562,7 +565,7 @@ same(1, $replace(), 'and one whose rename back box refuses');
 putenv('ZFSM_TEST_RENAME_FAIL');
 putenv('ZFSM_TEST_SEND_FAIL');
 $told_rp = $read('notify-detail.log');
-same(1, preg_match('/ The old copy is now (backup\/rp_replaced_\d{8}_\d{4}) on server box, as renaming it back failed: cannot rename \?\1\?: dataset is busy\.$/D', $told_rp[0] ?? '', $match),
+same(1, preg_match('/ The old copy is now (backup\/rp_replaced_\d{8}_\d{4}) on server box, as renaming it back failed: cannot rename \'\1\': dataset is busy\.$/D', $told_rp[0] ?? '', $match),
 	'says where the old copy is there: '.implode(' | ', $told_rp));
 runProcess('zfs', array('rename', $match[1], 'backup/rp'));
 // Box unread after the send: the rename back is tried, and zfs there refuses a name that is taken.
@@ -574,7 +577,7 @@ $free = zfsmReplicateAsideAfter(array('replace' => 'backup/rp_replaced_x', 'dest
 $taken = zfsmReplicateAsideAfter(array('replace' => 'backup/rp_replaced_y', 'dest' => 'backup/rp'), 'tank/data', $target, 1, 'It failed.');
 putenv('ZFSM_TEST_HOST_LIST_FAIL');
 zfsmReplicaDisconnect($target);
-same(array('It failed. The old copy is back at backup/rp on server box.', 'It failed. The old copy is now backup/rp_replaced_y on server box, as renaming it back failed: cannot rename ?backup/rp_replaced_y?: dataset already exists.', $stray),
+same(array('It failed. The old copy is back at backup/rp on server box.', 'It failed. The old copy is now backup/rp_replaced_y on server box, as renaming it back failed: cannot rename \'backup/rp_replaced_y\': dataset already exists.', $stray),
 	array($free, $taken, $names('backup/rp', 'snapshot')), 'whether its name is free not read on box: renamed back where it is free, kept aside where it is not');
 // Cut off part-way: the new copy stays at the name for the next run to carry on, the old one aside.
 $reset();
@@ -637,7 +640,7 @@ $reset();
 same(array('', ''), array(zfsmReplicaRemoteRemove('nas'), zfsmReplicaHostAdd('nas', '10.0.20.12', 22, 'backup', $host_key, zfsmKeyFingerprint($host_key))), 'nas removed, and a ZFS host named nas added');
 same(1, zfsmRunReplicate('tank/data', 'sched2', 'sched copy', null, true, 'nas', $scheduled, 0), 'a scheduled run of a copy on the server nas');
 same(array(array(), array(
-	'warning: Replication of tank/data to backup/deep/rep on server box not started: Whether backup/deep on server box exists could not be read: cannot open ?backup/deep?: Input/output error',
+	'warning: Replication of tank/data to backup/deep/rep on server box not started: Whether backup/deep on server box exists could not be read: cannot open \'backup/deep\': Input/output error',
 	'normal: Replication of tank/data@sched3 to backup/deep/rep on server box finished (in full). Made to hold the copy: backup/deep.',
 	'warning: Replication of tank/data to sched copy on server nas not started: The copy needs a dataset name inside a pool, such as backup/data')),
 	array(preg_grep("/'(receive|create)' /", $ran($ssh())), $told), 'each says what it did, or why not');

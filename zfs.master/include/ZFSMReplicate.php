@@ -217,7 +217,7 @@ function zfsmRunReplicate($zdataset, $snapshot, $zdest, $started = null, $take =
 function zfsmReplicateNotStarted($run, $why, $first = array('', 'normal')) {
 	// During an array stop (zfsmJobsStop) a run that does not start is no problem.
 	zfsmLog('Replication of '.$run['dataset'].' to '.$run['to'].' not started: '.$why, zfsmJobStopping() ? LOG_NOTICE : LOG_ERR);
-	$run['notify']('ZFS Replication', ...zfsmReplicateTold($first, 'Replication of '.$run['dataset'].' to '.$run['to'].' not started: '.zfsmSafeText($why), 'warning'));
+	$run['notify']('ZFS Replication', ...zfsmReplicateTold($first, 'Replication of '.$run['dataset'].' to '.$run['to'].' not started: '.zfsmNotifyText($why), 'warning'));
 	if ($run['started'] !== null) fwrite(STDOUT, zfsmOneLine($why)."\n");
 	return 1;
 }
@@ -227,7 +227,7 @@ function zfsmReplicateHeld($run, $check) {
 	$said = 'Replication of '.$run['dataset'].' to '.$run['to'].': snapshot taken, not sent while a '.$check.' runs; the first run after the check sends the changes';
 	zfsmLog($said, LOG_NOTICE);
 	zfsmJobTold('skipped');
-	$run['notify']('ZFS Replication', zfsmSafeText($said), 'skipped');
+	$run['notify']('ZFS Replication', zfsmNotifyText($said), 'skipped');
 	return 0;
 }
 
@@ -314,7 +314,7 @@ function zfsmReplicateAsideAfter($plan, $zdataset, $target, $code, $text) {
 	// A run that stopped part-way left its copy there, which the next run carries on.
 	if (zfsmReplicaTargetMissing($target, $plan['dest'])[0] === false) return $now.'.';
 	$back = zfsmReplicaTargetZfs($target, array('rename', $plan['replace'], $plan['dest']));
-	if (($back['code'] ?? 1) !== 0) return $now.', as renaming it back failed: '.zfsmSafeText(zfsmKeepError($back, 'zfs rename failed')).'.';
+	if (($back['code'] ?? 1) !== 0) return $now.', as renaming it back failed: '.zfsmNotifyText(zfsmKeepError($back, 'zfs rename failed')).'.';
 	zfsmLog('Replication of '.$zdataset.' to '.$plan['dest'].$on.' failed, so the old copy is back at '.$plan['dest'], LOG_NOTICE);
 	return rtrim($text, '.').'. The old copy is back at '.$plan['dest'].$on.'.';
 }
@@ -411,14 +411,14 @@ function zfsmReplicateSent($plan, $zdataset, $snapshot, $take, $target, $tag, $s
 		if ($take && $token === '' && !$lost) runProcess('zfs', array('destroy', $zdataset.'@'.$snapshot));
 		$verb = $stopping ? ' stopped: ' : ' failed: ';
 		zfsmLog('Replication of '.$what.$how.$verb.$why.($stopping ? $then.$unheld : ($unheld !== '' ? '.'.$unheld : '')), $stopping ? LOG_NOTICE : LOG_ERR);
-		return array(1, 'Replication of '.$what.$verb.zfsmSafeText($why).$then.($unheld !== '' ? ' '.zfsmSafeText($unheld) : ''), 'warning');
+		return array(1, 'Replication of '.$what.$verb.zfsmNotifyText($why).$then.($unheld !== '' ? ' '.zfsmNotifyText($unheld) : ''), 'warning');
 	}
 	$marked = zfsmReplicaMark($zdataset, $plan);
 	$unmarked = $marked === '' ? '' : 'The bookmark for the next run could not be made: '.rtrim($marked, '.').'. The next run needs the snapshot of this run to send only the changes';
 	$note = implode('. ', array_filter(array($unmarked, zfsmReplicaTargetHeld($target, $plan), $plan['holder'] ? zfsmReplicaHolderClear($target, $plan['dest']) : '', zfsmReplicaNoteCarry($target, $plan, $zdataset, $notes), zfsmKeepRelease($zdataset, $tag),
 		zfsmReplicaRollDrop($plan)), 'strlen'));
 	zfsmLog('Replication of '.$what.' finished'.$how.'.'.($note !== '' ? ' '.$note.'.' : ''), LOG_NOTICE);
-	return array(0, 'Replication of '.$what.' finished'.$how.'.'.($note !== '' ? ' '.zfsmSafeText($note.'.') : ''), $note === '' ? 'normal' : 'warning');
+	return array(0, 'Replication of '.$what.' finished'.$how.'.'.($note !== '' ? ' '.zfsmNotifyText($note.'.') : ''), $note === '' ? 'normal' : 'warning');
 }
 
 // What a failed send's notification says after why ($why): whether it carries on from where it stopped ($token, zfsmReplicaTargetToken's)

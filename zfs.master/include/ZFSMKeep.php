@@ -201,7 +201,7 @@ function zfsmKeepReplica($from, $zdataset, $keep) {
 	$kept = zfsmKeepEvery($zdataset, $keep, 'Keep Replicas', 'receive');
 	if ($kept === '') return;
 	zfsmLog('Replication from '.$from.' into '.$zdataset.' received: '.$kept, LOG_WARNING);
-	zfsnotify('ZFS Replication', 'Replication from '.$from.' into '.$zdataset.' received. '.zfsmSafeText($kept).'.', '', 'warning');
+	zfsnotify('ZFS Replication', 'Replication from '.$from.' into '.$zdataset.' received. '.zfsmNotifyText($kept).'.', '', 'warning');
 }
 
 // Before a send: its snapshot and the snapshot it sends the changes since are held for the copy, so nothing removes them before a
@@ -267,5 +267,5 @@ function zfsmKeepAfter($code, $zdataset, $plan, $keep, $tag, $to, $text, $type, 
 	$kept = $code !== 0 || $keep === null ? '' : zfsmKeepPrune($zdataset, $plan, $keep, $tag, $copy_keeps, $target);
 	if ($kept === '') return array($text, $type);
 	zfsmLog('Replication of '.$zdataset.' to '.$to.': '.$kept);
-	return array(rtrim($text, '.').'. '.zfsmSafeText($kept).'.', 'warning');
+	return array(rtrim($text, '.').'. '.zfsmNotifyText($kept).'.', 'warning');
 }

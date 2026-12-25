@@ -63,7 +63,7 @@ $run = function($id = 'cc000001') use (&$t, $cfg, $read, $reset) {
 	return $read('notify-detail.log');
 };
 // Each notification as its importance, and the ending a level changes.
-$later = '. Later problems of its runs are logged in /var/log/zfs.master.log, not notified, until a run works again; Run Now still notifies.';
+$later = '. Later problems of this schedule are only logged until a run works again; Run Now still notifies.';
 $told = function($lines) use ($later) {
 	return array_map(function($line) use ($later) {
 		$kind = explode(':', $line, 2)[0];
