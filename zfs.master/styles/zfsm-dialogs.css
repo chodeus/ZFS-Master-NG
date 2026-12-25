@@ -1,15 +1,39 @@
-/* With buttonsStyling off (ZFSMDialogs.js) the buttons take Unraid's own style; these rules only frame the dialog and space them. */
-.zfsm-dialog{border:1px solid rgba(128,128,128,.35)}
+/* With buttonsStyling off (ZFSMDialogs.js) the buttons take Unraid's own style; these rules frame the dialog and set out its parts. */
+.zfsm-dialog{--swal2-border:1px solid rgba(128,128,128,.35);--swal2-border-radius:12px;--swal2-padding:2.2rem;--swal2-title-padding:0;--swal2-html-container-padding:1em .4em .4em;
+	--swal2-input-border:1px solid rgba(128,128,128,.5);--swal2-input-border-radius:6px;--swal2-validation-message-background:rgba(226,40,40,.14);--swal2-validation-message-color:currentColor;
+	--swal2-actions-width:100%;--swal2-actions-margin:1.2em 0 0;--swal2-actions-justify-content:flex-end;--swal2-footer-border-color:rgba(128,128,128,.35)}
 /* Larger than the library's 1rem, which reads small on Unraid's 10px root; three classes outrank its div.swal2-container div.swal2-popup. */
-.zfsm-dialog.swal2-popup.swal2-modal{font-size:1.35rem}
+.zfsm-dialog.swal2-popup.swal2-modal{font-size:1.35rem;grid-template-columns:auto minmax(0,1fr);box-shadow:0 16px 48px rgba(0,0,0,.45)}
+/* A small icon beside the title, the rest below both; without an icon the title takes the whole row. */
+.zfsm-dialog.swal2-modal>*{grid-column:1/-1}
+.zfsm-dialog.swal2-popup .swal2-title.swal2-title{align-self:center;font-size:1.45em;line-height:1.3;text-align:left}
+.zfsm-dialog.swal2-popup>.swal2-icon.swal2-icon{grid-column:1;margin:0 1.6em 0 0;font-size:.55em}
+.zfsm-dialog.swal2-modal[class*=swal2-icon-]>.swal2-title{grid-column:2}
+/* The library's own is too pale on a light theme: the amber of the warnings (zfsmAmberHtml). */
+.zfsm-dialog.swal2-popup>.swal2-icon.swal2-warning{border-color:#f0a30a;color:#f0a30a}
+/* The body reaches a little past its text on both sides and below, so a focus ring at its edge is not cut off. */
+.zfsm-dialog.swal2-popup .swal2-html-container.swal2-html-container{justify-content:stretch;margin:0 -.4em;text-align:left}
+.zfsm-dialog.swal2-popup .swal2-html-container .swal2-input,.zfsm-dialog .swal2-html-container>.zfsm-input{width:100%;margin:0;font-family:inherit}
+/* The library's own box (input:), which it indents, in line with the title and buttons. */
+.zfsm-dialog.swal2-popup>.swal2-input.swal2-input,.zfsm-dialog.swal2-popup>.swal2-textarea.swal2-textarea{width:100%;margin:1em 0 0}
+/* The library's #ccc is lost on a light theme. */
+.zfsm-dialog.swal2-popup .swal2-input.swal2-input::placeholder,.zfsm-dialog.swal2-popup .swal2-textarea.swal2-textarea::placeholder{color:inherit;opacity:.6}
+/* The box level with the text's first line, clear of it; a dialog's own label (zfsmCheckbox) and the library's alike. */
+.zfsm-dialog .swal2-html-container .swal2-checkbox{display:flex}
+.zfsm-dialog.swal2-popup .swal2-checkbox.swal2-checkbox{justify-content:flex-start;align-items:flex-start;gap:1em;margin:1.2em 0 0;text-align:left}
+.zfsm-dialog.swal2-popup p>.swal2-checkbox.swal2-checkbox{margin:0}
+.zfsm-dialog.swal2-popup .swal2-checkbox.swal2-checkbox>input{flex:none;margin:.15em 0 0}
+.zfsm-dialog.swal2-popup .swal2-checkbox.swal2-checkbox>.swal2-label{margin:0;line-height:1.4}
+.zfsm-dialog.swal2-popup>.swal2-validation-message.swal2-validation-message{justify-content:flex-start;border-radius:6px;font-weight:normal}
+.zfsm-dialog.swal2-popup>.swal2-footer.swal2-footer{padding:1em 0 0;text-align:left}
 .zfsm-dialog input[type=text],.zfsm-dialog select{font-size:1.5rem}
 .zfsm-dialog .swal2-actions button{font-size:1.25rem}
 .zfsm-dialog .swal2-actions{gap:12px}
 .zfsm-dialog .swal2-actions button{margin:0}
 /* Unraid 7 justifies every <p>, which stretches the gaps on a phone. */
 .zfsm-dialog p{text-align:left}
-/* Unraid 6 puts a right margin on each box, which pushes a full-width one past the dialog on a phone. */
-.zfsm-dialog label>select,.zfsm-dialog label>input[type=text]{margin-right:0}
+/* Unraid 6 gives each box a right margin and sizes it without its padding, which puts a full-width one past the dialog, and caps a select at 300px. */
+.zfsm-dialog label>select,.zfsm-dialog label>input[type=text],.zfsm-dialog .swal2-html-container>input[type=text],.zfsm-dialog select.zfsm-input{margin-right:0;box-sizing:border-box;max-width:100%}
 /* Unraid 7's input[type=text] rule, which leaves time boxes out, at the dialogs' box size; the grey clock shows on light and dark themes. */
 .zfsm-dialog input[type=time]{color:inherit;font-family:clear-sans;font-size:1.5rem;background-color:transparent;border:0 solid var(--input-border-color,currentColor);border-bottom-width:1px;padding:.5rem;min-height:2rem;line-height:2rem;outline:none;margin:0;box-shadow:none;border-radius:0;box-sizing:border-box}
 .zfsm-dialog input[type=time]:focus{background-color:var(--focus-input-bg-color,rgba(128,128,128,.2))}

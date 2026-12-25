@@ -3,6 +3,11 @@ function zfsmEscape(value) {
 	return String(value ?? '').replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[char]));
 }
 
+// A checkbox in a dialog's own HTML, marked up as the library's so zfsm-dialogs.css sets both out alike; text is HTML.
+function zfsmCheckbox(id, text, checked = false) {
+	return '<label class="swal2-checkbox"><input type="checkbox" id="'+id+'"'+(checked ? ' checked' : '')+'><span class="swal2-label">'+text+'</span></label>';
+}
+
 // A review's list of names, the first 50 shown.
 function zfsmImpactList(items) {
 	const shown = items.slice(0, 50).map(item => '<li style="overflow-wrap:anywhere">'+zfsmEscape(item)+'</li>').join('');
@@ -52,7 +57,7 @@ function zfsmRewriteHtml(preview) {
 	html += warn('Snapshots and clones keep the old blocks, so the pool can use up to the size of these files again until those snapshots are deleted. This dataset\'s snapshots hold '+held+' now.');
 	// -P is the user's choice: its first use turns the pool's feature on for good (zfsmRewriteFeature).
 	if (preview.physical_feature) {
-		html += say('<label><input type="checkbox" id="zfsm-rewrite-physical"'+(preview.physical_feature === 'active' ? ' checked' : '')+'> Keep blocks\' birth times (-P), so the next incremental send stays small</label>');
+		html += say(zfsmCheckbox('zfsm-rewrite-physical', 'Keep blocks\' birth times (-P), so the next incremental send stays small', preview.physical_feature === 'active'));
 		if (preview.physical_feature === 'enabled') html += warn('This turns the pool\'s physical_rewrite feature on for good: Unraid before 7.3 (OpenZFS before 2.4) could then import this pool read-only only.', 'zfsm-rewrite-activate');
 	}
 	html += warn('Without kept birth times, the next incremental send of this dataset carries all of its data again.', 'zfsm-rewrite-resend');

@@ -21,8 +21,8 @@ function zfsmReplicateHtml(options, zdataset) {
 		+zfsmHint('zfsm-replicate-send-hint', 'Decrypted needs this dataset\'s key loaded.', 'encrypted-datasets')+'</p>';
 	const say = text => '<p style="margin:.5em 0">'+text+'</p>';
 	html += zfsmRepeatHtml('zfsm-replicate', 'Repeat:', [['', 'Once'], ...zfsmRepeatChoicesThatRun()]) + zfsmKeepRowsHtml('zfsm-replicate', '', '', true, false);
-	html += '<p id="zfsm-replicate-remake-row" style="margin:.5em 0;display:none"><label><input id="zfsm-replicate-remake" type="checkbox"> If the copy is gone, make it again (sends everything)</label></p>';
-	html += '<p id="zfsm-replicate-replace-row" style="margin:.5em 0'+(zfsmReplicateWhole(server, options.hosts) ? '' : ';display:none')+'"><label><input id="zfsm-replicate-replace" type="checkbox"> Replace a copy that no longer matches (it is renamed, not destroyed)</label></p>';
+	html += '<p id="zfsm-replicate-remake-row" style="margin:.5em 0;display:none">'+zfsmCheckbox('zfsm-replicate-remake', 'If the copy is gone, make it again (sends everything)')+'</p>';
+	html += '<p id="zfsm-replicate-replace-row" style="margin:.5em 0'+(zfsmReplicateWhole(server, options.hosts) ? '' : ';display:none')+'">'+zfsmCheckbox('zfsm-replicate-replace', 'Replace a copy that no longer matches (it is renamed, not destroyed)')+'</p>';
 	html += '<div id="zfsm-replicate-plan" aria-live="polite"></div>';
 	return '<div style="text-align:left">'+html+say('It runs in the background: the row shows how far it got, and a notification says when it finishes.')
 		+'<p id="zfsm-replicate-repeat-help" style="margin:.5em 0;display:none">A repeat runs now, then as Repeat says, and takes a new snapshot each run; Settings lists it. A ZFS Master NG server\'s Keep Replicas decides what its copy keeps. '+zfsmGuideLink('replicate-repeats')+'</p></div>';
