@@ -354,8 +354,8 @@ try {
 
 		case 'schedulerepeat':
 			// Settings' Edit of a repeat set in Replicate.
-			echo zfsmScheduleSavedJson(zfsmScheduleRepeatChange(zfsmPostString('id'), zfsmPostString('every'), zfsmPostString('time'), zfsmPostString('days'), zfsmPostKeep(), zfsmPostCopyKeeps(), $zfsm_cfg)
-				+ array('said' => ''), $zfsm_cfg);
+			echo zfsmScheduleSavedJson(zfsmScheduleRepeatChange(zfsmPostString('id'), zfsmPostString('when'), zfsmPostString('every'), zfsmPostString('time'), zfsmPostString('days'), zfsmPostKeep(),
+				zfsmPostCopyKeeps(), $zfsm_cfg) + array('said' => ''), $zfsm_cfg);
 			break;
 
 		case 'convertdirectory':

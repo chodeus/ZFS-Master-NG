@@ -415,7 +415,7 @@ function zfsmScheduleAddTo($jobs, &$job) {
 // a dataset with it starts in the same minute (two at once can get one snapshot name). '' when none does.
 function zfsmScheduleSame($jobs, $job) {
 	foreach ($jobs as $other) {
-		if ($other['dataset'] === $job['dataset'] && $other['dest'] === $job['dest'] && $other['server'] === $job['server']) return 'this copy already has a schedule ('.zfsmScheduleWhen($other).'); remove it in Settings first';
+		if ($other['dataset'] === $job['dataset'] && $other['dest'] === $job['dest'] && $other['server'] === $job['server']) return 'this copy already has a schedule ('.zfsmScheduleWhen($other).'); change it with Edit in Settings, or remove it there first';
 	}
 	$named = zfsmScheduleSameName($jobs, $job);
 	if ($named !== '') return $named;

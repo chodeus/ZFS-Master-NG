@@ -678,7 +678,7 @@ function zfsmScheduleRepeatDialog(button) {
 		},
 		showCancelButton: true, confirmButtonText: 'Save', focusConfirm: false, showLoaderOnConfirm: true, allowEscapeKey: idle, allowOutsideClick: idle,
 		preConfirm: function() {
-			var sent = $.extend({cmd: 'schedulerepeat', id: data.id}, zfsmRepeatChoices(Swal2.getPopup(), 'zfsm-change'));
+			var sent = $.extend({cmd: 'schedulerepeat', id: data.id, when: data.when}, zfsmRepeatChoices(Swal2.getPopup(), 'zfsm-change'));
 			return new Promise(function(resolve) {
 				zfsmSchedulesSend(sent, function(answer) {
 					if (answer.schedules_html !== undefined) return resolve(answer);

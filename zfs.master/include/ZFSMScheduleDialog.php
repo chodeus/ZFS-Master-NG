@@ -3,7 +3,7 @@
 // under a dataset (ZFSMScheduleCopies.php), here or on a trusted server, each Default (what it follows), None or a repeat, saved in one change;
 // and its folder copies (ZFSMScheduleFolders.php), each saved on its own.
 
-// $job, a dataset's own schedule of either kind, as zfsmRepeatHtml shows it: 'default' with none.
+// $job's Repeat, time, days and Keep as zfsmRepeatHtml shows them: 'default' with none.
 function zfsmScheduleDialogFields($job) {
 	$job = $job ?: array('every' => 'default', 'minute' => 0, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0);
 	$time = $job['every'] === 'cron' ? $job['cron'] : ($job['every'] === 'days' ? sprintf('%02d:%02d', $job['hour'], $job['minute']) : '00:00');

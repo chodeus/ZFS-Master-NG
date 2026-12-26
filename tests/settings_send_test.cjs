@@ -538,7 +538,7 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
   field('keep').value = ' 7D ';
   field('copy-keeps').value = 'all';
   const change = await save();
-  assert.deepEqual({...change.data}, {cmd: 'schedulerepeat', id: '0a1b2c3d', every: 'hourly', time: '00:00', days: '1,2,3,4,5,6,0', keep: '7D', copy_keeps: 'all'}, 'Save sends both, and its time as it was');
+  assert.deepEqual({...change.data}, {cmd: 'schedulerepeat', id: '0a1b2c3d', when: 'every hour at :05', every: 'hourly', time: '00:00', days: '1,2,3,4,5,6,0', keep: '7D', copy_keeps: 'all'}, 'Save sends both, and its time as it was');
   change.done({error: 'Nothing was saved: under Copy Keeps, <b>x</b>'});
   await settle();
   assert.deepEqual([refusal(), field('keep')?.value, $('#zfsm-schedules input[type=button]').length, text('zfsm-schedules-status')], ['Nothing was saved: under Copy Keeps, <b>x</b>', ' 7D ', 2, ''],
@@ -585,7 +585,7 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
   assert.deepEqual([popup().querySelector('.swal2-html-container p').textContent, field('keep').value, field('copy-keeps')], ['Copied to data on server nas, on the cron line 15 4 * * 1.', '3', null],
     'one on a server has no Copy Keeps');
   const remote = await save();
-  assert.deepEqual({...remote.data}, {cmd: 'schedulerepeat', id: '0b0b0b0b', every: 'cron', time: '15 4 * * 1', days: '1,2,3,4,5,6,0', keep: '3', copy_keeps: ''}, 'and sends it empty');
+  assert.deepEqual({...remote.data}, {cmd: 'schedulerepeat', id: '0b0b0b0b', when: 'on the cron line 15 4 * * 1', every: 'cron', time: '15 4 * * 1', days: '1,2,3,4,5,6,0', keep: '3', copy_keeps: ''}, 'and sends it empty');
   remote.done({schedules_html: 'saved'});
   await settle();
   // Repeat shows the rows that fit it, as the row saved them, and Save sends the new time.
@@ -603,7 +603,7 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
   for (const box of popup().querySelectorAll('.zfsm-change-day')) box.checked = ['1', '3'].includes(box.value);
   field('time').value = '03:15';
   const later = await save();
-  assert.deepEqual({...later.data}, {cmd: 'schedulerepeat', id: '0a1b2c3d', every: 'days', time: '03:15', days: '1,3', keep: '7d', copy_keeps: '30d 12m'}, 'Save sends its new time with the rest as it was');
+  assert.deepEqual({...later.data}, {cmd: 'schedulerepeat', id: '0a1b2c3d', when: 'every hour at :05', every: 'days', time: '03:15', days: '1,3', keep: '7d', copy_keeps: '30d 12m'}, 'Save sends its new time with the rest as it was');
   later.done({error: 'Nothing was saved: tick at least one day'});
   await settle();
   assert.deepEqual([refusal(), field('every').value, field('time').value, rows()], ['Nothing was saved: tick at least one day', 'days', '03:15', ['days-row', 'time-row', 'keep-row', 'copy-keeps-row']],

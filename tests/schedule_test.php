@@ -207,8 +207,8 @@ $taken = count($names('tank/data', 'snapshot'));
 // Refused before anything runs: a second schedule for that copy, one that runs no copy, and one whose snapshot names would repeat.
 $reset();
 $every = '0,1,2,3,4,5,6';
-same(array('tank/data' => 'Nothing was scheduled: this copy already has a schedule ('.zfsmScheduleWhen($jobs[0]).'); remove it in Settings first'), zfsmScheduleAdd('tank/data', '', 'backup/data', '', 'days', '04:00', $every, 0, $cfg)['failed'], 'a second schedule for one copy');
-same(array('tank/data' => 'Nothing was scheduled: this copy already has a schedule ('.zfsmScheduleWhen($jobs[0]).'); remove it in Settings first'), zfsmScheduleAdd('tank/data', '', 'backup/data', '', 'days', '04:00', $every, 0, $days)['failed'], 'which says so even when their snapshot names would clash too');
+same(array('tank/data' => 'Nothing was scheduled: this copy already has a schedule ('.zfsmScheduleWhen($jobs[0]).'); change it with Edit in Settings, or remove it there first'), zfsmScheduleAdd('tank/data', '', 'backup/data', '', 'days', '04:00', $every, 0, $cfg)['failed'], 'a second schedule for one copy');
+same(array('tank/data' => 'Nothing was scheduled: this copy already has a schedule ('.zfsmScheduleWhen($jobs[0]).'); change it with Edit in Settings, or remove it there first'), zfsmScheduleAdd('tank/data', '', 'backup/data', '', 'days', '04:00', $every, 0, $days)['failed'], 'which says so even when their snapshot names would clash too');
 same('the copy of tank/data gets that name too ('.zfsmScheduleWhen($jobs[0]).'); give this copy another name', zfsmScheduleSame(array($jobs[0]), array('dataset' => 'tank/other') + $jobs[0]),
 	'nor one of another dataset into that copy');
 same(array('', '', ''), array(zfsmScheduleSame(array(array('dataset' => 'tank/other', 'dest' => 'backup/') + $jobs[0]), array('dest' => 'backup/') + $jobs[0]),
@@ -673,7 +673,7 @@ same(array('keeps all its snapshots; its copy keeps 30 daily', 'keeps the newest
 $mine = function() use ($stored, $id) { return array_values(array_filter($stored(), function($job) use ($id) { return ($job['id'] ?? '') === $id; }))[0] ?? null; };
 $edit = function($id, $keep, $copy_keeps) use ($job, $cfg) {
 	$as = zfsmScheduleDialogFields($job);
-	return zfsmScheduleRepeatChange($id, $as['every'], $as['time'], implode(',', $as['days']), $keep, $copy_keeps, $cfg);
+	return zfsmScheduleRepeatChange($id, zfsmScheduleWhen($job), $as['every'], $as['time'], implode(',', $as['days']), $keep, $copy_keeps, $cfg);
 };
 $cron_before = $cron();
 $reset();
@@ -704,7 +704,7 @@ $beside = array('id' => '0b0b0b0b', 'dataset' => 'tank/data', 'dest' => 'backup/
 $hold = function($repeat, $beside) { file_put_contents(zfsmScheduleFile(), json_encode(array($repeat, $beside))); };
 // What a save answers, then the edited record, the one beside it and the edited one's cron line.
 $timed = function($every, $time, $days, $with = array()) use ($stored, $cron, $cfg, $repeat) {
-	$answer = zfsmScheduleRepeatChange($repeat['id'], $every, $time, $days, 3, null, $with + $cfg);
+	$answer = zfsmScheduleRepeatChange($repeat['id'], zfsmScheduleWhen(zfsmScheduleRead()['valid'][$repeat['id']]), $every, $time, $days, 3, null, $with + $cfg);
 	$jobs = array_column($stored(), null, 'id');
 	return array($answer, $jobs[$repeat['id']], $jobs['0b0b0b0b'], array_values(preg_grep('/ run '.$repeat['id'].' /', explode("\n", (string)$cron()))));
 };
@@ -725,6 +725,8 @@ $hold(array('every' => 'days', 'minute' => 59, 'hour' => 4) + $repeat, $crowded)
 same(array($done, 59), array(($hourly_now = $timed('hourly', '', ''))[0], $hourly_now[1]['minute']), 'to every hour, at the minute no other schedule of the dataset takes');
 $hold($repeat, $beside);
 same(array($done, 7), array(($hourly_now = $timed('hourly', '', ''))[0], $hourly_now[1]['minute']), 'every hour as it was keeps its minute');
+$hold(array('minute' => 30) + $repeat, $beside);
+same(array($done, false), array(($hourly_now = $timed('hourly', '', ''))[0], $hourly_now[1]['minute'] === 30), 'but one that another schedule of the dataset starts in is changed for a free one');
 
 // What stops a new time leaves the list as it was.
 $hold($repeat, $beside);
@@ -739,6 +741,8 @@ same(array($not('the copy to backup/beside (every day at 05:30) starts then too;
 $shared = $why('days', '05:45', '1', $hours);
 same(array(false, 1), array($shared['saved'], preg_match('/^Nothing was saved: Snapshots Pattern would give the run at .+ the same snapshot name as the run at .+ of the copy to backup\/beside; add the time to Snapshots Pattern$/D', $shared['why'])),
 	'a run that takes the snapshot name of another\'s: '.$shared['why']);
+same(array('saved' => false, 'why' => 'Nothing was saved: this repeat now runs every hour at :07, changed since this page loaded; reload the page and edit it again'),
+	zfsmScheduleRepeatChange($repeat['id'], 'every day at 03:00', 'days', '03:00', '0,1,2,3,4,5,6', 7, null, $cfg), 'a page from before another changed its time doesn\'t put the old one back');
 same($held, file_get_contents(zfsmScheduleFile()), 'none saved');
 // One that clashes since it was saved still takes a new Keep.
 $hold(array('every' => 'days', 'minute' => 45, 'hour' => 5, 'keep' => 0) + $repeat, $beside);
