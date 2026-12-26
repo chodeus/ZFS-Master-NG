@@ -310,7 +310,8 @@ try {
 		case 'scheduledataset':
 			// The Schedules dialog: a dataset's own snapshot schedule and its own copies (copy_*, under, server) at once.
 			echo zfsmScheduleSavedJson(zfsmScheduleDialogSave(zfsmPostString('zdataset'),
-				array('every' => zfsmPostString('every'), 'time' => zfsmPostString('time'), 'days' => zfsmPostString('days'), 'keep' => zfsmPostKeep(), 'note' => zfsmPostString('note')),
+				array('every' => zfsmPostString('every'), 'time' => zfsmPostString('time'), 'days' => zfsmPostString('days'), 'keep' => zfsmPostKeep(), 'note' => zfsmPostString('note'),
+					'before' => zfsmPostString('before'), 'after' => zfsmPostString('after')),
 				array('every' => zfsmPostString('copy_every'), 'time' => zfsmPostString('copy_time'), 'days' => zfsmPostString('copy_days'), 'keep' => zfsmPostKeep('copy_keep'), 'copy_keeps' => zfsmPostCopyKeeps(), 'under' => zfsmPostString('under'), 'server' => zfsmPostString('server')), $zfsm_cfg), $zfsm_cfg);
 			break;
 

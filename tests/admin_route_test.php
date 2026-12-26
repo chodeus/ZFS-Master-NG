@@ -67,7 +67,7 @@ $routes = array(
 	'schedulecopiesserver' => array('cmd' => 'schedulecopies', 'under' => 'copies', 'every' => 'hourly', 'time' => '', 'days' => '', 'keep' => '', 'server' => 'gone'),
 	'scheduledataset' => array('cmd' => 'scheduledataset', 'zdataset' => 'tank/data', 'every' => 'days', 'time' => '04:00', 'days' => '1', 'keep' => '',
 		'copy_every' => 'hourly', 'copy_time' => '', 'copy_days' => '', 'copy_keep' => ' 24 7D ', 'copy_keeps' => 'all', 'under' => 'backup'),
-	'scheduledatasetnote' => array('cmd' => 'scheduledataset', 'zdataset' => 'tank/data', 'every' => 'days', 'time' => '04:00', 'days' => '1', 'keep' => '', 'note' => 'Before the update',
+	'scheduledatasetnote' => array('cmd' => 'scheduledataset', 'zdataset' => 'tank/data', 'every' => 'days', 'time' => '04:00', 'days' => '1', 'keep' => '', 'note' => 'Before the update', 'before' => ' docker stop app', 'after' => 'docker start app',
 		'copy_every' => 'hourly', 'copy_time' => '', 'copy_days' => '', 'copy_keep' => '', 'copy_keeps' => 'all', 'under' => 'backup'),
 	'scheduledatasetwrong' => array('cmd' => 'scheduledataset', 'zdataset' => 'tank/data', 'every' => 'days', 'time' => '', 'days' => '', 'keep' => '',
 		'copy_every' => 'hourly', 'copy_time' => '', 'copy_days' => '', 'copy_keep' => 'x5', 'under' => 'backup'),
@@ -321,11 +321,12 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 			&& array_map(null, ...array_map(function($key) { return array_column(json_decode(file_get_contents('/boot/config/plugins/zfs.master/schedules.json'), true), $key); }, array('dest', 'keep'))) === array(array('', 0), array('backup/', '24 7d'))
 			&& array_column(json_decode(file_get_contents('/boot/config/plugins/zfs.master/schedules.json'), true), 'copy_keeps') === array(0),
 		'scheduledatasetnote' => strpos($answer['said'] ?? '', 'Saved: a snapshot of each of 1 dataset(s) (tank/data and below) every Monday at 04:00; it keeps all it takes. Saved: a copy') === 0
-			&& array_column(json_decode(file_get_contents('/boot/config/plugins/zfs.master/schedules.json'), true), 'note', 'dest') === array('' => 'Before the update'),
+			&& array_column(json_decode(file_get_contents('/boot/config/plugins/zfs.master/schedules.json'), true), 'note', 'dest') === array('' => 'Before the update')
+			&& array_map('zfsmScheduleCommandsOf', json_decode(file_get_contents('/boot/config/plugins/zfs.master/schedules.json'), true))[0] === array('before' => 'docker stop app', 'after' => 'docker start app'),
 		'scheduledatasetwrong' => $answer === array('error' => 'Nothing was saved: Snapshots: set the time it starts at; tick at least one day. Replication: under Snapshots to keep, give a number up to 9999, periods such as 7d 4w 12m (h, d, w, m or y, each once), both, or nothing to keep all')
 			&& !is_file('/boot/config/plugins/zfs.master/schedules.json'),
 		'scheduledatasetserver' => $answer === array('error' => 'Nothing was saved: Replication: No server or ZFS host here is named gone') && !is_file('/boot/config/plugins/zfs.master/schedules.json'),
-		'previewschedules' => $answer === array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'date' => 1, 'keep' => '', 'note' => '', 'inherited' => 'Snapshot Every Dataset, which is off: no scheduled snapshots', 'warning' => null, 'skipped' => '', 'take_over' => false,
+		'previewschedules' => $answer === array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'date' => 1, 'keep' => '', 'note' => '', 'before' => '', 'after' => '', 'inherited' => 'Snapshot Every Dataset, which is off: no scheduled snapshots', 'warning' => null, 'skipped' => '', 'take_over' => false,
 			'copies' => array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'date' => 1, 'keep' => '', 'copy_keeps' => '', 'under' => '', 'server' => '', 'servers' => array(), 'hosts' => array(), 'inherited' => 'Replicate Every Dataset, which is off: no scheduled copies', 'skipped' => ''),
 			'folders' => array('own' => array(), 'above' => array())),
 		'schedulefolder' => $answer === array('error' => 'Nothing was saved: the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/nowhere')

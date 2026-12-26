@@ -79,7 +79,7 @@ function zfsmScheduleIconButton($name, $icon, $data, $onclick) {
 // Names where copies go ($to: the row's Copy To): two copies of one dataset must not read the same.
 function zfsmScheduleRunWhat($job, $to, $when) {
 	$where = zfsmScheduleFolders($job) ? ' into '.$to : (zfsmScheduleCopiesUnder($job) ? ' '.$to : '');
-	return ucfirst(zfsmScheduleWhat($job)).$where.', '.$when;
+	return ucfirst(zfsmScheduleWhat($job)).$where.', '.$when.(zfsmScheduleCommandsOf($job) ? ', with its commands' : '');
 }
 
 // Run Now in the row of a repeat in Settings' list, with what its dialog shows: the row's $dataset, zfsmScheduleRunWhat's, and 'with-keep'
@@ -146,7 +146,7 @@ function zfsmScheduleRowHtml($job, $jobs, $cfg, $now) {
 	$last = zfsmScheduleLastLines($job, $now);
 	// A name may break after each / rather than widen its column past Keep's.
 	$name = function($name) { return str_replace('/', '/<wbr>', zfsmHtml($name)); };
-	$cells = '<td><span class="zfsm-sched-what">'.zfsmHtml($what).'</span></td><td>'.$name($dataset).$lines(array(empty($job['leave_out']) ? '' : 'Leaves out '.zfsmLeaveOutField($job)), $note).'</td>'
+	$cells = '<td><span class="zfsm-sched-what">'.zfsmHtml($what).'</span></td><td>'.$name($dataset).$lines(array(empty($job['leave_out']) ? '' : 'Leaves out '.zfsmLeaveOutField($job), zfsmScheduleCommandsOf($job) ? 'Runs commands around its snapshots' : ''), $note).'</td>'
 		.'<td>'.$name($to).$lines(array(($job['remake'] ?? false) ? 'Makes its copy again if it is gone' : '', ($job['replace'] ?? false) ? 'Replaces its copy if it no longer matches' : ''), $note).'</td>'
 		.'<td>'.zfsmHtml($when).'</td><td>'.$lines(array_slice($last, 0, 1)).$lines(array_slice($last, 1), $note).'</td><td>'.$lines($keep).'</td><td class="zfsm-sched-buttons"><div>'.$buttons.'</div></td>';
 	$warnings = array();

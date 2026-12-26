@@ -22,6 +22,9 @@ function zfsmDebug($message) {
 function zfsmDebugCommand($command, $args, $result, $began) {
 	$seconds = number_format(microtime(true) - $began, 3, '.', '');
 	if (!zfsmDebugOn()) return;
+	// A notification's message may hold what a schedule's command printed (zfsmScheduleCommandWrong).
+	$message = basename((string)$command) === 'notify' ? array_search('-m', $args, true) : false;
+	if ($message !== false) $args[$message + 1] = '(left out)';
 	// Only a note's own argument goes here, or a note request's note; zfsmCommandShown still hides them all when another one needs it.
 	$args = array_map(function($arg) { return strpos((string)$arg, 'zfs.master:note=') === 0 ? 'zfs.master:note (left out)' : zfsmNoteLeftOut((string)$arg); }, (array)$args);
 	$line = substr($result, 0, 200).' in '.$seconds.' s: '.zfsmCommandShown(basename((string)$command).' '.implode(' ', $args));

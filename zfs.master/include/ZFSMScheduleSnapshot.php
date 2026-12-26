@@ -328,38 +328,48 @@ function zfsmScheduleSnapshotsTaken($job, $jobs, $cfg, $now, $wait) {
 	list($pools, $unread) = zfsmScheduleCovered($listed, $job, $jobs);
 	if (!$pools) return zfsmScheduleSnapshotNone($job, $listed, $unread);
 	$self = zfsmScheduleSnapshotSelf($job, $listed);
-	$taken = $left = 0;
-	$failed = $stayed = array();
 	$again = zfsmScheduleTakenBefore($cfg, $now, array_merge(...array_values($pools)), $listed);
+	list($taken, $left, $failed, $stayed, $wrong) = zfsmScheduleSnapshotsEach($job, $pools, $again, $name);
+	$commands = implode('', array_map(function($command) { return '. '.$command[0]; }, $wrong));
+	$count = 'Scheduled snapshots of '.$taken.' of '.($taken + count($failed) + $left);
+	$of = ($job['dataset'] === '' ? '' : ' ('.$job['dataset'].' and below)').' taken'.zfsmScheduleLeaveOutRan($listed, $job, $jobs);
+	return array($count.' dataset(s)'.$of.$commands.zfsmScheduleTakenBeforeSaid($again).($self !== '' ? '. Not taken: '.$self : '')
+		.($unread !== '' ? '. Not every dataset could be read: '.$unread : '').($failed ? '. Could not take '.zfsmKeepFirst($failed) : '')
+		.($stayed ? '. '.zfsmKeepStayed('Keep', $stayed, 'run') : '').($left ? '. Stopped: '.ZFSM_JOBS_STOP_WHY.'. The next run takes the rest' : ''), zfsmScheduleTakenBeforeProblem($again, $taken, $self !== '' || $unread !== '' || $failed || $stayed || $wrong),
+		zfsmScheduleSnapshotNotice($count.' datasets'.$of.$commands, $self === '' ? array() : array($job['dataset'] => $self), $failed, $stayed, $again, $unread, $wrong));
+}
+
+// $job's snapshots, named $name, of the datasets in $pools but $again, a pool at a time between its commands (zfsmScheduleCommandsAround), then its Keep: how many
+// it took, how many an array stop left to the next run, those it could not take, those its Keep could not remove, and each command that failed.
+function zfsmScheduleSnapshotsEach($job, $pools, $again, $name) {
+	$taken = $left = 0;
+	$failed = $stayed = $wrong = array();
 	foreach ($pools as $pool => $datasets) {
 		$todo = array_values(array_diff($datasets, $again));
+		if (!$todo) continue;
 		// An array stop (zfsmJobStopping) leaves the pools after it to the next run; what came before is still told.
-		if (zfsmJobStopping()) {
+		list($made, $said) = zfsmScheduleCommandsAround($job, function() use ($todo, $name, $job) { return zfsmScheduleSnapshotTake($todo, $name, $job['note'] ?? ''); });
+		$wrong = array_merge($wrong, $said);
+		if ($made === null) {
 			$left += count($todo);
 			continue;
 		}
-		list($took, $not) = zfsmScheduleSnapshotTake($todo, $name, $job['note'] ?? '');
-		$taken += count($took);
-		$failed = array_merge($failed, $not);
-		$stayed = array_merge($stayed, zfsmScheduleSnapshotKeep($pool, $took, $job['keep']));
+		$taken += count($made[0]);
+		$failed = array_merge($failed, $made[1]);
+		$stayed = array_merge($stayed, zfsmScheduleSnapshotKeep($pool, $made[0], $job['keep']));
 	}
-	$count = 'Scheduled snapshots of '.$taken.' of '.($taken + count($failed) + $left);
-	$of = ($job['dataset'] === '' ? '' : ' ('.$job['dataset'].' and below)').' taken'.zfsmScheduleLeaveOutRan($listed, $job, $jobs);
-	return array($count.' dataset(s)'.$of.zfsmScheduleTakenBeforeSaid($again).($self !== '' ? '. Not taken: '.$self : '')
-		.($unread !== '' ? '. Not every dataset could be read: '.$unread : '').($failed ? '. Could not take '.zfsmKeepFirst($failed) : '')
-		.($stayed ? '. '.zfsmKeepStayed('Keep', $stayed, 'run') : '').($left ? '. Stopped: '.ZFSM_JOBS_STOP_WHY.'. The next run takes the rest' : ''), zfsmScheduleTakenBeforeProblem($again, $taken, $self !== '' || $unread !== '' || $failed || $stayed),
-		zfsmScheduleSnapshotNotice($count.' datasets'.$of, $self === '' ? array() : array($job['dataset'] => $self), $failed, $stayed, $again, $unread));
+	return array($taken, $left, $failed, $stayed, $wrong);
 }
 
 // A run's notification (zfsmScheduleRunNotice): $count; a line for why its own dataset was not taken ($self, by name) and each snapshot not taken
-// ($failed), and for each its Keep could not remove ($stayed); those left out ($again) and the datasets not read.
-function zfsmScheduleSnapshotNotice($count, $self, $failed, $stayed, $again, $unread) {
+// ($failed), and for each its Keep could not remove ($stayed); those left out ($again), the datasets not read and what the failed commands ($wrong) printed.
+function zfsmScheduleSnapshotNotice($count, $self, $failed, $stayed, $again, $unread, $wrong) {
 	$before = function($items, $end) { return array_map(function($item) use ($end) { return (string)strstr($item, $end, true); }, $items); };
 	$named = array('Not taken' => array_merge(array_keys($self), $before($failed, '@')), 'Keep could not remove' => $before($stayed, ' ('), 'Skipped' => $again);
 	$untaken = array_merge(array_values($self), array_map(function($snapshot) { return 'Could not take '.$snapshot; }, $failed));
 	$kept = array_map(function($snapshot) { return zfsmKeepStayed('Keep', array($snapshot), 'run'); }, $stayed);
-	return zfsmScheduleRunNotice($count, $named, 0, $unread !== '', array($untaken, $kept),
-		array_values(array_filter(array(substr(zfsmScheduleTakenBeforeSaid($again), 2), $unread !== '' ? 'Not every dataset could be read: '.$unread : ''), 'strlen')));
+	return zfsmScheduleRunNotice($count, $named, 0, $unread !== '', array(array_filter(array_column($wrong, 1), 'strlen'), $untaken, $kept),
+		array_values(array_filter(array(substr(zfsmScheduleTakenBeforeSaid($again), 2), $unread !== '' ? 'Not every dataset could be read: '.$unread : ''), 'strlen'))) + array(2 => in_array(true, array_column($wrong, 2), true));
 }
 
 // Why a dataset's own run, which took datasets below its dataset, did not take that one; '' when it did, was not read, or is the default.

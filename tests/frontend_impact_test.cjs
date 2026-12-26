@@ -151,22 +151,23 @@ assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'incrementa
 assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'resume', size: 1, raw: false, type: 'volume'}), /has no \/dev\/zvol device \(one it has now is removed\), so/, 'so does a resumed run');
 
 // The Schedules and Replicate forms: a hint in each row it explains, linked to that section of the wiki's guide, in place of help paragraphs.
-const schedules = context.zfsmScheduleDialogHtml({every: 'default', time: '', days: [], keep: '', note: 'n"<b>\'', inherited: 'x', skipped: '',
+const schedules = context.zfsmScheduleDialogHtml({every: 'default', time: '', days: [], keep: '', note: 'n"<b>\'', before: 'b"<b>\'', after: '', inherited: 'x', skipped: '',
   copies: {every: 'default', time: '', days: [], keep: '', under: '', server: '', servers: ['a"<b>'], servers_error: '<i>unread</i>', inherited: 'y', skipped: ''}, folders: {own: [], above: []}});
 const folderCopy = context.zfsmFolderCopyHtml({every: 'days', time: '03:00', days: [1], keep: '"<b>', id: 'a1b2c3d4', folder: '/mnt/"<b>\'', copy: 'versions', text: '', skipped: ''});
 const words = html => html.replace(/<select[\s\S]*?<\/select>/g, '').replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
 // Folder Copy: Folder, Copy, Repeat and Versions to keep, each with its one-line hint.
-assert.ok(words(schedules) < 365 && words(encrypted) < 205 && words(folderCopy) < 125, `the forms read in a glance, hidden lines too: ${words(schedules)}, ${words(encrypted)} and ${words(folderCopy)} words`);
+assert.ok(words(schedules) < 380 && words(encrypted) < 205 && words(folderCopy) < 125, `the forms read in a glance, hidden lines too: ${words(schedules)}, ${words(encrypted)} and ${words(folderCopy)} words`);
 // A copy of the wiki headings these link to, as GitHub names them: change the wiki's Schedules page and this together.
-const sections = ['replication', 'snapshots-to-keep', 'copy-keeps', 'custom-times', 'datasets-left-out', 'replicate-repeats', 'copies-on-another-server', 'encrypted-datasets', 'snapshot-notes', 'folder-copies', 'dated-versions'];
+const sections = ['replication', 'snapshots-to-keep', 'copy-keeps', 'custom-times', 'datasets-left-out', 'replicate-repeats', 'copies-on-another-server', 'encrypted-datasets', 'snapshot-notes', 'snapshots', 'folder-copies', 'dated-versions'];
 const guides = (schedules + encrypted + folderCopy).match(/<a [^>]*>Guide<\/a>/g);
 for (const guide of guides) {
   const [, section] = guide.match(/^<a href="https:\/\/github\.com\/chodeus\/ZFS-Master-NG\/wiki\/Schedules#([a-z-]+)" target="_blank" rel="noopener noreferrer">Guide<\/a>$/) || [];
   assert.ok(sections.includes(section), `${guide}: opens a section of the guide in a new tab, which can't reach back to this page`);
 }
-assert.equal(guides.length, 19, 'Snapshots to keep three times, Cron line four times, Copy Keeps twice, Copy Under for this server and another, Note, Folder Copies, Folder, Copy, '
+assert.equal(guides.length, 20, 'Snapshots to keep three times, Cron line four times, Copy Keeps twice, Copy Under for this server and another, Note, the commands, Folder Copies, Folder, Copy, '
   + 'Versions to keep and the footer; Replicate\'s repeat line and Send');
 assert.ok(schedules.includes(' placeholder="No note" value="n&quot;&lt;b&gt;&#039;"'), 'a note is text in its field');
+assert.ok(schedules.includes(' placeholder="such as docker stop nextcloud" value="b&quot;&lt;b&gt;&#039;"'), 'so is a command');
 assert.ok(folderCopy.includes(' placeholder="/mnt/disk1/backup" value="/mnt/&quot;&lt;b&gt;&#039;"') && folderCopy.includes(' placeholder="all" value="&quot;&lt;b&gt;"'), 'and a Folder and Versions to keep in theirs');
 // A warning opens each dialog: amber, its fact and what that does as text, and Guide to its section of the wiki's Warnings page.
 const warning = {fact: 'tank/<i>x</i> is Read Only', impact: 'Scheduled snapshots and copies skip it', guide: 'read-only'};

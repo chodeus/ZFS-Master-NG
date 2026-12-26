@@ -6,6 +6,7 @@ require_once __DIR__.'/ZFSMReplicaTarget.php';
 require_once __DIR__.'/ZFSMKeep.php';
 require_once __DIR__.'/ZFSMSnapshotNotes.php';
 require_once __DIR__.'/ZFSMScheduleSnapshot.php';
+require_once __DIR__.'/ZFSMScheduleCommands.php';
 require_once __DIR__.'/ZFSMPreview.php';
 require_once __DIR__.'/ZFSMSwitch.php';
 require_once __DIR__.'/ZFSMSwitchSteps.php';
@@ -79,8 +80,12 @@ function zfsmScheduleValid($job) {
 	if (!is_array($job) || !zfsmScheduleId($job['id'] ?? null)) return false;
 	if (zfsmScheduleFolders($job)) $what = zfsmScheduleFolderValid($job);
 	else $what = ($job['dest'] ?? null) === '' ? zfsmScheduleSnapshotValid($job) : (zfsmScheduleCopiesUnder($job) ? zfsmScheduleCopiesValid($job) : zfsmScheduleCopyValid($job) && zfsmScheduleRepeats($job['every'] ?? null));
-	return $what && zfsmScheduleTimeValid($job) && zfsmKeepValid($job['keep'] ?? 0) && zfsmScheduleCopyKeepsValid($job) && zfsmScheduleTickValid($job, 'decrypted')
-		&& zfsmScheduleTickValid($job, 'remake') && zfsmScheduleTickValid($job, 'replace', true) && zfsmScheduleLeaveOutValid($job) && zfsmScheduleNoteValid($job);
+	return $what && zfsmScheduleTimeValid($job) && zfsmKeepValid($job['keep'] ?? 0) && zfsmScheduleCopyKeepsValid($job) && zfsmScheduleTicksValid($job)
+		&& zfsmScheduleLeaveOutValid($job) && zfsmScheduleNoteValid($job) && zfsmScheduleCommandsValid($job);
+}
+
+function zfsmScheduleTicksValid($job) {
+	return zfsmScheduleTickValid($job, 'decrypted') && zfsmScheduleTickValid($job, 'remake') && zfsmScheduleTickValid($job, 'replace', true);
 }
 
 // A copy's choice saved as $key (Send's Decrypted; remake, If the copy is gone; replace, Replace a copy): only on a copy's schedule,
@@ -361,7 +366,7 @@ function zfsmScheduleAt($every, $time, $days) {
 }
 
 // What the user fixes for $job to make a schedule: a Repeat the page no longer offers, else each wrong time, days, Keep, Copy Keeps,
-// Leave Out or Note, else the copy's name; '' when it makes one.
+// Leave Out, Note or command, else the copy's name; '' when it makes one.
 function zfsmScheduleWrong($job) {
 	if (!zfsmScheduleRepeats($job['every'])) return 'Repeat has no such choice now; reload the page and pick again';
 	$fix = array();
@@ -370,12 +375,8 @@ function zfsmScheduleWrong($job) {
 	if ($job['minute'] < 0) $fix[] = 'set the time it starts at';
 	if ($job['days'] === array()) $fix[] = 'tick at least one day';
 	if (!zfsmKeepValid($job['keep'])) $fix[] = 'under Snapshots to keep, '.zfsmKeepFix();
-	$copy = zfsmScheduleCopyKeepsWrong($job);
-	if ($copy !== '') $fix[] = $copy;
-	$leave = zfsmScheduleLeaveOutWrong($job);
-	if ($leave !== '') $fix[] = $leave;
-	$note = zfsmScheduleNoteWrong($job);
-	if ($note !== '') $fix[] = $note;
+	$parts = array(zfsmScheduleCopyKeepsWrong($job), zfsmScheduleLeaveOutWrong($job), zfsmScheduleNoteWrong($job), zfsmScheduleCommandsWrong($job));
+	$fix = array_merge($fix, array_values(array_filter($parts, 'strlen')));
 	if (isset($job['replace']) && !zfsmScheduleCopyKept($job)) $fix[] = 'Replace a copy that no longer matches is only for a copy on this server or a ZFS host';
 	if ($fix === array() && !zfsmScheduleValid($job)) $fix[] = 'give the copy a name as Replicate does';
 	return implode('; ', $fix);
