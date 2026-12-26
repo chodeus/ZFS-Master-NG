@@ -424,7 +424,7 @@ _(Copy)_:
   </select>
 
 :zc_settings_foldersched_copy_plug:
-> **Mirror**: matches the dataset, but dated versions and mounted datasets or disks stay where it has none. **Dated versions**: each run adds a folder named by server date and time, sharing unchanged files with the last. [Folder copies](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#folder-copies)
+> **Mirror**: matches the dataset, but dated versions and anything mounted stay where it has none. **Dated versions**: each run adds a folder named by server date and time, sharing unchanged files with the last. [Folder copies](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#folder-copies)
 :end
 
 _(Days)_:
