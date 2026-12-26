@@ -155,7 +155,7 @@ const schedules = context.zfsmScheduleDialogHtml({every: 'default', time: '', da
 const folderCopy = context.zfsmFolderCopyHtml({every: 'days', time: '03:00', days: [1], keep: '"<b>', id: 'a1b2c3d4', folder: '/mnt/"<b>\'', copy: 'versions', text: '', skipped: ''});
 const words = html => html.replace(/<select[\s\S]*?<\/select>/g, '').replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
 // Folder Copy: Folder, Copy, Repeat and Versions to keep, each with its one-line hint.
-assert.ok(words(schedules) < 360 && words(encrypted) < 200 && words(folderCopy) < 120, `the forms read in a glance, hidden lines too: ${words(schedules)}, ${words(encrypted)} and ${words(folderCopy)} words`);
+assert.ok(words(schedules) < 365 && words(encrypted) < 200 && words(folderCopy) < 125, `the forms read in a glance, hidden lines too: ${words(schedules)}, ${words(encrypted)} and ${words(folderCopy)} words`);
 // A copy of the wiki headings these link to, as GitHub names them: change the wiki's Schedules page and this together.
 const sections = ['replication', 'snapshots-to-keep', 'copy-keeps', 'custom-times', 'datasets-left-out', 'replicate-repeats', 'copies-on-another-server', 'encrypted-datasets', 'snapshot-notes', 'folder-copies', 'dated-versions'];
 const guides = (schedules + encrypted + folderCopy).match(/<a [^>]*>Guide<\/a>/g);

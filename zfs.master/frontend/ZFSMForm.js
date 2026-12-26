@@ -36,9 +36,12 @@ function zfsmRepeatHtml(prefix, label, choices, start = {}, after = '') {
 	// Monday first; all seven ticked runs every day.
 	const days = [1, 2, 3, 4, 5, 6, 0].map(day => '<label style="display:inline-block;margin-right:.8em;white-space:nowrap"><input type="checkbox" class="'+prefix+'-day" value="'+day+'"'+(ticked.includes(day) ? ' checked' : '')+'> '
 		+['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day]+'</label>').join('');
+	// The days every month has.
+	const dates = Array.from({length: 28}, (_, index) => '<option value="'+(index+1)+'"'+(index+1 === start.date ? ' selected' : '')+'>'+(index+1)+'</option>').join('');
 	const options = choices.map(([value, text]) => '<option value="'+value+'"'+(value === start.every ? ' selected' : '')+'>'+text+'</option>').join('');
 	return '<p style="margin:.5em 0"><label style="display:block">'+label+'<select id="'+prefix+'-every" style="width:100%">'+options+'</select></label></p>'+after
 		+'<div id="'+prefix+'-days-row" role="group" aria-label="Days" style="margin:.5em 0;display:none">Days:<br>'+days+'</div>'
+		+'<p id="'+prefix+'-date-row" style="margin:.5em 0;display:none"><label style="display:block">Day:<select id="'+prefix+'-date" style="width:100%">'+dates+'</select></label></p>'
 		+'<p id="'+prefix+'-time-row" style="margin:.5em 0;display:none"><label style="display:block">Starts at (this server\'s time):<input id="'+prefix+'-time" type="time" value="'+esc(cron ? '00:00' : start.time || '00:00')+'" style="width:100%"></label></p>'
 		+'<p id="'+prefix+'-cron-row" style="margin:.5em 0;display:none"><label style="display:block">Cron line:<input id="'+prefix+'-cron" type="text" maxlength="255" style="width:100%" placeholder="*/15 * * * *" value="'+esc(cron ? start.time : '')+'" aria-describedby="'+prefix+'-cron-hint"></label>'
 		+zfsmHint(prefix+'-cron-hint', 'Minute, hour, day of the month, month and day of the week, as in the User Scripts plugin\'s Custom schedule: <code>*/15 * * * *</code> runs every 15 minutes.', 'custom-times')+'</p>';
@@ -56,15 +59,15 @@ function zfsmKeepRowsHtml(prefix, keep, copyKeeps, copies) {
 
 // Repeat's choices that run, as [value, text], after a form's own first ones (Default and None, Once).
 function zfsmRepeatChoicesThatRun() {
-	return [['hourly', 'Every hour'], ['days', 'On days of the week'], ['cron', 'Custom (cron)'], ['start', 'When the array starts'], ['called', 'When a script starts it']];
+	return [['hourly', 'Every hour'], ['days', 'On days of the week'], ['monthly', 'Monthly'], ['cron', 'Custom (cron)'], ['start', 'When the array starts'], ['called', 'When a script starts it']];
 }
 
-// Repeat's choices that run: zfsmScheduleRepeats (ZFSMSchedule.php).
+// Whether every, a value of Repeat, runs.
 function zfsmRepeats(every) {
-	return every === 'hourly' || every === 'days' || every === 'cron' || every === 'start' || every === 'called';
+	return zfsmRepeatChoicesThatRun().some(([value]) => value === every);
 }
 
-// Shows the rows that fit Repeat's choice: Days and Starts at for days of the week, Cron line for Custom (cron), Snapshots to keep for
+// Shows the rows that fit Repeat's choice: Days for days of the week, Day for Monthly, Starts at for both, Cron line for Custom (cron), Snapshots to keep for
 // any repeat, and Copy Keeps with it while this server keeps the copy (local: here or on a ZFS host); a row the form lacks is passed over. Its value.
 function zfsmRepeatSync(root, prefix, local = true) {
 	const every = root.querySelector('#'+prefix+'-every').value;
@@ -74,16 +77,24 @@ function zfsmRepeatSync(root, prefix, local = true) {
 	show('-keep-row', repeats);
 	show('-copy-keeps-row', local && repeats);
 	show('-days-row', every === 'days');
-	show('-time-row', every === 'days');
+	show('-date-row', every === 'monthly');
+	show('-time-row', every === 'days' || every === 'monthly');
 	return every;
 }
 
-// What Repeat's rows hold, as the server reads them: a cron line as time; Keep '' in a form without it, Copy Keeps only while it shows, else '' (none).
+// Repeat's choice every as the server reads it, field(id) giving the value of a row's field: Monthly is a cron line (zfsmScheduleMonthly shows it as Monthly
+// again), or with no time, days of the week with none, which Save refuses for that.
+function zfsmRepeatSent(every, field, days) {
+	if (every !== 'monthly') return {every: every, time: field(every === 'cron' ? '-cron' : '-time'), days: days};
+	const [hour, minute] = field('-time').split(':').map(Number);
+	return minute === undefined ? {every: 'days', time: '', days: '0'} : {every: 'cron', time: [minute, hour, field('-date'), '*', '*'].join(' '), days: days};
+}
+
+// What Repeat's rows hold, as the server reads them (zfsmRepeatSent): a cron line as time; Keep '' in a form without it, Copy Keeps only while it shows, else '' (none).
 function zfsmRepeatChoices(root, prefix) {
 	const field = id => root.querySelector('#'+prefix+id);
 	const copy = field('-copy-keeps-row');
-	const every = field('-every').value;
-	return {every: every, time: field(every === 'cron' ? '-cron' : '-time').value,
-		days: Array.from(root.querySelectorAll('.'+prefix+'-day:checked'), box => box.value).join(','), keep: field('-keep') ? field('-keep').value.trim() : '',
+	const days = Array.from(root.querySelectorAll('.'+prefix+'-day:checked'), box => box.value).join(',');
+	return {...zfsmRepeatSent(field('-every').value, id => field(id).value, days), keep: field('-keep') ? field('-keep').value.trim() : '',
 		copy_keeps: copy && copy.style.display !== 'none' ? field('-copy-keeps').value.trim() : ''};
 }

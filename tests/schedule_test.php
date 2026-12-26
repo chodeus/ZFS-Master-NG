@@ -182,9 +182,10 @@ same(array(array($at('2026-11-15 10:06'), $at('2026-11-15 10:07')), array($at('2
 	'a cron line\'s runs: each minute, and at 02:30 Sydney time before and after the clock goes back');
 date_default_timezone_set('UTC');
 foreach (range(1, 20) as $try) same(59, zfsmScheduleFreeMinute(array(array('cron' => '0-58 * * * *') + $custom), $hourly), 'the one minute a cron line of tank/data leaves');
-same(array('on the cron line 0 3 1 * *, next at Tue 1 Dec 03:00', 'on the cron line 0 3 1 * *, next at Fri 1 Jan 2027 03:00', 'on the cron line 0 0 29 2 *, next at Tue 29 Feb 2028 00:00',
+same(array('on day 1 of each month at 03:00, next at Tue 1 Dec 03:00', 'on day 1 of each month at 03:00, next at Fri 1 Jan 2027 03:00', 'on the cron line 0 0 29 2 *, next at Tue 29 Feb 2028 00:00',
 	'every hour at :15'), array(zfsmScheduleWhenNext(array('cron' => '0 3 1 * *') + $custom, $at('2026-11-25 08:00')), zfsmScheduleWhenNext(array('cron' => '0 3 1 * *') + $custom, $at('2026-12-25 08:00')),
 	zfsmScheduleWhenNext(array('cron' => '0 0 29 2 *') + $custom, $at('2026-11-25 08:00')), zfsmScheduleWhenNext($hourly, $at('2026-11-25 08:00'))), 'a cron line\'s next run, with its year when that is not this one; no other kind has one');
+same('set the time it starts at', zfsmScheduleWrong(zfsmScheduleAt('days', '', '0') + array('every' => 'days', 'keep' => 0) + $hourly), 'what the page sends for Monthly with no time');
 $kept = $hourly;
 $moved = $hourly;
 $taken = array('id' => '0b0b0b0b', 'dest' => 'backup/other', 'every' => 'days', 'minute' => 15, 'hour' => 3) + $hourly;
@@ -684,7 +685,7 @@ same(array(array_merge($job, array('keep' => '7d', 'copy_keeps' => '30d 12m')), 
 same(array('7 daily | Copy Keeps: 30 daily and 12 monthly', '[Run Now] [Edit] [Remove]'), array_slice(zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), $job['dataset'])[0] ?? array(), 5), 'Settings says it');
 $fields = zfsmScheduleDialogFields($job);
 same(array(1, 0, 1), array(substr_count(zfsmSchedulesHtml($cfg), '<button type="button" value="Edit" aria-label="Edit" data-id="'.$id.'" data-dataset="'.$job['dataset'].'" data-to="'.$job['dest'].'" data-when="'
-	.zfsmScheduleWhen($job).'" data-every="'.$job['every'].'" data-time="'.$fields['time'].'" data-days="'.implode(',', $job['days']).'" data-keep="7d" data-copy-keeps="30d 12m" onclick="zfsmScheduleRepeatDialog(this)"><i class="fa fa-pencil" aria-hidden="true"></i></button><small aria-hidden="true">Edit</small>'),
+	.zfsmScheduleWhen($job).'" data-every="'.$job['every'].'" data-time="'.$fields['time'].'" data-days="'.implode(',', $job['days']).'" data-date="1" data-keep="7d" data-copy-keeps="30d 12m" onclick="zfsmScheduleRepeatDialog(this)"><i class="fa fa-pencil" aria-hidden="true"></i></button><small aria-hidden="true">Edit</small>'),
 	substr_count(zfsmScheduleRepeatButton(array('server' => 'nas', 'dest' => 'data') + $mine(), '', ''), 'data-copy-keeps'), substr_count(zfsmScheduleRepeatButton(array('server' => 'box') + $mine(), '', ''), 'data-copy-keeps="30d 12m"')),
 	'its row\'s Edit carries what its dialog shows, as saved; one on a trusted server has no Copy Keeps, one on a ZFS host has');
 same(array(array('saved' => true, 'why' => ''), $job), array($edit($id, 0, null), $mine()), 'Copy Keeps emptied is saved as none');

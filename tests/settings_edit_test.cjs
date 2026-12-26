@@ -150,6 +150,20 @@ const open = async (id = '0b000001') => {
   await answer({schedules_html: rows([{...repeat, every: 'start'}, snapshots])});
   assert.deepEqual([title(), asked().length, focused(), status(), new Set(off())], [null, 1, ['Edit', '0b000004'], ['', ''], new Set([false])], 'saved, it closes, with focus on its Edit');
 
+  // Monthly opens from its cron line, and Save sends the same line; one on a day not every month has stays Custom (cron).
+  const change = id => document.getElementById('zfsm-change-' + id);
+  const changeRows = () => ['days', 'date', 'time', 'cron'].filter(id => change(id + '-row').style.display !== 'none');
+  for (const [cron, when, opens] of [['0 3 1 * *', 'on day 1 of each month at 03:00', ['monthly', '1', '03:00', ['date', 'time']]], ['59 23 28 * *', 'on day 28 of each month at 23:59', ['monthly', '28', '23:59', ['date', 'time']]],
+    ['5 0 15 * *', 'on day 15 of each month at 00:05', ['monthly', '15', '00:05', ['date', 'time']]], ['0 3 29 * *', 'on the cron line 0 3 29 * *', ['cron', '1', '00:00', ['cron']]]]) {
+    show(rows([{...repeat, every: 'cron', cron}]));
+    await press(edit('0b000004'));
+    assert.deepEqual([change('every').value, change('date').value, change('time').value, changeRows()], opens, cron + ' opens with its fields');
+    window.Swal2.clickConfirm();
+    await settle();
+    assert.deepEqual([posts[0].data.when, posts[0].data.every, posts[0].data.time], [when, 'cron', cron], cron + ' is sent as it was saved');
+    await answer({schedules_html: list});
+  }
+
   // Its own dialogs take its place and open it again: the list is read once, when Schedules closes.
   await open();
   document.getElementById('zfsm-folder-add').click();

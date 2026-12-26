@@ -327,12 +327,13 @@ switch ($check) {
 		if (preg_match('#<select id="zfsm-foldersched-copy">\s*<option value=\'mirror\' selected>Mirror</option>\s*<option value=\'versions\'>Dated versions</option>\s*</select>#', $rendered) !== 1) {
 			fwrite(STDERR, "settings page lost Copy's Mirror and Dated versions, or Mirror is not picked\n"); exit(1);
 		}
-		// Each Every Dataset row's Days, all seven ticked while it is Off (zfsmScheduleShown), and an empty Cron Line.
+		// Each Every Dataset row's Days, all seven ticked while it is Off (zfsmScheduleShown), its Day at 1 of 28, and an empty Cron Line.
 		foreach (array('zfsm-snapsched', 'zfsm-copysched', 'zfsm-foldersched') as $prefix) {
 			if (!$row_has('Cron Line', '<input type="text" id="'.$prefix.'-cron" maxlength="255" placeholder="*/15 * * * *" value="">')) { fwrite(STDERR, "settings page lost the Cron Line of $prefix\n"); exit(1); }
 			if (!$row_has('Days', '<span id="'.$prefix.'-days" role="group" aria-label="Days">') || preg_match_all('#<input type="checkbox" class="'.$prefix.'-day" value="[0-6]" checked> (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)</label>#', $rendered) !== 7) {
 				fwrite(STDERR, "settings page lost the Days of $prefix, or a day is not ticked\n"); exit(1);
 			}
+			if (!$row_has('Day', '<select id="'.$prefix.'-date"><option value="1" selected>1</option><option value="2">2</option>') || strpos($rendered, '<option value="28">28</option></select>') === false) { fwrite(STDERR, "settings page lost the Day of $prefix\n"); exit(1); }
 		}
 		foreach (array('Pool Health Alerts' => 'alert_interval', 'Stale Snapshot Alerts' => 'alert_stale', 'Schedule Notifications' => 'schedule_notify', 'Size Units' => 'size_units') as $label => $name) {
 			if (!$row_has($label, '<select name="'.$name.'">')) { fwrite(STDERR, "settings page lost the $label row\n"); exit(1); }

@@ -320,6 +320,8 @@ function zfsmScheduleWhen($job) {
 	if (!zfsmScheduleRepeats($job['every'])) return 'never';
 	if ($job['every'] === 'start') return 'when the array starts';
 	if ($job['every'] === 'called') return 'when a script starts it';
+	$monthly = zfsmScheduleMonthly($job);
+	if ($monthly) return sprintf('on day %d of each month at %02d:%02d', $monthly['date'], $monthly['hour'], $monthly['minute']);
 	if ($job['every'] === 'cron') return 'on the cron line '.$job['cron'];
 	$minute = sprintf('%02d', $job['minute']);
 	if ($job['every'] === 'hourly') return 'every hour at :'.$minute;

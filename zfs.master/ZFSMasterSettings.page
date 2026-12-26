@@ -277,6 +277,7 @@ _(Snapshot Every Dataset)_:
 	<?=mk_option($zfsm_snapsched['every'], 'off', _('Off'))?>
 	<?=mk_option($zfsm_snapsched['every'], 'hourly', _('Every hour'))?>
 	<?=mk_option($zfsm_snapsched['every'], 'days', _('On days of the week'))?>
+	<?=mk_option($zfsm_snapsched['every'], 'monthly', _('Monthly'))?>
 	<?=mk_option($zfsm_snapsched['every'], 'cron', _('Custom (cron)'))?>
 	<?=mk_option($zfsm_snapsched['every'], 'start', _('When the array starts'))?>
 	<?=mk_option($zfsm_snapsched['every'], 'called', _('When a script starts it'))?>
@@ -288,6 +289,9 @@ _(Snapshot Every Dataset)_:
 
 _(Days)_:
 : <?=zfsmScheduleDaysHtml('zfsm-snapsched', $zfsm_snapsched['days'])?>
+
+_(Day)_:
+: <?=zfsmScheduleDateHtml('zfsm-snapsched', $zfsm_snapsched['date'] ?? 1)?>
 
 _(Starts At)_:
 : <input type="time" id="zfsm-snapsched-time" value="<?=sprintf('%02d:%02d', $zfsm_snapsched['hour'], $zfsm_snapsched['minute'])?>">
@@ -328,6 +332,7 @@ _(Replicate Every Dataset)_:
 	<?=mk_option($zfsm_copysched['every'], 'off', _('Off'))?>
 	<?=mk_option($zfsm_copysched['every'], 'hourly', _('Every hour'))?>
 	<?=mk_option($zfsm_copysched['every'], 'days', _('On days of the week'))?>
+	<?=mk_option($zfsm_copysched['every'], 'monthly', _('Monthly'))?>
 	<?=mk_option($zfsm_copysched['every'], 'cron', _('Custom (cron)'))?>
 	<?=mk_option($zfsm_copysched['every'], 'start', _('When the array starts'))?>
 	<?=mk_option($zfsm_copysched['every'], 'called', _('When a script starts it'))?>
@@ -352,6 +357,9 @@ _(Copy Under)_:
 
 _(Days)_:
 : <?=zfsmScheduleDaysHtml('zfsm-copysched', $zfsm_copysched['days'])?>
+
+_(Day)_:
+: <?=zfsmScheduleDateHtml('zfsm-copysched', $zfsm_copysched['date'] ?? 1)?>
 
 _(Starts At)_:
 : <input type="time" id="zfsm-copysched-time" value="<?=sprintf('%02d:%02d', $zfsm_copysched['hour'], $zfsm_copysched['minute'])?>">
@@ -392,6 +400,7 @@ _(Copy Every Dataset to a Folder)_:
 	<?=mk_option($zfsm_foldersched['every'], 'off', _('Off'))?>
 	<?=mk_option($zfsm_foldersched['every'], 'hourly', _('Every hour'))?>
 	<?=mk_option($zfsm_foldersched['every'], 'days', _('On days of the week'))?>
+	<?=mk_option($zfsm_foldersched['every'], 'monthly', _('Monthly'))?>
 	<?=mk_option($zfsm_foldersched['every'], 'cron', _('Custom (cron)'))?>
 	<?=mk_option($zfsm_foldersched['every'], 'start', _('When the array starts'))?>
 	<?=mk_option($zfsm_foldersched['every'], 'called', _('When a script starts it'))?>
@@ -420,6 +429,9 @@ _(Copy)_:
 
 _(Days)_:
 : <?=zfsmScheduleDaysHtml('zfsm-foldersched', $zfsm_foldersched['days'])?>
+
+_(Day)_:
+: <?=zfsmScheduleDateHtml('zfsm-foldersched', $zfsm_foldersched['date'] ?? 1)?>
 
 _(Starts At)_:
 : <input type="time" id="zfsm-foldersched-time" value="<?=sprintf('%02d:%02d', $zfsm_foldersched['hour'], $zfsm_foldersched['minute'])?>">
@@ -682,7 +694,7 @@ function zfsmScheduleRepeatDialog(button) {
 	zfsmFormDialog({
 		title: '<strong>Edit Schedule<br>' + esc(data.dataset) + '</strong>',
 		html: '<div style="text-align:left"><p style="margin:.2em 0 .8em">Copied to ' + esc(data.to) + ', ' + esc(data.when) + '.</p>'
-			+ zfsmRepeatHtml('zfsm-change', 'Repeat:', zfsmRepeatChoicesThatRun(), {every: data.every, time: data.time, days: data.days.split(',').map(Number)})
+			+ zfsmRepeatHtml('zfsm-change', 'Repeat:', zfsmRepeatChoicesThatRun(), {every: data.every, time: data.time, days: data.days.split(',').map(Number), date: Number(data.date)})
 			+ zfsmKeepRowsHtml('zfsm-change', data.keep, data.copyKeeps, copies) + '</div>',
 		didOpen: function(popup) {
 			popup.querySelector('#zfsm-change-every').addEventListener('change', function() { zfsmRepeatSync(popup, 'zfsm-change'); });
@@ -734,14 +746,15 @@ function zfsmScheduleLineDialog(button) {
 function zfsmSchedulesStatus(answer) {
 	$('#zfsm-schedules-status').text([answer.said, answer.error].filter(Boolean).join('. ')).css('color', answer.error ? '#e22828' : '');
 }
-// Snapshot and Replicate Every Dataset and Copy Every Dataset to a Folder, by their rows' id prefix: Days and Starts At for days of the week,
-// Cron Line for Custom (cron), the rest for any repeat.
+// Snapshot and Replicate Every Dataset and Copy Every Dataset to a Folder, by their rows' id prefix: Days for days of the week, Day for Monthly, Starts At
+// for both, Cron Line for Custom (cron), the rest for any repeat.
 function zfsmEverySync(prefix) {
 	var every = $('#' + prefix + '-every').val();
 	// Not .toggle(): jQuery 2 (Unraid 6.9) writes display:block over the theme's own display.
 	var show = function(id, shown) { var dd = $(id).closest('dd'); dd.add(dd.prev('dt')).css('display', shown ? '' : 'none'); };
 	show('#' + prefix + '-days', every === 'days');
-	show('#' + prefix + '-time', every === 'days');
+	show('#' + prefix + '-date', every === 'monthly');
+	show('#' + prefix + '-time', every === 'days' || every === 'monthly');
 	show('#' + prefix + '-cron', every === 'cron');
 	// Copy Every Dataset to a Folder keeps versions only as Dated versions.
 	var copy = $('#' + prefix + '-copy');
@@ -766,8 +779,7 @@ function zfsmEveryKept(prefix) {
 function zfsmEverySave(prefix, cmd) {
 	var status = $('#' + prefix + '-status').css('color', '').text('Saving…');
 	var days = $('.' + prefix + '-day:checked').map(function() { return this.value; }).get().join(',');
-	var every = $('#' + prefix + '-every').val();
-	var post = {cmd: cmd, every: every, time: $('#' + prefix + (every === 'cron' ? '-cron' : '-time')).val(), days: days};
+	var post = $.extend({cmd: cmd}, zfsmRepeatSent($('#' + prefix + '-every').val(), function(id) { return $('#' + prefix + id).val(); }, days));
 	// Only the rows this schedule has: Copy Every Dataset to a Folder has Copy too; the server drops a mirror's Keep.
 	var copy = $('#' + prefix + '-copy');
 	if (copy.length) post.copy = copy.val();

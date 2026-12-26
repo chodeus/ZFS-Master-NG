@@ -77,7 +77,7 @@ function zfsmScheduleShown($kind = 'zfsmScheduleSnapshotsOnly') {
 	$off = array('every' => 'off', 'dest' => '', 'server' => '', 'minute' => 0, 'hour' => 3, 'days' => range(0, 6), 'keep' => 0);
 	$job = zfsmScheduleFollowed('', zfsmScheduleRead()['valid'] ?? array(), $kind);
 	if ($job === null) return $off;
-	return $job['every'] === 'hourly' ? array('minute' => $off['minute'], 'hour' => $off['hour']) + $job : $job;
+	return $job['every'] === 'hourly' ? array('minute' => $off['minute'], 'hour' => $off['hour']) + $job : zfsmScheduleMonthly($job) + $job;
 }
 
 // The record Save makes of what the page sent: None runs at no time, keeps all and has no note; an empty note is none.
