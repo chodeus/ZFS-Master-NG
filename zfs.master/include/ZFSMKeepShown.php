@@ -1,6 +1,6 @@
 <?php
 // Kept as (Snapshots Admin): the rules that keep each snapshot now, by the code a run removes with (ZFSMKeep.php), and whose they are:
-// those of the schedule that took it, by its tag; in a copy here, Copy Keeps or Keep Replicas, which count every snapshot.
+// those of the schedule whose tag it has; in a copy here, Copy Keeps or Keep Replicas, which count every snapshot.
 
 // Of the datasets here that $names, snapshots, are of: each snapshot that a Keep with rules counts, as name => array('text', 'title').
 // Null when the schedules, what their runs take or the snapshots can't be read.
@@ -96,9 +96,10 @@ function zfsmKeepShownRules($snapshots, $keep) {
 
 // What $snapshot, which no rule of $keep keeps, says, and why it stays or when it goes; $next: it is one of those the next run may remove.
 function zfsmKeepShownNone($snapshot, $next, $keep) {
-	// A run that lands takes this plugin's own hold for its copy off first (zfsmKeepRelease), then may remove it.
-	if ($snapshot['held']) return array('none: held', 'but no '.$keep['then'].' removes it while it is held');
+	// Its hold can be this plugin's own, for a copy that stopped partway: the run that finishes it takes that off (zfsmKeepRelease), then may remove it.
+	if ($snapshot['held']) return array('none: held', 'but no '.$keep['then'].' removes it until its hold is off');
 	if ($snapshot['cloned']) return array('none: has a clone', 'but no '.$keep['then'].' removes it while it has a clone');
-	if (!$next) return array('none: a later '.$keep['then'].' removes it', 'and each '.$keep['then'].' removes '.ZFSM_KEEP_PER_RUN.' at most, the oldest first');
-	return array('none: next '.$keep['then'].' removes it', 'so the next '.$keep['then'].' removes it'.($keep['twin'] ? ', unless its copy is held or has a clone' : ''));
+	$unless = $keep['twin'] ? ', unless its copy is held or has a clone' : '';
+	if (!$next) return array('none: a later '.$keep['then'].' removes it', 'so a later '.$keep['then'].' removes it (each removes '.ZFSM_KEEP_PER_RUN.' at most, the oldest first)'.$unless);
+	return array('none: next '.$keep['then'].' removes it', 'so the next '.$keep['then'].' removes it'.$unless);
 }

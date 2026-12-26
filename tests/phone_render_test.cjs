@@ -1,4 +1,4 @@
-// Real browser at phone width and real Unraid themes: dialog text, the Starts at boxes, Snapshots Admin and Pool Info read and fit; on a desktop the forms widen and Snapshots Admin fits with Kept as.
+// Real browser at phone width and real Unraid themes: dialog text, the Starts at boxes, Snapshots Admin and Pool Info read and fit; on a desktop the forms widen, and Snapshots Admin fits with Kept as and short notes.
 // Usage: phone_render_test.cjs <webgui-tree>. Set CHROME to override the browser path. Each page runs in a frame as wide as on a 390 px phone.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -164,9 +164,9 @@ window.addEventListener('load', () => {
   }
 
   // The same list in the popup's full width on a desktop, less a scrollbar's, with the names Settings makes by default and in Unraid's own fonts:
-  // with Kept as, Actions shows without scrolling sideways, and its texts read on two lines at most, beside a long note too.
+  // with Kept as, Actions shows without scrolling sideways beside short notes; its longest text, every rule at once, reads on three lines, others on two.
   const fonts = [['clear-sans', 'clear-sans.woff'], ['FontAwesome', 'font-awesome.woff']].map(([family, file]) => `@font-face{font-family:'${family}';src:url(data:font/woff;base64,${fs.readFileSync(path.join(styles, file), 'base64')})}`).join('');
-  const kept = said => ['newest, daily, weekly, monthly', 'none: next receive removes it', 'none: has a clone', ''].map((keeps, n) => `<tr><td><input class="snapl-check" type="checkbox" value="tank/data@${n}"></td><td class="zfsm-snap-name">2026-12-2${n}-030000`
+  const kept = said => ['newest, hourly, daily, weekly, monthly, yearly', 'newest, daily, weekly, monthly', 'none: next receive removes it', 'none: has a clone', ''].map((keeps, n) => `<tr><td><input class="snapl-check" type="checkbox" value="tank/data@${n}"></td><td class="zfsm-snap-name">2026-12-2${n}-030000`
     + (n === 2 ? '<span class="zfsm-badge">held</span>' : '') + `</td><td class="zfsm-snap-note"><span>${keeps ? '' : said}</span></td><td class="zfsm-snap-kept">${keeps}</td><td class="num">1023 MiB</td><td class="num">48.6 GiB</td><td class="num">1.21 GiB</td>`
     + '<td>27/12/2026, 03:00:00</td><td><span class="zfsm-actions">' + ['folder-open-o', 'history', 'eye', 'exchange', 'backward', 'font', 'sticky-note-o', 'pause', ...(n === 2 ? ['play'] : []), 'clone'].map(icon => `<a><i class="fa fa-${icon}"></i></a>`).join('') + '</span></td></tr>').join('');
   const desktop = (where, said) => render(where, 1185, `${head}<style>${fonts}</style>`, admin.body.replace('<tbody id="zpools">', '<tbody id="zpools">' + kept(said)), `() => {
@@ -177,7 +177,7 @@ window.addEventListener('load', () => {
     const desk = desktop(where, said);
     assert.deepEqual([...new Set(desk.fonts)], ['FontAwesome', 'clear-sans'], `${where}: Unraid's fonts must load: ${JSON.stringify(desk)}`);
     assert.ok(!fits || desk.wide[0] <= desk.wide[1], `${where}: with Kept as the table must fit the popup: ${JSON.stringify(desk)}`);
-    assert.ok(Math.max(...desk.lines) <= 2, `${where}: what keeps a snapshot must read on two lines at most: ${JSON.stringify(desk)}`);
+    assert.ok(desk.lines[0] <= 3 && Math.max(...desk.lines.slice(1)) <= 2, `${where}: what keeps a snapshot must read on two lines at most, every rule at once on three: ${JSON.stringify(desk)}`);
     checked++;
   }
 
