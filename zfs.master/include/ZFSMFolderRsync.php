@@ -1,9 +1,9 @@
 <?php
 // Folder copies (ZFSMFolder.php): one dataset's copy from its snapshot by rsync, and the folders it goes into made.
 
-// rsync of $zdataset's snapshot at $from, less $skip, into $to (made in $folder), sharing files with $link: array(whether it landed, what
-// went wrong or ''). A snapshot not mounted at $from would read as an empty folder, and --delete would then empty the copy.
-function zfsmFolderSend($zdataset, $mount, $from, $folder, $to, $skip, $link = null) {
+// rsync of $zdataset's snapshot at $from, less $skip, into $to (made in $folder), sharing files with $link ($stayed: zfsmFolderRsync's):
+// array(whether it landed, what went wrong or ''). A snapshot not mounted at $from would read as an empty folder, and --delete would then empty the copy.
+function zfsmFolderSend($zdataset, $mount, $from, $folder, $to, $skip, $link = null, &$stayed = null) {
 	clearstatcache();
 	$live = @stat($mount);
 	$snap = @stat($from.'/.');
@@ -12,7 +12,7 @@ function zfsmFolderSend($zdataset, $mount, $from, $folder, $to, $skip, $link = n
 	if ($why !== '') return array(false, $zdataset.' was not copied: '.$why);
 	zfsmCopyProgress('replicate_start', array('dataset' => $zdataset, 'total' => null));
 	try {
-		list($code, $error) = zfsmFolderRsync($zdataset, $from, $to, $skip, $link);
+		list($code, $error) = zfsmFolderRsync($zdataset, $from, $to, $skip, $link, $stayed);
 	} finally {
 		zfsmCopyProgress('replicate_stop', array('dataset' => $zdataset));
 	}
@@ -44,11 +44,12 @@ function zfsmFolderMake($folder, $to) {
 	return $there['dev'] === $base['dev'] ? '' : 'the folder of its copy is on another disk or pool than the folder';
 }
 
-// rsync -aHx --delete of $from into $to, less $skip ('': all), a file as in $link a hard link to it; its bytes go to the row every 2 s,
-// an array stop (zfsmJobsStop) ends it. array(its exit code, its first line of errors).
-function zfsmFolderRsync($zdataset, $from, $to, $skip, $link = null) {
+// rsync -aHx --delete of $from into $to, less $skip ('': all), a file as in $link a hard link to it; its bytes go to the row every 2 s, an array
+// stop (zfsmJobsStop) ends it: array(its exit code, its first line of errors). With $stayed an array, dated versions stay in $to, and it gains the path of each.
+function zfsmFolderRsync($zdataset, $from, $to, $skip, $link = null, &$stayed = null) {
 	$excludes = array_map(function($path) { return '--exclude=/'.($path === '' ? '*' : zfsmFolderPattern($path)); }, $skip);
-	$command = array_merge(array('rsync', '-aHx', '--delete', '--info=progress2'), $link === null ? array() : array('--link-dest='.$link), $excludes, array($from.'/', $to.'/'));
+	$command = array_merge(array('rsync', '-aHx', '--delete', '--info=progress2'), $link === null ? array() : array('--link-dest='.$link), $excludes,
+		$stayed === null ? array() : array('--debug=FILTER', '--filter=P '.ZFSM_FOLDER_VERSION_GLOB.'/', '--filter=P '.ZFSM_FOLDER_VERSION_GLOB.'.part/'), array($from.'/', $to.'/'));
 	$pipes = array();
 	$process = @proc_open($command, array(0 => array('file', '/dev/null', 'r'), 1 => array('pipe', 'w'), 2 => array('pipe', 'w')), $pipes, null, null, array('bypass_shell' => true));
 	if (!is_resource($process)) return array(-1, 'rsync could not be started');
@@ -59,7 +60,9 @@ function zfsmFolderRsync($zdataset, $from, $to, $skip, $link = null) {
 		$open = array_values(array_filter(array($pipes[1], $pipes[2]), function($pipe) { return !feof($pipe); }));
 		$write = $except = null;
 		if (@stream_select($open, $write, $except, 1) === false) usleep(100000);
-		list($bytes, $partial) = zfsmFolderBytes($partial.fread($pipes[1], 65536), $bytes);
+		$output = $partial.fread($pipes[1], 65536);
+		if ($stayed !== null) $stayed = array_merge($stayed, zfsmFolderStayed($output));
+		list($bytes, $partial) = zfsmFolderBytes($output, $bytes);
 		// Read all of it: rsync waits while its errors fill the pipe.
 		$chunk = (string)fread($pipes[2], 65536);
 		if (strlen($errors) < ZFSM_KEEP_OUTPUT) $errors .= $chunk;
@@ -87,4 +90,11 @@ function zfsmFolderBytes($output, $bytes) {
 		if (preg_match('/^\s*([0-9][0-9,]*)\s+[0-9]+%/', $line, $match) === 1) $bytes = (int)str_replace(',', '', $match[1]);
 	}
 	return array($bytes, $partial);
+}
+
+// Each path rsync's --debug=FILTER $output says one of zfsmFolderRsync's own filters kept, in its whole lines; it writes a byte that
+// can't be printed as \#ooo.
+function zfsmFolderStayed($output) {
+	preg_match_all('/^\[generator\] protecting directory (.+) because of pattern '.preg_quote(ZFSM_FOLDER_VERSION_GLOB, '/').'(?:\.part)?\/\n/m', $output, $lines);
+	return array_map(function($path) { return preg_replace_callback('/\\\\#([0-7]{3})/', function($byte) { return chr(octdec($byte[1])); }, $path); }, $lines[1]);
 }

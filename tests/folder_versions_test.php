@@ -197,7 +197,7 @@ $mirror_held = 'posix_setgid(65534); posix_setuid(65534); require $argv[1]; echo
 	.'zfsmFolderMirrorHeld($argv[2]."/none", $argv[2]."/live")));';
 exec(escapeshellarg(PHP_BINARY).' -n -r '.escapeshellarg($mirror_held).' '.escapeshellarg(__DIR__.'/../zfs.master/include/ZFSMFolderVersions.php').' '.escapeshellarg($unread), $refused, $code);
 exec('rm -rf '.escapeshellarg($unread));
-same(array(0, array('["could not be read, so it may hold dated versions a mirror would remove",""]')), array($code, $refused), 'a place a mirror can\'t read, and one not there');
+same(array(0, array('["could not be read, so it may hold dated versions a mirror could remove",""]')), array($code, $refused), 'a place a mirror can\'t read, and one not there');
 // One below no longer copied by choice (a None for it) is not left out by the run: its versions go as Keep says.
 $none = array('id' => '1e1e1e1e', 'dataset' => 'tank/app/kid', 'every' => 'none', 'folder' => 'none', 'keep' => 0) + $job;
 same(array(0, array('ZFS Folder Copies normal: Folder copies of tank/app and below: 1 of 1 dataset(s) copied. Versions to keep removed 2 version(s) of tank/app.'),
@@ -206,7 +206,7 @@ same(array(0, array('ZFS Folder Copies normal: Folder copies of tank/app and bel
 // A mirror copies none of a dataset into a folder holding a dated version the dataset does not have, such as the script's (Q3); its own
 // dated folders are mirrored, and one it no longer has stays until it goes from the copy too.
 $refused = array('ZFS Folder Copies warning: Folder copies of tank/app and below: 0 of 2 dataset(s) copied. tank/app and below were not copied: its folder holds dated versions, '
-	.'which a mirror would remove: pick Dated versions, or another Folder.');
+	.'which a mirror could remove: pick Dated versions, or another Folder.');
 same(array(1, $refused, array('2024-01-01_0000', $name(15), 'notes.txt')), array($run($t[12], array('folder' => 'mirror')), $told, $in()), 'a mirror into dated versions');
 // A mirror's files left beside the versions (Mirror, then Dated versions) are no leave to remove them.
 file_put_contents($top.'/c.txt', 'C');
@@ -223,17 +223,17 @@ $mirror = array('folder' => 'mirror', 'dest' => '/mnt/disk2/b');
 same(array(0, 0, true), array($run($t[12], $mirror), $run($t[12], $mirror), is_dir($real.'/mnt/disk2/b/tank_app/2026-02-02_0000')), 'a mirror of a dataset holding one');
 rmdir($live.'/2026-02-02_0000');
 same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/app and below: 0 of 2 dataset(s) copied. tank/app and below were not copied: its folder holds dated versions, '
-	.'which a mirror would remove: pick Dated versions, or another Folder.'), true), array($run($t[12], $mirror), $told, is_dir($real.'/mnt/disk2/b/tank_app/2026-02-02_0000')),
+	.'which a mirror could remove: pick Dated versions, or another Folder.'), true), array($run($t[12], $mirror), $told, is_dir($real.'/mnt/disk2/b/tank_app/2026-02-02_0000')),
 	'and of one removed from the dataset since');
 // The place of one below holding a dated version it lacks, such as its own Dated versions copy left when moved: it and below not copied.
 rmdir($real.'/mnt/disk2/b/tank_app/2026-02-02_0000');
 mkdir($real.'/mnt/disk2/b/tank_app/kid/2025-05-05_0000.part');
 same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/app and below: 1 of 2 dataset(s) copied. tank/app/kid and below were not copied: its folder holds dated '
-	.'versions, which a mirror would remove: pick Dated versions, or another Folder.'), true), array($run($t[12], $mirror), $told, is_dir($real.'/mnt/disk2/b/tank_app/kid/2025-05-05_0000.part')),
+	.'versions, which a mirror could remove: pick Dated versions, or another Folder.'), true), array($run($t[12], $mirror), $told, is_dir($real.'/mnt/disk2/b/tank_app/kid/2025-05-05_0000.part')),
 	'a mirror into the place of one below holding a version a run did not complete');
 rename($real.'/mnt/disk2/b/tank_app/kid/2025-05-05_0000.part', $real.'/mnt/disk2/b/tank_app/kid/2025-05-05_0000');
 same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/app and below: 1 of 2 dataset(s) copied. tank/app/kid and below were not copied: its folder holds dated '
-	.'versions, which a mirror would remove: pick Dated versions, or another Folder.'), true), array($run($t[12], $mirror), $told, is_dir($real.'/mnt/disk2/b/tank_app/kid/2025-05-05_0000')),
+	.'versions, which a mirror could remove: pick Dated versions, or another Folder.'), true), array($run($t[12], $mirror), $told, is_dir($real.'/mnt/disk2/b/tank_app/kid/2025-05-05_0000')),
 	'a mirror into the place of one below holding dated versions');
 mkdir($live.'/kid/2025-05-05_0000');
 same(array(0, true), array($run($t[12], $mirror), is_dir($real.'/mnt/disk2/b/tank_app/kid/2025-05-05_0000')), 'and once that dataset holds it too');
@@ -259,7 +259,7 @@ same(array(0, array('ZFS Folder Copies normal: Folder copies of tank/app and bel
 file_put_contents($root.'/proc/self/mounts', $mounts);
 // Those below one a mirror refuses are not copied either, as it says (its copy above still holds kid's 2025-05-05_0000).
 same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/app and below: 1 of 3 dataset(s) copied. tank/app/kid and below were not copied: its folder holds dated '
-	.'versions, which a mirror would remove: pick Dated versions, or another Folder.'), false), array($run($t[12], $mirror), $told, is_dir($real.'/mnt/disk2/b/tank_app/kid/grand')),
+	.'versions, which a mirror could remove: pick Dated versions, or another Folder.'), false), array($run($t[12], $mirror), $told, is_dir($real.'/mnt/disk2/b/tank_app/kid/grand')),
 	'and those below it');
 
 // A mirror of a dataset with one below named like a version: that place is its own, no version.
@@ -277,5 +277,40 @@ mkdir($real.'/mnt/disk2/d');
 $d = array('dataset' => 'tank/days', 'dest' => '/mnt/disk2/d', 'folder' => 'mirror');
 $ok = array('ZFS Folder Copies normal: Folder copies of tank/days and below: 2 of 2 dataset(s) copied.');
 same(array(0, $ok, 0, $ok, 'F'), array($run($t[3], $d), $told, $run($t[4], $d), $told, $read($real.'/mnt/disk2/d/tank_days/'.$day.'/f.txt')), 'a mirror with one below named like a version');
+
+// Dated versions at a place the dataset no longer has, such as one below it renamed or destroyed: a mirror keeps them, and says so each run. Where
+// the dataset's own folder there still holds a dated version, one gone from it was removed there, so it goes; all else there goes too.
+$gone = $work.'/mnt/tank/gone';
+mkdir($gone, 0755, true);
+exec('mount -t tmpfs tmpfs '.escapeshellarg($gone));
+$mounts .= "tank/gone $gone zfs rw 0 0\n";
+file_put_contents($root.'/proc/self/mounts', $mounts);
+$pool('datasets', array("tank\tfilesystem", "tank/gone\tfilesystem"));
+$e = $real.'/mnt/disk2/e/tank_gone';
+$put = function($files) { foreach ($files as $file) { if (!is_dir(dirname($file))) mkdir(dirname($file), 0755, true); file_put_contents($file, 'V'); } };
+list($first, $second, $third, $jobs) = array('2026-01-01_0300', '2026-01-02_0300', '2026-01-03_0300', "jobs \xc3\xa9");
+$put(array("$gone/x/x.txt", "$gone/plain/p.txt", "$gone/$jobs/$second/j.txt", "$gone/$jobs/$third/j.txt", "$gone/late/$third.part/l.txt"));
+mkdir($gone.'/empty');
+$put(array("$e/kid/$first/sub/k.txt", "$e/kid/$second.part/k.txt", "$e/kid/loose.txt", "$e/x/kid/$first/k.txt", "$e/empty/$first/k.txt", "$e/plain/$first/k.txt",
+	"$e/$jobs/$first/j.txt", "$e/$jobs/$first.part/j.txt", "$e/$jobs/$second/j.txt", "$e/late/$first/l.txt", "$e/of (x)/y/$first/k.txt", "$e/old/o.txt"));
+$files = function() use ($e) { exec('cd '.escapeshellarg($e).' && find . -type f -print0', $out); $files = explode("\0", rtrim(implode("\n", $out), "\0")); sort($files, SORT_STRING); return $files; };
+$g = array('dataset' => 'tank/gone', 'dest' => '/mnt/disk2/e', 'folder' => 'mirror');
+$after = array("./empty/$first/k.txt", "./$jobs/$second/j.txt", "./$jobs/$third/j.txt", "./kid/$first/sub/k.txt", "./kid/$second.part/k.txt", "./late/$third.part/l.txt", "./of (x)/y/$first/k.txt", "./plain/$first/k.txt", './plain/p.txt', "./x/kid/$first/k.txt", './x/x.txt');
+$stay = array('ZFS Folder Copies normal: Folder copies of tank/gone and below: 1 of 1 dataset(s) copied. Dated versions stay until you remove them in the folder(s) of '
+	.'tank/gone; tank/gone/empty; tank/gone/kid; and 2 more.');
+// Not after a copy some file did not land in: rsync removes none then either.
+$path = getenv('PATH');
+putenv('PATH='.$work.'/shim:'.$path);
+$run($t[4], $g);
+putenv('PATH='.$path);
+same(array(1, true), array(count(preg_grep('/ was copied, but not every file: .*Dated versions stay|Dated versions stay .* was copied, but not every file: /', $told)), is_dir("$e/$jobs/$first") && is_dir("$e/late/$first")), 'nor after a copy not whole');
+same(array(0, $after, $stay, 0, $after, $stay), array($run($t[5], $g), $files(), $told, $run($t[6], $g), $files(), $told), 'a mirror keeps the dated versions of what is gone, and removes those removed from the dataset');
+// One rm can't remove, as above, stays, named; the next run removes it.
+mkdir("$e/$jobs/$first/x", 0755, true);
+exec('mount -t tmpfs tmpfs '.escapeshellarg("$e/$jobs/$first/x"));
+$rc = $run($t[7], $g);
+same(array(1, 1, true), array($rc, count(preg_grep('/ 1 of 1 dataset\(s\) copied\. Dated versions stay .*; and 2 more\. Version '.$first.' of tank\/gone was not removed: rm: /', $told)), is_dir("$e/$jobs/$first/x")), 'a version removed from the dataset that rm can\'t remove');
+exec('umount '.escapeshellarg("$e/$jobs/$first/x"));
+same(array(0, $after, $stay), array($run($t[8], $g), $files(), $told), 'gone at the next run');
 
 echo "folder_versions_test passed\n";

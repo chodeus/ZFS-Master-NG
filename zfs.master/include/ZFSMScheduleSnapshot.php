@@ -150,7 +150,7 @@ function zfsmScheduleOwnMove($from, $to) {
 }
 
 // Once zfs renamed $from to $to, or destroyed it ($to ''), as $answer says: its own schedules follow (zfsmScheduleOwnMove), and on a
-// rename a clash they meet ($cfg names the snapshots) and its copies (zfsmScheduleCopiesMove). $answer gains each that did not, and under said Leave Out's change and where folder copies now go.
+// rename a clash they meet ($cfg names the snapshots) and its copies (zfsmScheduleCopiesMove). $answer gains each that did not, and under said Leave Out's change, where folder copies go and whose dated versions stay.
 function zfsmScheduleOwnFollow($answer, $from, $to, $cfg = array()) {
 	// zfs renames a dataset to its own name by doing nothing.
 	if ($from === $to || ($answer['failed'] && !($to !== '' && zfsmRenameLanded($from, $to)))) return $answer;
@@ -158,7 +158,10 @@ function zfsmScheduleOwnFollow($answer, $from, $to, $cfg = array()) {
 	$left = $to === '' ? 'not removed ('.$moved['why'].'): Remove them in Settings'
 		: 'not moved to '.$to.' ('.$moved['why'].'): Remove them in Settings and set them again under Actions, Schedules or Replicate';
 	if ($moved['why'] !== '') $answer['failed']['Schedules of '.$from] = $moved['saved'] ? $moved['why'] : $left;
-	if ($to === '') return $answer;
+	if ($to === '') {
+		if ($moved['saved']) foreach (zfsmFolderGone(array_diff_key($moved['before'], $moved['after'])) as $what => $said) $answer['said'][$what] = $said;
+		return $answer;
+	}
 	if ($moved['before'] === null) {
 		$answer['failed']['Copies of '.$from] = 'not renamed with it, as the schedules that say where they go could not be read';
 		return $answer;

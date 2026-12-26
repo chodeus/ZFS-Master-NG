@@ -253,7 +253,7 @@ mkdir($root.'/mnt/disk1/backup/cache_ab/2024-01-01_0000', 0755, true);
 $held = $said('cache/a_b', 'cache/ab');
 exec('rm -rf '.escapeshellarg($root.'/mnt/disk1/backup/cache_ab'));
 $said('cache/ab', 'cache/a_b');
-same(array('Copy Every Dataset to a Folder' => 'its next run copies none of cache/ab, as the folder of cache/ab holds dated versions, which a mirror would remove'), $held, 'a rename into a place that holds dated versions');
+same(array('Copy Every Dataset to a Folder' => 'its next run copies none of cache/ab, as the folder of cache/ab holds dated versions, which a mirror could remove'), $held, 'a rename into a place that holds dated versions');
 // The mounts unread: none of the others counts as mounted, so no clash is said.
 rename($root.'/proc/self/mounts', $root.'/proc/self/mounts.off');
 $said('cache/a_b', 'cache/ab');
@@ -281,9 +281,9 @@ $apps = array('id' => 'a1a1a1a1', 'dataset' => 'tank/apps') + $base;
 $dated = array('folder' => 'versions') + $apps;
 $app9 = 'the folder copies of tank/app9 and below';
 $copies = 'copies into /mnt/disk1/backup/tank_app9 from its next run';
-same(array(array($app9 => 'its next run copies none of tank/app9, as the folder of tank/app9 holds dated versions, which a mirror would remove'), array($app9 => $copies), array($app9 => $copies)),
+same(array(array($app9 => 'its next run copies none of tank/app9, as the folder of tank/app9 holds dated versions, which a mirror could remove'), array($app9 => $copies), array($app9 => $copies)),
 	array($renamed($apps, ''), $renamed($dated, ''), $renamed($apps, '', false)), 'its own, renamed into a place that holds dated versions');
-$not = $copies.', but not tank/app9/kid2 and below, as the folder of tank/app9/kid2 holds dated versions, which a mirror would remove';
+$not = $copies.', but not tank/app9/kid2 and below, as the folder of tank/app9/kid2 holds dated versions, which a mirror could remove';
 same(array(array($app9 => $not), array($app9 => $copies), array($app9 => $not), array('Copy Every Dataset to a Folder' => $not)),
 	array($renamed($apps, '/kid2'), $renamed($dated, '/kid2'), $renamed($apps, '/kid2', false), $renamed(null, '/kid2')), 'and the place of one below it');
 // One renamed to below another: nothing of the place of one beside it there.
@@ -307,5 +307,26 @@ mkdir($copy.'tank_apps/kid3');
 file_put_contents(zfsmScheduleFile(), json_encode(array(array('leave_out' => array('apps')) + $every, array('id' => 'f2f2f2f2', 'dataset' => 'tank/apps/kid3') + $base)));
 same(array('the folder copies of tank/apps/kid4 and below' => 'copies into /mnt/disk1/backup/tank_apps/kid4 from its next run; the copy of the old name stays as it was until you remove it: '
 	.'/mnt/disk1/backup/tank_apps/kid3'), $said('tank/apps/kid3', 'tank/apps/kid4'), 'and one below Leave Out');
+
+// Its own Dated versions at its place in the copy above: a mirror's runs leave them there, and one above of Dated versions leaves all.
+$kid = array('id' => 'f2f2f2f2', 'folder' => 'versions') + $base;
+$place = '/mnt/disk1/backup/tank_apps/';
+foreach (array('mirror' => array('kid4', 'kid5', 'the dated versions of the old name stay until you remove them'), 'versions' => array('kid5', 'kid6', 'the copy of the old name stays as it was until you remove it')) as $above => list($old, $new, $stays)) {
+	mkdir($root.$place.$old.'/2026-01-01_0300', 0755, true);
+	file_put_contents(zfsmScheduleFile(), json_encode(array(array('folder' => $above) + $every, array('dataset' => 'tank/apps/'.$old) + $kid)));
+	same(array('the folder copies of tank/apps/'.$new.' and below' => 'copies into '.$place.$new.' from its next run; '.$stays.': '.$place.$old), $said('tank/apps/'.$old, 'tank/apps/'.$new), 'a rename below a copy above of '.$above);
+}
+// Destroyed: where its dated versions, complete or not, stay; nothing of a mirror, or of none made.
+$destroyed = function($folder, $made) use ($root, $place, $every, $kid, $pool, $datasets) {
+	exec('rm -rf '.escapeshellarg($root.$place.'kid7'));
+	if ($made !== '') mkdir($root.$place.'kid7/'.$made, 0755, true);
+	$pool('datasets', array_merge($datasets, array("tank/apps\tfilesystem", "tank/apps/kid7\tfilesystem")));
+	file_put_contents(zfsmScheduleFile(), json_encode(array($every, array('dataset' => 'tank/apps/kid7', 'folder' => $folder) + $kid)));
+	$answer = destroyDataset('tank/apps/kid7', 0);
+	same(array(array(), array($every['id'])), array($answer['failed'], array_column(zfsmScheduleRead()['valid'], 'id')), 'destroyed, and its schedule removed');
+	return $answer['said'] ?? null;
+};
+$stay = array('the folder copies of tank/apps/kid7 and below' => 'their dated versions stay until you remove them: '.$place.'kid7');
+same(array($stay, $stay, null, null), array($destroyed('versions', '2026-01-01_0300'), $destroyed('versions', '2026-01-01_0300.part'), $destroyed('versions', ''), $destroyed('mirror', 'sub')), 'a destroy');
 
 echo "folder_every_test passed\n";

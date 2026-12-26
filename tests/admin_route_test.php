@@ -283,7 +283,7 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 		'scheduleremovesaved' => strpos($answer['error'] ?? '', 'The schedules were saved, but Unraid\'s crontab could not be rebuilt (') === 0 && ($answer['schedules_html'] ?? null) === 'None yet'
 			&& file_get_contents('/boot/config/plugins/zfs.master/schedules.json') === "[]\n",
 		'scheduleremovesaid' => array_keys($answer) === array('said', 'schedules_html') && $answer['said'] === 'Copy Every Dataset to a Folder can\'t copy tank/data and below: '
-			.'/mnt/disk1/up/tank_data holds dated versions, which a mirror would remove. Press Leave Out in the Schedules of tank/data, or move the dated versions elsewhere'
+			.'/mnt/disk1/up/tank_data holds dated versions, which a mirror could remove. Press Leave Out in the Schedules of tank/data, or move the dated versions elsewhere'
 			&& $shown('tank/data and below') === array() && count(zfsmScheduleRead()['valid']) === 1,
 		'schedulesnapshots' => preg_match('/^Saved: a snapshot of each of 2 dataset\(s\) every hour at :[0-5][0-9]; it keeps the newest 3 scheduled snapshots of each dataset$/D', $answer['said'] ?? '') === 1
 			&& strpos($answer['error'] ?? '', 'The schedules were saved, but Unraid\'s crontab could not be rebuilt (') === 0 && $shown('Every dataset') === array(array('Snapshots', 'Every dataset', '', 'every hour at :MM', 'Not since the server started', 'the newest 3', '[Run Now]'))
