@@ -99,6 +99,7 @@ function zfsmKeepShownNone($snapshot, $next, $keep) {
 	if ($snapshot['held']) return array('none: held', 'but no '.$keep['then'].' removes it until its hold is off');
 	if ($snapshot['cloned']) return array('none: has a clone', 'but no '.$keep['then'].' removes it while it has a clone');
 	$unless = $keep['twin'] ? ', unless its copy is held or has a clone' : '';
-	if (!$next) return array('none: a later '.$keep['then'].' removes it', 'so a later '.$keep['then'].' removes it (each removes '.ZFSM_KEEP_PER_RUN.' at most, the oldest first)'.$unless);
+	// The next one too, when it passes over an older one whose copy is held or has a clone: 'coming' covers both.
+	if (!$next) return array('none: a coming '.$keep['then'].' removes it', 'so a coming '.$keep['then'].' removes it (each removes '.ZFSM_KEEP_PER_RUN.' at most, the oldest first)'.$unless);
 	return array('none: next '.$keep['then'].' removes it', 'so the next '.$keep['then'].' removes it'.$unless);
 }

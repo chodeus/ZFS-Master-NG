@@ -128,7 +128,7 @@ window.addEventListener('load', () => {
   const note = 'Before the Nextcloud 29 update,\nwith the old PHP 8.2 image kept for a week in case it goes wrong';
   const rows = ['plex', 'nextcloud'].flatMap(dataset => [1, 2, 3].map(n => `<tr data-snapshot="tank/appdata/${dataset}@autosnap_2026-11-16_17:3${n}:44_hourly" data-automatic="1" data-note="${note}">`
     + `<td><input class="snapl-check" type="checkbox" value="tank/appdata/${dataset}@autosnap_2026-11-16_17:3${n}:44_hourly"></td><td class="zfsm-snap-name"><span class="zfsm-ds">${dataset}@</span>autosnap_2026-11-16_17:3${n}:44_hourly<span class="zfsm-badge">held</span></td>`
-    + `<td class="zfsm-snap-note"><span title="${note}">${note}</span></td><td class="zfsm-snap-kept" title="Snapshots to keep">none: a later run removes it</td><td class="num">1.21 GiB</td><td class="num">48.6 GiB</td><td class="num">312 MiB</td><td>16/11/2026, 17:30:44</td><td><span class="zfsm-actions">`
+    + `<td class="zfsm-snap-note"><span title="${note}">${note}</span></td><td class="zfsm-snap-kept" title="Snapshots to keep">none: a coming run removes it</td><td class="num">1.21 GiB</td><td class="num">48.6 GiB</td><td class="num">312 MiB</td><td>16/11/2026, 17:30:44</td><td><span class="zfsm-actions">`
     + ['folder-open-o', 'history', 'backward', 'font', 'sticky-note', 'pause', 'play', 'clone'].map(icon => `<a><i class="fa fa-${icon}"></i></a>`).join('') + '</span></td></tr>').join(''));
   const body = admin.body.replace('<tbody id="zpools">', '<tbody id="zpools">' + rows);
   // In the page's order: its own style block first, then Unraid's sheets and ours.
