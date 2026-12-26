@@ -487,7 +487,7 @@ file_put_contents($work.'/pool/marks', "tank/data@autosnap_2026-11-17_00:00:01_h
 has("datasets each schedule of snapshots or of copies under a dataset covers now: 0b0b0b0b 1\n", $found('zfsmDiagReplicaSchedules', $snapped)[1], 'one with Sanoid\'s snapshots left out');
 file_put_contents($work.'/pool/marks', '');
 // A dataset's own (Main, Schedules) and a None: each row named, each count apart; None has no cron line to miss, and is not counted.
-$own = array('id' => '0c0c0c0c', 'dataset' => 'tank/data', 'minute' => 45) + $every;
+$own = array('id' => '0c0c0c0c', 'dataset' => 'tank/data', 'minute' => 45, 'before' => 'docker stop CanaryApp', 'after' => 'docker start CanaryApp') + $every;
 $none = array('id' => '0d0d0d0d', 'dataset' => 'tank', 'every' => 'none', 'minute' => 0, 'keep' => 0) + $every;
 list($findings, $text) = $found('zfsmDiagReplicaSchedules', function($root) use ($every, $own, $none) {
 	file_put_contents($root.'/boot/config/plugins/zfs.master/schedules.json', json_encode(array($every, $own, $none)));
@@ -496,7 +496,8 @@ list($findings, $text) = $found('zfsmDiagReplicaSchedules', function($root) use 
 });
 same(array(), $findings, 'own schedules and a None with their lines have no findings');
 has("datasets each schedule of snapshots or of copies under a dataset covers now: 0b0b0b0b 0, 0c0c0c0c 1\n", $text, 'each counts only the datasets that follow it');
-same(1, preg_match('~^0c0c0c0c\t(name-[0-9a-f]{8})/name-[0-9a-f]{8}\t\(snapshots only\)\tevery hour at :45\t2\t0\t\(none since the server started\)\n0d0d0d0d\t\1\t\(snapshots only\)\tnever\t0\t0\t\(none since the server started\)$~m', $text), 'their rows, the datasets as tokens');
+same(1, preg_match('~^0c0c0c0c\t(name-[0-9a-f]{8})/name-[0-9a-f]{8}\t\(snapshots only, with commands\)\tevery hour at :45\t2\t0\t\(none since the server started\)\n0d0d0d0d\t\1\t\(snapshots only\)\tnever\t0\t0\t\(none since the server started\)$~m', $text), 'their rows, the datasets as tokens');
+same(false, strpos($text, 'Canary'), 'and no command\'s text');
 // Replicate Every Dataset and a dataset's None of copies: rows named, where the copies go; counted apart from the snapshot schedule's.
 $copies = array('id' => '0e0e0e0e', 'dest' => 'backup/', 'minute' => 50, 'keep' => 0) + $every;
 $nocopy = array('id' => '0f0f0f0f', 'dataset' => 'tank/data', 'dest' => '/', 'every' => 'none', 'minute' => 0, 'keep' => 0) + $every;

@@ -17,6 +17,11 @@ function zfsmScheduleDialogHtml(preview) {
 	// Snapshots' Note, shown for a repeat (zfsmScheduleDialogSync).
 	const note = '<p id="zfsm-schedules-note-row" style="margin:.5em 0;display:none"><label style="display:block">Note:<input id="zfsm-schedules-note" type="text" maxlength="255" style="width:100%" placeholder="No note" value="'+esc(preview.note)+'" aria-describedby="zfsm-schedules-note-hint"></label>'
 		+zfsmHint('zfsm-schedules-note-hint', 'Each snapshot this schedule takes gets this note, shown in Snapshots Admin.', 'snapshot-notes')+'</p>';
+	// The commands, shown as Note is, folded away until one is set.
+	const command = (id, name, example) => '<label style="display:block;margin:.3em 0">'+name+':<input id="zfsm-schedules-'+id+'" type="text" maxlength="1000" spellcheck="false" autocapitalize="off" autocomplete="off" style="width:100%" placeholder="such as '+example+'" value="'+esc(preview[id])+'" aria-describedby="zfsm-schedules-commands-hint"></label>';
+	const commands = '<details id="zfsm-schedules-commands-row" style="margin:.5em 0;display:none"><summary style="cursor:pointer">Commands before and after the snapshot</summary>'
+		+command('before', 'Before', 'docker stop nextcloud')+command('after', 'After', 'docker start nextcloud')
+		+zfsmHint('zfsm-schedules-commands-hint', 'Each runs as root, for 5 minutes at most.', 'snapshots')+'</details>';
 	const section = (name, html) => '<div role="group" aria-label="'+name+'" style="margin:0 0 1em">'+html+'</div>';
 	// A folder copy's line, red past it when its runs copy nothing of this dataset now, then its button, which the line describes; data-index: its place in its list.
 	// One left out in Settings has no button.
@@ -35,7 +40,7 @@ function zfsmScheduleDialogHtml(preview) {
 		+'<span id="zfsm-copies-under-hint">'+zfsmHint('zfsm-copies-under-here', 'A dataset already there, by its full name (here, in another pool): tank/data goes to backup/tank/data.', 'replication')
 		+zfsmHint('zfsm-copies-under-there', 'Inside the dataset that server keeps for this server\'s copies; a run makes it if it is missing.', 'copies-on-another-server')+'</span></p>';
 	return '<div style="text-align:left">'+skipped
-		+section('Snapshots', zfsmRepeatHtml('zfsm-schedules', '<b>Snapshots:</b>', choices, preview)+zfsmKeepRowsHtml('zfsm-schedules', preview.keep, '', false)+note+choice('schedules', 'no scheduled snapshots of this dataset, or of those below it that follow it.', preview.inherited))
+		+section('Snapshots', zfsmRepeatHtml('zfsm-schedules', '<b>Snapshots:</b>', choices, preview)+zfsmKeepRowsHtml('zfsm-schedules', preview.keep, '', false)+note+commands+choice('schedules', 'no scheduled snapshots of this dataset, or of those below it that follow it.', preview.inherited))
 		+section('Replication', zfsmRepeatHtml('zfsm-copies', '<b>Replication:</b>', choices, copies, where)+zfsmKeepRowsHtml('zfsm-copies', copies.keep, copies.copy_keeps, true)
 			+choice('copies', 'no scheduled copies of this dataset, or of those below it that follow it.', copies.inherited)+unsent)
 		+section('Folder Copies', '<p style="margin:.5em 0"><b>Folder Copies:</b>'+zfsmHint('zfsm-folders-hint', 'Each copies this dataset and those below into a folder, as a mirror or dated versions.', 'folder-copies')+'</p>'
@@ -70,6 +75,8 @@ function zfsmScheduleDialogSync(root, hosts = []) {
 	show('#zfsm-schedules-none', every === 'none');
 	show('#zfsm-schedules-default', every === 'default');
 	show('#zfsm-schedules-note-row', zfsmRepeats(every));
+	show('#zfsm-schedules-commands-row', zfsmRepeats(every));
+	if (['before', 'after'].some(id => root.querySelector('#zfsm-schedules-'+id).value !== '')) root.querySelector('#zfsm-schedules-commands-row').open = true;
 	const server = root.querySelector('#zfsm-copies-server');
 	const here = !server || server.value === '';
 	const host = !here && hosts.includes(server.value);
@@ -86,11 +93,12 @@ function zfsmScheduleDialogSync(root, hosts = []) {
 	return every;
 }
 
-// What the dialog holds, as the scheduledataset route reads it: Snapshots' rows and note, and Replication's as copy_*, under and server.
+// What the dialog holds, as the scheduledataset route reads it: Snapshots' rows, note and commands, and Replication's as copy_*, under and server.
 function zfsmScheduleDialogChoices(root) {
 	const copies = zfsmRepeatChoices(root, 'zfsm-copies');
 	const server = root.querySelector('#zfsm-copies-server');
-	return Object.assign(zfsmRepeatChoices(root, 'zfsm-schedules'), {note: root.querySelector('#zfsm-schedules-note').value, copy_every: copies.every, copy_time: copies.time, copy_days: copies.days, copy_keep: copies.keep,
+	return Object.assign(zfsmRepeatChoices(root, 'zfsm-schedules'), {note: root.querySelector('#zfsm-schedules-note').value,
+		before: root.querySelector('#zfsm-schedules-before').value, after: root.querySelector('#zfsm-schedules-after').value, copy_every: copies.every, copy_time: copies.time, copy_days: copies.days, copy_keep: copies.keep,
 		copy_keeps: copies.copy_keeps, under: root.querySelector('#zfsm-copies-under').value, server: server ? server.value : ''});
 }
 

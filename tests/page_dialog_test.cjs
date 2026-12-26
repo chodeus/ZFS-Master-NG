@@ -811,7 +811,7 @@ async function confirm() {
   }
   // Schedules: starts at the dataset's own, shows the rows that fit its choice, and Save sends what is on screen and says the answer.
   {
-    schedulePreview = {every: 'days', time: '05:00', days: [1], keep: '1', note: 'Hourly <auto>', inherited: 'the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes',
+    schedulePreview = {every: 'days', time: '05:00', days: [1], keep: '1', note: 'Hourly <auto>', before: '', after: 'docker start "<app>"', inherited: 'the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes',
       copies: {every: 'hourly', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '3', copy_keeps: '30d', under: 'usb', server: '', servers: ['nas', 'box'], hosts: ['box'],
         inherited: 'Replicate Every Dataset, under backup every hour at :30; it keeps all its snapshots', skipped: ''}, folders: {own: [], above: []}};
     const schedules = async () => {
@@ -834,8 +834,14 @@ async function confirm() {
     assert.deepEqual([field('note').value, field('note').labels[0].textContent, field('note-hint').textContent, field('note-hint').querySelector('a').href],
       ['Hourly <auto>', 'Note:', 'Each snapshot this schedule takes gets this note, shown in Snapshots Admin. Guide', 'https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#snapshot-notes'],
       'and its note as text, with its hint and Guide');
+    const commands = () => [visible('zfsm-schedules-commands-row'), field('commands-row').open];
+    assert.deepEqual([commands(), field('before').value, field('after').value, field('commands-row').querySelector('summary').textContent, Array.from(field('commands-row').querySelectorAll('label'), label => label.textContent)],
+      [[true, true], '', 'docker start "<app>"', 'Commands before and after the snapshot', ['Before:', 'After:']], 'and its command as text, unfolded as it has one');
+    assert.deepEqual([field('commands-hint').textContent, field('commands-hint').querySelector('a').href], ['Each runs as root, for 5 minutes at most. Guide',
+      'https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#snapshots'], 'with their hint and Guide');
     assert.equal(field('skipped'), null, 'one a run can take says nothing of it');
     await pick('default');
+    assert.equal(commands()[0], false, 'Default has no commands');
     assert.deepEqual([rows(), field('default').textContent], [[false, false, false, false, true, false], 'Default follows the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes.'], 'Default says what it follows');
     await pick('none');
     assert.deepEqual([rows(), field('none').textContent], [[false, false, false, false, false, true], 'None: no scheduled snapshots of this dataset, or of those below it that follow it. A repeat set in Replicate still runs.'], 'None has no rows, and says what it stops');
@@ -883,9 +889,10 @@ async function confirm() {
     copy('copy-keeps').value = ' all ';
     copy('under').value = 'backup/Cold Storage ';
     field('note').value = ' Before the update ';
+    field('before').value = 'docker stop app';
     scheduleAnswer = JSON.stringify({said: 'Saved: <b>tank/data</b>', schedules_html: '<span>x</span>'});
     await confirm();
-    assert.deepEqual(posts.at(-1), {cmd: 'scheduledataset', zdataset: 'tank/data', every: 'days', time: '13:30', days: '1,3', keep: '2', note: ' Before the update ', copy_every: 'days', copy_time: '02:15', copy_days: '6', copy_keep: '7d', copy_keeps: 'all', under: 'backup/Cold Storage ',
+    assert.deepEqual(posts.at(-1), {cmd: 'scheduledataset', zdataset: 'tank/data', every: 'days', time: '13:30', days: '1,3', keep: '2', note: ' Before the update ', before: 'docker stop app', after: 'docker start "<app>"', copy_every: 'days', copy_time: '02:15', copy_days: '6', copy_keep: '7d', copy_keeps: 'all', under: 'backup/Cold Storage ',
       server: ''}, 'Save sends both parts as on screen, Copy Under and Note as typed: a name may end in a space');
     const text = () => window.Swal2.getHtmlContainer().textContent;
     const result = () => [window.Swal2.getTitle().textContent, window.Swal2.getIcon().classList.contains('swal2-error'), text()];
@@ -992,7 +999,7 @@ async function confirm() {
     assert.deepEqual([window.Swal2.getIcon().classList.contains('swal2-error'), text(), posts.at(-1).cmd], [true, 'Invalid dataset name', 'previewschedules'], 'a dataset it can\'t read says why, with nothing to save');
     window.Swal2.close();
     // Take Over: shown under a warning it lifts; its review says what runs then no longer skip, a refusal offers no Take Over, and one that worked reopens Schedules.
-    const warned = take => Object.assign({}, schedulePreview, {failed: undefined, every: 'default', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', note: '', inherited: 'Snapshot Every Dataset, which is off: no scheduled snapshots',
+    const warned = take => Object.assign({}, schedulePreview, {failed: undefined, every: 'default', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', note: '', before: '', after: '', inherited: 'Snapshot Every Dataset, which is off: no scheduled snapshots',
       warning: {fact: 'tank/data has Sanoid or Syncoid snapshots', impact: 'Scheduled snapshots and copies skip it', guide: 'sanoid-or-syncoid-snapshots'}, skipped: '', take_over: take,
       copies: {every: 'default', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', copy_keeps: '', under: '', server: '', servers: [], inherited: 'Replicate Every Dataset, which is off: no scheduled copies', skipped: ''},
       folders: {own: [], above: []}});
@@ -1007,6 +1014,8 @@ async function confirm() {
     takeOverPreview = {can_proceed: true, below: 'tank/data/kid', datasets: ['tank/data', 'tank/data/kid'], read_only: 'tank/data/copy (a copy of tank/src)', copies: ['tank/data/copy'],
       keep: 'Their 3 Sanoid and Syncoid snapshots join the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes them as they age past its rules: the copies of tank/data and below (tank/data, tank/data/kid).', allow: [], plan: plan};
     field('note').value = 'Typed before Take Over';
+    assert.equal(field('commands-row').open, false, 'one with no commands has them folded away');
+    field('before').value = 'docker stop app';
     takeOverButton().click();
     await settle();
     assert.deepEqual([posts.at(-1), window.Swal2.getTitle().textContent, text(), window.Swal2.getConfirmButton().textContent, window.Swal2.getConfirmButton().style.display !== 'none'],
@@ -1037,8 +1046,8 @@ async function confirm() {
     schedulePreview = Object.assign(warned(false), {warning: null});
     posts.length = 0;
     await confirm();
-    assert.deepEqual([posts.map(post => post.cmd), posts[0], takeOverButton(), visible('zfsm-schedules-default'), field('note').value], [['takeover', 'previewschedules'], {cmd: 'takeover', zdataset: 'tank/data', plan: plan}, null, true,
-      'Typed before Take Over'], 'Take Over sends it with the plan its review showed, then Schedules opens again, its warning gone and what was typed there kept');
+    assert.deepEqual([posts.map(post => post.cmd), posts[0], takeOverButton(), visible('zfsm-schedules-default'), field('note').value, field('before').value, field('commands-row').open], [['takeover', 'previewschedules'], {cmd: 'takeover', zdataset: 'tank/data', plan: plan}, null, true,
+      'Typed before Take Over', 'docker stop app', true], 'Take Over sends it with the plan its review showed, then Schedules opens again, its warning gone and what was typed there kept');
     window.Swal2.close();
     schedulePreview = warned(true);
     await schedules();

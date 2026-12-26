@@ -1,0 +1,184 @@
+<?php
+// The commands of a dataset's own snapshot schedule (include/ZFSMScheduleCommands.php), run by the real bash and timeout around the fake zfs's small
+// pool (ZFSM_TEST_REPL_DIR): what a record and Save take, the order they run in, and what a run does and says when one fails, hangs or the array stops.
+
+error_reporting(E_ALL);
+set_error_handler(function($severity, $message, $file, $line) {
+	if (!(error_reporting() & $severity)) return false;
+	throw new ErrorException($message, 0, $severity, $file, $line);
+});
+
+// An array stop comes as a signal, for which PHP needs pcntl, as Unraid's has it: started again with it where ZFSM_TEST_PCNTL names it.
+$pcntl = getenv('ZFSM_TEST_PCNTL');
+if ($pcntl && !function_exists('pcntl_async_signals')) {
+	passthru(escapeshellarg(PHP_BINARY).' -n -d '.escapeshellarg('extension='.$pcntl).' '.escapeshellarg(__FILE__), $code);
+	exit($code);
+}
+
+require __DIR__.'/fixtures/fake_bin_guard.php';
+require_once __DIR__.'/../zfs.master/backend/ZFSMOperations.php';
+require_once __DIR__.'/fixtures/schedule_rows.php';
+require_once __DIR__.'/fixtures/schedules_stored.php';
+
+function same($expected, $actual, $message) {
+	if ($expected === $actual) return;
+	fwrite(STDERR, "FAILED: $message\nExpected: ".var_export($expected, true)."\nActual: ".var_export($actual, true)."\n");
+	exit(1);
+}
+
+$work = sys_get_temp_dir().'/zfsm-commands-'.getmypid().'-'.bin2hex(random_bytes(4));
+$root = $work.'/root';
+foreach (array($work.'/pool', $work.'/docroot/plugins/dynamix/scripts', $root.'/boot/config/plugins/zfs.master', $root.'/usr/local/sbin', $root.'/var/log') as $folder) mkdir($folder, 0755, true);
+register_shutdown_function(function() use ($work) { exec('rm -rf '.escapeshellarg($work)); });
+foreach (array('REPL_DIR' => 'pool', 'JOB_DIR' => 'state', 'CALL_LOG' => 'calls.log', 'NOTIFY_LOG' => 'notify.log', 'NOTIFY_DETAIL_LOG' => 'notify-detail.log', 'NOTIFY_MESSAGE_LOG' => 'notify-message.log') as $name => $path) putenv('ZFSM_TEST_'.$name.'='.$work.'/'.$path);
+copy(__DIR__.'/fixtures/unraid/notify', $work.'/docroot/plugins/dynamix/scripts/notify');
+chmod($work.'/docroot/plugins/dynamix/scripts/notify', 0755);
+$GLOBALS['docroot'] = $work.'/docroot';
+$GLOBALS['zfsm_root'] = $root;
+file_put_contents($root.'/usr/local/sbin/update_cron', "#!/bin/sh\nexit 0\n");
+chmod($root.'/usr/local/sbin/update_cron', 0755);
+file_put_contents($work.'/pool/datasets', "tank\tfilesystem\ntank/app\tfilesystem\ntank/app/db\tfilesystem\n");
+
+$cfg = array('snap_prefix' => 'auto-', 'snap_pattern' => 'YmdHis', 'snap_utc' => 1);
+$read = function($name) use ($work) { return is_file($work.'/'.$name) ? file($work.'/'.$name, FILE_IGNORE_NEW_LINES) : array(); };
+$job = array('id' => '0a1b2c3d', 'dataset' => 'tank/app', 'dest' => '', 'server' => '', 'every' => 'hourly', 'minute' => 30, 'hour' => 0, 'days' => range(0, 6), 'keep' => 1);
+$calls = $work.'/calls.log';
+$says = function($word) use ($calls) { return 'echo '.$word.' >> '.$calls; };
+$at = 1800000000;
+// One run, an hour after the last, of the schedule with these commands: its exit code, what it did in order (this test's words, each snapshot command and
+// each destroy, by how many snapshots it names), what the plugin's log says of it, its notification's short text and lines, and its seconds.
+$run = function($lines) use ($job, &$cfg, $work, $read, &$at) {
+	$at += 3600;
+	foreach (array('calls.log', 'notify.log', 'notify-detail.log', 'notify-message.log') as $name) @unlink($work.'/'.$name);
+	@unlink(zfsmLogFile());
+	@unlink(zfsmScheduleStateFile($job['id']));
+	file_put_contents(zfsmScheduleFile(), json_encode(array($lines + $job)));
+	$began = microtime(true);
+	$code = zfsmScheduleRun($job['id'], $cfg, $at);
+	$took = microtime(true) - $began;
+	$did = array();
+	foreach ($read('calls.log') as $call) {
+		if (preg_match('/^(snapshot|destroy) /', $call, $verb) === 1) $did[] = $verb[1].' '.substr_count($call, '@');
+		elseif (preg_match('/^[A-Z]+$/', $call) === 1) $did[] = $call;
+	}
+	$log = preg_filter('/^.*? Schedule 0a1b2c3d: /', '', file(zfsmLogFile(), FILE_IGNORE_NEW_LINES));
+	return array('code' => $code, 'did' => $did, 'log' => array_values(preg_grep('/^Scheduled /', $log)), 'said' => $read('notify-detail.log'), 'lines' => explode('\n', implode('\n', $read('notify-message.log'))), 'took' => $took);
+};
+$parts = function($ran, ...$keys) { return array_values(array_intersect_key($ran, array_flip($keys))); };
+$taken = 'Scheduled snapshots of 2 of 2 dataset(s) (tank/app and below) taken';
+$later = '. Later problems of this schedule are only logged until a run works again; Run Now still notifies.';
+
+// The record: only a dataset's own snapshot schedule that repeats has them, each as Save makes it.
+$record = array('before' => 'docker stop app', 'after' => 'docker start app') + $job;
+$records = array($record, array('after' => 'x') + $job, array('before' => str_repeat("\u{1F4BE}", 1000)) + $job, array('dataset' => '') + $record, array('every' => 'none', 'minute' => 0, 'keep' => 0) + $record, array('dest' => 'backup/app') + $record,
+	array('before' => '') + $job, array('before' => ' x') + $job, array('before' => "a\nb") + $job, array('before' => "a\tb") + $job, array('before' => "\xff") + $job, array('before' => str_repeat('x', 1001)) + $job, array('before' => null) + $job, array('after' => array('x')) + $job);
+same(array_merge(array_fill(0, 3, true), array_fill(0, 11, false)), array_map('zfsmScheduleValid', $records), 'which records may have commands');
+same(true, zfsmScheduleValid(array('every' => 'none') + $job), 'a None without them is one');
+
+// Save: trimmed, shown again, and gone with an empty line, None or Default; one that can't run on a line saves nothing.
+$part = function($every, $before = '', $after = '') { return array('every' => $every, 'time' => '', 'days' => '', 'keep' => 0, 'before' => $before, 'after' => $after); };
+$save = function($snapshots) use ($cfg) { return zfsmScheduleDialogSave('tank/app', $snapshots, array('every' => 'default', 'time' => '', 'days' => '', 'keep' => 0, 'copy_keeps' => null, 'under' => '', 'server' => ''), $cfg); };
+$held = function() use ($cfg) {
+	$shown = zfsmScheduleDialogPreview('tank/app', $cfg);
+	return array(array_map('zfsmScheduleCommandsOf', zfsmTestStored() ?? array()), array($shown['before'], $shown['after']));
+};
+same(array('', array(array(array('before' => 'docker stop "my app"', 'after' => 'docker start "my app"')), array('docker stop "my app"', 'docker start "my app"'))),
+	array($save($part('hourly', '  docker stop "my app" ', "docker start \"my app\"\n"))['why'], $held()), 'saved as typed, trimmed, and shown again');
+same(array('Nothing was saved: Snapshots: under Before, write the command on one line, with no tabs or other control characters; under After, keep the command to 1000 characters or fewer', 'docker stop "my app"'),
+	array($save($part('hourly', "one\ntwo", str_repeat('x', 1001)))['why'], $held()[1][0]), 'one that can\'t run is refused, and the ones it had stay');
+same(array('', array(array(array('after' => 'docker start app')), array('', 'docker start app'))), array($save($part('hourly', ' ', 'docker start app'))['why'], $held()), 'an empty one is none');
+same(array('', array(array(array()), array('', ''))), array($save($part('none', 'x', 'y'))['why'], $held()), 'None keeps none');
+$save($part('hourly', 'x', 'y'));
+same(array('', array(array(), array('', ''))), array($save($part('default', 'x', 'y'))['why'], $held()), 'nor does Default');
+
+// Settings' row, and the dialogs of its Run Now and Remove, say it runs them.
+$row = zfsmScheduleRowHtml($record, array($record['id'] => $record), $cfg, time());
+same(array(1, 2), array(substr_count($row, '<div class="zfsm-sched-note">Runs commands around its snapshots</div>'), substr_count($row, 'data-what="The snapshot schedule of tank/app, every hour at :30, with its commands"')), 'said in its row, and by Run Now\'s dialog and Remove\'s');
+same(0, preg_match('/commands/', zfsmScheduleRowHtml($job, array($job['id'] => $job), $cfg, time())), 'and not of one without');
+
+// Before, one snapshot of them all, After, then Keep: no problem, and nothing told.
+$run(array());
+$both = array('before' => $says('BEFORE').'; echo stopped', 'after' => $says('AFTER').'; echo started');
+$good = $run($both);
+same(array(0, array('BEFORE', 'snapshot 2', 'AFTER', 'destroy 1', 'destroy 1'), array($taken), array()), $parts($good, 'code', 'did', 'log', 'said'), 'in order, Keep last, and only logged');
+
+// As root's own shell: its folder, PATH and HOME, a shell's syntax, and none of the run's files open.
+putenv('HOME=/nowhere');
+$run(array('before' => 'pwd > '.$work.'/env && echo "$HOME $PATH" >> '.$work.'/env; ls /proc/$$/fd | sort >> '.$work.'/env'));
+same(array('/root', '/root /usr/local/sbin:/usr/sbin:/sbin:/usr/local/bin:/usr/bin:/bin', '0', '1', '2'), $read('env'), 'as root\'s own shell has it');
+
+// A Before that fails: the snapshots are taken, After runs, and the run is a problem that says so. What it printed goes in the notification alone.
+$failed = $run(array('before' => $says('BEFORE').'; echo "No such container: app" >&2; exit 3') + $both);
+$why = 'The Before command failed (exit code 3), so files may have been in use as the snapshots were taken';
+same(array(1, array('BEFORE', 'snapshot 2', 'AFTER', 'destroy 1', 'destroy 1'), array($taken.'. '.$why), array('warning: '.str_replace('dataset(s)', 'datasets', $taken).'. '.$why.$later), array('- The Before command printed: No such container: app')),
+	$parts($failed, 'code', 'did', 'log', 'said', 'lines'), 'Before failed');
+$unknown = $run(array('before' => 'no-such-program'));
+same(array(1, 1, 1), array($unknown['code'], count(preg_grep('/The Before command failed \(exit code 127\)/', $unknown['log'])), count(preg_grep('/printed: .*no-such-program: command not found/', $unknown['lines']))), 'one that is not there');
+
+// An After that fails: what Before stopped may still be; with no Before it doesn't say so.
+$failed = $run(array('after' => $says('AFTER').'; exit 1') + $both);
+same(array(1, array('BEFORE', 'snapshot 2', 'AFTER', 'destroy 1', 'destroy 1'), array($taken.'. The After command failed (exit code 1), so what Before stopped may still be stopped')), $parts($failed, 'code', 'did', 'log'), 'After failed');
+same(array($taken.'. The After command failed (exit code 1)'), $run(array('after' => 'exit 1'))['log'], 'After alone failed');
+
+// A snapshot that can't be taken: After still runs, and a Before that failed too says nothing of snapshots taken.
+putenv('ZFSM_TEST_SNAP_FAIL=tank/app');
+file_put_contents($work.'/pool/datasets', "tank\tfilesystem\ntank/app\tfilesystem\n");
+$untaken = $run($both);
+same(array(1, 'BEFORE', 'AFTER'), array($untaken['code'], $untaken['did'][0], end($untaken['did'])), 'After runs when no snapshot could be taken');
+same(1, preg_match('/^Scheduled snapshots of 0 of 1 dataset\(s\) \(tank\/app and below\) taken\. The Before command failed \(exit code 1\)\. Could not take tank\/app@/', $run(array('before' => 'exit 1') + $both)['log'][0]), 'a failed Before beside it');
+putenv('ZFSM_TEST_SNAP_FAIL');
+
+// Nothing to take: neither runs.
+$props = file_get_contents($work.'/pool/props');
+file_put_contents($work.'/pool/props', "tank/app\treadonly\ton\n", FILE_APPEND);
+same(array(1, array()), $parts($run($both), 'code', 'did'), 'none run when the dataset can\'t be taken');
+file_put_contents($work.'/pool/props', $props);
+file_put_contents($work.'/pool/datasets', "tank\tfilesystem\ntank/app\tfilesystem\ntank/app/db\tfilesystem\n");
+
+// Every dataset left out, as Sydney's clock went back between two runs at 02:30:01 (schedule_snapshot_test.php): neither runs.
+$was = array($at, date_default_timezone_get());
+date_default_timezone_set('Australia/Sydney');
+$cfg['snap_utc'] = 0;
+$at = 1775316601 - 3600;
+same(array('snapshot 2', array()), array($run(array())['did'][0], $run($both)['did']), 'none run when each has this run\'s snapshot');
+$cfg['snap_utc'] = 1;
+$at = $was[0];
+date_default_timezone_set($was[1]);
+
+// One that doesn't end, and ignores being asked to: ended with all it started, and the run goes on.
+$GLOBALS['zfsm_command_wait'] = 1;
+$hung = $run(array('before' => 'trap "" TERM; (trap "" TERM; echo $BASHPID > '.$work.'/hung; while :; do sleep 0.2; done) & wait; while :; do sleep 0.2; done') + $both);
+unset($GLOBALS['zfsm_command_wait']);
+same(array(1, array('snapshot 2', 'AFTER', 'destroy 1', 'destroy 1'), array($taken.'. The Before command did not end within 5 minutes and was stopped, so files may have been in use as the snapshots were taken')), $parts($hung, 'code', 'did', 'log'), 'a Before that hangs');
+$pid = (int)($read('hung')[0] ?? 0);
+same(array(true, true, false), array($hung['took'] < 15, $pid > 0, preg_match('/^State:\s+[^Z]/m', (string)@file_get_contents('/proc/'.$pid.'/status')) === 1), 'soon, and what it started has ended too');
+
+// A program After leaves running, its output still open: the run ends without waiting for it, and it holds nothing of the run's.
+$left = $run(array('after' => 'sleep 60 & echo $! > '.$work.'/left; '.$says('AFTER')) + $both);
+$pid = (int)($read('left')[0] ?? 0);
+same(array(0, true, true, false), array($left['code'], $left['took'] < 20, is_dir('/proc/'.$pid), zfsmJobRunning(zfsmScheduleLockFile($job['id']))), 'a program After leaves running');
+exec('kill '.$pid);
+
+// More output than a pipe holds, and only its end told.
+$loud = $run(array('before' => 'head -c 300000 /dev/zero | tr "\\0" x; echo; echo the end; exit 1'));
+same(array(array($taken.'. The Before command failed (exit code 1), so files may have been in use as the snapshots were taken'), 1), array($loud['log'], preg_match('/^- The Before command printed: x+; the end$/', $loud['lines'][0])), 'a loud one');
+
+if (!function_exists('pcntl_async_signals')) {
+	echo "schedule commands: the array stop's cases were not run (no ZFSM_TEST_PCNTL)\n";
+	exit(0);
+}
+// An array stop during Before: it is ended at once, no snapshot is taken, and After runs. No notification goes out as the array stops.
+zfsmJobStoppable();
+$stop = 'kill -USR1 '.getmypid();
+$stopped = $run(array('before' => $says('BEFORE').'; '.$stop.'; sleep 60') + $both);
+same(array(array('BEFORE', 'AFTER'), array('Scheduled snapshots of 0 of 2 dataset(s) (tank/app and below) taken. The Before command was stopped, as the array is stopping. Stopped: the array is stopping. The next run takes the rest'), array(), true),
+	array($stopped['did'], $stopped['log'], $stopped['said'], $stopped['took'] < 20), 'stopped during Before');
+same(0, $stopped['code'], 'which is no problem of the schedule\'s');
+// During After: it gets a few seconds more, and one that needs longer is ended.
+$GLOBALS['zfsm_stopping'] = false;
+$stopped = $run(array('after' => $stop.'; sleep 2; '.$says('AFTER')) + $both);
+same(array(array('BEFORE', 'snapshot 2', 'AFTER', 'destroy 1', 'destroy 1'), array($taken)), $parts($stopped, 'did', 'log'), 'stopped during an After that ends soon');
+$GLOBALS['zfsm_stopping'] = false;
+$stopped = $run(array('after' => $stop.'; sleep 60') + $both);
+same(array(array($taken.'. The After command was stopped, as the array is stopping, so what Before stopped may still be stopped'), true), array($stopped['log'], $stopped['took'] < 20), 'stopped during one that doesn\'t');
+echo "schedule commands: all passed\n";

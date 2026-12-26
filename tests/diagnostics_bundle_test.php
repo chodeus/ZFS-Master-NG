@@ -95,6 +95,9 @@ define('ZFSM_TEST_SWITCH_SAID', array_merge(array_map(function($said) { return '
 	"cannot promote 'tank/CanarySw One/CanarySw Kid': permission denied. Undoing it stopped at tank/CanarySw One (zfs destroy: cannot destroy 'tank/CanarySw One': Input/output error), and what the switch did before that is not undone",
 	"tank/CanarySw One/CanarySw Kid could not be mounted: cannot mount '/mnt/tank/CanarySw One/CanarySw Kid': directory is not empty. Nothing was switched, but tank/CanarySw One/CanarySw Kid could not be mounted",
 	"cannot unmount '/mnt/tank/CanarySw One': pool or dataset is busy. tank/CanarySw Keep is mounted inside the folder of tank/CanarySw One, but is not below it by name, so zfs leaves it mounted: move its mountpoint or unmount it first. Nothing was switched")));
+// What a snapshot run logs of its schedule's commands that failed, as they do here: what each printed stays out of the log.
+define('ZFSM_TEST_COMMANDS_SAID', implode('', array_map(function($command) { return '. '.$command[0]; }, zfsmScheduleCommandsAround(array('id' => '0a1b2c3e', 'before' => 'echo CanaryPrinted; exit 3', 'after' => 'CanaryProgram'),
+	function() { return array(array('tank/CanaryOwn Ds@a'), array()); })[1])));
 // Switch's note on a key it could not unload, as zfsmSwitchRun gives it.
 define('ZFSM_TEST_SWITCH_NOTE', "The key of tank/CanarySw One-switched-2026-12-22 could not be unloaded, so what it holds still opens after Lock, until a reboot: "
 	."Key unload error: 'tank/CanarySw One-switched-2026-12-22' is busy. No process using its files could be found: a volume that uses its key may be open, such as a running VM's disk.");
@@ -291,6 +294,7 @@ $log_lines = array(
 	'Schedule 0a1b2c3f: Scheduled snapshots of 0 of 0 dataset(s) taken. Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank, tank/CanaryAgainA, tank/CanaryAgain B, and 2 more)',
 	// A dataset's own snapshot schedule: its dataset in running text, and why it takes none of one, in zfsmScheduleSkipped's words.
 	'Schedule 0a1b2c3e: Scheduled snapshots of 2 of 2 dataset(s) (tank/CanaryOwn Ds and below) taken',
+	'Schedule 0a1b2c3e: Scheduled snapshots of 2 of 2 dataset(s) (tank/CanaryOwn Ds and below) taken'.ZFSM_TEST_COMMANDS_SAID,
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwnRo not taken: '.zfsmScheduleSkipped('tank/CanaryOwnRo', array('on', '/mnt/tank/CanaryOwnRo', false)).'. Remove its schedule in Settings',
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwnGone not taken: tank/CanaryOwnGone is gone. Remove its schedule in Settings',
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwnLeg not taken: '.zfsmScheduleSkipped('tank/CanaryOwnLeg', array('off', 'legacy', false)).'. Remove its schedule in Settings',
@@ -697,6 +701,7 @@ has("\n0a1b2c3f\t(every dataset)\t(snapshots only)\tevery hour at :30\t2\t0\t(no
 // A dataset's own: its name a token, and the plugin's words after it in clear.
 $own = 'Schedule '.zfsmDiagToken('0a1b2c3e').': Scheduled snapshots ';
 has($own.'of 2 of 2 dataset(s) (tank/'.$token('CanaryOwn Ds')." and below) taken\n", $log, 'an own schedule\'s run says whose datasets it took');
+has($own.'of 2 of 2 dataset(s) (tank/'.$token('CanaryOwn Ds').' and below) taken'.ZFSM_TEST_COMMANDS_SAID."\n", $log, 'and which of its commands failed');
 has($own.'of tank/'.$token('CanaryOwnRo').' not taken: tank/'.$token('CanaryOwnRo').' is Read Only. Scheduled snapshots and copies skip it. Remove its schedule in Settings'."\n",
 	$log, 'and why it took none');
 has($own.'of tank/'.$token('CanaryOwnGone').' not taken: tank/'.$token('CanaryOwnGone')." is gone. Remove its schedule in Settings\n", $log, 'of one gone');
@@ -1457,6 +1462,7 @@ $GLOBALS['zfsm_debug'] = true;
 $copy = '/var/run/zfs.master.replica-send/ssh-012345678901';
 zfsmDebugCommand('/usr/bin/ssh-keygen', array('-q', '-t', 'ed25519', '-N', '', '-C', 'zfs.master@tower', '-f', '/boot/config/plugins/zfs.master/ssh/new-01234567'), 'exit 0', microtime(true));
 zfsmDebugCommand('/usr/bin/ssh', zfsmReplicaSshArgs(array('host' => '203.0.113.9', 'port' => 2222), array('key' => $copy.'/id_ed25519', 'known_hosts' => $copy.'/known_hosts'), 'hello'), 'exit 255', microtime(true));
+zfsmScheduleCommandWrong(array('id' => '01234567', 'before' => 'echo CanaryPrinted'), 'before');
 unset($GLOBALS['zfsm_debug']);
 $GLOBALS['zfsm_root'] = $test_root;
 $debug_line = file_get_contents('/var/log/zfs.master.debug.log');
@@ -1489,6 +1495,7 @@ $script_log = file_get_contents($work.'/from-script/plugin/log.txt');
 same(array(1, 1, false), array(preg_match('~ s: ssh-keygen .* -f /boot/config/plugins/zfs\.master/ssh/new-01234567$~m', $script_log),
 	preg_match('~ s: ssh -F none -T -i '.preg_quote($copy, '~').'/id_ed25519 .*UserKnownHostsFile='.preg_quote($copy, '~').'/known_hosts ~m', $script_log), strpos($script_log, '203.0.113.9')),
 	'the sending side\'s key paths stay as they are in a debug line, and the address it asks does not: '.implode(' | ', preg_grep('/ s: ssh/', explode("\n", $script_log))));
+same(1, preg_match('~ Schedule 01234567: its Before command ended in \d+\.\d{3} s: exit 0$~m', $script_log), 'a schedule\'s command has its result in one, never its text');
 has("== display settings the plugin uses\ndate=%A, %d.%m.%Y\ntime=(not shown: not in the shape of Unraid's choices)\nnumber=, \nscale=(not set)\ntheme=(not shown: not in the shape of Unraid's choices)\n\n",
 	file_get_contents($work.'/from-script/unraid/context.txt'), 'only the display settings the plugin uses, and none written by hand');
 same(array(), glob('/tmp/zfs.master-diag.*'), 'the work folder is removed');
