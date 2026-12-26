@@ -41,7 +41,7 @@ scripts.forEach(run);
 assert.deepEqual(thrown, [], 'no script of the page fails to load, such as on a name another one declares');
 
 const $ = window.$;
-const rows = jobs => execFileSync('php', ['-n', '-r', 'function publish($c, $m) {} require $argv[1]; $jobs = json_decode($argv[2], true);'
+const rows = jobs => execFileSync('php', ['-n', '-r', 'function publish($c, $m) {} require $argv[1]; $jobs = array_column(json_decode($argv[2], true), null, "id");'
   + ' echo "<table>"; foreach ($jobs as $job) echo zfsmScheduleRowHtml($job, $jobs, array("snap_pattern" => "Ymd-His", "snap_prefix" => "", "snap_utc" => "1"), time()); echo "</table>";',
   path.join(root, 'backend/ZFSMOperations.php'), JSON.stringify(jobs)], {encoding: 'utf8'});
 const job = fields => ({server: '', every: 'hourly', minute: 5, hour: 0, days: [0, 1, 2, 3, 4, 5, 6], keep: 0, ...fields});
@@ -52,11 +52,11 @@ const none = job({id: '0b000003', dataset: 'tank/app', dest: '/mnt/disk1/backup'
 const repeat = job({id: '0b000004', dataset: 'tank/data', dest: 'backup/one'});
 const list = rows([...every, snapshots, copies, none, repeat]);
 const show = html => { document.getElementById('zfsm-schedules').innerHTML = html; posts.length = 0; };
-const edits = () => [...document.querySelectorAll('#zfsm-schedules input[value=Edit]')];
+const edits = () => [...document.querySelectorAll('#zfsm-schedules button[value=Edit]')];
 const edit = id => edits().find(button => button.dataset.id === id);
 const status = () => [document.getElementById('zfsm-schedules-status').textContent, document.getElementById('zfsm-schedules-status').style.color];
 const off = () => ['zfsm-snapsched-save', 'zfsm-copysched-save', 'zfsm-foldersched-save'].map(id => document.getElementById(id))
-  .concat([...document.querySelectorAll('#zfsm-schedules input[type=button]')]).map(button => button.disabled);
+  .concat([...document.querySelectorAll('#zfsm-schedules button')]).map(button => button.disabled);
 const asked = () => posts.map(post => post.data.cmd);
 const focused = () => [document.activeElement.value, document.activeElement.dataset.id];
 // jsdom runs no animation: end a closing dialog's, as a browser does, or it never closes.
@@ -82,7 +82,7 @@ const open = async (id = '0b000001') => {
 (async () => {
   // Every Dataset's: its fields above, by the ids the page has.
   show(list);
-  assert.deepEqual(edits().map(button => button.dataset.id), [undefined, undefined, undefined, '0b000001', '0b000002', '0b000003'], 'each row has Edit but a repeat set in Replicate, which has Change Keep');
+  assert.deepEqual(edits().map(button => button.dataset.id), [undefined, undefined, undefined, '0b000001', '0b000002', '0b000003', '0b000004'], 'each row has Edit');
   for (const [index, id] of ['zfsm-snapsched-every', 'zfsm-copysched-every', 'zfsm-foldersched-every'].entries()) {
     await press(edits()[index]);
     assert.deepEqual([document.activeElement.id, scrolled.at(-1), posts.length, title()], [id, id, 0, null], 'Every Dataset\'s Edit scrolls to its Repeat and puts focus there, with nothing asked');
@@ -124,7 +124,31 @@ const open = async (id = '0b000001') => {
   window.Swal2.clickCancel();
   await settle();
   await answer({schedules_html: rows([repeat])});
-  assert.deepEqual(focused(), ['Run Now', '0b000004'], 'else on that row\'s first button, never its Remove, which acts at once');
+  assert.deepEqual(focused(), ['Edit', '0b000004'], 'a repeat set in Replicate\'s too');
+  show(rows([...every, snapshots]));
+  await press([...document.querySelectorAll('#zfsm-schedules button[value=Remove]')].at(-1));
+  assert.deepEqual([title(), window.Swal2.getHtmlContainer().textContent, asked()], ['Remove Scheduletank/data and below', 'The snapshot schedule of tank/data, every hour at :05. Only the schedule is removed, not the snapshots or copies it made. With it removed, the datasets it covers follow Snapshot Every Dataset, every hour at :05; it keeps all it takes.', []], 'Remove asks first, saying what goes');
+  window.Swal2.clickCancel();
+  await settle();
+  assert.deepEqual([title(), asked(), focused()], [null, [], ['Remove', '0b000001']], 'Cancel sends nothing and leaves focus on Remove');
+  await press(document.activeElement);
+  window.Swal2.clickConfirm();
+  await settle();
+  assert.deepEqual([title(), asked(), posts[0].data.id], [null, ['scheduleremove'], '0b000001'], 'Remove sends its id');
+  document.activeElement.blur();
+  await answer({schedules_html: rows(every)});
+  assert.deepEqual(focused(), ['Run Now', '0a000003'], 'after a Remove, on the first button of a row with no Remove');
+
+  // A repeat set in Replicate: its own dialog, which asks nothing first; saved, the list its answer holds shows, focus on its Edit.
+  show(list);
+  await press(edit('0b000004'));
+  assert.deepEqual([title(), posts.length, document.getElementById('zfsm-change-every').value], ['Edit Scheduletank/data', 0, 'hourly'], 'a repeat\'s Edit opens with its Repeat');
+  document.getElementById('zfsm-change-every').value = 'start';
+  window.Swal2.clickConfirm();
+  await settle();
+  assert.deepEqual([posts[0].data.cmd, posts[0].data.id, posts[0].data.every, new Set(off())], ['schedulerepeat', '0b000004', 'start', new Set([true])], 'Save sends it, with the list\'s buttons off');
+  await answer({schedules_html: rows([{...repeat, every: 'start'}, snapshots])});
+  assert.deepEqual([title(), asked().length, focused(), status(), new Set(off())], [null, 1, ['Edit', '0b000004'], ['', ''], new Set([false])], 'saved, it closes, with focus on its Edit');
 
   // Its own dialogs take its place and open it again: the list is read once, when Schedules closes.
   await open();
@@ -160,7 +184,7 @@ const open = async (id = '0b000001') => {
   }
   posts.at(-1).fail();
   await settle();
-  assert.deepEqual([status(), edits().length, new Set(off()), focused()], [['This list may be out of date. No answer from this server: reload the page', 'rgb(226, 40, 40)'], 6, new Set([false]), ['Edit', '0b000001']],
+  assert.deepEqual([status(), edits().length, new Set(off()), focused()], [['This list may be out of date. No answer from this server: reload the page', 'rgb(226, 40, 40)'], 7, new Set([false]), ['Edit', '0b000001']],
     'a list that can\'t be read says so in red and stays, with its buttons on and focus on the Edit pressed');
 
   // An answer that beats the closing dialog's animation still gets focus to the row, and it stays once the dialog is gone; focus moved elsewhere stays there.

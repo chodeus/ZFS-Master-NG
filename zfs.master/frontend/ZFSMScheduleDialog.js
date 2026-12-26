@@ -35,8 +35,8 @@ function zfsmScheduleDialogHtml(preview) {
 		+'<span id="zfsm-copies-under-hint">'+zfsmHint('zfsm-copies-under-here', 'A dataset already there, by its full name (here, in another pool): tank/data goes to backup/tank/data.', 'replication')
 		+zfsmHint('zfsm-copies-under-there', 'Inside the dataset that server keeps for this server\'s copies; a run makes it if it is missing.', 'copies-on-another-server')+'</span></p>';
 	return '<div style="text-align:left">'+skipped
-		+section('Snapshots', zfsmRepeatHtml('zfsm-schedules', '<b>Snapshots:</b>', choices, preview)+zfsmKeepRowsHtml('zfsm-schedules', preview.keep, '', false, false)+note+choice('schedules', 'no scheduled snapshots of this dataset, or of those below it that follow it.', preview.inherited))
-		+section('Replication', zfsmRepeatHtml('zfsm-copies', '<b>Replication:</b>', choices, copies, where)+zfsmKeepRowsHtml('zfsm-copies', copies.keep, copies.copy_keeps, true, false)
+		+section('Snapshots', zfsmRepeatHtml('zfsm-schedules', '<b>Snapshots:</b>', choices, preview)+zfsmKeepRowsHtml('zfsm-schedules', preview.keep, '', false)+note+choice('schedules', 'no scheduled snapshots of this dataset, or of those below it that follow it.', preview.inherited))
+		+section('Replication', zfsmRepeatHtml('zfsm-copies', '<b>Replication:</b>', choices, copies, where)+zfsmKeepRowsHtml('zfsm-copies', copies.keep, copies.copy_keeps, true)
 			+choice('copies', 'no scheduled copies of this dataset, or of those below it that follow it.', copies.inherited)+unsent)
 		+section('Folder Copies', '<p style="margin:.5em 0"><b>Folder Copies:</b>'+zfsmHint('zfsm-folders-hint', 'Each copies this dataset and those below into a folder, as a mirror or dated versions.', 'folder-copies')+'</p>'
 			+(folders.join('') || say('No folder copies.'))+'<p style="margin:.5em 0"><button type="button" id="zfsm-folder-add">Add Folder Copy</button></p>')

@@ -1,5 +1,5 @@
 // Real browser, real input: a label's hint shows on hover, on keyboard focus and on any focus on a touch screen, and goes when the pointer leaves
-// a label a click focused (a click on a Settings label opens Unraid's help). Usage: tip_focus_render_test.cjs <webgui-tree>. Set CHROME to override the browser path.
+// a label a click focused (a click on a Settings label opens Unraid's help). The schedule list's icons show one name at a time. Usage: tip_focus_render_test.cjs <webgui-tree>; php on PATH, CHROME to override the browser path.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -33,6 +33,9 @@ const sizeTip = settings.match(/'size_units' => _\('([^']+)'\)/);
 assert.ok(sizeTip, 'ZFSMasterSettings.page has a hint for Size Units');
 const mount = fs.readFileSync(path.join(plugin, 'frontend/ZFSMCreateDataset.php'), 'utf8').match(/<dl><dt class="zfsm-tip"[^>]*>Mount:<\/dt>.*?<\/dl>/);
 assert.ok(mount, 'the Create Dataset dialog has no Mount row with a hint');
+// Settings' schedule list with one row that has all four icons.
+const icons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {} require $argv[1]; $job = json_decode($argv[2], true); echo zfsmScheduleRowHtml($job, array($job["id"] => $job), array("snap_pattern" => "Ymd-His", "snap_prefix" => "", "snap_utc" => "1"), time());',
+  path.join(plugin, 'backend/ZFSMOperations.php'), JSON.stringify({id: '0a1b2c3d', dataset: 'tank/data', dest: 'backup/data', server: '', every: 'called', minute: 0, hour: 0, days: [0, 1, 2, 3, 4, 5, 6], keep: 0})], {encoding: 'utf8'});
 const body = `<form><details class="zfsm-section" open><summary>General Settings</summary>
 <dl>
 <dt>Size Units:</dt>
@@ -45,7 +48,9 @@ const body = `<form><details class="zfsm-section" open><summary>General Settings
 <form class="zfsm-form"><details class="zfsm-section" open><summary>Basic</summary><div>
 ${mount[0]}
 </div></details></form>
-<script>var zfsm_tips = ${JSON.stringify({size_units: sizeTip[1]})};
+<div class="zfsm-table-scroll"><table class="zfsm-sched-table">${icons}</table></div>
+<script>function zfsmScheduleEdit() {}
+var zfsm_tips = ${JSON.stringify({size_units: sizeTip[1]})};
 ${settings.slice(from, to)}</script>`;
 
 // Chrome's DevTools protocol over --remote-debugging-pipe: requests on fd 3, answers on fd 4, each JSON message ended by a NUL.
@@ -144,6 +149,24 @@ ${[...base, theme].map(sheet => `<link rel="stylesheet" href="${pathToFileURL(sh
     assert.equal(await shown(1), JSON.stringify(labels[1].tip), `${where}: keyboard focus on Mount shows its hint`);
     await tab();
     assert.equal(await shown(1), 'none', `${where}: Tab away from Mount hides its hint`);
+    // The list's icons: the name of the one the pointer is on, else of the one with keyboard focus, and never two at once.
+    const at = await run(`document.querySelector('.zfsm-sched-buttons').scrollIntoView(), [...document.querySelectorAll('.zfsm-sched-buttons button')].map(icon => { const box = icon.getBoundingClientRect(); return {name: icon.value, x: box.left + box.width / 2, y: box.top + box.height / 2}; })`);
+    assert.deepEqual(at.map(icon => icon.name), ['Run Now', 'Script Line', 'Edit', 'Remove'], `${where}: all four icons rendered`);
+    const names = () => run(`[...document.querySelectorAll('.zfsm-sched-buttons small')].filter(name => name.getClientRects().length).map(name => name.textContent).join()`);
+    assert.equal(await names(), '', `${where}: an icon shows its name with no pointer or focus on it`);
+    for (const icon of at) {
+      await mouse('mouseMoved', icon.x, icon.y);
+      assert.equal(await names(), icon.name, `${where}: hovering the ${icon.name} icon shows its name`);
+    }
+    const icon = () => run(`document.activeElement.value`);
+    const click = async at => { await mouse('mouseMoved', at.x, at.y); await mouse('mousePressed', at.x, at.y); await mouse('mouseReleased', at.x, at.y); };
+    await click(at[2]);
+    await away();
+    assert.deepEqual([await icon(), await names()], ['Edit', ''], `${where}: the pointer left Edit after a click, and its name stayed up`);
+    await tab();
+    assert.deepEqual([await icon(), await names()], ['Remove', 'Remove'], `${where}: Tab to an icon shows its name`);
+    await mouse('mouseMoved', at[0].x, at[0].y);
+    assert.equal(await names(), 'Run Now', `${where}: the pointer's name wins over the focused icon's`);
     // A touch screen (no hover), where a tap may focus the label without hovering it: clicks with the pointer moved off, so only focus shows the hint.
     await send('Emulation.setTouchEmulationEnabled', {enabled: true, maxTouchPoints: 1}, sessionId);
     assert.equal(await run(`matchMedia('(hover: none)').matches`), true, `${where}: the page sees a screen with no hover`);
@@ -156,6 +179,9 @@ ${[...base, theme].map(sheet => `<link rel="stylesheet" href="${pathToFileURL(sh
       await mouse('mouseReleased', ...corner);
       assert.equal(await shown(index), 'none', `${where}: on a touch screen, focus leaving ${label.name} hides its hint`);
     }
+    await click(at[2]);
+    await away();
+    assert.deepEqual([await icon(), await names()], ['Edit', 'Edit'], `${where}: on a touch screen, a tapped icon shows its name with no hover`);
     await send('Browser.close').catch(() => {});
   } finally {
     // Its profile folder is removed next: Chrome must be gone first.
@@ -176,6 +202,6 @@ ${[...base, theme].map(sheet => `<link rel="stylesheet" href="${pathToFileURL(sh
   } finally {
     fs.rmSync(work, {recursive: true, force: true, maxRetries: 5, retryDelay: 200});
   }
-  console.log(`label hints show on hover, keyboard focus and any focus on a touch screen, and go once the pointer leaves a clicked label: ${checked} renders in ${themes.length} themes, phone and desktop`);
+  console.log(`label hints show on hover, keyboard focus and any focus on a touch screen, and go once the pointer leaves a clicked label, and the schedule list's icons show one name: ${checked} renders in ${themes.length} themes, phone and desktop`);
   process.exitCode = 0;
 })().catch(error => { console.error(error); process.exitCode = 1; });

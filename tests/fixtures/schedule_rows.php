@@ -1,6 +1,6 @@
 <?php
 // Settings' Schedules table (zfsmSchedulesHtml) as a user sees it: each row of every tbody, its cells' text, a cell's lines joined by
-// ' | ', a button as [its value]. $part 'thead' reads the head. null when there is no table.
+// ' | ', a button as [the name shown for it]. $part 'thead' reads the head. null when there is no table.
 function zfsmTestScheduleRows($html, $part = 'tbody') {
 	$doc = new DOMDocument();
 	$errors = libxml_use_internal_errors(true);
@@ -37,8 +37,8 @@ function zfsmTestScheduleCell($node) {
 		if ($child->nodeName === 'div') {
 			$lines[] = zfsmTestScheduleCell($child);
 			$lines[] = '';
-		} elseif ($child->nodeName === 'input') {
-			$lines[count($lines) - 1] .= $child->getAttribute('type') === 'button' ? ' ['.$child->getAttribute('value').'] ' : '';
+		} elseif ($child->nodeName === 'small') {
+			$lines[count($lines) - 1] .= ' ['.$child->nodeValue.'] ';
 		} else {
 			$lines[count($lines) - 1] .= $child->nodeName === '#text' ? $child->nodeValue : zfsmTestScheduleCell($child);
 		}

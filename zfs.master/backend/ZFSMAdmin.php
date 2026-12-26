@@ -352,8 +352,10 @@ try {
 			echo zfsmJson(array_filter(array('said' => $ran['said'], 'error' => $ran['why'])));
 			break;
 
-		case 'schedulekeepchange':
-			echo zfsmScheduleSavedJson(zfsmScheduleKeepChange(zfsmPostString('id'), zfsmPostKeep(), zfsmPostCopyKeeps()) + array('said' => ''), $zfsm_cfg);
+		case 'schedulerepeat':
+			// Settings' Edit of a repeat set in Replicate.
+			echo zfsmScheduleSavedJson(zfsmScheduleRepeatChange(zfsmPostString('id'), zfsmPostString('when'), zfsmPostString('every'), zfsmPostString('time'), zfsmPostString('days'), zfsmPostKeep(),
+				zfsmPostCopyKeeps(), $zfsm_cfg) + array('said' => ''), $zfsm_cfg);
 			break;
 
 		case 'convertdirectory':

@@ -72,12 +72,55 @@ same(0, zfsmRunReplicate('tank/data', 'a', 'backup/data'), 'the copy, made once 
 
 // Settings: Run Now in a row that repeats, with what its dialog says; none in a None row.
 $html = zfsmSchedulesHtml($cfg);
-same(array(1, array(array('No snapshots', 'tank/data and below', '', '', '', '', '[Edit] [Remove]'))), array(substr_count($html, '<input type="button" value="Run Now" data-id="0c0c0c0c" data-dataset="tank/data"'
+same(array(1, array(array('No snapshots', 'tank/data and below', '', '', '', '', '[Edit] [Remove]'))), array(substr_count($html, '<button type="button" value="Run Now" aria-label="Run Now" data-id="0c0c0c0c" data-dataset="tank/data"'
 	.' data-what="The copy to backup/data, every hour at :30" data-with-keep="1" onclick="zfsmScheduleRunDialog(this)">'), zfsmTestScheduleRowsOf($html, 'tank/data and below')), 'Run Now in the copy\'s row; none in the None row: '.$html);
 // Copies under a dataset: Run Now's dialog names it.
 $under = array('id' => '0e0e0e0e', 'dataset' => 'tank/data', 'dest' => 'backup/', 'server' => '', 'every' => 'hourly', 'minute' => 30, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0);
-same(1, substr_count(zfsmScheduleRowHtml($under, array($under), $cfg, time()), ' data-what="The copies of tank/data and below under backup, every hour at :30" data-with-keep="1"'), 'Run Now of copies under a dataset names it');
+same(1, substr_count(zfsmScheduleRowHtml($under, array($under['id'] => $under), $cfg, time()), ' data-what="The copies of tank/data and below under backup, every hour at :30" data-with-keep="1"'), 'Run Now of copies under a dataset names it');
 same(' data-id="a&quot;b" data-what="&lt;i&gt; &amp; &#039;"', zfsmHtmlData(array('id' => 'a"b', 'what' => '<i> & \'')), 'each value of a button\'s data is escaped');
+
+// Remove's question: what stays, and which schedule takes over, by kind.
+$then = function($job, $others = array()) use ($copy) {
+	$job += array('id' => '0f0f0f0f') + $copy;
+	$jobs = array($job['id'] => $job);
+	foreach ($others as $n => $other) $jobs['0a00000'.$n] = $other + array('id' => '0a00000'.$n) + $copy;
+	foreach ($jobs as $one) same(true, zfsmScheduleValid($one), 'a schedule the plugin reads');
+	return zfsmScheduleRemoveThen($job, $jobs);
+};
+$snaps = array('dataset' => '', 'dest' => '');
+$unders = array('dataset' => '', 'dest' => 'backup/');
+$versions = array('dataset' => '', 'dest' => '/mnt/disk1/backup', 'folder' => 'versions');
+$mirror = array('folder' => 'mirror') + $versions;
+$own = array('dataset' => 'tank/data');
+$off = array('every' => 'none', 'minute' => 0);
+$stays = 'Only the schedule is removed, not the snapshots or copies it made.';
+$follow = ' With it removed, the datasets it covers follow ';
+$now = 'Only the schedule is removed now.';
+$lost = ' Its runs can remove older ones this schedule made.';
+$nothing = 'No other schedule takes the datasets it covers, so nothing changes.';
+foreach (array(
+	'a repeat set in Replicate, with every default on' => array($stays, array(), array(array('keep' => 1) + $snaps, array('keep' => 1) + $unders)),
+	'snapshots with nothing else' => array($stays, $own + $snaps),
+	'snapshots, with only a copies default' => array($stays, $own + $snaps, array(array('keep' => 1) + $unders)),
+	'snapshots, then a default that keeps all' => array($stays.$follow.'Snapshot Every Dataset, every hour at :30; it keeps all it takes.', $own + $snaps, array($snaps)),
+	'snapshots, then a default with a Keep' => array($now.$follow.'Snapshot Every Dataset, every hour at :30; it keeps the newest 1 scheduled snapshots of each dataset.'.$lost, $own + $snaps, array(array('keep' => 1) + $snaps)),
+	'snapshots, then the schedule above, not the default' => array($now.$follow.'the snapshot schedule of tank, when the array starts; it keeps the newest 2 scheduled snapshots of each dataset.'.$lost,
+		$own + $snaps, array($snaps, array('dataset' => 'tank', 'every' => 'start', 'minute' => 0, 'keep' => 2) + $snaps)),
+	'snapshots, then a None above' => array($stays, $own + $snaps, array(array('keep' => 1) + $snaps, array('dataset' => 'tank') + $off + $snaps)),
+	'snapshots, left out of the default' => array($stays, $own + $snaps, array(array('keep' => 1, 'leave_out' => array('da*')) + $snaps)),
+	'a pool\'s own, which the default leaves out' => array($now.' With it removed, the datasets it covers below tank follow Snapshot Every Dataset, every hour at :30; it keeps the newest 1 scheduled snapshots of each dataset.'.$lost,
+		array('dataset' => 'tank') + $snaps, array(array('keep' => 1) + $snaps)),
+	'None with nothing else' => array($nothing, $own + $off + $snaps),
+	'None, then a default that keeps all' => array(ltrim($follow).'Snapshot Every Dataset, every hour at :30; it keeps all it takes.', $own + $off + $snaps, array($snaps)),
+	'None, then a default with a Keep' => array(ltrim($follow).'Snapshot Every Dataset, every hour at :30; it keeps the newest 1 scheduled snapshots of each dataset. Its runs can remove older ones.',
+		$own + $off + $snaps, array(array('keep' => 1) + $snaps)),
+	'copies, then a default with only Copy Keeps' => array($now.$follow.'Replicate Every Dataset, every hour at :30; it keeps all its snapshots; each copy keeps the newest 3.'.$lost, $own + $unders, array(array('copy_keeps' => 3) + $unders)),
+	'versions, then a default with a Keep' => array($now.$follow.'Copy Every Dataset to a Folder, every hour at :30; it keeps the newest 3 versions.'.$lost, $own + $versions, array(array('keep' => 3) + $versions)),
+	'versions, then a default into another folder' => array($stays, $own + $versions, array(array('keep' => 3, 'dest' => '/mnt/disk2/backup') + $versions)),
+	'versions, then a default Mirror' => array($stays.$follow.'Copy Every Dataset to a Folder, every hour at :30.', $own + $versions, array($mirror)),
+	'a mirror, then default versions with a Keep' => array($stays.$follow.'Copy Every Dataset to a Folder, every hour at :30; it keeps the newest 3 versions.', $own + $mirror, array(array('keep' => 3) + $versions)),
+) as $label => $case) same($case[0], $then($case[1], $case[2] ?? array()), 'Remove\'s question: '.$label);
+same(1, substr_count(zfsmScheduleRowHtml($none, array($none['id'] => $none), $cfg, time()), ' data-what="No snapshots" data-then="'.$nothing.'" onclick="zfsmScheduleRemoveDialog(this)">'), 'Remove holds its question');
 
 // Refusals, in the order it checks: none starts a run. A press at 10:00, half an hour from the copy's runs.
 $reset();

@@ -151,7 +151,7 @@ same(array(), preg_grep('/^(snapshot|send|receive|create) /', $read('calls.log')
 same(array('hourly', 'backup/'), array(zfsmScheduleShown('zfsmScheduleCopiesUnder')['every'], zfsmScheduleShown('zfsmScheduleCopiesUnder')['dest']), 'Settings shows it');
 same(array(array('Snapshots', 'Every dataset', '', 'every hour at :'.sprintf('%02d', $taken), 'Not since the server started', 'all', '[Run Now] [Edit]'), array('Copies', 'Every dataset', 'under backup', 'every hour at :'.sprintf('%02d', $job['minute']), 'Not since the server started', 'all', '[Run Now] [Edit]')),
 	zfsmTestScheduleRows(zfsmSchedulesHtml($cfg)), 'the list names it, after Snapshot Every Dataset');
-preg_match_all('/value="Edit" data-fields="([^"]+)"/', zfsmSchedulesHtml($cfg), $fields);
+preg_match_all('/aria-label="Edit" data-fields="([^"]+)"/', zfsmSchedulesHtml($cfg), $fields);
 same(array('zfsm-snapsched', 'zfsm-copysched'), $fields[1], 'and Edit in each goes to its own fields');
 // On days at the time Snapshot Every Dataset runs then: refused; saved again it keeps its id.
 $at = sprintf('04:%02d', ($job['minute'] + 1) % 60);
