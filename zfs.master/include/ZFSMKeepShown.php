@@ -19,9 +19,8 @@ function zfsmKeepShown($names, $cfg) {
 	return $shown;
 }
 
-// The Keeps with rules that can count $zdataset's snapshots, those of a copy first, as they count every one: 'keep' and 'tag'
-// (zfsmKeepCounted), 'whose', 'then' and 'twin' for the texts, and 'job', whose runs of dataset 'from' remove by it (null: each receive does).
-// $areas: zfsmKeepShownAreas.
+// The Keeps with rules that can count $zdataset's snapshots, a copy's first, as it counts every one: 'keep' and 'tag' (zfsmKeepCounted),
+// 'whose', 'then' and 'twin' for the texts, 'job', whose runs of dataset 'from' remove by it (null: each receive). $areas: zfsmKeepShownAreas.
 function zfsmKeepShownOf($zdataset, $jobs, $cfg, $areas) {
 	$keeps = array();
 	foreach ($jobs as $job) {
