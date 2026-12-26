@@ -534,6 +534,7 @@ switch ($check) {
 		if (count($icons[0]) !== 8) { fwrite(STDERR, 'the snapshot row has '.count($icons[0])." click-only icons, not the fixture's 8\n"); exit(1); }
 		if (count(preg_grep('#role="button" tabindex="0"#', $icons[0])) !== 8) { fwrite(STDERR, "a snapshot row icon cannot take keyboard focus\n"); exit(1); }
 		if (strpos($html, 'id="zfsm-children"') !== false) { fwrite(STDERR, "snapshot popup offers child datasets the dataset does not have\n"); exit(1); }
+		if (strpos($html, 'Kept as') !== false) { fwrite(STDERR, "snapshot popup has a Kept as column, or says it is off, with no schedule\n"); exit(1); }
 		popup_styles($html, $docroot);
 		break;
 
@@ -586,6 +587,36 @@ switch ($check) {
 		if (strpos($html, '<b>Canary') !== false || strpos($html, 'id="zfsm-notes-unread"') !== false) { fwrite(STDERR, "the note is printed as HTML, or notes are said to be off\n"); exit(1); }
 		if (strpos($html, 'placeholder="Filter by name or note"') === false) { fwrite(STDERR, "the filter does not say it finds notes\n"); exit(1); }
 		if (strpos($html, 'data-text="daily">daily<span class="zfsm-badge" title="1 hold">held</span></td>') === false || strpos($html, 'onclick="releaseSnapshot(&quot;tank\\/data@daily&quot;)"') === false) { fwrite(STDERR, "a held snapshot is not tagged with its one hold, or offers no Release\n"); exit(1); }
+		break;
+
+	// The Kept as column, from the schedule of the dataset whose snapshot is listed (include/ZFSMKeepShown.php); schedules.json that can't
+	// be read turns it off and says so.
+	case 'snapshot_popup_kept':
+	case 'snapshot_popup_kept_unread':
+		$unread = $check === 'snapshot_popup_kept_unread';
+		$pool = '/tmp/zfsm-kept';
+		@mkdir($pool);
+		file_put_contents($pool.'/datasets', "tank\tfilesystem\ntank/data\tfilesystem\n");
+		file_put_contents($pool.'/marks', "tank/data@daily\t7\t100\n");
+		file_put_contents($pool.'/props', "tank/data@daily\tcreation\t1700000400\ntank/data@daily\tzfs.master:schedule\tsnapshots\n");
+		putenv('ZFSM_TEST_REPL_DIR='.$pool);
+		$schedules = '/boot/config/plugins/zfs.master/schedules.json';
+		file_put_contents($schedules, $unread ? '{' : json_encode(array(array('id' => '0a1b2c3d', 'dataset' => 'tank/data', 'dest' => '', 'server' => '', 'every' => 'days', 'minute' => 0, 'hour' => 3, 'days' => range(0, 6), 'keep' => '10 7d'))));
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		$_GET = array('zpool' => 'tank', 'zdataset' => 'tank/data');
+		ob_start();
+		try {
+			require $docroot.'/plugins/zfs.master/frontend/ZFSMAdminDatasetSnaps.php';
+		} finally {
+			$html = ob_get_clean();
+			unlink($schedules);
+		}
+		$column = strpos($html, '<th>Kept as</th>') !== false;
+		$said = strpos($html, '<span id="zfsm-kept-unread" class="zfsm-status zfsm-error">The Kept as column is off: what keeps each snapshot could not be read.</span>') !== false;
+		if (strpos($html, 'data-snapshot="daily"') === false) { fwrite(STDERR, "snapshot popup did not list the snapshot\n"); exit(1); }
+		if ($column === $unread || $said !== $unread) { fwrite(STDERR, $unread ? "rules that could not be read are not said to be, or leave the column\n" : "the Kept as column is missing, or said to be off\n"); exit(1); }
+		$cell = '<span title=""></span></td><td title="Snapshots to keep of the snapshot schedule of tank/data: the newest 10 and 7 daily" data-text="newest, daily">newest, daily</td><td class="num" data-text="2">';
+		if (!$unread && strpos($html, $cell) === false) { fwrite(STDERR, "the row does not say, after its note, which rules keep the snapshot and whose they are\n"); exit(1); }
 		break;
 
 	// A parent dataset offers its children's snapshots; with them, each row browses its own dataset.

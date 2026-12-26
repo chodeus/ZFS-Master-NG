@@ -30,6 +30,7 @@ require_once __DIR__.'/ZFSMScheduleTakeOverHosts.php';
 require_once __DIR__.'/ZFSMScheduleTakeOverSettle.php';
 require_once __DIR__.'/ZFSMScheduleTakeOverKeep.php';
 require_once __DIR__.'/ZFSMScheduleKeep.php';
+require_once __DIR__.'/ZFSMKeepShown.php';
 require_once __DIR__.'/ZFSMScheduleRepeat.php';
 require_once __DIR__.'/ZFSMScheduleHtml.php';
 require_once __DIR__.'/ZFSMScheduleTimes.php';

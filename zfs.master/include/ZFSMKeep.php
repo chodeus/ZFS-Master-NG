@@ -84,22 +84,28 @@ function zfsmKeepSurplus($zdataset, $keep, $tag, $target = array('server' => '')
 function zfsmKeepPast($snapshots, $keep, $tag) {
 	$rules = zfsmKeepRules($keep);
 	if (!$rules) return array();
-	$counted = array_values(array_filter($snapshots, function($snapshot) use ($tag) { return $tag === null || $snapshot['tag'] === $tag; }));
+	$counted = zfsmKeepCounted($snapshots, $tag);
 	$kept = zfsmKeepKept(array_reverse($counted), $rules);
 	return array_values(array_filter($counted, function($snapshot) use ($kept) { return !isset($kept[$snapshot['name']]) && !$snapshot['held'] && !$snapshot['cloned']; }));
 }
 
-// The names (keys) of $newest, snapshots newest first (by txg), that $rules keep: any one rule keeps it. Each period, named by when
-// a snapshot was taken, keeps the first of it met.
+// Those of $snapshots a Keep counts: $tag's, every one when it is null.
+function zfsmKeepCounted($snapshots, $tag) {
+	return array_values(array_filter($snapshots, function($snapshot) use ($tag) { return $tag === null || $snapshot['tag'] === $tag; }));
+}
+
+// The names (keys) of $newest, snapshots newest first (by txg), that $rules keep, each with those that do ('' or a ZFSM_KEEP_PERIODS
+// letter): any one keeps it. Each period, named by when a snapshot was taken, keeps the first of it met.
 function zfsmKeepKept($newest, $rules) {
-	$kept = array_fill_keys(array_column(array_slice($newest, 0, $rules[''] ?? 0), 'name'), true);
+	$kept = array_fill_keys(array_column(array_slice($newest, 0, $rules[''] ?? 0), 'name'), array(''));
 	foreach (array_diff_key($rules, array('' => 0)) as $unit => $count) {
 		$periods = array();
 		foreach ($newest as $snapshot) {
 			$period = date(ZFSM_KEEP_PERIODS[$unit][0], $snapshot['creation']);
 			if (isset($periods[$period])) continue;
 			if (count($periods) === $count) break;
-			$periods[$period] = $kept[$snapshot['name']] = true;
+			$periods[$period] = true;
+			$kept[$snapshot['name']][] = $unit;
 		}
 	}
 	return $kept;

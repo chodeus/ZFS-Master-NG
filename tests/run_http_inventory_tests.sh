@@ -82,6 +82,7 @@ done
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_notify_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/notify_guide_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/keep_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/keep_shown_test.php"
 # replica-serve.php fixes PATH, so the zfs it runs is the first on that PATH: this fake, only while its test runs.
 mount -t tmpfs tmpfs /usr/local/sbin
 cp "$zfsm_repo/tests/fixtures/fixed_path/zfs" /usr/local/sbin/zfs

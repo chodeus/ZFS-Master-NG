@@ -17,7 +17,7 @@ $size_text = function($bytes) use ($config, $size_display) { return zfsmSize($by
 $exclusion = (string)($config['dataset_exclusion'] ?? '');
 $with_children = ($_GET['children'] ?? '') === '1';
 // A stuck zfs mustn't hold the popup open: its reads share one time limit, and a read that runs out counts as a failed read.
-list($snapshot_result, $children_found, $snapshot_access, $snapshot_notes, $copy_bases) = zfsmWithDeadline($GLOBALS['zfsm_popup_read_seconds'] ?? 45, function() use ($zpool, $zdataset, $with_children, $exclusion) {
+list($snapshot_result, $children_found, $snapshot_access, $snapshot_notes, $copy_bases, $snapshot_kept) = zfsmWithDeadline($GLOBALS['zfsm_popup_read_seconds'] ?? 45, function() use ($zpool, $zdataset, $with_children, $exclusion, $config) {
 	$timed = function($read, $failed) { try { return $read(); } catch (RuntimeException $error) { return $failed; } };
 	$result = $timed(function() use ($zpool, $zdataset, $with_children, $exclusion) { return getDatasetSnapshotsResult($zpool, $zdataset, $with_children, $exclusion); },
 		array('ok' => false, 'snapshots' => array(), 'error' => 'Listing the snapshots took too long'));
@@ -29,7 +29,9 @@ list($snapshot_result, $children_found, $snapshot_access, $snapshot_notes, $copy
 	$notes = !$result['snapshots'] ? array() : $timed(function() use ($zdataset, $with_children) { return zfsmSnapshotNotes($zdataset, $with_children); }, null);
 	// Unread (null): no snapshot is marked newest and the page says so (zfsm-newest-unread); Delete's review reads it again, and refuses while it can't.
 	$bases = !$result['snapshots'] ? array() : $timed(function() use ($zdataset, $with_children) { return zfsmCopyBases($zdataset, $with_children); }, null);
-	return array($result, $children, $access, $notes, $bases);
+	// Unread (null): no Kept as column, and the page says so (zfsm-kept-unread).
+	$kept = !$result['snapshots'] ? array() : $timed(function() use ($result, $config) { return zfsmKeepShown(array_column($result['snapshots'], 'name'), $config); }, null);
+	return array($result, $children, $access, $notes, $bases, $kept);
 });
 $snapshots = $snapshot_result['snapshots'];
 $snapshot_error = $snapshot_result['error'];
@@ -131,6 +133,7 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
 		<?php if ($access_unread): ?><span id="zfsm-access-unread" class="zfsm-status zfsm-error">Browse and changes are off: the mount details could not be read.</span><?php endif; ?>
 		<?php if ($snapshots && $notes_unread): ?><span id="zfsm-notes-unread" class="zfsm-status zfsm-error">Notes are off: they could not be read.</span><?php endif; ?>
 		<?php if ($snapshots && $copy_bases === null): ?><span id="zfsm-newest-unread" class="zfsm-status zfsm-error">Newest marks are off: they could not be read.</span><?php endif; ?>
+		<?php if ($snapshot_kept === null): ?><span id="zfsm-kept-unread" class="zfsm-status zfsm-error">The Kept as column is off: what keeps each snapshot could not be read.</span><?php endif; ?>
 	</div>
 	<?php endif; ?>
 	<div class="zfsm-table-scroll">
@@ -140,6 +143,7 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
 		<th><input type="checkbox" id="checkAll" title="Select all"></th>
 		<th>Snapshot</th>
 		<th>Note</th>
+		<?php if ($snapshot_kept): ?><th>Kept as</th><?php endif; ?>
 		<th class="num">Used</th>
 		<th class="num">Refer</th>
 		<th class="num">Written</th>
@@ -183,6 +187,8 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
 				if (($copy_bases[$snapshot_dataset] ?? '') === $snapshot_name) echo '<span class="zfsm-badge" title="The newest snapshot of this Read Only dataset. If the dataset is a copy, the next copy into it builds on this snapshot.">newest</span>';
 			echo '</td>';
 			echo '<td class="zfsm-snap-note"'.$sort_value($note).'><span title="'.zfsmHtml($note).'">'.zfsmHtml($note).'</span></td>';
+			$kept = $snapshot_kept[$snapshot_name] ?? array('text' => '', 'title' => '');
+			if ($snapshot_kept) echo '<td title="'.zfsmHtml($kept['title']).'"'.$sort_value($kept['text']).'>'.zfsmHtml($kept['text']).'</td>';
 			echo '<td class="num"'.$sort_value($snap['used']).'>'.$size_text($snap['used']).'</td>';
 			echo '<td class="num"'.$sort_value($snap['referenced']).'>'.$size_text($snap['referenced']).'</td>';
 			echo '<td class="num"'.$sort_value($snap['written']).'>'.$size_text($snap['written']).'</td>';

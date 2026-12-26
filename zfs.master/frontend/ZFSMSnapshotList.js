@@ -70,7 +70,9 @@ function zfsmInitSnapshotList() {
 	$('#zfsm-hide-auto').on('change', zfsmFilterSnapshots);
 	$('#zfsm-children').on('change', function() { zfsmShowChildren(this.checked); });
 	if ($.fn.tablesorter && $('#zpools tr[data-snapshot]').length) {
-		$('.zfsm-snap-table').tablesorter({sortList: [[6, 0]], headers: {0: {sorter: false}, 7: {sorter: false}}});
+		// Created, then Actions, end each row; whether Kept as is there moves both.
+		const actions = $('.zfsm-snap-table thead th').length - 1;
+		$('.zfsm-snap-table').tablesorter({sortList: [[actions - 1, 0]], headers: {0: {sorter: false}, [actions]: {sorter: false}}});
 	}
 	zfsmFilterSnapshots();
 }
