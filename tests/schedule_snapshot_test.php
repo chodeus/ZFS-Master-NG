@@ -165,6 +165,10 @@ same(array_replace($every, array('id' => $id, 'every' => 'days', 'minute' => 0, 
 same(1, substr_count((string)file_get_contents(zfsmScheduleCronFile()), "0 4 * * 1,6 $script run $id &> /dev/null\n"), 'its cron line');
 $shown = zfsmScheduleShown();
 same(array('days', 4, 0, array(1, 6)), array($shown['every'], $shown['hour'], $shown['minute'], $shown['days']), 'and Settings shows its time and days');
+same(true, zfsmScheduleSnapshotSave('', 'cron', '5 4 15 * *', '', 3, $cfg)['saved'], 'Monthly saves, as the line the page sends');
+$shown = zfsmScheduleShown();
+same(array('monthly', 4, 5, 15), array($shown['every'], $shown['hour'], $shown['minute'], $shown['date']), 'and Settings shows Monthly with its day and time');
+same(1, substr_count((string)file_get_contents(zfsmScheduleCronFile()), "5 4 15 * * $script run $id &> /dev/null\n"), 'its cron line');
 file_put_contents(zfsmScheduleFile(), json_encode(array(array_replace($every, array('id' => $id)))));
 
 // A run: one command per pool, every snapshot tagged, and only logged.
@@ -420,11 +424,11 @@ same(array(array(array('Snapshots', 'Every dataset', '', 'every Monday at 05:00'
 $preview = function($zdataset) use ($cfg) { return array_diff_key(zfsmScheduleDialogPreview($zdataset, $cfg), array('copies' => true, 'folders' => true)); };
 $previews = array_map($preview, array('tank/data', 'tank/docker', 'tank/docker/0a1b', 'tank', 'backup'));
 same(array(
-	array('every' => 'days', 'time' => '05:00', 'days' => array(1), 'keep' => '1', 'note' => '', 'inherited' => 'the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes', 'warning' => null, 'skipped' => '', 'take_over' => false),
-	array('every' => 'none', 'time' => '00:00', 'days' => range(0, 6), 'keep' => '', 'note' => '', 'inherited' => 'the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes', 'warning' => null, 'skipped' => '', 'take_over' => false),
-	array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'keep' => '', 'note' => '', 'inherited' => 'the snapshot schedule of tank/docker, None: no scheduled snapshots', 'warning' => array('fact' => 'tank/docker/0a1b is mounted legacy', 'impact' => 'Scheduled snapshots and copies skip it', 'guide' => 'mounted-legacy'), 'skipped' => '', 'take_over' => false),
-	array('every' => 'days', 'time' => '06:00', 'days' => array(2), 'keep' => '', 'note' => '', 'inherited' => 'Snapshot Every Dataset, which leaves out a pool\'s own dataset: no scheduled snapshots', 'warning' => null, 'skipped' => '', 'take_over' => false),
-	array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'keep' => '', 'note' => '', 'inherited' => 'Snapshot Every Dataset, which leaves out a pool\'s own dataset: no scheduled snapshots', 'warning' => null, 'skipped' => '', 'take_over' => false),
+	array('every' => 'days', 'time' => '05:00', 'days' => array(1), 'date' => 1, 'keep' => '1', 'note' => '', 'inherited' => 'the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes', 'warning' => null, 'skipped' => '', 'take_over' => false),
+	array('every' => 'none', 'time' => '00:00', 'days' => range(0, 6), 'date' => 1, 'keep' => '', 'note' => '', 'inherited' => 'the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes', 'warning' => null, 'skipped' => '', 'take_over' => false),
+	array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'date' => 1, 'keep' => '', 'note' => '', 'inherited' => 'the snapshot schedule of tank/docker, None: no scheduled snapshots', 'warning' => array('fact' => 'tank/docker/0a1b is mounted legacy', 'impact' => 'Scheduled snapshots and copies skip it', 'guide' => 'mounted-legacy'), 'skipped' => '', 'take_over' => false),
+	array('every' => 'days', 'time' => '06:00', 'days' => array(2), 'date' => 1, 'keep' => '', 'note' => '', 'inherited' => 'Snapshot Every Dataset, which leaves out a pool\'s own dataset: no scheduled snapshots', 'warning' => null, 'skipped' => '', 'take_over' => false),
+	array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'date' => 1, 'keep' => '', 'note' => '', 'inherited' => 'Snapshot Every Dataset, which leaves out a pool\'s own dataset: no scheduled snapshots', 'warning' => null, 'skipped' => '', 'take_over' => false),
 ), $previews, 'the dialog\'s start');
 same(array('Invalid dataset name'), array_values($preview('tank/bad name!')['failed']), 'a name that is none');
 // Each warning's section of the wiki's Warnings page, as GitHub names its heading: change the page and this together.

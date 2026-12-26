@@ -3,11 +3,12 @@
 // under a dataset (ZFSMScheduleCopies.php), here or on a trusted server, each Default (what it follows), None or a repeat, saved in one change;
 // and its folder copies (ZFSMScheduleFolders.php), each saved on its own.
 
-// $job's Repeat, time and days as zfsmRepeatHtml shows them ('default' with none), and Keep as zfsmKeepRowsHtml does.
+// $job's Repeat, time, days and day of the month as zfsmRepeatHtml shows them ('default' with none), and Keep as zfsmKeepRowsHtml does.
 function zfsmScheduleDialogFields($job) {
 	$job = $job ?: array('every' => 'default', 'minute' => 0, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0);
-	$time = $job['every'] === 'cron' ? $job['cron'] : ($job['every'] === 'days' ? sprintf('%02d:%02d', $job['hour'], $job['minute']) : '00:00');
-	return array('every' => $job['every'], 'time' => $time, 'days' => $job['days'], 'keep' => zfsmKeepField($job['keep']));
+	$job = zfsmScheduleMonthly($job) + $job;
+	$time = $job['every'] === 'cron' ? $job['cron'] : (in_array($job['every'], array('days', 'monthly'), true) ? sprintf('%02d:%02d', $job['hour'], $job['minute']) : '00:00');
+	return array('every' => $job['every'], 'time' => $time, 'days' => $job['days'], 'date' => $job['date'] ?? 1, 'keep' => zfsmKeepField($job['keep']));
 }
 
 // The dialog's start: $zdataset's own snapshot schedule and its note, what Default follows, its warning (zfsmScheduleSkippedWarning) or why no run takes

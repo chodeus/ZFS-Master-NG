@@ -136,7 +136,7 @@ same(true, $save('tank/web', '/mnt/disk1/other', 'days', '', '0,1,2,3,4,5,6', ar
 
 // The dialog: its own, and each from above, by folder.
 $kid = array_values(zfsmScheduleOwn(zfsmScheduleRead()['valid'], 'tank/app/kid', 'zfsmScheduleFolders'))[0];
-same(array('own' => array(array('every' => 'days', 'time' => '03:00', 'days' => range(0, 6), 'keep' => '', 'id' => $kid['id'],
+same(array('own' => array(array('every' => 'days', 'time' => '03:00', 'days' => range(0, 6), 'date' => 1, 'keep' => '', 'id' => $kid['id'],
 	'folder' => '/mnt/disk1/third', 'copy' => 'mirror', 'text' => 'Its own: a mirror in /mnt/disk1/third/tank_app/kid every day at 03:00', 'skipped' => '')),
 	'above' => array(array('folder' => '/mnt/disk1/other', 'left_out' => '', 'settings' => false, 'text' => 'Copied into /mnt/disk1/other/tank_app/kid every hour at :'.sprintf('%02d', $second['minute']).', by the folder copy of tank/app', 'skipped' => ''))),
 	$folders('tank/app/kid'), 'what the dialog lists');

@@ -102,6 +102,13 @@ function zfsmScheduleCronValid($job) {
 	return $job['every'] === 'cron' && $job['cron'] === zfsmScheduleCronLine($job['cron']) && is_array(zfsmScheduleCronParse($job['cron']));
 }
 
+// Repeat's fields for a cron line of one time on one day of each month, 1 to 28, which every month has: the pages show it as Monthly and send
+// it as the line (zfsmRepeatSent), so older versions run it too. None for any other schedule.
+function zfsmScheduleMonthly($job) {
+	if ($job['every'] !== 'cron' || preg_match('/^([0-9]{1,2}) ([0-9]{1,2}) ([0-9]{1,2}) \* \*$/D', $job['cron'], $parts) !== 1 || (int)$parts[3] > 28) return array();
+	return array('every' => 'monthly', 'minute' => (int)$parts[1], 'hour' => (int)$parts[2], 'date' => (int)$parts[3]);
+}
+
 // When $job runs: a minute, an hour and days, and a cron line only on a cron one. Only after its kind's check, which checks its Repeat.
 function zfsmScheduleTimeValid($job) {
 	$number = function($value, $top) { return is_int($value) && $value >= 0 && $value <= $top; };

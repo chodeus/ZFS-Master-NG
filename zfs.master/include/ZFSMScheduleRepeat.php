@@ -24,7 +24,7 @@ function zfsmScheduleRepeatChange($id, $when, $every, $time, $days, $keep, $copy
 // copy this server keeps (zfsmScheduleCopyKept).
 function zfsmScheduleRepeatButton($job, $to, $when) {
 	$fields = zfsmScheduleDialogFields($job);
-	$data = array('id' => $job['id'], 'dataset' => $job['dataset'], 'to' => $to, 'when' => $when, 'every' => $fields['every'], 'time' => $fields['time'], 'days' => implode(',', $fields['days']), 'keep' => $fields['keep']);
+	$data = array('id' => $job['id'], 'dataset' => $job['dataset'], 'to' => $to, 'when' => $when, 'every' => $fields['every'], 'time' => $fields['time'], 'days' => implode(',', $fields['days']), 'date' => $fields['date'], 'keep' => $fields['keep']);
 	if (zfsmScheduleCopyKept($job)) $data['copy-keeps'] = zfsmCopyKeepsField($job['copy_keeps'] ?? null);
 	return zfsmScheduleIconButton('Edit', 'pencil', $data, 'zfsmScheduleRepeatDialog');
 }

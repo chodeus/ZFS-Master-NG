@@ -24,23 +24,23 @@ const dom = new JSDOM('<!doctype html><body><span id="zfsm-send-key"></span><spa
   + '<input id="zfsm-send-name"><input id="zfsm-send-host"><input id="zfsm-send-port" value="22"><input id="zfsm-send-user" value="root" hidden><span id="zfsm-send-found"></span>'
   + '<input name="replica_accept"><span id="zfsm-replica-accept-warning"></span><form><input name="replica_keep"><input type="hidden" name="replica_keep_rules" value="24 7d 4w"><span id="zfsm-replica-keep-warning"></span></form>'
   + '<input name="snap_prefix" value="auto-"><input name="snap_pattern"><span id="zfsm-snap-name-warning"></span><select name="snap_utc"><option value="0">Local</option><option value="1" selected>UTC</option></select>'
-  + '<dl><dt>Snapshot Every Dataset:</dt><dd><select id="zfsm-snapsched-every"><option value="off" selected>Off</option><option value="hourly">Every hour</option><option value="days">On days</option><option value="cron">Custom (cron)</option><option value="start">When the array starts</option></select></dd>'
+  + '<dl><dt>Snapshot Every Dataset:</dt><dd><select id="zfsm-snapsched-every"><option value="off" selected>Off</option><option value="hourly">Every hour</option><option value="days">On days</option><option value="monthly">Monthly</option><option value="cron">Custom (cron)</option><option value="start">When the array starts</option></select></dd>'
   + '<dt>Days:</dt><dd><span id="zfsm-snapsched-days"><input type="checkbox" class="zfsm-snapsched-day" value="1" checked><input type="checkbox" class="zfsm-snapsched-day" value="2">'
-  + '<input type="checkbox" class="zfsm-snapsched-day" value="0" checked></span></dd><dt>Starts At:</dt><dd><input id="zfsm-snapsched-time" value="04:00"></dd><dt>Cron Line:</dt><dd><input id="zfsm-snapsched-cron" value=""></dd>'
+  + '<input type="checkbox" class="zfsm-snapsched-day" value="0" checked></span></dd><dt>Day:</dt><dd><select id="zfsm-snapsched-date"><option value="1" selected>1</option><option value="28">28</option></select></dd><dt>Starts At:</dt><dd><input id="zfsm-snapsched-time" value="04:00"></dd><dt>Cron Line:</dt><dd><input id="zfsm-snapsched-cron" value=""></dd>'
   + '<dt>Snapshots To Keep:</dt><dd><input id="zfsm-snapsched-keep" value="3"></dd><dt>Leave Out:</dt><dd><input id="zfsm-snapsched-leave-out" value=""></dd><dt>Note:</dt><dd><input id="zfsm-snapsched-note" value=""></dd>'
   + '<dt>&nbsp;</dt><dd><input type="button" id="zfsm-snapsched-save"> <span id="zfsm-snapsched-status"></span></dd>'
-  + '<dt>Replicate Every Dataset:</dt><dd><select id="zfsm-copysched-every"><option value="off">Off</option><option value="hourly" selected>Every hour</option><option value="days">On days</option><option value="cron">Custom (cron)</option><option value="start">When the array starts</option></select></dd>'
+  + '<dt>Replicate Every Dataset:</dt><dd><select id="zfsm-copysched-every"><option value="off">Off</option><option value="hourly" selected>Every hour</option><option value="days">On days</option><option value="monthly">Monthly</option><option value="cron">Custom (cron)</option><option value="start">When the array starts</option></select></dd>'
   + '<dt>Server:</dt><dd><select id="zfsm-copysched-server"><option value="" selected>This server</option><option value="nas">nas</option></select></dd>'
   + '<dt>Copy Under:</dt><dd><input id="zfsm-copysched-under" value="backup"></dd>'
   + '<dt>Days:</dt><dd><span id="zfsm-copysched-days"><input type="checkbox" class="zfsm-copysched-day" value="3" checked><input type="checkbox" class="zfsm-copysched-day" value="5"></span></dd>'
-  + '<dt>Starts At:</dt><dd><input id="zfsm-copysched-time" value="02:30"></dd><dt>Cron Line:</dt><dd><input id="zfsm-copysched-cron" value=""></dd><dt>Snapshots To Keep:</dt><dd><input id="zfsm-copysched-keep" value="7d"></dd>'
+  + '<dt>Day:</dt><dd><select id="zfsm-copysched-date"><option value="1" selected>1</option><option value="28">28</option></select></dd><dt>Starts At:</dt><dd><input id="zfsm-copysched-time" value="02:30"></dd><dt>Cron Line:</dt><dd><input id="zfsm-copysched-cron" value=""></dd><dt>Snapshots To Keep:</dt><dd><input id="zfsm-copysched-keep" value="7d"></dd>'
   + '<dt>Copy Keeps:</dt><dd><input id="zfsm-copysched-copy-keeps" value=" 30D "></dd><dt>Leave Out:</dt><dd><input id="zfsm-copysched-leave-out" value=" appdata, backup_* "></dd>'
   + '<dt>&nbsp;</dt><dd><input type="button" id="zfsm-copysched-save"> <span id="zfsm-copysched-status"></span></dd>'
-  + '<dt>Copy Every Dataset to a Folder:</dt><dd><select id="zfsm-foldersched-every"><option value="off" selected>Off</option><option value="hourly">Every hour</option><option value="days">On days</option><option value="cron">Custom (cron)</option></select></dd>'
+  + '<dt>Copy Every Dataset to a Folder:</dt><dd><select id="zfsm-foldersched-every"><option value="off" selected>Off</option><option value="hourly">Every hour</option><option value="days">On days</option><option value="monthly">Monthly</option><option value="cron">Custom (cron)</option></select></dd>'
   + '<dt>Folder:</dt><dd><input id="zfsm-foldersched-folder" value="/mnt/disk1/Cold Storage "></dd>'
   + '<dt>Copy:</dt><dd><select id="zfsm-foldersched-copy"><option value="mirror" selected>Mirror</option><option value="versions">Dated versions</option></select></dd>'
   + '<dt>Days:</dt><dd><span id="zfsm-foldersched-days"><input type="checkbox" class="zfsm-foldersched-day" value="2" checked><input type="checkbox" class="zfsm-foldersched-day" value="4" checked>'
-  + '<input type="checkbox" class="zfsm-foldersched-day" value="6"></span></dd><dt>Starts At:</dt><dd><input id="zfsm-foldersched-time" value="05:15"></dd><dt>Cron Line:</dt><dd><input id="zfsm-foldersched-cron" value=""></dd>'
+  + '<input type="checkbox" class="zfsm-foldersched-day" value="6"></span></dd><dt>Day:</dt><dd><select id="zfsm-foldersched-date"><option value="1" selected>1</option><option value="28">28</option></select></dd><dt>Starts At:</dt><dd><input id="zfsm-foldersched-time" value="05:15"></dd><dt>Cron Line:</dt><dd><input id="zfsm-foldersched-cron" value=""></dd>'
   + '<dt>Versions To Keep:</dt><dd><input id="zfsm-foldersched-keep" value=" 7d "></dd><dt>Leave Out:</dt><dd><input id="zfsm-foldersched-leave-out" value=" appdata "></dd>'
   + '<dt>&nbsp;</dt><dd><input type="button" id="zfsm-foldersched-save"> <span id="zfsm-foldersched-status"></span></dd></dl>'
   + '<span id="zfsm-schedules"><span>tank/data to backup/data</span></span><span id="zfsm-schedules-status"></span></body>',
@@ -52,9 +52,11 @@ window.$.post = (url, data, done) => {
   posts.push({url, data, done});
   return {fail() { return this; }};
 };
-// The page's own address of ZFSMAdmin.php, which its script takes from ZFSMScheduleOpen.js: as classic scripts share it, which window.eval does not.
+// The page's own address of ZFSMAdmin.php, which its script takes from ZFSMScheduleOpen.js, and Repeat's fields from ZFSMForm.js: as classic scripts share
+// them, which window.eval does not.
 const context = dom.getInternalVMContext();
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../zfs.master/frontend/ZFSMScheduleOpen.js'), 'utf8'), context);
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../zfs.master/frontend/ZFSMForm.js'), 'utf8'), context);
 vm.runInContext(code, context);
 const $ = window.$;
 const text = id => window.document.getElementById(id).textContent;
@@ -386,6 +388,27 @@ window.zfsmEverySave('zfsm-snapsched', 'schedulesnapshots');
 const start = posts.pop();
 assert.deepEqual({...start.data}, {cmd: 'schedulesnapshots', every: 'start', time: '04:00', days: '1,0', keep: '3', leave_out: '', note: ''}, 'its Save sends When the array starts');
 start.done({said: 'Saved', schedules_html: '<span>Snapshot Every Dataset</span>'});
+// Monthly, in each of the three: Day and Starts At, sent as the cron line of that day and time; with no time, as one Save refuses for it.
+for (const [prefix, cmd] of [['zfsm-snapsched', 'schedulesnapshots'], ['zfsm-copysched', 'schedulecopies'], ['zfsm-foldersched', 'schedulefolders']]) {
+  const field = id => window.document.getElementById(prefix + id);
+  const [was, at] = [field('-every').value, field('-time').value];
+  const row = () => ['-days', '-date', '-time', '-cron'].filter(id => field(id).closest('dd').style.display !== 'none');
+  $(field('-every')).val('days').trigger('change');
+  assert.deepEqual(row(), ['-days', '-time'], prefix + ': On days has no Day');
+  $(field('-every')).val('monthly').trigger('change');
+  assert.deepEqual([row(), field('-date').closest('dd').previousElementSibling.style.display], [['-date', '-time'], ''], prefix + ': Monthly shows Day and Starts At');
+  field('-date').value = '28';
+  field('-time').value = '04:05';
+  window.zfsmEverySave(prefix, cmd);
+  assert.deepEqual([posts.at(-1).data.cmd, posts.at(-1).data.every, posts.at(-1).data.time], [cmd, 'cron', '5 4 28 * *'], prefix + ': its Save sends the line');
+  posts.pop().done({said: 'Saved'});
+  field('-time').value = '';
+  window.zfsmEverySave(prefix, cmd);
+  assert.deepEqual([posts.at(-1).data.every, posts.at(-1).data.time, posts.at(-1).data.days], ['days', '', '0'], prefix + ': with no time, one that is refused for it');
+  posts.pop().done({said: 'Saved'});
+  field('-time').value = at;
+  $(field('-every')).val(was).trigger('change');
+}
 const color = () => window.document.getElementById('zfsm-snapsched-status').style.color;
 // Save sends what the rows say, the ticked days in their order; it is off while it saves, and the answer's list replaces Settings'.
 $('#zfsm-snapsched-every').val('days').trigger('change');
@@ -597,7 +620,7 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
   await settle();
   await open(0);
   assert.deepEqual([field('every').value, rows()], ['hourly', ['keep-row', 'copy-keeps-row']], 'every hour has no time to set');
-  assert.deepEqual([...field('every').options].map(option => option.value), ['hourly', 'days', 'cron', 'start', 'called'], 'Repeat has each choice that runs, and no Once or None');
+  assert.deepEqual([...field('every').options].map(option => option.value), ['hourly', 'days', 'monthly', 'cron', 'start', 'called'], 'Repeat has each choice that runs, and no Once or None');
   pick('days');
   assert.deepEqual(rows(), ['days-row', 'time-row', 'keep-row', 'copy-keeps-row'], 'On days of the week shows Days and Starts at');
   for (const box of popup().querySelectorAll('.zfsm-change-day')) box.checked = ['1', '3'].includes(box.value);

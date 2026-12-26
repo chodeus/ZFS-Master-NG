@@ -735,7 +735,11 @@ async function confirm() {
     await repeat('cron');
     assert.deepEqual([rows(), shown('zfsm-replicate-cron-row'), shown('zfsm-replicate-copy-keeps-row'), shown('zfsm-replicate-remake-row'), cronLine().labels[0].textContent.startsWith('Cron line:'), cronLine().placeholder, cronLine().value],
       [[false, false, true, true, '', true], true, true, true, true, '*/15 * * * *', ''], 'Custom (cron): an empty Cron line, Keep, Copy Keeps and If the copy is gone, with no days or time');
+    await repeat('monthly');
+    assert.deepEqual([rows(), shown('zfsm-replicate-date-row'), shown('zfsm-replicate-cron-row'), window.document.getElementById('zfsm-replicate-date').labels[0].firstChild.textContent],
+      [[false, true, true, true, '', true], true, false, 'Day:'], 'Monthly: Day and a start time, with Keep and no days or Cron line');
     await repeat('start');
+    assert.equal(shown('zfsm-replicate-date-row'), false, 'no other choice has a Day');
     assert.deepEqual([rows(), shown('zfsm-replicate-cron-row'), shown('zfsm-replicate-copy-keeps-row'), shown('zfsm-replicate-remake-row')], [[false, false, true, true, '', true], false, true, true],
       'When the array starts: Keep, Copy Keeps and If the copy is gone, with no days, time or Cron line');
     remake().checked = true;
@@ -771,6 +775,16 @@ async function confirm() {
     await settle();
     assert.deepEqual(posts.at(-1), {cmd: 'replicatedataset', zdataset: 'tank/new', snapshot: '', destination: 'backup/data', server: '', every: 'cron', time: ' 0 3  1 * * ', days: '1,2,3,4,5,6,0', keep: '', copy_keeps: ''},
       'Custom (cron) sends its Cron line as typed, as the time');
+    window.Swal2.close();
+    window.addDatasetContext('tank', 'tank/new', 0, 'menu', 0, 'none', '', 'volume');
+    menu.find(option => option.text === 'Replicate').action({preventDefault() {}});
+    await settle();
+    await repeat('monthly');
+    window.document.getElementById('zfsm-replicate-date').value = '15';
+    time().value = '03:05';
+    window.Swal2.clickConfirm();
+    await settle();
+    assert.deepEqual([posts.at(-1).cmd, posts.at(-1).every, posts.at(-1).time], ['replicatedataset', 'cron', '5 3 15 * *'], 'Monthly sends the cron line of its day and time');
     window.Swal2.close();
     window.addDatasetContext('tank', 'tank/new', 0, 'menu', 0, 'none', '', 'volume');
     menu.find(option => option.text === 'Replicate').action({preventDefault() {}});
@@ -815,7 +829,7 @@ async function confirm() {
     assert.deepEqual(posts.at(-1), {cmd: 'previewschedules', zdataset: 'tank/data'}, 'it asks what the dataset has');
     assert.equal(window.Swal2.getPopup().style.width, '44em', 'Schedules opens as a form, wider than a message');
     assert.deepEqual([Array.from(every().options, option => option.textContent), every().value, every().labels[0].textContent.startsWith('Snapshots:'), rows()],
-      [['Default', 'None', 'Every hour', 'On days of the week', 'Custom (cron)', 'When the array starts', 'When a script starts it'], 'days', true, [true, true, true, true, false, false]], 'its own schedule is picked, with its rows');
+      [['Default', 'None', 'Every hour', 'On days of the week', 'Monthly', 'Custom (cron)', 'When the array starts', 'When a script starts it'], 'days', true, [true, true, true, true, false, false]], 'its own schedule is picked, with its rows');
     assert.deepEqual([days().filter(box => box.checked).map(box => box.value), field('time').value, field('keep').value], [['1'], '05:00', '1'], 'and its days, time and Keep');
     assert.deepEqual([field('note').value, field('note').labels[0].textContent, field('note-hint').textContent, field('note-hint').querySelector('a').href],
       ['Hourly <auto>', 'Note:', 'Each snapshot this schedule takes gets this note, shown in Snapshots Admin. Guide', 'https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#snapshot-notes'],
@@ -841,7 +855,7 @@ async function confirm() {
     const copyRows = () => ['days', 'time', 'keep', 'server', 'under'].map(row => visible('zfsm-copies-'+row+'-row')).concat(visible('zfsm-copies-default'), visible('zfsm-copies-none'));
     const pickCopies = async value => { copy('every').value = value; copy('every').dispatchEvent(new window.Event('change')); await settle(); };
     assert.deepEqual([Array.from(copy('every').options, option => option.textContent), copy('every').value, copy('every').labels[0].textContent.startsWith('Replication:'), copyRows(), copy('under').value, copy('keep').value],
-      [['Default', 'None', 'Every hour', 'On days of the week', 'Custom (cron)', 'When the array starts', 'When a script starts it'], 'hourly', true, [false, false, true, true, true, false, false], 'usb', '3'], 'its own copies are picked, with Server, Copy Under and Keep');
+      [['Default', 'None', 'Every hour', 'On days of the week', 'Monthly', 'Custom (cron)', 'When the array starts', 'When a script starts it'], 'hourly', true, [false, false, true, true, true, false, false], 'usb', '3'], 'its own copies are picked, with Server, Copy Under and Keep');
     const hints = () => [visible('zfsm-copies-under-here'), visible('zfsm-copies-under-there')];
     const server = async value => { copy('server').value = value; copy('server').dispatchEvent(new window.Event('change')); await settle(); };
     assert.deepEqual([Array.from(copy('server').options, option => option.textContent), copy('server').value, copy('server').labels[0].textContent, hints()],
@@ -896,10 +910,17 @@ async function confirm() {
     copy('cron').value = '0 3 1 * *';
     await confirm();
     assert.deepEqual([posts.at(-1).every, posts.at(-1).time, posts.at(-1).copy_every, posts.at(-1).copy_time], ['cron', '*/15 * * * *', 'cron', '0 3 1 * *'], 'Save sends each part\'s Cron line as its time');
-    schedulePreview = Object.assign({}, schedulePreview, {every: 'cron', time: '*/15 * * * *', copies: Object.assign({}, schedulePreview.copies, {every: 'cron', time: '0 3 1 * *'})});
+    schedulePreview = Object.assign({}, schedulePreview, {every: 'cron', time: '*/15 * * * *', copies: Object.assign({}, schedulePreview.copies, {every: 'cron', time: '0 3 1,15 * *'})});
     await schedules();
     assert.deepEqual([every().value, visible('zfsm-schedules-cron-row'), field('cron').value, copy('every').value, visible('zfsm-copies-cron-row'), copy('cron').value],
-      ['cron', true, '*/15 * * * *', 'cron', true, '0 3 1 * *'], 'a saved Custom (cron) opens with its Cron line in each part');
+      ['cron', true, '*/15 * * * *', 'cron', true, '0 3 1,15 * *'], 'a saved Custom (cron) opens with its Cron line in each part');
+    schedulePreview = Object.assign({}, schedulePreview, {every: 'monthly', time: '03:05', date: 15, copies: Object.assign({}, schedulePreview.copies, {every: 'monthly', time: '23:00', date: 28})});
+    await schedules();
+    assert.deepEqual([every().value, rows(), visible('zfsm-schedules-date-row'), field('date').value, field('time').value, copy('every').value, copyRows(), visible('zfsm-copies-date-row'), copy('date').value, copy('time').value],
+      ['monthly', [false, true, true, true, false, false], true, '15', '03:05', 'monthly', [false, true, true, true, true, false, false], true, '28', '23:00'], 'a saved Monthly opens with its Day and start time in each part');
+    await confirm();
+    assert.deepEqual([posts.at(-1).every, posts.at(-1).time, posts.at(-1).copy_every, posts.at(-1).copy_time], ['cron', '5 3 15 * *', 'cron', '0 23 28 * *'], 'Save sends each part\'s as its cron line');
+    await schedules();
     await pick('start');
     await pickCopies('start');
     assert.deepEqual([rows(), copyRows(), visible('zfsm-schedules-cron-row'), visible('zfsm-copies-cron-row'), visible('zfsm-copies-copy-keeps-row')],
@@ -1096,7 +1117,7 @@ async function confirm() {
       Array.from(folderEvery().options, option => option.textContent), folderEvery().value, visible('zfsm-folder-days-row'), window.document.getElementById('zfsm-folder-time').value,
       window.document.querySelectorAll('.zfsm-folder-day:checked').length, visible('zfsm-folder-keep-row'), deny().style.display !== 'none', posts],
       ['Folder Copytank/data', '', '/mnt/disk1/backup', 'Folder:', 'A folder already there under /mnt, on a disk or pool: tank/data goes into <folder>/tank_data. Guide',
-        ['Every hour', 'On days of the week', 'Custom (cron)', 'When the array starts', 'When a script starts it'], 'days', true, '00:00', 7, false, false, []],
+        ['Every hour', 'On days of the week', 'Monthly', 'Custom (cron)', 'When the array starts', 'When a script starts it'], 'days', true, '00:00', 7, false, false, []],
       'Add Folder Copy: an empty Folder with its hint, every day at 00:00, no Versions to keep and no Remove; nothing sent yet');
     const kind = () => window.document.getElementById('zfsm-folder-copy');
     const keep = () => window.document.getElementById('zfsm-folder-keep');

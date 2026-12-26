@@ -56,7 +56,7 @@ $pool('marks', array());
 $pool('props', array("tank/docker/0a1b\tmountpoint\tlegacy"));
 $pool('holds', array());
 $copies = function($zdataset) use ($cfg) { return zfsmScheduleDialogPreview($zdataset, $cfg)['copies']; };
-$fields = function($every, $time = '00:00', $days = null, $keep = '', $copy_keeps = '') { return array('every' => $every, 'time' => $time, 'days' => $days ?? range(0, 6), 'keep' => $keep, 'copy_keeps' => $copy_keeps); };
+$fields = function($every, $time = '00:00', $days = null, $keep = '', $copy_keeps = '') { return array('every' => $every, 'time' => $time, 'days' => $days ?? range(0, 6), 'date' => 1, 'keep' => $keep, 'copy_keeps' => $copy_keeps); };
 
 // The dialog's start: Replication follows Replicate Every Dataset, off at first.
 same($fields('default') + array('under' => '', 'server' => '', 'servers' => array(), 'hosts' => array(), 'inherited' => 'Replicate Every Dataset, which is off: no scheduled copies', 'skipped' => ''), $copies('tank/data'), 'nothing to follow');

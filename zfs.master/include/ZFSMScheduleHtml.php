@@ -1,5 +1,5 @@
 <?php
-// Settings' schedule HTML (ZFSMasterSettings.page): a row's Days boxes, and the list of schedules.
+// Settings' schedule HTML (ZFSMasterSettings.page): a row's Days boxes and Day, and the list of schedules.
 
 // Settings' Days boxes of the row whose ids start $prefix, $days ticked.
 function zfsmScheduleDaysHtml($prefix, $days) {
@@ -8,6 +8,13 @@ function zfsmScheduleDaysHtml($prefix, $days) {
 		$html .= '<label style="display:inline-block;margin-right:.8em;white-space:nowrap"><input type="checkbox" class="'.$prefix.'-day" value="'.$day.'"'.(in_array($day, $days, true) ? ' checked' : '').'> '.substr(ZFSM_SCHEDULE_DAYS[$day], 0, 3).'</label>';
 	}
 	return '<span id="'.$prefix.'-days" role="group" aria-label="Days">'.$html.'</span>';
+}
+
+// Settings' Day for Monthly, of the row whose ids start $prefix: the days every month has, $date picked.
+function zfsmScheduleDateHtml($prefix, $date) {
+	$html = '';
+	foreach (range(1, 28) as $day) $html .= '<option value="'.$day.'"'.($day === $date ? ' selected' : '').'>'.$day.'</option>';
+	return '<select id="'.$prefix.'-date">'.$html.'</select>';
 }
 
 // Settings' list; $cfg for Snapshots Pattern, which can change after a schedule was saved.

@@ -188,6 +188,9 @@ same(array_fill(0, 2, $by_minute.'Add the seconds (s) to Snapshots Pattern'), ar
 	'only the seconds when a run a minute on takes the name too, or the pattern has no minutes either');
 same($by_minute.'Add the seconds (s) to Snapshots Pattern', zfsmScheduleNameClash(array($copy), $by_hour, $at + 80, 'this snapshot'),
 	'a copy\'s run that may still be reading zfs, with no lock to name it yet');
+$monthly = array('every' => 'cron', 'minute' => 0, 'hour' => 0, 'cron' => '0 3 28 * *') + $copy;
+same(array(1, ''), array(preg_match('/^Snapshots Pattern could give the run at Sun 28 Jun 03:00 of /', zfsmScheduleNameClash(array($monthly), array('snap_pattern' => 'Y-m') + $cfg, $at)), zfsmScheduleNameClash(array($monthly), $by_hour, $at)),
+	'a Monthly run four weeks on takes a month\'s name, not one with the day in it');
 $listed = file_get_contents(zfsmScheduleFile());
 file_put_contents(zfsmScheduleFile(), '{');
 same($refused(zfsmScheduleUnreadable()), zfsmScheduleRunNow('0c0c0c0c', $cfg, $calm), 'a list that can\'t be read');
