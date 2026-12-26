@@ -156,14 +156,18 @@ file_put_contents($work.'/pool/props', $props);
 file_put_contents($work.'/pool/datasets', "tank\tfilesystem\ntank/app\tfilesystem\ntank/app/db\tfilesystem\n");
 
 // Every dataset left out, as Sydney's clock went back between two runs at 02:30:01 (schedule_snapshot_test.php): neither runs.
-$was = array($at, date_default_timezone_get());
-date_default_timezone_set('Australia/Sydney');
-$cfg['snap_utc'] = 0;
-$at = 1775316601 - 3600;
-same(array('snapshot 2', array()), array($run(array())['did'][0], $run($both)['did']), 'none run when each has this run\'s snapshot');
-$cfg['snap_utc'] = 1;
-$at = $was[0];
-date_default_timezone_set($was[1]);
+$clock_back = function($lines) use ($run, $both, &$cfg, &$at) {
+	$was = array($at, date_default_timezone_get());
+	date_default_timezone_set('Australia/Sydney');
+	$cfg['snap_utc'] = 0;
+	$at = 1775316601 - 3600;
+	$did = array($run($lines)['did'][0], $run($lines + $both)['did']);
+	$cfg['snap_utc'] = 1;
+	$at = $was[0];
+	date_default_timezone_set($was[1]);
+	return $did;
+};
+same(array('snapshot 2', array()), $clock_back(array()), 'none run when each has this run\'s snapshot');
 
 // One that doesn't end, and ignores being asked to: ended with all it started, and the run goes on.
 $GLOBALS['zfsm_command_wait'] = 1;
@@ -201,10 +205,13 @@ same(array(array($taken.'. The Before command failed (exit code 1), so files may
 // Copies under a dataset: the commands run around one snapshot of them all, before anything is sent.
 $folders = "tank\tfilesystem\ntank/app\tfilesystem\ntank/app/db\tfilesystem\nbackup\tfilesystem\ndisk1\tfilesystem\n";
 $copied = 'Scheduled copies under backup: 2 of 2 dataset(s) copied';
-// One run of the copies from the start, its destroys left out of 'did'; 'left', each snapshot it leaves here, by its dataset, with the copy's tag.
-$copy = function($lines) use ($run, $work, $folders, $read) {
+$fresh = function() use ($work, $folders) {
 	file_put_contents($work.'/pool/datasets', $folders);
 	foreach (array('marks', 'props', 'holds') as $file) file_put_contents($work.'/pool/'.$file, '');
+};
+// One run of the copies from the start, its destroys left out of 'did'; 'left', the dataset of each snapshot it leaves here, with a tag not the copies'.
+$copy = function($lines) use ($run, $fresh) {
+	$fresh();
 	$ran = $run($lines + array('dest' => 'backup/'));
 	$left = array();
 	foreach (array('tank/app', 'tank/app/db') as $zdataset) foreach (zfsmKeepSnapshots($zdataset) as $snapshot) $left[] = $zdataset.($snapshot['tag'] === zfsmKeepTag('', 'backup/') ? '' : ' '.$snapshot['tag']);
@@ -215,6 +222,9 @@ $both_left = array('tank/app', 'tank/app/db');
 same(array(0, $sent, array($copied), array(), $both_left), $parts($copy($both), 'code', 'did', 'log', 'said', 'left'), 'copies, in order, and only logged');
 same(array(0, $sent, array($copied), array(), $both_left), $parts($copy($both + array('every' => 'called', 'minute' => 0)), 'code', 'did', 'log', 'said', 'left'), 'by a script too');
 same(array('snapshot 1', 'send tank/app', 'snapshot 1', 'send tank/app/db'), $copy(array())['did'], 'with no commands each takes its own');
+
+$fresh();
+same(array('snapshot 1', array()), $clock_back(array('dest' => 'backup/')), 'none run with nothing to copy');
 
 // Save gives both parts that repeat the same ones, and the dialog shows them from either; so does each row in Settings.
 $pair = function($snapshots, $copies, $before = 'docker stop app', $after = 'docker start app') use ($cfg, $part, $held) {
