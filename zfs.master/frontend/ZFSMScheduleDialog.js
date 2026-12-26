@@ -117,7 +117,7 @@ function zfsmFolderCopyHtml(own) {
 		+zfsmEscape(own ? own.folder : '')+'" aria-describedby="zfsm-folder-dest-hint"></label>'
 		+zfsmHint('zfsm-folder-dest-hint', 'A folder already there under /mnt, on a disk or pool: tank/data goes into &lt;folder&gt;/tank_data.', 'folder-copies')+'</p>'
 		+'<p style="margin:.5em 0"><label style="display:block">Copy:<select id="zfsm-folder-copy" style="width:100%" aria-describedby="zfsm-folder-copy-hint">'+kinds+'</select></label>'
-		+zfsmHint('zfsm-folder-copy-hint', 'Mirror: the folder matches the dataset, but dated versions stay where the dataset has none left. Dated versions: each run adds a folder named by this server\'s date and time, which shares unchanged files with the one before.', 'folder-copies')+'</p>'
+		+zfsmHint('zfsm-folder-copy-hint', 'Mirror: matches the dataset, but dated versions stay where it has none. Dated versions: each run adds a folder named by server date and time, sharing unchanged files with the last.', 'folder-copies')+'</p>'
 		+zfsmRepeatHtml('zfsm-folder', 'Repeat:', zfsmRepeatChoicesThatRun(), own || {every: 'days'})
 		+'<p id="zfsm-folder-keep-row" style="margin:.5em 0;display:none"><label style="display:block">Versions to keep:<input id="zfsm-folder-keep" type="text" maxlength="40" style="width:100%" placeholder="all" value="'
 		+zfsmEscape(own ? own.keep : '')+'" aria-describedby="zfsm-folder-keep-hint"></label>'

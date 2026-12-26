@@ -57,7 +57,7 @@ assert.deepEqual(section.map(help => [labels.get(help)[0] ?? null, words(help)])
   ['Leave Out:', 'Datasets at the top of'], ['Note:', 'Each snapshot this schedule takes'], ['Replicate Every Dataset:', 'Copies every dataset in every'], ['Copy Under:', 'The dataset the copies go'],
   ['Cron Line:', 'Five fields, as in the'], ['Snapshots To Keep:', 'A number keeps the newest'], ['Copy Keeps:', 'What each copy keeps. Empty'],
   ['Leave Out:', 'Datasets at the top of'], ['Copy Every Dataset to a Folder:', 'Copies the files of every'], ['Folder:', 'A folder already there under'],
-  ['Copy:', 'Mirror: the folder matches the'], ['Cron Line:', 'Five fields, as in the'], ['Versions To Keep:', 'As Snapshots To Keep, counted'], ['Leave Out:', 'Datasets at the top of'],
+  ['Copy:', 'Mirror: matches the dataset, but'], ['Cron Line:', 'Five fields, as in the'], ['Versions To Keep:', 'As Snapshots To Keep, counted'], ['Leave Out:', 'Datasets at the top of'],
   [null, 'Every schedule on this server,']], 'each Schedules help opens from its own setting');
 assert.deepEqual([...helps.filter(help => help.textContent.trim().split(/\s+/).length > 40).map(words)], [], 'no help is over 40 words');
 

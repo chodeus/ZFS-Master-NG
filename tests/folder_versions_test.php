@@ -305,19 +305,21 @@ $run($t[4], $g);
 putenv('PATH='.$path);
 same(array(1, true), array(count(preg_grep('/ was copied, but not every file: .*Dated versions stay|Dated versions stay .* was copied, but not every file: /', $told)), is_dir("$e/$jobs/$first") && is_dir("$e/late/$first")), 'nor after a copy not whole');
 same(array(0, $after, $stay, 0, $after, $stay), array($run($t[5], $g), $files(), $told, $run($t[6], $g), $files(), $told), 'a mirror keeps the dated versions of what is gone, and removes those removed from the dataset');
+// PHP 7.4's escapeshellarg drops the \xc3\xa9 of $jobs.
+$quoted = function(...$paths) { return " '".implode("' '", $paths)."'"; };
 // One rm can't remove, as above, stays, named; the next run removes it.
 mkdir("$e/$jobs/$first/x", 0755, true);
-exec('mount -t tmpfs tmpfs '.escapeshellarg("$e/$jobs/$first/x"));
+exec('mount -t tmpfs tmpfs'.$quoted("$e/$jobs/$first/x"));
 $rc = $run($t[7], $g);
 same(array(1, 1, true), array($rc, count(preg_grep('/ 1 of 1 dataset\(s\) copied\. Dated versions stay .*; and 2 more\. Version '.$first.' of tank\/gone was not removed: rm: /', $told)), is_dir("$e/$jobs/$first/x")), 'a version removed from the dataset that rm can\'t remove');
-exec('umount '.escapeshellarg("$e/$jobs/$first/x"));
+exec('umount'.$quoted("$e/$jobs/$first/x"));
 same(array(0, $after, $stay), array($run($t[8], $g), $files(), $told), 'gone at the next run');
 // One the dataset has as a link now: its copy is that link, and stays.
-exec('rm -rf '.escapeshellarg("$gone/$jobs/$second"));
+exec('rm -rf'.$quoted("$gone/$jobs/$second"));
 symlink('/elsewhere', "$gone/$jobs/$second");
 same(array(0, $stay, true), array($run($t[9], $g), $told, is_link("$e/$jobs/$second")), 'a dated folder that is a link now');
 // A folder that is a link now, to one with a version of the same name: rsync can't put the link over the versions, so the run names where they stay.
-exec('rm -rf '.escapeshellarg("$gone/$jobs").' '.escapeshellarg("$e/of (x)").' '.escapeshellarg("$e/empty").' '.escapeshellarg("$e/kid"));
+exec('rm -rf'.$quoted("$gone/$jobs", "$e/of (x)", "$e/empty", "$e/kid"));
 $put(array("$work/other/$first/o.txt", "$gone/docs/$first/d.txt"));
 $run($t[10], $g);
 exec('rm -rf '.escapeshellarg("$gone/docs"));
