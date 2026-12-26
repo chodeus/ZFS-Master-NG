@@ -155,7 +155,7 @@ function zfsmDiagNamePattern() {
 			.'|(?<key>\b(?:ssh-(?:ed25519|rsa|dss)|ecdsa-sha2-[\w-]+|sk-[\w-]+@openssh\.com)[ \t]+(?<blob>AAAA[0-9A-Za-z+/]+=*))'
 			.'|(?<query>(?<=[\w/.])\?[\w%.-]+=[^\s"\'<>]*|\b(?:host|referrer|server): ?(?:"[^"]*"|[^\s,]*))'
 			// Any verb, receive-zstd's too: a refusal quotes whatever the sender asked.
-			.'|(?<request>zfsm-replica 1 [a-z][a-z-]* )(?<hex>[0-9a-f]{2,})'
+			.'|(?<request>zfsm-replica 1 [a-z][a-z-]* )(?<hex>[0-9a-f]{2,}(?: [0-9a-f]{2,}(?!\w))*)'
 			.'|(?<since>(?<=changes since )[^)\t\r\n]+)'
 			// A copy on another server is one name inside its area, with nothing to mark it (zfsmReplicaTargetWhere, zfsmReplicatePlan).
 			.'|(?<bare>(?<= to )[^\s/][^/\r\n]*?(?= on server )|(?<=one name with no slash, such as )[^\s/][^/\r\n]*?(?=[\r\n]|\z))'
@@ -194,10 +194,14 @@ function zfsmDiagAnonMatch($text, $match, $ends = "\t\n") {
 	if ($match['resume'][0] !== null) return array('(a resume token, left out)', $end);
 	if ($match['key'][0] !== null) return array('(a key, SHA256:'.rtrim(base64_encode(hash('sha256', (string)base64_decode($match['blob'][0]), true)), '=').')', $end);
 	if ($match['query'][0] !== null) return array(($found[0] === '?' ? '?' : explode(':', $found, 2)[0].': ').'(left out)', $end);
-	// A request names its dataset as hex (include/ZFSMReplicaServe.php), of any pool; a log line may hold only the first of it.
+	// A request names its dataset, and a clone's origin, as hex (include/ZFSMReplicaServe.php), of any pool; a log line may hold only the first of it.
 	if ($match['hex'][0] !== null) {
-		$named = explode('/', (string)hex2bin(substr($match['hex'][0], 0, strlen($match['hex'][0]) & ~1)), 2);
-		return array($match['request'][0].'(as hex) '.$named[0].zfsmDiagNameTokens(isset($named[1]) ? '/'.$named[1] : ''), $end);
+		$names = array_map(function($hex) {
+			$name = (string)hex2bin(substr($hex, 0, strlen($hex) & ~1));
+			$pool = strcspn($name, '/@#');
+			return substr($name, 0, $pool).zfsmDiagNameTokens((string)substr($name, $pool));
+		}, explode(' ', $match['hex'][0]));
+		return array($match['request'][0].'(as hex) '.implode(' ', $names), $end);
 	}
 	// The plugin writes the snapshot's short name there, with nothing to mark it (zfsmReplicaShortName).
 	if ($match['since'][0] !== null || $match['bare'][0] !== null) return array(zfsmDiagToken($found), $end);

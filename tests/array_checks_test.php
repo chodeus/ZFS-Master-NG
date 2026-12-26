@@ -430,13 +430,19 @@ $serve('zfsm-replica 1 hello');
 runProcess('zfs', array('snapshot', 'cache/data@sent'));
 exec(escapeshellarg(zfsmCommandPath('zfs')).' send cache/data@sent > '.escapeshellarg($work.'/stream').' 2>/dev/null');
 putenv('ZFSM_TEST_RECV_FAIL=1');
-$receive = function($stream) use ($work) {
+$receive = function($stream, $with = '') use ($work) {
 	$io = array(fopen($stream, 'r'), fopen($work.'/out', 'w'), fopen($work.'/err', 'w'));
-	$code = zfsmServeReplica('zfsm-replica 1 receive '.bin2hex('backup/replicas/tower/data'), 'backup/replicas/tower', $io);
+	$code = zfsmServeReplica('zfsm-replica 1 receive '.bin2hex('backup/replicas/tower/data').$with, 'backup/replicas/tower', $io);
 	foreach ($io as $handle) fclose($handle);
 	return array($code, file_get_contents($work.'/err'));
 };
 same(1, $receive('zfsmstop://'.$work.'/stream')[0], 'a receive here an array stop ends');
+// A clone's copy sent whole (zfsmReplicaCloneTwin) has nothing kept for the next run.
+foreach (array(array('clone', 'cache/data@sent', 'cache/twin'), array('snapshot', 'cache/twin@k')) as $args) same(0, runProcess('zfs', $args)['code'], 'zfs '.implode(' ', $args));
+exec(escapeshellarg(zfsmCommandPath('zfs')).' send -i cache/data@sent cache/twin@k > '.escapeshellarg($work.'/cloned').' 2>/dev/null');
+$GLOBALS['zfsm_stopping'] = false;
+same(1, $receive('zfsmstop://'.$work.'/cloned', ' '.bin2hex('backup/replicas/tower/other@sent').' whole')[0], 'and one of a clone sent whole');
+same(1, $logged('/ notice \[\d+\] Replication from an unknown address into backup\/replicas\/tower\/data stopped: the array here is stopping\. The next run of the sender starts again\.$/'), 'which says it starts again');
 putenv('ZFSM_TEST_RECV_FAIL');
 same(1, $logged('/ notice \[\d+\] Replication from an unknown address into backup\/replicas\/tower\/data stopped: the array here is stopping\. The next run of the sender carries on\.$/'), 'the receive logged why');
 // One that takes its slot once the stop began gives it back (zfsmJobStopNow).

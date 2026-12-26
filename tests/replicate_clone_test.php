@@ -168,7 +168,7 @@ same(0, $run('tank/enc', 'e', 'backup/enc'), 'tank/enc is copied raw');
 $reset();
 same(0, $run('tank/ekeep', 'k', 'backup/ekeep'), 'then its clone');
 same(array(array('send -P -v -w -i tank/enc@e tank/ekeep@k'), array('receive -s -u -o readonly=on -o canmount=noauto -o origin=backup/enc@e backup/ekeep')), array($calls('send'), $calls('receive')), 'raw, as a clone');
-same(array('backup/enc', array('encryption' => 'aes-256-gcm', 'keystatus' => 'unavailable', 'decrypted' => false)), array($get('encryptionroot', 'backup/ekeep'), zfsmReplicaTargetCrypt(array('server' => ''), 'backup/ekeep')[0]), 'locked with the key of tank/enc\'s copy');
+same(array('backup/enc', array('encryption' => 'aes-256-gcm', 'root' => 'backup/enc', 'keystatus' => 'unavailable', 'decrypted' => false)), array($get('encryptionroot', 'backup/ekeep'), zfsmReplicaTargetCrypt(array('server' => ''), 'backup/ekeep')[0]), 'locked with the key of tank/enc\'s copy');
 same('full', $mode('tank/ekeep', 'k', 'backup/ekeep2', array('decrypt' => true)), 'picked Decrypted, it is no clone of a raw copy');
 $props = $read('pool/props');
 $pool('props', array_merge($props, array("backup/enc\tkeystatus\tavailable")));
@@ -193,7 +193,7 @@ same('full', $mode('tank/ekeep', 'k', 'backup/locked/raw'), 'picked Raw, it is n
 foreach (array('ZFSM_TEST_PROP_FAIL=tank/keep origin' => "The origin of tank/keep could not be read: cannot get property for 'tank/keep': Input/output error",
 	'ZFSM_TEST_MARKS_FAIL=tank/data' => 'The snapshots of tank/data could not be read', 'ZFSM_TEST_MARKS_FAIL=backup/locked/data' => 'The snapshots of backup/locked/data could not be read',
 	'ZFSM_TEST_CRYPT_FAIL=backup/locked/data' => "The encryption of backup/locked/data could not be read: cannot get property for 'backup/locked/data': permission denied",
-	'ZFSM_TEST_EACH_FAIL=encryptionroot' => "The encryption root of backup/locked/data could not be read: cannot get property for 'backup/locked': Input/output error") as $fail => $why) {
+	'ZFSM_TEST_CRYPT_FAIL=backup/locked' => "The encryption root of backup/locked could not be read: cannot get property for 'backup/locked': permission denied") as $fail => $why) {
 	putenv($fail);
 	same($why, $mode('tank/keep', 'k', 'backup/locked/keep'), $fail);
 	putenv(strstr($fail, '=', true));
@@ -202,9 +202,9 @@ foreach (array('ZFSM_TEST_PROP_FAIL=tank/keep origin' => "The origin of tank/kee
 runProcess('zfs', array('destroy', '-r', 'backup/locked/data'));
 same('full', $mode('tank/keep', 'k', 'backup/locked/keep'), 'with that copy destroyed, in full');
 
-// A trusted server's checker takes no clone's stream: its plan stays in full, and nothing is read for it.
+// A trusted server whose older checker takes no clone's stream: its plan stays in full, and no copy is read for it (replica_clone_server_test.php).
 $reset();
-same(array(array('mode' => 'full'), array()), array(zfsmReplicaPlanClone(array('mode' => 'full'), array('server' => 'nas', 'area' => 'tank/copies'), 'tank/keep'), $read('calls.log')), 'to a trusted server in full');
+same(array(array('mode' => 'full'), array()), array(zfsmReplicaPlanClone(array('mode' => 'full'), array('server' => 'nas', 'area' => 'tank/copies', 'can' => array('zstd', 'holder', 'crypt', 'note')), 'tank/keep'), preg_grep('/ origin /', $read('calls.log'), PREG_GREP_INVERT)), 'to a trusted server in full');
 
 // A volume's clone: no /dev/zvol device either.
 file_put_contents($work.'/pool/datasets', "tank/vol\tvolume\ntank/vkeep\tvolume\n", FILE_APPEND);

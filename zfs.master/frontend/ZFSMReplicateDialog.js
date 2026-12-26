@@ -84,7 +84,7 @@ function zfsmReplicatePlanHtml(plan) {
 	let html = say(plan.replace ? (plan.newer ? esc(plan.newer) : 'The copy there no longer matches this dataset')+'. It is renamed to '+esc(plan.replace)+' (named for the time the run starts), and everything is sent again'+size+'.'
 		: plan.mode === 'resume' ? 'Carries on from where the last run to this copy stopped'+size+'.'
 		: plan.mode === 'incremental' ? 'Sends only the changes since '+esc(plan.since)+size+'.'
-		: plan.mode === 'clone' ? 'Sends only the changes since '+esc(plan.base)+', which this dataset was made from'+size+'. The copy is a clone of '+esc(plan.origin)+', which can\'t be removed while this copy is there.'
+		: plan.mode === 'clone' ? 'Sends only the changes since '+esc(plan.base)+', which this dataset was made from'+size+'. The copy is a clone of '+esc(plan.origin)+(plan.server ? ' on '+esc(plan.server) : '')+', which can\'t be removed while this copy is there.'
 		: 'The first replication sends everything'+size+'.');
 	// Make Permanent's mark (zfsmReplicaPlanRoll): the copy goes back first.
 	if (plan.rollback) html = say('First it rolls the copy back to '+esc(plan.rollback.to)+', destroying '+esc(plan.rollback.gone)+' there, which this dataset does not have.')+html;

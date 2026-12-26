@@ -250,6 +250,8 @@ $log_lines = array(
 	'Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryCopy (carried on from where it stopped) started: zfs send -P -v -t '.$resume.' | zfs receive -s tank/CanaryCopy',
 	// To a server since removed from remotes.json: only "on server" names it, and the word net alone would keep its "backup".
 	'Replication of tank/CanaryDs One@CanarySnapA to remotepool/CanaryArea/CanaryTower/CanaryRemoteCopy on server canary.backup (in full) started: zfs send -P -v -L tank/CanaryDs One@CanarySnapA | ssh 10.0.20.99 zfsm-replica 1 receive '.bin2hex('remotepool/CanaryArea/CanaryTower/CanaryRemoteCopy'),
+	// A clone's first copy to another server names its origin there as a second hex value.
+	'Replication request from 203.0.113.77 refused: No receive can start (zfsm-replica 1 receive '.bin2hex('remotepool/CanaryArea/CanaryTower/CanaryRemoteCopy').' '.bin2hex('remotepool/CanaryArea/CanaryTower/CanaryOrigin@CanarySnapA').' whole)',
 	$action('ZFS Replication', 'tank/CanaryDs One', 'Replication to CanaryTyped/Name on server canary.backup not started: On canary.backup the copy goes inside remotepool/CanaryArea/CanaryTower, so give it one name with no slash, such as Canary Name'),
 	// To a ZFS host (hosts.json): its receive line as the run logs it, quoted, and lines that name the user it logs in as.
 	'Replication of tank/CanaryDs One@CanarySnapA to hostpool/CanaryHostDir/CanaryHost Copy on server canaryhostbox (in full) started: zfs send -P -v -L tank/CanaryDs One@CanarySnapA | '
@@ -610,6 +612,7 @@ has(' started: zfs send -P -v -t (a resume token, left out) | zfs receive -s tan
 $remote = 'remotepool/'.$token('CanaryArea').'/'.$token('CanaryTower').'/'.$token('CanaryRemoteCopy');
 same(1, preg_match('~ to '.preg_quote($remote.' on server '.$token('canary.backup').' (in full) started: zfs send -P -v -L tank/'.$ds.'@'.zfsmDiagToken('CanarySnapA').' | ssh ', '~').'ip-[0-9a-f]{8} '
 	.preg_quote('zfsm-replica 1 receive (as hex) '.$remote, '~').'\n~', $log), 'a copy on another server: its pool stays as a pool here does, its server is a token though no longer in remotes.json, and its request is read from hex: '.$log);
+has('(zfsm-replica 1 receive (as hex) '.$remote.' remotepool/'.$token('CanaryArea').'/'.$token('CanaryTower').'/'.$token('CanaryOrigin').'@'.zfsmDiagToken('CanarySnapA')." whole)\n", $log, 'a clone\'s request there: both its names are read from hex');
 has('ZFS Replication: tank/'.$ds.' failed: Replication to '.$token('CanaryTyped').'/'.$token('Name').' on server '.zfsmDiagToken('canary.backup').' not started: On '.zfsmDiagToken('canary.backup').' the copy goes inside remotepool/'.$token('CanaryArea').'/'.zfsmDiagToken('CanaryTower').', so give it one name with no slash, such as '.$token('Canary Name')."\n", $log,
 	'a refusal to send there: its area is its pool and tokens, and the name it gives as its example is one token');
 has('ZFS Replication: tank/'.$ds.' failed: Replication to '.$token('CanaryGone').' on server '.zfsmDiagToken('media').' not started: '.zfsmDiagToken('media').' does not accept this server?s key: copy the line shown under '.zfsmDiagToken('media').' here', $log,
@@ -1188,6 +1191,10 @@ same(array(0, 'false', false), $rewrite(), 'a work folder that can\'t be listed 
 same('(zfsm-replica 1 exists (as hex) gonepool/'.zfsmDiagToken('Secret Share').'/'.zfsmDiagToken('x').')', zfsmDiagAnonText('(zfsm-replica 1 exists '.bin2hex('gonepool/Secret Share/x').')'), 'a request for a dataset of a pool nothing knows is not written out as text');
 foreach (array('receive-zstd', 'send-xz') as $verb) same('(zfsm-replica 1 '.$verb.' (as hex) gonepool/'.zfsmDiagToken('Secret Share').'/'.zfsmDiagToken('x').')',
 	zfsmDiagAnonText('(zfsm-replica 1 '.$verb.' '.bin2hex('gonepool/Secret Share/x').')'), 'nor one whose verb has a hyphen: '.$verb.', known or not');
+$secret = 'gonepool/'.zfsmDiagToken('Secret Share');
+foreach (array('gonepool/Secret Share@a' => $secret.'@'.zfsmDiagToken('a'), 'gonepool@Secret Share' => 'gonepool@'.zfsmDiagToken('Secret Share')) as $origin => $shown) same('receive (as hex) '.$secret.' '.$shown.' whole) failed', substr(
+	zfsmDiagAnonText('zfsm-replica 1 receive '.bin2hex('gonepool/Secret Share').' '.bin2hex($origin).' whole) failed'), 15), 'nor a clone\'s origin, the second name of a receive: '.$origin);
+same('zfsm-replica 1 exists (as hex) '.$secret.' failed', zfsmDiagAnonText('zfsm-replica 1 exists '.bin2hex('gonepool/Secret Share').' failed'), 'a word that starts as hex does is no name');
 same(array('on', '1d=>1h,1w=>1d', '5', '-', '10G', '1.5x', zfsmDiagToken('my media'), zfsmDiagToken('123Bob'), zfsmDiagToken('2024Tax')), array_map('zfsmDiagFreeValue', array('on', '1d=>1h,1w=>1d', '5', '-', '10G', '1.5x', 'my media', '123Bob', '2024Tax')),
 	'of the values an owner can write, a switch, a plan and a number with a unit stay; a word that starts with digits is no number');
 // A setting or a finding that names a dataset with nothing around it: its pool stays, and one word alone only when it is a pool.
