@@ -72,7 +72,7 @@ same(0, zfsmRunReplicate('tank/data', 'a', 'backup/data'), 'the copy, made once 
 
 // Settings: Run Now in a row that repeats, with what its dialog says; none in a None row.
 $html = zfsmSchedulesHtml($cfg);
-same(array(1, array(array('No snapshots', 'tank/data and below', '', '', '', '', '[Remove]'))), array(substr_count($html, '<input type="button" value="Run Now" data-id="0c0c0c0c" data-dataset="tank/data"'
+same(array(1, array(array('No snapshots', 'tank/data and below', '', '', '', '', '[Edit] [Remove]'))), array(substr_count($html, '<input type="button" value="Run Now" data-id="0c0c0c0c" data-dataset="tank/data"'
 	.' data-what="The copy to backup/data, every hour at :30" data-with-keep="1" onclick="zfsmScheduleRunDialog(this)">'), zfsmTestScheduleRowsOf($html, 'tank/data and below')), 'Run Now in the copy\'s row; none in the None row: '.$html);
 // Copies under a dataset: Run Now's dialog names it.
 $under = array('id' => '0e0e0e0e', 'dataset' => 'tank/data', 'dest' => 'backup/', 'server' => '', 'every' => 'hourly', 'minute' => 30, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0);

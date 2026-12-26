@@ -169,6 +169,7 @@ jobs:
           node page_dialog_test.cjs ../.webgui
           node snapshot_admin_page_test.cjs ../.webgui
           node settings_send_test.cjs ../.webgui
+          node settings_edit_test.cjs ../.webgui
 
       - name: Pull PHP ${{ matrix.php }}
         env:

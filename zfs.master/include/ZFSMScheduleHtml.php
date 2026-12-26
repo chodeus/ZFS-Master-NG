@@ -83,6 +83,15 @@ function zfsmScheduleLineButton($job, $dataset, $to, $when) {
 		.' onclick="zfsmScheduleLineDialog(this)">';
 }
 
+// Edit in the row of a schedule that covers (zfsmScheduleCovers): a dataset's own opens its Schedules dialog, Every Dataset's goes to its
+// fields above, by their rows' id prefix; '' for a repeat set in Replicate.
+function zfsmScheduleEditButton($job) {
+	if (!zfsmScheduleCovers($job)) return '';
+	$fields = zfsmScheduleFolders($job) ? 'zfsm-foldersched' : (zfsmScheduleCopiesUnder($job) ? 'zfsm-copysched' : 'zfsm-snapsched');
+	$data = $job['dataset'] === '' ? array('fields' => $fields) : array('id' => $job['id'], 'dataset' => $job['dataset']);
+	return '<input type="button" value="Edit"'.zfsmHtmlData($data).' onclick="zfsmScheduleEdit(this)">';
+}
+
 // Settings' rows of $job, one of $jobs, in a tbody of its own: its cells, with what else it does as notes under Dataset and Copy To and
 // how its last run ended under Last Run, and its buttons; then a line across for each warning.
 function zfsmScheduleRowHtml($job, $jobs, $cfg, $now) {
@@ -90,7 +99,7 @@ function zfsmScheduleRowHtml($job, $jobs, $cfg, $now) {
 	list($what, $dataset, $to, $when, $keep) = zfsmScheduleCells($job);
 	// The default changes and turns off in its own row above; a dataset's goes here too, as one whose dataset is gone can't be opened.
 	$buttons = implode(' ', array_filter(array(zfsmScheduleRepeats($job['every']) ? zfsmScheduleRunButton($job, $dataset, $to, $when) : '',
-		$job['every'] === 'called' ? zfsmScheduleLineButton($job, $dataset, $to, $when) : '', zfsmScheduleKeepButton($job, $to, $when),
+		$job['every'] === 'called' ? zfsmScheduleLineButton($job, $dataset, $to, $when) : '', zfsmScheduleEditButton($job), zfsmScheduleKeepButton($job, $to, $when),
 		$job['dataset'] !== '' ? '<input type="button" value="Remove" onclick="zfsmScheduleRemove(\''.$id.'\')">' : ''), 'strlen'));
 	$lines = function($lines, $class = '') {
 		return implode('', array_map(function($line) use ($class) { return '<div'.$class.'>'.zfsmHtml($line).'</div>'; }, array_filter($lines, 'strlen')));

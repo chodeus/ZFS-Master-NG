@@ -454,7 +454,7 @@ _(Leave Out)_:
 <dl style="display:none"></dl>
 
 :zc_settings_schedules_plug:
-> Every schedule on this server, each dataset's own too (**Main**, **Actions**, **Schedules**). **Run Now** runs one now. **Change Keep** changes what a repeat keeps. **Remove** removes a repeat, or sets a dataset's own back to Default. [Replicate repeats](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#replicate-repeats) [Array checks](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#array-checks)
+> Every schedule on this server, each dataset's own too. **Run Now** runs one now. **Edit** changes one, **Change Keep** what a repeat keeps. **Remove** removes a repeat, or sets a dataset's own back to Default. [Replicate repeats](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#replicate-repeats) [Array checks](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#array-checks)
 :end
 
 </details>
@@ -485,6 +485,8 @@ _(Diagnostics Zip)_:
 <link type="text/css" rel="stylesheet" href="<?php autov('/plugins/zfs.master/styles/zfsm-dialogs.css'); ?>">
 <script src="<?php autov('/plugins/zfs.master/frontend/ZFSMImpact.js'); ?>"></script>
 <script src="<?php autov('/plugins/zfs.master/frontend/ZFSMForm.js'); ?>"></script>
+<script src="<?php autov('/plugins/zfs.master/frontend/ZFSMScheduleDialog.js'); ?>"></script>
+<script src="<?php autov('/plugins/zfs.master/frontend/ZFSMScheduleOpen.js'); ?>"></script>
 <script>
 var zfsm_tips = <?=zfsmJson(array(
 	'refresh_interval' => _('How often the Main tab reloads pool and dataset details.'),
@@ -510,12 +512,12 @@ $('details.zfsm-section dl').each(function() {
 	if (zfsm_tips[name]) $(this).children('dt').addClass('zfsm-tip').attr({'data-tip': zfsm_tips[name], tabindex: 0});
 });
 $('textarea[name="exclusion"]').on('change', function() {
-	$.post('/plugins/zfs.master/backend/ZFSMAdmin.php', {cmd: 'validateexclusion', pattern: $(this).val()}, function(answer) {
+	$.post(zfsmAdminUrl, {cmd: 'validateexclusion', pattern: $(this).val()}, function(answer) {
 		$('#zfsm-exclusion-warning').text(answer.valid ? '' : 'This pattern is invalid and would be ignored.');
 	}, 'json');
 });
 // Outside the form, so its tick box never arms Apply. A run already going, or the last zip, shows on load.
-var zfsm_diagnostics = createZFSMDiagnostics({url: '/plugins/zfs.master/backend/ZFSMAdmin.php', download: '/plugins/zfs.master/backend/ZFSMDiagDownload.php?file=',
+var zfsm_diagnostics = createZFSMDiagnostics({url: zfsmAdminUrl, download: '/plugins/zfs.master/backend/ZFSMDiagDownload.php?file=',
 	button: $('#zfsm-diag-start'), box: $('#zfsm-diag-unraid'), status: $('#zfsm-diag-status'), link: $('#zfsm-diag-link'), report: function() { return zfsmDiagReport(window); }});
 $('#zfsm-diag-start').on('click', zfsm_diagnostics.start);
 zfsm_diagnostics.poll();
@@ -528,7 +530,7 @@ window.addEventListener('pageshow', function(event) { if (event.persisted) zfsm_
 var zfsm_send_found = null;
 var zfsm_send_asked = 0;
 function zfsmSendPost(data, done) {
-	$.post('/plugins/zfs.master/backend/ZFSMAdmin.php', data, function(answer) {
+	$.post(zfsmAdminUrl, data, function(answer) {
 		answer = answer || {};
 		// ZFSMAdmin's catch-all answers {failed: {request: why}}, with no error.
 		if (!answer.error && answer.failed) answer = {error: Object.values(answer.failed)[0] || 'The request failed'};
@@ -603,9 +605,12 @@ function zfsmSendRemove(name, list) {
 		if (!answer.error) zfsmSendServersShown(answer);
 	});
 }
-// Every Dataset's Saves, Run Now, Remove and Change Keep, one at a time, as an answer can redraw the list: all their buttons are off until it lands.
+// Every Dataset's Saves and the list's buttons, one at a time, as an answer can redraw the list: all are off until it lands.
+function zfsmSchedulesButtons() {
+	return $('#zfsm-snapsched-save, #zfsm-copysched-save, #zfsm-foldersched-save, #zfsm-schedules input[type=button]');
+}
 function zfsmSchedulesSend(data, done) {
-	var pressed = document.activeElement, buttons = $('#zfsm-snapsched-save, #zfsm-copysched-save, #zfsm-foldersched-save, #zfsm-schedules input[type=button]').prop('disabled', true);
+	var pressed = document.activeElement, buttons = zfsmSchedulesButtons().prop('disabled', true);
 	zfsmSendPost(data, function(answer) {
 		buttons.prop('disabled', false);
 		if (answer.schedules_html !== undefined) $('#zfsm-schedules').html(answer.schedules_html);
@@ -614,14 +619,46 @@ function zfsmSchedulesSend(data, done) {
 		done(answer);
 	});
 }
-// Remove: why not, under the list. Focus a redraw drops from a row goes to the last button (its Remove where it has one) of the row now
-// in that place, else of the last row, if that has any.
+// The place in the list of the row that holds element, or -1; and focus a redraw dropped from that place: to the last button (its Remove
+// where it has one) of the row now there, else of the last row, if that has any.
+function zfsmSchedulesPlace(element) {
+	return $('#zfsm-schedules tbody').index($(element).closest('#zfsm-schedules tbody'));
+}
+function zfsmSchedulesFocus(at) {
+	var rows = $('#zfsm-schedules tbody');
+	rows.eq(Math.min(at, rows.length - 1)).find('input[type=button]').last().trigger('focus');
+}
+// A list button, or after a redraw, which drops it, its row's new one of the same name.
+function zfsmSchedulesButton(button) {
+	return $(button.isConnected ? button : $('#zfsm-schedules input[type=button]').filter(function() { return this.dataset.id === button.dataset.id && this.value === button.value; }));
+}
+// Remove: why not, under the list.
 function zfsmScheduleRemove(id) {
-	var rows = function() { return $('#zfsm-schedules tbody'); };
-	var at = rows().index($(document.activeElement).closest('#zfsm-schedules tbody'));
+	var at = zfsmSchedulesPlace(document.activeElement);
 	zfsmSchedulesSend({cmd: 'scheduleremove', id: id}, function(answer) {
 		zfsmSchedulesStatus(answer);
-		if (at >= 0 && document.activeElement === document.body) rows().eq(Math.min(at, rows().length - 1)).find('input[type=button]').last().trigger('focus');
+		if (at >= 0 && document.activeElement === document.body) zfsmSchedulesFocus(at);
+	});
+}
+// Edit, from its button's data (zfsmScheduleEditButton): Every Dataset's goes to its fields above. A dataset's own opens its Schedules dialog
+// (ZFSMScheduleOpen.js); once that closes the list is read again, as Take Over and Folder Copy in it save before its own Save.
+function zfsmScheduleEdit(button) {
+	var data = button.dataset, at = zfsmSchedulesPlace(button);
+	if (data.fields) {
+		var every = document.getElementById(data.fields + '-every');
+		every.scrollIntoView({block: 'center'});
+		return every.focus();
+	}
+	zfsmSchedulesButtons().prop('disabled', true);
+	scheduleDataset(data.dataset, [], function() {
+		zfsmSchedulesSend({cmd: 'schedulelist'}, function(answer) {
+			zfsmSchedulesStatus(answer.error ? {error: 'This list may be out of date. ' + answer.error + ': reload the page'} : {});
+			// The closing dialog can still hold focus when the answer lands; focus moved elsewhere stays.
+			if (document.activeElement !== document.body && !$(document.activeElement).closest('.swal2-hide').length) return;
+			var edit = zfsmSchedulesButton(button);
+			if (edit.length) edit.trigger('focus');
+			else zfsmSchedulesFocus(at);
+		});
 	});
 }
 // Change Keep of a repeat set in Replicate, from its button's data (zfsmScheduleKeepButton); one on a trusted server has no Copy Keeps.
@@ -644,11 +681,9 @@ function zfsmScheduleKeepDialog(button) {
 				});
 			});
 		},
-		// Focus goes back to the button, or after a save, whose redraw drops it, to its row's new one, which the library can't find.
+		// Focus goes back to the button, or after a save to its row's new one, which the library can't find.
 		returnFocus: false,
-		didClose: function() {
-			$(button.isConnected ? button : $('#zfsm-schedules input[type=button]').filter(function() { return this.dataset.id === data.id && 'keep' in this.dataset; })).trigger('focus');
-		}
+		didClose: function() { zfsmSchedulesButton(button).trigger('focus'); }
 	}).then(function(result) {
 		if (result.isConfirmed) zfsmSchedulesStatus(result.value);
 	});

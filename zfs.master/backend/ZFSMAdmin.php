@@ -342,6 +342,11 @@ try {
 			echo zfsmScheduleSavedJson(zfsmScheduleRemove(zfsmPostString('id'), $zfsm_cfg), $zfsm_cfg);
 			break;
 
+		case 'schedulelist':
+			// Settings' list as it is now, once the Schedules dialog its Edit opened has closed.
+			echo zfsmJson(array('schedules_html' => zfsmSchedulesHtml($zfsm_cfg)));
+			break;
+
 		case 'schedulerun':
 			$ran = zfsmScheduleRunNow(zfsmPostString('id'), $zfsm_cfg, time());
 			echo zfsmJson(array_filter(array('said' => $ran['said'], 'error' => $ran['why'])));
