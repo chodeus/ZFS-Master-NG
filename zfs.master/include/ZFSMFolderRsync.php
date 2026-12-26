@@ -45,11 +45,11 @@ function zfsmFolderMake($folder, $to) {
 }
 
 // rsync -aHx --delete of $from into $to, less $skip ('': all), a file as in $link a hard link to it; its bytes go to the row every 2 s, an array
-// stop (zfsmJobsStop) ends it: array(its exit code, its first line of errors). With $stayed an array, dated versions stay in $to, and it gains the path of each.
+// stop (zfsmJobsStop) ends it: array(its exit code, its first line of errors). With $stayed an array, dated versions stay in $to by zfsmFolderKeepRules, and it gains the path of each.
 function zfsmFolderRsync($zdataset, $from, $to, $skip, $link = null, &$stayed = null) {
 	$excludes = array_map(function($path) { return '--exclude=/'.($path === '' ? '*' : zfsmFolderPattern($path)); }, $skip);
 	$command = array_merge(array('rsync', '-aHx', '--delete', '--info=progress2'), $link === null ? array() : array('--link-dest='.$link), $excludes,
-		$stayed === null ? array() : array('--debug=FILTER', '--filter=P '.ZFSM_FOLDER_VERSION_GLOB.'/', '--filter=P '.ZFSM_FOLDER_VERSION_GLOB.'.part/'), array($from.'/', $to.'/'));
+		$stayed === null ? array() : array_merge(array('--debug=FILTER'), zfsmFolderKeepRules($from)), array($from.'/', $to.'/'));
 	$pipes = array();
 	$process = @proc_open($command, array(0 => array('file', '/dev/null', 'r'), 1 => array('pipe', 'w'), 2 => array('pipe', 'w')), $pipes, null, null, array('bypass_shell' => true));
 	if (!is_resource($process)) return array(-1, 'rsync could not be started');
@@ -92,9 +92,21 @@ function zfsmFolderBytes($output, $bytes) {
 	return array($bytes, $partial);
 }
 
-// Each path rsync's --debug=FILTER $output says one of zfsmFolderRsync's own filters kept, in its whole lines; it writes a byte that
-// can't be printed as \#ooo.
+// rsync's rules for a mirror of $from: --delete leaves dated versions, but where the folder in $from (no link to one) holds one, as those it
+// lacks were removed from it. With $from not read through they all stay, and those at its top do: zfsmFolderMirrorOf's.
+function zfsmFolderKeepRules($from) {
+	$dated = array(ZFSM_FOLDER_VERSION_GLOB, ZFSM_FOLDER_VERSION_GLOB.'.part');
+	$found = runProcess('find', array($from.'/', '-mindepth', '2', '-type', 'd', '(', '-name', $dated[0], '-o', '-name', $dated[1], ')', '-printf', '%P\0', '-prune'));
+	$paths = ($found['code'] ?? 1) === 0 ? array_filter(explode("\0", $found['output']), 'strlen') : array();
+	$rules = array();
+	// The first rule that matches counts; /*** is a folder and all in it. In a pattern with a wildcard, \ escapes.
+	foreach (array_unique(array_map('dirname', $paths)) as $in) foreach ($dated as $name) $rules[] = '--filter=R /'.addcslashes($in, '\\*?[').'/'.$name.'/***';
+	foreach ($dated as $name) $rules[] = '--filter=P '.$name.'/';
+	return $rules;
+}
+
+// Each path rsync's --debug=FILTER $output says one of zfsmFolderKeepRules' last rules kept, in its whole lines, a byte that can't be printed as \#ooo.
 function zfsmFolderStayed($output) {
 	preg_match_all('/^\[generator\] protecting directory (.+) because of pattern '.preg_quote(ZFSM_FOLDER_VERSION_GLOB, '/').'(?:\.part)?\/\n/m', $output, $lines);
-	return array_map(function($path) { return preg_replace_callback('/\\\\#([0-7]{3})/', function($byte) { return chr(octdec($byte[1])); }, $path); }, $lines[1]);
+	return $lines[1];
 }

@@ -170,27 +170,19 @@ function zfsmFolderMirrorRefused($job, $datasets, $folder, $rows) {
 	return array_map(function($version) { return $version['held']; }, $refused);
 }
 
-// The dated versions rsync left in a mirror's copy of $zdataset at $to ($stayed: zfsmFolderRsync's) that $from, its snapshot, lacks: where the
-// folder there still holds one, they were removed from it, so they go here too, once all was copied ($whole). array(whose folders keep some, why some did not go).
-function zfsmFolderMirrorStayed($zdataset, $from, $to, $stayed, $whole) {
-	$kept = $failed = array();
+// The folders, as named by zfsmFolderNamed, in which a mirror of $zdataset, its snapshot at $from, kept dated versions it lacks ($stayed: zfsmFolderRsync's).
+function zfsmFolderMirrorKept($zdataset, $from, $stayed) {
+	$kept = array();
 	clearstatcache(true);
 	$base = realpath($from);
 	foreach ($stayed as $path) {
 		$in = strpos($path, '/') === false ? '' : '/'.dirname($path);
 		// What a link there leads to is not the dataset's.
-		$real = $base !== false && realpath($from.$in) === $base.$in;
-		if ($real && @lstat($from.'/'.$path) !== false) continue;
-		$there = $real && zfsmFolderDated($from.$in);
-		$name = zfsmFolderNamed($zdataset.$in);
-		if (!$there) $kept[$name] = $name;
-		elseif ($whole && !zfsmJobStopping()) {
-			$why = zfsmFolderVersionRemove($to.'/'.$path);
-			if ($why !== '') $failed[] = 'Version '.basename($path).' of '.$name.' was not removed: '.$why;
-		}
+		if ($base !== false && realpath($from.$in) === $base.$in && @lstat($from.'/'.$path) !== false) continue;
+		$kept[] = zfsmFolderNamed($zdataset.$in);
 	}
 	sort($kept, SORT_STRING);
-	return array($kept, zfsmKeepFirst($failed));
+	return array_values(array_unique($kept));
 }
 
 // $name, a dataset's folder, or the nearest above it that could be a dataset's name: diagnostics find the end of no other.

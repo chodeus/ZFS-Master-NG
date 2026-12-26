@@ -311,7 +311,7 @@ same(array('the folder copies of tank/apps/kid4 and below' => 'copies into /mnt/
 // Its own Dated versions at its place in the copy above: a mirror's runs leave them there, and one above of Dated versions leaves all.
 $kid = array('id' => 'f2f2f2f2', 'folder' => 'versions') + $base;
 $place = '/mnt/disk1/backup/tank_apps/';
-foreach (array('mirror' => array('kid4', 'kid5', 'the dated versions of the old name stay until you remove them'), 'versions' => array('kid5', 'kid6', 'the copy of the old name stays as it was until you remove it')) as $above => list($old, $new, $stays)) {
+foreach (array('mirror' => array('kid4', 'kid5', 'the dated versions of the old name were kept for you to remove'), 'versions' => array('kid5', 'kid6', 'the copy of the old name stays as it was until you remove it')) as $above => list($old, $new, $stays)) {
 	mkdir($root.$place.$old.'/2026-01-01_0300', 0755, true);
 	file_put_contents(zfsmScheduleFile(), json_encode(array(array('folder' => $above) + $every, array('dataset' => 'tank/apps/'.$old) + $kid)));
 	same(array('the folder copies of tank/apps/'.$new.' and below' => 'copies into '.$place.$new.' from its next run; '.$stays.': '.$place.$old), $said('tank/apps/'.$old, 'tank/apps/'.$new), 'a rename below a copy above of '.$above);
@@ -326,7 +326,7 @@ $destroyed = function($folder, $made) use ($root, $place, $every, $kid, $pool, $
 	same(array(array(), array($every['id'])), array($answer['failed'], array_column(zfsmScheduleRead()['valid'], 'id')), 'destroyed, and its schedule removed');
 	return $answer['said'] ?? null;
 };
-$stay = array('the folder copies of tank/apps/kid7 and below' => 'the dated versions of tank/apps/kid7 stay until you remove them: '.$place.'kid7');
+$stay = array('the folder copies of tank/apps/kid7 and below' => 'the dated versions of tank/apps/kid7 were kept for you to remove: '.$place.'kid7');
 same(array($stay, $stay, null, null), array($destroyed('versions', '2026-01-01_0300'), $destroyed('versions', '2026-01-01_0300.part'), $destroyed('versions', ''), $destroyed('mirror', 'sub')), 'a destroy');
 // Both folders of one with two; and Copy Every Dataset to a Folder's, but not for one below the top of a pool.
 $gone = function($zdataset, $jobs) use ($pool, $datasets) {
@@ -340,7 +340,7 @@ foreach (array($place.'kid7', '/mnt/disk2/b/tank_apps/kid7', '/mnt/disk2/b/tank_
 $dated = array('dest' => '/mnt/disk2/b', 'folder' => 'versions') + $every;
 $two = array(array('dataset' => 'tank/late') + $kid, array('id' => 'f3f3f3f3', 'dataset' => 'tank/late', 'dest' => '/mnt/disk2/b') + $kid);
 mkdir($root.'/mnt/disk1/backup/tank_late/2026-01-01_0300', 0755, true);
-$late = 'the dated versions of tank/late stay until you remove them: ';
+$late = 'the dated versions of tank/late were kept for you to remove: ';
 same(array(array('the folder copies of tank/late and below' => $late.'/mnt/disk1/backup/tank_late; '.$late.'/mnt/disk2/b/tank_late'), array('Copy Every Dataset to a Folder' => $late.'/mnt/disk2/b/tank_late'),
 	array('the folder copies of tank/late and below' => $late.'/mnt/disk2/b/tank_late'), null),
 	array($gone('tank/late', $two), $gone('tank/late', array($dated)), $gone('tank/late', array($two[1], $dated)), $gone('tank/apps/kid7', array($dated))), 'a destroy of one with two folders, in a copy of every dataset, or with both in one folder');
