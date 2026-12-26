@@ -22,7 +22,7 @@ function zfsmScheduleCopiesReasons($again, $long, $waiting, $awaited, $held, $un
 }
 
 // Of $ran, each array(a dataset, whether it was copied, what zfsmScheduleCopiesOne said, its line): the datasets copied, those of them with a
-// problem, those whose copy was rolled back, the problems, the news (a rollback in a run that worked), a notification's lines, problems first.
+// problem, those whose copy was rolled back, the problems, the news (a rollback in a run that worked), a notification's lines of the problems and of the news.
 function zfsmScheduleCopiesTold($ran) {
 	$copied = $wrong = $rolled = $problems = $news = $lines = $good = array();
 	foreach ($ran as list($zdataset, $made, $said, $line)) {
@@ -38,7 +38,7 @@ function zfsmScheduleCopiesTold($ran) {
 			$good[] = $line;
 		}
 	}
-	return array($copied, $wrong, $rolled, $problems, $news, array_merge($lines, $good));
+	return array($copied, $wrong, $rolled, $problems, $news, array($lines, $good));
 }
 
 // $text, what the run of $zdataset to $zdest on $target said (zfsmRunReplicate), or why it had none, as a line: the dataset, then why it was not

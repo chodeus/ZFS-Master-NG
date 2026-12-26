@@ -341,7 +341,7 @@ $parity = 'Not copied while a Parity-Check runs, as each reads or writes an arra
 $heldRun = 'ZFS Folder Copies skipped: Folder copies of tank/app and below: 0 of 2 dataset(s) copied. Left out: '.$away.'; tank/app/vol is a volume, which holds no files. '.$parity.'tank/app, tank/app/kid.';
 zfsmJobTold(null);
 same(array(0, array($heldRun), array(), array('skipped', 'skipped')), array($run(), $told, $ours(), zfsmJobToldTypes()), 'a parity check holds copies into a folder on an array disk, left undone for a call that waits');
-same(array('Folder copies of tank/app and below: 0 of 2 datasets copied. Waiting for a parity operation to end: 2. Left out: tank/app/away and 1 more', array($left, $parity.'tank/app, tank/app/kid')), $notice, 'and its notification');
+same(array('Folder copies of tank/app and below: 0 of 2 datasets copied. Waiting for a Parity-Check to end: 2. Left out: tank/app/away and 1 more', array($left, $parity.'tank/app, tank/app/kid')), $notice, 'and its notification');
 zfsmJobTold(null);
 same(array(0, array($head.'.'), array()), array($run('/mnt/disk1/app/backup'), $told, zfsmJobToldTypes()), 'not those into a folder on a pool');
 // A user share's: held when its folder is on an array disk now (a ZFS one mounts each share's dataset below /mnt/diskN), or when its

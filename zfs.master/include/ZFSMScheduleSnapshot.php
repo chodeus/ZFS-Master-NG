@@ -351,14 +351,14 @@ function zfsmScheduleSnapshotsTaken($job, $jobs, $cfg, $now, $wait) {
 		zfsmScheduleSnapshotNotice($count.' datasets'.$of, $self === '' ? array() : array($job['dataset'] => $self), $failed, $stayed, $again, $unread));
 }
 
-// A run's notification (zfsmScheduleRunNotice): $count, then a line for why its own dataset was not taken ($self, by name), each snapshot not taken
-// ($failed) and each its Keep could not remove ($stayed), then those left out ($again) and the datasets not read.
+// A run's notification (zfsmScheduleRunNotice): $count; a line for why its own dataset was not taken ($self, by name) and each snapshot not taken
+// ($failed), and for each its Keep could not remove ($stayed); those left out ($again) and the datasets not read.
 function zfsmScheduleSnapshotNotice($count, $self, $failed, $stayed, $again, $unread) {
 	$before = function($items, $end) { return array_map(function($item) use ($end) { return (string)strstr($item, $end, true); }, $items); };
 	$named = array('Not taken' => array_merge(array_keys($self), $before($failed, '@')), 'Keep could not remove' => $before($stayed, ' ('), 'Skipped' => $again);
-	$lines = array_merge(array_values($self), array_map(function($snapshot) { return 'Could not take '.$snapshot; }, $failed),
-		array_map(function($snapshot) { return zfsmKeepStayed('Keep', array($snapshot), 'run'); }, $stayed));
-	return zfsmScheduleRunNotice($count, $named, 0, $unread !== '', $lines,
+	$untaken = array_merge(array_values($self), array_map(function($snapshot) { return 'Could not take '.$snapshot; }, $failed));
+	$kept = array_map(function($snapshot) { return zfsmKeepStayed('Keep', array($snapshot), 'run'); }, $stayed);
+	return zfsmScheduleRunNotice($count, $named, 0, $unread !== '', array($untaken, $kept),
 		array_values(array_filter(array(substr(zfsmScheduleTakenBeforeSaid($again), 2), $unread !== '' ? 'Not every dataset could be read: '.$unread : ''), 'strlen')));
 }
 

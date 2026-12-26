@@ -236,10 +236,10 @@ same(array(array('Not copied while part of a switch to an older snapshot, until 
 	array('Not copied while part of a switch to an older snapshot, until each is switched back or made permanent (a)', 'Not copied yet, because the copy of the dataset above each is missing (d/e); waiting for Take Over: a/b, d')),
 	array(zfsmScheduleCopiesReasons(array(), array(), array(), array('a/b'), array(), '', array('a', 'a/b/c')), zfsmScheduleCopiesReasons(array(), array(), array('d/e'), array('a/b', 'd'), array(), '', array('a'))),
 	'a Take Over waited for is named once, also when each that waits is part of a switch');
-// The short text says each part a run can have, naming one dataset of each; seven lines are five and how many more, before the reasons.
+// The short text says each part a run can have, naming one dataset of each; seven lines are five and how many more, before the news and the reasons.
 same(array('1 of 9 datasets copied to backup. Not every dataset could be read. Waiting for a parity operation to end: 2. Not copied: a/b and 2 more. Copied, but with a problem: a/c. Copy rolled back first: a/h. Skipped: a/f and 1 more',
-	array('1', '2', '3', '4', '5', 'and 2 more', 'why')), zfsmScheduleRunNotice('1 of 9 datasets copied to backup',
-		array('Not copied' => array(3 => 'a/b', 5 => 'a/d', 6 => 'a/e'), 'Copied, but with a problem' => array('a/c'), 'Copy rolled back first' => array('a/h'), 'Skipped' => array('a/f', 'a/g'), 'None' => array()), 2, true, array('1', '2', '3', '4', '5', '6', '7'), array('why')), 'each part');
+	array('1', '2', '3', '4', '5', 'and 2 more', 'news', 'why')), zfsmScheduleRunNotice('1 of 9 datasets copied to backup',
+		array('Not copied' => array(3 => 'a/b', 5 => 'a/d', 6 => 'a/e'), 'Copied, but with a problem' => array('a/c'), 'Copy rolled back first' => array('a/h'), 'Skipped' => array('a/f', 'a/g'), 'None' => array()), 2, true, array(array('1', '2', '3', '4', '5', '6', '7'), array('news')), array('why')), 'each part');
 $nas = array('server' => 'nas', 'area' => 'pool/area');
 same(array('a: sent in full. The mark', 'a: failed: a@x is gone', 'a b: changes since x. The copy was first rolled back, destroying y', 'a: its copy holds x y, which this dataset doesn\'t, so it can\'t be updated without destroying it',
 	'a: its copy holds x, which this dataset doesn\'t, so it can\'t be updated without destroying it', 'a: ssh to nas failed', 'a: is gone, so it was not copied', 'a: The dataset to hold the copies below b could not be made: no space'),
@@ -259,7 +259,7 @@ $left = 2;
 list($code, $said) = zfsmScheduleCopiesOne(array('keep' => 1) + $every, 'tank/data', 'backup/tank/data', $name($t + 8400), $left);
 putenv('ZFSM_TEST_RECV_FAIL');
 same(array(1, 'warning', true), array($code, $said[1], $said[2]), 'a rollback, then a failed send: a problem, and told as rolled back');
-same(array(array('a', 'c', 'd'), array('c'), array('a', 'b', 'c'), array('b fails', 'c warns'), array('a is back'), array('b:', 'c:', 'a:')), zfsmScheduleCopiesTold(array(array('a', true, array('a is back', 'normal', true), 'a:'),
+same(array(array('a', 'c', 'd'), array('c'), array('a', 'b', 'c'), array('b fails', 'c warns'), array('a is back'), array(array('b:', 'c:'), array('a:'))), zfsmScheduleCopiesTold(array(array('a', true, array('a is back', 'normal', true), 'a:'),
 	array('b', false, array('b fails', 'warning', true), 'b:'), array('c', true, array('c warns', 'warning', true), 'c:'), array('d', true, array('d', 'normal', false), 'd:'))),
 	'each rolled back is named, whether its copy worked or not; it is news only when it did');
 runProcess('zfs', array('destroy', zfsmReplicaRollName('tank/data', 'backup/tank/data')));
