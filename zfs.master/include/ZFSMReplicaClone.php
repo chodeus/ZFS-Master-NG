@@ -2,21 +2,25 @@
 // A clone's first copy (a preview kept with Keep as Dataset, or a Clone): the changes since the snapshot it was made from, received as a clone of
 // that snapshot's copy. A step of zfsmReplicatePlan (ZFSMReplicaPlan.php).
 
-// $plan, a new copy in full, as mode 'clone' when the origin of $zdataset has a copy in the pool it goes to that holds that snapshot, and the key
-// is right (zfsmReplicaCloneKey): 'base' the origin, 'origin' its copy. A string: what could not be read. A trusted server's checker takes no clone.
+// $plan, a new copy in full, as mode 'clone' when the origin of $zdataset has a copy there (zfsmReplicaCloneCopies) that holds that snapshot, and the key
+// is right (zfsmReplicaCloneKey): 'base' the origin, 'origin' its copy. A string: what could not be read.
 function zfsmReplicaPlanClone($plan, $target, $zdataset) {
-	if (!zfsmReplicaTargetKept($target)) return $plan;
 	$read = runProcess('zfs', array('get', '-H', '-p', '-o', 'value', 'origin', $zdataset));
 	if (($read['code'] ?? 1) !== 0) return 'The origin of '.$zdataset.' could not be read: '.zfsmCommandError($read, 'zfs get failed');
 	// Its name may end in a space.
 	$origin = (string)$read['output'];
 	if ($origin === '-') return $plan;
+	// A trusted server's older checker takes no clone's stream.
+	$can = $target['server'] === '' ? array('clone') : zfsmReplicaTargetCan($target);
+	if (is_string($can)) return 'Whether the server takes a clone\'s copy could not be read: '.$can;
+	if (!in_array('clone', $can, true)) return $plan;
+	$target['can'] = $can;
 	$from = explode('@', $origin, 2)[0];
 	$marks = zfsmReplicaMarks($from) ?? array();
 	$guid = array_column($marks, 'guid', 'name')[$origin] ?? null;
 	if ($guid === null) return zfsmReplicaUnread($from, '');
 	$unread = '';
-	foreach (zfsmReplicaCloneCopies($marks, $target['server'], $plan['dest']) as $copy) {
+	foreach (zfsmReplicaCloneCopies($marks, $target, $plan['dest']) as $copy) {
 		$held = zfsmReplicaCloneHeld($target, $copy, $guid);
 		$fits = is_array($held) && $held ? zfsmReplicaCloneKey($plan, $target, $zdataset, $from, $copy) : $held;
 		if (is_string($fits)) $unread = $unread !== '' ? $unread : $fits;
@@ -32,12 +36,13 @@ function zfsmReplicaCloneHeld($target, $copy, $guid) {
 	return array_keys(array_column($snapshots, 'guid', 'name'), $guid, true);
 }
 
-// The copies on $server ('' for this one), in $beside's pool, that this plugin's bookmarks in $marks name, newest first.
-function zfsmReplicaCloneCopies($marks, $server, $beside) {
+// The copies on $target, in $beside's pool or on a trusted server this one's area, that this plugin's bookmarks in $marks name, newest first.
+function zfsmReplicaCloneCopies($marks, $target, $beside) {
 	$copies = array();
+	$in = ($target['area'] ?? explode('/', $beside, 2)[0]).'/';
 	foreach (array_reverse($marks) as $mark) {
 		$copy = zfsmReplicaMarkTarget((string)zfsmReplicaMarkKey($mark['name']));
-		if ($copy !== null && $copy['server'] === $server && explode('/', $copy['dest'], 2)[0] === explode('/', $beside, 2)[0]) $copies[$copy['dest']] = $copy['dest'];
+		if ($copy !== null && $copy['server'] === $target['server'] && zfsmStartsWith($copy['dest'], $in)) $copies[$copy['dest']] = $copy['dest'];
 	}
 	return array_values($copies);
 }
@@ -60,15 +65,19 @@ function zfsmReplicaCloneKey($plan, $target, $zdataset, $from, $copy) {
 	list($crypt, $why) = zfsmReplicaTargetCrypt($target, $copy);
 	if (!is_array($crypt)) return zfsmReplicaCryptUnread($target, $copy, $why);
 	$raw = $crypt['encryption'] !== 'off' && !$crypt['decrypted'];
-	if ($plan['raw']) return $raw ? zfsmReplicaCloneSameKey(array('server' => ''), $zdataset, $from) : false;
-	return $raw && $plan['how'] !== '' ? false : zfsmReplicaCloneSameKey($target, $copy, substr($plan['dest'], 0, strrpos($plan['dest'], '/')));
+	if ($plan['raw']) return $raw ? zfsmReplicaCloneSameKey(array('server' => ''), array($zdataset => null, $from => null)) : false;
+	return $raw && $plan['how'] !== '' ? false : zfsmReplicaCloneSameKey($target, array(substr($plan['dest'], 0, strrpos($plan['dest'], '/')) => null, $copy => array($crypt, '')));
 }
 
-// Whether both datasets on $target have one encryption root, or are both plain; a string: why that could not be read.
-function zfsmReplicaCloneSameKey($target, $one, $other) {
-	$read = zfsmReplicaTargetZfs($target, array('get', '-H', '-p', '-o', 'name,value', 'encryptionroot', $one, $other));
-	$root = array();
-	foreach (zfsmLines($read['output'] ?? '') as $line) $root[strstr($line, "\t", true)] = substr(strrchr($line, "\t"), 1);
-	if (($read['code'] ?? 1) !== 0 || !isset($root[$one], $root[$other])) return 'The encryption root of '.zfsmReplicaTargetWhere($target, $one).' could not be read: '.zfsmKeepError($read, 'zfs get failed');
-	return $root[$one] === $root[$other];
+// Whether the datasets on $target, each with its zfsmReplicaTargetCrypt or null to ask now, have one encryption root or are all plain; a string:
+// why that could not be read.
+function zfsmReplicaCloneSameKey($target, $datasets) {
+	$roots = array();
+	foreach ($datasets as $zdataset => $read) {
+		list($crypt, $why) = $read ?? zfsmReplicaTargetCrypt($target, $zdataset);
+		$root = is_array($crypt) ? $crypt['root'] : '';
+		if ($root === '') return 'The encryption root of '.zfsmReplicaTargetWhere($target, $zdataset).' could not be read'.($why !== '' ? ': '.$why : '');
+		$roots[] = $root;
+	}
+	return count(array_unique($roots)) === 1;
 }

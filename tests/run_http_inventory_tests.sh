@@ -56,6 +56,7 @@ done
 "$zfsm_php" -n "$zfsm_repo/tests/dataset_key_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/replicate_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/replicate_clone_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/replica_clone_server_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/replicate_host_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_times_test.php"

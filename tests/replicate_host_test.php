@@ -311,7 +311,7 @@ $cu = $own('tank/cu')['id'];
 // Many copies below its holder, as Replicate Every Dataset leaves when a pool's own copy comes after its datasets': box lists past 4 KB.
 $pool('datasets', array_merge($read('pool/datasets'), array_map(function($i) { return sprintf("backup/cu/tank/cu/c%03d\tfilesystem", $i); }, range(1, 200))));
 $holderLines = function() use ($ran, $ssh) { return array_values(preg_grep("/'(receive|inherit)' |name,mounted|encryption/", $ran($ssh()))); };
-$read_crypt = "zfs 'get' '-H' '-p' '-o' 'property,value,source' 'encryption,keystatus,zfs.master:raw' 'backup/cu/tank/cu'";
+$read_crypt = "zfs 'get' '-H' '-p' '-o' 'property,value,source' 'encryption,encryptionroot,keystatus,zfs.master:raw' 'backup/cu/tank/cu'";
 $read_mounted = "zfs 'list' '-H' '-o' 'name,mounted' '-t' 'filesystem,volume' '-r' 'backup/cu/tank/cu'";
 $said = 'backup/cu/tank/cu on server box is an empty dataset that holds the copies below it, and ';
 $reset();
@@ -369,7 +369,7 @@ $reset();
 same(array('succeeded' => array('tank/deep9/cu' => 0), 'failed' => array()), renameDataset('tank/cu', 'tank/deep9/cu', 0, $cfg), 'a rename into a dataset whose copy box lacks');
 $exists = function($zdest) { return "zfs 'list' '-H' '-o' 'name,type' '$zdest'"; };
 same(array($exists('backup/cu/tank/cu'), "zfs 'list' '-H' '-p' '-d' '1' '-t' 'snapshot' '-o' 'name,guid,createtxg' '-s' 'createtxg' 'backup/cu/tank/cu'", $exists('backup/cu/tank/deep9/cu'),
-	$exists('backup/cu/tank'), $exists('backup/cu/tank/deep9'), "zfs 'get' '-H' '-p' '-o' 'property,value,source' 'encryption,keystatus,zfs.master:raw' 'backup/cu/tank'",
+	$exists('backup/cu/tank'), $exists('backup/cu/tank/deep9'), "zfs 'get' '-H' '-p' '-o' 'property,value,source' 'encryption,encryptionroot,keystatus,zfs.master:raw' 'backup/cu/tank'",
 	$exists('backup'), $exists('backup/cu'), $exists('backup/cu/tank/deep9'),
 	"zfs 'create' '-o' 'canmount=off' '-o' 'readonly=on' '-o' 'zfs.master:holder=on' 'backup/cu/tank/deep9'", "zfs 'rename' 'backup/cu/tank/cu' 'backup/cu/tank/deep9/cu'"),
 	$ran($ssh()), 'box reads the copy and its new name, makes the level it lacks a holder, and renames the copy, each by zfs there');
@@ -630,8 +630,8 @@ runProcess('zfs', array('snapshot', 'tank/kept roll@k'));
 $ssh();
 $plan = zfsmReplicatePreview('tank/kept roll', 'k', 'backup/kept roll', $cfg, 'box');
 same(array('clone', 'tank/roll@c', 'backup/roll@c'), array($plan['mode'] ?? $plan['error'], $plan['base'] ?? null, $plan['origin'] ?? null), 'the preview says so');
-putenv("ZFSM_TEST_HOST_DROP_AT='encryptionroot'");
-same('The encryption root of backup/roll on server box could not be read: The connection to box dropped', zfsmReplicatePreview('tank/kept roll', 'k', 'backup/kept roll', $cfg, 'box')['error'] ?? null, 'the connection lost as its key is read: refused, saying so');
+putenv("ZFSM_TEST_HOST_DROP_AT=zfs.master:raw' 'backup'");
+same('The encryption root of backup on server box could not be read: The connection to box dropped', zfsmReplicatePreview('tank/kept roll', 'k', 'backup/kept roll', $cfg, 'box')['error'] ?? null, 'the connection lost as its key is read: refused, saying so');
 putenv('ZFSM_TEST_HOST_DROP_AT');
 @unlink(zfsmReplicaDownFile('box'));
 $ssh();

@@ -132,6 +132,7 @@ assert.doesNotMatch(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'ful
 assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'incremental', since: 'a<b', size: null, raw: true, how: 'copy'}), /changes since a&lt;b\.<\/p>[\s\S]*Sent raw/, 'a size not yet known is left out; an encrypted dataset\'s copy goes raw');
 assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'clone', base: 'tank/a<1@k', origin: 'backup/a&1@k', size: 2048, type: 'volume'}),
   /^<p[^>]*>Sends only the changes since tank\/a&lt;1@k, which this dataset was made from, about 2 KiB\. The copy is a clone of backup\/a&amp;1@k, which can't be removed while this copy is there\.<\/p>[\s\S]*has no \/dev\/zvol device, so nothing/, 'a clone\'s first copy names both, and has no device to remove');
+assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'clone', base: 'tank/a@k', origin: 'backup/a@k', size: null, server: 'n<s'}), /The copy is a clone of backup\/a@k on n&lt;s, which can't be removed/, 'on another server it says where that snapshot is');
 // How an encrypted dataset goes, and why: as picked (only Raw needs saying), as its copy was made, as the stopped run went, or as picked
 // on a server that can't say how its copy was made. An unencrypted one says nothing.
 const sent = how => (context.zfsmReplicatePlanHtml(Object.assign({can_proceed: true, mode: 'incremental', since: 'a', size: null, server: 'n<s'}, how)).match(/<p[^>]*>((?:Sent|n&lt;s runs)[^<]*)<\/p>/) || [])[1] || '';
