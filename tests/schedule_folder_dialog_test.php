@@ -1,5 +1,5 @@
 <?php
-// Main's Schedules, Folder Copies (include/ZFSMScheduleFolders.php): Add and Edit of a dataset's folder copies, several per dataset, Leave Out and
+// The Schedules dialog's Folder Copies (include/ZFSMScheduleFolders.php): Add and Edit of a dataset's folder copies, several per dataset, Leave Out and
 // Put Back, and what the dialog lists; Settings' Copy Every Dataset to a Folder Save; through the real store and the fake zfs's pool, /proc/self/mounts faked under $GLOBALS['zfsm_root'].
 
 error_reporting(E_ALL);

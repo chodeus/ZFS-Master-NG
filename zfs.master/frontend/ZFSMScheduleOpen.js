@@ -3,7 +3,7 @@
 // $urlzmadmin in include/ZFSMBase.php; page_dialog_test.cjs checks that they match.
 const zfsmAdminUrl = '/plugins/zfs.master/backend/ZFSMAdmin.php';
 
-// typed (zfsmScheduleDialogTyped): what was typed there before one of its dialogs opened, put back over the fresh read. closed: called
+// typed (zfsmScheduleDialogTyped): what was typed there before it was opened again, put back over the fresh read. closed: called
 // after Cancel, or once its Save's result or an error closes. The server checks the dataset again on Save.
 function scheduleDataset(zdataset, typed = [], closed = () => {}) {
 	const title = '<strong>Schedules<br>'+zfsmEscape(zdataset)+'</strong>';
@@ -21,7 +21,7 @@ function scheduleDataset(zdataset, typed = [], closed = () => {}) {
 					const field = popup.querySelector(id);
 					if (field) field.addEventListener('change', () => zfsmScheduleDialogSync(popup, preview.copies.hosts));
 				});
-				// Schedules again, from a fresh read, with what is typed in it now: where Take Over and a folder copy's dialog go back to.
+				// Schedules again, from a fresh read, with what is typed in it now: where Take Over and the Folder Copies buttons go back to.
 				const again = () => {
 					const now = zfsmScheduleDialogTyped(popup);
 					return () => scheduleDataset(zdataset, now, closed);
@@ -33,7 +33,7 @@ function scheduleDataset(zdataset, typed = [], closed = () => {}) {
 			},
 			preConfirm: () => zfsmScheduleDialogChoices(Swal2.getPopup())
 		}).then((result) => {
-			// No dismiss: another of its dialogs took its place, and goes back to Schedules.
+			// No dismiss: one of its dialogs, which goes back to Schedules, or Schedules opened again took its place.
 			if (!result.isConfirmed) return result.dismiss && closed();
 			zfsmFetchReview(zfsmAdminUrl, $.extend({cmd: 'scheduledataset', zdataset: zdataset}, result.value), function(answer) {
 				const text = [answer.said, answer.error].filter(Boolean).join('. ') || 'The answer could not be read.';
