@@ -410,7 +410,7 @@ foreach ($places as $n => $at) {
 	$put(array("$work/mine/$n/mine.txt", "$real/mnt/user/s/tank_open/$at/under.txt"));
 	exec('mount --bind '.escapeshellarg("$work/mine/$n").' '.escapeshellarg("$real/mnt/user/s/tank_open/$at"), $out, $status);
 	same(array(0, true), array($status, stat("$real/mnt/user/s/tank_open/$at")['dev'] === stat("$real/mnt/user/s")['dev']), 'the test mounts '.$at.' as a user share shows it');
-	$listed .= "pool/$n ".str_replace(' ', '\\040', "$real/mnt/pool/s/tank_open/$at")." zfs rw 0 0\n";
+	$listed .= ($at === 'kid' ? 'me@nas:/kid ' : "pool/$n ").str_replace(' ', '\\040', "$real/mnt/pool/s/tank_open/$at").($at === 'kid' ? ' fuse.sshfs' : ' zfs')." rw 0 0\n";
 }
 $put(array("$real/mnt/user/s/tank_open/kidney/k.txt", "$real/mnt/user/s/tank_open/old/o.txt"));
 $shared = $mounts."tank/open $open zfs rw 0 0\ntank/open/sub $open/sub zfs rw 0 0\nshfs $real/mnt/user fuse.shfs rw 0 0\npool $real/mnt/pool zfs rw 0 0\n";

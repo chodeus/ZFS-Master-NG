@@ -99,7 +99,7 @@ function zfsmFolderMirrorMounts($from, $to, $skip, $mounts) {
 	clearstatcache(true);
 	$written = array_filter($mounts, function($mount) { return $mount[2] !== 'zfs' || strpos($mount[0], '@') === false; });
 	return array_values(array_filter(zfsmFolderMountsIn($to, $written), function($in) use ($from, $skip) {
-		foreach ($skip as $path) if ($path === '' || zfsmStartsWith($in.'/', $path.'/')) return false;
+		foreach ($skip as $path) if (zfsmStartsWith($in.'/', $path.'/')) return false;
 		return !zfsmFolderHas($from, $in);
 	}));
 }
