@@ -30,6 +30,7 @@ chmod($work.'/docroot/plugins/dynamix/scripts/notify', 0755);
 $GLOBALS['docroot'] = $work.'/docroot';
 putenv('ZFSM_TEST_NOTIFY_LOG='.$work.'/notify.log');
 putenv('ZFSM_TEST_NOTIFY_DETAIL_LOG='.$work.'/notify-detail.log');
+putenv('ZFSM_TEST_NOTIFY_MESSAGE_LOG='.$work.'/notify-message.log');
 putenv('ZFSM_TEST_NOTIFY_LINK_LOG='.$work.'/notify-link.log');
 // The View link of the last notification sent (fixtures/unraid/notify): its importance and link, '-' for none.
 $linked = function() use ($work) { $lines = @file($work.'/notify-link.log', FILE_IGNORE_NEW_LINES) ?: array(); return (string)end($lines); };
@@ -43,7 +44,10 @@ file_put_contents($root.'/usr/local/sbin/update_cron', "#/bin/bash\necho ran >> 
 
 $pool = function($file, $lines) use ($work) { file_put_contents($work.'/pool/'.$file, $lines ? implode("\n", $lines)."\n" : ''); };
 $read = function($name) use ($work) { return is_file($work.'/'.$name) ? file($work.'/'.$name, FILE_IGNORE_NEW_LINES) : array(); };
-$reset = function() use ($work) { foreach (array('notify.log', 'notify-detail.log', 'calls.log', 'cron.log') as $name) @unlink($work.'/'.$name); };
+// What the notifications said: their short texts, and the lines of their messages, their breaks typed \n; whether the log has a line, its quotes as ?.
+$notices = function() use ($read) { return array($read('notify-detail.log'), array_values(array_filter(explode('\n', implode('\n', $read('notify-message.log'))), 'strlen'))); };
+$in_log = function($text) { return preg_match('/ Schedule [0-9a-f]{8}: '.preg_quote(str_replace("'", '?', $text), '/').'$/m', (string)file_get_contents(zfsmLogFile())); };
+$reset = function() use ($work) { foreach (array('notify.log', 'notify-detail.log', 'notify-message.log', 'calls.log', 'cron.log') as $name) @unlink($work.'/'.$name); };
 require_once __DIR__.'/fixtures/schedules_stored.php';
 $stored = 'zfsmTestStored';
 $snaps = function($dataset) { return array_column(zfsmKeepSnapshots($dataset) ?? array(), 'tag', 'name'); };
@@ -190,13 +194,15 @@ $again = zfsmNewSnapshotName($local, 1775316601);
 $reset();
 @unlink(zfsmScheduleStateFile($id));
 putenv('ZFSM_TEST_COVER_FAIL=tank/vm');
-same(array(1, array('warning: Scheduled snapshots of 0 of 0 dataset(s) taken. Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank/data, tank/docker, backup/media). Not every dataset could be read: cannot open \'tank/vm\': Input/output error. Later problems of this schedule are only logged until a run works again; Run Now still notifies.')),
-	array(zfsmScheduleRun($id, $local, 1775320201), $read('notify-detail.log')), 'one cron starts then with tank/vm unreadable warns');
+same(array(1, array(array('warning: Scheduled snapshots of 0 of 0 datasets taken. Not every dataset could be read. Skipped: tank/data and 2 more. Later problems of this schedule are only logged until a run works again; Run Now still notifies.'),
+	array('- Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank/data, tank/docker, backup/media)', '- Not every dataset could be read: cannot open \'tank/vm\': Input/output error'))),
+	array(zfsmScheduleRun($id, $local, 1775320201), $notices()), 'one cron starts then with tank/vm unreadable warns');
 putenv('ZFSM_TEST_COVER_FAIL');
 $pool('marks', array_values(preg_grep('/^backup\/media@'.$again.'\t/', $read('pool/marks'), PREG_GREP_INVERT)));
 $reset();
-same(array(0, array("snapshot -o zfs.master:schedule=snapshots backup/media@$again"), array('normal: Scheduled snapshots of 1 of 1 dataset(s) taken. Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank/data, tank/docker, tank/vm). It works again after 1 run(s) with a problem.')),
-	array(zfsmScheduleRun($id, $local, 1775320201), $takes(), $read('notify-detail.log')),
+same(array(0, array("snapshot -o zfs.master:schedule=snapshots backup/media@$again"), array(array('normal: Scheduled snapshots of 1 of 1 datasets taken. Skipped: tank/data and 2 more. It works again after 1 run(s) with a problem.'),
+	array('- Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank/data, tank/docker, tank/vm)'))),
+	array(zfsmScheduleRun($id, $local, 1775320201), $takes(), $notices()),
 	'and one then that takes backup/media works again');
 $reset();
 same(array(0, 2), array(zfsmScheduleRun($id, $local, 1775320202), count($takes())), 'one cron starts a second later takes them');
@@ -211,8 +217,9 @@ $n = $name($t + 3600);
 same(5, count($takes()), 'the pool\'s command, then each of its datasets, and the other pool\'s');
 $all = function() { return array_merge(...array_map(function($dataset) { return array_keys(zfsmKeepSnapshots($dataset) ? array_column(zfsmKeepSnapshots($dataset), 'tag', 'name') : array()); }, array('tank', 'tank/data', 'tank/docker', 'tank/vm', 'backup/media'))); };
 same(array("tank/docker@$n", "tank/vm@$n", "backup/media@$n"), array_values(preg_grep('/@'.preg_quote($n, '/').'$/', $all())), 'the rest are taken');
-same(array(array('warning: ZFS Snapshot'), array("warning: Scheduled snapshots of 3 of 4 dataset(s) taken. Could not take tank/data@$n (cannot create snapshot 'tank/data@$n': out of space). Later problems of this schedule are only logged until a run works again; Run Now still notifies.")),
-	array($read('notify.log'), $read('notify-detail.log')), 'notified, naming it and why');
+same(array(array('warning: ZFS Snapshot'), array(array('warning: Scheduled snapshots of 3 of 4 datasets taken. Not taken: tank/data. Later problems of this schedule are only logged until a run works again; Run Now still notifies.'),
+	array("- Could not take tank/data@$n (cannot create snapshot 'tank/data@$n': out of space)"))), array($read('notify.log'), $notices()), 'notified, naming it, then why on a line of its own');
+same(1, $in_log("Scheduled snapshots of 3 of 4 dataset(s) taken. Could not take tank/data@$n (cannot create snapshot 'tank/data@$n': out of space)"), 'and logged on one');
 // A name too long after one dataset: that one is not sent, the rest go in one command; with none left, no command. The pool is put back.
 $reset();
 $kept = array_map(function($file) use ($work) { return file_get_contents($work.'/pool/'.$file); }, array('marks' => 'marks', 'props' => 'props'));
@@ -230,7 +237,7 @@ putenv('ZFSM_TEST_SNAP_FAIL');
 foreach ($kept as $file => $text) file_put_contents($work.'/pool/'.$file, $text);
 $reset();
 same(0, zfsmScheduleRun($id, $cfg, $t + 7200), 'the next run works');
-same(array('normal: Scheduled snapshots of 4 of 4 dataset(s) taken. It works again after 1 run(s) with a problem.'), $read('notify-detail.log'), 'and says so');
+same(array(array('normal: Scheduled snapshots of 4 of 4 datasets taken. It works again after 1 run(s) with a problem.'), array()), $notices(), 'and says so, with no lines');
 
 // A run while the one before still goes: none taken; only logged until an hour of clock minutes from that one's start, then notified. One whose lock can't be opened says so.
 $own_lock = zfsmJobDir('schedule').'/'.$id.'.lock';
@@ -299,7 +306,18 @@ $reset();
 putenv('ZFSM_TEST_KEEP_LIST_FAIL=backup/media');
 same(1, zfsmScheduleRun($id, $cfg, $t + 14400), 'a Keep that can\'t read a pool');
 putenv('ZFSM_TEST_KEEP_LIST_FAIL');
-same(1, preg_match('/^warning: Scheduled snapshots of 4 of 4 dataset\(s\) taken\. Keep could not remove the snapshots of backup \(they could not be read: cannot open \'backup\/media\': Input\/output error\)\. They stay, and the next run tries again\./', $read('notify-detail.log')[0] ?? ''), 'says so');
+$stay = 'Keep could not remove the snapshots of backup (they could not be read: cannot open \'backup/media\': Input/output error). They stay, and the next run tries again';
+same(array(array('warning: Scheduled snapshots of 4 of 4 datasets taken. Keep could not remove: the snapshots of backup. Later problems of this schedule are only logged until a run works again; Run Now still notifies.'), array('- '.$stay), 'warning: '.$wiki.'keep-could-not-remove-a-snapshot', 1),
+	array_merge($notices(), array($linked(), $in_log('Scheduled snapshots of 4 of 4 dataset(s) taken. '.$stay))), 'says so, and links its section');
+// Every part at once: each problem on a line of its own, up to five of each kind and how many more, before the rest.
+same(array('Scheduled snapshots of 1 of 6 datasets (tank/a and below) taken. Not every dataset could be read. Not taken: tank/a and 5 more. Keep could not remove: tank/a/d@x and 1 more. Skipped: tank/a/e',
+	array('tank/a is left out', 'Could not take tank/a/1@y (why)', 'Could not take tank/a/2@y (why)', 'Could not take tank/a/3@y (why)', 'Could not take tank/a/4@y (why)', 'and 1 more',
+	'Keep could not remove tank/a/d@x (held). It stays, and the next run tries again', 'Keep could not remove the snapshots of tank (why). They stay, and the next run tries again', 'Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank/a/e)', 'Not every dataset could be read: why')),
+	zfsmScheduleSnapshotNotice('Scheduled snapshots of 1 of 6 datasets (tank/a and below) taken', array('tank/a' => 'tank/a is left out'), array_map(function($n) { return "tank/a/$n@y (why)"; }, range(1, 5)),
+		array('tank/a/d@x (held)', 'the snapshots of tank (why)'), array('tank/a/e'), 'why'), 'each part a run can have');
+// A text cut before the problem that has a section still links it, by its line.
+zfsmScheduleNotice('ZFS Snapshot', zfsmNotifyText(str_repeat('word ', 120).$stay), 'warning', array('Short', array($stay)));
+same('warning: '.$wiki.'keep-could-not-remove-a-snapshot', $linked(), 'a problem past the cut');
 same(3, count($tagged('backup/media')), 'and removes none there');
 
 // Datasets that can't be read: nothing taken, notified.
@@ -328,8 +346,8 @@ same('Saved: a snapshot of each of 3 dataset(s) every hour at :30; it keeps the 
 putenv('ZFSM_TEST_COVER_FAIL');
 $n = $name($t + 21600);
 same(array("snapshot -o zfs.master:schedule=snapshots tank/data@$n tank/docker@$n", "snapshot -o zfs.master:schedule=snapshots backup/media@$n"), $takes(), 'takes the rest, every pool');
-same(array("warning: Scheduled snapshots of 3 of 3 dataset(s) taken. Not every dataset could be read: cannot open 'tank/vm': Input/output error. Later problems of this schedule are only logged until a run works again; Run Now still notifies."),
-	$read('notify-detail.log'), 'and says which it could not read');
+same(array(array('warning: Scheduled snapshots of 3 of 3 datasets taken. Not every dataset could be read. Later problems of this schedule are only logged until a run works again; Run Now still notifies.'), array("- Not every dataset could be read: cannot open 'tank/vm': Input/output error")),
+	$notices(), 'and says which it could not read');
 // A read that hangs stops at its limit; a run with no dataset to take is logged only, so the last problem is not "worked again".
 $job = zfsmScheduleRead()['valid'][$id];
 putenv('ZFSM_TEST_COVER_FAIL=hang');
@@ -459,8 +477,8 @@ $reset();
 putenv('ZFSM_TEST_COVER_FAIL=backup/copy');
 same(array(0, array()), array(zfsmScheduleRun($ids['tank/data'], $cfg, $t + 57600), $read('notify-detail.log')), 'a run, with a dataset in another pool unread');
 putenv('ZFSM_TEST_COVER_FAIL=tank');
-same(array(1, array('warning: Scheduled snapshots of 1 of 1 dataset(s) (tank/data and below) taken. Not every dataset could be read: cannot open \'tank\': Input/output error. Later problems of this schedule are only logged until a run works again; Run Now still notifies.')),
-	array(zfsmScheduleRun($ids['tank/data'], $cfg, $t + 61200), $read('notify-detail.log')), 'and with the dataset above it unread');
+same(array(1, array(array('warning: Scheduled snapshots of 1 of 1 datasets (tank/data and below) taken. Not every dataset could be read. Later problems of this schedule are only logged until a run works again; Run Now still notifies.'), array('- Not every dataset could be read: cannot open \'tank\': Input/output error'))),
+	array(zfsmScheduleRun($ids['tank/data'], $cfg, $t + 61200), $notices()), 'and with the dataset above it unread');
 putenv('ZFSM_TEST_COVER_FAIL');
 @unlink(zfsmScheduleStateFile($ids['tank/data']));
 // None keeps its id, not its count of runs with a problem: it never runs to clear it.
@@ -580,8 +598,8 @@ $pool('marks', array("tank/sanoid@autosnap_2026-11-17_00:00:01_hourly\t21\t30"))
 $ids = array_column($stored(), 'id', 'dataset');
 $reset();
 $n = $name($t + 72000);
-same(array(1, array("snapshot -o zfs.master:schedule=snapshots tank/sanoid/kid@$n"), array('warning: Scheduled snapshots of 1 of 1 dataset(s) (tank/sanoid and below) taken. Not taken: '.$sanoid.'. Later problems of this schedule are only logged until a run works again; Run Now still notifies.')),
-	array(zfsmScheduleRun($ids['tank/sanoid'], $cfg, $t + 72000), $takes(), $read('notify-detail.log')), 'one with datasets below takes them, and says why not its own');
+same(array(1, array("snapshot -o zfs.master:schedule=snapshots tank/sanoid/kid@$n"), array(array('warning: Scheduled snapshots of 1 of 1 datasets (tank/sanoid and below) taken. Not taken: tank/sanoid. Later problems of this schedule are only logged until a run works again; Run Now still notifies.'), array('- '.$sanoid))),
+	array(zfsmScheduleRun($ids['tank/sanoid'], $cfg, $t + 72000), $takes(), $notices()), 'one with datasets below takes them, and says why not its own');
 
 // A run puts its schedule's note on each snapshot it takes, one at a time too (Run Now runs the same); a dataset's own schedule uses its own.
 $pool('datasets', array("tank\tfilesystem", "tank/plain2\tfilesystem", "tank/notes\tfilesystem", "tank/notes/a\tfilesystem"));

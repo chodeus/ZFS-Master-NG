@@ -74,8 +74,19 @@ function zfsmScheduleNotifier($id, $hand = false, $now = null) {
 // way to an agent). $more ends the text, or the short one, which is all most agents show. Whether Unraid took it.
 function zfsmScheduleNotice($title, $text, $type, $notice, $more = '') {
 	$said = $notice === null ? $text : zfsmNotifyText($notice[0].'.');
+	$lines = implode("\n", array_map(function($line) { return '- '.zfsmNotifyText($line); }, $notice[1] ?? array()));
 	if ($more !== '') $said .= (substr($said, -1) === '.' ? ' ' : '. ').$more;
-	return zfsnotify($title, $said, implode("\n", array_map(function($line) { return '- '.zfsmNotifyText($line); }, $notice[1] ?? array())), $type, $text);
+	// Its link goes by the lines too, as $text may be cut before a problem they say.
+	return zfsnotify($title, $said, $lines, $type, $text."\n".$lines);
+}
+
+// A run's notification (zfsmScheduleNotice). Its short text, all that Unraid's page and most agents show: $count, whether some could not be read,
+// how many a $running $held, and the first of the datasets or snapshots $named under each heading. Its lines: five of each of $kinds, then $reasons.
+function zfsmScheduleRunNotice($count, $named, $held, $unread, $kinds, $reasons, $running = 'parity operation') {
+	$count .= ($unread ? '. Not every dataset could be read' : '').($held > 0 ? '. Waiting for a '.$running.' to end: '.$held : '');
+	foreach (array_map('array_values', array_filter($named)) as $what => $names) $count .= '. '.$what.': '.$names[0].(count($names) > 1 ? ' and '.(count($names) - 1).' more' : '');
+	$cut = array_map(function($lines) { return array_merge(array_slice($lines, 0, 5), count($lines) > 5 ? array('and '.(count($lines) - 5).' more') : array()); }, $kinds);
+	return array($count, array_merge(...array_merge($cut, array($reasons))));
 }
 
 // Logged always, counted when its file can be written, and told as zfsmScheduleProblemSaid says.

@@ -61,10 +61,12 @@ $cfg = array('snap_prefix' => '', 'snap_pattern' => 'YmdHi', 'snap_utc' => 1);
 $job = array('id' => '0f0f0f0f', 'dataset' => 'tank/app', 'dest' => '/mnt/disk1/backup', 'server' => '', 'every' => 'hourly', 'minute' => 0, 'hour' => 0,
 	'days' => range(0, 6), 'keep' => 0, 'folder' => 'versions');
 $told = array();
-$run = function($now, $change = array(), $more = array()) use ($job, $cfg, &$told) {
+// A run's notification (zfsmScheduleRunNotice): its short text, its lines.
+$notice = null;
+$run = function($now, $change = array(), $more = array()) use ($job, $cfg, &$told, &$notice) {
 	file_put_contents(zfsmScheduleFile(), json_encode(array_merge(array($change + $job), $more)));
 	$told = array();
-	return zfsmScheduleRun($job['id'], $cfg, $now, 0, function($title, $text, $type) use (&$told) { $told[] = $title.' '.$type.': '.$text; });
+	return zfsmScheduleRun($job['id'], $cfg, $now, 0, function($title, $text, $type, $news = false, $say = null) use (&$told, &$notice) { $told[] = $title.' '.$type.': '.$text; $notice = $say; });
 };
 $top = $real.'/mnt/disk1/backup/tank_app';
 $read = function($path) { return is_file($path) ? file_get_contents($path) : null; };
@@ -94,6 +96,7 @@ same(array(array($name(1), $name(2)), 'A', null, 'C', true, true), array($in(), 
 // Two runs in one minute: the second makes none, and that is no problem.
 same(array(0, array('ZFS Folder Copies skipped: Folder copies of tank/app and below: 0 of 2 dataset(s) copied. tank/app made no new version: one of '.$name(2).' is there already.'), array($name(1), $name(2))),
 	array($run($t[2]), $told, $in()), 'a second run in one minute');
+same(array('Folder copies of tank/app and below: 0 of 2 datasets copied. Skipped: tank/app and 1 more', array('tank/app made no new version: one of '.$name(2).' is there already')), $notice, 'and its notification');
 
 // A run the array's stop ends leaves its version .part; the next carries it on under its own name. One below new since the version
 // before has nothing there to share.
@@ -108,11 +111,14 @@ same(array(0, array($head.'.'), array($name(1), $name(2), $name(4)), 'K'), array
 file_put_contents($top.'/'.$name(5), 'F');
 same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/app and below: 2 of 2 dataset(s) copied. Version '.$name(5).' of tank/app could not be named: the next run carries it on.')),
 	array($run($t[5]), $told), 'a version that can\'t be named');
+same(array('Folder copies of tank/app and below: 2 of 2 datasets copied. Dated versions with a problem: tank/app', array('Version '.$name(5).' of tank/app could not be named: the next run carries it on')), $notice, 'and its notification');
 unlink($top.'/'.$name(5));
 mkdir($top.'/'.$name(6).'.part/x', 0755, true);
 mkdir($top.'/2099-01-01_0000.part');
 same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/app and below: 0 of 2 dataset(s) copied. tank/app and below were not copied: the version a stopped run left could not be carried on.')),
 	array($run($t[6]), $told), 'a stopped run\'s version that can\'t be carried on');
+same(array('Folder copies of tank/app and below: 0 of 2 datasets copied. Not copied: tank/app and 1 more',
+	array('tank/app and below were not copied: the version a stopped run left could not be carried on')), $notice, 'and its notification');
 exec('rm -rf '.escapeshellarg($top.'/'.$name(6).'.part').' '.escapeshellarg($top.'/2099-01-01_0000.part'));
 same(array(0, array($head.'.'), array($name(1), $name(2), $name(4), $name(7))), array($run($t[7]), $told, $in()), 'and the one that couldn\'t be named is carried on');
 // rsync's 23 or 24 (some file did not land) leaves the version .part for the next run, as a stop does: Versions to keep removes no
@@ -152,8 +158,13 @@ same(array($name(9)), zfsmFolderVersions($top, array($name(10))), 'a place below
 // Its periods go by the time in each name: 2d keeps the newest of each of the last two days.
 $days = $work.'/days';
 foreach (array('2025-01-01_0000', '2025-01-01_1200', '2025-01-02_0000') as $version) mkdir($days.'/'.$version, 0755, true);
-same(array(array('Versions to keep removed 1 version(s) of tank/x', ''), array('2025-01-01_1200', '2025-01-02_0000')),
+same(array(array('Versions to keep removed 1 version(s) of tank/x', array()), array('2025-01-01_1200', '2025-01-02_0000')),
 	array(zfsmFolderVersionsPrune('tank/x', $days, '2d', array(), array()), array_values(array_diff(scandir($days), array('.', '..')))), 'periods by the time in each name');
+// Each top's failed versions are one of the three problems the log's line has room for; the notification has a line for each version.
+$ran = array('todo' => array('a', 'b'), 'done' => array('a', 'b'), 'wrong' => array(), 'held' => array(), 'none' => array(), 'odd' => array('a', 'b'), 'left' => array());
+same(array('Folder copies of tank/app and below: 2 of 2 dataset(s) copied. c; a1; a2; b1; b2',
+	array('Folder copies of tank/app and below: 2 of 2 datasets copied. Dated versions with a problem: a and 1 more', array('c', 'a1', 'a2', 'b1', 'b2'))),
+	zfsmFolderMadeSaid($job, $ran, '', '', array(), array(array('c'), array(array('a1', 'a2'), array('b1', 'b2'))), ''), 'two tops with two failed versions each');
 // Versions rm can't remove (a mount inside, here one the kernel's table does not list yet) stay, each named; the others still go.
 $stuck = array('2025-02-01_0000', '2025-02-02_0000');
 foreach ($stuck as $version) {
@@ -166,6 +177,9 @@ same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/app and be
 	.'Version 2025-02-01_0000 of tank/app was not removed: rm: \''.$top.'/2025-02-01_0000/x\'; Version 2025-02-02_0000 of tank/app was not removed: rm: \''.$top.'/2025-02-02_0000/x\'.'),
 	array_merge(array('2024-01-01_0000'), $stuck, array($name(10), $name(11), 'notes.txt'))),
 	array($rc, preg_replace('/rm: [^;]*?(\'\/[^\']*\')[^;]*?(?=; |\.$)/', 'rm: $1', str_replace(' [...]', '.', $told)), $in()), 'versions rm can\'t remove');
+same(array('Folder copies of tank/app and below: 2 of 2 datasets copied. Dated versions with a problem: tank/app',
+	array('Version 2025-02-01_0000 of tank/app was not removed', 'Version 2025-02-02_0000 of tank/app was not removed', 'Versions to keep removed 1 version(s) of tank/app; 2 more at the next runs')),
+	array($notice[0], preg_replace('/: rm: .*/', '', $notice[1])), 'and its notification: a line for each');
 foreach ($stuck as $version) exec('umount '.escapeshellarg($top.'/'.$version.'/x').' && rm -rf '.escapeshellarg($top.'/'.$version));
 // A version with another filesystem mounted at it or inside it stays whole, what is mounted there too: rm would empty one mounted at it.
 $mounted = array('2025-03-01_0000', '2025-03-02_0000/x');
@@ -178,7 +192,7 @@ foreach ($mounted as $at) {
 file_put_contents($top.'/2025-03-02_0000/v.txt', 'V');
 $why = ' of tank/app was not removed: another filesystem is mounted at or inside it: unmount that first';
 $pruned = zfsmFolderVersionsPrune('tank/app', $top, '2', array(), array());
-same(array('Version 2025-03-01_0000'.$why.'; Version 2025-03-02_0000'.$why, 'M', 'M', 'V'), array($pruned[1], $read($top.'/2025-03-01_0000/mine.txt'), $read($top.'/2025-03-02_0000/x/mine.txt'), $read($top.'/2025-03-02_0000/v.txt')),
+same(array(array('Version 2025-03-01_0000'.$why, 'Version 2025-03-02_0000'.$why), 'M', 'M', 'V'), array($pruned[1], $read($top.'/2025-03-01_0000/mine.txt'), $read($top.'/2025-03-02_0000/x/mine.txt'), $read($top.'/2025-03-02_0000/v.txt')),
 	'versions with a filesystem mounted at or inside them');
 foreach ($mounted as $at) exec('umount '.escapeshellarg($top.'/'.$at));
 rename($root.'/proc/self/mounts', $root.'/proc/self/mounts.off');

@@ -46,19 +46,19 @@ function zfsmFolderVersionStart($zdataset, $top, $name, $below) {
 }
 
 // $zdataset's version done at $version's part: named, then Versions to keep ($keep; $out: zfsmFolderVersionsHolding's). array(what it
-// did, its problems or '').
+// did, its problems).
 function zfsmFolderVersionEnd($zdataset, $version, $keep, $out) {
 	$top = $version['top'];
-	if (!@rename($version['part'], $top.'/'.$version['name'])) return array('', 'Version '.$version['name'].' of '.$zdataset.' could not be named: the next run carries it on');
+	if (!@rename($version['part'], $top.'/'.$version['name'])) return array('', array('Version '.$version['name'].' of '.$zdataset.' could not be named: the next run carries it on'));
 	return zfsmFolderVersionsPrune($zdataset, $top, $keep, $version['below'], $out);
 }
 
 // Versions to keep ($keep, Keep's rules: zfsmKeepKept, by the time in each name) on the versions in $top; each rule keeps the newest, and
-// the newest copy of each dataset the run left out stays ($out: zfsmFolderVersionsHolding). array(what it removed or '', why some stayed or '').
+// the newest copy of each dataset the run left out stays ($out: zfsmFolderVersionsHolding). array(what it removed or '', why each that it could not remove stayed).
 function zfsmFolderVersionsPrune($zdataset, $top, $keep, $below, $out) {
 	$rules = zfsmKeepRules($keep);
 	$newest = array_reverse(zfsmFolderVersions($top, $below));
-	if (!$rules || count($newest) < 2) return array('', '');
+	if (!$rules || count($newest) < 2) return array('', array());
 	$dated = array_map(function($name) {
 		$at = DateTime::createFromFormat('!'.ZFSM_FOLDER_VERSION_DATE, $name);
 		return array('name' => $name, 'creation' => $at === false ? 0 : $at->getTimestamp());
@@ -74,7 +74,7 @@ function zfsmFolderVersionsPrune($zdataset, $top, $keep, $below, $out) {
 	}
 	$later = count($gone) - $removed;
 	$did = $removed ? 'Versions to keep removed '.$removed.' version(s) of '.$zdataset : '';
-	return array($did.($later > 0 ? ($removed ? '; ' : 'Versions to keep removes ').$later.' more at the next runs' : ''), zfsmKeepFirst($failed));
+	return array($did.($later > 0 ? ($removed ? '; ' : 'Versions to keep removes ').$later.' more at the next runs' : ''), $failed);
 }
 
 // The version at $path removed, a link alone, not what it leads to: '' or why not. One with a filesystem mounted at or inside it stays whole:
@@ -206,12 +206,12 @@ function zfsmFolderMirrorWhy($job, $copying, $zdataset, $mounts, $rows) {
 }
 
 // Each version a run of $job began, by top: named, then Versions to keep, when none of its datasets is $missed; else carried on next run.
-// array(what they say, their problems, the tops it made none of, no problem). $left: zfsmFolderLeft's, of $rows and $mounted.
+// array(what they say, their problems (a list for each top), the tops it made none of, no problem, the tops copied whose versions had one). $left: zfsmFolderLeft's, of $rows and $mounted.
 function zfsmFolderVersionsClose($job, $versions, $missed, $left, $rows, $mounted) {
-	$notes = $problems = $none = array();
+	$notes = $problems = $none = $wrong = array();
 	foreach (array_filter($versions) as $top => $version) {
 		if ($version['problem']) {
-			$problems[] = $version['why'];
+			$problems[] = array($version['why']);
 			continue;
 		}
 		if ($version['part'] === null) {
@@ -225,7 +225,7 @@ function zfsmFolderVersionsClose($job, $versions, $missed, $left, $rows, $mounte
 		}
 		list($did, $why) = zfsmFolderVersionEnd($top, $version, $job['keep'], zfsmFolderLeftOf($job, $top, $left, $rows, $mounted));
 		if ($did !== '') $notes[] = $did;
-		if ($why !== '') $problems[] = $why;
+		if ($why) list($wrong[], $problems[]) = array($top, $why);
 	}
-	return array($notes, $problems, $none);
+	return array($notes, $problems, $none, $wrong);
 }

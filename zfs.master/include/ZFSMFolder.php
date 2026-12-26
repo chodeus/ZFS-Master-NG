@@ -114,12 +114,13 @@ function zfsmFolderHead($job) {
 // Cron's run of a folder copy: each dataset it covers, parents first; one notification. 0, or 1 after a problem.
 function zfsmScheduleFolderRun($job, $jobs, $cfg, $now, $notify, $wait = ZFSM_SCHEDULE_WAIT) {
 	return zfsmScheduleLockedRun($job, ZFSM_FOLDER_TITLE, zfsmFolderHead($job).' not made: ', $notify, function() use ($job, $jobs, $cfg, $wait, $notify, $now) {
-		list($text, $problem) = zfsmFolderMade($job, $jobs, $cfg, $wait, $now);
-		return zfsmScheduleSnapshotTell($job, $text, $problem, $notify, ZFSM_FOLDER_TITLE);
+		$made = zfsmFolderMade($job, $jobs, $cfg, $wait, $now);
+		return zfsmScheduleSnapshotTell($job, $made[0], $made[1], $notify, ZFSM_FOLDER_TITLE, false, $made[2] ?? null);
 	}, ZFSM_SCHEDULE_COPIES_GRACE, $now);
 }
 
-// What a run started at $now copied, and whether it had a problem. Its waits for a replication of a dataset share $wait.
+// What a run started at $now copied, whether it had a problem, and its notification (zfsmScheduleRunNotice); without one, as when it had no folder
+// or dataset, the first is told. Its waits for a replication of a dataset share $wait.
 function zfsmFolderMade($job, $jobs, $cfg, $wait, $now) {
 	$mounts = zfsmFolderMounts();
 	list($folder, $why) = zfsmFolderPlace($job['dest'], $mounts);
@@ -132,9 +133,8 @@ function zfsmFolderMade($job, $jobs, $cfg, $wait, $now) {
 	$copies = zfsmFolderCopies($job, $folder, $jobs, $mounts);
 	$mounted = zfsmFolderMounted($mounts);
 	list($left, $todo, $clashes, $copying) = zfsmFolderPlan($job, $jobs, $pools, $rows, $mounted);
-	$made = 0;
 	$problems = array_values(array_unique(array_map('zfsmFolderClashRan', array_keys($clashes), $clashes)));
-	$done = $wholes = $held = $versions = $stay = array();
+	$done = $wholes = $wrong = $held = $versions = $stay = array();
 	list($running, $onArray) = array('', null);
 	foreach ($copying as $zdataset) {
 		if (zfsmJobStopping()) {
@@ -156,24 +156,40 @@ function zfsmFolderMade($job, $jobs, $cfg, $wait, $now) {
 		if ($landed) $done[] = $zdataset;
 		if ($whole) $wholes[] = $zdataset;
 		if ($said !== '') $problems[] = $said;
+		if ($landed && $said !== '') $wrong[] = $zdataset;
 	}
 	// A version some file did not land in stays .part (Q2): Keep must not remove an older copy of that file.
-	list($notes, $failed, $none) = zfsmFolderVersionsClose($job, $versions, array_diff($copying, $wholes), $left, $rows, $mounted);
+	list($notes, $failed, $none, $odd) = zfsmFolderVersionsClose($job, $versions, array_diff($copying, $wholes), $left, $rows, $mounted);
 	if ($stay) $notes[] = 'Dated versions kept for you to remove in or below the folder(s) of '.zfsmKeepFirst($stay);
-	$problems = array_merge($problems, $failed);
 	$again = array_merge($held, $none);
-	$made = count($done);
-	return array(zfsmFolderMadeSaid($job, $made.' of '.count($todo), zfsmScheduleLeaveOutRan($listed, $job, $jobs), $left, $unread, $notes, $problems, $held, $running),
-		zfsmScheduleTakenBeforeProblem($again, $made, $problems || $unread !== '' || ($made === 0 && !$again)));
+	$ran = array('todo' => $todo, 'done' => $done, 'wrong' => $wrong, 'held' => $held, 'none' => $none, 'odd' => $odd, 'left' => $left);
+	list($text, $notice) = zfsmFolderMadeSaid($job, $ran, zfsmScheduleLeaveOutRan($listed, $job, $jobs), $unread, $notes, array($problems, $failed), $running);
+	return array($text, zfsmScheduleTakenBeforeProblem($again, count($done), $problems || $failed || $unread !== '' || (!$done && !$again)), $notice);
 }
 
-// A run's line (zfsmFolderMade's): how many it copied, those Leave Out left out ($ran: zfsmScheduleLeaveOutRan's) and the run did ($left),
-// the datasets not read, what its versions did ($notes), the first problems, those held while a $running runs.
-function zfsmFolderMadeSaid($job, $made, $ran, $left, $unread, $notes, $problems, $held, $running) {
-	return zfsmFolderHead($job).': '.$made.' dataset(s) copied'.$ran.($left ? '. Left out: '.zfsmKeepFirst($left) : '')
-		.($unread !== '' ? '. Not every dataset could be read: '.$unread : '').($notes ? '. '.zfsmKeepFirst($notes) : '').($problems ? '. '.zfsmKeepFirst($problems) : '')
-		// The names held last: in diagnostics a name runs to the end of its line (ZFSM_DIAG_AFTER).
-		.($held ? '. Not copied while a '.$running.' runs, as each reads or writes an array disk; the first run after it copies them: '.zfsmKeepFirst($held, ', ') : '');
+// The line and the notification (zfsmScheduleRunNotice) of a run (zfsmFolderMade): of the datasets $ran, by what became of them, how many it copied and
+// those Leave Out left out ($leave: zfsmScheduleLeaveOutRan's); the datasets not read, what its versions did ($notes), $problems: its datasets', its versions' by top.
+function zfsmFolderMadeSaid($job, $ran, $leave, $unread, $notes, $problems, $running) {
+	list($untaken, $tops) = $problems;
+	$count = zfsmFolderHead($job).': '.count($ran['done']).' of '.count($ran['todo']);
+	$reasons = zfsmFolderReasons($ran['left'], $unread, $notes);
+	// Last on the line: in diagnostics a name runs to the end of its line (ZFSM_DIAG_AFTER).
+	$waits = zfsmFolderWaits($ran['held'], $running);
+	$skipped = array_filter($ran['todo'], function($zdataset) use ($job, $ran) { return in_array(zfsmFolderTopOf($job, $zdataset), $ran['none'], true); });
+	$named = array('Not copied' => array_diff($ran['todo'], $ran['done'], $ran['held'], $skipped), 'Copied, but with a problem' => $ran['wrong'],
+		'Dated versions with a problem' => $ran['odd'], 'Skipped' => $skipped, 'Left out' => array_keys($ran['left']));
+	return array(implode('. ', array_filter(array_merge(array($count.' dataset(s) copied'.$leave), $reasons, array(zfsmKeepFirst(array_merge($untaken, array_map('zfsmKeepFirst', $tops)))), $waits), 'strlen')),
+		zfsmScheduleRunNotice($count.' datasets copied'.$leave, $named, count($ran['held']), $unread !== '', array($untaken, array_merge(array(), ...$tops)), array_merge($reasons, $waits), $running));
+}
+
+// Those a run $held while a $running runs, as a sentence; none for none.
+function zfsmFolderWaits($held, $running) {
+	return $held ? array('Not copied while a '.$running.' runs, as each reads or writes an array disk; the first run after it copies them: '.zfsmKeepFirst($held, ', ')) : array();
+}
+
+// What a run says beside its problems: those it left out and why ($left), the datasets not read, what its versions did ($notes).
+function zfsmFolderReasons($left, $unread, $notes) {
+	return array_values(array_filter(array($left ? 'Left out: '.zfsmKeepFirst($left) : '', $unread !== '' ? 'Not every dataset could be read: '.$unread : '', zfsmKeepFirst($notes)), 'strlen'));
 }
 
 // A run with no dataset to copy: why, and whether that is a problem; a pool not imported (an array stopped) is none, as is no dataset for

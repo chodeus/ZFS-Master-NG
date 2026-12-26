@@ -392,7 +392,7 @@ same(array(1, array(), array(), array(), true, false), array(zfsmRunReplicate('c
 same(1, $logged('/ notice \[\d+\] Replication of cache\/data to backup\/late not started: the array is stopping$/'), 'Replicate by hand logged why');
 $var();
 // One asked to end after it took its lock stops before each pool (here the part of the run under its lock).
-same(array('Scheduled snapshots of 0 of 1 dataset(s) (cache/data and below) taken. Stopped: the array is stopping. The next run takes the rest', false), zfsmScheduleSnapshotsTaken($valid['ee000002'], $valid, $cfg, $t += 600, ZFSM_SCHEDULE_COVER_WAIT), 'a snapshot run an array stop ends takes none');
+same(array('Scheduled snapshots of 0 of 1 dataset(s) (cache/data and below) taken. Stopped: the array is stopping. The next run takes the rest', false), array_slice(zfsmScheduleSnapshotsTaken($valid['ee000002'], $valid, $cfg, $t += 600, ZFSM_SCHEDULE_COVER_WAIT), 0, 2), 'a snapshot run an array stop ends takes none');
 same(array(), $calls('snapshot'), 'not one');
 $stop(false);
 $reset();
