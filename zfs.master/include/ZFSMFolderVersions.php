@@ -68,14 +68,25 @@ function zfsmFolderVersionsPrune($zdataset, $top, $keep, $below, $out) {
 	list($removed, $failed) = array(0, array());
 	foreach (array_slice($gone, 0, ZFSM_FOLDER_VERSION_PRUNE) as $name) {
 		if (zfsmJobStopping()) break;
-		// A link is not followed: rm takes it alone.
-		$rm = runProcess('rm', array('-rf', '--one-file-system', '--', $top.'/'.$name));
-		if (($rm['code'] ?? 1) === 0) $removed++;
-		else $failed[] = 'Version '.$name.' of '.$zdataset.' was not removed: '.zfsmCommandError($rm, 'rm failed');
+		$why = zfsmFolderVersionRemove($top.'/'.$name);
+		if ($why === '') $removed++;
+		else $failed[] = 'Version '.$name.' of '.$zdataset.' was not removed: '.$why;
 	}
 	$later = count($gone) - $removed;
 	$did = $removed ? 'Versions to keep removed '.$removed.' version(s) of '.$zdataset : '';
 	return array($did.($later > 0 ? ($removed ? '; ' : 'Versions to keep removes ').$later.' more at the next runs' : ''), zfsmKeepFirst($failed));
+}
+
+// The version at $path removed, a link alone, not what it leads to: '' or why not. One with a filesystem mounted at or inside it stays whole:
+// rm --one-file-system empties one mounted at $path itself, and can't tell one behind a user share (zfsmFolderPlaces).
+function zfsmFolderVersionRemove($path) {
+	$mounts = zfsmFolderMounts();
+	if ($mounts === null) return 'what is mounted in it could not be read';
+	foreach (zfsmFolderPlaces($path, $mounts) as $place) {
+		foreach ($mounts as list(, $at)) if (zfsmStartsWith($at.'/', $place.'/')) return 'another filesystem is mounted at or inside it: unmount that first';
+	}
+	$rm = runProcess('rm', array('-rf', '--one-file-system', '--', $path));
+	return ($rm['code'] ?? 1) === 0 ? '' : zfsmCommandError($rm, 'rm failed');
 }
 
 // Of the versions in $top, newest first ($newest), the newest holding a copy of each dataset a run left out ($out, its place => the places
@@ -174,8 +185,8 @@ function zfsmFolderMirrorStayed($zdataset, $from, $to, $stayed, $whole) {
 		$name = zfsmFolderNamed($zdataset.$in);
 		if (!$there) $kept[$name] = $name;
 		elseif ($whole && !zfsmJobStopping()) {
-			$rm = runProcess('rm', array('-rf', '--one-file-system', '--', $to.'/'.$path));
-			if (($rm['code'] ?? 1) !== 0) $failed[] = 'Version '.basename($path).' of '.$name.' was not removed: '.zfsmCommandError($rm, 'rm failed');
+			$why = zfsmFolderVersionRemove($to.'/'.$path);
+			if ($why !== '') $failed[] = 'Version '.basename($path).' of '.$name.' was not removed: '.$why;
 		}
 	}
 	sort($kept, SORT_STRING);

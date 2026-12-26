@@ -154,7 +154,7 @@ $days = $work.'/days';
 foreach (array('2025-01-01_0000', '2025-01-01_1200', '2025-01-02_0000') as $version) mkdir($days.'/'.$version, 0755, true);
 same(array(array('Versions to keep removed 1 version(s) of tank/x', ''), array('2025-01-01_1200', '2025-01-02_0000')),
 	array(zfsmFolderVersionsPrune('tank/x', $days, '2d', array(), array()), array_values(array_diff(scandir($days), array('.', '..')))), 'periods by the time in each name');
-// Versions rm can't remove (a mount inside, which --one-file-system leaves) stay, each named; the others still go.
+// Versions rm can't remove (a mount inside, here one the kernel's table does not list yet) stay, each named; the others still go.
 $stuck = array('2025-02-01_0000', '2025-02-02_0000');
 foreach ($stuck as $version) {
 	mkdir($top.'/'.$version.'/x', 0755, true);
@@ -167,6 +167,31 @@ same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/app and be
 	array_merge(array('2024-01-01_0000'), $stuck, array($name(10), $name(11), 'notes.txt'))),
 	array($rc, preg_replace('/rm: [^;]*?(\'\/[^\']*\')[^;]*?(?=; |\.$)/', 'rm: $1', str_replace(' [...]', '.', $told)), $in()), 'versions rm can\'t remove');
 foreach ($stuck as $version) exec('umount '.escapeshellarg($top.'/'.$version.'/x').' && rm -rf '.escapeshellarg($top.'/'.$version));
+// A version with another filesystem mounted at it or inside it stays whole, what is mounted there too: rm would empty one mounted at it.
+$mounted = array('2025-03-01_0000', '2025-03-02_0000/x');
+foreach ($mounted as $at) {
+	mkdir($top.'/'.$at, 0755, true);
+	exec('mount -t tmpfs tmpfs '.escapeshellarg($top.'/'.$at));
+	file_put_contents($top.'/'.$at.'/mine.txt', 'M');
+	file_put_contents($root.'/proc/self/mounts', "pool/mine $top/$at zfs rw 0 0\n", FILE_APPEND);
+}
+file_put_contents($top.'/2025-03-02_0000/v.txt', 'V');
+$why = ' of tank/app was not removed: another filesystem is mounted at or inside it: unmount that first';
+$pruned = zfsmFolderVersionsPrune('tank/app', $top, '2', array(), array());
+same(array('Version 2025-03-01_0000'.$why.'; Version 2025-03-02_0000'.$why, 'M', 'M', 'V'), array($pruned[1], $read($top.'/2025-03-01_0000/mine.txt'), $read($top.'/2025-03-02_0000/x/mine.txt'), $read($top.'/2025-03-02_0000/v.txt')),
+	'versions with a filesystem mounted at or inside them');
+foreach ($mounted as $at) exec('umount '.escapeshellarg($top.'/'.$at));
+rename($root.'/proc/self/mounts', $root.'/proc/self/mounts.off');
+same(array('what is mounted in it could not be read', true), array(zfsmFolderVersionRemove($top.'/2025-03-01_0000'), is_dir($top.'/2025-03-01_0000')), 'nor with the mounts unread');
+file_put_contents($root.'/proc/self/mounts', $mounts);
+// Behind a user share, one mounted on a pool below it reads as the share's own files.
+$share = "shfs $real/mnt/user fuse.shfs rw 0 0\npool $real/mnt/pool zfs rw 0 0\npool/mine $real/mnt/pool/b/2025-03-01_0000 zfs rw 0 0\n";
+file_put_contents($root.'/proc/self/mounts', $mounts.$share);
+foreach (array('2025-03-01_0000', '2025-03-02_0000') as $version) mkdir($real.'/mnt/user/b/'.$version, 0755, true);
+same(array('another filesystem is mounted at or inside it: unmount that first', '', array('2025-03-01_0000')), array(zfsmFolderVersionRemove($real.'/mnt/user/b/2025-03-01_0000'), zfsmFolderVersionRemove($real.'/mnt/user/b/2025-03-02_0000'),
+	array_values(array_diff(scandir($real.'/mnt/user/b'), array('.', '..')))), 'nor behind a user share');
+file_put_contents($root.'/proc/self/mounts', $mounts);
+exec('rm -rf '.escapeshellarg($real.'/mnt/user').' '.escapeshellarg($top.'/2025-03-01_0000').' '.escapeshellarg($top.'/2025-03-02_0000'));
 
 // Versions to keep never removes the newest copy of a dataset a run left out (not mounted: its key not loaded), nor of the top's own files.
 $unmounted = function($line) use ($root, &$mounts) { file_put_contents($root.'/proc/self/mounts', str_replace($line."\n", '', $mounts)); };
@@ -313,6 +338,15 @@ exec('mount -t tmpfs tmpfs'.$quoted("$e/$jobs/$first/x"));
 $rc = $run($t[7], $g);
 same(array(1, 1, true), array($rc, count(preg_grep('/ 1 of 1 dataset\(s\) copied\. Dated versions stay .*; and 2 more\. Version '.$first.' of tank\/gone was not removed: rm: /', $told)), is_dir("$e/$jobs/$first/x")), 'a version removed from the dataset that rm can\'t remove');
 exec('umount'.$quoted("$e/$jobs/$first/x"));
+// Nor one with a filesystem mounted at it: what is mounted there stays.
+exec('mount -t tmpfs tmpfs'.$quoted("$e/$jobs/$first"));
+file_put_contents("$e/$jobs/$first/mine.txt", 'M');
+file_put_contents($root.'/proc/self/mounts', "pool/mine $e/".str_replace(' ', '\\040', $jobs)."/$first zfs rw 0 0\n", FILE_APPEND);
+$rc = $run($t[7] + 60, $g);
+same(array(1, 1, 'M'), array($rc, count(preg_grep('/ Version '.$first.' of tank\/gone was not removed: another filesystem is mounted at or inside it: unmount that first\./', $told)), $read("$e/$jobs/$first/mine.txt")),
+	'a version removed from the dataset with a filesystem mounted at it');
+exec('umount'.$quoted("$e/$jobs/$first"));
+file_put_contents($root.'/proc/self/mounts', $mounts);
 same(array(0, $after, $stay), array($run($t[8], $g), $files(), $told), 'gone at the next run');
 // One the dataset has as a link now: its copy is that link, and stays.
 exec('rm -rf'.$quoted("$gone/$jobs/$second"));
