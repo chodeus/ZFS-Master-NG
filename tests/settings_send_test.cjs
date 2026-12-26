@@ -670,7 +670,7 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
   window.zfsmScheduleRemoveDialog($('#zfsm-schedules button[value=Remove]').get(0));
   await settle();
   assert.deepEqual([popup().querySelector('.swal2-title').innerHTML, popup().querySelector('.swal2-html-container p').textContent, window.Swal2.getConfirmButton().textContent],
-    ['<strong>Remove Schedule<br>tank/&lt;b&gt;data</strong>', 'The copy to backup/data, every hour at :05 <i>.', 'Remove'], 'Remove asks first, saying what it removes');
+    ['<strong>Remove Schedule<br>tank/&lt;b&gt;data</strong>', 'The copy to backup/data, every hour at :05 <i>. Only the schedule is removed, not the snapshots or copies it made.', 'Remove'], 'Remove asks first, saying what it removes');
   window.Swal2.clickCancel();
   await settle();
   // A mirror has no Keep: its dialog doesn't say Keep runs, and names the folder it copies into.

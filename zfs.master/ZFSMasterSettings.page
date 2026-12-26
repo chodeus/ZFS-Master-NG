@@ -638,7 +638,7 @@ function zfsmScheduleRemoveDialog(button) {
 	var data = button.dataset, esc = zfsmEscape;
 	zfsmFormDialog({
 		title: '<strong>Remove Schedule<br>' + esc(data.dataset) + '</strong>',
-		html: '<p style="margin:.2em 0 .8em">' + esc(data.what) + '.</p>',
+		html: '<p style="margin:.2em 0 .8em">' + esc(data.what) + '. Only the schedule is removed, not the snapshots or copies it made.</p>',
 		showCancelButton: true, confirmButtonText: 'Remove'
 	}).then(function(result) {
 		button.focus();
