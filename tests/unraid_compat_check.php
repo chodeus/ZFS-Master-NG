@@ -31,10 +31,12 @@ $_SERVER['DOCUMENT_ROOT'] = $docroot;
 $_SERVER['SCRIPT_NAME'] = '/plugins/zfs.master/backend/ZFSMAdmin.php';
 $_SERVER['HTTP_HOST'] = 'tower';
 
-function run_page($path, $strip_header) {
+// $markdown: through Unraid's Markdown, which it runs before the page's PHP (generateContent).
+function run_page($path, $strip_header, $markdown = false) {
 	global $docroot, $var, $display;
 	$source = file_get_contents($path);
 	if ($strip_header) $source = substr($source, strpos($source, "\n---\n") + 5);
+	if ($markdown) $source = Markdown($source);
 	if (!function_exists('_')) { function _($text) { return $text; } }
 	$file = tempnam(sys_get_temp_dir(), 'zfsm-page');
 	$GLOBALS['zfsm_page_files'][] = $file;
@@ -301,7 +303,7 @@ switch ($check) {
 		if ($installed === '' || strpos($html, '<p class="zfsm-version">Version '.$installed.'</p>') === false) { fwrite(STDERR, "settings page does not show the installed version ($installed)\n"); exit(1); }
 		// Unraid runs Markdown() over the page; the fields must still become form rows inside each section.
 		require_once is_file($docroot.'/webGui/include/MarkdownExtra.inc.php') ? $docroot.'/webGui/include/MarkdownExtra.inc.php' : $docroot.'/webGui/include/Markdown.php';
-		$rendered = Markdown($html);
+		$rendered = run_page($docroot.'/plugins/zfs.master/ZFSMasterSettings.page', true, true);
 		// Each section and each row is cut out first: a pattern run across the whole page runs PCRE's JIT out of stack, and reads as a miss.
 		$rows = array();
 		for ($at = 0; ($from = strpos($rendered, '<dl>', $at)) !== false && ($to = strpos($rendered, '</dl>', $from)) !== false; $at = $to) $rows[] = substr($rendered, $from, $to - $from);
@@ -333,7 +335,8 @@ switch ($check) {
 			if (!$row_has('Days', '<span id="'.$prefix.'-days" role="group" aria-label="Days">') || preg_match_all('#<input type="checkbox" class="'.$prefix.'-day" value="[0-6]" checked> (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)</label>#', $rendered) !== 7) {
 				fwrite(STDERR, "settings page lost the Days of $prefix, or a day is not ticked\n"); exit(1);
 			}
-			if (!$row_has('Day', '<select id="'.$prefix.'-date"><option value="1" selected>1</option><option value="2">2</option>') || strpos($rendered, '<option value="28">28</option></select>') === false) { fwrite(STDERR, "settings page lost the Day of $prefix\n"); exit(1); }
+			$dates = '<select id="'.$prefix.'-date"><option value="1" selected>1</option>'.implode('', array_map(function($day) { return "<option value=\"$day\">$day</option>"; }, range(2, 28))).'</select>';
+			if (!$row_has('(Day)', $dates)) { fwrite(STDERR, "settings page lost the Day of $prefix\n"); exit(1); }
 		}
 		foreach (array('Pool Health Alerts' => 'alert_interval', 'Stale Snapshot Alerts' => 'alert_stale', 'Schedule Notifications' => 'schedule_notify', 'Size Units' => 'size_units') as $label => $name) {
 			if (!$row_has($label, '<select name="'.$name.'">')) { fwrite(STDERR, "settings page lost the $label row\n"); exit(1); }
@@ -381,7 +384,7 @@ switch ($check) {
 		$schedules = '/boot/config/plugins/zfs.master/schedules.json';
 		$every = array('server' => '', 'every' => 'cron', 'minute' => 0, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0);
 		file_put_contents($schedules, json_encode(array(array('id' => '0a1b2c3d', 'dataset' => '', 'dest' => '', 'cron' => '*/15 * * * *') + $every,
-			array('id' => '1a1b2c3d', 'dataset' => '', 'dest' => 'backup/', 'cron' => '5 3 1 * *') + $every, array('id' => '2a1b2c3d', 'dataset' => '', 'dest' => '/mnt/disk1/backup', 'cron' => '0 4 * * *', 'folder' => 'versions',
+			array('id' => '1a1b2c3d', 'dataset' => '', 'dest' => 'backup/', 'cron' => '5 3 1,15 * *') + $every, array('id' => '2a1b2c3d', 'dataset' => '', 'dest' => '/mnt/disk1/backup', 'cron' => '0 4 * * *', 'folder' => 'versions',
 			'keep' => '7d 4w') + $every)));
 		try {
 			$html = run_page($docroot.'/plugins/zfs.master/ZFSMasterSettings.page', true);
@@ -391,10 +394,30 @@ switch ($check) {
 		if (strpos($html, "<option value='versions' selected>Dated versions</option>") === false || strpos($html, '<input type="text" id="zfsm-foldersched-keep" maxlength="40" placeholder="all" value="7d 4w">') === false) {
 			fwrite(STDERR, "settings page does not show Copy Every Dataset to a Folder's Dated versions and Versions To Keep as saved\n"); exit(1);
 		}
-		foreach (array('zfsm-snapsched' => '*/15 * * * *', 'zfsm-copysched' => '5 3 1 * *', 'zfsm-foldersched' => '0 4 * * *') as $prefix => $line) {
+		foreach (array('zfsm-snapsched' => '*/15 * * * *', 'zfsm-copysched' => '5 3 1,15 * *', 'zfsm-foldersched' => '0 4 * * *') as $prefix => $line) {
 			$select = preg_match('#<select id="'.$prefix.'-every">.*?</select>#s', $html, $found) === 1 ? $found[0] : '';
 			if (strpos($select, "<option value='cron' selected>Custom (cron)</option>") === false || strpos($html, '<input type="text" id="'.$prefix.'-cron" maxlength="255" placeholder="*/15 * * * *" value="'.$line.'">') === false) {
 				fwrite(STDERR, "settings page does not show $prefix Custom (cron) as saved\n"); exit(1);
+			}
+		}
+		break;
+	case 'settings_monthly':
+		// Each Every Dataset's cron line on one day of the month shows as Monthly with its Day and Starts At, so its Save sends it back.
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		require_once $docroot.'/webGui/include/Helpers.php';
+		$schedules = '/boot/config/plugins/zfs.master/schedules.json';
+		$every = array('server' => '', 'every' => 'cron', 'minute' => 0, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0, 'cron' => '5 13 28 * *');
+		file_put_contents($schedules, json_encode(array(array('id' => '0a1b2c3d', 'dataset' => '', 'dest' => '') + $every, array('id' => '1a1b2c3d', 'dataset' => '', 'dest' => 'backup/') + $every,
+			array('id' => '2a1b2c3d', 'dataset' => '', 'dest' => '/mnt/disk1/backup', 'folder' => 'mirror') + $every)));
+		try {
+			$html = run_page($docroot.'/plugins/zfs.master/ZFSMasterSettings.page', true);
+		} finally {
+			unlink($schedules);
+		}
+		foreach (array('zfsm-snapsched', 'zfsm-copysched', 'zfsm-foldersched') as $prefix) {
+			$select = function($id) use ($html, $prefix) { return preg_match('#<select id="'.$prefix.$id.'">.*?</select>#s', $html, $found) === 1 ? $found[0] : ''; };
+			if (strpos($select('-every'), "<option value='monthly' selected>Monthly</option>") === false || strpos($select('-date'), '<option value="28" selected>28</option>') === false || strpos($html, '<input type="time" id="'.$prefix.'-time" value="13:05">') === false) {
+				fwrite(STDERR, "settings page does not show $prefix Monthly as saved\n"); exit(1);
 			}
 		}
 		break;

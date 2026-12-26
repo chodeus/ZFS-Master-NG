@@ -910,10 +910,10 @@ async function confirm() {
     copy('cron').value = '0 3 1 * *';
     await confirm();
     assert.deepEqual([posts.at(-1).every, posts.at(-1).time, posts.at(-1).copy_every, posts.at(-1).copy_time], ['cron', '*/15 * * * *', 'cron', '0 3 1 * *'], 'Save sends each part\'s Cron line as its time');
-    schedulePreview = Object.assign({}, schedulePreview, {every: 'cron', time: '*/15 * * * *', copies: Object.assign({}, schedulePreview.copies, {every: 'cron', time: '0 3 1 * *'})});
+    schedulePreview = Object.assign({}, schedulePreview, {every: 'cron', time: '*/15 * * * *', copies: Object.assign({}, schedulePreview.copies, {every: 'cron', time: '0 3 1,15 * *'})});
     await schedules();
     assert.deepEqual([every().value, visible('zfsm-schedules-cron-row'), field('cron').value, copy('every').value, visible('zfsm-copies-cron-row'), copy('cron').value],
-      ['cron', true, '*/15 * * * *', 'cron', true, '0 3 1 * *'], 'a saved Custom (cron) opens with its Cron line in each part');
+      ['cron', true, '*/15 * * * *', 'cron', true, '0 3 1,15 * *'], 'a saved Custom (cron) opens with its Cron line in each part');
     schedulePreview = Object.assign({}, schedulePreview, {every: 'monthly', time: '03:05', date: 15, copies: Object.assign({}, schedulePreview.copies, {every: 'monthly', time: '23:00', date: 28})});
     await schedules();
     assert.deepEqual([every().value, rows(), visible('zfsm-schedules-date-row'), field('date').value, field('time').value, copy('every').value, copyRows(), visible('zfsm-copies-date-row'), copy('date').value, copy('time').value],

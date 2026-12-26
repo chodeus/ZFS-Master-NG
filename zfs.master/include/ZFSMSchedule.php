@@ -251,19 +251,26 @@ function zfsmScheduleRuns($job, $from, $until) {
 	return $runs;
 }
 
-// How far Save and Run Now look ahead for runs whose snapshot names clash.
+// How far Save and Run Now look ahead for runs whose snapshot names clash: two weeks, or two months for set days of the month.
 define('ZFSM_SCHEDULE_CLASH_AHEAD', 14 * 86400 + 3600);
+define('ZFSM_SCHEDULE_CLASH_MONTHS', 62 * 86400 + 3600);
 
-// Why Snapshots Pattern gives one of $job's runs in the next two weeks the name of another snapshot it or a schedule in $jobs
+// The one of the two that fits $jobs, whose runs are compared.
+function zfsmScheduleClashAhead($jobs) {
+	foreach ($jobs as $job) if (zfsmScheduleTimed($job['every']) && count(zfsmScheduleSets($job)[2]) < 31) return ZFSM_SCHEDULE_CLASH_MONTHS;
+	return ZFSM_SCHEDULE_CLASH_AHEAD;
+}
+
+// Why Snapshots Pattern gives one of $job's next runs (zfsmScheduleClashAhead) the name of another snapshot it or a schedule in $jobs
 // sharing a dataset with it takes (or zfsmScheduleStartClash, zfsmScheduleCalledClash), so one of those runs can't take its own; $first: Repeat's run at $now is one. '' when none.
 function zfsmScheduleClash($job, $jobs, $cfg, $now, $first) {
 	if (!zfsmSchedulePatterned($job)) return '';
 	$called = zfsmScheduleCalledClash($job, $cfg, $now);
 	if ($called !== '') return $called;
-	$until = $now + ZFSM_SCHEDULE_CLASH_AHEAD;
+	$others = array_filter($jobs, function($other) use ($job, $jobs) { return $other['id'] !== $job['id'] && zfsmScheduleShare($job, $other, $jobs); });
+	$until = $now + zfsmScheduleClashAhead(array_merge(array($job), $others));
 	$named = $first ? array(zfsmNewSnapshotName($cfg, $now) => 'this run') : array();
-	foreach ($jobs as $other) {
-		if ($other['id'] === $job['id'] || !zfsmScheduleShare($job, $other, $jobs)) continue;
+	foreach ($others as $other) {
 		$start = zfsmScheduleStartClash($job, $other, $cfg, $now);
 		if ($start !== '') return $start;
 		foreach (zfsmScheduleRuns($other, $now, $until) as $at) {

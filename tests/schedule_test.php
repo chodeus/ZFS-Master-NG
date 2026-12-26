@@ -160,6 +160,17 @@ same(array('Snapshots Pattern would give the run at Mon 16 Nov 03:07 the same sn
 	'two daily ones of one dataset on a day\'s name; not of two datasets, with the hour in it, or on its own');
 same('Snapshots Pattern would give the run at Sun 15 Nov 10:30 of the copy to backup/two the same snapshot name as this run', zfsmScheduleClash($daily, array($daily, array('hour' => 10) + $other), $hours, $at('2026-11-15 10:05'), true),
 	'Repeat\'s first run and another\'s run later in its hour, though no run of its own shares an hour with that one');
+// Monthly's next run can be further off than two weeks: its name is still compared, whichever of the two is saved.
+$month = array('id' => '001e0001', 'dest' => 'backup/month', 'every' => 'cron', 'minute' => 0, 'hour' => 0, 'cron' => '0 3 1 * *') + $daily;
+$mid = array('id' => '001e0002', 'dest' => 'backup/mid', 'cron' => '0 3 15 * *') + $month;
+same(array('Snapshots Pattern would give the run at Tue 1 Dec 03:00 the same snapshot name as the run at Tue 1 Dec 05:30 of the copy to backup/two', 'Snapshots Pattern would give the run at Tue 1 Dec 05:30 the same snapshot name as the run at Tue 1 Dec 03:00 of the copy to backup/month',
+		'Snapshots Pattern would give the run at Tue 1 Dec 03:00 the same snapshot name as the run at Tue 15 Dec 03:00 of the copy to backup/mid',
+		'Snapshots Pattern would give the run at Fri 1 Jan 03:00 the same snapshot name as the run at Tue 1 Dec 03:00', '', ''),
+	array(zfsmScheduleClash($month, array($other), $days, $at('2026-11-02 08:00'), false), zfsmScheduleClash($other, array($month), $days, $at('2026-11-02 08:00'), false),
+		zfsmScheduleClash($month, array($mid), array('snap_pattern' => 'Y-m') + $cfg, $at('2026-11-16 08:00'), false),
+		zfsmScheduleClash($month, array(), array('snap_pattern' => 'd-H') + $cfg, $at('2026-11-02 08:00'), false), zfsmScheduleClash($month, array($other), $hours, $at('2026-11-02 08:00'), false),
+		zfsmScheduleClash($month, array(array('dataset' => 'tank/other') + $other), $days, $at('2026-11-02 08:00'), false)),
+	'Monthly beside a daily one on a day\'s name, two Monthly ones on a month\'s, and one on a name each month repeats; not with the month, day and hour in it, or of two datasets');
 // Sydney's clock goes back at 16:00 UTC on 4 April 2026: the run cron starts again at 02:15 there leaves out what the first took
 // (zfsmScheduleTakenBefore), so an hourly one made a week before clashes only where its pattern repeats a name in any case.
 date_default_timezone_set('Australia/Sydney');

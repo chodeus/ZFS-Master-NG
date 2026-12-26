@@ -265,14 +265,15 @@ function zfsmScheduleNameClash($theirs, $cfg, $now, $what = 'this run') {
 	return $said.($later ? 'Try again in a minute, or '.$add : ucfirst($add));
 }
 
-// The start and schedule of a run of one of $theirs that could name its snapshot as $now does: a cron run from just before $now to two
-// weeks on, taken as naming from its minute to 7 seconds on, or one still going, named from its lock's time; null when none.
+// The start and schedule of a run of one of $theirs that could name its snapshot as $now does: a cron run from just before $now to
+// zfsmScheduleClashAhead on, taken as naming from its minute to 7 seconds on, or one still going, named from its lock's time; null when none.
 function zfsmScheduleNameTaker($theirs, $cfg, $now) {
 	$mine = zfsmNewSnapshotName($cfg, $now);
 	// A copy's run reads zfs (up to three waits of ZFSM_SCHEDULE_COVER_WAIT) before its lock tells its name; till then only its start does.
 	$back = 3 * ZFSM_SCHEDULE_COVER_WAIT + 30;
+	$until = $now + zfsmScheduleClashAhead($theirs);
 	foreach ($theirs as $other) {
-		foreach (zfsmScheduleRuns($other, $now - $back, $now + ZFSM_SCHEDULE_CLASH_AHEAD) as $at) {
+		foreach (zfsmScheduleRuns($other, $now - $back, $until) as $at) {
 			foreach (range($at, $at + 7) as $named) if (zfsmNewSnapshotName($cfg, $named) === $mine) return array($at, $other);
 		}
 	}
