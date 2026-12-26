@@ -1145,6 +1145,14 @@ async function confirm() {
     assert.deepEqual(await acted('.zfsm-folder-edit', () => window.Swal2.clickDeny()), [{cmd: 'scheduleremove', id: 'a1b2c3d4'}, {cmd: 'previewschedules', zdataset: 'tank/data'}], 'Remove');
     assert.deepEqual(await acted('.zfsm-folder-out'), [{cmd: 'schedulefolderout', zdataset: 'tank/data', folder: '/mnt/disk1/backup'}, {cmd: 'previewschedules', zdataset: 'tank/data'}], 'Leave Out, from that folder');
     assert.deepEqual([await acted('.zfsm-folder-back'), field('keep').value], [[{cmd: 'scheduleremove', id: 'e5f6a7b8'}, {cmd: 'previewschedules', zdataset: 'tank/data'}], '5'], 'Put Back, its None removed; each keeping what was typed');
+    // A note on what the copies from above can't copy now is shown first, then Schedules.
+    for (const [button, id, act] of [['.zfsm-folder-edit', 'a1b2c3d4', () => window.Swal2.clickDeny()], ['.zfsm-folder-back', 'e5f6a7b8']]) {
+      folderAnswer = JSON.stringify({said: 'Copy Every Dataset to a Folder can\'t copy tank/<b>', schedules_html: '<span>x</span>'});
+      assert.deepEqual([await acted(button, act), result()], [[{cmd: 'scheduleremove', id: id}], ['Folder Copy Result', false, 'Copy Every Dataset to a Folder can\'t copy tank/<b>']], button+': a note');
+      window.Swal2.clickConfirm();
+      await settle();
+      assert.deepEqual([posts.at(-1), field('keep').value], [{cmd: 'previewschedules', zdataset: 'tank/data'}, '5'], button+': then Schedules, with what was typed');
+    }
     folderAnswer = JSON.stringify({error: 'No such schedule; it may have been removed already'});
     assert.deepEqual([await acted('.zfsm-folder-back'), result()], [[{cmd: 'scheduleremove', id: 'e5f6a7b8'}], ['Folder Copy Result', true, 'No such schedule; it may have been removed already']], 'a refusal says why');
     window.Swal2.clickConfirm();

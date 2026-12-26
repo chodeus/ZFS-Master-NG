@@ -394,4 +394,109 @@ mkdir($root.'/mnt/disk1/dv/tank_app/kid/deep', 0755, true);
 same(array(true, true, 'Saved: dated versions of each of 2 dataset(s) (tank/app and below) in /mnt/disk1/dv/tank_app every day at 03:00; it keeps all versions'),
 	array_merge(array($save('tank/app/kid/deep', '/mnt/disk1/dv')['saved']), $said($dated('tank/app', '/mnt/disk1/dv'))), 'with the place of one two below there');
 
+// A dataset's own copy or None gone from a folder a Mirror from above then copies it into: what that Mirror would refuse there is said, by
+// Save, Remove and the dialog, and it is saved all the same.
+file_put_contents($root.'/proc/self/mounts', $mounts);
+$pool('datasets', array("tank\tfilesystem", "tank/app\tfilesystem", "tank/app/kid\tfilesystem", "tank/app/kid/deep\tfilesystem", "tank/web\tfilesystem"));
+$up = "$root/mnt/disk1/up";
+foreach (array('tank_web/2024-01-01_0000', 'tank_app/kid') as $place) mkdir($up.'/'.$place, 0755, true);
+$records = function($more, $leave = array(), $copy = 'mirror') use ($every) { file_put_contents(zfsmScheduleFile(), json_encode(array_merge(array(zfsmScheduleLeaveOutSet(array('dest' => '/mnt/disk1/up', 'folder' => $copy) + $every, $leave)), $more))); };
+$own = function($zdataset, $id, $more = array()) use ($daily) { return $more + array('id' => $id, 'dataset' => $zdataset, 'dest' => '/mnt/disk1/up', 'folder' => 'versions') + $daily; };
+$webUp = $own('tank/web', 'ab00ab00');
+$removed = function($id) use ($cfg) { $answer = zfsmScheduleRemove($id, $cfg); return array($answer['saved'], $answer['why'], $answer['said'], in_array($id, array_column(zfsmScheduleRead()['valid'], 'id'), true)); };
+$fact = 'holds dated versions, which a mirror would remove';
+$held = function($zdataset, $place, $by = 'Copy Every Dataset to a Folder') use ($fact) {
+	return "$by can't copy $zdataset and below: /mnt/disk1/up/$place $fact. Press Leave Out in the Schedules of $zdataset, or move the dated versions elsewhere";
+};
+$moved = 'Saved: dated versions of each of 1 dataset(s) (tank/web and below) in /mnt/disk1/other/tank_web every day at 03:00; it keeps all versions';
+$records(array($webUp));
+same(array(true, $moved.'. '.$held('tank/web', 'tank_web')), $said($dated('tank/web', '/mnt/disk1/other', 0, 'ab00ab00')), 'Edit moves its own away from its versions');
+same(array(null, '/mnt/disk1/other'), array($ownIn('tank/web', '/mnt/disk1/up'), $ownIn('tank/web', '/mnt/disk1/other')['dest']), 'moved all the same');
+same(array('/mnt/disk1/up' => 'the folder of tank/web '.$fact), $skipped('tank/web'), 'and Schedules says why no run copies it there');
+$records(array($webUp));
+same(array(true, '', $held('tank/web', 'tank_web'), false), $removed('ab00ab00'), 'Remove of it');
+same(array(true, '', '', '/mnt/disk1/up'), array_merge(array_values(array_intersect_key($out = zfsmScheduleFolderLeaveOut('tank/web', '/mnt/disk1/up', $cfg), array('saved' => 0, 'why' => 0, 'said' => 0))),
+	array($above('tank/web')[0]['folder'])), 'Leave Out, as the note says');
+same(array(true, '', $held('tank/web', 'tank_web'), false), $removed($above('tank/web')[0]['left_out']), 'and Put Back');
+// An empty place holds no version; a version a run did not complete is one.
+rmdir($up.'/tank_web/2024-01-01_0000');
+$records(array($webUp));
+same(array(array(true, $moved), array('/mnt/disk1/up' => '')), array($said($dated('tank/web', '/mnt/disk1/other', 0, 'ab00ab00')), $skipped('tank/web')), 'no versions there: nothing said');
+$records(array($webUp));
+same(array(true, '', '', false), $removed('ab00ab00'), 'nor by Remove');
+mkdir($up.'/tank_web/2024-01-01_0000.part');
+$records(array($webUp));
+same(array(true, '', $held('tank/web', 'tank_web'), false), $removed('ab00ab00'), 'a version a run did not complete');
+// Not where the one from above is no Mirror, leaves it out in Settings, is gone itself, or the copy stays in its folder; nor for another kind.
+$quiet = array(true, '', '', false);
+$records(array($webUp), array('web'));
+same($quiet, $removed('ab00ab00'), 'left out in Settings');
+$records(array($webUp), array(), 'versions');
+same(array($quiet, array('/mnt/disk1/up' => '')), array($removed('ab00ab00'), $skipped('tank/web')), 'Dated versions from above');
+file_put_contents(zfsmScheduleFile(), json_encode(array($webUp)));
+same($quiet, $removed('ab00ab00'), 'nothing from above');
+$records(array($webUp));
+same(array(true, 'Saved: dated versions of each of 1 dataset(s) (tank/web and below) in /mnt/disk1/up/tank_web every day at 03:00; it keeps the newest 3 versions'),
+	$said($dated('tank/web', '/mnt/disk1/up', 3, 'ab00ab00')), 'an edit that keeps its folder');
+$records(array());
+same(true, zfsmScheduleSnapshotSave('tank/web', 'days', '02:00', '0', 0, $cfg)['saved'], 'a snapshot schedule of it');
+same($quiet, $removed(array_values(array_filter(zfsmScheduleRead()['valid'], 'zfsmScheduleSnapshotsOnly'))[0]['id']), 'and removed: no word of folders');
+$records(array($webUp));
+rename($up, $up.'.x');
+same(array($quiet, array('/mnt/disk1/up' => 'the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/disk1/up')), array($removed('ab00ab00'), $skipped('tank/web')), 'the folder not there: only the dialog says so');
+rename($up.'.x', $up);
+// The place of one below it, or of one above whose Mirror it joins; several, each by name.
+$appUp = $own('tank/app', 'ab11ab11');
+mkdir($up.'/tank_app/kid/2024-01-01_0000');
+$records(array($appUp));
+same(array(true, '', $held('tank/app/kid', 'tank_app/kid'), false), $removed('ab11ab11'), 'one below holds them');
+same(array(array('/mnt/disk1/up' => ''), array('/mnt/disk1/up' => 'the folder of tank/app/kid '.$fact)), array($skipped('tank/app'), $skipped('tank/app/kid')), 'said of that one alone');
+$records(array($own('tank/app/kid/deep', 'ab22ab22', array('every' => 'none', 'folder' => 'none'))));
+same(array(true, '', $held('tank/app/kid', 'tank_app/kid'), false), $removed('ab22ab22'), 'one above holds them');
+file_put_contents(zfsmScheduleFile(), json_encode(array(array('folder' => 'mirror') + $appUp, $own('tank/app/kid', 'ab33ab33'))));
+same(array(true, '', $held('tank/app/kid', 'tank_app/kid', 'The folder copies of tank/app and below'), false), $removed('ab33ab33'), 'the Mirror of a dataset above it');
+file_put_contents($root.'/proc/self/mounts', $mounts."tank/app/kid/deep /mnt/tank/app/kid/deep zfs rw 0 0\n");
+same(array(array('/mnt/disk1/up' => ''), array('/mnt/disk1/up' => 'the folder of tank/app/kid '.$fact), array('/mnt/disk1/up' => 'the folder of tank/app/kid '.$fact)),
+	array($skipped('tank/app', 'own'), $skipped('tank/app/kid'), $skipped('tank/app/kid/deep')), 'and Schedules of each, by the one that holds them');
+// One between them that the run leaves out is not checked, so it holds back none below it.
+$pool('props', array("tank/app/kid\treadonly\ton", "tank/app/kid/deep\treadonly\toff"));
+same(array(array('/mnt/disk1/up' => 'tank/app/kid is Read Only'), array('/mnt/disk1/up' => '')), array($skipped('tank/app/kid'), $skipped('tank/app/kid/deep')), 'one between them left out');
+$pool('props', array());
+// So is one between them left to Sanoid, by its snapshots.
+$pool('marks', array("tank/app/kid@autosnap_2026-11-17_00:00:01_hourly\t13\t30"));
+same(array(array('/mnt/disk1/up' => 'tank/app/kid has Sanoid or Syncoid snapshots'), array('/mnt/disk1/up' => '')), array($skipped('tank/app/kid'), $skipped('tank/app/kid/deep')), 'one between them left to Sanoid');
+$pool('marks', array());
+// The Mirror's own dataset, whose Schedules has no Leave Out for it.
+mkdir($up.'/tank_app/2024-01-01_0000');
+file_put_contents(zfsmScheduleFile(), json_encode(array(array('folder' => 'mirror') + $appUp, $own('tank/app/kid', 'ab33ab33'))));
+same(array(true, '', "The folder copies of tank/app and below can't copy tank/app and below: /mnt/disk1/up/tank_app $fact. Move the dated versions elsewhere", false), $removed('ab33ab33'),
+	'the place of the Mirror\'s own dataset');
+rmdir($up.'/tank_app/2024-01-01_0000');
+rmdir($up.'/tank_app/kid/2024-01-01_0000');
+foreach (array('kid/deep', 'one', 'two') as $place) mkdir($up.'/tank_app/'.$place.'/2024-01-01_0000', 0755, true);
+$pool('datasets', array("tank\tfilesystem", "tank/app\tfilesystem", "tank/app/kid\tfilesystem", "tank/app/kid/deep\tfilesystem", "tank/app/one\tfilesystem", "tank/app/two\tfilesystem", "tank/web\tfilesystem"));
+file_put_contents($root.'/proc/self/mounts', $mounts."tank/app/kid/deep /mnt/tank/app/kid/deep zfs rw 0 0\ntank/app/one /mnt/tank/app/one zfs rw 0 0\ntank/app/two /mnt/tank/app/two zfs rw 0 0\n");
+$records(array($appUp));
+same(array(true, '', "Copy Every Dataset to a Folder can't copy tank/app/kid/deep and below: /mnt/disk1/up/tank_app/kid/deep $fact; tank/app/one and below: /mnt/disk1/up/tank_app/one $fact; "
+	."tank/app/two and below: /mnt/disk1/up/tank_app/two $fact. Press Leave Out in the Schedules of each, or move the dated versions elsewhere", false), $removed('ab11ab11'), 'several');
+$records(array($webUp));
+same(array(true, '', $held('tank/web', 'tank_web'), false), $removed('ab00ab00'), 'and none of them for another dataset');
+$records(array($own('tank/app', 'ab44ab44', array('every' => 'none', 'folder' => 'none')), $own('tank/app/one', 'ab55ab55')));
+same($quiet, $removed('ab55ab55'), 'one above it left out');
+file_put_contents($root.'/proc/self/mounts', $mounts);
+// The datasets not read, or this one: that it was not checked, where a Mirror takes it; one gone: nothing.
+foreach (array('1' => 'cannot iterate filesystems: Input/output error', 'tank/web' => "cannot open 'tank/web': Input/output error") as $fail => $error) {
+	$records(array($webUp));
+	putenv('ZFSM_TEST_COVER_FAIL='.$fail);
+	same(array(true, '', 'Whether Copy Every Dataset to a Folder can copy it was not checked: tank/web could not be read: '.$error, false), $removed('ab00ab00'), 'not read: '.$fail);
+	foreach (array(array(array('web'), 'mirror'), array(array(), 'versions')) as list($leave, $copy)) {
+		$records(array($webUp), $leave, $copy);
+		same($quiet, $removed('ab00ab00'), 'not read, and no Mirror takes it: '.$fail.', '.$copy);
+	}
+	putenv('ZFSM_TEST_COVER_FAIL');
+}
+$pool('datasets', array("tank\tfilesystem", "tank/app\tfilesystem"));
+$records(array($webUp));
+same($quiet, $removed('ab00ab00'), 'one gone from zfs');
+
 echo "schedule_folder_dialog_test passed\n";

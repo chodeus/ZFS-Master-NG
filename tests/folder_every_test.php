@@ -248,6 +248,12 @@ $said('cache/a_b', 'cache/ab');
 same(array('Copy Every Dataset to a Folder' => 'its next run copies none of cache/a_b, as cache/a_b and the folder copy of cache_a/b would go into one folder: rename one, or leave cache/a_b out'),
 	$said('cache/ab', 'cache/a_b'), 'and into one with a dataset\'s own');
 file_put_contents(zfsmScheduleFile(), json_encode(array($every, $system)));
+// A new name whose place holds dated versions, as a dataset's own copy once left there: the Mirror copies none of it.
+mkdir($root.'/mnt/disk1/backup/cache_ab/2024-01-01_0000', 0755, true);
+$held = $said('cache/a_b', 'cache/ab');
+exec('rm -rf '.escapeshellarg($root.'/mnt/disk1/backup/cache_ab'));
+$said('cache/ab', 'cache/a_b');
+same(array('Copy Every Dataset to a Folder' => 'its next run copies none of cache/ab, as the folder of cache/ab holds dated versions, which a mirror would remove'), $held, 'a rename into a place that holds dated versions');
 // The mounts unread: none of the others counts as mounted, so no clash is said.
 rename($root.'/proc/self/mounts', $root.'/proc/self/mounts.off');
 $said('cache/a_b', 'cache/ab');
@@ -257,6 +263,37 @@ same(array('Copy Every Dataset to a Folder' => 'copies into /mnt/disk1/backup/ca
 file_put_contents(zfsmScheduleFile(), json_encode(array($every, array('id' => 'a1a1a1a1', 'dataset' => 'tank/app') + $base)));
 same(array('the folder copies of tank/apps and below' => 'copies into /mnt/disk1/backup/tank_apps from its next run; the copy of the old name stays as it was until you remove it: '
 	.'/mnt/disk1/backup/tank_app'), $said('tank/app', 'tank/apps'), 'nor of one at the top with its own into the folder: that one says it');
+// A rename to tank/app9, whose place, or that of tank/app9/kid2 below it, holds dated versions: what a Mirror's run refuses there, and all of what
+// Dated versions copy. A dataset not mounted is left out, those below it copied.
+$renamed = function($record, $at, $mounted = true) use ($root, $every, $said) {
+	$table = file_get_contents($root.'/proc/self/mounts');
+	if (!$mounted) file_put_contents($root.'/proc/self/mounts', preg_replace('/^tank\/apps .*\n/m', '', $table, -1, $gone));
+	same($mounted ? null : 1, $gone ?? null, 'the mount table as the case needs it');
+	file_put_contents(zfsmScheduleFile(), json_encode($record === null ? array($every) : array($every, $record)));
+	mkdir($root.'/mnt/disk1/backup/tank_app9'.$at.'/2024-01-01_0000', 0755, true);
+	$told = $said('tank/apps', 'tank/app9');
+	exec('rm -rf '.escapeshellarg($root.'/mnt/disk1/backup/tank_app9'));
+	$said('tank/app9', 'tank/apps');
+	file_put_contents($root.'/proc/self/mounts', $table);
+	return $told;
+};
+$apps = array('id' => 'a1a1a1a1', 'dataset' => 'tank/apps') + $base;
+$dated = array('folder' => 'versions') + $apps;
+$app9 = 'the folder copies of tank/app9 and below';
+$copies = 'copies into /mnt/disk1/backup/tank_app9 from its next run';
+same(array(array($app9 => 'its next run copies none of tank/app9, as the folder of tank/app9 holds dated versions, which a mirror would remove'), array($app9 => $copies), array($app9 => $copies)),
+	array($renamed($apps, ''), $renamed($dated, ''), $renamed($apps, '', false)), 'its own, renamed into a place that holds dated versions');
+$not = $copies.', but not tank/app9/kid2 and below, as the folder of tank/app9/kid2 holds dated versions, which a mirror would remove';
+same(array(array($app9 => $not), array($app9 => $copies), array($app9 => $not), array('Copy Every Dataset to a Folder' => $not)),
+	array($renamed($apps, '/kid2'), $renamed($dated, '/kid2'), $renamed($apps, '/kid2', false), $renamed(null, '/kid2')), 'and the place of one below it');
+// One renamed to below another: nothing of the place of one beside it there.
+file_put_contents(zfsmScheduleFile(), json_encode(array($every)));
+mkdir($copy.'cache_appdata/deep/2024-01-01_0000', 0755, true);
+$beside = $said('cache/a_b', 'cache/appdata/a_b');
+$there = zfsmFolderPlanRefused($every, zfsmScheduleRead()['valid'], zfsmScheduleCoverRead($cfg, 5), zfsmFolderMounts());
+rmdir($copy.'cache_appdata/deep/2024-01-01_0000');
+$said('cache/appdata/a_b', 'cache/a_b');
+same(array(array('Copy Every Dataset to a Folder' => 'copies into /mnt/disk1/backup/cache_appdata/a_b from its next run'), array('cache/appdata/deep' => ZFSM_FOLDER_MIRROR_NOT)), array($beside, $there), 'a rename to below another');
 // One with its own into the folder, at its place in the copy above: that copy's next run removes the copy of the old name.
 file_put_contents(zfsmScheduleFile(), json_encode(array($every, $deep)));
 same(array('the folder copies of cache/deep and below' => 'copies into /mnt/disk1/backup/cache_deep from its next run'), $said('cache/appdata/deep', 'cache/deep'),

@@ -697,10 +697,10 @@ file_put_contents(zfsmScheduleFile(), json_encode($unchanged));
 
 // Remove takes the schedule out of the list and the cron file, and Unraid rebuilds its crontab; Settings is refused while another change is saved.
 $lock = zfsmJobLock(zfsmJobDir('schedule').'/settings.lock', false);
-same(array('saved' => false, 'why' => 'Another change to the schedules is being saved; try again'), zfsmScheduleRemove($id, $cfg), 'a change while another is being saved');
+same(array('saved' => false, 'why' => 'Another change to the schedules is being saved; try again', 'said' => ''), zfsmScheduleRemove($id, $cfg), 'a change while another is being saved');
 zfsmJobUnlock($lock);
 $reset();
-same(array('saved' => true, 'why' => ''), zfsmScheduleRemove($id, $cfg), 'removed');
+same(array('saved' => true, 'why' => '', 'said' => ''), zfsmScheduleRemove($id, $cfg), 'removed');
 same(array(array(array('id' => 'zz')), null, array('ran')), array($stored(), $cron(), $read('cron.log')), 'the record it can\'t use stays; the cron file goes, and the crontab is rebuilt');
 same(array('No such schedule; it may have been removed already', 'No such schedule'), array(zfsmScheduleRemove($id, $cfg)['why'], zfsmScheduleRemove('../x', $cfg)['why']), 'removing it again, or something that is no id');
 
@@ -717,7 +717,7 @@ same(array(2, array(1, 6), 'every Monday and Saturday at 05:00'), array(count($s
 $weekly_id = $stored()[0]['id'];
 file_put_contents(zfsmScheduleStateFile($weekly_id), '{"failures":1}');
 touch($work.'/cron-fail');
-same(array('saved' => true, 'why' => 'The schedules were saved, but Unraid\'s crontab could not be rebuilt (crontab: cannot write), so it runs the ones it had until the server restarts'), zfsmScheduleRemove($weekly_id, $cfg), 'a removal whose crontab can\'t be rebuilt');
+same(array('saved' => true, 'why' => 'The schedules were saved, but Unraid\'s crontab could not be rebuilt (crontab: cannot write), so it runs the ones it had until the server restarts', 'said' => ''), zfsmScheduleRemove($weekly_id, $cfg), 'a removal whose crontab can\'t be rebuilt');
 unlink($work.'/cron-fail');
 same(array(array(array('id' => 'zz')), false, 0), array($stored(), strpos(zfsmSchedulesHtml($cfg), 'tank/data'), zfsmScheduleFailures($weekly_id)), 'is removed from the list and Settings, with its count');
 
