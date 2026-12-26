@@ -11,7 +11,7 @@ function zfsmFolderSend($zdataset, $mount, $from, $folder, $to, $skip, $link = n
 	$mounts = zfsmFolderMounts();
 	$why = zfsmFolderMake($folder, $to, $mounts);
 	if ($why !== '') return array(false, $zdataset.' was not copied: '.$why);
-	if ($stayed !== null) $stayed['mounts'] = zfsmFolderMirrorMounts($from, $to, $mounts);
+	if ($stayed !== null) $stayed['mounts'] = zfsmFolderMirrorMounts($from, $to, $skip, $mounts);
 	zfsmCopyProgress('replicate_start', array('dataset' => $zdataset, 'total' => null));
 	try {
 		list($code, $error) = zfsmFolderRsync($zdataset, $from, $to, $skip, $link, $stayed);
@@ -93,11 +93,15 @@ function zfsmFolderBytes($output, $bytes) {
 	return array($bytes, $partial);
 }
 
-// Where in $to, by $mounts, a mirror of $from must leave a mounted filesystem: $from has no folder there. One of a ZFS snapshot is read-only anyway.
-function zfsmFolderMirrorMounts($from, $to, $mounts) {
+// Where in $to, by $mounts, a mirror of $from less $skip must leave a mounted filesystem: $from has no folder there. One of a ZFS snapshot is
+// read-only anyway, and rsync leaves out what is at or below a path in $skip.
+function zfsmFolderMirrorMounts($from, $to, $skip, $mounts) {
 	clearstatcache(true);
 	$written = array_filter($mounts, function($mount) { return $mount[2] !== 'zfs' || strpos($mount[0], '@') === false; });
-	return array_values(array_filter(zfsmFolderMountsIn($to, $written), function($in) use ($from) { return !zfsmFolderHas($from, $in); }));
+	return array_values(array_filter(zfsmFolderMountsIn($to, $written), function($in) use ($from, $skip) {
+		foreach ($skip as $path) if ($path === '' || zfsmStartsWith($in.'/', $path.'/')) return false;
+		return !zfsmFolderHas($from, $in);
+	}));
 }
 
 // rsync's rules for a mirror: --delete leaves what is at $mounts, as behind a user share -x can't tell a mounted filesystem. In a pattern with a wildcard, \ escapes.
