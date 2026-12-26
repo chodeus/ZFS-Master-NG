@@ -1,5 +1,4 @@
-// The Settings page's own scripts, as classic scripts in page order on this Unraid version's jQuery, and Edit in its schedule list: Every Dataset's goes to
-// its fields, a dataset's own opens its Schedules dialog, and the list is read again once that closes, with focus back on its row.
+// The Settings page's own scripts, as classic scripts in page order on this Unraid version's jQuery, and Edit in its schedule list.
 // Usage: settings_edit_test.cjs <webgui-tree>
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
