@@ -335,6 +335,13 @@ assert.equal(focusedRow(), 'c', 'a removal moves it to the Remove of the row now
 window.zfsmScheduleRemove('0a1b2c3d');
 posts.pop().done({schedules_html: removeRows(['a'])});
 assert.equal(focusedRow(), 'a', 'and the last row\'s removal to the row before it');
+$('#zfsm-schedules').html(removeRows(['a', 'b']));
+removeButton(0).focus();
+window.zfsmScheduleRemove('0a1b2c3d');
+posts.pop().done({schedules_html: '<table><tbody><tr><td><input type="button" value="Run Now" data-row="every run"><input type="button" value="Edit" data-row="every edit"></td></tr></tbody></table>'});
+assert.equal(focusedRow(), 'every run', 'to the first button of a row with no Remove, as Every Dataset\'s');
+$('#zfsm-schedules').html(removeRows(['a']));
+removeButton(0).focus();
 window.zfsmScheduleRemove('0a1b2c3d');
 posts.pop().done({schedules_html: 'None yet'});
 assert.equal(window.document.activeElement, window.document.body, 'with no row left, nothing takes it');

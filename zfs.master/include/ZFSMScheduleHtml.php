@@ -97,7 +97,7 @@ function zfsmScheduleEditButton($job) {
 function zfsmScheduleRowHtml($job, $jobs, $cfg, $now) {
 	$id = $job['id'];
 	list($what, $dataset, $to, $when, $keep) = zfsmScheduleCells($job);
-	// The default changes and turns off in its own row above; a dataset's goes here too, as one whose dataset is gone can't be opened.
+	// The default changes and turns off in its fields above; a dataset's goes here too, as Main has no row to open one whose dataset is gone.
 	$buttons = implode(' ', array_filter(array(zfsmScheduleRepeats($job['every']) ? zfsmScheduleRunButton($job, $dataset, $to, $when) : '',
 		$job['every'] === 'called' ? zfsmScheduleLineButton($job, $dataset, $to, $when) : '', zfsmScheduleEditButton($job), zfsmScheduleKeepButton($job, $to, $when),
 		$job['dataset'] !== '' ? '<input type="button" value="Remove" onclick="zfsmScheduleRemove(\''.$id.'\')">' : ''), 'strlen'));

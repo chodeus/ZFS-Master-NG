@@ -120,7 +120,12 @@ const open = async (id = '0b000001') => {
   await settle();
   assert.equal(asked().at(-1), 'schedulelist', 'closing the result reads it');
   await answer({schedules_html: rows([...every, copies, none])});
-  assert.deepEqual([focused()[0], document.activeElement.closest('tbody').querySelector('input[value=Edit]').dataset.id], ['Remove', '0b000002'], 'a schedule gone leaves focus on the row now in its place');
+  assert.deepEqual(focused(), ['Edit', '0b000002'], 'a schedule gone leaves focus on the Edit of the row now in its place');
+  await open();
+  window.Swal2.clickCancel();
+  await settle();
+  await answer({schedules_html: rows([repeat])});
+  assert.deepEqual(focused(), ['Run Now', '0b000004'], 'else on that row\'s first button, never its Remove, which acts at once');
 
   // Its own dialogs take its place and open it again: the list is read once, when Schedules closes.
   await open();

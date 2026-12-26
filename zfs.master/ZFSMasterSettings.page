@@ -619,14 +619,15 @@ function zfsmSchedulesSend(data, done) {
 		done(answer);
 	});
 }
-// The place in the list of the row that holds element, or -1; and focus a redraw dropped from that place: to the last button (its Remove
-// where it has one) of the row now there, else of the last row, if that has any.
+// The place in the list of the row that holds element, or -1; and focus a redraw dropped from that place: to the button called name of the
+// row now there, else of the last row, or that row's first button, as another's Remove acts at once.
 function zfsmSchedulesPlace(element) {
 	return $('#zfsm-schedules tbody').index($(element).closest('#zfsm-schedules tbody'));
 }
-function zfsmSchedulesFocus(at) {
-	var rows = $('#zfsm-schedules tbody');
-	rows.eq(Math.min(at, rows.length - 1)).find('input[type=button]').last().trigger('focus');
+function zfsmSchedulesFocus(at, name) {
+	var rows = $('#zfsm-schedules tbody'), buttons = rows.eq(Math.min(at, rows.length - 1)).find('input[type=button]');
+	var named = buttons.filter(function() { return this.value === name; });
+	(named.length ? named : buttons).first().trigger('focus');
 }
 // A list button, or after a redraw, which drops it, its row's new one of the same name.
 function zfsmSchedulesButton(button) {
@@ -637,7 +638,7 @@ function zfsmScheduleRemove(id) {
 	var at = zfsmSchedulesPlace(document.activeElement);
 	zfsmSchedulesSend({cmd: 'scheduleremove', id: id}, function(answer) {
 		zfsmSchedulesStatus(answer);
-		if (at >= 0 && document.activeElement === document.body) zfsmSchedulesFocus(at);
+		if (at >= 0 && document.activeElement === document.body) zfsmSchedulesFocus(at, 'Remove');
 	});
 }
 // Edit, from its button's data (zfsmScheduleEditButton): Every Dataset's goes to its fields above. A dataset's own opens its Schedules dialog
@@ -657,7 +658,7 @@ function zfsmScheduleEdit(button) {
 			if (document.activeElement !== document.body && !$(document.activeElement).closest('.swal2-hide').length) return;
 			var edit = zfsmSchedulesButton(button);
 			if (edit.length) edit.trigger('focus');
-			else zfsmSchedulesFocus(at);
+			else zfsmSchedulesFocus(at, 'Edit');
 		});
 	});
 }
