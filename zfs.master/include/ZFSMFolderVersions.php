@@ -206,12 +206,12 @@ function zfsmFolderMirrorWhy($job, $copying, $zdataset, $mounts, $rows) {
 }
 
 // Each version a run of $job began, by top: named, then Versions to keep, when none of its datasets is $missed; else carried on next run.
-// array(what they say, their problems, the tops it made none of, no problem, the tops copied whose versions had one). $left: zfsmFolderLeft's, of $rows and $mounted.
+// array(what they say, their problems (a list for each top), the tops it made none of, no problem, the tops copied whose versions had one). $left: zfsmFolderLeft's, of $rows and $mounted.
 function zfsmFolderVersionsClose($job, $versions, $missed, $left, $rows, $mounted) {
 	$notes = $problems = $none = $wrong = array();
 	foreach (array_filter($versions) as $top => $version) {
 		if ($version['problem']) {
-			$problems[] = $version['why'];
+			$problems[] = array($version['why']);
 			continue;
 		}
 		if ($version['part'] === null) {
@@ -225,8 +225,7 @@ function zfsmFolderVersionsClose($job, $versions, $missed, $left, $rows, $mounte
 		}
 		list($did, $why) = zfsmFolderVersionEnd($top, $version, $job['keep'], zfsmFolderLeftOf($job, $top, $left, $rows, $mounted));
 		if ($did !== '') $notes[] = $did;
-		if ($why) $wrong[] = $top;
-		$problems = array_merge($problems, $why);
+		if ($why) list($wrong[], $problems[]) = array($top, $why);
 	}
 	return array($notes, $problems, $none, $wrong);
 }

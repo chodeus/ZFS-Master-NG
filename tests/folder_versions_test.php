@@ -160,6 +160,11 @@ $days = $work.'/days';
 foreach (array('2025-01-01_0000', '2025-01-01_1200', '2025-01-02_0000') as $version) mkdir($days.'/'.$version, 0755, true);
 same(array(array('Versions to keep removed 1 version(s) of tank/x', array()), array('2025-01-01_1200', '2025-01-02_0000')),
 	array(zfsmFolderVersionsPrune('tank/x', $days, '2d', array(), array()), array_values(array_diff(scandir($days), array('.', '..')))), 'periods by the time in each name');
+// Each top's failed versions are one of the three problems the log's line has room for; the notification has a line for each version.
+$ran = array('todo' => array('a', 'b'), 'done' => array('a', 'b'), 'wrong' => array(), 'held' => array(), 'none' => array(), 'odd' => array('a', 'b'), 'left' => array());
+same(array('Folder copies of tank/app and below: 2 of 2 dataset(s) copied. c; a1; a2; b1; b2',
+	array('Folder copies of tank/app and below: 2 of 2 datasets copied. Dated versions with a problem: a and 1 more', array('c', 'a1', 'a2', 'b1', 'b2'))),
+	zfsmFolderMadeSaid($job, $ran, '', '', array(), array(array('c'), array(array('a1', 'a2'), array('b1', 'b2'))), ''), 'two tops with two failed versions each');
 // Versions rm can't remove (a mount inside, here one the kernel's table does not list yet) stay, each named; the others still go.
 $stuck = array('2025-02-01_0000', '2025-02-02_0000');
 foreach ($stuck as $version) {

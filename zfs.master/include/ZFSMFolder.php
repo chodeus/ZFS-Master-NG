@@ -168,8 +168,9 @@ function zfsmFolderMade($job, $jobs, $cfg, $wait, $now) {
 }
 
 // The line and the notification (zfsmScheduleRunNotice) of a run (zfsmFolderMade): of the datasets $ran, by what became of them, how many it copied and
-// those Leave Out left out ($leave: zfsmScheduleLeaveOutRan's); the datasets not read, what its versions did ($notes), $problems: its datasets', its versions'.
+// those Leave Out left out ($leave: zfsmScheduleLeaveOutRan's); the datasets not read, what its versions did ($notes), $problems: its datasets', its versions' by top.
 function zfsmFolderMadeSaid($job, $ran, $leave, $unread, $notes, $problems, $running) {
+	list($untaken, $tops) = $problems;
 	$count = zfsmFolderHead($job).': '.count($ran['done']).' of '.count($ran['todo']);
 	$reasons = zfsmFolderReasons($ran['left'], $unread, $notes);
 	// Last on the line: in diagnostics a name runs to the end of its line (ZFSM_DIAG_AFTER).
@@ -177,8 +178,8 @@ function zfsmFolderMadeSaid($job, $ran, $leave, $unread, $notes, $problems, $run
 	$skipped = array_filter($ran['todo'], function($zdataset) use ($job, $ran) { return in_array(zfsmFolderTopOf($job, $zdataset), $ran['none'], true); });
 	$named = array('Not copied' => array_diff($ran['todo'], $ran['done'], $ran['held'], $skipped), 'Copied, but with a problem' => $ran['wrong'],
 		'Dated versions with a problem' => $ran['odd'], 'Skipped' => $skipped, 'Left out' => array_keys($ran['left']));
-	return array(implode('. ', array_filter(array_merge(array($count.' dataset(s) copied'.$leave), $reasons, array(zfsmKeepFirst(array_merge(...$problems))), $waits), 'strlen')),
-		zfsmScheduleRunNotice($count.' datasets copied'.$leave, $named, count($ran['held']), $unread !== '', $problems, array_merge($reasons, $waits), $running));
+	return array(implode('. ', array_filter(array_merge(array($count.' dataset(s) copied'.$leave), $reasons, array(zfsmKeepFirst(array_merge($untaken, array_map('zfsmKeepFirst', $tops)))), $waits), 'strlen')),
+		zfsmScheduleRunNotice($count.' datasets copied'.$leave, $named, count($ran['held']), $unread !== '', array($untaken, array_merge(array(), ...$tops)), array_merge($reasons, $waits), $running));
 }
 
 // Those a run $held while a $running runs, as a sentence; none for none.
