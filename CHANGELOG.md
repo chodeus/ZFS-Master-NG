@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+- Folder copies: say when a Mirror can't copy where a dataset's own copy was (#235) (a5a41b9)
+- Folder copies: a Mirror keeps the dated versions of a renamed or destroyed dataset (#237) (6042c11)
+- Snapshot and folder copy runs notify each problem on its own line (#238) (c462c69)
+- Settings: Edit in the schedule list (#239) (8cd807c)
+- Settings: Edit for a repeat set in Replicate, and icons in the schedule list (#241) (e49fc20)
+- Schedules: Monthly, on a day every month has (#242) (f5693cf)
+- Replicate: a clone's first copy to a trusted server sends only what changed (#243) (d310e95)
+- Folder copies: a Mirror leaves what is mounted inside its folder (#244) (5606d06)
+- Snapshots Admin: Kept as, the rules that keep each snapshot (#245) (eac6bca)
+
 ## 2026.12.26.1 (beta)
 
 - New: Edit Dataset has Can Mount: On, Noauto or Off
