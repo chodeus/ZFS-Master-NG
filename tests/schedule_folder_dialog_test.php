@@ -1,5 +1,5 @@
 <?php
-// Main's Schedules, Folder Copies (include/ZFSMScheduleFolders.php): Add and Edit of a dataset's folder copies, several per dataset, Leave Out and
+// The Schedules dialog's Folder Copies (include/ZFSMScheduleFolders.php): Add and Edit of a dataset's folder copies, several per dataset, Leave Out and
 // Put Back, and what the dialog lists; Settings' Copy Every Dataset to a Folder Save; through the real store and the fake zfs's pool, /proc/self/mounts faked under $GLOBALS['zfsm_root'].
 
 error_reporting(E_ALL);
@@ -228,6 +228,16 @@ same(true, zfsmScheduleFolderLeaveOut('tank/app', '/mnt/disk1/every', $cfg)['sav
 $none = array_values(array_filter(zfsmScheduleRead()['valid'], function($job) { return $job['every'] === 'none'; }))[0];
 same(array(array(array('folder' => '/mnt/disk1/every', 'left_out' => $none['id'], 'settings' => false, 'text' => 'Left out of Copy Every Dataset to a Folder into /mnt/disk1/every', 'skipped' => '')), array()),
 	array($above('tank/app'), $above('tank/app/kid')), 'left out, with Put Back; nothing reaches the one below');
+// A None stays saved, and in Settings' list with Edit, while no copy from above goes there: once that is off, or under another's None.
+$idle = function($id) { return array(array('folder' => '/mnt/disk1/every', 'left_out' => $id, 'settings' => false, 'text' => 'Left out of folder copies into /mnt/disk1/every, but none would copy it there now', 'skipped' => '')); };
+$saved = file_get_contents(zfsmScheduleFile());
+same(true, zfsmScheduleFolderLeaveOut('tank/app/kid', '/mnt/disk1/every', $cfg)['saved'], 'Leave Out of one below it too');
+$kidNone = array_values(zfsmScheduleOwn(zfsmScheduleRead()['valid'], 'tank/app/kid', 'zfsmScheduleFolders'))[0]['id'];
+same($idle($kidNone), $above('tank/app/kid'), 'left out below another left out: said, with Put Back');
+file_put_contents(zfsmScheduleFile(), $saved);
+same(true, zfsmScheduleFoldersOff()['saved'], 'Copy Every Dataset to a Folder off');
+same(array($idle($none['id']), array(), array()), array($above('tank/app'), $above('tank/app/kid'), $above('tank/web')), 'the None left behind too, and only for its own dataset');
+file_put_contents(zfsmScheduleFile(), $saved);
 same(array(true, ''), array(zfsmScheduleRemove($none['id'], $cfg)['saved'], $above('tank/app')[0]['left_out']), 'Put Back');
 // Where copies meet: another's folder inside its folder (not the folder itself, where a dataset's own takes its place), or its folder inside
 // another's copy, whichever is saved first.

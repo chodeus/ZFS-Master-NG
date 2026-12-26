@@ -4,6 +4,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const {JSDOM} = require('jsdom');
 const {execFileSync} = require('node:child_process');
 const tree = path.resolve(process.argv[2]);
@@ -16,7 +17,7 @@ assert.ok(from > 0 && to > from, 'the Replicate To script is in ZFSMasterSetting
 const code = page.slice(from, to);
 assert.equal(code.includes('<?'), false, 'no PHP in the Replicate To script');
 
-const {window} = new JSDOM('<!doctype html><body><span id="zfsm-send-key"></span><span id="zfsm-send-key-status"></span>'
+const dom = new JSDOM('<!doctype html><body><span id="zfsm-send-key"></span><span id="zfsm-send-key-status"></span>'
   + '<span id="zfsm-send-servers"><span id="zfsm-send-6e6173"></span></span><span id="zfsm-send-servers-status"></span>'
   + '<span id="zfsm-send-hosts"><span id="zfsm-send-626f78"></span></span><span id="zfsm-send-hosts-status"></span>'
   + '<select id="zfsm-send-list"><option value="remotes">ZFS Master NG server</option><option value="hosts">ZFS host</option></select>'
@@ -44,13 +45,17 @@ const {window} = new JSDOM('<!doctype html><body><span id="zfsm-send-key"></span
   + '<dt>&nbsp;</dt><dd><input type="button" id="zfsm-foldersched-save"> <span id="zfsm-foldersched-status"></span></dd></dl>'
   + '<span id="zfsm-schedules"><span>tank/data to backup/data</span></span><span id="zfsm-schedules-status"></span></body>',
   {url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true});
+const {window} = dom;
 window.eval(fs.readFileSync(jquery, 'utf8'));
 const posts = [];
 window.$.post = (url, data, done) => {
   posts.push({url, data, done});
   return {fail() { return this; }};
 };
-window.eval(code);
+// The page's own address of ZFSMAdmin.php, which its script takes from ZFSMScheduleOpen.js: as classic scripts share it, which window.eval does not.
+const context = dom.getInternalVMContext();
+vm.runInContext(fs.readFileSync(path.join(__dirname, '../zfs.master/frontend/ZFSMScheduleOpen.js'), 'utf8'), context);
+vm.runInContext(code, context);
 const $ = window.$;
 const text = id => window.document.getElementById(id).textContent;
 
@@ -330,6 +335,13 @@ assert.equal(focusedRow(), 'c', 'a removal moves it to the Remove of the row now
 window.zfsmScheduleRemove('0a1b2c3d');
 posts.pop().done({schedules_html: removeRows(['a'])});
 assert.equal(focusedRow(), 'a', 'and the last row\'s removal to the row before it');
+$('#zfsm-schedules').html(removeRows(['a', 'b']));
+removeButton(0).focus();
+window.zfsmScheduleRemove('0a1b2c3d');
+posts.pop().done({schedules_html: '<table><tbody><tr><td><input type="button" value="Run Now" data-row="every run"><input type="button" value="Edit" data-row="every edit"></td></tr></tbody></table>'});
+assert.equal(focusedRow(), 'every run', 'to the first button of a row with no Remove, as Every Dataset\'s');
+$('#zfsm-schedules').html(removeRows(['a']));
+removeButton(0).focus();
 window.zfsmScheduleRemove('0a1b2c3d');
 posts.pop().done({schedules_html: 'None yet'});
 assert.equal(window.document.activeElement, window.document.body, 'with no row left, nothing takes it');

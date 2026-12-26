@@ -308,20 +308,20 @@ try {
 			break;
 
 		case 'scheduledataset':
-			// Main's Schedules dialog: a dataset's own snapshot schedule and its own copies (copy_*, under, server) at once.
+			// The Schedules dialog: a dataset's own snapshot schedule and its own copies (copy_*, under, server) at once.
 			echo zfsmScheduleSavedJson(zfsmScheduleDialogSave(zfsmPostString('zdataset'),
 				array('every' => zfsmPostString('every'), 'time' => zfsmPostString('time'), 'days' => zfsmPostString('days'), 'keep' => zfsmPostKeep(), 'note' => zfsmPostString('note')),
 				array('every' => zfsmPostString('copy_every'), 'time' => zfsmPostString('copy_time'), 'days' => zfsmPostString('copy_days'), 'keep' => zfsmPostKeep('copy_keep'), 'copy_keeps' => zfsmPostCopyKeeps(), 'under' => zfsmPostString('under'), 'server' => zfsmPostString('server')), $zfsm_cfg), $zfsm_cfg);
 			break;
 
 		case 'schedulefolder':
-			// Main's Schedules, Folder Copy: a dataset's folder copy, a new one or the one id names; copy: 'mirror' or 'versions', with keep.
+			// The Schedules dialog's Folder Copy: a dataset's folder copy, a new one or the one id names; copy: 'mirror' or 'versions', with keep.
 			echo zfsmScheduleSavedJson(zfsmScheduleFolderSave(zfsmPostString('zdataset'), zfsmPostString('id'), zfsmPostString('every'), zfsmPostString('folder'), zfsmPostString('time'),
 				zfsmPostString('days'), zfsmPostString('copy'), zfsmPostKeep(), $zfsm_cfg), $zfsm_cfg);
 			break;
 
 		case 'schedulefolderout':
-			// Main's Schedules, Leave Out: a dataset and those below out of the folder copies from above into one folder. Put Back is scheduleremove.
+			// The Schedules dialog's Leave Out: a dataset and those below out of the folder copies from above into one folder. Put Back is scheduleremove.
 			echo zfsmScheduleSavedJson(zfsmScheduleFolderLeaveOut(zfsmPostString('zdataset'), zfsmPostString('folder'), $zfsm_cfg), $zfsm_cfg);
 			break;
 
@@ -340,6 +340,11 @@ try {
 		case 'scheduleremove':
 			// Saved with only its cron step failed, the list changed all the same: the answer has both.
 			echo zfsmScheduleSavedJson(zfsmScheduleRemove(zfsmPostString('id'), $zfsm_cfg), $zfsm_cfg);
+			break;
+
+		case 'schedulelist':
+			// Settings' list as it is now, once the Schedules dialog its Edit opened has closed.
+			echo zfsmJson(array('schedules_html' => zfsmSchedulesHtml($zfsm_cfg)));
 			break;
 
 		case 'schedulerun':

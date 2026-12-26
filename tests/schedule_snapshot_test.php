@@ -108,7 +108,7 @@ same(array('saved' => true, 'why' => '', 'said' => 'Saved: a snapshot of each of
 same(array_replace($every, array('id' => $id)), zfsmScheduleRead()['valid'][$id], 'as the record');
 same(array(array('id' => 'zz'), array('ran'), array()), array(array_slice($stored(), -1)[0], $read('cron.log'), $takes()), 'a record it can\'t use stays; the crontab is rebuilt; nothing is taken');
 same(1, substr_count((string)file_get_contents(zfsmScheduleCronFile()), "30 * * * * $script run $id &> /dev/null\n"), 'its cron line');
-same(array(array(array('What', 'Dataset', 'Copy To', 'When', 'Last Run', 'Keep', '')), array(array('Snapshots', 'Every dataset', '', 'every hour at :30', 'Not since the server started', 'the newest 2', '[Run Now]'))),
+same(array(array(array('What', 'Dataset', 'Copy To', 'When', 'Last Run', 'Keep', '')), array(array('Snapshots', 'Every dataset', '', 'every hour at :30', 'Not since the server started', 'the newest 2', '[Run Now] [Edit]'))),
 	array(zfsmTestScheduleRows(zfsmSchedulesHtml($cfg), 'thead'), zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), 'Every dataset')), 'Settings lists it first, with no Remove: its own row turns it off');
 // A copy schedule can't take its minute now, nor start then.
 $but31 = array_filter(zfsmScheduleRead()['valid'], function($job) { return $job['minute'] !== 31; });
@@ -120,7 +120,7 @@ $from = time();
 $said = zfsmScheduleSnapshotSave('', 'cron', ' 30  */6 * * *', '', 2, $cfg)['said'];
 $nextAt = function($at, $now) { return date(date('Y', $at) === date('Y', $now) ? 'D j M H:i' : 'D j M Y H:i', $at); };
 $next = function($now) use ($nextAt) { return 'Saved: a snapshot of each of 4 dataset(s) on the cron line 30 */6 * * *, next at '.$nextAt(zfsmScheduleNext(array('every' => 'cron', 'cron' => '30 */6 * * *'), $now), $now).'; it keeps the newest 2 scheduled snapshots of each dataset'; };
-same(array(true, array('every' => 'cron', 'minute' => 0, 'hour' => 0, 'cron' => '30 */6 * * *'), 1, array(array('Snapshots', 'Every dataset', '', 'on the cron line 30 */6 * * *', 'Not since the server started', 'the newest 2', '[Run Now]'))),
+same(array(true, array('every' => 'cron', 'minute' => 0, 'hour' => 0, 'cron' => '30 */6 * * *'), 1, array(array('Snapshots', 'Every dataset', '', 'on the cron line 30 */6 * * *', 'Not since the server started', 'the newest 2', '[Run Now] [Edit]'))),
 	array(in_array($said, array($next($from), $next(time())), true), array_intersect_key(zfsmScheduleRead()['valid'][$id], array_flip(array('every', 'minute', 'hour', 'cron'))),
 		substr_count((string)file_get_contents(zfsmScheduleCronFile()), "30 0,6,12,18 * * * $script run $id &> /dev/null\n"),
 		zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), 'Every dataset')),
@@ -133,7 +133,7 @@ same(array(true, 1, 0), array($failed['saved'], preg_match('/^The schedules were
 
 // When the array starts, in place: no line in the cron file, nor a next run, and a copy of a dataset it takes then is refused.
 same(array('Saved: a snapshot of each of 4 dataset(s) when the array starts; it keeps the newest 2 scheduled snapshots of each dataset', array('every' => 'start', 'minute' => 0, 'hour' => 0), 0,
-	array(array('Snapshots', 'Every dataset', '', 'when the array starts', 'Not since the server started', 'the newest 2', '[Run Now]')), 'Snapshot Every Dataset (when the array starts) starts then too; pick another Repeat for one of them', ''),
+	array(array('Snapshots', 'Every dataset', '', 'when the array starts', 'Not since the server started', 'the newest 2', '[Run Now] [Edit]')), 'Snapshot Every Dataset (when the array starts) starts then too; pick another Repeat for one of them', ''),
 	array(zfsmScheduleSnapshotSave('', 'start', '', '', 2, $cfg)['said'], array_intersect_key(zfsmScheduleRead()['valid'][$id], array_flip(array('every', 'minute', 'hour', 'cron'))),
 		substr_count((string)@file_get_contents(zfsmScheduleCronFile()), " run $id "), zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), 'Every dataset'),
 		zfsmScheduleSame(zfsmScheduleRead()['valid'], array('every' => 'start', 'dest' => 'backup/new') + $copy), zfsmScheduleSame(zfsmScheduleRead()['valid'], array('every' => 'days', 'minute' => 30, 'hour' => 4, 'dest' => 'backup/new') + $copy)),
@@ -413,8 +413,8 @@ same(array('snapshot -o zfs.master:schedule=snapshots tank@'.$name($t + 43200).'
 array_map('unlink', glob(zfsmJobDir('schedule').'/*.last.json'));
 $html = zfsmSchedulesHtml($cfg);
 preg_match_all("/zfsmScheduleRemove\\('([0-9a-f]{8})'\\)/", $html, $removes);
-same(array(array(array('Snapshots', 'Every dataset', '', 'every Monday at 05:00', 'Not since the server started', 'all', '[Run Now]'), array('Snapshots', 'tank and below', '', 'every Tuesday at 06:00', 'Not since the server started', 'all', '[Run Now] [Remove]'),
-	array('Snapshots', 'tank/data and below', '', 'every Monday at 05:00', 'Not since the server started', 'the newest 1', '[Run Now] [Remove]'), array('No snapshots', 'tank/docker and below', '', '', '', '', '[Remove]')),
+same(array(array(array('Snapshots', 'Every dataset', '', 'every Monday at 05:00', 'Not since the server started', 'all', '[Run Now] [Edit]'), array('Snapshots', 'tank and below', '', 'every Tuesday at 06:00', 'Not since the server started', 'all', '[Run Now] [Edit] [Remove]'),
+	array('Snapshots', 'tank/data and below', '', 'every Monday at 05:00', 'Not since the server started', 'the newest 1', '[Run Now] [Edit] [Remove]'), array('No snapshots', 'tank/docker and below', '', '', '', '', '[Edit] [Remove]')),
 	array($ids['tank'], $ids['tank/data'], $ids['tank/docker'])), array(zfsmTestScheduleRows($html), $removes[1]), 'Settings\' rows, and whose each Remove is');
 // Its snapshots' part; tests/schedule_dialog_test.php has the copies'.
 $preview = function($zdataset) use ($cfg) { return array_diff_key(zfsmScheduleDialogPreview($zdataset, $cfg), array('copies' => true, 'folders' => true)); };
