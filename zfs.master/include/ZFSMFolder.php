@@ -94,7 +94,7 @@ function zfsmFolderMovedInto($job, $to, $why, $refused) {
 }
 
 // Whether $old, $job's copy of $from before a rename, is inside the place in $job's folder of the dataset above $from ($jobs after it), which
-// the runs of a mirror of that one remove, as it no longer leaves a place for $from there: a None or Leave Out there copies nothing of it.
+// the runs of a mirror of that one remove, less its dated versions, as it no longer leaves a place for $from there: a None or Leave Out copies nothing of it.
 function zfsmFolderOldGoes($job, $from, $old, $jobs) {
 	$parent = (string)substr($from, 0, (int)strrpos($from, '/'));
 	$above = zfsmScheduleFollowed($parent, $jobs, zfsmScheduleKindOf($job));
