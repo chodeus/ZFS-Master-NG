@@ -41,7 +41,7 @@ scripts.forEach(run);
 assert.deepEqual(thrown, [], 'no script of the page fails to load, such as on a name another one declares');
 
 const $ = window.$;
-const rows = jobs => execFileSync('php', ['-n', '-r', 'function publish($c, $m) {} require $argv[1]; $jobs = json_decode($argv[2], true);'
+const rows = jobs => execFileSync('php', ['-n', '-r', 'function publish($c, $m) {} require $argv[1]; $jobs = array_column(json_decode($argv[2], true), null, "id");'
   + ' echo "<table>"; foreach ($jobs as $job) echo zfsmScheduleRowHtml($job, $jobs, array("snap_pattern" => "Ymd-His", "snap_prefix" => "", "snap_utc" => "1"), time()); echo "</table>";',
   path.join(root, 'backend/ZFSMOperations.php'), JSON.stringify(jobs)], {encoding: 'utf8'});
 const job = fields => ({server: '', every: 'hourly', minute: 5, hour: 0, days: [0, 1, 2, 3, 4, 5, 6], keep: 0, ...fields});
@@ -127,7 +127,7 @@ const open = async (id = '0b000001') => {
   assert.deepEqual(focused(), ['Edit', '0b000004'], 'a repeat set in Replicate\'s too');
   show(rows([...every, snapshots]));
   await press([...document.querySelectorAll('#zfsm-schedules button[value=Remove]')].at(-1));
-  assert.deepEqual([title(), window.Swal2.getHtmlContainer().textContent, asked()], ['Remove Scheduletank/data and below', 'The snapshot schedule of tank/data, every hour at :05. Only the schedule is removed, not the snapshots or copies it made.', []], 'Remove asks first, saying what goes');
+  assert.deepEqual([title(), window.Swal2.getHtmlContainer().textContent, asked()], ['Remove Scheduletank/data and below', 'The snapshot schedule of tank/data, every hour at :05. Only the schedule is removed, not the snapshots or copies it made. With it removed, tank/data and below follow Snapshot Every Dataset, every hour at :05; it keeps all it takes.', []], 'Remove asks first, saying what goes');
   window.Swal2.clickCancel();
   await settle();
   assert.deepEqual([title(), asked(), focused()], [null, [], ['Remove', '0b000001']], 'Cancel sends nothing and leaves focus on Remove');

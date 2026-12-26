@@ -663,14 +663,14 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
   posts.pop().done({error: 'No such schedule'});
   assert.deepEqual(status(), ['No such schedule', 'rgb(226, 40, 40)'], 'and a refusal of Remove is red too');
   // Remove (zfsmScheduleRemoveButton) shows names as text.
-  const removeIcon = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {} require $argv[1]; echo zfsmScheduleRemoveButton(json_decode($argv[2], true), "Copy", "tank/<b>data", "backup/data", "every hour at :05 <i>");',
-    path.join(__dirname, '../zfs.master/backend/ZFSMOperations.php'), JSON.stringify({id: '0a1b2c3d', dataset: 'tank/data', dest: 'backup/data', server: '', every: 'hourly', minute: 5, hour: 0,
+  const removeIcon = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {} require $argv[1]; $job = json_decode($argv[2], true); echo zfsmScheduleRemoveButton($job, array($job["id"] => $job), "No <i>folder copies", "tank/<b>data", "/mnt/disk1/backup", "");',
+    path.join(__dirname, '../zfs.master/backend/ZFSMOperations.php'), JSON.stringify({id: '0a1b2c3d', dataset: 'tank/data', dest: '/mnt/disk1/backup', folder: 'none', server: '', every: 'none', minute: 0, hour: 0,
       days: [0, 1, 2, 3, 4, 5, 6], keep: 0})], {encoding: 'utf8'});
   $('#zfsm-schedules').html('<table><tbody><tr><td>' + removeIcon + '</td></tr></tbody></table>');
   window.zfsmScheduleRemoveDialog($('#zfsm-schedules button[value=Remove]').get(0));
   await settle();
   assert.deepEqual([popup().querySelector('.swal2-title').innerHTML, popup().querySelector('.swal2-html-container p').textContent, window.Swal2.getConfirmButton().textContent],
-    ['<strong>Remove Schedule<br>tank/&lt;b&gt;data</strong>', 'The copy to backup/data, every hour at :05 <i>. Only the schedule is removed, not the snapshots or copies it made.', 'Remove'], 'Remove asks first, saying what it removes');
+    ['<strong>Remove Schedule<br>tank/&lt;b&gt;data</strong>', 'No <i>folder copies into /mnt/disk1/backup. No other schedule takes tank/<b>data now, so nothing changes.', 'Remove'], 'Remove asks first, saying what it removes');
   window.Swal2.clickCancel();
   await settle();
   // A mirror has no Keep: its dialog doesn't say Keep runs, and names the folder it copies into.

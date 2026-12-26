@@ -96,10 +96,32 @@ function zfsmScheduleEditButton($job) {
 	return zfsmScheduleIconButton('Edit', 'pencil', $data, 'zfsmScheduleEdit');
 }
 
-// Remove in the row of a dataset's schedule, with what its dialog shows: the row's $dataset, and zfsmScheduleRunWhat's, or a None's own $what.
-function zfsmScheduleRemoveButton($job, $what, $dataset, $to, $when) {
+// The repeat the datasets of $job, one of $jobs that covers (zfsmScheduleCovers), follow once it is removed; null when none.
+function zfsmScheduleRemoveNext($job, $jobs) {
+	if (!zfsmScheduleCovers($job)) return null;
+	$next = zfsmScheduleFollowed($job['dataset'], array_diff_key($jobs, array($job['id'] => 0)), zfsmScheduleKindOf($job));
+	return $next !== null && zfsmScheduleRepeats($next['every']) && zfsmScheduleLeaveOutBy($next, $job['dataset']) === null ? $next : null;
+}
+
+// What Remove's dialog says of the row of $job and $dataset: what stays, and what its datasets then follow, whose Keep counts what $job made too.
+function zfsmScheduleRemoveThen($job, $jobs, $dataset) {
+	$none = $job['every'] === 'none';
+	$stays = $none ? '' : 'Only the schedule is removed, not the snapshots or copies it made.';
+	$next = zfsmScheduleRemoveNext($job, $jobs);
+	if ($next === null) return $stays ?: 'No other schedule takes '.$dataset.' now, so nothing changes.';
+	$keeps = zfsmScheduleFolders($next) ? zfsmFolderKindWords($next)[1] : '; it '.zfsmScheduleKeepText($next);
+	$then = 'With it removed, '.(zfsmScheduleRootOut($next, $job['dataset']) ? 'the datasets below '.$job['dataset'] : $dataset).' follow '.zfsmScheduleWhat($next).', '.zfsmScheduleWhen($next).$keeps.'.';
+	// A mirror made no versions for Versions to keep to remove.
+	$removes = zfsmKeepWords($next['keep']).zfsmKeepWords($next['copy_keeps'] ?? 0) !== '' && ($job['folder'] ?? '') !== 'mirror';
+	if (!$removes) return ltrim($stays.' '.$then);
+	return $none ? $then.' Its runs can remove older ones.' : 'Only the schedule is removed now. '.$then.' Its runs can remove older ones this schedule made.';
+}
+
+// Remove in the row of a dataset's schedule, with what its dialog shows: the row's $dataset, zfsmScheduleRunWhat's or a None's own $what, and
+// zfsmScheduleRemoveThen's.
+function zfsmScheduleRemoveButton($job, $jobs, $what, $dataset, $to, $when) {
 	$what = $job['every'] === 'none' ? $what.($to === '' ? '' : ' into '.$to) : zfsmScheduleRunWhat($job, $to, $when);
-	return zfsmScheduleIconButton('Remove', 'trash', array('id' => $job['id'], 'dataset' => $dataset, 'what' => $what), 'zfsmScheduleRemoveDialog');
+	return zfsmScheduleIconButton('Remove', 'trash', array('id' => $job['id'], 'dataset' => $dataset, 'what' => $what, 'then' => zfsmScheduleRemoveThen($job, $jobs, $dataset)), 'zfsmScheduleRemoveDialog');
 }
 
 // Settings' rows of $job, one of $jobs, in a tbody of its own: its cells, with what else it does as notes under Dataset and Copy To and
@@ -109,7 +131,7 @@ function zfsmScheduleRowHtml($job, $jobs, $cfg, $now) {
 	// The default changes and turns off in its fields above; a dataset's goes here too, as Main has no row to open one whose dataset is gone.
 	$buttons = implode('', array(zfsmScheduleRepeats($job['every']) ? zfsmScheduleRunButton($job, $dataset, $to, $when) : '',
 		$job['every'] === 'called' ? zfsmScheduleLineButton($job, $dataset, $to, $when) : '', zfsmScheduleCovers($job) ? zfsmScheduleEditButton($job) : zfsmScheduleRepeatButton($job, $to, $when),
-		$job['dataset'] !== '' ? zfsmScheduleRemoveButton($job, $what, $dataset, $to, $when) : ''));
+		$job['dataset'] !== '' ? zfsmScheduleRemoveButton($job, $jobs, $what, $dataset, $to, $when) : ''));
 	$lines = function($lines, $class = '') {
 		return implode('', array_map(function($line) use ($class) { return '<div'.$class.'>'.zfsmHtml($line).'</div>'; }, array_filter($lines, 'strlen')));
 	};

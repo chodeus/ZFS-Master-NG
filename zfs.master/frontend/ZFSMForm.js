@@ -45,9 +45,9 @@ function zfsmRepeatHtml(prefix, label, choices, start = {}, after = '') {
 }
 
 // Snapshots to keep, then with copies Copy Keeps: Repeat's rows (zfsmRepeatSync shows them).
-function zfsmKeepRowsHtml(prefix, keep, copyKeeps, copies, shown = true) {
+function zfsmKeepRowsHtml(prefix, keep, copyKeeps, copies) {
 	const esc = zfsmEscape;
-	const style = 'margin:.5em 0'+(shown ? '' : ';display:none');
+	const style = 'margin:.5em 0;display:none';
 	return '<p id="'+prefix+'-keep-row" style="'+style+'"><label style="display:block">Snapshots to keep:<input id="'+prefix+'-keep" type="text" maxlength="40" style="width:100%" placeholder="all" value="'+esc(keep)+'" aria-describedby="'+prefix+'-keep-hint"></label>'
 		+zfsmHint(prefix+'-keep-hint', 'A number keeps the newest that many; 7d 4w 12m keep the newest of each of the last 7 days, 4 weeks and 12 months that have one. Empty keeps all.', 'snapshots-to-keep')+'</p>'
 		+(copies ? '<p id="'+prefix+'-copy-keeps-row" style="'+style+'"><label style="display:block">Copy Keeps:<input id="'+prefix+'-copy-keeps" type="text" maxlength="40" style="width:100%" placeholder="same as source" value="'+esc(copyKeeps)+'" aria-describedby="'+prefix+'-copy-keeps-hint"></label>'
