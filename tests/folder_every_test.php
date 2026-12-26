@@ -88,8 +88,8 @@ same(false, zfsmScheduleCopyValid($every), 'an older version reads it as a copy 
 $kind = zfsmScheduleKindOf($every);
 same(array(true, false, true), array($kind($deep), $kind($system), zfsmScheduleCovers($every)), 'its kind is the folder copies into its folder');
 same('<tbody><tr><td><span class="zfsm-sched-what">Folder copies</span></td><td>Every dataset<div class="zfsm-sched-note">Leaves out web</div></td><td>/<wbr>mnt/<wbr>disk1/<wbr>backup</td>'
-	.'<td>every hour at :00</td><td><div>Not since the server started</div></td><td><div>Mirror</div></td><td class="zfsm-sched-buttons"><input type="button" value="Run Now" data-id="e0e0e0e0" data-dataset="Every dataset" '
-	.'data-what="Copy Every Dataset to a Folder into /mnt/disk1/backup, every hour at :00" onclick="zfsmScheduleRunDialog(this)"> <input type="button" value="Edit" data-fields="zfsm-foldersched" onclick="zfsmScheduleEdit(this)"></td></tr></tbody>', zfsmScheduleRowHtml($every, array($every), $cfg, time()),
+	.'<td>every hour at :00</td><td><div>Not since the server started</div></td><td><div>Mirror</div></td><td class="zfsm-sched-buttons"><button type="button" class="zfsm-tip" value="Run Now" aria-label="Run Now" data-tip="Run Now" data-id="e0e0e0e0" data-dataset="Every dataset" '
+	.'data-what="Copy Every Dataset to a Folder into /mnt/disk1/backup, every hour at :00" onclick="zfsmScheduleRunDialog(this)"><i class="fa fa-play" aria-hidden="true"></i></button> <button type="button" class="zfsm-tip" value="Edit" aria-label="Edit" data-tip="Edit" data-fields="zfsm-foldersched" onclick="zfsmScheduleEdit(this)"><i class="fa fa-pencil" aria-hidden="true"></i></button></td></tr></tbody>', zfsmScheduleRowHtml($every, array($every), $cfg, time()),
 	'its row in Settings: Edit goes to its fields there; no Remove, as they turn it off');
 
 // A run: each dataset of every pool but each pool's own into <folder>/<pool>_<dataset>, those below inside; Leave Out's left out and counted.

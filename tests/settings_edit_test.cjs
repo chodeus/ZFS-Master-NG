@@ -52,11 +52,11 @@ const none = job({id: '0b000003', dataset: 'tank/app', dest: '/mnt/disk1/backup'
 const repeat = job({id: '0b000004', dataset: 'tank/data', dest: 'backup/one'});
 const list = rows([...every, snapshots, copies, none, repeat]);
 const show = html => { document.getElementById('zfsm-schedules').innerHTML = html; posts.length = 0; };
-const edits = () => [...document.querySelectorAll('#zfsm-schedules input[value=Edit]')];
+const edits = () => [...document.querySelectorAll('#zfsm-schedules button[value=Edit]')];
 const edit = id => edits().find(button => button.dataset.id === id);
 const status = () => [document.getElementById('zfsm-schedules-status').textContent, document.getElementById('zfsm-schedules-status').style.color];
 const off = () => ['zfsm-snapsched-save', 'zfsm-copysched-save', 'zfsm-foldersched-save'].map(id => document.getElementById(id))
-  .concat([...document.querySelectorAll('#zfsm-schedules input[type=button]')]).map(button => button.disabled);
+  .concat([...document.querySelectorAll('#zfsm-schedules button')]).map(button => button.disabled);
 const asked = () => posts.map(post => post.data.cmd);
 const focused = () => [document.activeElement.value, document.activeElement.dataset.id];
 // jsdom runs no animation: end a closing dialog's, as a browser does, or it never closes.
@@ -126,8 +126,15 @@ const open = async (id = '0b000001') => {
   await answer({schedules_html: rows([repeat])});
   assert.deepEqual(focused(), ['Edit', '0b000004'], 'a repeat set in Replicate\'s too');
   show(rows([...every, snapshots]));
-  await press([...document.querySelectorAll('#zfsm-schedules input[value=Remove]')].at(-1));
-  assert.deepEqual(asked(), ['scheduleremove']);
+  await press([...document.querySelectorAll('#zfsm-schedules button[value=Remove]')].at(-1));
+  assert.deepEqual([title(), window.Swal2.getHtmlContainer().textContent, asked()], ['Remove Scheduletank/data and below', 'The snapshot schedule of tank/data, every hour at :05.', []], 'Remove asks first, saying what goes');
+  window.Swal2.clickCancel();
+  await settle();
+  assert.deepEqual([title(), asked(), focused()], [null, [], ['Remove', '0b000001']], 'Cancel sends nothing and leaves focus on Remove');
+  await press(document.activeElement);
+  window.Swal2.clickConfirm();
+  await settle();
+  assert.deepEqual([title(), asked(), posts[0].data.id], [null, ['scheduleremove'], '0b000001'], 'Remove sends its id');
   document.activeElement.blur();
   await answer({schedules_html: rows(every)});
   assert.deepEqual(focused(), ['Run Now', '0a000003'], 'after a Remove, on the first button of a row with no Remove');

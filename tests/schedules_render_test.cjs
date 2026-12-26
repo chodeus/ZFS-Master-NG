@@ -1,4 +1,4 @@
-// Settings' Schedules list as zfsmSchedulesHtml makes it, and a repeat's Edit, Run Now and Script Line dialogs it opens, in every Unraid theme at phone and desktop width.
+// Settings' Schedules list as zfsmSchedulesHtml makes it, and a repeat's Edit, Run Now and Script Line dialogs it opens, and its icons' hints, in every Unraid theme at phone and desktop width.
 // Usage: schedules_render_test.cjs <webgui-tree>; php on PATH, CHROME to override the browser.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -52,7 +52,7 @@ try {
   assert.ok(table.includes('<td>on the cron line 30 */6 * * 1-5</td><td><div>Not since the server started</div></td>'), 'Last Run of a schedule with no run since the server started');
   assert.ok(table.includes('<td>when a script starts it</td><td><div>'+last+'</div><div class="zfsm-sched-note">had a problem</div></td>'), 'and of one whose last run had a problem, when it started: '+last);
   assert.match(table, /No snapshots<\/span><\/td><td>cache\/<wbr>isos and below<\/td><td><\/td><td><\/td><td><\/td><td><\/td><td class/, 'and none for a None');
-  assert.deepEqual(table.match(/(?<=value="Run Now" data-id=")\w+/g), ['1a2b3c4d', '708192a3', '2b3c4d5e', '3c4d5e6f', '4d5e6f70'], 'Run Now on each schedule that repeats, a cron line\'s too, and not on the None');
+  assert.deepEqual(table.match(/(?<=data-tip="Run Now" data-id=")\w+/g), ['1a2b3c4d', '708192a3', '2b3c4d5e', '3c4d5e6f', '4d5e6f70'], 'Run Now on each schedule that repeats, a cron line\'s too, and not on the None');
   assert.deepEqual(table.match(/(?<=schedule\.php call )\w+(?=" onclick="zfsmScheduleLineDialog)/g), ['3c4d5e6f'], 'Script Line only on the one a script starts');
 
   for (const theme of ['black', 'white', 'azure', 'gray']) for (const width of [500, 1280]) {
@@ -80,11 +80,25 @@ window.addEventListener('load', () => {
   const scroll = document.querySelector('.zfsm-table-scroll');
   const lines = element => Math.round(element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight));
   // The dataset's copy, with Edit, Script Line and a warning.
-  const copy = document.querySelector('input[data-id="3c4d5e6f"]').closest('tr');
-  const buttons = [...copy.querySelectorAll('input[type=button]')];
+  const copy = document.querySelector('button[data-id="3c4d5e6f"]').closest('tr');
+  const buttons = [...copy.querySelectorAll('button')];
   const list = {page: document.documentElement.scrollWidth - document.documentElement.clientWidth, scroll: scroll.scrollWidth - scroll.clientWidth,
     keep: lines(rows[0].cells[5].firstElementChild), buttons: buttons.map(button => Math.round(button.getBoundingClientRect().top)),
     dash: getComputedStyle(rows[0].cells[2], '::before').content, warning: Math.round(document.querySelector('td[colspan="7"]').getBoundingClientRect().width - copy.getBoundingClientRect().width)};
+  // Where each icon's hint shows, and how far it leaves what scrolls the table, which cuts it off there.
+  list.hints = [...document.querySelectorAll('.zfsm-sched-buttons button')].map(button => {
+    button.scrollIntoView({inline: 'end'});
+    button.focus({focusVisible: true});
+    const at = button.getBoundingClientRect(), hint = getComputedStyle(button, '::after'), glyph = getComputedStyle(button.firstElementChild, '::before').content;
+    // Used values: the browser gives a pseudo-element's box no other way.
+    const px = names => names.reduce((sum, name) => sum + parseFloat(hint[name]), 0), border = hint.boxSizing === 'border-box';
+    const width = px(border ? ['width'] : ['width', 'paddingLeft', 'paddingRight']), height = px(border ? ['height'] : ['height', 'paddingTop', 'paddingBottom', 'borderBottomWidth']);
+    const left = at.left + button.clientLeft + px(['left', 'marginLeft']), top = at.top + button.clientTop + px(['top', 'marginTop']), view = scroll.getBoundingClientRect();
+    return {name: button.value, text: hint.content, glyph: glyph.length === 3, size: [Math.round(at.width), Math.round(at.height)], lines: Math.round((height - 14) / parseFloat(hint.lineHeight)),
+      cut: Math.round(Math.max(0, view.top - top) + Math.max(0, view.left - left) + Math.max(0, left + width - view.right) + Math.max(0, top + height - view.bottom)), over: top + height > at.top && top < at.bottom};
+  });
+  document.activeElement.blur();
+  scroll.scrollLeft = 0;
   buttons.find(button => button.value === 'Edit').click();
   setTimeout(() => {
     const size = selector => Math.round(1000 * parseFloat(getComputedStyle(document.querySelector(selector)).fontSize) / parseFloat(getComputedStyle(document.documentElement).fontSize)) / 1000;
@@ -122,6 +136,9 @@ window.addEventListener('load', () => {
     if (width === 1280) assert.equal(list.keep, 1, `${at}: the newest 2 takes ${list.keep} lines`);
     if (width === 1280) assert.ok(list.scroll <= 0, `${at}: the table is ${list.scroll}px wider than the section`);
     assert.deepEqual([list.buttons.length, new Set(list.buttons).size], [4, 1], `${at}: Run Now, Script Line, Edit and Remove are not side by side: ${list.buttons}`);
+    assert.deepEqual(list.hints.filter(hint => hint.text !== JSON.stringify(hint.name) || !hint.glyph || hint.lines !== 1 || hint.cut > 0 || hint.over || String(hint.size) !== '30,28'), [],
+      `${at}: an icon with no glyph, not 30 by 28px, or whose hint is not its name on one line, in view and clear of the icon`);
+    assert.equal(list.hints.length, 17, `${at}: the icons of all 7 rows`);
     assert.equal(list.dash, '"–"', `${at}: an empty cell shows ${list.dash}, not a dash`);
     assert.ok(Math.abs(list.warning) <= 1, `${at}: the warning is ${list.warning}px off its row's width`);
     // The library sizes its text 1.125 times the popup's, a hint is .9 of that: 15.2px and 13.7px on Unraid's 10px root.
@@ -135,4 +152,4 @@ window.addEventListener('load', () => {
 } finally {
   fs.rmSync(work, {recursive: true, force: true});
 }
-console.log(`the Schedules list, Edit, Run Now and Script Line fit ${checked} renders in 4 themes, phone and desktop`);
+console.log(`the Schedules list, its icons' hints, Edit, Run Now and Script Line fit ${checked} renders in 4 themes, phone and desktop`);

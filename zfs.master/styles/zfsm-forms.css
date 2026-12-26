@@ -29,7 +29,10 @@
 .zfsm-sched-table .zfsm-sched-off td:not(.zfsm-sched-buttons){opacity:.55}
 .zfsm-sched-table .zfsm-sched-buttons{text-align:right;white-space:nowrap;width:1%}
 .zfsm-sched-table .zfsm-sched-buttons:empty::before{content:none}
-.zfsm-sched-table .zfsm-sched-buttons input{margin:0 0 0 6px;padding:3px 12px;min-width:0;font-size:.8em;line-height:1.6}
+.zfsm-sched-table .zfsm-sched-buttons button{margin:0 0 0 4px;padding:0;width:30px;min-width:0;height:28px;font-size:14px;line-height:1;letter-spacing:0;text-transform:none;cursor:pointer}
+.zfsm-sched-table .zfsm-sched-buttons button[disabled]{cursor:default}
+/* Up and to the left: .zfsm-table-scroll cuts off what leaves it below or on the right. */
+.zfsm-sched-table .zfsm-sched-buttons button::after{left:auto;right:0;top:auto;bottom:100%;margin:0 0 4px;white-space:nowrap}
 /* The help of a Settings row hidden for its schedule's choice: !important, as Unraid's Help button shows every help with an inline display. */
 .inline_help.zfsm-row-off{display:none!important}
 

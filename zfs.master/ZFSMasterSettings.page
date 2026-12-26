@@ -607,7 +607,7 @@ function zfsmSendRemove(name, list) {
 }
 // Every Dataset's Saves and the list's buttons, one at a time, as an answer can redraw the list: all are off until it lands.
 function zfsmSchedulesButtons() {
-	return $('#zfsm-snapsched-save, #zfsm-copysched-save, #zfsm-foldersched-save, #zfsm-schedules input[type=button]');
+	return $('#zfsm-snapsched-save, #zfsm-copysched-save, #zfsm-foldersched-save, #zfsm-schedules button');
 }
 function zfsmSchedulesSend(data, done) {
 	var pressed = document.activeElement, buttons = zfsmSchedulesButtons().prop('disabled', true);
@@ -620,20 +620,32 @@ function zfsmSchedulesSend(data, done) {
 	});
 }
 // The place in the list of the row that holds element, or -1; and focus a redraw dropped from that place: to the button called name of the
-// row now there, else of the last row, or that row's first button, as another's Remove acts at once.
+// row now there, else of the last row, or that row's first button when it has none of that name.
 function zfsmSchedulesPlace(element) {
 	return $('#zfsm-schedules tbody').index($(element).closest('#zfsm-schedules tbody'));
 }
 function zfsmSchedulesFocus(at, name) {
-	var rows = $('#zfsm-schedules tbody'), buttons = rows.eq(Math.min(at, rows.length - 1)).find('input[type=button]');
+	var rows = $('#zfsm-schedules tbody'), buttons = rows.eq(Math.min(at, rows.length - 1)).find('button');
 	var named = buttons.filter(function() { return this.value === name; });
 	(named.length ? named : buttons).first().trigger('focus');
 }
 // A list button, or after a redraw, which drops it, its row's new one of the same name.
 function zfsmSchedulesButton(button) {
-	return $(button.isConnected ? button : $('#zfsm-schedules input[type=button]').filter(function() { return this.dataset.id === button.dataset.id && this.value === button.value; }));
+	return $(button.isConnected ? button : $('#zfsm-schedules button').filter(function() { return this.dataset.id === button.dataset.id && this.value === button.value; }));
 }
-// Remove: why not, under the list.
+// Remove, from its button's data (zfsmScheduleRemoveButton): asks first, as an icon is easily pressed for the one beside it.
+function zfsmScheduleRemoveDialog(button) {
+	var data = button.dataset, esc = zfsmEscape;
+	zfsmFormDialog({
+		title: '<strong>Remove Schedule<br>' + esc(data.dataset) + '</strong>',
+		html: '<p style="margin:.2em 0 .8em">' + esc(data.what) + '.</p>',
+		showCancelButton: true, confirmButtonText: 'Remove'
+	}).then(function(result) {
+		button.focus();
+		if (result.isConfirmed) zfsmScheduleRemove(data.id);
+	});
+}
+// Why not shows under the list.
 function zfsmScheduleRemove(id) {
 	var at = zfsmSchedulesPlace(document.activeElement);
 	zfsmSchedulesSend({cmd: 'scheduleremove', id: id}, function(answer) {

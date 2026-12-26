@@ -84,7 +84,7 @@ $html = zfsmSchedulesHtml($cfg);
 same(array(array(array('Copy', 'tank/data', 'backup/data', 'when a script starts it', 'Not since the server started', 'all', '[Run Now] [Script Line] [Edit] [Remove]')),
 	array(array('No snapshots', 'tank/other and below', '', '', '', '', '[Edit] [Remove]')), array(array('Copy', 'tank/other', 'backup/other', 'every hour at :30', 'Not since the server started', 'all', '[Run Now] [Edit] [Remove]'))),
 	array(zfsmTestScheduleRowsOf($html, 'tank/data'), zfsmTestScheduleRowsOf($html, 'tank/other and below'), zfsmTestScheduleRowsOf($html, 'tank/other')), 'Script Line only in the row a script starts: '.$html);
-same(1, substr_count($html, '<input type="button" value="Script Line" data-dataset="tank/data" data-what="The copy to backup/data, when a script starts it"'
+same(1, substr_count($html, '<button type="button" class="zfsm-tip" value="Script Line" aria-label="Script Line" data-tip="Script Line" data-dataset="tank/data" data-what="The copy to backup/data, when a script starts it"'
 	.' data-line="/usr/local/emhttp/plugins/zfs.master/scripts/schedule.php call 0c0c0c0c" onclick="zfsmScheduleLineDialog(this)">'), 'its dialog\'s words and the line');
 
 // Refused through the script: why on stderr, exit 1 (Appdata Backup reads 2 as a skip), logged, and told: one of a schedule as a problem
