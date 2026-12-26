@@ -241,6 +241,14 @@ same(array('', array('' => $lines, 'backup/' => $lines), array_values($lines)), 
 same(array('', array('' => array(), 'backup/' => $lines), array_values($lines)), $pair('none', 'hourly'), 'none for Snapshots at None');
 same(array('Nothing was saved: Replication: under Before, write the command on one line, with no tabs or other control characters', 'docker stop app'), array($pair('none', 'hourly', "a\nb")[0], $held()[1][0]), 'one the copies can\'t run is refused');
 same(array('', array('' => array(), '/' => array()), array('', '')), $pair('none', 'none'), 'none with neither');
+// With the copies' pool offline, a new command saves on both.
+$datasets = file_get_contents($work.'/pool/datasets');
+$pair('hourly', 'hourly');
+file_put_contents($work.'/pool/datasets', implode('', preg_grep('/^backup\t/', file($work.'/pool/datasets'), PREG_GREP_INVERT)));
+$new = array('before' => 'docker stop db') + $lines;
+$offline = $pair('hourly', 'hourly', $new['before']);
+file_put_contents($work.'/pool/datasets', $datasets);
+same(array('', array('' => $new, 'backup/' => $new), array_values($new)), $offline, 'a new command while Copy Under is offline');
 same(1, substr_count(zfsmScheduleRowHtml(array('dest' => 'backup/') + $record, array(), $cfg, time()), 'Runs commands around its snapshots'), 'the row of the copies');
 
 // One that fails: the copies are made, and the run says so, each time for a failed After.
@@ -302,8 +310,8 @@ same(array(array('BEFORE', 'snapshot 2', 'AFTER', 'destroy 1', 'destroy 1'), arr
 $GLOBALS['zfsm_stopping'] = false;
 $stopped = $run(array('after' => $stop.'; sleep 60') + $both);
 same(array(array($taken.'. The After command was stopped, as the array is stopping, so what Before stopped may still be stopped'), true), array($stopped['log'], $stopped['took'] < 20), 'stopped during one that doesn\'t');
-// During After of a run that copies: nothing is sent, and no snapshot is left.
+// During After of a run that copies: nothing is sent, and the snapshots stay, as removing many could outlast the stop's grace.
 $GLOBALS['zfsm_stopping'] = false;
 $stopped = $copy(array('after' => $stop.'; '.$says('AFTER')) + $both);
-same(array(array('BEFORE', 'snapshot 2', 'AFTER'), array()), $parts($stopped, 'did', 'left'), 'copies stopped during After');
+same(array(array('BEFORE', 'snapshot 2', 'AFTER'), $both_left), $parts($stopped, 'did', 'left'), 'copies stopped during After');
 echo "schedule commands: all passed\n";

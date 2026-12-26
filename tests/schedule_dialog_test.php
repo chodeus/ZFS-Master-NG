@@ -143,12 +143,14 @@ $changed = $save('tank/data', $part('days', $free, '1', 2), $part('none', '', ''
 $late_props = $read('pool/props');
 $pool('props', array_merge($late_props, array("tank/data\treadonly\ton")));
 $late[] = $save('tank/data', $part('days', $free, '1', 3), $part('none', '', '', 0, 'usb'))['why'];
+$late[] = $save('tank/data', $part('days', $free, '1', 2) + array('note' => 'Before an upgrade'), $part('none', '', '', 0, 'usb'))['saved'];
+$late[] = $noteOf();
 $pool('props', $late_props);
 $pool('marks', $marks);
 $waits = '. Runs skip tank/data until you take it over. Open its Schedules again and press Take Over';
-same(array(true, true, array('none'), true, '', $waits, 'Nothing was saved: Snapshots: tank/data is Read Only. Scheduled snapshots and copies skip it'),
-	array_merge(array_slice($late, 0, 3), array($changed['saved'], $changed['why'], substr($changed['said'], -strlen($waits)), $late[3])),
-	'with Sanoid snapshots on it since, Replication None saves; changed snapshots save too, saying runs skip it until Take Over; also Read Only, they are refused');
+same(array(true, true, array('none'), true, '', $waits, 'Nothing was saved: Snapshots: tank/data is Read Only. Scheduled snapshots and copies skip it', true, array('' => 'Before an upgrade')),
+	array_merge(array_slice($late, 0, 3), array($changed['saved'], $changed['why'], substr($changed['said'], -strlen($waits))), array_slice($late, 3)),
+	'with Sanoid snapshots on it since, Replication None saves; changed snapshots save too, saying runs skip it until Take Over; also Read Only, they are refused, but a new note is saved');
 // Copy Keeps goes with the copies: saved, said and shown when the dialog opens again; None saves none.
 $own = function() use ($stored) { return array_values(array_filter($stored(), function($job) { return $job['dataset'] === 'tank/data' && $job['dest'] !== ''; })); };
 $kept = $save('tank/data', $part('days', $free, '1', 1), $part('hourly', '', '', 2, 'usb', '30d'));

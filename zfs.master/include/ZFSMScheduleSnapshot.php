@@ -45,9 +45,10 @@ function zfsmScheduleOwn($jobs, $zdataset, $kind = 'zfsmScheduleSnapshotsOnly') 
 	return array_filter($jobs, function($job) use ($zdataset, $kind) { return $kind($job) && $job['dataset'] === $zdataset; });
 }
 
-// Whether $job, a dataset's own schedule, is the one of its kind $jobs hold, but for what Save sets: the id, an hourly one's minute.
+// Whether $job, a dataset's own schedule, is the one of its kind $jobs hold, but for what Save sets (the id, an hourly one's minute) and what
+// changes nothing a run can take: its note and commands.
 function zfsmScheduleAsSaved($job, $jobs) {
-	$set = array('id' => 0) + ($job['every'] === 'hourly' ? array('minute' => 0) : array());
+	$set = array('id' => 0, 'note' => 0, 'before' => 0, 'after' => 0) + ($job['every'] === 'hourly' ? array('minute' => 0) : array());
 	foreach (zfsmScheduleOwn($jobs, $job['dataset'], zfsmScheduleKindOf($job)) as $was) return array_diff_key($was, $set) == array_diff_key($job, $set);
 	return false;
 }

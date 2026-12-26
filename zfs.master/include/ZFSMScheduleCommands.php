@@ -106,9 +106,13 @@ function zfsmScheduleCommandsTake($job, $datasets, $name) {
 	return array($taken, $wrong);
 }
 
-// Removes $name of each of $taken (zfsmScheduleCommandsTake's) that no copy's run got, as a copy that doesn't start leaves none.
+// Removes $name of each of $taken (zfsmScheduleCommandsTake's) that no copy's run got, as a copy that doesn't start leaves none. An array stop
+// has no time for that: they stay for Keep, as those a check holds do.
 function zfsmScheduleCommandsDrop($taken, $name) {
-	foreach (array_keys($taken ?? array(), '', true) as $zdataset) runProcess('zfs', array('destroy', $zdataset.'@'.$name));
+	foreach (array_keys($taken ?? array(), '', true) as $zdataset) {
+		if (zfsmJobStopping()) return;
+		runProcess('zfs', array('destroy', $zdataset.'@'.$name));
+	}
 }
 
 // What a run's text says of the commands that failed ($wrong: zfsmScheduleCommandsBetween's), after what it took or copied.
