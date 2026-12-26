@@ -83,7 +83,10 @@ window.addEventListener('load', () => {
   const copy = document.querySelector('button[data-id="3c4d5e6f"]').closest('tr');
   const buttons = [...copy.querySelectorAll('button')];
   const list = {page: document.documentElement.scrollWidth - document.documentElement.clientWidth, scroll: scroll.scrollWidth - scroll.clientWidth,
-    keep: lines(rows[0].cells[5].firstElementChild), buttons: buttons.map(button => Math.round(button.getBoundingClientRect().top)),
+    keep: lines(rows[0].cells[5].firstElementChild), buttons: rows.map(row => {
+      const cell = row.cells[6], places = [...cell.querySelectorAll('button')].map(button => button.getBoundingClientRect()), of = (side, place) => [...new Set(places.map(p => Math.round(p[side])))].sort((a, b) => a - b).indexOf(Math.round(place[side]));
+      return places.map(place => 'ab'[of('left', place)] + (of('top', place) + 1)).join(' ');
+    }), column: Math.round(copy.cells[6].getBoundingClientRect().width),
     dash: getComputedStyle(rows[0].cells[2], '::before').content, warning: Math.round(document.querySelector('td[colspan="7"]').getBoundingClientRect().width - copy.getBoundingClientRect().width)};
   // Where each icon's hint shows, and how far it leaves what scrolls the table, which cuts it off there.
   list.hints = [...document.querySelectorAll('.zfsm-sched-buttons button')].map(button => {
@@ -93,9 +96,11 @@ window.addEventListener('load', () => {
     // Used values: the browser gives a pseudo-element's box no other way.
     const px = names => names.reduce((sum, name) => sum + parseFloat(hint[name]), 0), border = hint.boxSizing === 'border-box';
     const width = px(border ? ['width'] : ['width', 'paddingLeft', 'paddingRight']), height = px(border ? ['height'] : ['height', 'paddingTop', 'paddingBottom', 'borderBottomWidth']);
-    const left = at.left + button.clientLeft + px(['left', 'marginLeft']), top = at.top + button.clientTop + px(['top', 'marginTop']), view = scroll.getBoundingClientRect();
+    const block = getComputedStyle(button).position === 'static' ? button.parentElement : button, from = block.getBoundingClientRect(), view = scroll.getBoundingClientRect();
+    const left = from.left + block.clientLeft + px(['left', 'marginLeft']), top = from.top + block.clientTop + px(['top', 'marginTop']) + new DOMMatrix(hint.transform).f;
+    const covers = [...button.parentElement.children].filter(other => { const icon = other.getBoundingClientRect(); return left + width > icon.left && left < icon.right && top + height > icon.top && top < icon.bottom; });
     return {name: button.value, text: hint.content, glyph: glyph.length === 3, size: [Math.round(at.width), Math.round(at.height)], lines: Math.round((height - 14) / parseFloat(hint.lineHeight)),
-      cut: Math.round(Math.max(0, view.top - top) + Math.max(0, view.left - left) + Math.max(0, left + width - view.right) + Math.max(0, top + height - view.bottom)), over: top + height > at.top && top < at.bottom};
+      cut: Math.round(Math.max(0, view.top - top) + Math.max(0, view.left - left) + Math.max(0, left + width - view.right) + Math.max(0, top + height - view.bottom)), covers: covers.map(icon => icon.value)};
   });
   document.activeElement.blur();
   scroll.scrollLeft = 0;
@@ -135,9 +140,11 @@ window.addEventListener('load', () => {
     // A phone scrolls the table on its own (.zfsm-table-scroll); a desktop has room for it all.
     if (width === 1280) assert.equal(list.keep, 1, `${at}: the newest 2 takes ${list.keep} lines`);
     if (width === 1280) assert.ok(list.scroll <= 0, `${at}: the table is ${list.scroll}px wider than the section`);
-    assert.deepEqual([list.buttons.length, new Set(list.buttons).size], [4, 1], `${at}: Run Now, Script Line, Edit and Remove are not side by side: ${list.buttons}`);
-    assert.deepEqual(list.hints.filter(hint => hint.text !== JSON.stringify(hint.name) || !hint.glyph || hint.lines !== 1 || hint.cut > 0 || hint.over || String(hint.size) !== '30,28'), [],
-      `${at}: an icon with no glyph, not 30 by 28px, or whose hint is not its name on one line, in view and clear of the icon`);
+    // a is the left column, b the right, 1 the upper line: Remove is always on the right.
+    assert.deepEqual(list.buttons, ['a1 b1', 'a1 b1', 'a1 b1', 'a1 b1 a2 b2', 'a1 b1 b2', 'a1 b1', 'a1 b1'], `${at}: the icons are not two to a line`);
+    assert.ok(list.column <= 95, `${at}: the icons' column is ${list.column}px wide`);
+    assert.deepEqual(list.hints.filter(hint => hint.text !== JSON.stringify(hint.name) || !hint.glyph || hint.lines !== 1 || hint.cut > 0 || hint.covers.length > 0 || String(hint.size) !== '30,28'), [],
+      `${at}: an icon with no glyph, not 30 by 28px, or whose hint is not its name on one line, in view and clear of the row's icons`);
     assert.equal(list.hints.length, 17, `${at}: the icons of all 7 rows`);
     assert.equal(list.dash, '"–"', `${at}: an empty cell shows ${list.dash}, not a dash`);
     assert.ok(Math.abs(list.warning) <= 1, `${at}: the warning is ${list.warning}px off its row's width`);

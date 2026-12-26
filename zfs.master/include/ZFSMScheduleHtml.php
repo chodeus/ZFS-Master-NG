@@ -106,9 +106,9 @@ function zfsmScheduleRemoveButton($job, $what, $dataset, $to, $when) {
 function zfsmScheduleRowHtml($job, $jobs, $cfg, $now) {
 	list($what, $dataset, $to, $when, $keep) = zfsmScheduleCells($job);
 	// The default changes and turns off in its fields above; a dataset's goes here too, as Main has no row to open one whose dataset is gone.
-	$buttons = implode(' ', array_filter(array(zfsmScheduleRepeats($job['every']) ? zfsmScheduleRunButton($job, $dataset, $to, $when) : '',
+	$buttons = implode('', array(zfsmScheduleRepeats($job['every']) ? zfsmScheduleRunButton($job, $dataset, $to, $when) : '',
 		$job['every'] === 'called' ? zfsmScheduleLineButton($job, $dataset, $to, $when) : '', zfsmScheduleCovers($job) ? zfsmScheduleEditButton($job) : zfsmScheduleRepeatButton($job, $to, $when),
-		$job['dataset'] !== '' ? zfsmScheduleRemoveButton($job, $what, $dataset, $to, $when) : ''), 'strlen'));
+		$job['dataset'] !== '' ? zfsmScheduleRemoveButton($job, $what, $dataset, $to, $when) : ''));
 	$lines = function($lines, $class = '') {
 		return implode('', array_map(function($line) use ($class) { return '<div'.$class.'>'.zfsmHtml($line).'</div>'; }, array_filter($lines, 'strlen')));
 	};
@@ -118,7 +118,7 @@ function zfsmScheduleRowHtml($job, $jobs, $cfg, $now) {
 	$name = function($name) { return str_replace('/', '/<wbr>', zfsmHtml($name)); };
 	$cells = '<td><span class="zfsm-sched-what">'.zfsmHtml($what).'</span></td><td>'.$name($dataset).$lines(array(empty($job['leave_out']) ? '' : 'Leaves out '.zfsmLeaveOutField($job)), $note).'</td>'
 		.'<td>'.$name($to).$lines(array(($job['remake'] ?? false) ? 'Makes its copy again if it is gone' : '', ($job['replace'] ?? false) ? 'Replaces its copy if it no longer matches' : ''), $note).'</td>'
-		.'<td>'.zfsmHtml($when).'</td><td>'.$lines(array_slice($last, 0, 1)).$lines(array_slice($last, 1), $note).'</td><td>'.$lines($keep).'</td><td class="zfsm-sched-buttons">'.$buttons.'</td>';
+		.'<td>'.zfsmHtml($when).'</td><td>'.$lines(array_slice($last, 0, 1)).$lines(array_slice($last, 1), $note).'</td><td>'.$lines($keep).'</td><td class="zfsm-sched-buttons"><div>'.$buttons.'</div></td>';
 	$warnings = array();
 	$clash = zfsmScheduleClash($job, $jobs, $cfg, $now, false);
 	// Each clash starts with the plugin's own words ("the copy to", "this schedule"), never a dataset's name.
