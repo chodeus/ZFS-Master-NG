@@ -8,7 +8,7 @@ define('ZFSM_SCHEDULE_COMMAND_WAIT', 300);
 define('ZFSM_SCHEDULE_COMMAND_STOP', 8);
 define('ZFSM_SCHEDULE_COMMAND_KILL', 4);
 // bash first closes what the run holds open, as its lock, and sets root's PATH, which cron and a page lack. A program the line leaves running prints to
-// tee, which outlives the run: a closed pipe would end it. timeout puts all the line starts in one group, which it ends itself if this run is killed.
+// tee, which outlives the run: a closed pipe would end it. timeout puts what the line starts in one group, which it ends itself if this run is killed.
 define('ZFSM_SCHEDULE_COMMAND_SHELL', 'for fd in /proc/self/fd/*; do fd=${fd##*/}; [ "$fd" -gt 2 ] && eval "exec $fd>&-"; done; '
 	.'export HOME=/root PATH=/usr/local/sbin:/usr/sbin:/sbin:/usr/local/bin:/usr/bin:/bin; cd /root 2>/dev/null || cd /; '
 	.'exec > >(exec tee -p /dev/null) 2>&1; exec timeout -k 5 "$1" bash -c "$2"');
@@ -50,9 +50,27 @@ function zfsmScheduleCommandsWrong($job) {
 	return implode('; ', $wrong);
 }
 
-// $take (zfsmScheduleSnapshotTake's) between $job's commands: a Before that fails doesn't stop it, and After runs whatever they did. array(what $take
-// gave, null when an array stop came before it; for each command that failed, a sentence, and what it printed, for the notification alone).
+// zfsmScheduleCommandsBetween, with no other schedule's commands at the same time; neither command runs when an array stop came first.
 function zfsmScheduleCommandsAround($job, $take) {
+	$lock = zfsmScheduleCommandsLock($job);
+	try {
+		return zfsmJobStopping() ? array(null, array()) : zfsmScheduleCommandsBetween($job, $take);
+	} finally {
+		if ($lock !== null) zfsmJobUnlock($lock);
+	}
+}
+
+// Waits, until an array stop, for the one lock of all schedules' commands: two may stop the same program, and the first to end would start it as the
+// other takes its snapshots. null when $job has none, or it can't be had.
+function zfsmScheduleCommandsLock($job) {
+	if (zfsmScheduleCommandsOf($job) === array()) return null;
+	while (($lock = zfsmJobLock(zfsmJobDir('schedule').'/commands.lock', false)) === false && !zfsmJobStopping()) usleep(200000);
+	return $lock ?: null;
+}
+
+// $take (zfsmScheduleSnapshotTake's) between $job's commands: a Before that fails doesn't stop it, and After runs whatever they did. array(what $take
+// gave, null when an array stop came before it; zfsmScheduleCommandWrong's for each command that failed).
+function zfsmScheduleCommandsBetween($job, $take) {
 	$before = zfsmScheduleCommandWrong($job, 'before');
 	$took = $after = null;
 	try {
@@ -65,7 +83,8 @@ function zfsmScheduleCommandsAround($job, $take) {
 	return array($took, array_values(array_filter(array($before, $after))));
 }
 
-// Runs $job's command $key: null when it has none or it did its work, else what went wrong and the last it printed ('' for nothing).
+// Runs $job's command $key: null when it has none or it did its work, else array(what went wrong; the last it printed, for the notification alone, or '';
+// whether each such run is told, as a failed After is: a program may be left stopped).
 function zfsmScheduleCommandWrong($job, $key) {
 	if (!isset($job[$key])) return null;
 	$began = microtime(true);
@@ -73,7 +92,7 @@ function zfsmScheduleCommandWrong($job, $key) {
 	zfsmDebug('Schedule '.$job['id'].': its '.ucfirst($key).' command ended in '.number_format(microtime(true) - $began, 3, '.', '').' s: '.($why !== '' ? $why : 'exit '.$code));
 	if ($why === '' && $code === 0) return null;
 	$said = 'The '.ucfirst($key).' command '.($why !== '' ? $why : 'failed (exit code '.$code.')');
-	return array($said, $printed === '' ? '' : 'The '.ucfirst($key).' command printed: '.$printed);
+	return array($said, $printed === '' ? '' : 'The '.ucfirst($key).' command printed: '.$printed, $key === 'after');
 }
 
 // Runs $line, for $stop seconds at most once the array is stopping: array(its exit code, null when it was not seen; why it was cut short or
@@ -103,8 +122,8 @@ function zfsmScheduleCommandRun($line, $stop) {
 	return array($cut !== '' ? null : ($status['signaled'] ? 128 + $status['termsig'] : $status['exitcode']), $cut, zfsmOneLine($printed));
 }
 
-// Ends $process (timeout, $pid) and its group, all that the command started: asked to, then killed, which one stuck on a disk or a dead share outlives.
-// Why, for the run to say.
+// Ends $process (timeout, $pid) and its group: asked to, then killed. One stuck on a disk or a dead share outlives that, as does a program in a group
+// of its own, such as under a timeout in the line. Why, for the run to say.
 function zfsmScheduleCommandCut($process, $pid, $stopping) {
 	proc_terminate($process);
 	for ($until = microtime(true) + ZFSM_SCHEDULE_COMMAND_KILL; posix_kill(-$pid, 0) && microtime(true) < $until; usleep(50000)) proc_get_status($process);

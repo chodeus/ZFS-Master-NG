@@ -47,11 +47,11 @@ $says = function($word) use ($calls) { return 'echo '.$word.' >> '.$calls; };
 $at = 1800000000;
 // One run of the schedule with these commands, an hour after the last: 'did', this test's words and each snapshot command and destroy, by how
 // many snapshots it names, in order; 'log' and 'said', the log's and the notification's text; 'took', its seconds.
-$run = function($lines) use ($job, &$cfg, $work, $read, &$at) {
+$run = function($lines, $again = false) use ($job, &$cfg, $work, $read, &$at) {
 	$at += 3600;
 	foreach (array('calls.log', 'notify.log', 'notify-detail.log', 'notify-message.log') as $name) @unlink($work.'/'.$name);
 	@unlink(zfsmLogFile());
-	@unlink(zfsmScheduleStateFile($job['id']));
+	if (!$again) @unlink(zfsmScheduleStateFile($job['id']));
 	file_put_contents(zfsmScheduleFile(), json_encode(array($lines + $job)));
 	$began = microtime(true);
 	$code = zfsmScheduleRun($job['id'], $cfg, $at);
@@ -114,11 +114,29 @@ same(array(1, array('BEFORE', 'snapshot 2', 'AFTER', 'destroy 1', 'destroy 1'), 
 	$parts($failed, 'code', 'did', 'log', 'said', 'lines'), 'Before failed');
 $unknown = $run(array('before' => 'no-such-program'));
 same(array(1, 1, 1), array($unknown['code'], count(preg_grep('/The Before command failed \(exit code 127\)/', $unknown['log'])), count(preg_grep('/printed: .*no-such-program: command not found/', $unknown['lines']))), 'one that is not there');
+same(1, preg_match('/The Before command failed \(exit code 137\)/', $run(array('before' => 'kill -9 $$'))['log'][0]), 'one ended by a signal');
 
 // An After that fails: what Before stopped may still be; with no Before it doesn't say so.
 $failed = $run(array('after' => $says('AFTER').'; exit 1') + $both);
 same(array(1, array('BEFORE', 'snapshot 2', 'AFTER', 'destroy 1', 'destroy 1'), array($taken.'. The After command failed (exit code 1), so what Before stopped may still be stopped')), $parts($failed, 'code', 'did', 'log'), 'After failed');
 same(array($taken.'. The After command failed (exit code 1)'), $run(array('after' => 'exit 1'))['log'], 'After alone failed');
+
+// Debug Log on: the notification's message, which holds what a command printed, is left out of it.
+$GLOBALS['zfsm_debug'] = true;
+$run(array('before' => 'echo Printed; exit 1'));
+$GLOBALS['zfsm_debug'] = false;
+$debug = (string)file_get_contents(zfsmDebugFile());
+same(array(1, 1, false), array(count(preg_grep('/printed: Printed$/', $read('notify-message.log'))), preg_match('/: notify -e .* -m \(left out\) -i warning/', $debug), strpos($debug, 'Printed')), 'what it printed is not in the debug log');
+
+// Told each time After fails, though another problem was told before it or it was itself, and the first of another kind says what later ones do.
+$short = 'warning: '.str_replace('dataset(s)', 'datasets', $taken).'. The ';
+$stopped = array($short.'After command failed (exit code 1), so what Before stopped may still be stopped.');
+$bad = array('before' => array('before' => 'exit 1') + $both, 'after' => array('after' => 'exit 1') + $both);
+same(array($stopped, $stopped, array($short.'Before command failed (exit code 1), so files may have been in use as the snapshots were taken'.$later), array(), $stopped, array()),
+	array($run($bad['after'])['said'], $run($bad['after'], true)['said'], $run($bad['before'], true)['said'], $run($bad['before'], true)['said'], $run($bad['after'], true)['said'], $run($bad['before'], true)['said']), 'each failed After');
+file_put_contents($root.'/boot/config/plugins/zfs.master/zfs.master.cfg', "[general]\nschedule_notify=\"none\"\n");
+same(array(), $run($bad['after'])['said'], 'but none at Off');
+unlink($root.'/boot/config/plugins/zfs.master/zfs.master.cfg');
 
 // A snapshot that can't be taken: After still runs, and a Before that failed too says nothing of snapshots taken.
 putenv('ZFSM_TEST_SNAP_FAIL=tank/app');
@@ -168,6 +186,12 @@ for ($until = microtime(true) + 10; !is_file($work.'/late') && microtime(true) <
 same(array('printed'), $read('late'), 'and can still print');
 exec('kill '.$pid);
 
+// Another schedule's commands at the same time: this run's wait until they and the snapshots between them have ended.
+$other = proc_open(array('flock', '-o', zfsmJobDir('schedule').'/commands.lock', 'sh', '-c', 'echo OTHER >> '.$calls.'.other; sleep 2; echo ENDED >> '.$calls), array(1 => array('file', '/dev/null', 'w')), $pipes);
+for ($until = microtime(true) + 10; !is_file($calls.'.other') && microtime(true) < $until; usleep(10000)) clearstatcache();
+same(array('ENDED', 'BEFORE', 'snapshot 2', 'AFTER', 'destroy 1', 'destroy 1'), $run($both)['did'], 'after another schedule\'s');
+proc_close($other);
+
 // More output than a pipe holds, and only its end told.
 $loud = $run(array('before' => 'head -c 300000 /dev/zero | tr "\\0" x; echo; echo the end; exit 1'));
 same(array(array($taken.'. The Before command failed (exit code 1), so files may have been in use as the snapshots were taken'), 1), array($loud['log'], preg_match('/^- The Before command printed: x+; the end$/', $loud['lines'][0])), 'a loud one');
@@ -183,6 +207,13 @@ $stopped = $run(array('before' => $says('BEFORE').'; '.$stop.'; sleep 60') + $bo
 same(array(array('BEFORE', 'AFTER'), array('Scheduled snapshots of 0 of 2 dataset(s) (tank/app and below) taken. The Before command was stopped, as the array is stopping. Stopped: the array is stopping. The next run takes the rest'), array(), true),
 	array($stopped['did'], $stopped['log'], $stopped['said'], $stopped['took'] < 20), 'stopped during Before');
 same(0, $stopped['code'], 'which is no problem of the schedule\'s');
+// While it waits for another schedule's commands: neither runs.
+$GLOBALS['zfsm_stopping'] = false;
+$other = proc_open(array('flock', '-o', zfsmJobDir('schedule').'/commands.lock', 'sh', '-c', 'echo >> '.$calls.'.held; sleep 1; '.$stop.'; exec sleep 30'), array(1 => array('file', '/dev/null', 'w')), $pipes);
+for ($until = microtime(true) + 10; !is_file($calls.'.held') && microtime(true) < $until; usleep(10000)) clearstatcache();
+$stopped = $run($both);
+same(array(array(), array('Scheduled snapshots of 0 of 2 dataset(s) (tank/app and below) taken. Stopped: the array is stopping. The next run takes the rest'), true), array($stopped['did'], $stopped['log'], $stopped['took'] < 15), 'stopped as it waits');
+proc_terminate($other);
 // During After: it gets a few seconds more, and one that needs longer is ended.
 $GLOBALS['zfsm_stopping'] = false;
 $stopped = $run(array('after' => $stop.'; sleep 2; '.$says('AFTER')) + $both);

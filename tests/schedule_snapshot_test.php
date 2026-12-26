@@ -316,9 +316,9 @@ same(array(array('warning: Scheduled snapshots of 4 of 4 datasets taken. Keep co
 // Every part at once: each problem on a line of its own, up to five of each kind and how many more, before the rest.
 same(array('Scheduled snapshots of 1 of 6 datasets (tank/a and below) taken. Not every dataset could be read. Not taken: tank/a and 5 more. Keep could not remove: tank/a/d@x and 1 more. Skipped: tank/a/e',
 	array('The After command printed: no such container', 'tank/a is left out', 'Could not take tank/a/1@y (why)', 'Could not take tank/a/2@y (why)', 'Could not take tank/a/3@y (why)', 'Could not take tank/a/4@y (why)', 'and 1 more',
-	'Keep could not remove tank/a/d@x (held). It stays, and the next run tries again', 'Keep could not remove the snapshots of tank (why). They stay, and the next run tries again', 'Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank/a/e)', 'Not every dataset could be read: why')),
+	'Keep could not remove tank/a/d@x (held). It stays, and the next run tries again', 'Keep could not remove the snapshots of tank (why). They stay, and the next run tries again', 'Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank/a/e)', 'Not every dataset could be read: why'), true),
 	zfsmScheduleSnapshotNotice('Scheduled snapshots of 1 of 6 datasets (tank/a and below) taken', array('tank/a' => 'tank/a is left out'), array_map(function($n) { return "tank/a/$n@y (why)"; }, range(1, 5)),
-		array('tank/a/d@x (held)', 'the snapshots of tank (why)'), array('tank/a/e'), 'why', array('The After command printed: no such container')), 'each part a run can have');
+		array('tank/a/d@x (held)', 'the snapshots of tank (why)'), array('tank/a/e'), 'why', array(array('The Before command failed (exit code 1)', '', false), array('The After command failed (exit code 1)', 'The After command printed: no such container', true))), 'each part a run can have');
 // A text cut before the problem that has a section still links it, by its line.
 zfsmScheduleNotice('ZFS Snapshot', zfsmNotifyText(str_repeat('word ', 120).$stay), 'warning', array('Short', array($stay)));
 same('warning: '.$wiki.'keep-could-not-remove-a-snapshot', $linked(), 'a problem past the cut');
