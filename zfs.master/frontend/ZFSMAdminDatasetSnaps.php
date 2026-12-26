@@ -64,11 +64,11 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
 
 
 <style type="text/css">
-  .zfsm-snaps{max-width:1120px;margin:18px auto;padding:0 18px}
+  .zfsm-snaps{max-width:1200px;margin:18px auto;padding:0 8px}
   .zfsm-count{margin-left:auto;font-weight:normal;opacity:.7}
   .zfsm-snap-table{width:100%;border-collapse:collapse;margin:0}
-  .zfsm-snap-table th{text-align:left;font-weight:600;font-size:.85em;text-transform:uppercase;letter-spacing:.06em;opacity:.75;padding:9px 12px;border-bottom:1px solid rgba(128,128,128,.3);white-space:nowrap}
-  .zfsm-snap-table td{padding:9px 12px;border-bottom:1px solid rgba(128,128,128,.15);white-space:nowrap}
+  .zfsm-snap-table th{text-align:left;font-weight:600;font-size:.85em;text-transform:uppercase;letter-spacing:.06em;opacity:.75;padding:9px 8px;border-bottom:1px solid rgba(128,128,128,.3);white-space:nowrap}
+  .zfsm-snap-table td{padding:9px 8px;border-bottom:1px solid rgba(128,128,128,.15);white-space:nowrap}
   .zfsm-snap-table tbody tr:last-child td{border-bottom:none}
   .zfsm-snap-table tbody tr:hover{background:rgba(128,128,128,.08)}
   .zfsm-snap-table th:first-child,.zfsm-snap-table td:first-child{width:28px}
@@ -76,8 +76,10 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
   .zfsm-snap-name{font-family:monospace}
   .zfsm-snap-name .zfsm-ds{opacity:.55}
   .zfsm-snap-note span{display:block;max-width:18em;overflow:hidden;text-overflow:ellipsis}
+  /* Wraps: the popup has no room for its longest text on one line (phone_render_test.cjs). */
+  .zfsm-snap-table .zfsm-snap-kept{white-space:normal;min-width:9em}
   .zfsm-badge{display:inline-block;margin-left:8px;padding:0 6px;border-radius:3px;font-size:.8em;border:1px solid rgba(255,140,47,.6);color:#ff8c2f}
-  .zfsm-actions{display:flex;gap:14px}
+  .zfsm-actions{display:flex;gap:12px}
   .zfsm-actions a{cursor:pointer;opacity:.8}
   .zfsm-actions a:hover{opacity:1}
   .zfsm-actions .zfsm-rollback{color:#ff8c2f}
@@ -188,7 +190,7 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
 			echo '</td>';
 			echo '<td class="zfsm-snap-note"'.$sort_value($note).'><span title="'.zfsmHtml($note).'">'.zfsmHtml($note).'</span></td>';
 			$kept = $snapshot_kept[$snapshot_name] ?? array('text' => '', 'title' => '');
-			if ($snapshot_kept) echo '<td title="'.zfsmHtml($kept['title']).'"'.$sort_value($kept['text']).'>'.zfsmHtml($kept['text']).'</td>';
+			if ($snapshot_kept) echo '<td class="zfsm-snap-kept" title="'.zfsmHtml($kept['title']).'"'.$sort_value($kept['text']).'>'.zfsmHtml($kept['text']).'</td>';
 			echo '<td class="num"'.$sort_value($snap['used']).'>'.$size_text($snap['used']).'</td>';
 			echo '<td class="num"'.$sort_value($snap['referenced']).'>'.$size_text($snap['referenced']).'</td>';
 			echo '<td class="num"'.$sort_value($snap['written']).'>'.$size_text($snap['written']).'</td>';

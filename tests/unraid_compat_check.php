@@ -615,7 +615,7 @@ switch ($check) {
 		$said = strpos($html, '<span id="zfsm-kept-unread" class="zfsm-status zfsm-error">The Kept as column is off: what keeps each snapshot could not be read.</span>') !== false;
 		if (strpos($html, 'data-snapshot="daily"') === false) { fwrite(STDERR, "snapshot popup did not list the snapshot\n"); exit(1); }
 		if ($column === $unread || $said !== $unread) { fwrite(STDERR, $unread ? "rules that could not be read are not said to be, or leave the column\n" : "the Kept as column is missing, or said to be off\n"); exit(1); }
-		$cell = '<span title=""></span></td><td title="Snapshots to keep of the snapshot schedule of tank/data: the newest 10 and 7 daily" data-text="newest, daily">newest, daily</td><td class="num" data-text="2">';
+		$cell = '<span title=""></span></td><td class="zfsm-snap-kept" title="Snapshots to keep of the snapshot schedule of tank/data: the newest 10 and 7 daily" data-text="newest, daily">newest, daily</td><td class="num" data-text="2">';
 		if (!$unread && strpos($html, $cell) === false) { fwrite(STDERR, "the row does not say, after its note, which rules keep the snapshot and whose they are\n"); exit(1); }
 		break;
 
