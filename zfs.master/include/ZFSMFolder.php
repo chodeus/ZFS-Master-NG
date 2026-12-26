@@ -28,8 +28,8 @@ function zfsmFolderOf($job, $zdataset, $folder = null) {
 	return ($folder ?? $job['dest']).'/'.zfsmFolderName($top).substr($zdataset, strlen($top));
 }
 
-// Each folder copy a rename of $from to $to moved ($before and $after it, by id): what it copies into now, and that the old copy, if any, stays;
-// or that its folder is gone, as one in the dataset renamed goes with it. Two of one dataset share its line.
+// Each folder copy a rename of $from to $to moved ($before and $after it, by id): what it copies into now, and that the old copy, if any, or
+// its dated versions stay; or that its folder is gone, as one in the dataset renamed goes with it. Two of one dataset share its line.
 function zfsmFolderMoved($before, $after, $from, $to, $cfg) {
 	$said = array();
 	foreach ($after as $id => $job) {
@@ -38,11 +38,33 @@ function zfsmFolderMoved($before, $after, $from, $to, $cfg) {
 		$places = $job['dataset'] === '' ? zfsmFolderEveryMoved($was, $job, $before, $after, $from, $to, $cfg)
 			: ($was['dataset'] === $job['dataset'] ? null : array(zfsmFolderTop($was), zfsmFolderOwnMoved($job, $after, $cfg)));
 		if ($places === null) continue;
-		$stays = is_dir(zfsmStatePath($places[0])) && !zfsmFolderOldGoes($job, $from, $places[0], $after);
 		$note = !is_dir(zfsmStatePath($job['dest'])) ? 'its folder is not there now, so it copies nothing until you set its folder again: '.$job['dest']
-			: $places[1].($stays ? '; the copy of the old name stays as it was until you remove it: '.$places[0] : '');
+			: $places[1].zfsmFolderOldLeft($job, $from, $places[0], $after);
 		$what = zfsmScheduleWhat($job);
 		$said[$what] = isset($said[$what]) ? $said[$what].'; '.$note : $note;
+	}
+	return $said;
+}
+
+// What a rename of $from leaves at $old, where $job copied it ($jobs after it), for the end of its note: '' for nothing.
+function zfsmFolderOldLeft($job, $from, $old, $jobs) {
+	if (!is_dir(zfsmStatePath($old))) return '';
+	if (!zfsmFolderOldGoes($job, $from, $old, $jobs)) return '; the copy of the old name stays as it was until you remove it: '.$old;
+	return zfsmFolderDated(zfsmStatePath($old)) ? '; the dated versions of the old name were kept for you to remove: '.$old : '';
+}
+
+// Where the folder copies of $from, destroyed, left dated versions, which no run or Keep removes while nothing of its name is copied there: those of the schedules that went with it
+// ($before and $after it, by id), and Copy Every Dataset to a Folder's when $from was at the top of a pool. Two of one dataset share its line.
+function zfsmFolderGone($before, $after, $from) {
+	$said = $places = array();
+	foreach ($before as $id => $job) {
+		$zdataset = $job['dataset'] === '' ? $from : $job['dataset'];
+		if (!zfsmScheduleFolders($job) || ($job['dataset'] === '' ? substr_count($from, '/') !== 1 : isset($after[$id]))) continue;
+		$place = zfsmFolderOf($job, $zdataset);
+		if (isset($places[$place]) || !zfsmFolderDated(zfsmStatePath($place))) continue;
+		$places[$place] = true;
+		$what = zfsmScheduleWhat($job);
+		$said[$what] = (isset($said[$what]) ? $said[$what].'; ' : '').'the dated versions of '.$zdataset.' were kept for you to remove: '.$place;
 	}
 	return $said;
 }
@@ -77,11 +99,11 @@ function zfsmFolderMovedInto($job, $to, $why, $refused) {
 }
 
 // Whether $old, $job's copy of $from before a rename, is inside the place in $job's folder of the dataset above $from ($jobs after it), which
-// the runs of what copies that one remove, as it no longer leaves a place for $from there: a None or Leave Out there copies nothing of it.
+// the runs of a mirror of that one remove, less its dated versions, as it no longer leaves a place for $from there: a None or Leave Out copies nothing of it.
 function zfsmFolderOldGoes($job, $from, $old, $jobs) {
 	$parent = (string)substr($from, 0, (int)strrpos($from, '/'));
 	$above = zfsmScheduleFollowed($parent, $jobs, zfsmScheduleKindOf($job));
-	if ($above === null || !zfsmScheduleRepeats($above['every']) || zfsmScheduleLeaveOutBy($above, $parent) !== null) return false;
+	if ($above === null || $above['folder'] !== 'mirror' || !zfsmScheduleRepeats($above['every']) || zfsmScheduleLeaveOutBy($above, $parent) !== null) return false;
 	return zfsmFolderOf($above, $parent).'/'.basename($from) === $old;
 }
 
@@ -112,7 +134,7 @@ function zfsmFolderMade($job, $jobs, $cfg, $wait, $now) {
 	list($left, $todo, $clashes, $copying) = zfsmFolderPlan($job, $jobs, $pools, $rows, $mounted);
 	$made = 0;
 	$problems = array_values(array_unique(array_map('zfsmFolderClashRan', array_keys($clashes), $clashes)));
-	$done = $wholes = $held = $versions = array();
+	$done = $wholes = $held = $versions = $stay = array();
 	list($running, $onArray) = array('', null);
 	foreach ($copying as $zdataset) {
 		if (zfsmJobStopping()) {
@@ -129,13 +151,15 @@ function zfsmFolderMade($job, $jobs, $cfg, $wait, $now) {
 			zfsmJobTold('skipped');
 			continue;
 		}
-		list($landed, $said, $whole) = zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $copies, $wait, $version);
+		list($landed, $said, $whole, $kept) = zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $copies, $wait, $version);
+		$stay = array_merge($stay, $kept);
 		if ($landed) $done[] = $zdataset;
 		if ($whole) $wholes[] = $zdataset;
 		if ($said !== '') $problems[] = $said;
 	}
 	// A version some file did not land in stays .part (Q2): Keep must not remove an older copy of that file.
 	list($notes, $failed, $none) = zfsmFolderVersionsClose($job, $versions, array_diff($copying, $wholes), $left, $rows, $mounted);
+	if ($stay) $notes[] = 'Dated versions kept for you to remove in or below the folder(s) of '.zfsmKeepFirst($stay);
 	$problems = array_merge($problems, $failed);
 	$again = array_merge($held, $none);
 	$made = count($done);
@@ -279,19 +303,19 @@ function zfsmFolderDrop($snapshot, $id) {
 	return ($gone['code'] ?? 1) === 0 ? '' : 'its snapshot could not be destroyed: '.zfsmCommandError($gone, 'zfs destroy failed');
 }
 
-// One dataset's copy into its place in the run's copy in $folder, or in its $version (zfsmFolderVersionOf's), under its replication
-// lock: array(whether it landed, what went wrong or '', whether every file did). $wait: what the run has left to wait for other replications.
+// One dataset's copy into its place in the run's copy in $folder, or in its $version (zfsmFolderVersionOf's), under its replication lock, with $wait left
+// to wait for others: array(whether it landed, what went wrong or '', whether every file did, whose folders keep dated versions: zfsmFolderMirrorKept's).
 function zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $copies, &$wait, $version = null) {
 	$file = zfsmJobLockFile($zdataset, 'replicate');
 	$lock = $file === null ? null : zfsmReplicateLock($file, array('wait' => $wait, 'waited' => function($seconds) use (&$wait) { $wait = max(0, $wait - $seconds); }));
-	if (!is_resource($lock)) return array(false, $zdataset.' was not copied: '.($lock === false ? 'another replication of it was still running' : 'its lock could not be opened'), false);
+	if (!is_resource($lock)) return array(false, $zdataset.' was not copied: '.($lock === false ? 'another replication of it was still running' : 'its lock could not be opened'), false, array());
 	try {
 		$name = ZFSM_FOLDER_SNAPSHOT.$job['id'];
 		$snapshot = $zdataset.'@'.$name;
 		$why = zfsmFolderDrop($snapshot, $job['id']);
-		if ($why !== '') return array(false, $zdataset.' was not copied: '.$why, false);
+		if ($why !== '') return array(false, $zdataset.' was not copied: '.$why, false, array());
 		$taken = runProcess('zfs', array('snapshot', '-o', ZFSM_FOLDER_TAG.'='.$job['id'], $snapshot));
-		if (($taken['code'] ?? 1) !== 0) return array(false, $zdataset.' was not copied: its snapshot could not be taken: '.zfsmCommandError($taken, 'zfs snapshot failed'), false);
+		if (($taken['code'] ?? 1) !== 0) return array(false, $zdataset.' was not copied: its snapshot could not be taken: '.zfsmCommandError($taken, 'zfs snapshot failed'), false, array());
 		$mount = $rows[$zdataset][1];
 		$from = rtrim($mount, '/').'/.zfs/snapshot/'.$name;
 		$below = zfsmFolderBelow($zdataset, $rows, $mounted);
@@ -303,13 +327,15 @@ function zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $copies, &$wa
 			$to = $version['part'].$at;
 			$link = $version['base'] === null ? null : $version['base'].$at;
 		}
-		list($landed, $said) = zfsmFolderSend($zdataset, $mount, $from, $folder, $to, array_merge($below, zfsmFolderInside($copies, $mount)), $link);
+		$stayed = $version === null ? array() : null;
+		list($landed, $said) = zfsmFolderSend($zdataset, $mount, $from, $folder, $to, array_merge($below, zfsmFolderInside($copies, $mount)), $link, $stayed);
 		// zfsmFolderSend says why only when some file did not land.
 		$whole = $landed && $said === '';
+		$kept = zfsmFolderMirrorKept($zdataset, $from, $stayed ?? array());
 		if ($whole) $said = zfsmFolderHeld($zdataset, $from, $below);
 		$dropped = zfsmFolderDrop($snapshot, $job['id']);
-		if ($dropped === '') return array($landed, $said, $whole);
-		return array($landed, $said !== '' ? $said.'. '.ucfirst($dropped) : $zdataset.' was copied, but '.$dropped, $whole);
+		if ($dropped === '') return array($landed, $said, $whole, $kept);
+		return array($landed, $said !== '' ? $said.'. '.ucfirst($dropped) : $zdataset.' was copied, but '.$dropped, $whole, $kept);
 	} finally {
 		zfsmJobUnlock($lock);
 	}

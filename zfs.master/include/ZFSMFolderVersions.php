@@ -5,6 +5,7 @@
 // A version's name: the script's (date +%Y-%m-%d_%H%M), so its versions count among ours.
 define('ZFSM_FOLDER_VERSION_DATE', 'Y-m-d_Hi');
 define('ZFSM_FOLDER_VERSION', '/^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{4}$/D');
+define('ZFSM_FOLDER_VERSION_GLOB', '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]_[0-9][0-9][0-9][0-9]');
 // Each a tree to remove: a run removes this many, the next runs the rest.
 define('ZFSM_FOLDER_VERSION_PRUNE', 10);
 
@@ -21,6 +22,11 @@ function zfsmFolderVersions($top, $below, $part = false) {
 	}
 	sort($versions, SORT_STRING);
 	return $versions;
+}
+
+// Whether $top holds a dated version, complete or not.
+function zfsmFolderDated($top) {
+	return zfsmFolderVersions($top, array()) || zfsmFolderVersions($top, array(), true);
 }
 
 // Where a run makes $zdataset's version $name in $top: its folder (part, null for none), the newest version before (base), why none, and
@@ -62,14 +68,25 @@ function zfsmFolderVersionsPrune($zdataset, $top, $keep, $below, $out) {
 	list($removed, $failed) = array(0, array());
 	foreach (array_slice($gone, 0, ZFSM_FOLDER_VERSION_PRUNE) as $name) {
 		if (zfsmJobStopping()) break;
-		// A link is not followed: rm takes it alone.
-		$rm = runProcess('rm', array('-rf', '--one-file-system', '--', $top.'/'.$name));
-		if (($rm['code'] ?? 1) === 0) $removed++;
-		else $failed[] = 'Version '.$name.' of '.$zdataset.' was not removed: '.zfsmCommandError($rm, 'rm failed');
+		$why = zfsmFolderVersionRemove($top.'/'.$name);
+		if ($why === '') $removed++;
+		else $failed[] = 'Version '.$name.' of '.$zdataset.' was not removed: '.$why;
 	}
 	$later = count($gone) - $removed;
 	$did = $removed ? 'Versions to keep removed '.$removed.' version(s) of '.$zdataset : '';
 	return array($did.($later > 0 ? ($removed ? '; ' : 'Versions to keep removes ').$later.' more at the next runs' : ''), zfsmKeepFirst($failed));
+}
+
+// The version at $path removed, a link alone, not what it leads to: '' or why not. One with a filesystem mounted at or inside it stays whole:
+// rm --one-file-system empties one mounted at $path itself, and can't tell one behind a user share (zfsmFolderPlaces).
+function zfsmFolderVersionRemove($path) {
+	$mounts = zfsmFolderMounts();
+	if ($mounts === null) return 'what is mounted in it could not be read';
+	foreach (zfsmFolderPlaces($path, $mounts) as $place) {
+		foreach ($mounts as list(, $at)) if (zfsmStartsWith($at.'/', $place.'/')) return 'another filesystem is mounted at or inside it: unmount that first';
+	}
+	$rm = runProcess('rm', array('-rf', '--one-file-system', '--', $path));
+	return ($rm['code'] ?? 1) === 0 ? '' : zfsmCommandError($rm, 'rm failed');
 }
 
 // Of the versions in $top, newest first ($newest), the newest holding a copy of each dataset a run left out ($out, its place => the places
@@ -102,8 +119,8 @@ function zfsmFolderLeftOf($job, $top, $left, $rows, $mounted) {
 }
 
 // After a place a mirror would not copy into (zfsmFolderMirrorHeld). A run and a Save it refuses add what to pick (zfsmFolderMirrorPick).
-define('ZFSM_FOLDER_MIRROR_NOT', 'holds dated versions, which a mirror would remove');
-define('ZFSM_FOLDER_MIRROR_UNREAD', 'could not be read, so it may hold dated versions a mirror would remove');
+define('ZFSM_FOLDER_MIRROR_NOT', 'holds dated versions, which a mirror could remove');
+define('ZFSM_FOLDER_MIRROR_UNREAD', 'could not be read, so it may hold dated versions a mirror could remove');
 
 // Why a mirror's --delete into $to could remove a dated version, complete or not (.part), the dataset mounted at $mount does not have,
 // such as the script's or a Dated versions copy's; '' when none. A $to that is there but can't be read may hold one.
@@ -132,7 +149,7 @@ function zfsmFolderVersionOf($job, $zdataset, &$versions, $folder, $rows, $mount
 }
 
 // A mirror's copy of $zdataset into $place: null, or false when its place or one above's may hold a dated version its dataset lacks
-// (zfsmFolderMirrorHeld, in $versions by dataset as held), which --delete would remove. Parents come first (zfsmFolderPlan).
+// (zfsmFolderMirrorHeld, in $versions by dataset as held), which it could remove. Parents come first (zfsmFolderPlan).
 function zfsmFolderMirrorOf($zdataset, &$versions, $place, $rows) {
 	if (zfsmUnderAny($zdataset, array_keys($versions))) return false;
 	$held = zfsmFolderMirrorHeld($place, rtrim($rows[$zdataset][1], '/'));
@@ -151,6 +168,26 @@ function zfsmFolderMirrorRefused($job, $datasets, $folder, $rows) {
 	$refused = array();
 	foreach ($datasets as $zdataset) zfsmFolderMirrorOf($zdataset, $refused, zfsmFolderOf($job, $zdataset, $folder), $rows);
 	return array_map(function($version) { return $version['held']; }, $refused);
+}
+
+// The folders, as named by zfsmFolderNamed, in which a mirror of $zdataset, its snapshot at $from, kept dated versions it lacks ($stayed: zfsmFolderRsync's).
+function zfsmFolderMirrorKept($zdataset, $from, $stayed) {
+	$kept = array();
+	clearstatcache(true);
+	$base = realpath($from);
+	foreach ($stayed as $path) {
+		$in = strpos($path, '/') === false ? '' : '/'.dirname($path);
+		// What a link there leads to is not the dataset's.
+		if ($base !== false && realpath($from.$in) === $base.$in && @lstat($from.'/'.$path) !== false) continue;
+		$kept[] = zfsmFolderNamed($zdataset.$in);
+	}
+	sort($kept, SORT_STRING);
+	return array_values(array_unique($kept));
+}
+
+// $name, a dataset's folder, or the nearest above it that could be a dataset's name: diagnostics find the end of no other.
+function zfsmFolderNamed($name) {
+	return zfsmValidDatasetName($name) ? $name : zfsmFolderNamed(dirname($name));
 }
 
 // $held (zfsmFolderMirrorRefused's) of $zdataset in words. No path in it: diagnostics read a path to the end of its line.

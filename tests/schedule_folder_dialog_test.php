@@ -335,7 +335,7 @@ same(array(array(false, 'Nothing was saved: under Versions to keep, give a numbe
 	$ownIn('tank/app', '/mnt/disk1/ver')['keep']), 'a Versions to keep or Copy it can\'t read refused; a mirror reads none');
 same(array(false, 'Nothing was saved: Copy has no such choice now; reload the page and pick again'), $why($dated('tank/web', '/mnt/disk1/ver', 0, $web['id'], 'none')), 'a None is no Copy');
 mkdir($root.'/mnt/disk1/ver/tank_web/2024-01-01_0000', 0755, true);
-same(array(array(false, 'Nothing was saved: /mnt/disk1/ver/tank_web holds dated versions, which a mirror would remove: pick Dated versions, or another Folder'), 'versions'),
+same(array(array(false, 'Nothing was saved: /mnt/disk1/ver/tank_web holds dated versions, which a mirror could remove: pick Dated versions, or another Folder'), 'versions'),
 	array($why($dated('tank/web', '/mnt/disk1/ver', 0, $web['id'], 'mirror')), $ownIn('tank/web', '/mnt/disk1/ver')['folder']), 'Dated versions to Mirror refused, the record as it was');
 // Mirror to Dated versions: a mirror's file stays beside the versions; a stopped run's version and the place of one below with its own copy there don't.
 same(true, $save('tank/app/kid', '/mnt/disk1/ver')['saved'], 'one below with its own copy there');
@@ -352,7 +352,7 @@ same(array(false, 'Nothing was saved: /mnt/disk1/ver/tank_app/w/tank_web is insi
 	$why($save('tank/web', '/mnt/disk1/ver/tank_app/w')), 'a copy inside the top of dated versions');
 // Copy Every Dataset to a Folder: a Mirror into a top holding versions refused; one a dataset's own Dated versions there takes is not its top.
 mkdir($root.'/mnt/disk1/evm/tank_web/2024-01-01_0000', 0755, true);
-same(array(false, 'Nothing was saved: /mnt/disk1/evm/tank_web holds dated versions, which a mirror would remove: pick Dated versions, or another Folder'), $why($settings('/mnt/disk1/evm')),
+same(array(false, 'Nothing was saved: /mnt/disk1/evm/tank_web holds dated versions, which a mirror could remove: pick Dated versions, or another Folder'), $why($settings('/mnt/disk1/evm')),
 	'a Mirror into a top holding versions');
 same(array(true, array(true, 'Saved: a mirror of each of 2 dataset(s) in /mnt/disk1/evm every day at 03:00')), array($dated('tank/web', '/mnt/disk1/evm')['saved'], $said($settings('/mnt/disk1/evm'))),
 	'that dataset\'s own Dated versions there takes its place: the mirror saved');
@@ -363,11 +363,11 @@ same(array(true, 'Saved: dated versions of each of 2 dataset(s) in /mnt/disk1/ev
 	.'stay beside the versions until you remove them'), $said($settings('/mnt/disk1/evm', 'days', array(), '0,1,2,3,4,5,6', 'versions', '3')), 'Dated versions in Settings');
 // The place of one below holding a dated version it lacks: refused as a run refuses it; saved once that is gone.
 mkdir($root.'/mnt/disk1/mir/tank_app/kid/2024-01-01_0000', 0755, true);
-same(array(array(false, 'Nothing was saved: /mnt/disk1/mir/tank_app/kid holds dated versions, which a mirror would remove: pick Dated versions, or another Folder'), true),
+same(array(array(false, 'Nothing was saved: /mnt/disk1/mir/tank_app/kid holds dated versions, which a mirror could remove: pick Dated versions, or another Folder'), true),
 	array($why($save('tank/app', '/mnt/disk1/mir')), rmdir($root.'/mnt/disk1/mir/tank_app/kid/2024-01-01_0000') && $save('tank/app', '/mnt/disk1/mir')['saved']), 'a Mirror into the place of one below holding dated versions');
 $mirror = array_values(array_filter(zfsmScheduleRead()['valid'], function($job) { return $job['dest'] === '/mnt/disk1/mir'; }))[0];
 mkdir($root.'/mnt/disk1/mir/tank_app/kid/2024-01-01_0000.part');
-same(array(false, 'Nothing was saved: /mnt/disk1/mir/tank_app/kid holds dated versions, which a mirror would remove: pick Dated versions, or another Folder'),
+same(array(false, 'Nothing was saved: /mnt/disk1/mir/tank_app/kid holds dated versions, which a mirror could remove: pick Dated versions, or another Folder'),
 	$why($save('tank/app', '/mnt/disk1/mir', 'days', $mirror['id'])), 'and one holding a version a run did not complete');
 rmdir($root.'/mnt/disk1/mir/tank_app/kid/2024-01-01_0000.part');
 // One that place can't be read: refused, read as nobody, as root reads any folder.
@@ -378,7 +378,7 @@ $not = 'posix_setgid(65534); posix_setuid(65534); require $argv[1]; list($job, $
 $args = json_encode(array($mirror, zfsmScheduleRead()['valid'], zfsmScheduleCoverRead($cfg, ZFSM_SCHEDULE_COVER_WAIT), zfsmFolderMounts(), $root));
 exec(escapeshellarg(PHP_BINARY).' -n -r '.escapeshellarg($not).' '.escapeshellarg(__DIR__.'/../zfs.master/backend/ZFSMOperations.php').' '.escapeshellarg($args), $refused, $code);
 chmod($root.'/mnt/disk1/mir/tank_app/kid', 0755);
-same(array(0, array('/mnt/disk1/mir/tank_app/kid could not be read, so it may hold dated versions a mirror would remove')), array($code, $refused),
+same(array(0, array('/mnt/disk1/mir/tank_app/kid could not be read, so it may hold dated versions a mirror could remove')), array($code, $refused),
 	'and one whose place can\'t be read');
 // The dialog: its own of each kind, Copy among Repeat's fields; Dated versions from above.
 $own = $folders('tank/web')['own'];
@@ -404,7 +404,7 @@ $records = function($more, $leave = array(), $copy = 'mirror') use ($every) { fi
 $own = function($zdataset, $id, $more = array()) use ($daily) { return $more + array('id' => $id, 'dataset' => $zdataset, 'dest' => '/mnt/disk1/up', 'folder' => 'versions') + $daily; };
 $webUp = $own('tank/web', 'ab00ab00');
 $removed = function($id) use ($cfg) { $answer = zfsmScheduleRemove($id, $cfg); return array($answer['saved'], $answer['why'], $answer['said'], in_array($id, array_column(zfsmScheduleRead()['valid'], 'id'), true)); };
-$fact = 'holds dated versions, which a mirror would remove';
+$fact = 'holds dated versions, which a mirror could remove';
 $held = function($zdataset, $place, $by = 'Copy Every Dataset to a Folder') use ($fact) {
 	return "$by can't copy $zdataset and below: /mnt/disk1/up/$place $fact. Press Leave Out in the Schedules of $zdataset, or move the dated versions elsewhere";
 };
