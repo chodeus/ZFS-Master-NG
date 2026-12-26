@@ -45,8 +45,8 @@ $job = array('id' => '0a1b2c3d', 'dataset' => 'tank/app', 'dest' => '', 'server'
 $calls = $work.'/calls.log';
 $says = function($word) use ($calls) { return 'echo '.$word.' >> '.$calls; };
 $at = 1800000000;
-// One run, an hour after the last, of the schedule with these commands: its exit code, what it did in order (this test's words, each snapshot command and
-// each destroy, by how many snapshots it names), what the plugin's log says of it, its notification's short text and lines, and its seconds.
+// One run of the schedule with these commands, an hour after the last: 'did', this test's words and each snapshot command and destroy, by how
+// many snapshots it names, in order; 'log' and 'said', the log's and the notification's text; 'took', its seconds.
 $run = function($lines) use ($job, &$cfg, $work, $read, &$at) {
 	$at += 3600;
 	foreach (array('calls.log', 'notify.log', 'notify-detail.log', 'notify-message.log') as $name) @unlink($work.'/'.$name);
@@ -151,12 +151,21 @@ $hung = $run(array('before' => 'trap "" TERM; (trap "" TERM; echo $BASHPID > '.$
 unset($GLOBALS['zfsm_command_wait']);
 same(array(1, array('snapshot 2', 'AFTER', 'destroy 1', 'destroy 1'), array($taken.'. The Before command did not end within 5 minutes and was stopped, so files may have been in use as the snapshots were taken')), $parts($hung, 'code', 'did', 'log'), 'a Before that hangs');
 $pid = (int)($read('hung')[0] ?? 0);
-same(array(true, true, false), array($hung['took'] < 15, $pid > 0, preg_match('/^State:\s+[^Z]/m', (string)@file_get_contents('/proc/'.$pid.'/status')) === 1), 'soon, and what it started has ended too');
+$alive = function($pid) { return preg_match('/^State:\s+[^Z]/m', (string)@file_get_contents('/proc/'.$pid.'/status')) === 1; };
+same(array(true, true, false), array($hung['took'] < 15, $pid > 0, $alive($pid)), 'soon, and what it started has ended too');
+// One that ends when asked, with a program under it that doesn't.
+$GLOBALS['zfsm_command_wait'] = 1;
+$run(array('before' => '(trap "" TERM; echo $BASHPID > '.$work.'/under; while :; do sleep 0.2; done); echo done') + $both);
+unset($GLOBALS['zfsm_command_wait']);
+$pid = (int)($read('under')[0] ?? 0);
+same(array(true, false), array($pid > 0, $alive($pid)), 'a program under one that ended');
 
-// A program After leaves running, its output still open: the run ends without waiting for it, and it holds nothing of the run's.
-$left = $run(array('after' => 'sleep 60 & echo $! > '.$work.'/left; '.$says('AFTER')) + $both);
+// A program After leaves running, which prints when the run has ended: the run doesn't wait for it, and it goes on, holding nothing of the run's.
+$left = $run(array('after' => '(sleep 3; echo late && echo late >&2 && echo printed > '.$work.'/late; exec sleep 60) & echo $! > '.$work.'/left; '.$says('AFTER')) + $both);
 $pid = (int)($read('left')[0] ?? 0);
 same(array(0, true, true, false), array($left['code'], $left['took'] < 20, is_dir('/proc/'.$pid), zfsmJobRunning(zfsmScheduleLockFile($job['id']))), 'a program After leaves running');
+for ($until = microtime(true) + 10; !is_file($work.'/late') && microtime(true) < $until; usleep(100000)) clearstatcache();
+same(array('printed'), $read('late'), 'and can still print');
 exec('kill '.$pid);
 
 // More output than a pipe holds, and only its end told.

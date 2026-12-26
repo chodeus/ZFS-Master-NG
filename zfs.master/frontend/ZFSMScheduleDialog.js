@@ -76,7 +76,6 @@ function zfsmScheduleDialogSync(root, hosts = []) {
 	show('#zfsm-schedules-default', every === 'default');
 	show('#zfsm-schedules-note-row', zfsmRepeats(every));
 	show('#zfsm-schedules-commands-row', zfsmRepeats(every));
-	if (['before', 'after'].some(id => root.querySelector('#zfsm-schedules-'+id).value !== '')) root.querySelector('#zfsm-schedules-commands-row').open = true;
 	const server = root.querySelector('#zfsm-copies-server');
 	const here = !server || server.value === '';
 	const host = !here && hosts.includes(server.value);
@@ -108,12 +107,14 @@ function zfsmScheduleDialogTyped(root) {
 		? ['.'+field.className+'[value="'+field.value+'"]', 'checked', field.checked] : ['#'+field.id, 'value', field.value]);
 }
 
-// Puts typed (zfsmScheduleDialogTyped) back into Schedules opened again from a fresh read, after a folder copy's dialog or Take Over.
+// Puts typed (zfsmScheduleDialogTyped) back into Schedules opened again from a fresh read, after a folder copy's dialog or Take Over, and unfolds
+// the commands when one is set.
 function zfsmScheduleDialogCarry(root, typed) {
 	for (const [selector, key, value] of typed) {
 		const field = root.querySelector(selector);
 		if (field) field[key] = value;
 	}
+	if (['before', 'after'].some(id => root.querySelector('#zfsm-schedules-'+id).value !== '')) root.querySelector('#zfsm-schedules-commands-row').open = true;
 }
 
 // The Folder Copy dialog: own (one of preview.folders.own) to edit, else a new mirror every day at 00:00; Folder, Copy, then Repeat's rows

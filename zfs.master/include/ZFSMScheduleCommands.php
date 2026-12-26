@@ -2,13 +2,16 @@
 // The commands of a dataset's own snapshot schedule, run right before and right after its snapshots, such as docker stop and docker start:
 // 'before' and 'after' on its record, a line each, as root.
 
-// The most seconds a command may take, and an After during an array stop: with timeout's 5 to kill it, within zfsmJobsStop's grace.
+// The most seconds a command may take, what an After gets once the array is stopping, and what one asked to end has before it is killed: a
+// Before and an After cut short in an array stop take less than zfsmJobsStop's grace.
 define('ZFSM_SCHEDULE_COMMAND_WAIT', 300);
 define('ZFSM_SCHEDULE_COMMAND_STOP', 8);
-// What bash does ahead of the line: lets go of what the run holds open, as a program the line leaves running would keep the run's lock, and
-// sets root's own PATH, which a run started by cron or a page lacks. timeout ends all the line started, also when this run is killed.
+define('ZFSM_SCHEDULE_COMMAND_KILL', 4);
+// bash first closes what the run holds open, as its lock, and sets root's PATH, which cron and a page lack. A program the line leaves running prints to
+// tee, which outlives the run: a closed pipe would end it. timeout puts all the line starts in one group, which it ends itself if this run is killed.
 define('ZFSM_SCHEDULE_COMMAND_SHELL', 'for fd in /proc/self/fd/*; do fd=${fd##*/}; [ "$fd" -gt 2 ] && eval "exec $fd>&-"; done; '
-	.'export HOME=/root PATH=/usr/local/sbin:/usr/sbin:/sbin:/usr/local/bin:/usr/bin:/bin; cd /root 2>/dev/null || cd /; exec timeout -k 5 "$1" bash -c "$2"');
+	.'export HOME=/root PATH=/usr/local/sbin:/usr/sbin:/sbin:/usr/local/bin:/usr/bin:/bin; cd /root 2>/dev/null || cd /; '
+	.'exec > >(exec tee -p /dev/null) 2>&1; exec timeout -k 5 "$1" bash -c "$2"');
 
 // $job with the commands Save got ($lines: before, after); an empty one is none, as each is with no repeat.
 function zfsmScheduleCommandsSet($job, $lines) {
@@ -74,7 +77,7 @@ function zfsmScheduleCommandWrong($job, $key) {
 }
 
 // Runs $line, for $stop seconds at most once the array is stopping: array(its exit code, null when it was not seen; why it was cut short or
-// did not start, else ''; the last it printed). Read until it exits, not until its output closes, which a program it leaves running keeps open.
+// did not start, else ''; the last it printed).
 function zfsmScheduleCommandRun($line, $stop) {
 	$command = array('/bin/bash', '-c', ZFSM_SCHEDULE_COMMAND_SHELL, 'bash', (string)(ZFSM_SCHEDULE_COMMAND_WAIT + 10), $line);
 	$process = @proc_open($command, array(0 => array('file', '/dev/null', 'r'), 1 => array('pipe', 'w'), 2 => array('redirect', 1)), $pipes, null, null, array('bypass_shell' => true));
@@ -83,21 +86,28 @@ function zfsmScheduleCommandRun($line, $stop) {
 	$until = microtime(true) + ($GLOBALS['zfsm_command_wait'] ?? ZFSM_SCHEDULE_COMMAND_WAIT);
 	$printed = $cut = '';
 	$stopping = false;
-	do {
+	while ($cut === '' && ($status = proc_get_status($process))['running']) {
 		if (zfsmJobStopping() && !$stopping) {
 			$stopping = true;
 			$until = min($until, microtime(true) + $stop);
 		}
-		if ($cut === '' && microtime(true) >= $until) {
-			$cut = $stopping ? 'was stopped, as '.ZFSM_JOBS_STOP_WHY : 'did not end within '.intdiv(ZFSM_SCHEDULE_COMMAND_WAIT, 60).' minutes and was stopped';
-			proc_terminate($process);
-		}
-		$status = proc_get_status($process);
+		if (microtime(true) >= $until) $cut = zfsmScheduleCommandCut($process, $status['pid'], $stopping);
 		$new = (string)stream_get_contents($pipes[1], 65536);
 		$printed = substr($printed.$new, -300);
-		if ($status['running'] && $new === '') usleep(50000);
-	} while ($status['running']);
+		if ($new === '') usleep(50000);
+	}
+	// The last of it may still be in tee, which closes its end only once no program the line left running has it open.
+	for ($until = microtime(true) + 0.5; !feof($pipes[1]) && microtime(true) < $until; usleep(10000)) $printed = substr($printed.stream_get_contents($pipes[1], 65536), -300);
 	fclose($pipes[1]);
 	proc_close($process);
 	return array($cut !== '' ? null : ($status['signaled'] ? 128 + $status['termsig'] : $status['exitcode']), $cut, zfsmOneLine($printed));
+}
+
+// Ends $process (timeout, $pid) and its group, all that the command started: asked to, then killed, which one stuck on a disk or a dead share outlives.
+// Why, for the run to say.
+function zfsmScheduleCommandCut($process, $pid, $stopping) {
+	proc_terminate($process);
+	for ($until = microtime(true) + ZFSM_SCHEDULE_COMMAND_KILL; posix_kill(-$pid, 0) && microtime(true) < $until; usleep(50000)) proc_get_status($process);
+	posix_kill(-$pid, 9);
+	return $stopping ? 'was stopped, as '.ZFSM_JOBS_STOP_WHY : 'did not end within '.intdiv(ZFSM_SCHEDULE_COMMAND_WAIT, 60).' minutes and was stopped';
 }

@@ -845,8 +845,10 @@ async function confirm() {
     assert.deepEqual([rows(), field('default').textContent], [[false, false, false, false, true, false], 'Default follows the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes.'], 'Default says what it follows');
     await pick('none');
     assert.deepEqual([rows(), field('none').textContent], [[false, false, false, false, false, true], 'None: no scheduled snapshots of this dataset, or of those below it that follow it. A repeat set in Replicate still runs.'], 'None has no rows, and says what it stops');
+    field('commands-row').open = false;
     await pick('hourly');
     assert.deepEqual([rows(), visible('zfsm-schedules-cron-row')], [[false, false, true, true, false, false], false], 'Every hour has Keep and Note');
+    assert.deepEqual(commands(), [true, false], 'and the commands, which stay as they were folded');
     await pick('cron');
     assert.deepEqual([rows(), visible('zfsm-schedules-cron-row'), field('cron').value], [[false, false, true, true, false, false], true, ''], 'Custom (cron) has an empty Cron line, Keep and Note');
     await pick('start');

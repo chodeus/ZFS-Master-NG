@@ -64,7 +64,7 @@ try {
     const shown = render(where, 390, sheets(theme, 'main') + dialogs + forms, `<script>
 window.addEventListener('load', () => {
   zfsmFormDialog({title: '${dialog}', html: ${html}, showCancelButton: true, confirmButtonText: 'Save'});
-  const popup = Swal2.getPopup(); popup.querySelector('#${prefix}-every').value = 'days'; ${sync}(popup);
+  const popup = Swal2.getPopup(); popup.querySelector('#${prefix}-every').value = 'days'; popup.querySelectorAll('details').forEach(row => row.open = true); ${sync}(popup);
 });
 </script>`, `() => {
   const popup = Swal2.getPopup();
