@@ -103,14 +103,14 @@ function zfsmScheduleRemoveNext($job, $jobs) {
 	return $next !== null && zfsmScheduleRepeats($next['every']) && zfsmScheduleLeaveOutBy($next, $job['dataset']) === null ? $next : null;
 }
 
-// What Remove's dialog says of the row of $job and $dataset: what stays, and what its datasets then follow, whose Keep counts what $job made too.
-function zfsmScheduleRemoveThen($job, $jobs, $dataset) {
+// What Remove's dialog says of $job, one of $jobs: what stays, and what the datasets it covers then follow, whose Keep counts what $job made too.
+function zfsmScheduleRemoveThen($job, $jobs) {
 	$none = $job['every'] === 'none';
 	$stays = $none ? '' : 'Only the schedule is removed, not the snapshots or copies it made.';
 	$next = zfsmScheduleRemoveNext($job, $jobs);
-	if ($next === null) return $stays ?: 'No other schedule takes '.$dataset.' now, so nothing changes.';
+	if ($next === null) return $stays ?: 'No other schedule takes the datasets it covers, so nothing changes.';
 	$keeps = zfsmScheduleFolders($next) ? zfsmFolderKindWords($next)[1] : '; it '.zfsmScheduleKeepText($next);
-	$then = 'With it removed, '.(zfsmScheduleRootOut($next, $job['dataset']) ? 'the datasets below '.$job['dataset'] : $dataset).' follow '.zfsmScheduleWhat($next).', '.zfsmScheduleWhen($next).$keeps.'.';
+	$then = 'With it removed, the datasets it covers'.(zfsmScheduleRootOut($next, $job['dataset']) ? ' below '.$job['dataset'] : '').' follow '.zfsmScheduleWhat($next).', '.zfsmScheduleWhen($next).$keeps.'.';
 	// A mirror made no versions for Versions to keep to remove.
 	$removes = zfsmKeepWords($next['keep']).zfsmKeepWords($next['copy_keeps'] ?? 0) !== '' && ($job['folder'] ?? '') !== 'mirror';
 	if (!$removes) return ltrim($stays.' '.$then);
@@ -121,7 +121,7 @@ function zfsmScheduleRemoveThen($job, $jobs, $dataset) {
 // zfsmScheduleRemoveThen's.
 function zfsmScheduleRemoveButton($job, $jobs, $what, $dataset, $to, $when) {
 	$what = $job['every'] === 'none' ? $what.($to === '' ? '' : ' into '.$to) : zfsmScheduleRunWhat($job, $to, $when);
-	return zfsmScheduleIconButton('Remove', 'trash', array('id' => $job['id'], 'dataset' => $dataset, 'what' => $what, 'then' => zfsmScheduleRemoveThen($job, $jobs, $dataset)), 'zfsmScheduleRemoveDialog');
+	return zfsmScheduleIconButton('Remove', 'trash', array('id' => $job['id'], 'dataset' => $dataset, 'what' => $what, 'then' => zfsmScheduleRemoveThen($job, $jobs)), 'zfsmScheduleRemoveDialog');
 }
 
 // Settings' rows of $job, one of $jobs, in a tbody of its own: its cells, with what else it does as notes under Dataset and Copy To and

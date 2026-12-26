@@ -118,7 +118,7 @@ same(1, substr_count(zfsmScheduleRowHtml($dated, array($dated['id'] => $dated), 
 same('<tbody class="zfsm-sched-off"><tr><td><span class="zfsm-sched-what">No folder copies</span></td><td>tank/<wbr>app and below</td><td>/<wbr>mnt/<wbr>disk1/<wbr>backup</td>'
 	.'<td></td><td></td><td></td><td class="zfsm-sched-buttons"><div>'
 	.'<button type="button" value="Edit" aria-label="Edit" data-id="0f0f0f0f" data-dataset="tank/app" onclick="zfsmScheduleEdit(this)"><i class="fa fa-pencil" aria-hidden="true"></i></button><small aria-hidden="true">Edit</small>'
-	.'<button type="button" value="Remove" aria-label="Remove" data-id="0f0f0f0f" data-dataset="tank/app and below" data-what="No folder copies into /mnt/disk1/backup" data-then="No other schedule takes tank/app and below now, so nothing changes." onclick="zfsmScheduleRemoveDialog(this)"><i class="fa fa-trash" aria-hidden="true"></i></button><small aria-hidden="true">Remove</small></div></td></tr></tbody>',
+	.'<button type="button" value="Remove" aria-label="Remove" data-id="0f0f0f0f" data-dataset="tank/app and below" data-what="No folder copies into /mnt/disk1/backup" data-then="No other schedule takes the datasets it covers, so nothing changes." onclick="zfsmScheduleRemoveDialog(this)"><i class="fa fa-trash" aria-hidden="true"></i></button><small aria-hidden="true">Remove</small></div></td></tr></tbody>',
 	zfsmScheduleRowHtml($out, array($out['id'] => $out), $cfg, time()), 'and of its None there');
 // Folder copies of two datasets share a folder, each in its own; a copy's schedule beside them meets neither.
 $other = array('id' => '0e0e0e0e', 'dataset' => 'tank/web') + $job;

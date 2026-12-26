@@ -127,7 +127,7 @@ const open = async (id = '0b000001') => {
   assert.deepEqual(focused(), ['Edit', '0b000004'], 'a repeat set in Replicate\'s too');
   show(rows([...every, snapshots]));
   await press([...document.querySelectorAll('#zfsm-schedules button[value=Remove]')].at(-1));
-  assert.deepEqual([title(), window.Swal2.getHtmlContainer().textContent, asked()], ['Remove Scheduletank/data and below', 'The snapshot schedule of tank/data, every hour at :05. Only the schedule is removed, not the snapshots or copies it made. With it removed, tank/data and below follow Snapshot Every Dataset, every hour at :05; it keeps all it takes.', []], 'Remove asks first, saying what goes');
+  assert.deepEqual([title(), window.Swal2.getHtmlContainer().textContent, asked()], ['Remove Scheduletank/data and below', 'The snapshot schedule of tank/data, every hour at :05. Only the schedule is removed, not the snapshots or copies it made. With it removed, the datasets it covers follow Snapshot Every Dataset, every hour at :05; it keeps all it takes.', []], 'Remove asks first, saying what goes');
   window.Swal2.clickCancel();
   await settle();
   assert.deepEqual([title(), asked(), focused()], [null, [], ['Remove', '0b000001']], 'Cancel sends nothing and leaves focus on Remove');

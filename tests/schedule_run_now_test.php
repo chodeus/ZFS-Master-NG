@@ -85,7 +85,7 @@ $then = function($job, $others = array()) use ($copy) {
 	$jobs = array($job['id'] => $job);
 	foreach ($others as $n => $other) $jobs['0a00000'.$n] = $other + array('id' => '0a00000'.$n) + $copy;
 	foreach ($jobs as $one) same(true, zfsmScheduleValid($one), 'a schedule the plugin reads');
-	return zfsmScheduleRemoveThen($job, $jobs, $job['dataset'].(zfsmScheduleCovers($job) ? ' and below' : ''));
+	return zfsmScheduleRemoveThen($job, $jobs);
 };
 $snaps = array('dataset' => '', 'dest' => '');
 $unders = array('dataset' => '', 'dest' => 'backup/');
@@ -94,10 +94,10 @@ $mirror = array('folder' => 'mirror') + $versions;
 $own = array('dataset' => 'tank/data');
 $off = array('every' => 'none', 'minute' => 0);
 $stays = 'Only the schedule is removed, not the snapshots or copies it made.';
-$follow = ' With it removed, tank/data and below follow ';
+$follow = ' With it removed, the datasets it covers follow ';
 $now = 'Only the schedule is removed now.';
 $lost = ' Its runs can remove older ones this schedule made.';
-$nothing = 'No other schedule takes tank/data and below now, so nothing changes.';
+$nothing = 'No other schedule takes the datasets it covers, so nothing changes.';
 foreach (array(
 	'a repeat set in Replicate, with every default on' => array($stays, array(), array(array('keep' => 1) + $snaps, array('keep' => 1) + $unders)),
 	'snapshots with nothing else' => array($stays, $own + $snaps),
@@ -108,7 +108,7 @@ foreach (array(
 		$own + $snaps, array($snaps, array('dataset' => 'tank', 'every' => 'start', 'minute' => 0, 'keep' => 2) + $snaps)),
 	'snapshots, then a None above' => array($stays, $own + $snaps, array(array('keep' => 1) + $snaps, array('dataset' => 'tank') + $off + $snaps)),
 	'snapshots, left out of the default' => array($stays, $own + $snaps, array(array('keep' => 1, 'leave_out' => array('da*')) + $snaps)),
-	'a pool\'s own, which the default leaves out' => array($now.' With it removed, the datasets below tank follow Snapshot Every Dataset, every hour at :30; it keeps the newest 1 scheduled snapshots of each dataset.'.$lost,
+	'a pool\'s own, which the default leaves out' => array($now.' With it removed, the datasets it covers below tank follow Snapshot Every Dataset, every hour at :30; it keeps the newest 1 scheduled snapshots of each dataset.'.$lost,
 		array('dataset' => 'tank') + $snaps, array(array('keep' => 1) + $snaps)),
 	'None with nothing else' => array($nothing, $own + $off + $snaps),
 	'None, then a default that keeps all' => array(ltrim($follow).'Snapshot Every Dataset, every hour at :30; it keeps all it takes.', $own + $off + $snaps, array($snaps)),
