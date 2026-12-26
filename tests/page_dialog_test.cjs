@@ -1102,7 +1102,7 @@ async function confirm() {
     const keep = () => window.document.getElementById('zfsm-folder-keep');
     const pickCopy = async value => { kind().value = value; kind().dispatchEvent(new window.Event('change')); await settle(); };
     assert.deepEqual([Array.from(kind().options, option => option.textContent), kind().value, kind().labels[0].firstChild.textContent, window.document.getElementById(kind().getAttribute('aria-describedby')).textContent],
-      [['Mirror', 'Dated versions'], 'mirror', 'Copy:', 'Mirror: the folder matches the dataset. Dated versions: each run adds a folder named by this server\'s date and time, which shares unchanged files '
+      [['Mirror', 'Dated versions'], 'mirror', 'Copy:', 'Mirror: the folder matches the dataset, but dated versions stay where the dataset has none left. Dated versions: each run adds a folder named by this server\'s date and time, which shares unchanged files '
         + 'with the one before. Guide'], 'Copy: a Mirror at first, with its hint');
     await pickCopy('versions');
     assert.deepEqual([visible('zfsm-folder-keep-row'), keep().value, keep().placeholder, keep().labels[0].textContent, window.document.getElementById(keep().getAttribute('aria-describedby')).textContent],

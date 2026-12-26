@@ -159,7 +159,7 @@ function zfsmScheduleOwnFollow($answer, $from, $to, $cfg = array()) {
 		: 'not moved to '.$to.' ('.$moved['why'].'): Remove them in Settings and set them again under Actions, Schedules or Replicate';
 	if ($moved['why'] !== '') $answer['failed']['Schedules of '.$from] = $moved['saved'] ? $moved['why'] : $left;
 	if ($to === '') {
-		if ($moved['saved']) foreach (zfsmFolderGone(array_diff_key($moved['before'], $moved['after'])) as $what => $said) $answer['said'][$what] = $said;
+		if ($moved['saved'] || $moved['why'] === '') foreach (zfsmFolderGone($moved['before'], $moved['after'], $from) as $what => $said) $answer['said'][$what] = $said;
 		return $answer;
 	}
 	if ($moved['before'] === null) {

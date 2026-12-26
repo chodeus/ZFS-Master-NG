@@ -39,7 +39,7 @@ function zfsmFolderMoved($before, $after, $from, $to, $cfg) {
 			: ($was['dataset'] === $job['dataset'] ? null : array(zfsmFolderTop($was), zfsmFolderOwnMoved($job, $after, $cfg)));
 		if ($places === null) continue;
 		$stays = !zfsmFolderOldGoes($job, $from, $places[0], $after) ? 'the copy of the old name stays as it was until you remove it'
-			: (zfsmFolderDated($places[0]) ? 'the dated versions of the old name stay until you remove them' : '');
+			: (zfsmFolderDated(zfsmStatePath($places[0])) ? 'the dated versions of the old name stay until you remove them' : '');
 		$note = !is_dir(zfsmStatePath($job['dest'])) ? 'its folder is not there now, so it copies nothing until you set its folder again: '.$job['dest']
 			: $places[1].($stays !== '' && is_dir(zfsmStatePath($places[0])) ? '; '.$stays.': '.$places[0] : '');
 		$what = zfsmScheduleWhat($job);
@@ -48,11 +48,18 @@ function zfsmFolderMoved($before, $after, $from, $to, $cfg) {
 	return $said;
 }
 
-// Each folder copy of $gone, records removed with their dataset, whose dated versions stay: where, as no run or Keep removes them now.
-function zfsmFolderGone($gone) {
-	$said = array();
-	foreach ($gone as $job) {
-		if (zfsmScheduleFolders($job) && zfsmFolderDated(zfsmFolderTop($job))) $said[zfsmScheduleWhat($job)] = 'their dated versions stay until you remove them: '.zfsmFolderTop($job);
+// Where the folder copies of $from, destroyed, left dated versions, which no run or Keep removes now: those of the schedules that went with it
+// ($before and $after it, by id), and Copy Every Dataset to a Folder's when $from was at the top of a pool. Two of one dataset share its line.
+function zfsmFolderGone($before, $after, $from) {
+	$said = $places = array();
+	foreach ($before as $id => $job) {
+		$zdataset = $job['dataset'] === '' ? $from : $job['dataset'];
+		if (!zfsmScheduleFolders($job) || ($job['dataset'] === '' ? substr_count($from, '/') !== 1 : isset($after[$id]))) continue;
+		$place = zfsmFolderOf($job, $zdataset);
+		if (isset($places[$place]) || !zfsmFolderDated(zfsmStatePath($place))) continue;
+		$places[$place] = true;
+		$what = zfsmScheduleWhat($job);
+		$said[$what] = (isset($said[$what]) ? $said[$what].'; ' : '').'the dated versions of '.$zdataset.' stay until you remove them: '.$place;
 	}
 	return $said;
 }

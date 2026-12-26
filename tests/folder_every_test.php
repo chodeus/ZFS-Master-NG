@@ -326,7 +326,23 @@ $destroyed = function($folder, $made) use ($root, $place, $every, $kid, $pool, $
 	same(array(array(), array($every['id'])), array($answer['failed'], array_column(zfsmScheduleRead()['valid'], 'id')), 'destroyed, and its schedule removed');
 	return $answer['said'] ?? null;
 };
-$stay = array('the folder copies of tank/apps/kid7 and below' => 'their dated versions stay until you remove them: '.$place.'kid7');
+$stay = array('the folder copies of tank/apps/kid7 and below' => 'the dated versions of tank/apps/kid7 stay until you remove them: '.$place.'kid7');
 same(array($stay, $stay, null, null), array($destroyed('versions', '2026-01-01_0300'), $destroyed('versions', '2026-01-01_0300.part'), $destroyed('versions', ''), $destroyed('mirror', 'sub')), 'a destroy');
+// Both folders of one with two; and Copy Every Dataset to a Folder's, but not for one below the top of a pool.
+$gone = function($zdataset, $jobs) use ($pool, $datasets) {
+	$pool('datasets', array_merge($datasets, array("tank/apps\tfilesystem", "tank/apps/kid7\tfilesystem", "tank/late\tfilesystem")));
+	file_put_contents(zfsmScheduleFile(), json_encode($jobs));
+	$answer = destroyDataset($zdataset, 0);
+	same(array(), $answer['failed'], 'destroyed '.$zdataset);
+	return $answer['said'] ?? null;
+};
+foreach (array($place.'kid7', '/mnt/disk2/b/tank_apps/kid7', '/mnt/disk2/b/tank_late') as $made) if (!is_dir($root.$made.'/2026-01-01_0300')) mkdir($root.$made.'/2026-01-01_0300', 0755, true);
+$dated = array('dest' => '/mnt/disk2/b', 'folder' => 'versions') + $every;
+$two = array(array('dataset' => 'tank/late') + $kid, array('id' => 'f3f3f3f3', 'dataset' => 'tank/late', 'dest' => '/mnt/disk2/b') + $kid);
+mkdir($root.'/mnt/disk1/backup/tank_late/2026-01-01_0300', 0755, true);
+$late = 'the dated versions of tank/late stay until you remove them: ';
+same(array(array('the folder copies of tank/late and below' => $late.'/mnt/disk1/backup/tank_late; '.$late.'/mnt/disk2/b/tank_late'), array('Copy Every Dataset to a Folder' => $late.'/mnt/disk2/b/tank_late'),
+	array('the folder copies of tank/late and below' => $late.'/mnt/disk2/b/tank_late'), null),
+	array($gone('tank/late', $two), $gone('tank/late', array($dated)), $gone('tank/late', array($two[1], $dated)), $gone('tank/apps/kid7', array($dated))), 'a destroy of one with two folders, in a copy of every dataset, or with both in one folder');
 
 echo "folder_every_test passed\n";

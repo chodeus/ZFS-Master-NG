@@ -24,10 +24,9 @@ function zfsmFolderVersions($top, $below, $part = false) {
 	return $versions;
 }
 
-// Whether $place, a copy's folder as a schedule names it, holds a dated version, complete or not.
-function zfsmFolderDated($place) {
-	$top = zfsmStatePath($place);
-	return (bool)array_merge(zfsmFolderVersions($top, array()), zfsmFolderVersions($top, array(), true));
+// Whether $top holds a dated version, complete or not.
+function zfsmFolderDated($top) {
+	return zfsmFolderVersions($top, array()) || zfsmFolderVersions($top, array(), true);
 }
 
 // Where a run makes $zdataset's version $name in $top: its folder (part, null for none), the newest version before (base), why none, and
@@ -164,10 +163,14 @@ function zfsmFolderMirrorRefused($job, $datasets, $folder, $rows) {
 // folder there still holds one, they were removed from it, so they go here too, once all was copied ($whole). array(whose folders keep some, why some did not go).
 function zfsmFolderMirrorStayed($zdataset, $from, $to, $stayed, $whole) {
 	$kept = $failed = array();
+	clearstatcache(true);
+	$base = realpath($from);
 	foreach ($stayed as $path) {
 		$in = strpos($path, '/') === false ? '' : '/'.dirname($path);
-		$there = array_merge(zfsmFolderVersions($from.$in, array()), zfsmFolderVersions($from.$in, array(), true));
-		if (in_array(basename($path), $there, true)) continue;
+		// What a link there leads to is not the dataset's.
+		$real = $base !== false && realpath($from.$in) === $base.$in;
+		if ($real && @lstat($from.'/'.$path) !== false) continue;
+		$there = $real && zfsmFolderDated($from.$in);
 		$name = zfsmFolderNamed($zdataset.$in);
 		if (!$there) $kept[$name] = $name;
 		elseif ($whole && !zfsmJobStopping()) {

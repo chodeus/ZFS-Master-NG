@@ -312,5 +312,17 @@ $rc = $run($t[7], $g);
 same(array(1, 1, true), array($rc, count(preg_grep('/ 1 of 1 dataset\(s\) copied\. Dated versions stay .*; and 2 more\. Version '.$first.' of tank\/gone was not removed: rm: /', $told)), is_dir("$e/$jobs/$first/x")), 'a version removed from the dataset that rm can\'t remove');
 exec('umount '.escapeshellarg("$e/$jobs/$first/x"));
 same(array(0, $after, $stay), array($run($t[8], $g), $files(), $told), 'gone at the next run');
+// One the dataset has as a link now: its copy is that link, and stays.
+exec('rm -rf '.escapeshellarg("$gone/$jobs/$second"));
+symlink('/elsewhere', "$gone/$jobs/$second");
+same(array(0, $stay, true), array($run($t[9], $g), $told, is_link("$e/$jobs/$second")), 'a dated folder that is a link now');
+// A folder that is a link now, to one with a version of the same name: rsync can't put the link over the versions, so the run names where they stay.
+exec('rm -rf '.escapeshellarg("$gone/$jobs").' '.escapeshellarg("$e/of (x)").' '.escapeshellarg("$e/empty").' '.escapeshellarg("$e/kid"));
+$put(array("$work/other/$first/o.txt", "$gone/docs/$first/d.txt"));
+$run($t[10], $g);
+exec('rm -rf '.escapeshellarg("$gone/docs"));
+symlink("$work/other", "$gone/docs");
+same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/gone and below: 1 of 1 dataset(s) copied. Dated versions stay until you remove them in the folder(s) of tank/gone; tank/gone/docs; tank/gone/plain; and 1 more. '
+	.'tank/gone was copied, but not every file: could not make way for new symlink: docs.'), true), array($run($t[11], $g), $told, is_file("$e/docs/$first/d.txt")), 'a folder of versions that is a link now');
 
 echo "folder_versions_test passed\n";
