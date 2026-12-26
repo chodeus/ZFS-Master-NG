@@ -1,4 +1,4 @@
-// Real browser at phone width and real Unraid themes: dialog text, the Starts at boxes, Snapshots Admin and Pool Info read and fit; the forms widen on a desktop.
+// Real browser at phone width and real Unraid themes: dialog text, the Starts at boxes, Snapshots Admin and Pool Info read and fit; on a desktop the forms widen, and Snapshots Admin fits with Kept as and short notes.
 // Usage: phone_render_test.cjs <webgui-tree>. Set CHROME to override the browser path. Each page runs in a frame as wide as on a 390 px phone.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -128,7 +128,7 @@ window.addEventListener('load', () => {
   const note = 'Before the Nextcloud 29 update,\nwith the old PHP 8.2 image kept for a week in case it goes wrong';
   const rows = ['plex', 'nextcloud'].flatMap(dataset => [1, 2, 3].map(n => `<tr data-snapshot="tank/appdata/${dataset}@autosnap_2026-11-16_17:3${n}:44_hourly" data-automatic="1" data-note="${note}">`
     + `<td><input class="snapl-check" type="checkbox" value="tank/appdata/${dataset}@autosnap_2026-11-16_17:3${n}:44_hourly"></td><td class="zfsm-snap-name"><span class="zfsm-ds">${dataset}@</span>autosnap_2026-11-16_17:3${n}:44_hourly<span class="zfsm-badge">held</span></td>`
-    + `<td class="zfsm-snap-note"><span title="${note}">${note}</span></td><td class="num">1.21 GiB</td><td class="num">48.6 GiB</td><td class="num">312 MiB</td><td>16/11/2026, 17:30:44</td><td><span class="zfsm-actions">`
+    + `<td class="zfsm-snap-note"><span title="${note}">${note}</span></td><td class="zfsm-snap-kept" title="Snapshots to keep">none: a coming run removes it</td><td class="num">1.21 GiB</td><td class="num">48.6 GiB</td><td class="num">312 MiB</td><td>16/11/2026, 17:30:44</td><td><span class="zfsm-actions">`
     + ['folder-open-o', 'history', 'backward', 'font', 'sticky-note', 'pause', 'play', 'clone'].map(icon => `<a><i class="fa fa-${icon}"></i></a>`).join('') + '</span></td></tr>').join(''));
   const body = admin.body.replace('<tbody id="zpools">', '<tbody id="zpools">' + rows);
   // In the page's order: its own style block first, then Unraid's sheets and ours.
@@ -145,7 +145,7 @@ window.addEventListener('load', () => {
   box.scrollLeft = box.scrollWidth;
   const last = table.querySelector('th:last-child').getBoundingClientRect(), frame = box.getBoundingClientRect(), b = button.getBoundingClientRect();
   const note = table.querySelector('.zfsm-snap-note span');
-  return {view: innerWidth, page: document.documentElement.scrollWidth, flush, scrolls: box.scrollWidth > box.clientWidth, actions: [last.right, frame.right],
+  return {view: document.documentElement.clientWidth, page: document.documentElement.scrollWidth, flush, scrolls: box.scrollWidth > box.clientWidth, actions: [last.right, frame.right],
     note: [note.scrollWidth > note.clientWidth, getComputedStyle(note).textOverflow, note.getBoundingClientRect().width / px(note, 'fontSize'), note.getBoundingClientRect().height / px(note, 'lineHeight')],
     end: button.parentElement.getBoundingClientRect().right - px(button.parentElement, 'paddingRight') - b.right - px(button, 'marginRight'),
     button: {text: button.textContent, status: document.getElementById('zfs_status').textContent, wide: [button.scrollWidth, button.clientWidth], tall: [button.scrollHeight, button.clientHeight], right: b.right}};
@@ -163,7 +163,25 @@ window.addEventListener('load', () => {
     checked++;
   }
 
-  // Pool Info in the same frame, every branch of its markup at once: its error, heading and notes are <p>, which Unraid 7 justifies.
+  // The same list in the popup's full width on a desktop, less a scrollbar's, with the names Settings makes by default and in Unraid's own fonts:
+  // with Kept as, Actions shows without scrolling sideways beside short notes; its longest text, every rule at once, reads on three lines, others on two.
+  const fonts = [['clear-sans', 'clear-sans.woff'], ['FontAwesome', 'font-awesome.woff']].map(([family, file]) => `@font-face{font-family:'${family}';src:url(data:font/woff;base64,${fs.readFileSync(path.join(styles, file), 'base64')})}`).join('');
+  const kept = said => ['newest, hourly, daily, weekly, monthly, yearly', 'newest, daily, weekly, monthly', 'none: next receive removes it', 'none: has a clone', ''].map((keeps, n) => `<tr><td><input class="snapl-check" type="checkbox" value="tank/data@${n}"></td><td class="zfsm-snap-name">2026-12-2${n}-030000`
+    + (n === 2 ? '<span class="zfsm-badge">held</span>' : '') + `</td><td class="zfsm-snap-note"><span>${keeps ? '' : said}</span></td><td class="zfsm-snap-kept">${keeps}</td><td class="num">1023 MiB</td><td class="num">48.6 GiB</td><td class="num">1.21 GiB</td>`
+    + '<td>27/12/2026, 03:00:00</td><td><span class="zfsm-actions">' + ['folder-open-o', 'history', 'eye', 'exchange', 'backward', 'font', 'sticky-note-o', 'pause', ...(n === 2 ? ['play'] : []), 'clone'].map(icon => `<a><i class="fa fa-${icon}"></i></a>`).join('') + '</span></td></tr>').join('');
+  const desktop = (where, said) => render(where, 1185, `${head}<style>${fonts}</style>`, admin.body.replace('<tbody id="zpools">', '<tbody id="zpools">' + kept(said)), `() => {
+  const box = document.querySelector('.zfsm-snap-table').parentElement, lines = cell => { const range = document.createRange(); range.selectNodeContents(cell); return new Set(Array.from(range.getClientRects(), rect => Math.round(rect.top))).size; };
+  return {fonts: Array.from(document.fonts).filter(face => face.status === 'loaded').map(face => face.family.replace(/['"]/g, '')).sort(), wide: [box.scrollWidth, box.clientWidth], lines: Array.from(document.querySelectorAll('td.zfsm-snap-kept'), lines)};
+}`);
+  for (const [where, said, fits] of [['Snapshots Admin on a desktop', 'Before the Nextcloud update', true], ['Snapshots Admin on a desktop, a long note', note, false]]) {
+    const desk = desktop(where, said);
+    assert.deepEqual([...new Set(desk.fonts)], ['FontAwesome', 'clear-sans'], `${where}: Unraid's fonts must load: ${JSON.stringify(desk)}`);
+    assert.ok(!fits || desk.wide[0] <= desk.wide[1], `${where}: with Kept as the table must fit the popup: ${JSON.stringify(desk)}`);
+    assert.ok(desk.lines[0] <= 3 && Math.max(...desk.lines.slice(1)) <= 2, `${where}: what keeps a snapshot must read on two lines at most, every rule at once on three: ${JSON.stringify(desk)}`);
+    checked++;
+  }
+
+  // Pool Info in the same phone frame, every branch of its markup at once: its error, heading and notes are <p>, which Unraid 7 justifies.
   const info = page('ZFSMPoolInfo.php');
   const feature = '<tbody><tr><td class="zfsm-feature">physical_rewrite_with_a_long_name</td><td class="zfsm-needs">Not in this plugin\'s list</td><td>zfs rewrite -P on a dataset of this pool</td></tr></tbody>';
   const shown = render('Pool Info', 342, info.style + sheets('black', 'popup') + link(path.join(plugin, 'styles/zfsm-forms.css')), info.body.replace('</thead>', '</thead>' + feature).replace('<details class="zfsm-all">', '<details class="zfsm-all" open>'),

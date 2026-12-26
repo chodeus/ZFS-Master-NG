@@ -29,13 +29,18 @@ function zfsmScheduleCopiesDest($job, $zdataset) {
 	return $job['dest'].$zdataset;
 }
 
-// The dataset whose copy $job, beside $jobs (zfsmScheduleFollowed), may put at $zdest (Leave Out is not asked), unless ZFS says it doesn't
-// exist; null when none.
+// zfsmScheduleCopiesNamed's dataset, unless ZFS says it doesn't exist; null when none.
 function zfsmScheduleCopiesOf($job, $jobs, $zdest) {
+	$zdataset = zfsmScheduleCopiesNamed($job, $jobs, $zdest);
+	return $zdataset === null || zfsmDatasetMissing($zdataset) === true ? null : $zdataset;
+}
+
+// The dataset, there or not, whose copy $job, beside $jobs (zfsmScheduleFollowed), may put at $zdest (Leave Out is not asked); null when none.
+function zfsmScheduleCopiesNamed($job, $jobs, $zdest) {
 	if (strpos($zdest, $job['dest']) !== 0) return null;
 	$zdataset = substr($zdest, strlen($job['dest']));
-	if (!zfsmValidDatasetName($zdataset) || zfsmScheduleCopiesInPool($job, $zdataset) || (zfsmScheduleFollowed($zdataset, $jobs, 'zfsmScheduleCopiesUnder')['id'] ?? null) !== $job['id']) return null;
-	return zfsmDatasetMissing($zdataset) === true ? null : $zdataset;
+	if (!zfsmValidDatasetName($zdataset) || zfsmScheduleCopiesInPool($job, $zdataset)) return null;
+	return (zfsmScheduleFollowed($zdataset, $jobs, 'zfsmScheduleCopiesUnder')['id'] ?? null) === $job['id'] ? $zdataset : null;
 }
 
 // Why $job, copies under a dataset, can't be beside $other, a repeat on its server, in $jobs: where their copies first meet (each one's

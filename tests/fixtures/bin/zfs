@@ -86,11 +86,12 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1 { print $1 }' "$R/datasets" | while IFS= read -r n; do printf '%s\t%s\n' "$n" "$(prop "$n" origin -)"; done
 			exit 0
 		fi
-		# Schedules' dataset read (ZFSMScheduleCover.php; -r and -d <depth>, each of the names given, going on past one gone, as zfs does). ZFSM_TEST_COVER_FAIL: 1 fails it, hang waits 30 s, a dataset's
+		# Schedules' dataset read (ZFSMScheduleCover.php; -r and -d <depth>, each of the names given, going on past one gone, as zfs does). ZFSM_TEST_COVER_FAIL: 1 fails it, silent with no line, hang waits 30 s, a dataset's
 		# name fails that one and exits 1; ZFSM_TEST_COVER_PARTIAL=<dataset> leaves it out and exits 0, as zfs does past one it can't list.
 		if contains_arg 'name,readonly,zfs.master:takeover,zfs.master:preview,zfs.master:switch,mountpoint' "$@"; then
 			[ "${ZFSM_TEST_COVER_FAIL:-0}" = 1 ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; exit 1; }
 			[ "${ZFSM_TEST_COVER_FAIL:-0}" = hang ] && { sleep 30; exit 1; }
+			[ "${ZFSM_TEST_COVER_FAIL:-0}" = silent ] && exit 1
 			code=0; deep=all
 			if contains_arg '-r' "$@"; then while [ "$1" != -r ]; do shift; done; shift
 			elif contains_arg '-d' "$@"; then while [ "$1" != -d ]; do shift; done; deep=$2; shift 2
