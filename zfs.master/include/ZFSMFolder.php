@@ -134,7 +134,8 @@ function zfsmFolderMade($job, $jobs, $cfg, $wait, $now) {
 	$mounted = zfsmFolderMounted($mounts);
 	list($left, $todo, $clashes, $copying) = zfsmFolderPlan($job, $jobs, $pools, $rows, $mounted);
 	$problems = array_values(array_unique(array_map('zfsmFolderClashRan', array_keys($clashes), $clashes)));
-	$done = $wholes = $wrong = $held = $versions = $stay = array();
+	$done = $wholes = $wrong = $held = $versions = array();
+	$stay = array('versions' => array(), 'mounts' => array());
 	list($running, $onArray) = array('', null);
 	foreach ($copying as $zdataset) {
 		if (zfsmJobStopping()) {
@@ -152,7 +153,7 @@ function zfsmFolderMade($job, $jobs, $cfg, $wait, $now) {
 			continue;
 		}
 		list($landed, $said, $whole, $kept) = zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $copies, $wait, $version);
-		$stay = array_merge($stay, $kept);
+		$stay = array_merge_recursive($stay, $kept);
 		if ($landed) $done[] = $zdataset;
 		if ($whole) $wholes[] = $zdataset;
 		if ($said !== '') $problems[] = $said;
@@ -160,7 +161,8 @@ function zfsmFolderMade($job, $jobs, $cfg, $wait, $now) {
 	}
 	// A version some file did not land in stays .part (Q2): Keep must not remove an older copy of that file.
 	list($notes, $failed, $none, $odd) = zfsmFolderVersionsClose($job, $versions, array_diff($copying, $wholes), $left, $rows, $mounted);
-	if ($stay) $notes[] = 'Dated versions kept for you to remove in or below the folder(s) of '.zfsmKeepFirst($stay);
+	if ($stay['versions']) $notes[] = 'Dated versions kept for you to remove in or below the folder(s) of '.zfsmKeepFirst($stay['versions']);
+	if ($stay['mounts']) $notes[] = 'Kept what is mounted in or below the folder(s) of '.zfsmKeepFirst($stay['mounts']);
 	$again = array_merge($held, $none);
 	$ran = array('todo' => $todo, 'done' => $done, 'wrong' => $wrong, 'held' => $held, 'none' => $none, 'odd' => $odd, 'left' => $left);
 	list($text, $notice) = zfsmFolderMadeSaid($job, $ran, zfsmScheduleLeaveOutRan($listed, $job, $jobs), $unread, $notes, array($problems, $failed), $running);
@@ -320,7 +322,7 @@ function zfsmFolderDrop($snapshot, $id) {
 }
 
 // One dataset's copy into its place in the run's copy in $folder, or in its $version (zfsmFolderVersionOf's), under its replication lock, with $wait left
-// to wait for others: array(whether it landed, what went wrong or '', whether every file did, whose folders keep dated versions: zfsmFolderMirrorKept's).
+// to wait for others: array(whether it landed, what went wrong or '', whether every file did, whose folders keep what: zfsmFolderMirrorKept's).
 function zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $copies, &$wait, $version = null) {
 	$file = zfsmJobLockFile($zdataset, 'replicate');
 	$lock = $file === null ? null : zfsmReplicateLock($file, array('wait' => $wait, 'waited' => function($seconds) use (&$wait) { $wait = max(0, $wait - $seconds); }));
@@ -343,11 +345,11 @@ function zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $copies, &$wa
 			$to = $version['part'].$at;
 			$link = $version['base'] === null ? null : $version['base'].$at;
 		}
-		$stayed = $version === null ? array() : null;
+		$stayed = $version === null ? array('versions' => array(), 'mounts' => array()) : null;
 		list($landed, $said) = zfsmFolderSend($zdataset, $mount, $from, $folder, $to, array_merge($below, zfsmFolderInside($copies, $mount)), $link, $stayed);
 		// zfsmFolderSend says why only when some file did not land.
 		$whole = $landed && $said === '';
-		$kept = zfsmFolderMirrorKept($zdataset, $from, $stayed ?? array());
+		$kept = $stayed === null ? array() : zfsmFolderMirrorKept($zdataset, $from, $stayed);
 		if ($whole) $said = zfsmFolderHeld($zdataset, $from, $below);
 		$dropped = zfsmFolderDrop($snapshot, $job['id']);
 		if ($dropped === '') return array($landed, $said, $whole, $kept);

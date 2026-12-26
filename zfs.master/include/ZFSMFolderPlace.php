@@ -50,6 +50,15 @@ function zfsmFolderPlaces($folder, $mounts) {
 	return array_values(array_unique($places));
 }
 
+// Where in $path a filesystem is mounted, relative to it ('' for at it), also on the disks and pools behind a user share (zfsmFolderPlaces).
+function zfsmFolderMountsIn($path, $mounts) {
+	$in = array();
+	foreach (zfsmFolderPlaces($path, $mounts) as $place) {
+		foreach ($mounts as list(, $at)) if (zfsmStartsWith($at.'/', $place.'/')) $in[] = (string)substr($at, strlen($place) + 1);
+	}
+	return array_values(array_unique($in));
+}
+
 // Whether a run into $folder reads or writes an array disk (Unraid mounts each at /mnt/diskN, a ZFS one's datasets below it): the
 // folder is there now at one of its $places (zfsmFolderPlaces), or its user share may put new files there.
 function zfsmFolderOnArray($folder, $places, $mounts) {

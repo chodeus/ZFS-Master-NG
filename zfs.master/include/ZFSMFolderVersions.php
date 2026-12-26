@@ -78,13 +78,11 @@ function zfsmFolderVersionsPrune($zdataset, $top, $keep, $below, $out) {
 }
 
 // The version at $path removed, a link alone, not what it leads to: '' or why not. One with a filesystem mounted at or inside it stays whole:
-// rm --one-file-system empties one mounted at $path itself, and can't tell one behind a user share (zfsmFolderPlaces).
+// rm --one-file-system empties one mounted at $path itself, and can't tell one behind a user share (zfsmFolderMountsIn).
 function zfsmFolderVersionRemove($path) {
 	$mounts = zfsmFolderMounts();
 	if ($mounts === null) return 'what is mounted in it could not be read';
-	foreach (zfsmFolderPlaces($path, $mounts) as $place) {
-		foreach ($mounts as list(, $at)) if (zfsmStartsWith($at.'/', $place.'/')) return 'another filesystem is mounted at or inside it: unmount that first';
-	}
+	if (zfsmFolderMountsIn($path, $mounts)) return 'another filesystem is mounted at or inside it: unmount that first';
 	$rm = runProcess('rm', array('-rf', '--one-file-system', '--', $path));
 	return ($rm['code'] ?? 1) === 0 ? '' : zfsmCommandError($rm, 'rm failed');
 }
@@ -170,19 +168,26 @@ function zfsmFolderMirrorRefused($job, $datasets, $folder, $rows) {
 	return array_map(function($version) { return $version['held']; }, $refused);
 }
 
-// The folders, as named by zfsmFolderNamed, in which a mirror of $zdataset, its snapshot at $from, kept dated versions it lacks ($stayed: zfsmFolderRsync's).
+// The folders, as named by zfsmFolderNamed, in which a mirror of $zdataset, its snapshot at $from, kept dated versions it lacks, and those where it
+// kept what is mounted ($stayed: zfsmFolderRsync's).
 function zfsmFolderMirrorKept($zdataset, $from, $stayed) {
-	$kept = array();
+	$versions = array();
 	clearstatcache(true);
-	$base = realpath($from);
-	foreach ($stayed as $path) {
-		$in = strpos($path, '/') === false ? '' : '/'.dirname($path);
-		// What a link there leads to is not the dataset's.
-		if ($base !== false && realpath($from.$in) === $base.$in && @lstat($from.'/'.$path) !== false) continue;
-		$kept[] = zfsmFolderNamed($zdataset.$in);
+	foreach ($stayed['versions'] as $path) {
+		$in = strpos($path, '/') === false ? '' : dirname($path);
+		if (!zfsmFolderHas($from, $in) || @lstat($from.'/'.$path) === false) $versions[] = $in;
 	}
-	sort($kept, SORT_STRING);
-	return array_values(array_unique($kept));
+	return array_map(function($places) use ($zdataset) {
+		$named = array_unique(array_map(function($in) use ($zdataset) { return zfsmFolderNamed(rtrim($zdataset.'/'.$in, '/')); }, $places));
+		sort($named, SORT_STRING);
+		return $named;
+	}, array('versions' => $versions, 'mounts' => $stayed['mounts']));
+}
+
+// Whether $from has a folder at $in ('' for $from itself), not one a link there leads to.
+function zfsmFolderHas($from, $in) {
+	$base = realpath($from);
+	return $base !== false && is_dir($from.'/'.$in) && realpath($from.'/'.$in) === rtrim($base.'/'.$in, '/');
 }
 
 // $name, a dataset's folder, or the nearest above it that could be a dataset's name: diagnostics find the end of no other.

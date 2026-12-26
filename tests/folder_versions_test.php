@@ -393,4 +393,42 @@ $version('2026-01-04_0300');
 same(array(0, array('ZFS Folder Copies normal: Folder copies of tank/gone and below: 1 of 1 dataset(s) copied.'), array($second, $third, '2026-01-04_0300')),
 	array($run($t[13], $f), $told, array_values(array_diff(scandir($real.'/mnt/disk2/full/tank_gone/jobs'), array('.', '..')))), 'and one new, one removed, those at its top not named as kept');
 
+// What is mounted in a mirror's copy where the dataset has no folder stays, and each run says so. Behind a user share it looks like the share's own files:
+// the test's mounts there are binds of one filesystem, named to the run at the pool's path.
+$open = $work.'/mnt/tank/open';
+mkdir($open, 0755, true);
+exec('mount -t tmpfs tmpfs '.escapeshellarg($open));
+$put(array("$open/both/b.txt", "$open/in/i.txt"));
+symlink('/elsewhere', $open.'/link');
+// A dataset below, whose own copy says what is mounted in its place.
+mkdir($open.'/sub');
+exec('mount -t tmpfs tmpfs '.escapeshellarg($open.'/sub'));
+$put(array("$open/sub/x/x.txt"));
+$places = array('kid', 'in/deep', 'old/ex [1]*', 'both', 'link', 'sub/x', 'sub/y');
+$listed = '';
+foreach ($places as $n => $at) {
+	$put(array("$work/mine/$n/mine.txt", "$real/mnt/user/s/tank_open/$at/under.txt"));
+	exec('mount --bind '.escapeshellarg("$work/mine/$n").' '.escapeshellarg("$real/mnt/user/s/tank_open/$at"), $out, $status);
+	same(array(0, true), array($status, stat("$real/mnt/user/s/tank_open/$at")['dev'] === stat("$real/mnt/user/s")['dev']), 'the test mounts '.$at.' as a user share shows it');
+	$listed .= ($at === 'kid' ? 'me@nas:/kid ' : "pool/$n ").str_replace(' ', '\\040', "$real/mnt/pool/s/tank_open/$at").($at === 'kid' ? ' fuse.sshfs' : ' zfs')." rw 0 0\n";
+}
+$put(array("$real/mnt/user/s/tank_open/kidney/k.txt", "$real/mnt/user/s/tank_open/old/o.txt"));
+$shared = $mounts."tank/open $open zfs rw 0 0\ntank/open/sub $open/sub zfs rw 0 0\nshfs $real/mnt/user fuse.shfs rw 0 0\npool $real/mnt/pool zfs rw 0 0\n";
+file_put_contents($root.'/proc/self/mounts', $shared
+	."pool/s@old $real/mnt/pool/s/tank_open/.zfs/snapshot/old zfs ro 0 0\n".$listed);
+$pool('datasets', array("tank\tfilesystem", "tank/open\tfilesystem", "tank/open/sub\tfilesystem"));
+$o = array('dataset' => 'tank/open', 'dest' => '/mnt/user/s', 'folder' => 'mirror');
+$left = function() use ($places, $read, $work) { return array_map(function($n) use ($read, $work) { return $read("$work/mine/$n/mine.txt"); }, array_keys($places)); };
+$kept = 'Kept what is mounted in or below the folder(s) of tank/open/in/deep; tank/open/kid; tank/open/link; and 2 more.';
+foreach (array(14, 15) as $n) {
+	same(array(1, array('ZFS Folder Copies warning: Folder copies of tank/open and below: 2 of 2 dataset(s) copied. '.$kept.' tank/open was copied, but not every file: could not make way for new symlink: link.')),
+		array($run($t[$n], $o), $told), 'a mirror over what is mounted in it');
+	same(array(array('V', 'V', 'V', null, 'V', null, 'V'), 'V', false, false), array($left(), $read("$real/mnt/user/s/tank_open/both/b.txt"), is_dir("$real/mnt/user/s/tank_open/kidney"), is_file("$real/mnt/user/s/tank_open/old/o.txt")),
+		'what is mounted stays, but where the dataset has that folder; all else goes');
+}
+foreach ($places as $at) exec('umount '.escapeshellarg("$real/mnt/user/s/tank_open/$at"));
+file_put_contents($root.'/proc/self/mounts', $shared);
+same(array(0, array('ZFS Folder Copies normal: Folder copies of tank/open and below: 2 of 2 dataset(s) copied.'), array('both', 'in', 'link', 'sub')),
+	array($run($t[15] + 3600, $o), $told, array_values(array_diff(scandir("$real/mnt/user/s/tank_open"), array('.', '..')))), 'and the folders go once nothing is mounted there');
+
 echo "folder_versions_test passed\n";
