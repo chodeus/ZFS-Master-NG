@@ -836,12 +836,12 @@ async function confirm() {
       'and its note as text, with its hint and Guide');
     const commands = () => [visible('zfsm-schedules-commands-row'), field('commands-row').open];
     assert.deepEqual([commands(), field('before').value, field('after').value, field('commands-row').querySelector('summary').textContent, Array.from(field('commands-row').querySelectorAll('label'), label => label.textContent)],
-      [[true, true], '', 'docker start "<app>"', 'Commands before and after the snapshot', ['Before:', 'After:']], 'and its command as text, unfolded as it has one');
-    assert.deepEqual([field('commands-hint').textContent, field('commands-hint').querySelector('a').href], ['Each runs as root, for 5 minutes at most. Guide',
+      [[true, true], '', 'docker start "<app>"', 'Commands before and after each repeat\'s snapshots', ['Before:', 'After:']], 'and its command as text, unfolded as it has one');
+    assert.deepEqual([field('commands-hint').textContent, field('commands-hint').querySelector('a').href], ['Each runs as root, 5 minutes at most. Guide',
       'https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#snapshots'], 'with their hint and Guide');
     assert.equal(field('skipped'), null, 'one a run can take says nothing of it');
     await pick('default');
-    assert.equal(commands()[0], false, 'Default has no commands');
+    assert.equal(commands()[0], true, 'Default keeps the commands shown, as Replication repeats');
     assert.deepEqual([rows(), field('default').textContent], [[false, false, false, false, true, false], 'Default follows the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes.'], 'Default says what it follows');
     await pick('none');
     assert.deepEqual([rows(), field('none').textContent], [[false, false, false, false, false, true], 'None: no scheduled snapshots of this dataset, or of those below it that follow it. A repeat set in Replicate still runs.'], 'None has no rows, and says what it stops');
@@ -884,6 +884,10 @@ async function confirm() {
     assert.deepEqual([copyRows(), copy('default').textContent], [[false, false, false, false, false, true, false], 'Default follows Replicate Every Dataset, under backup every hour at :30; it keeps all its snapshots.'], 'Default says what it follows');
     await pickCopies('none');
     assert.deepEqual([copyRows(), copy('none').textContent], [[false, false, false, false, false, false, true], 'None: no scheduled copies of this dataset, or of those below it that follow it. A repeat set in Replicate still runs.'], 'None has no rows, and says what it stops');
+    assert.equal(commands()[0], true, 'the commands stay with Snapshots\' repeat');
+    await pick('default');
+    assert.equal(commands()[0], false, 'and go when neither repeats');
+    await pick('days');
     await pickCopies('days');
     window.document.querySelectorAll('.zfsm-copies-day').forEach(box => { box.checked = box.value === '6'; });
     copy('time').value = '02:15';

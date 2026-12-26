@@ -1,6 +1,6 @@
 <?php
-// The commands of a dataset's own snapshot schedule, run right before and right after its snapshots, such as docker stop and docker start:
-// 'before' and 'after' on its record, a line each, as root.
+// The commands of a dataset's own schedule of snapshots or of copies under a dataset, run right before and right after its snapshots, such as
+// docker stop and docker start: 'before' and 'after' on its record, a line each, as root.
 
 // The most seconds a command may take, what an After gets once the array is stopping, and what one asked to end has before it is killed: a
 // Before and an After cut short in an array stop take less than zfsmJobsStop's grace.
@@ -23,11 +23,11 @@ function zfsmScheduleCommandsOf($job) {
 	return array_intersect_key($job, array('before' => 0, 'after' => 0));
 }
 
-// Commands only on a dataset's own snapshot schedule that repeats, each as zfsmScheduleCommandsSet saves it: trimmed and not empty.
+// Commands only on a dataset's own schedule of snapshots or of copies under a dataset that repeats, each as zfsmScheduleCommandsSet saves it: trimmed and not empty.
 function zfsmScheduleCommandsValid($job) {
 	$lines = zfsmScheduleCommandsOf($job);
 	if ($lines === array()) return true;
-	if (!zfsmScheduleSnapshotsOnly($job) || $job['dataset'] === '' || !zfsmScheduleRepeats($job['every'])) return false;
+	if (!(zfsmScheduleSnapshotsOnly($job) || zfsmScheduleCopiesUnder($job)) || $job['dataset'] === '' || !zfsmScheduleRepeats($job['every'])) return false;
 	foreach ($lines as $line) {
 		if (!is_string($line) || $line !== trim($line) || zfsmScheduleCommandWhy($line) !== '') return false;
 	}
@@ -93,6 +93,33 @@ function zfsmScheduleCommandWrong($job, $key) {
 	if ($why === '' && $code === 0) return null;
 	$said = 'The '.ucfirst($key).' command '.($why !== '' ? $why : 'failed (exit code '.$code.')');
 	return array($said, $printed === '' ? '' : 'The '.ucfirst($key).' command printed: '.$printed, $key === 'after');
+}
+
+// For copies under a dataset with commands, $name of each of $datasets taken between them, before any is sent: array(each dataset's zfsmRunReplicate
+// 'taken', null without commands, when each copy's run takes its own; zfsmScheduleCommandsBetween's failed commands).
+function zfsmScheduleCommandsTake($job, $datasets, $name) {
+	if (!$datasets || zfsmScheduleCommandsOf($job) === array()) return array(null, array());
+	list($made, $wrong) = zfsmScheduleCommandsAround($job, function() use ($job, $datasets, $name) { return zfsmScheduleSnapshotTake($datasets, $name, '', zfsmKeepTag($job['server'], $job['dest'])); });
+	$taken = array_fill_keys($made[0] ?? array(), '');
+	// Each reads 'dataset@name (why)'.
+	foreach ($made[1] ?? array() as $not) $taken[strstr($not, '@', true)] = substr(strstr($not, ' ('), 2, -1);
+	return array($taken, $wrong);
+}
+
+// Removes $name of each of $taken (zfsmScheduleCommandsTake's) that no copy's run got, as a copy that doesn't start leaves none.
+function zfsmScheduleCommandsDrop($taken, $name) {
+	foreach (array_keys($taken ?? array(), '', true) as $zdataset) runProcess('zfs', array('destroy', $zdataset.'@'.$name));
+}
+
+// What a run's text says of the commands that failed ($wrong: zfsmScheduleCommandsBetween's), after what it took or copied.
+function zfsmScheduleCommandsSaid($wrong) {
+	return implode('', array_map(function($command) { return '. '.$command[0]; }, $wrong));
+}
+
+// A run's notification (zfsmScheduleRunNotice's arguments) with $wrong: what each printed, first of its lines, and whether it is told each time.
+function zfsmScheduleCommandsNotice($wrong, $count, $named, $held, $unread, $kinds, $reasons) {
+	array_unshift($kinds, array_filter(array_column($wrong, 1), 'strlen'));
+	return zfsmScheduleRunNotice($count, $named, $held, $unread, $kinds, $reasons) + (in_array(true, array_column($wrong, 2), true) ? array(2 => true) : array());
 }
 
 // Runs $line, for $stop seconds at most once the array is stopping: array(its exit code, null when it was not seen; why it was cut short or
