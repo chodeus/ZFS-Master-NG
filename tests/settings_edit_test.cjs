@@ -11,19 +11,18 @@ assert.ok(jquery, 'no dynamix.js (Unraid jQuery) under ' + tree);
 const root = path.join(__dirname, '../zfs.master');
 const source = fs.readFileSync(path.join(root, 'ZFSMasterSettings.page'), 'utf8').split('\n---\n').slice(1).join('\n---\n');
 
-// The page's fields without its PHP, and each script in its place: one with a src from its file, the inline one with its texts as {}.
-const scripts = [];
-const body = source.replace(/<script\b([^>]*)>([\s\S]*?)<\/script>/g, (tag, attributes, code) => {
-  const file = attributes.match(/autov\('\/plugins\/zfs\.master\/([\w./]+\.js)'\)/);
-  scripts.push(file ? fs.readFileSync(path.join(root, file[1]), 'utf8') : code.replace(/<\?=[\s\S]*?\?>/g, '{}'));
-  return '';
-}).replace(/<\?[\s\S]*?\?>/g, '');
+// The page, with the file names given to autov and {} for its other PHP; and its scripts in page order, one with a src read from its file.
+const page = new JSDOM('<!doctype html><body>' + source.replace(/<\?php autov\('([^']+)'\); \?>/g, '$1').replace(/<\?[\s\S]*?\?>/g, '{}')).window.document;
+const scripts = [...page.scripts].map(script => {
+  script.remove();
+  return script.src ? fs.readFileSync(path.join(root, script.getAttribute('src').replace('/plugins/zfs.master/', '')), 'utf8') : script.textContent;
+});
 assert.ok(scripts.length > 5, 'the page loads its scripts');
 
 const thrown = [];
 const virtualConsole = new VirtualConsole().forwardTo(console, {jsdomErrors: 'none'});
 virtualConsole.on('jsdomError', error => thrown.push(String(error.cause?.message ?? error.message)));
-const {window} = new JSDOM('<!doctype html><body>' + body + '</body>', {url: 'http://localhost/', runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole});
+const {window} = new JSDOM('<!doctype html><body>' + page.body.innerHTML + '</body>', {url: 'http://localhost/', runScripts: 'dangerously', pretendToBeVisual: true, virtualConsole});
 const {document} = window;
 window.matchMedia = () => ({matches: false, addEventListener() {}, removeEventListener() {}});
 window.scrollTo = () => {};
