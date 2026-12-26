@@ -412,7 +412,7 @@ same(array('snapshot -o zfs.master:schedule=snapshots tank@'.$name($t + 43200).'
 // own and says what Default follows. Last Run of the runs above is schedule_notify_test's: their dates say the year only until the clock reaches it.
 array_map('unlink', glob(zfsmJobDir('schedule').'/*.last.json'));
 $html = zfsmSchedulesHtml($cfg);
-preg_match_all('/data-tip="Remove" data-id="([0-9a-f]{8})"/', $html, $removes);
+preg_match_all('/aria-label="Remove" data-id="([0-9a-f]{8})"/', $html, $removes);
 same(array(array(array('Snapshots', 'Every dataset', '', 'every Monday at 05:00', 'Not since the server started', 'all', '[Run Now] [Edit]'), array('Snapshots', 'tank and below', '', 'every Tuesday at 06:00', 'Not since the server started', 'all', '[Run Now] [Edit] [Remove]'),
 	array('Snapshots', 'tank/data and below', '', 'every Monday at 05:00', 'Not since the server started', 'the newest 1', '[Run Now] [Edit] [Remove]'), array('No snapshots', 'tank/docker and below', '', '', '', '', '[Edit] [Remove]')),
 	array($ids['tank'], $ids['tank/data'], $ids['tank/docker'])), array(zfsmTestScheduleRows($html), $removes[1]), 'Settings\' rows, and whose each Remove is');

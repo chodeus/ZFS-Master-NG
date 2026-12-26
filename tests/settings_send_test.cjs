@@ -557,7 +557,7 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
     [false, 'tank/a to backup/a', 'The schedules were saved, but Unraid\'s crontab could not be rebuilt (x)', 'rgb(226, 40, 40)'],
     'one saved whose crontab was not rebuilt closes it, shows the list it saved and says so under it, in red');
   await open(0);
-  const [here, onServer] = keepButtons.match(/<button.*?<\/button>/g);
+  const [here, onServer] = keepButtons.match(/<button.*?<\/small>/g);
   (await save()).done({schedules_html: '<table><tbody><tr><td>' + onServer + here + '</td></tr></tbody></table>'});
   await settle();
   assert.deepEqual([shown(), window.document.activeElement.dataset.id, $('#zfsm-schedules button').index(window.document.activeElement)], [false, '0a1b2c3d', 1],

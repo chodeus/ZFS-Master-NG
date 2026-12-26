@@ -106,10 +106,10 @@ unset($snapshots['folder']);
 same(array(false, false, '', array()), array(zfsmScheduleShare($job, $snapshots, array()), zfsmScheduleShare($snapshots, $job, array()), zfsmScheduleClash($job, array($snapshots), $cfg, time(), true),
 	array_keys(zfsmScheduleTaking(array($job['id'] => $job), 'tank/app', true, 'x'))), 'it shares no snapshot name');
 same('<tbody><tr><td><span class="zfsm-sched-what">Folder copies</span></td><td>tank/<wbr>app and below</td><td>/<wbr>mnt/<wbr>disk1/<wbr>backup/<wbr>tank_app</td>'
-	.'<td>every hour at :00</td><td><div>Not since the server started</div></td><td><div>Mirror</div></td><td class="zfsm-sched-buttons"><div><button type="button" class="zfsm-tip" value="Run Now" aria-label="Run Now" data-tip="Run Now" data-id="0f0f0f0f" data-dataset="tank/app and below" '
-	.'data-what="The folder copies of tank/app and below into /mnt/disk1/backup/tank_app, every hour at :00" onclick="zfsmScheduleRunDialog(this)"><i class="fa fa-play" aria-hidden="true"></i></button>'
-	.'<button type="button" class="zfsm-tip" value="Edit" aria-label="Edit" data-tip="Edit" data-id="0f0f0f0f" data-dataset="tank/app" onclick="zfsmScheduleEdit(this)"><i class="fa fa-pencil" aria-hidden="true"></i></button>'
-	.'<button type="button" class="zfsm-tip" value="Remove" aria-label="Remove" data-tip="Remove" data-id="0f0f0f0f" data-dataset="tank/app and below" data-what="The folder copies of tank/app and below into /mnt/disk1/backup/tank_app, every hour at :00" onclick="zfsmScheduleRemoveDialog(this)"><i class="fa fa-trash" aria-hidden="true"></i></button></div></td></tr></tbody>',
+	.'<td>every hour at :00</td><td><div>Not since the server started</div></td><td><div>Mirror</div></td><td class="zfsm-sched-buttons"><div><button type="button" value="Run Now" aria-label="Run Now" data-id="0f0f0f0f" data-dataset="tank/app and below" '
+	.'data-what="The folder copies of tank/app and below into /mnt/disk1/backup/tank_app, every hour at :00" onclick="zfsmScheduleRunDialog(this)"><i class="fa fa-play" aria-hidden="true"></i></button><small aria-hidden="true">Run Now</small>'
+	.'<button type="button" value="Edit" aria-label="Edit" data-id="0f0f0f0f" data-dataset="tank/app" onclick="zfsmScheduleEdit(this)"><i class="fa fa-pencil" aria-hidden="true"></i></button><small aria-hidden="true">Edit</small>'
+	.'<button type="button" value="Remove" aria-label="Remove" data-id="0f0f0f0f" data-dataset="tank/app and below" data-what="The folder copies of tank/app and below into /mnt/disk1/backup/tank_app, every hour at :00" onclick="zfsmScheduleRemoveDialog(this)"><i class="fa fa-trash" aria-hidden="true"></i></button><small aria-hidden="true">Remove</small></div></td></tr></tbody>',
 	zfsmScheduleRowHtml($job, array($job), $cfg, time()), 'its row in Settings');
 // Dated versions have a Keep, which Run Now says it runs.
 $dated = array('folder' => 'versions', 'keep' => 3) + $job;
@@ -117,8 +117,8 @@ same(1, substr_count(zfsmScheduleRowHtml($dated, array($dated), $cfg, time()), '
 	.' data-with-keep="1" onclick="zfsmScheduleRunDialog(this)">'), 'Run Now of dated versions runs Keep too');
 same('<tbody class="zfsm-sched-off"><tr><td><span class="zfsm-sched-what">No folder copies</span></td><td>tank/<wbr>app and below</td><td>/<wbr>mnt/<wbr>disk1/<wbr>backup</td>'
 	.'<td></td><td></td><td></td><td class="zfsm-sched-buttons"><div>'
-	.'<button type="button" class="zfsm-tip" value="Edit" aria-label="Edit" data-tip="Edit" data-id="0f0f0f0f" data-dataset="tank/app" onclick="zfsmScheduleEdit(this)"><i class="fa fa-pencil" aria-hidden="true"></i></button>'
-	.'<button type="button" class="zfsm-tip" value="Remove" aria-label="Remove" data-tip="Remove" data-id="0f0f0f0f" data-dataset="tank/app and below" data-what="No folder copies into /mnt/disk1/backup" onclick="zfsmScheduleRemoveDialog(this)"><i class="fa fa-trash" aria-hidden="true"></i></button></div></td></tr></tbody>',
+	.'<button type="button" value="Edit" aria-label="Edit" data-id="0f0f0f0f" data-dataset="tank/app" onclick="zfsmScheduleEdit(this)"><i class="fa fa-pencil" aria-hidden="true"></i></button><small aria-hidden="true">Edit</small>'
+	.'<button type="button" value="Remove" aria-label="Remove" data-id="0f0f0f0f" data-dataset="tank/app and below" data-what="No folder copies into /mnt/disk1/backup" onclick="zfsmScheduleRemoveDialog(this)"><i class="fa fa-trash" aria-hidden="true"></i></button><small aria-hidden="true">Remove</small></div></td></tr></tbody>',
 	zfsmScheduleRowHtml($out, array($out), $cfg, time()), 'and of its None there');
 // Folder copies of two datasets share a folder, each in its own; a copy's schedule beside them meets neither.
 $other = array('id' => '0e0e0e0e', 'dataset' => 'tank/web') + $job;

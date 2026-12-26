@@ -683,8 +683,8 @@ same(array(array_merge($job, array('keep' => '7d', 'copy_keeps' => '30d 12m')), 
 	'only Keep and Copy Keeps change: its id, time and cron line stay, the record it can\'t use too, and no run starts');
 same(array('7 daily | Copy Keeps: 30 daily and 12 monthly', '[Run Now] [Edit] [Remove]'), array_slice(zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), $job['dataset'])[0] ?? array(), 5), 'Settings says it');
 $fields = zfsmScheduleDialogFields($job);
-same(array(1, 0, 1), array(substr_count(zfsmSchedulesHtml($cfg), '<button type="button" class="zfsm-tip" value="Edit" aria-label="Edit" data-tip="Edit" data-id="'.$id.'" data-dataset="'.$job['dataset'].'" data-to="'.$job['dest'].'" data-when="'
-	.zfsmScheduleWhen($job).'" data-every="'.$job['every'].'" data-time="'.$fields['time'].'" data-days="'.implode(',', $job['days']).'" data-keep="7d" data-copy-keeps="30d 12m" onclick="zfsmScheduleRepeatDialog(this)"><i class="fa fa-pencil" aria-hidden="true"></i></button>'),
+same(array(1, 0, 1), array(substr_count(zfsmSchedulesHtml($cfg), '<button type="button" value="Edit" aria-label="Edit" data-id="'.$id.'" data-dataset="'.$job['dataset'].'" data-to="'.$job['dest'].'" data-when="'
+	.zfsmScheduleWhen($job).'" data-every="'.$job['every'].'" data-time="'.$fields['time'].'" data-days="'.implode(',', $job['days']).'" data-keep="7d" data-copy-keeps="30d 12m" onclick="zfsmScheduleRepeatDialog(this)"><i class="fa fa-pencil" aria-hidden="true"></i></button><small aria-hidden="true">Edit</small>'),
 	substr_count(zfsmScheduleRepeatButton(array('server' => 'nas', 'dest' => 'data') + $mine(), '', ''), 'data-copy-keeps'), substr_count(zfsmScheduleRepeatButton(array('server' => 'box') + $mine(), '', ''), 'data-copy-keeps="30d 12m"')),
 	'its row\'s Edit carries what its dialog shows, as saved; one on a trusted server has no Copy Keeps, one on a ZFS host has');
 same(array(array('saved' => true, 'why' => ''), $job), array($edit($id, 0, null), $mine()), 'Copy Keeps emptied is saved as none');

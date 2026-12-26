@@ -27,14 +27,18 @@
 .zfsm-sched-table .zfsm-sched-what{display:inline-block;padding:1px 9px;border:1px solid rgba(128,128,128,.3);border-radius:10px;font-size:.85em;white-space:nowrap}
 .zfsm-sched-table .zfsm-sched-note{opacity:.65;font-size:.9em;margin-top:3px}
 .zfsm-sched-table .zfsm-sched-off td:not(.zfsm-sched-buttons){opacity:.55}
-.zfsm-sched-table .zfsm-sched-buttons{width:1%}
+.zfsm-sched-table .zfsm-sched-buttons{width:1%;padding-top:14px;padding-bottom:14px}
 /* Two icons to a line, so four don't widen the column; a third goes under the second. */
 .zfsm-sched-table .zfsm-sched-buttons div{position:relative;display:grid;grid-template-columns:30px 30px;gap:4px;justify-content:end}
-.zfsm-sched-table .zfsm-sched-buttons button:nth-child(3):last-child{grid-column:2}
-.zfsm-sched-table .zfsm-sched-buttons button{position:static;margin:0;padding:0;width:30px;min-width:0;height:28px;font-size:14px;line-height:1;letter-spacing:0;text-transform:none;cursor:pointer}
+.zfsm-sched-table .zfsm-sched-buttons button{margin:0;padding:0;width:30px;min-width:0;height:28px;font-size:14px;line-height:1;letter-spacing:0;cursor:pointer}
+.zfsm-sched-table .zfsm-sched-buttons button:nth-of-type(3):last-of-type{grid-column:2}
 .zfsm-sched-table .zfsm-sched-buttons button[disabled]{cursor:default}
-/* Left of the div, so it covers no icon: below or on the right it leaves .zfsm-table-scroll, which then scrolls. */
-.zfsm-sched-table .zfsm-sched-buttons button::after{left:auto;right:100%;top:50%;transform:translateY(-50%);margin:0 6px 0 0;white-space:nowrap}
+/* An icon's name, in the cell's padding under the icons; the pointer's wins over the focused one's. One rule each, as for .zfsm-tip below. */
+.zfsm-sched-buttons small{display:none;position:absolute;top:100%;left:0;right:0;font-size:10px;line-height:13px;text-align:center;white-space:nowrap;pointer-events:none}
+.zfsm-sched-buttons button:focus-visible+small{display:block}
+@media (hover:none){.zfsm-sched-buttons button:focus+small{display:block}}
+.zfsm-sched-buttons div:hover button+small{display:none}
+.zfsm-sched-buttons div:hover button:hover+small{display:block}
 /* The help of a Settings row hidden for its schedule's choice: !important, as Unraid's Help button shows every help with an inline display. */
 .inline_help.zfsm-row-off{display:none!important}
 
