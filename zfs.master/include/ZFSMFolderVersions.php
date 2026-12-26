@@ -206,7 +206,7 @@ function zfsmFolderMirrorWhy($job, $copying, $zdataset, $mounts, $rows) {
 }
 
 // Each version a run of $job began, by top: named, then Versions to keep, when none of its datasets is $missed; else carried on next run.
-// array(what they say, their problems, the tops it made none of, no problem, the tops whose versions had one). $left: zfsmFolderLeft's, of $rows and $mounted.
+// array(what they say, their problems, the tops it made none of, no problem, the tops copied whose versions had one). $left: zfsmFolderLeft's, of $rows and $mounted.
 function zfsmFolderVersionsClose($job, $versions, $missed, $left, $rows, $mounted) {
 	$notes = $problems = $none = $wrong = array();
 	foreach (array_filter($versions) as $top => $version) {

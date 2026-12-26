@@ -100,6 +100,10 @@ same(array(1, array('ZFS Folder Copies warning: Folder copies of every dataset: 
 	array($runOf($records, $every['id']), $told), 'the first run, and what it says');
 same(array('Folder copies of every dataset: 4 of 6 datasets copied, 1 left out by Leave Out. Not copied: cache/a_b and 1 more. Left out: tank/ro and 1 more',
 	array($clash, 'Left out: tank/ro is Read Only; tank/vol is a volume, which holds no files')), $notice, 'and its notification');
+putenv('ZFSM_TEST_COVER_FAIL=tank/vol');
+same(array(1, array('Folder copies of every dataset: 4 of 6 datasets copied, 1 left out by Leave Out. Not every dataset could be read. Not copied: cache/a_b and 1 more. Left out: tank/ro',
+	array($clash, 'Left out: tank/ro is Read Only', 'Not every dataset could be read: cannot open \'tank/vol\': Input/output error'))), array($runOf($records, $every['id']), $notice), 'one it could not read');
+putenv('ZFSM_TEST_COVER_FAIL');
 same(array('tank/app', 'tank/app/kid', 'cache/appdata', 'cache/system', false, false, false, false, false, false),
 	array($read($copy.'tank_app/a.txt'), $read($copy.'tank_app/kid/k.txt'), $read($copy.'cache_appdata/n.txt'), $read($copy.'cache_system/s.txt'), file_exists($copy.'tank_web'),
 	file_exists($copy.'tank'), file_exists($copy.'cache'), file_exists($copy.'cache_a_b'), file_exists($copy.'tank_vol'), file_exists($copy.'cache_appdata/deep')),
