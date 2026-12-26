@@ -82,7 +82,7 @@ const open = async (id = '0b000001') => {
 (async () => {
   // Every Dataset's: its fields above, by the ids the page has.
   show(list);
-  assert.deepEqual(edits().map(button => button.dataset.id), [undefined, undefined, undefined, '0b000001', '0b000002', '0b000003'], 'each row has Edit but a repeat set in Replicate, which has Change Keep');
+  assert.deepEqual(edits().map(button => button.dataset.id), [undefined, undefined, undefined, '0b000001', '0b000002', '0b000003', '0b000004'], 'each row has Edit');
   for (const [index, id] of ['zfsm-snapsched-every', 'zfsm-copysched-every', 'zfsm-foldersched-every'].entries()) {
     await press(edits()[index]);
     assert.deepEqual([document.activeElement.id, scrolled.at(-1), posts.length, title()], [id, id, 0, null], 'Every Dataset\'s Edit scrolls to its Repeat and puts focus there, with nothing asked');
@@ -124,7 +124,24 @@ const open = async (id = '0b000001') => {
   window.Swal2.clickCancel();
   await settle();
   await answer({schedules_html: rows([repeat])});
-  assert.deepEqual(focused(), ['Run Now', '0b000004'], 'else on that row\'s first button, never its Remove, which acts at once');
+  assert.deepEqual(focused(), ['Edit', '0b000004'], 'a repeat set in Replicate\'s too');
+  show(rows([...every, snapshots]));
+  await press([...document.querySelectorAll('#zfsm-schedules input[value=Remove]')].at(-1));
+  assert.deepEqual(asked(), ['scheduleremove']);
+  document.activeElement.blur();
+  await answer({schedules_html: rows(every)});
+  assert.deepEqual(focused(), ['Run Now', '0a000003'], 'after a Remove, on the first button of a row with no Remove');
+
+  // A repeat set in Replicate: its own dialog, which asks nothing first; saved, the list its answer holds shows, focus on its Edit.
+  show(list);
+  await press(edit('0b000004'));
+  assert.deepEqual([title(), posts.length, document.getElementById('zfsm-change-every').value], ['Edit Scheduletank/data', 0, 'hourly'], 'a repeat\'s Edit opens with its Repeat');
+  document.getElementById('zfsm-change-every').value = 'start';
+  window.Swal2.clickConfirm();
+  await settle();
+  assert.deepEqual([posts[0].data.cmd, posts[0].data.id, posts[0].data.every, new Set(off())], ['schedulerepeat', '0b000004', 'start', new Set([true])], 'Save sends it, with the list\'s buttons off');
+  await answer({schedules_html: rows([{...repeat, every: 'start'}, snapshots])});
+  assert.deepEqual([title(), asked().length, focused(), status(), new Set(off())], [null, 1, ['Edit', '0b000004'], ['', ''], new Set([false])], 'saved, it closes, with focus on its Edit');
 
   // Its own dialogs take its place and open it again: the list is read once, when Schedules closes.
   await open();
@@ -160,7 +177,7 @@ const open = async (id = '0b000001') => {
   }
   posts.at(-1).fail();
   await settle();
-  assert.deepEqual([status(), edits().length, new Set(off()), focused()], [['This list may be out of date. No answer from this server: reload the page', 'rgb(226, 40, 40)'], 6, new Set([false]), ['Edit', '0b000001']],
+  assert.deepEqual([status(), edits().length, new Set(off()), focused()], [['This list may be out of date. No answer from this server: reload the page', 'rgb(226, 40, 40)'], 7, new Set([false]), ['Edit', '0b000001']],
     'a list that can\'t be read says so in red and stays, with its buttons on and focus on the Edit pressed');
 
   // An answer that beats the closing dialog's animation still gets focus to the row, and it stays once the dialog is gone; focus moved elsewhere stays there.

@@ -109,7 +109,7 @@ same('<tbody><tr><td><span class="zfsm-sched-what">Folder copies</span></td><td>
 	.'<td>every hour at :00</td><td><div>Not since the server started</div></td><td><div>Mirror</div></td><td class="zfsm-sched-buttons"><input type="button" value="Run Now" data-id="0f0f0f0f" data-dataset="tank/app and below" '
 	.'data-what="The folder copies of tank/app and below into /mnt/disk1/backup/tank_app, every hour at :00" onclick="zfsmScheduleRunDialog(this)"> '
 	.'<input type="button" value="Edit" data-id="0f0f0f0f" data-dataset="tank/app" onclick="zfsmScheduleEdit(this)"> <input type="button" value="Remove" onclick="zfsmScheduleRemove(\'0f0f0f0f\')"></td></tr></tbody>',
-	zfsmScheduleRowHtml($job, array($job), $cfg, time()), 'its row in Settings, with no Change Keep');
+	zfsmScheduleRowHtml($job, array($job), $cfg, time()), 'its row in Settings');
 // Dated versions have a Keep, which Run Now says it runs.
 $dated = array('folder' => 'versions', 'keep' => 3) + $job;
 same(1, substr_count(zfsmScheduleRowHtml($dated, array($dated), $cfg, time()), ' data-what="The folder copies of tank/app and below into /mnt/disk1/backup/tank_app, every hour at :00"'

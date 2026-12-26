@@ -1,4 +1,4 @@
-// Settings' Schedules list as zfsmSchedulesHtml makes it, and the Change Keep, Run Now and Script Line dialogs it opens, in every Unraid theme at phone and desktop width.
+// Settings' Schedules list as zfsmSchedulesHtml makes it, and a repeat's Edit, Run Now and Script Line dialogs it opens, in every Unraid theme at phone and desktop width.
 // Usage: schedules_render_test.cjs <webgui-tree>; php on PATH, CHROME to override the browser.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -22,7 +22,7 @@ assert.ok(from > 0 && !script.includes('<?'), 'the Settings script is in ZFSMast
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'zfsm-schedules-'));
 let checked = 0;
 try {
-  // Snapshot, Replicate and Copy Every Dataset, a dataset's copy with notes, Change Keep and a warning, a cron line, a None and a folder's None, with long names.
+  // Snapshot, Replicate and Copy Every Dataset, a dataset's copy with notes and a warning, a cron line, a None and a folder's None, with long names.
   const root = path.join(work, 'root');
   const jobs = path.join(work, 'jobs');
   fs.mkdirSync(path.join(root, 'boot/config/plugins/zfs.master'), {recursive: true});
@@ -79,13 +79,13 @@ window.addEventListener('load', () => {
   const rows = [...document.querySelectorAll('.zfsm-sched-table tbody > tr:first-child')];
   const scroll = document.querySelector('.zfsm-table-scroll');
   const lines = element => Math.round(element.getBoundingClientRect().height / parseFloat(getComputedStyle(element).lineHeight));
-  // The dataset's copy, with Change Keep, Script Line and a warning.
+  // The dataset's copy, with Edit, Script Line and a warning.
   const copy = document.querySelector('input[data-id="3c4d5e6f"]').closest('tr');
   const buttons = [...copy.querySelectorAll('input[type=button]')];
   const list = {page: document.documentElement.scrollWidth - document.documentElement.clientWidth, scroll: scroll.scrollWidth - scroll.clientWidth,
     keep: lines(rows[0].cells[5].firstElementChild), buttons: buttons.map(button => Math.round(button.getBoundingClientRect().top)),
     dash: getComputedStyle(rows[0].cells[2], '::before').content, warning: Math.round(document.querySelector('td[colspan="7"]').getBoundingClientRect().width - copy.getBoundingClientRect().width)};
-  buttons.find(button => button.value === 'Change Keep').click();
+  buttons.find(button => button.value === 'Edit').click();
   setTimeout(() => {
     const size = selector => Math.round(1000 * parseFloat(getComputedStyle(document.querySelector(selector)).fontSize) / parseFloat(getComputedStyle(document.documentElement).fontSize)) / 1000;
     const popup = Swal2.getPopup().getBoundingClientRect();
@@ -121,12 +121,12 @@ window.addEventListener('load', () => {
     // A phone scrolls the table on its own (.zfsm-table-scroll); a desktop has room for it all.
     if (width === 1280) assert.equal(list.keep, 1, `${at}: the newest 2 takes ${list.keep} lines`);
     if (width === 1280) assert.ok(list.scroll <= 0, `${at}: the table is ${list.scroll}px wider than the section`);
-    assert.deepEqual([list.buttons.length, new Set(list.buttons).size], [4, 1], `${at}: Run Now, Script Line, Change Keep and Remove are not side by side: ${list.buttons}`);
+    assert.deepEqual([list.buttons.length, new Set(list.buttons).size], [4, 1], `${at}: Run Now, Script Line, Edit and Remove are not side by side: ${list.buttons}`);
     assert.equal(list.dash, '"–"', `${at}: an empty cell shows ${list.dash}, not a dash`);
     assert.ok(Math.abs(list.warning) <= 1, `${at}: the warning is ${list.warning}px off its row's width`);
     // The library sizes its text 1.125 times the popup's, a hint is .9 of that: 15.2px and 13.7px on Unraid's 10px root.
-    assert.deepEqual([dialog.title, dialog.popup, dialog.text, dialog.hint, dialog.input, dialog.button], ['Change Keepcache/appdata/a-long-dataset-name', 1.35, 1.519, 1.367, 1.5, 1.25],
-      `${at}: Change Keep's dialog, or its text sizes (in rem): ${JSON.stringify(dialog)}`);
+    assert.deepEqual([dialog.title, dialog.popup, dialog.text, dialog.hint, dialog.input, dialog.button], ['Edit Schedulecache/appdata/a-long-dataset-name', 1.35, 1.519, 1.367, 1.5, 1.25],
+      `${at}: Edit's dialog, or its text sizes (in rem): ${JSON.stringify(dialog)}`);
     assert.ok(dialog.inside && dialog.wide <= 0, `${at}: the dialog is outside the page, or its fields ${dialog.wide}px wider than it`);
     assert.deepEqual([run.title, run.button, run.inside, run.wide <= 0], ['Run Nowcache/appdata/a-long-dataset-name', 'Run Now', true, true], `${at}: Run Now's dialog: ${JSON.stringify(run)}`);
     assert.deepEqual([line.title, line.inside, line.wide <= 0, line.field], ['Script Linecache/appdata/a-long-dataset-name', true, true, true], `${at}: Script Line's dialog: ${JSON.stringify(line)}`);
@@ -135,4 +135,4 @@ window.addEventListener('load', () => {
 } finally {
   fs.rmSync(work, {recursive: true, force: true});
 }
-console.log(`the Schedules list, Change Keep, Run Now and Script Line fit ${checked} renders in 4 themes, phone and desktop`);
+console.log(`the Schedules list, Edit, Run Now and Script Line fit ${checked} renders in 4 themes, phone and desktop`);

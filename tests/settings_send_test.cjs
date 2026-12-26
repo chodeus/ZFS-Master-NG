@@ -313,8 +313,8 @@ posts.pop().done({said: 'A note', error: 'No crontab', schedules_html: 'None yet
 assert.deepEqual([text('zfsm-schedules-status'), window.document.getElementById('zfsm-schedules-status').style.color], ['A note. No crontab', 'rgb(226, 40, 40)'], 'its note too, as an error');
 
 // Focus a browser takes from the Remove it turns off comes back after a refusal; after a removal it goes to the Remove of the row now in
-// its place, else of the last row; focus outside the list, or moved while it waits, stays. Rows as the list's: Change Keep, then Remove.
-const removeRows = names => '<table>' + names.map(name => '<tbody><tr><td><input type="button" value="Change Keep" data-row="' + name + ' keep">'
+// its place, else of the last row; focus outside the list, or moved while it waits, stays. Rows as the list's: Edit, then Remove.
+const removeRows = names => '<table>' + names.map(name => '<tbody><tr><td><input type="button" value="Edit" data-row="' + name + ' keep">'
   + '<input type="button" value="Remove" data-row="' + name + '"></td></tr></tbody>').join('') + '</table>';
 const focusedRow = () => window.document.activeElement.dataset.row;
 const removeButton = which => $('#zfsm-schedules input[value=Remove]').get(which);
@@ -453,7 +453,7 @@ assert.deepEqual(copyShown(), ['', '', 'none', 'none', '', '', '', 'none'], 'Whe
 window.zfsmEverySave('zfsm-copysched', 'schedulecopies');
 const onStart = posts.pop();
 assert.equal(onStart.data.every, 'start', 'and its Save sends it');
-// Its answer turns the Saves back on, which Change Keep's tests below expect.
+// Its answer turns the Saves back on, which the tests of a repeat's Edit below expect.
 onStart.done({said: 'Saved'});
 
 // Copy Every Dataset to a Folder: Folder, Copy and Leave Out with any repeat, Versions To Keep for Dated versions; Save sends the Folder as typed,
@@ -495,7 +495,7 @@ assert.equal(posts.at(-1).data.every, 'off', 'and its Save sends Off');
 posts.pop().done({said: 'Copy Every Dataset to a Folder is off; the copies it made stay'});
 
 
-// Change Keep from the buttons Settings' list makes (zfsmScheduleKeepButton): what it opens with and sends, a refusal in it as text, a save,
+// A repeat's Edit from the buttons Settings' list makes (zfsmScheduleRepeatButton): what it opens with and sends, a refusal in it as text, a save,
 // the crontab line under the list, focus after it closes, Esc, a click outside and Cancel before and while it saves, a copy on a server, and Cancel.
 const dialogFiles = ['assets/sweetalert2.all.min.js', 'frontend/ZFSMDialogs.js', 'frontend/ZFSMImpact.js', 'frontend/ZFSMForm.js'];
 const pageLoads = [...page.matchAll(/autov\('\/plugins\/zfs\.master\/((?:assets|frontend)\/[\w.]+\.js)'\)/g)].map(match => match[1]);
@@ -504,7 +504,7 @@ assert.deepEqual(pageLoads.filter(file => dialogFiles.includes(file)), dialogFil
 window.scrollTo = () => {};
 for (const file of dialogFiles) window.eval(fs.readFileSync(path.join(__dirname, '../zfs.master', file), 'utf8'));
 const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {} require $argv[1]; $job = json_decode($argv[2], true);'
-  + ' echo zfsmScheduleKeepButton($job, "backup/data", "every hour at :05"), zfsmScheduleKeepButton(array("id" => "0b0b0b0b", "server" => "nas", "dest" => "data", "keep" => 3) + $job, "data on server nas", "when the array starts");',
+  + ' echo zfsmScheduleRepeatButton($job, "backup/data", "every hour at :05"), zfsmScheduleRepeatButton(array("id" => "0b0b0b0b", "server" => "nas", "dest" => "data", "keep" => 3, "every" => "cron", "cron" => "15 4 * * 1") + $job, "data on server nas", "on the cron line 15 4 * * 1");',
   path.join(__dirname, '../zfs.master/backend/ZFSMOperations.php'), JSON.stringify({id: '0a1b2c3d', dataset: 'tank/data', dest: 'backup/data', server: '', every: 'hourly', minute: 5, hour: 0,
     days: [0, 1, 2, 3, 4, 5, 6], keep: '7d', copy_keeps: '30d 12m'})], {encoding: 'utf8'});
 (async () => {
@@ -524,21 +524,21 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
     $('#zfsm-schedules').html('<table><tbody><tr><td>' + keepButtons + '</td></tr></tbody></table>');
     // outside-only runs no onclick attribute: call what it names.
     const button = $('#zfsm-schedules input[type=button]').get(which);
-    assert.equal(button.getAttribute('onclick'), 'zfsmScheduleKeepDialog(this)');
+    assert.equal(button.getAttribute('onclick'), 'zfsmScheduleRepeatDialog(this)');
     // Focused, as a keyboard user's Enter on it leaves it.
     button.focus();
-    window.zfsmScheduleKeepDialog(button);
+    window.zfsmScheduleRepeatDialog(button);
     await settle();
   };
   const save = async () => { window.Swal2.clickConfirm(); await settle(); return posts.pop(); };
   $('#zfsm-schedules-status').text('');
   await open(0);
   assert.deepEqual([popup().querySelector('.swal2-title').innerHTML, popup().querySelector('.swal2-html-container p').textContent, field('keep')?.value, field('copy-keeps')?.value],
-    ['<strong>Change Keep<br>tank/data</strong>', 'Copied to backup/data, every hour at :05.', '7d', '30d 12m'], 'it opens with what the row saved');
+    ['<strong>Edit Schedule<br>tank/data</strong>', 'Copied to backup/data, every hour at :05.', '7d', '30d 12m'], 'it opens with what the row saved');
   field('keep').value = ' 7D ';
   field('copy-keeps').value = 'all';
   const change = await save();
-  assert.deepEqual({...change.data}, {cmd: 'schedulekeepchange', id: '0a1b2c3d', keep: ' 7D ', copy_keeps: 'all'}, 'Save sends both as typed');
+  assert.deepEqual({...change.data}, {cmd: 'schedulerepeat', id: '0a1b2c3d', every: 'hourly', time: '00:00', days: '1,2,3,4,5,6,0', keep: '7D', copy_keeps: 'all'}, 'Save sends both, and its time as it was');
   change.done({error: 'Nothing was saved: under Copy Keeps, <b>x</b>'});
   await settle();
   assert.deepEqual([refusal(), field('keep')?.value, $('#zfsm-schedules input[type=button]').length, text('zfsm-schedules-status')], ['Nothing was saved: under Copy Keeps, <b>x</b>', ' 7D ', 2, ''],
@@ -561,7 +561,7 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
   (await save()).done({schedules_html: '<table><tbody><tr><td>' + onServer + here + '</td></tr></tbody></table>'});
   await settle();
   assert.deepEqual([shown(), window.document.activeElement.dataset.id, $('#zfsm-schedules input[type=button]').index(window.document.activeElement)], [false, '0a1b2c3d', 1],
-    'one saved puts focus on its row\'s Change Keep in the list it answers, wherever the row now is');
+    'one saved puts focus on its row\'s Edit in the list it answers, wherever the row now is');
   const escape = () => popup().dispatchEvent(new window.KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
   const outside = () => window.document.querySelector('.swal2-container').click();
   for (const [how, close] of [['Esc', escape], ['a click outside', outside], ['Cancel', () => window.Swal2.clickCancel()]]) {
@@ -582,23 +582,45 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
       'and its answer then closes it, shows the list and clears the line under it');
   }
   await open(1);
-  assert.deepEqual([popup().querySelector('.swal2-html-container p').textContent, field('keep').value, field('copy-keeps')], ['Copied to data on server nas, when the array starts.', '3', null],
+  assert.deepEqual([popup().querySelector('.swal2-html-container p').textContent, field('keep').value, field('copy-keeps')], ['Copied to data on server nas, on the cron line 15 4 * * 1.', '3', null],
     'one on a server has no Copy Keeps');
   const remote = await save();
-  assert.deepEqual({...remote.data}, {cmd: 'schedulekeepchange', id: '0b0b0b0b', keep: '3', copy_keeps: ''}, 'and sends it empty');
+  assert.deepEqual({...remote.data}, {cmd: 'schedulerepeat', id: '0b0b0b0b', every: 'cron', time: '15 4 * * 1', days: '1,2,3,4,5,6,0', keep: '3', copy_keeps: ''}, 'and sends it empty');
   remote.done({schedules_html: 'saved'});
+  await settle();
+  // Repeat shows the rows that fit it, as the row saved them, and Save sends the new time.
+  const rows = () => ['days-row', 'time-row', 'cron-row', 'keep-row', 'copy-keeps-row'].filter(id => field(id) && field(id).style.display !== 'none');
+  const pick = every => { field('every').value = every; field('every').dispatchEvent(new window.Event('change', {bubbles: true})); };
+  await open(1);
+  assert.deepEqual([field('every').value, field('cron').value, rows()], ['cron', '15 4 * * 1', ['cron-row', 'keep-row']], 'a cron line opens in its field');
+  window.Swal2.clickCancel();
+  await settle();
+  await open(0);
+  assert.deepEqual([field('every').value, rows()], ['hourly', ['keep-row', 'copy-keeps-row']], 'every hour has no time to set');
+  assert.deepEqual([...field('every').options].map(option => option.value), ['hourly', 'days', 'cron', 'start', 'called'], 'Repeat has each choice that runs, and no Once or None');
+  pick('days');
+  assert.deepEqual(rows(), ['days-row', 'time-row', 'keep-row', 'copy-keeps-row'], 'On days of the week shows Days and Starts at');
+  for (const box of popup().querySelectorAll('.zfsm-change-day')) box.checked = ['1', '3'].includes(box.value);
+  field('time').value = '03:15';
+  const later = await save();
+  assert.deepEqual({...later.data}, {cmd: 'schedulerepeat', id: '0a1b2c3d', every: 'days', time: '03:15', days: '1,3', keep: '7d', copy_keeps: '30d 12m'}, 'Save sends its new time with the rest as it was');
+  later.done({error: 'Nothing was saved: tick at least one day'});
+  await settle();
+  assert.deepEqual([refusal(), field('every').value, field('time').value, rows()], ['Nothing was saved: tick at least one day', 'days', '03:15', ['days-row', 'time-row', 'keep-row', 'copy-keeps-row']],
+    'a refusal keeps the time picked');
+  window.Swal2.clickCancel();
   await settle();
   await open(0);
   const sent = posts.length;
   window.Swal2.clickCancel();
   await settle();
   assert.deepEqual([shown(), posts.length, $('#zfsm-schedules input[type=button]').length, window.document.activeElement === $('#zfsm-schedules input[type=button]').get(0)], [false, sent, 2, true],
-    'Cancel sends nothing, keeps the list and puts focus back on the Change Keep it opened from');
+    'Cancel sends nothing, keeps the list and puts focus back on the Edit it opened from');
 
   // Run Now from the buttons Settings' list makes (zfsmScheduleRunButton): it asks first, saying what it runs; Cancel sends nothing; Run Now
   // sends the id with the list's buttons off until the answer, which shows under the list, why not in red. Focus stays on the button.
   const runButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {} require $argv[1]; $job = json_decode($argv[2], true);'
-    + ' echo zfsmScheduleRunButton($job, "tank/<b>data", "backup/data", "every hour at :05 <i>"), zfsmScheduleKeepButton($job, "backup/data", "every hour at :05");',
+    + ' echo zfsmScheduleRunButton($job, "tank/<b>data", "backup/data", "every hour at :05 <i>"), zfsmScheduleRepeatButton($job, "backup/data", "every hour at :05");',
     path.join(__dirname, '../zfs.master/backend/ZFSMOperations.php'), JSON.stringify({id: '0a1b2c3d', dataset: 'tank/data', dest: 'backup/data', server: '', every: 'hourly', minute: 5, hour: 0,
       days: [0, 1, 2, 3, 4, 5, 6], keep: '7d', copy_keeps: ''})], {encoding: 'utf8'});
   const runRow = '<table><tbody><tr><td>' + runButtons + '</td></tr></tbody></table>';
@@ -673,13 +695,13 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
   window.Swal2.clickConfirm();
   await settle();
   assert.deepEqual([shown(), posts.length, window.document.activeElement === scriptLine], [false, sentBefore, true], 'Done sends nothing and gives focus back to Script Line');
-  // Run Now has its row's id too: after a save focus still goes to the row's Change Keep.
+  // Run Now has its row's id too: after a save focus still goes to the row's Edit.
   await open(0);
   const focused = [], note = event => focused.push(event.target.value);
   window.document.addEventListener('focusin', note);
   (await save()).done({schedules_html: runRow});
   await settle();
   window.document.removeEventListener('focusin', note);
-  assert.deepEqual([focused, window.document.activeElement.value], [['Change Keep'], 'Change Keep'], 'one saved puts focus on its row\'s Change Keep, never on the Run Now before it');
+  assert.deepEqual([focused, window.document.activeElement.value], [['Edit'], 'Edit'], 'one saved puts focus on its row\'s Edit, never on the Run Now before it');
   console.log('settings send tests passed on jQuery ' + window.$.fn.jquery);
 })().catch(error => { console.error(error); process.exit(1); });

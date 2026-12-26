@@ -70,7 +70,7 @@ function zfsmScheduleRunWhat($job, $to, $when) {
 }
 
 // Run Now in the row of a repeat in Settings' list, with what its dialog shows: the row's $dataset, zfsmScheduleRunWhat's, and 'with-keep'
-// unless it is a mirror, which has no Keep ('keep' marks Change Keep).
+// unless it is a mirror, which has no Keep.
 function zfsmScheduleRunButton($job, $dataset, $to, $when) {
 	$data = array('id' => $job['id'], 'dataset' => $dataset, 'what' => zfsmScheduleRunWhat($job, $to, $when));
 	if (!zfsmScheduleFolders($job) || $job['folder'] === 'versions') $data['with-keep'] = '1';
@@ -84,9 +84,8 @@ function zfsmScheduleLineButton($job, $dataset, $to, $when) {
 }
 
 // Edit in the row of a schedule that covers (zfsmScheduleCovers): a dataset's own opens its Schedules dialog, Every Dataset's goes to its
-// fields above, by their rows' id prefix; '' for a repeat set in Replicate.
+// fields above, by their rows' id prefix.
 function zfsmScheduleEditButton($job) {
-	if (!zfsmScheduleCovers($job)) return '';
 	$fields = zfsmScheduleFolders($job) ? 'zfsm-foldersched' : (zfsmScheduleCopiesUnder($job) ? 'zfsm-copysched' : 'zfsm-snapsched');
 	$data = $job['dataset'] === '' ? array('fields' => $fields) : array('id' => $job['id'], 'dataset' => $job['dataset']);
 	return '<input type="button" value="Edit"'.zfsmHtmlData($data).' onclick="zfsmScheduleEdit(this)">';
@@ -99,7 +98,7 @@ function zfsmScheduleRowHtml($job, $jobs, $cfg, $now) {
 	list($what, $dataset, $to, $when, $keep) = zfsmScheduleCells($job);
 	// The default changes and turns off in its fields above; a dataset's goes here too, as Main has no row to open one whose dataset is gone.
 	$buttons = implode(' ', array_filter(array(zfsmScheduleRepeats($job['every']) ? zfsmScheduleRunButton($job, $dataset, $to, $when) : '',
-		$job['every'] === 'called' ? zfsmScheduleLineButton($job, $dataset, $to, $when) : '', zfsmScheduleEditButton($job), zfsmScheduleKeepButton($job, $to, $when),
+		$job['every'] === 'called' ? zfsmScheduleLineButton($job, $dataset, $to, $when) : '', zfsmScheduleCovers($job) ? zfsmScheduleEditButton($job) : zfsmScheduleRepeatButton($job, $to, $when),
 		$job['dataset'] !== '' ? '<input type="button" value="Remove" onclick="zfsmScheduleRemove(\''.$id.'\')">' : ''), 'strlen'));
 	$lines = function($lines, $class = '') {
 		return implode('', array_map(function($line) use ($class) { return '<div'.$class.'>'.zfsmHtml($line).'</div>'; }, array_filter($lines, 'strlen')));

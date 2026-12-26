@@ -229,13 +229,13 @@ same(array(array($sent(1), $sent(2)), true, array()), array($copy(), $has(1), $r
 $pool('holds', array());
 
 // Copy Keeps on box's copy: the dataset keeps by its Keep alone, the copy by its own rules, sparing the one just sent.
-same(array('saved' => true, 'why' => ''), zfsmScheduleKeepChange($job['id'], 1, 1), 'Change Keep gives it Copy Keeps 1');
+same(array('saved' => true, 'why' => ''), zfsmScheduleRepeatChange($job['id'], 'hourly', '', '', 1, 1, $cfg), 'Edit gives it Copy Keeps 1');
 same(0, zfsmScheduleRun($job['id'], $cfg, $t + 10800), 'the next run');
 same(array(array($sent(3)), false, false, true), array($copy(), $has(1), $has(2), $has(3)), 'box keeps the one just sent, the dataset its newest');
 same(1, substr_count($log(), 'Removed backup/rep@'.$sent(1).' on server box (not among the newest 1 Copy Keeps keeps)'), 'each removal on box says why');
 
 // A copy on box that can't be read keeps every snapshot of the dataset that may have a twin there.
-same(array('saved' => true, 'why' => ''), zfsmScheduleKeepChange($job['id'], 1, null), 'Copy Keeps emptied');
+same(array('saved' => true, 'why' => ''), zfsmScheduleRepeatChange($job['id'], 'hourly', '', '', 1, null, $cfg), 'Copy Keeps emptied');
 $reset();
 putenv('ZFSM_TEST_KEEP_LIST_FAIL=backup/rep');
 same(0, zfsmScheduleRun($job['id'], $cfg, $t + 14400), 'a run whose list of the copy on box fails');

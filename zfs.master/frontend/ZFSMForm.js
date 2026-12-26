@@ -1,4 +1,4 @@
-// What the Schedules, Folder Copy and Replicate forms share, and Settings' Change Keep: the Server select, the Guide link, a warning, a hint, their wider dialog, Repeat's rows and Keep's.
+// What the Schedules, Folder Copy and Replicate forms share, and Settings' Edit of a repeat: the Server select, the Guide link, a warning, a hint, their wider dialog, Repeat's rows and Keep's.
 
 // A Server select: This server, then each of servers (names), selected picked; error: the id of the line saying why the list is short.
 function zfsmServerSelect(id, servers, selected, error = '') {
@@ -44,7 +44,7 @@ function zfsmRepeatHtml(prefix, label, choices, start = {}, after = '') {
 		+zfsmHint(prefix+'-cron-hint', 'Minute, hour, day of the month, month and day of the week, as in the User Scripts plugin\'s Custom schedule: <code>*/15 * * * *</code> runs every 15 minutes.', 'custom-times')+'</p>';
 }
 
-// Snapshots to keep, then with copies Copy Keeps: Repeat's rows (zfsmRepeatSync shows them) and Settings' Change Keep.
+// Snapshots to keep, then with copies Copy Keeps: Repeat's rows (zfsmRepeatSync shows them).
 function zfsmKeepRowsHtml(prefix, keep, copyKeeps, copies, shown = true) {
 	const esc = zfsmEscape;
 	const style = 'margin:.5em 0'+(shown ? '' : ';display:none');
