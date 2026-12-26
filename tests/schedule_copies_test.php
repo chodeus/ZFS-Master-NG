@@ -238,7 +238,7 @@ same(array(array('Not copied while part of a switch to an older snapshot, until 
 	'a Take Over waited for is named once, also when each that waits is part of a switch');
 // The short text says each part a run can have, naming one dataset of each; seven lines are five and how many more, before the reasons.
 same(array('1 of 9 datasets copied to backup. Not every dataset could be read. Waiting for a parity operation to end: 2. Not copied: a/b and 2 more. Copied, but with a problem: a/c. Copy rolled back first: a/h. Skipped: a/f and 1 more',
-	array('1', '2', '3', '4', '5', 'and 2 more', 'why')), zfsmScheduleCopiesNotice('1 of 9 datasets copied to backup',
+	array('1', '2', '3', '4', '5', 'and 2 more', 'why')), zfsmScheduleRunNotice('1 of 9 datasets copied to backup',
 		array('Not copied' => array(3 => 'a/b', 5 => 'a/d', 6 => 'a/e'), 'Copied, but with a problem' => array('a/c'), 'Copy rolled back first' => array('a/h'), 'Skipped' => array('a/f', 'a/g'), 'None' => array()), 2, true, array('1', '2', '3', '4', '5', '6', '7'), array('why')), 'each part');
 $nas = array('server' => 'nas', 'area' => 'pool/area');
 same(array('a: sent in full. The mark', 'a: failed: a@x is gone', 'a b: changes since x. The copy was first rolled back, destroying y', 'a: its copy holds x y, which this dataset doesn\'t, so it can\'t be updated without destroying it',

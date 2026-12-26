@@ -209,7 +209,7 @@ function zfsmScheduleCopiesRun($job, $jobs, $cfg, $now, $notify, $wait = ZFSM_SC
 }
 
 // What a run copied, whether it had a problem (null when zfs read every pool and none had a dataset to copy, or it only left out:
-// zfsmScheduleTakenBeforeProblem), whether a run was news (zfsmReplicatePasses), its notification (zfsmScheduleCopiesNotice). Its waits for a dataset's other replications share $wait.
+// zfsmScheduleTakenBeforeProblem), whether a run was news (zfsmReplicatePasses), its notification (zfsmScheduleRunNotice). Its waits for a dataset's other replications share $wait.
 function zfsmScheduleCopiesMade($job, $jobs, $cfg, $now, $wait) {
 	// Its own connection, for the levels above each copy (zfsmScheduleCopiesPlace); each copy's run opens another.
 	$target = zfsmReplicaTargetOpen($job['server']);
@@ -254,7 +254,7 @@ function zfsmScheduleCopiesMadeOn($target, $job, $jobs, $cfg, $now, $wait) {
 	$named = array('Not copied' => array_diff($due, $copied, $held), 'Copied, but with a problem' => $wrong, 'Copy rolled back first' => $rolled, 'Skipped' => array_merge($again, $long, $switched));
 	return array(zfsmScheduleCopiesSaid($under, $made, $left, $reasons, $problems, $news),
 		zfsmScheduleTakenBeforeProblem(array_merge($again, $held, $switched), count($copied), $waiting || $unread !== '' || $problems), $news !== array(),
-		zfsmScheduleCopiesNotice($made.' datasets copied to '.$under.$left, $named, count($held), $unread !== '', $lines, $reasons));
+		zfsmScheduleRunNotice($made.' datasets copied to '.$under.$left, $named, count($held), $unread !== '', $lines, $reasons));
 }
 
 // The copies of $datasets, parents first, for zfsmScheduleCopiesMadeOn's list(): each that ran or could not (zfsmScheduleCopiesTold), those no longer

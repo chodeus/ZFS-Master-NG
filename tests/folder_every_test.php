@@ -71,10 +71,12 @@ $base = array_diff_key($every, array('leave_out' => 0));
 $deep = array('id' => 'd0d0d0d0', 'dataset' => 'cache/appdata/deep') + $base;
 $system = array('id' => 'c0c0c0c0', 'dataset' => 'cache/system', 'dest' => '/mnt/disk2/b') + $base;
 $told = array();
-$runOf = function($records, $id, $now = null) use ($cfg, &$told) {
+// A run's notification (zfsmScheduleRunNotice): its short text, its lines.
+$notice = null;
+$runOf = function($records, $id, $now = null) use ($cfg, &$told, &$notice) {
 	file_put_contents(zfsmScheduleFile(), json_encode($records));
 	$told = array();
-	return zfsmScheduleRun($id, $cfg, $now ?? time(), 0, function($title, $text, $type) use (&$told) { $told[] = $title.' '.$type.': '.$text; });
+	return zfsmScheduleRun($id, $cfg, $now ?? time(), 0, function($title, $text, $type, $news = false, $say = null) use (&$told, &$notice) { $told[] = $title.' '.$type.': '.$text; $notice = $say; });
 };
 $copy = $real.'/mnt/disk1/backup/';
 $read = function($path) { return is_file($path) ? file_get_contents($path) : null; };
@@ -96,6 +98,8 @@ $records = array($every, $deep, $system);
 $clash = 'cache/a_b and cache_a/b were not copied, as their copies would go into one folder: rename one, or leave one out';
 same(array(1, array('ZFS Folder Copies warning: Folder copies of every dataset: 4 of 6 dataset(s) copied, 1 left out by Leave Out. Left out: tank/ro is Read Only; tank/vol is a volume, which holds no files. '.$clash.'.')),
 	array($runOf($records, $every['id']), $told), 'the first run, and what it says');
+same(array('Folder copies of every dataset: 4 of 6 datasets copied, 1 left out by Leave Out. Not copied: cache/a_b and 1 more. Left out: tank/ro and 1 more',
+	array($clash, 'Left out: tank/ro is Read Only; tank/vol is a volume, which holds no files')), $notice, 'and its notification');
 same(array('tank/app', 'tank/app/kid', 'cache/appdata', 'cache/system', false, false, false, false, false, false),
 	array($read($copy.'tank_app/a.txt'), $read($copy.'tank_app/kid/k.txt'), $read($copy.'cache_appdata/n.txt'), $read($copy.'cache_system/s.txt'), file_exists($copy.'tank_web'),
 	file_exists($copy.'tank'), file_exists($copy.'cache'), file_exists($copy.'cache_a_b'), file_exists($copy.'tank_vol'), file_exists($copy.'cache_appdata/deep')),

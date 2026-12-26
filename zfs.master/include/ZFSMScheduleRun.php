@@ -78,6 +78,14 @@ function zfsmScheduleNotice($title, $text, $type, $notice, $more = '') {
 	return zfsnotify($title, $said, implode("\n", array_map(function($line) { return '- '.zfsmNotifyText($line); }, $notice[1] ?? array())), $type, $text);
 }
 
+// A run's notification (zfsmScheduleNotice). Its short text, all that Unraid's page and most agents show: $count, whether some could not be read,
+// how many a check $held, and the first of the datasets or snapshots $named under each heading. Its lines: five of $lines, then $reasons.
+function zfsmScheduleRunNotice($count, $named, $held, $unread, $lines, $reasons) {
+	$count .= ($unread ? '. Not every dataset could be read' : '').($held > 0 ? '. Waiting for a parity operation to end: '.$held : '');
+	foreach (array_map('array_values', array_filter($named)) as $what => $names) $count .= '. '.$what.': '.$names[0].(count($names) > 1 ? ' and '.(count($names) - 1).' more' : '');
+	return array($count, array_merge(array_slice($lines, 0, 5), count($lines) > 5 ? array('and '.(count($lines) - 5).' more') : array(), $reasons));
+}
+
 // Logged always, counted when its file can be written, and told as zfsmScheduleProblemSaid says.
 function zfsmScheduleProblem($id, $state, $level, $hand, $said) {
 	list($title, $text, $type, $notice) = $said;
