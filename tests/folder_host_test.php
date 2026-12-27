@@ -386,13 +386,26 @@ $ran = function() use ($id, &$cfg, &$told) { $told = ''; return zfsmScheduleRun(
 same(array(0, 1), array($ran(), count(preg_grep('/^\d{4}-\d\d-\d\d_\d{4}$/', scandir($copy)))), 'its run copies there: '.$told);
 file_put_contents($work.'/box.mounts', $there);
 same(array(1, true), array($ran(), strpos($told, 'the folder is not on the disk or pool it was on when it was saved: is that mounted there?') !== false), 'its run with that disk gone: '.$told);
-// Saved again with it gone and the disk above it still mounted: it is saved, with what the folder is on now and that it was on another.
+// Saved again with it gone and the disk above it still mounted: it is saved, still for that disk alone, so its run copies nothing onto the one above.
 $above = strtr($work, array(' ' => '\\040'));
 file_put_contents($work.'/box.mounts', $there."/dev/sdc1 $above ext4 rw 0 0\n");
-$uncovered = ". The folder is on $work there now, not on $work/srv as when it was last saved: if that should be mounted, mount it and save again";
-same(array($saved($disk, 'dated versions').'; it keeps all versions'.$uncovered, $work), array($save($disk, 'box', 'versions', $id), $stored()[0][3]), 'an edit with that disk gone');
+$uncovered = ". The folder is not on $work/srv there now, as when it was saved: no run copies until it is. If it moved for good, remove this folder copy and save a new one";
+same(array($saved($disk, 'dated versions').'; it keeps all versions'.$uncovered, $work.'/srv'), array($save($disk, 'box', 'versions', $id), $stored()[0][3]), 'an edit with that disk gone');
+$versions = scandir($copy);
+same(array(1, $versions), array($ran(), scandir($copy)), 'and its run then: '.$told);
+// The folder it is saved in needs no answer from box: a new time while box is off. Another folder does.
+$down = zfsmReplicaDownFile('box');
+putenv('ZFSM_TEST_SSH_FAIL=ssh: connect to host 10.0.20.12 port 22: Connection refused');
+$off = $save($disk, 'box', 'versions', $id);
+same(array(true, true, $work.'/srv'), array(zfsmStartsWith($off, $saved($disk, 'dated versions').'; it keeps all versions. The folder on box can\'t be used now, so a run copies nothing: '),
+	zfsmStartsWith($save($work.'/srv/other', 'box', 'versions', $id), 'Nothing was saved: '), $stored()[0][3]), 'an edit with box off: '.$off);
+putenv('ZFSM_TEST_SSH_FAIL');
+unlink($down);
 file_put_contents($work.'/box.mounts', $there."/dev/sdc1 $above ext4 rw 0 0\n/dev/sdb1 $onUsb ext4 rw 0 0\n");
-same($saved($disk, 'dated versions').'; it keeps all versions', $save($disk, 'box', 'versions', $id), 'and with it back');
+same(array($saved($disk, 'dated versions').'; it keeps all versions', 0), array($save($disk, 'box', 'versions', $id), $ran()), 'and with it back: '.$told);
+$held = '. Where dated versions are still there, a run makes no mirror: remove them there, or pick Dated versions';
+same(array($saved($disk).$held, 1), array($save($disk, 'box', 'mirror', $id), $ran()), 'a mirror where its dated versions are: '.$told);
+same(array($saved($disk), $saved($disk, 'dated versions').'; it keeps all versions'), array($save($disk, 'box', 'mirror', $id), $save($disk, 'box', 'versions', $id)), 'a mirror saved again, and dated versions');
 file_put_contents($work.'/box.mounts', $there);
 // Moved here, it is a copy here, with nothing left of box's.
 mkdir($root.'/mnt/disk1/b', 0755, true);
@@ -413,18 +426,25 @@ same(true, substr($every['said'], -strlen($uncovered)) === $uncovered, 'saved ag
 $tool('hostbin/sh', "[ \"\$(/usr/bin/id -u)\" = 0 ] || exec /bin/sh \"\$@\"\nexec setpriv --reuid=65534 --regid=65534 --clear-groups /bin/sh \"\$@\"\n");
 $kept = $work.'/srv/kept';
 mkdir($kept, 0755);
-$unwritten = '. backup may not write in the folder now: no run can make a dataset\'s folder there until it may';
+$unwritten = '. backup can\'t write in the folder now: no run can make a dataset\'s folder there until it can';
 $ownRun = function() use ($cfg) { $told = ''; return array(zfsmScheduleRun(array_values(zfsmScheduleRead()['valid'])[0]['id'], $cfg, time(), 0, function($title, $text) use (&$told) { $told .= $text; }), $told); };
 file_put_contents(zfsmScheduleFile(), '[]');
 $said = $save($kept, 'box');
 same(true, zfsmStartsWith($said, 'Saved: ') && substr($said, -strlen($unwritten)) === $unwritten, 'a folder its login may not write in: '.$said);
 list($code, $told) = $ownRun();
 same(array(1, true), array($code, strpos($told, ' could not be made: Permission denied') !== false), 'its run: '.$told);
+// Through sudo it is root that can't.
+putenv('ZFSM_TEST_HOST_SUDO');
+touch($work.'/sudo.log') && chmod($work.'/sudo.log', 0666);
+file_put_contents(zfsmScheduleFile(), '[]');
+$said = $save($kept, 'box');
+same(true, strpos($said, '. root can\'t write in the folder now: ') !== false, 'a folder root can\'t write in: '.$said);
+putenv('ZFSM_TEST_HOST_SUDO=rsync');
 chmod($kept, 0777);
 file_put_contents(zfsmScheduleFile(), '[]');
 $said = $save($kept, 'box');
 list($code, $told) = $ownRun();
-same(array(false, 0), array(strpos($said, 'may not write'), $code), 'and one it may: '.$said.' '.$told);
+same(array(false, 0), array(strpos($said, 't write'), $code), 'and one it may: '.$said.' '.$told);
 unlink($work.'/hostbin/sh');
 file_put_contents(zfsmScheduleFile(), '[]');
 putenv('ZFSM_TEST_HOST_SUDO');

@@ -267,7 +267,7 @@ _(Hosts (SSH))_:
 : <span id="zfsm-send-hosts"><?=zfsmReplicaRemotesHtml(zfsmReplicaRemotes('hosts'), 'hosts')?></span> <span id="zfsm-send-hosts-status" style="color:#e22828"></span>
 
 :zc_settings_send_hosts_plug:
-> Other servers to send copies to, without ZFS Master NG there, and any server folder copies go to. **Test** says which copies each takes. Under each is the line for its user's SSH authorized keys; it can run any command there. [ZFS Hosts](https://github.com/chodeus/ZFS-Master-NG/wiki/Settings#zfs-hosts)
+> Servers without ZFS Master NG to copy datasets to, or any server for folder copies. **Test** says which copies each takes. Under each is the line for its user's SSH authorized keys; it can run any command there. [ZFS Hosts](https://github.com/chodeus/ZFS-Master-NG/wiki/Settings#zfs-hosts)
 :end
 
 _(Add A Server)_:

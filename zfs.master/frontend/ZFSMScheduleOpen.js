@@ -10,6 +10,9 @@ function scheduleDataset(zdataset, typed = [], closed = () => {}) {
 	let sent = [];
 	zfsmFetchReview(zfsmAdminUrl, {cmd: 'previewschedules', zdataset: zdataset}, function(preview) {
 		if (preview.error) return Swal2.fire({title: title, icon: 'error', html: zfsmEscape(preview.error)}).then(closed);
+		// The Server picked before, listed though it is gone from Settings since: Save refuses it, never sends This server in its place.
+		const picked = typed.find(([selector]) => selector === '#zfsm-copies-server');
+		if (picked) preview.copies.server = picked[2];
 		zfsmFormDialog({
 			title: title,
 			html: zfsmScheduleDialogHtml(preview),

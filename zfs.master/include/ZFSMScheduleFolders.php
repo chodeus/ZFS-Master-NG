@@ -76,17 +76,19 @@ function zfsmScheduleFolderSave($zdataset, $id, $every, $folder, $time, $days, $
 	$mounts = zfsmFolderMounts();
 	$not = zfsmScheduleFolderNot($job, $listed);
 	if ($not !== '') return $no($not);
-	list($job, $there) = zfsmScheduleFolderPlaced($job, $mounts);
-	if ($job === null) return $no($there);
+	$placed = zfsmScheduleFolderPlaced($job, $mounts);
 	$after = array();
 	$was = null;
-	$changed = zfsmScheduleSnapshotChange(function($all) use (&$job, &$was, $id, $cfg, $listed, $mounts) {
+	$changed = zfsmScheduleSnapshotChange(function($all) use (&$job, &$placed, &$was, $id, $cfg, $listed, $mounts) {
 		$was = $all[$id] ?? null;
+		$placed = zfsmFolderHostKept($job, $was, $placed);
+		if ($placed[0] === null) return 'Nothing was saved: '.$placed[1];
+		$job = $placed[0];
 		$all = zfsmScheduleFolderEdit($all, $job, $id);
 		return is_string($all) ? 'Nothing was saved: '.$all : zfsmFolderPut($all, $job, $cfg, $listed, $mounts);
 	}, $after);
 	if (!$changed['saved']) return $changed + array('said' => '');
-	$said = array(zfsmScheduleFolderSaid($job, $after, $listed, $mounts, zfsmScheduleSavedNow($changed)), $there, zfsmFolderHostUncovered($was, $job), zfsmFolderGivenUpSaid($was, $after, $cfg, $listed));
+	$said = array(zfsmScheduleFolderSaid($job, $after, $listed, $mounts, zfsmScheduleSavedNow($changed)), $placed[1], zfsmFolderGivenUpSaid($was, $after, $cfg, $listed));
 	return $changed + array('said' => implode('. ', array_filter($said, 'strlen')));
 }
 
@@ -118,19 +120,20 @@ function zfsmScheduleFoldersSave($folder, $every, $time, $days, $copy, $keep, $c
 	$job = zfsmScheduleLeaveOutSet(zfsmScheduleFolderRecord('', $every, $folder, $time, $days, $copy, $keep, $server), $leave_out);
 	$mounts = zfsmFolderMounts();
 	$wrong = zfsmScheduleFolderWrong($job);
-	list($job, $there) = $wrong === '' ? zfsmScheduleFolderPlaced($job, $mounts) : array(null, $wrong);
-	if ($job === null) return array('saved' => false, 'why' => 'Nothing was saved: '.$there, 'said' => '');
+	if ($wrong !== '') return array('saved' => false, 'why' => 'Nothing was saved: '.$wrong, 'said' => '');
+	$placed = zfsmScheduleFolderPlaced($job, $mounts);
 	$listed = zfsmScheduleCoverRead($cfg, $wait);
 	$after = array();
-	$was = null;
-	$changed = zfsmScheduleSnapshotChange(function($all) use (&$job, &$was, $cfg, $listed, $mounts) {
-		// Into $job's folder, where zfsmScheduleSnapshotPlace finds it and its id.
+	$changed = zfsmScheduleSnapshotChange(function($all) use (&$job, &$placed, $cfg, $listed, $mounts) {
 		$was = zfsmScheduleFollowed('', $all, 'zfsmScheduleFolders');
+		$placed = zfsmFolderHostKept($job, $was, $placed);
+		if ($placed[0] === null) return 'Nothing was saved: '.$placed[1];
+		$job = $placed[0];
+		// Into $job's folder, where zfsmScheduleSnapshotPlace finds it and its id.
 		return zfsmFolderPut($was === null ? $all : zfsmFolderEveryMove($all, $was, $job), $job, $cfg, $listed, $mounts);
 	}, $after);
 	if (!$changed['saved']) return $changed + array('said' => '');
-	$said = array(zfsmScheduleFolderSaid($job, $after, $listed, $mounts, zfsmScheduleSavedNow($changed)), $there, zfsmFolderHostUncovered($was, $job));
-	return $changed + array('said' => implode('. ', array_filter($said, 'strlen')));
+	return $changed + array('said' => zfsmScheduleFolderSaid($job, $after, $listed, $mounts, zfsmScheduleSavedNow($changed)).($placed[1] === '' ? '' : '. '.$placed[1]));
 }
 
 // Copy Every Dataset to a Folder off: its record gone; the Nones in its folder stay for when it is on again there.

@@ -975,6 +975,19 @@ async function confirm() {
     window.Swal2.clickConfirm();
     await settle();
     assert.deepEqual([posts, field('keep').value, field('note').value, field('time').value], [[{cmd: 'previewschedules', zdataset: 'tank/data'}], '7x', 'Typed', '06:00'], 'a refusal closed: Schedules again, as typed');
+    // Its server gone from Settings since: still the one picked, so the next Save names it too, not this server.
+    const listed = schedulePreview;
+    window.document.getElementById('zfsm-copies-server').value = 'box';
+    await confirm();
+    schedulePreview = Object.assign({}, listed, {copies: Object.assign({}, listed.copies, {servers: ['nas']})});
+    window.Swal2.clickConfirm();
+    await settle();
+    posts.length = 0;
+    await confirm();
+    assert.deepEqual([posts[0].cmd, posts[0].server], ['scheduledataset', 'box'], 'a server gone since a refused Save');
+    schedulePreview = listed;
+    window.Swal2.clickConfirm();
+    await settle();
     await confirm();
     posts.length = 0;
     window.Swal2.fire({title: 'Another'});

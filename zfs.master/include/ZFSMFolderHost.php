@@ -64,7 +64,7 @@ function zfsmFolderHostSaved($job) {
 			$on = zfsmFolderMountOf($place, $mounts)[0];
 			$said = array($on === '/' ? 'The folder is on the system disk of '.$job['server'].': if it belongs on another disk, mount that there and save again' : '',
 				$far['run'] === 'allow' ? 'It copies as '.zfsmReplicaHostAs($far['remote'], 'rsync', $far) : '',
-				$writes ? '' : $far['remote']['user'].' may not write in the folder now: no run can make a dataset\'s folder there until it may');
+				$writes ? '' : ($far['run'] === 'allow' ? $far['remote']['user'] : 'root').' can\'t write in the folder now: no run can make a dataset\'s folder there until it can');
 			return array(array('on' => $on) + $job, implode('. ', array_filter($said)));
 		});
 	} catch (ZFSMTimeout $timeout) {
@@ -72,11 +72,16 @@ function zfsmFolderHostSaved($job) {
 	}
 }
 
-// What Save says of $job, put in the folder of $was, the same copy as it was saved before, when what the folder was on is not mounted there now; '' when it is.
-// On the system disk, zfsmFolderHostSaved says so.
-function zfsmFolderHostUncovered($was, $job) {
-	if ($was === null || !zfsmFolderInto($job['dest'], $job['server'])($was) || strpos($was['on'] ?? '', ($job['on'] ?? '').'/') !== 0) return '';
-	return 'The folder is on '.$job['on'].' there now, not on '.$was['on'].' as when it was last saved: if that should be mounted, mount it and save again';
+// $placed, Save's look at $job's folder (zfsmFolderHostSaved), once $was is the same copy as saved there before: it keeps its 'on' when the folder was not
+// read or that is not mounted there now, so no run fills the disk below. Else $placed, as read.
+function zfsmFolderHostKept($job, $was, $placed) {
+	list($found, $said) = $placed;
+	if (!isset($was['on']) || !zfsmFolderInto($job['dest'], $job['server'])($was)) return $placed;
+	$gone = $found !== null && $was['on'] !== $found['on'] && zfsmStartsWith($was['on'], rtrim($found['on'], '/').'/');
+	if ($found === null) $said = 'The folder on '.$job['server'].' can\'t be used now, so a run copies nothing: '.$said;
+	if ($gone) $said = 'The folder is not on '.$was['on'].' there now, as when it was saved: no run copies until it is. If it moved for good, remove this folder copy and save a new one';
+	$dated = $was['folder'] === 'versions' && $job['folder'] === 'mirror' ? 'Where dated versions are still there, a run makes no mirror: remove them there, or pick Dated versions' : '';
+	return array($found === null || $gone ? array('on' => $was['on']) + $job : $found, implode('. ', array_filter(array($said, $dated))));
 }
 
 // The dated versions at $place there, complete or not, by name; or that they could not be read, as zfsmFolderVersionStart and zfsmFolderMirrorHeld say it.
