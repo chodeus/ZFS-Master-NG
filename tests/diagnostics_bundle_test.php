@@ -462,6 +462,11 @@ $log_lines = array(
 	'Schedule 0a1b2c62: Folder copies of tank/CanaryVr Top and below: 2 of 2 dataset(s) copied. Version '.$version(2, 3).' of tank/CanaryVr Top could not be named: the next run carries it on',
 	'Schedule 0a1b2c62: Folder copies of tank/CanaryVr Top and below: 2 of 2 dataset(s) copied. Versions to keep removed 2 version(s) of tank/CanaryVr Top; 3 more at the next runs. Version '.$version(1, 0)
 		." of tank/CanaryVr Top was not removed: rm: cannot remove '/mnt/disk1/Canary Backup/tank_CanaryVr Top/".$version(1, 0)."/CanaryVr Mnt': Device or resource busy",
+	// On a host: what it said of a rename, a list, and a removal there.
+	'Schedule 0a1b2c62: Folder copies of tank/CanaryVr Top and below on server canaryhostbox: 0 of 2 dataset(s) copied. tank/CanaryVr Top and below were not copied: the version a stopped run left could not be carried on (Permission denied)',
+	'Schedule 0a1b2c62: Folder copies of tank/CanaryVr Top and below on server canaryhostbox: 2 of 2 dataset(s) copied. Version '.$version(2, 3).' of tank/CanaryVr Top could not be named: the next run carries it on (File exists)',
+	'Schedule 0a1b2c62: Folder copies of tank/CanaryVr Top and below on server canaryhostbox: 2 of 2 dataset(s) copied. Versions to keep removed none: the folder of tank/CanaryVr Top could not be read: The connection to canaryhostbox dropped',
+	'Schedule 0a1b2c62: Folder copies of tank/CanaryVr Top and below on server canaryhostbox: 2 of 2 dataset(s) copied. Version '.$version(1, 1).' of tank/CanaryVr Top was not removed: Read-only file system',
 	// As rm of coreutils 9 says it; each line of the plugin's log ends at 500 characters (zfsmSafeText).
 	'Schedule 0a1b2c62: Folder copies of tank/CanaryVr Top and below: 2 of 2 dataset(s) copied. Version '.$version(1, 1)." of tank/CanaryVr Top was not removed: rm: skipping '/mnt/disk1/Canary Backup/"
 		.'tank_CanaryVr Top/'.$version(1, 1)."/CanaryVr Mnt', since it's on a different device; Version ".$version(1, 2)." of tank/CanaryVr Top was not removed: rm: skipping '/mnt/disk1/Canary Backup/"
@@ -836,6 +841,11 @@ $vt = $token('CanaryVr Top');
 has($fv.$ds.' and below: 1 of 2 dataset(s) copied. tank/'.$ds." made no new version: one of 2026-01-02_0300 is there already\n", $log, 'a version a run did not make');
 has($fv.$vt.' and below: 0 of 2 dataset(s) copied. tank/'.$vt." and below were not copied: the version a stopped run left could not be carried on\n", $log, 'one a stopped run left');
 has($fv.$vt.' and below: 2 of 2 dataset(s) copied. Version 2026-01-02_0300 of tank/'.$vt." could not be named: the next run carries it on\n", $log, 'one not named');
+$fh = $fv.$vt.' and below on server '.$token('canaryhostbox').': ';
+has($fh.'0 of 2 dataset(s) copied. tank/'.$vt." and below were not copied: the version a stopped run left could not be carried on (Permission denied)\n", $log, 'one a stopped run left on a host');
+has($fh.'2 of 2 dataset(s) copied. Version 2026-01-02_0300 of tank/'.$vt." could not be named: the next run carries it on (File exists)\n", $log, 'one not named there');
+has($fh.'2 of 2 dataset(s) copied. Versions to keep removed none: the folder of tank/'.$vt.' could not be read: The connection to '.$token('canaryhostbox')." dropped\n", $log, 'a list there not read');
+has($fh.'2 of 2 dataset(s) copied. Version 2026-01-01_0100 of tank/'.$vt." was not removed: Read-only file system\n", $log, 'and one there not removed');
 $at = '/mnt/disk1/'.$token('Canary Backup').'/'.$token('tank_CanaryVr Top').'/';
 has($fv.$vt.' and below: 2 of 2 dataset(s) copied. Versions to keep removed 2 version(s) of tank/'.$vt.'; 3 more at the next runs. Version 2026-01-01_0000 of tank/'.$vt.' was not removed: rm: cannot remove ?'
 	.$at.$token('2026-01-01_0000').'/'.$token('CanaryVr Mnt')."?: Device or resource busy\n", $log, 'Versions to keep, and why rm left one, as coreutils 8 says it');

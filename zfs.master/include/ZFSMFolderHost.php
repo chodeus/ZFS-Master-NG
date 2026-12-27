@@ -2,10 +2,10 @@
 // Folder copies on a host (Settings, Hosts (SSH)): what a run asks of the folder there, each one line on the run's connection ($far, zfsmFolderHostOpen's), and
 // rsync's words for a copy there. Of a folder here: ZFSMFolderPlace.php, ZFSMFolderRsync.php and ZFSMFolderVersions.php.
 
-// Whether $job's folder copy can be on its host: a mirror with 'on', where what its folder is on was mounted there at Save (zfsmFolderHostOff), or a None.
+// Whether $job's folder copy can be on its host: a mirror or dated versions with 'on', where what its folder is on was mounted there at Save (zfsmFolderHostOff), or a None.
 function zfsmFolderHostValid($job) {
 	$on = $job['on'] ?? null;
-	return zfsmReplicaSenderName($job['server'] ?? null) && ($job['folder'] === 'none' || ($job['folder'] === 'mirror' && ($on === '/' || zfsmFolderPathValid($on, $job['server']))));
+	return zfsmReplicaSenderName($job['server'] ?? null) && ($job['folder'] === 'none' || (in_array($job['folder'], array('mirror', 'versions'), true) && ($on === '/' || zfsmFolderPathValid($on, $job['server']))));
 }
 
 // The connection $job's run copies on (zfsmReplicaHostConnect) with its 'on', null for this server, or array('error' => why). zfsmReplicaDisconnect ends it.
@@ -40,12 +40,48 @@ function zfsmFolderHostPlace($far, $dest) {
 	return $off === '' ? $place : array(null, $off.': is that mounted there? Folder: '.$dest);
 }
 
-// The dated versions at $place there, complete or not, by name; or what zfsmFolderMirrorHeld says when they could not be read.
+// The dated versions at $place there, complete or not, by name; or that they could not be read, as zfsmFolderVersionStart and zfsmFolderMirrorHeld say it.
 function zfsmFolderHostDated($far, $place) {
 	list($found, $rest) = zfsmFolderHostAsk($far, '[ -d "$1" ] || { echo none; exit 0; }; cd -P "$1" 2>/dev/null && ls -A . >/dev/null 2>&1 || { echo unread; exit 0; }; echo read; '
 		.'for n in '.ZFSM_FOLDER_VERSION_GLOB.' '.ZFSM_FOLDER_VERSION_GLOB.'.part; do [ -L "$n" ] || [ ! -d "$n" ] || echo "$n"; done', array($place), array('none', 'unread', 'read'));
 	if ($found === '') return 'could not be read: '.$rest;
-	return $found === 'unread' ? ZFSM_FOLDER_MIRROR_UNREAD : zfsmLines($rest);
+	return $found === 'unread' ? 'could not be read' : zfsmLines($rest);
+}
+
+// The version $from in $top there renamed $to: '' or why not. mv would put it inside a folder that is at $to.
+function zfsmFolderHostMove($far, $top, $from, $to) {
+	return zfsmFolderHostDo($far, 'if [ -e "$3" ] || [ -L "$3" ]; then e="File exists"; false; else e=$(mv "$2" "$3" 2>&1); fi', array($top, $from, $to));
+}
+
+// The version $name in $top there removed, once nothing is mounted in it (zfsmFolderVersionRemove): '' or why not. BusyBox's rm has no --one-file-system.
+function zfsmFolderHostRemove($far, $top, $name) {
+	$why = zfsmFolderHostDo($far, 'o=; rm --help 2>&1 | grep -q one-file-system && o=--one-file-system; e=$(rm -rf $o "$2" 2>&1)', array($top, $name));
+	return strpos($why, 'on a different device') === false ? $why : ZFSM_FOLDER_VERSION_MOUNTED;
+}
+
+// $script there, in the first of $paths, with what went wrong in its e: '' when it worked, or that, less the names before its last colon.
+function zfsmFolderHostDo($far, $script, $paths) {
+	list($did, $why) = zfsmFolderHostAsk($far, 'LC_ALL=C; export LC_ALL; e="No such file or directory"; cd -P "$1" 2>/dev/null && { '.$script.'; } && echo done || printf "not\n%s\n" "${e##*: }"', $paths, array('done', 'not'));
+	return $did === 'done' ? '' : (string)strtok($why."\n", "\n");
+}
+
+// zfsmFolderMounts there; null too when not told, as why not must never pass for a list of mounts.
+function zfsmFolderHostMounts($far) {
+	list($found, $rest) = zfsmFolderHostAsk($far, 'echo read; cat /proc/self/mounts', array(), array('read'));
+	return $found === '' ? null : zfsmFolderMountsOf(explode("\n", $rest));
+}
+
+// zfsmFolderVersionsHolding there: each dataset's place asked of all of $newest at once.
+function zfsmFolderHostHolding($far, $top, $newest, $out) {
+	$held = array();
+	$script = 't=$1; p=$2; shift 2; v=; while [ "$1" != -- ]; do v="$v $1"; shift; done; shift; for b in "$@"; do shift; set -- "$@" -e "$b"; done; '
+		.'for n in $v; do [ -d "$t/$n/$p" ] || continue; l=$(ls -A "$t/$n/$p" 2>/dev/null) && ! printf "%s\n" "$l" | LC_ALL=C grep -qvxF -e "" "$@" && continue; echo held; echo "$n"; exit 0; done; echo none';
+	foreach ($out as $place => $below) {
+		list($found, $rest) = zfsmFolderHostAsk($far, $script, array_merge(array($top, $place), $newest, array('--'), $below), array('held', 'none'));
+		if ($found === '') return 'could not be read: '.$rest;
+		if ($found === 'held') $held[rtrim($rest)] = true;
+	}
+	return $held;
 }
 
 // zfsmFolderMake there, and in $mounts what is mounted there after it.
