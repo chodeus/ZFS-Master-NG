@@ -175,7 +175,7 @@ function zfsmFolderMadeIn($into, $mounts, $job, $jobs, $cfg, $wait, $now, $cover
 		if ($landed && $said !== '') $wrong[] = $zdataset;
 	}
 	// A version some file did not land in stays .part (Q2): Keep must not remove an older copy of that file.
-	list($notes, $failed, $none, $odd) = zfsmFolderVersionsClose($job, $versions, array_diff($copying, $wholes), $left, $rows, $mounted);
+	list($notes, $failed, $none, $odd) = zfsmFolderVersionsClose($job, $versions, array_diff($copying, $wholes), $left, $rows, $mounted, $into['far']);
 	zfsmUnchangedKeep($job, $jobs, $cfg, $unchanged + zfsmUnchangedDid($pools, $wholes, $now, '#'.ZFSM_FOLDER_SNAPSHOT.$job['id'], array_keys($left), $mounted), $mounts);
 	$notes = array_merge($notes, zfsmFolderNotes(zfsmUnchangedSaid($unchanged), $stay));
 	$again = array_merge($held, $none);
