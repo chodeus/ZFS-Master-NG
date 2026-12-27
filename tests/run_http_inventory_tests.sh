@@ -63,6 +63,7 @@ done
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_downgrade_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_snapshot_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_commands_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/schedule_unchanged_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_copies_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_leave_out_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_run_now_test.php"

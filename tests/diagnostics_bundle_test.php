@@ -292,6 +292,9 @@ $log_lines = array(
 		."tank/CanaryDs One@CanaryPrefix_1 (cannot create snapshot 'tank/CanaryDs One@CanaryPrefix_1': dataset is busy). Keep could not remove the snapshots of tank (they could not be read: cannot open 'tank': Input/output error). They stay, and the next run tries again",
 	// One cron starts again where the clock went back: the datasets it left out.
 	'Schedule 0a1b2c3f: Scheduled snapshots of 0 of 0 dataset(s) taken. Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank, tank/CanaryAgainA, tank/CanaryAgain B, and 2 more)',
+	// Skip When Nothing Changed: a dataset's own schedule that took none, and the pools a run left out.
+	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryIdle Ds not taken: no dataset it covers changed since its last ones',
+	'Schedule 0a1b2c3f: Scheduled snapshots of 2 of 2 dataset(s) taken. Left out, as no dataset it covers there changed since its last ones (tank)',
 	// A dataset's own snapshot schedule: its dataset in running text, and why it takes none of one, in zfsmScheduleSkipped's words.
 	'Schedule 0a1b2c3e: Scheduled snapshots of 2 of 2 dataset(s) (tank/CanaryOwn Ds and below) taken',
 	'Schedule 0a1b2c3e: Scheduled snapshots of 2 of 2 dataset(s) (tank/CanaryOwn Ds and below) taken'.ZFSM_TEST_COMMANDS_SAID,
@@ -950,6 +953,8 @@ foreach (array(array('0a1b2c44', 'the copy of tank/'.$token('CanaryRp Ro').', on
 }
 has('Schedule '.zfsmDiagToken('0a1b2c3f').': Scheduled snapshots of 0 of 0 dataset(s) taken. Left out, as each has a snapshot of the name this run gives, from before the clock went back (tank, tank/'.$token('CanaryAgainA').', tank/'.$token('CanaryAgain B').", and 2 more)\n",
 	$log, 'a run cron started again where the clock went back: each name a token, the pool in clear');
+has('Schedule '.zfsmDiagToken('0a1b2c3e').': Scheduled snapshots of tank/'.$token('CanaryIdle Ds')." not taken: no dataset it covers changed since its last ones\n", $log, 'a run that left out all: its dataset a token, the words after it in clear');
+has("taken. Left out, as no dataset it covers there changed since its last ones (tank)\n", $log, 'the pools a run left out, in clear');
 has('Replication of tank/'.$token('CanaryCpSrc')." to $cp not started: $cp only holds the copies of datasets below this one, made while it was not copied; its own copy cannot go there without destroying them\n", $log, 'and one in a copy\'s place');
 has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 8 dataset(s) copied. tank/".$token('CanaryLost')." is gone, so it was not copied\n", $log, 'a dataset gone before its copy');
 has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 8 dataset(s) copied. whether tank/".$token('CanaryLostUn')." is still there could not be read, so it was not copied\n", $log, 'or not read');
@@ -1033,6 +1038,9 @@ same(array('tank/'.zfsmDiagToken('a')."\tmountpoint\t/mnt/tank/".zfsmDiagToken("
 	array(zfsmDiagAnonText(zfsmDiagFreeRows("tank/a\tmountpoint\t/mnt/tank/Client\rSecret\tlocal\n", "tank/a\tmountpoint\n")), zfsmDiagAnonText("tank/a\t/mnt/tank/Client\rSecret\tlz4"),
 		count(zfsmDiagAllRows(array('tank' => array('code' => 0, 'output' => "tank/a\t/mnt/tank/Client\rSecret\tlz4\n"))))),
 	'a carriage return in a property\'s value or a dataset\'s mountpoint is part of its name, and its row is one row');
+// Skip When Nothing Changed's read, as the debug log has it: the snapshot's name after written@ is a token too, as its prefix is typed.
+same(1, preg_match('~^ok in 0\.012 s: zfs get -H -p -o value [^ ]*written[^ ]* tank/[^ ]+$|^ok in 0\.012 s: zfs get -H -p -o value \S+ tank/\S+$~', $seen = zfsmDiagAnonRunning('ok in 0.012 s: zfs get -H -p -o value written@CanaryPre-2027 tank/CanaryWr')), $seen);
+same(false, strpos($seen, 'Canary'), 'no name in '.$seen);
 // Every system path the plugin's own code names stays whole: zfsmDiagSystemKnown has them all.
 $named = array();
 foreach (zfsmDiagFilesUnder(__DIR__.'/../zfs.master') as $file) {

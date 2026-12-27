@@ -3,10 +3,11 @@
 
 // Settings' Last Run of each result zfsmScheduleLastSave keeps, as words.
 define('ZFSM_SCHEDULE_LAST_SAID', array('worked' => 'worked', 'some_held' => 'worked, some held by an array check', 'held' => 'held by an array check',
-	'problem' => 'had a problem', 'skipped' => 'skipped', 'stopped' => 'stopped by an array stop'));
+	'problem' => 'had a problem', 'skipped' => 'skipped', 'unchanged' => 'nothing changed', 'stopped' => 'stopped by an array stop'));
 
-// The key of ZFSM_SCHEDULE_LAST_SAID for a run told as $type ('normal', 'skipped' or a problem's), $held: a check on the array held a send or copy of it.
+// The key of ZFSM_SCHEDULE_LAST_SAID for a run told as $type ('normal', 'skipped', 'unchanged' or a problem's), $held: a check on the array held a send or copy of it.
 function zfsmScheduleLastResult($type, $held) {
+	if ($type === 'unchanged') return $type;
 	if ($type !== 'normal' && $type !== 'skipped') return 'problem';
 	if ($held) return $type === 'normal' ? 'some_held' : 'held';
 	return $type === 'normal' ? 'worked' : 'skipped';

@@ -38,7 +38,7 @@ function zfsmScheduleNotifyHow($level, $hand) {
 	return array($hand || $level === 'all', !$hand && $level === 'none');
 }
 
-// $type 'skipped': a run that did not start, had nothing to do, or had its send held by a check; told only when every result is.
+// $type 'skipped': a run that did not start, had nothing to do, or had its send held by a check; told only when every result is, as is 'unchanged'.
 // Each result is saved as the Last Run of the run that started at $now, else when this is called (zfsmScheduleLastSave).
 function zfsmScheduleNotifier($id, $hand = false, $now = null) {
 	$level = zfsmScheduleNotifyLevel();
@@ -56,7 +56,7 @@ function zfsmScheduleNotifier($id, $hand = false, $now = null) {
 		}
 		zfsmScheduleLastSave($id, $started, zfsmScheduleLastResult($type, in_array('skipped', array_slice(zfsmJobToldTypes(), $told), true)));
 		zfsmJobTold($type);
-		if ($type === 'skipped') {
+		if ($type === 'skipped' || $type === 'unchanged') {
 			if ($every) zfsmScheduleNotice($title, $text, 'normal', $notice);
 			return;
 		}
@@ -310,6 +310,7 @@ function zfsmSnapshotByHand($zdataset, $recursive, $cfg, $now, $note = '') {
 // Run Now's run (scripts/schedule.php now): cron's, with each result notified (zfsmScheduleNotifier).
 function zfsmScheduleRunByHand($id, $cfg, $now) {
 	zfsmLog('Schedule '.$id.': started by Run Now in Settings', LOG_NOTICE);
+	zfsmUnchangedForget($id);
 	return zfsmScheduleRun($id, $cfg, $now, ZFSM_SCHEDULE_WAIT, zfsmScheduleNotifier($id, true, $now));
 }
 
