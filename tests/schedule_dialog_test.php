@@ -93,7 +93,7 @@ $saved = $save('tank/data', $part('days', $free, '1', 1), $part('hourly', '', ''
 $own = array_values(array_filter($stored(), function($job) { return $job['dataset'] === 'tank/data'; }));
 same(array('', 'usb/'), array_column($own, 'dest'), 'two records of tank/data');
 $at = sprintf(':%02d', $own[1]['minute']);
-same(array('saved' => true, 'why' => '', 'said' => 'Saved: a snapshot of each of 2 dataset(s) (tank/data and below) every Monday at '.$free.'; it keeps the newest 1 scheduled snapshots of each dataset. '
+same(array('saved' => true, 'why' => '', 'said' => 'Saved: a snapshot of each of 2 dataset(s) (tank/data and below) every Monday at '.$free.'; it keeps the newest 1 of each dataset\'s scheduled snapshots. '
 	.'Saved: a copy of each of 2 dataset(s) (tank/data and below) under usb every hour at '.$at.'; it keeps the newest 2 of the snapshots of each dataset it copies'), $saved, 'each part said');
 same(array(1, array()), array(count($read('cron.log')), preg_grep('/^(snapshot|send|receive|create) /', $read('calls.log'))), 'one crontab rebuild, nothing taken or copied');
 same($fields('hourly', '00:00', null, '2') + array('under' => 'usb', 'server' => '', 'servers' => array(), 'hosts' => array(), 'inherited' => $every, 'skipped' => ''), $copies('tank/data'), 'the dialog starts at its own');
@@ -112,7 +112,7 @@ same('Nothing was saved: Snapshots: under Cron line, in the minute, 50-10 goes f
 $from = time();
 $cronned = $save('tank/data', $part('cron', $line, '', 1), $part('hourly', '', '', 2, 'usb'));
 $nextAt = function($at, $now) { return date(date('Y', $at) === date('Y', $now) ? 'D j M H:i' : 'D j M Y H:i', $at); };
-$next = function($now) use ($line, $nextAt) { return 'Saved: a snapshot of each of 2 dataset(s) (tank/data and below) on the cron line '.$line.', next at '.$nextAt(zfsmScheduleNext(array('every' => 'cron', 'cron' => $line), $now), $now).'; it keeps the newest 1 scheduled snapshots of each dataset. '; };
+$next = function($now) use ($line, $nextAt) { return 'Saved: a snapshot of each of 2 dataset(s) (tank/data and below) on the cron line '.$line.', next at '.$nextAt(zfsmScheduleNext(array('every' => 'cron', 'cron' => $line), $now), $now).'; it keeps the newest 1 of each dataset\'s scheduled snapshots. '; };
 same(array(true, true, array('every' => 'cron', 'time' => $line, 'days' => range(0, 6), 'keep' => '1')),
 	array($cronned['saved'], strpos($cronned['said'], $next($from)) === 0 || strpos($cronned['said'], $next(time())) === 0, array_intersect_key(zfsmScheduleDialogPreview('tank/data', $cfg), array_flip(array('every', 'time', 'days', 'keep')))),
 	'Snapshots on a cron line: '.$cronned['said']);

@@ -351,7 +351,7 @@ function zfsmScheduleWhen($job) {
 
 function zfsmScheduleKeepText($job) {
 	$kept = zfsmKeepWords($job['keep']);
-	if (zfsmScheduleSnapshotsOnly($job)) return $kept !== '' ? 'keeps '.$kept.' scheduled snapshots of each dataset' : 'keeps all it takes';
+	if (zfsmScheduleSnapshotsOnly($job)) return $kept !== '' ? 'keeps '.$kept.' of each dataset\'s scheduled snapshots' : 'keeps all it takes';
 	$of = zfsmScheduleCopiesUnder($job) ? ' of the snapshots of each dataset it copies' : ' of its snapshots';
 	return ($kept !== '' ? 'keeps '.$kept.$of : 'keeps all its snapshots').zfsmScheduleCopyKeepsText($job);
 }

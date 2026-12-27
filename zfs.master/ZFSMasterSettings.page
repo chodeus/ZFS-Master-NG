@@ -267,7 +267,7 @@ _(Hosts (SSH))_:
 : <span id="zfsm-send-hosts"><?=zfsmReplicaRemotesHtml(zfsmReplicaRemotes('hosts'), 'hosts')?></span> <span id="zfsm-send-hosts-status" style="color:#e22828"></span>
 
 :zc_settings_send_hosts_plug:
-> Other servers to send copies to, without ZFS Master NG there. **Test** says which copies each takes. Under each is the line for its user's SSH authorized keys; it can run any command there. [ZFS Hosts](https://github.com/chodeus/ZFS-Master-NG/wiki/Settings#zfs-hosts)
+> Other servers to send copies to, without ZFS Master NG there, and any server folder copies go to. **Test** says which copies each takes. Under each is the line for its user's SSH authorized keys; it can run any command there. [ZFS Hosts](https://github.com/chodeus/ZFS-Master-NG/wiki/Settings#zfs-hosts)
 :end
 
 _(Add A Server)_:
@@ -420,11 +420,17 @@ _(Copy Every Dataset to a Folder)_:
 > Copies the files of every dataset in every pool into a folder, as a mirror or dated versions: `cache/appdata` goes into `<folder>/cache_appdata`. A dataset's own folder copy into that folder takes its place. [Folder copies](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#copy-every-dataset-to-a-folder)
 :end
 
+_(Server)_:
+: <select id="zfsm-foldersched-server">
+	<?=mk_option($zfsm_foldersched['server'], '', _('This server'))?>
+	<?=zfsmReplicaServerOptions($zfsm_foldersched['server'], array('hosts'))?>
+  </select>
+
 _(Folder)_:
 : <input type="text" id="zfsm-foldersched-folder" maxlength="4095" placeholder="/mnt/disk1/backup" value="<?=zfsmHtml($zfsm_foldersched['dest'])?>">
 
 :zc_settings_foldersched_folder_plug:
-> A folder already there under /mnt, on a disk or pool.
+> A folder already there: under /mnt here, on a disk or pool, or by its full path on a host. Give each server that copies to a host its own there. [Folder copies to a host](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#folder-copies-to-a-host)
 :end
 
 _(Copy)_:
@@ -571,15 +577,18 @@ function zfsmSendKey() {
 		$('#zfsm-send-hosts').html(answer.hosts_html);
 	});
 }
-// After an Add or Remove: both lists, and Server's options (all but This server), which keep what it has chosen; synced, as its
-// choice may be a ZFS host no longer, or now (Copy Keeps).
+// What each Server has chosen, sent with an Add or Remove so its answer keeps it.
+function zfsmSendChosen() { return {server: $('#zfsm-copysched-server').val(), folder_server: $('#zfsm-foldersched-server').val()}; }
+// After an Add or Remove: both lists, and each Server's options (all but This server); synced, as a choice may be a host no longer, or now (Copy Keeps).
 function zfsmSendServersShown(answer) {
 	$('#zfsm-send-servers').html(answer.servers_html);
 	$('#zfsm-send-hosts').html(answer.hosts_html);
-	var server = $('#zfsm-copysched-server');
-	server.children().slice(1).remove();
-	server.append(answer.server_options);
-	zfsmEverySync('zfsm-copysched');
+	$.each({'zfsm-copysched': answer.server_options, 'zfsm-foldersched': answer.folder_options}, function(prefix, options) {
+		var server = $('#' + prefix + '-server');
+		server.children().slice(1).remove();
+		server.append(options);
+		zfsmEverySync(prefix);
+	});
 }
 function zfsmSendScan() {
 	var asked = {list: $('#zfsm-send-list').val(), host: $('#zfsm-send-host').val(), port: $('#zfsm-send-port').val()};
@@ -608,7 +617,7 @@ function zfsmSendAdd() {
 	found.children('.zfsm-send-refused').remove();
 	// Off while it runs: a second click would answer "already a server here" for an Add that worked.
 	var controls = found.find('input').prop('disabled', true);
-	zfsmSendPost($.extend({cmd: 'replicaadd', name: $('#zfsm-send-name').val(), user: $('#zfsm-send-user').val(), server: $('#zfsm-copysched-server').val()}, zfsm_send_found), function(answer) {
+	zfsmSendPost($.extend({cmd: 'replicaadd', name: $('#zfsm-send-name').val(), user: $('#zfsm-send-user').val()}, zfsmSendChosen(), zfsm_send_found), function(answer) {
 		if (!answer.error) zfsmSendServersShown(answer);
 		// A host key read since keeps its fields and its Add.
 		if (ask !== zfsm_send_asked) return;
@@ -623,7 +632,7 @@ function zfsmSendAdd() {
 	});
 }
 function zfsmSendRemove(name, list) {
-	zfsmSendPost({cmd: 'replicaremove', name: name, list: list, server: $('#zfsm-copysched-server').val()}, function(answer) {
+	zfsmSendPost($.extend({cmd: 'replicaremove', name: name, list: list}, zfsmSendChosen()), function(answer) {
 		$('#zfsm-send-' + (list === 'hosts' ? 'hosts' : 'servers') + '-status').text(answer.error || '');
 		if (!answer.error) zfsmSendServersShown(answer);
 	});

@@ -195,7 +195,7 @@ putenv('ZFSM_TEST_SERVE='.$work.'/lost_serve.php');
 $reset();
 same(1, zfsmScheduleRun($id, $cfg, $t + 12600), 'a run that loses nas');
 same(array('zfsm-replica 1 hello'), $read('lost'), 'asks nas once after');
-same(1, $logged('/ Schedule '.$id.': Scheduled copies under copies on server nas: 1 of 3 dataset\(s\) copied\. .*tank\/san\/kid and the datasets after it were not copied: .*It is tried again in \d+ seconds/'), 'and says the rest wait');
+same(1, $logged('/ Schedule '.$id.': Scheduled copies under copies on server nas: 1 of 3 dataset\(s\) copied\. .*tank\/san\/kid and the datasets after it were not copied: .*It can be tried again in \d+ seconds/'), 'and says the rest wait');
 putenv('ZFSM_TEST_SERVE='.__DIR__.'/fixtures/fake_ssh_serve.php');
 @unlink($work.'/lost');
 $pool('datasets', array_values(preg_grep('~^(backup/replicas/tower/copies/)?tank/da\t~', $read('pool/datasets'), PREG_GREP_INVERT)));

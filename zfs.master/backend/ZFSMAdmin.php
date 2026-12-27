@@ -209,8 +209,9 @@ try {
 			elseif ($command === 'replicaremove') $why = zfsmReplicaRemoteRemove($name, $list);
 			elseif ($list === 'hosts') $why = zfsmReplicaHostAdd($name, zfsmPostString('host'), zfsmPostDigits('port', 5, 0), zfsmPostString('user'), zfsmPostString('key'), zfsmPostString('fingerprint'));
 			else $why = zfsmReplicaRemoteAdd($name, zfsmPostString('host'), zfsmPostDigits('port', 5, 0), zfsmPostString('key'), zfsmPostString('fingerprint'));
-			// Server's options keep what the page has chosen.
-			echo zfsmJson($why !== '' ? array('error' => $why) : zfsmReplicaListsHtml() + array('server_options' => zfsmReplicaServerOptions(zfsmPostString('server'))));
+			// Each Server's options keep what the page has chosen there; folder copies go to hosts only.
+			echo zfsmJson($why !== '' ? array('error' => $why) : zfsmReplicaListsHtml() + array('server_options' => zfsmReplicaServerOptions(zfsmPostString('server')),
+				'folder_options' => zfsmReplicaServerOptions(zfsmPostString('folder_server'), array('hosts'))));
 			break;
 
 		case 'replicatest':
@@ -318,18 +319,18 @@ try {
 		case 'schedulefolder':
 			// The Schedules dialog's Folder Copy: a dataset's folder copy, a new one or the one id names; copy: 'mirror' or 'versions', with keep.
 			echo zfsmScheduleSavedJson(zfsmScheduleFolderSave(zfsmPostString('zdataset'), zfsmPostString('id'), zfsmPostString('every'), zfsmPostString('folder'), zfsmPostString('time'),
-				zfsmPostString('days'), zfsmPostString('copy'), zfsmPostKeep(), $zfsm_cfg), $zfsm_cfg);
+				zfsmPostString('days'), zfsmPostString('copy'), zfsmPostKeep(), $zfsm_cfg, ZFSM_SCHEDULE_COUNT_WAIT, zfsmPostString('server')), $zfsm_cfg);
 			break;
 
 		case 'schedulefolderout':
 			// The Schedules dialog's Leave Out: a dataset and those below out of the folder copies from above into one folder. Put Back is scheduleremove.
-			echo zfsmScheduleSavedJson(zfsmScheduleFolderLeaveOut(zfsmPostString('zdataset'), zfsmPostString('folder'), $zfsm_cfg), $zfsm_cfg);
+			echo zfsmScheduleSavedJson(zfsmScheduleFolderLeaveOut(zfsmPostString('zdataset'), zfsmPostString('folder'), $zfsm_cfg, zfsmPostString('server')), $zfsm_cfg);
 			break;
 
 		case 'schedulefolders':
 			// Settings' Copy Every Dataset to a Folder.
 			echo zfsmScheduleSavedJson(zfsmScheduleFoldersSave(zfsmPostString('folder'), zfsmPostString('every'), zfsmPostString('time'), zfsmPostString('days'), zfsmPostString('copy'),
-				zfsmPostKeep(), $zfsm_cfg, ZFSM_SCHEDULE_COUNT_WAIT, zfsmPostLeaveOut()), $zfsm_cfg);
+				zfsmPostKeep(), $zfsm_cfg, ZFSM_SCHEDULE_COUNT_WAIT, zfsmPostLeaveOut(), zfsmPostString('server')), $zfsm_cfg);
 			break;
 
 		case 'schedulecopies':

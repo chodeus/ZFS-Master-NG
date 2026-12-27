@@ -37,6 +37,7 @@ const dom = new JSDOM('<!doctype html><body><span id="zfsm-send-key"></span><spa
   + '<dt>Copy Keeps:</dt><dd><input id="zfsm-copysched-copy-keeps" value=" 30D "></dd><dt>Leave Out:</dt><dd><input id="zfsm-copysched-leave-out" value=" appdata, backup_* "></dd>'
   + '<dt>&nbsp;</dt><dd><input type="button" id="zfsm-copysched-save"> <span id="zfsm-copysched-status"></span></dd>'
   + '<dt>Copy Every Dataset to a Folder:</dt><dd><select id="zfsm-foldersched-every"><option value="off" selected>Off</option><option value="hourly">Every hour</option><option value="days">On days</option><option value="monthly">Monthly</option><option value="cron">Custom (cron)</option></select></dd>'
+  + '<dt>Server:</dt><dd><select id="zfsm-foldersched-server"><option value="" selected>This server</option><option value="box" data-host>box</option></select></dd>'
   + '<dt>Folder:</dt><dd><input id="zfsm-foldersched-folder" value="/mnt/disk1/Cold Storage "></dd>'
   + '<dt>Copy:</dt><dd><select id="zfsm-foldersched-copy"><option value="mirror" selected>Mirror</option><option value="versions">Dated versions</option></select></dd>'
   + '<dt>Days:</dt><dd><span id="zfsm-foldersched-days"><input type="checkbox" class="zfsm-foldersched-day" value="2" checked><input type="checkbox" class="zfsm-foldersched-day" value="4" checked>'
@@ -94,7 +95,7 @@ add.trigger('click');
 assert.deepEqual([add.prop('disabled'), $('#zfsm-send-found input[type=checkbox]').prop('disabled')], [true, true], 'Add and its box are off while it runs');
 // Copied out of jsdom's realm: strict deepEqual compares prototypes too.
 const refused = posts.pop();
-assert.deepEqual({...refused.data}, {cmd: 'replicaadd', name: 'nas', user: 'root', server: '', list: 'remotes', host: '10.0.20.11', port: '2222', key: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:abc'});
+assert.deepEqual({...refused.data}, {cmd: 'replicaadd', name: 'nas', user: 'root', server: '', folder_server: '', list: 'remotes', host: '10.0.20.11', port: '2222', key: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:abc'});
 
 // A refused Add says why beside the host key read and keeps its Add: a name put right goes without another read.
 refused.done({error: 'nas is already a server here; remove it first to change it'});
@@ -105,11 +106,13 @@ $('#zfsm-send-name').val('nas2');
 add.trigger('click');
 assert.equal(text('zfsm-send-found').includes('already a server'), false, 'the reason goes when Add runs again');
 const again = posts.pop();
-assert.deepEqual({...again.data}, {cmd: 'replicaadd', name: 'nas2', user: 'root', server: '', list: 'remotes', host: '10.0.20.11', port: '2222', key: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:abc'}, 'the same host key goes with the new name');
-again.done({servers_html: '<span>nas2</span>', hosts_html: 'None yet', server_options: '<option value="nas">nas</option><option value="nas2">nas2</option>'});
+assert.deepEqual({...again.data}, {cmd: 'replicaadd', name: 'nas2', user: 'root', server: '', folder_server: '', list: 'remotes', host: '10.0.20.11', port: '2222', key: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:abc'}, 'the same host key goes with the new name');
+again.done({servers_html: '<span>nas2</span>', hosts_html: 'None yet', server_options: '<option value="nas">nas</option><option value="nas2">nas2</option>', folder_options: '<option value="box" data-host>box</option>'});
 assert.deepEqual([text('zfsm-send-found'), $('#zfsm-send-name').val(), $('#zfsm-send-host').val(), text('zfsm-send-servers')], ['', '', '', 'nas2'], 'an Add that worked lists the server and clears the read and its fields');
 const serverChoice = () => [[...$('#zfsm-copysched-server option').map((i, option) => option.value + ':' + option.textContent)], $('#zfsm-copysched-server').val()];
 assert.deepEqual(serverChoice(), [[':This server', 'nas:nas', 'nas2:nas2'], ''], 'and Server offers it, This server still chosen');
+const folderChoice = () => [[...$('#zfsm-foldersched-server option').map((i, option) => option.value + ':' + option.textContent)], $('#zfsm-foldersched-server').val()];
+assert.deepEqual(folderChoice(), [[':This server', 'box:box'], ''], 'folder copies\' Server offers the hosts alone');
 
 // A scan's answer for an address changed since is dropped: nothing to add for the old one.
 window.zfsmSendScan();
@@ -135,15 +138,15 @@ const late = posts.pop();
 $('#zfsm-send-host').val('10.0.20.12').trigger('input');
 window.zfsmSendScan();
 posts.pop().done({key: 'ssh-ed25519 BBBB', fingerprint: 'SHA256:def'});
-late.done({servers_html: '<span>nas</span>', hosts_html: 'None yet', server_options: '<option value="nas">nas</option><option value="nas2">nas2</option>'});
+late.done({servers_html: '<span>nas</span>', hosts_html: 'None yet', server_options: '<option value="nas">nas</option><option value="nas2">nas2</option>', folder_options: '<option value="box" data-host>box</option>'});
 assert.deepEqual([$('#zfsm-send-found input[type=button]').length, $('#zfsm-send-host').val(), text('zfsm-send-servers')], [1, '10.0.20.12', 'nas'], 'the newer read keeps its Add and address');
 
 // A Remove sends what Server has chosen, and its answer redraws Server's options with that choice kept.
 $('#zfsm-copysched-server').val('nas2');
 window.zfsmSendRemove('nas', 'remotes');
 const removed = posts.pop();
-assert.deepEqual({...removed.data}, {cmd: 'replicaremove', name: 'nas', list: 'remotes', server: 'nas2'});
-removed.done({servers_html: '<span>nas2</span>', hosts_html: 'None yet', server_options: '<option value="nas2" selected>nas2</option>'});
+assert.deepEqual({...removed.data}, {cmd: 'replicaremove', name: 'nas', list: 'remotes', server: 'nas2', folder_server: ''});
+removed.done({servers_html: '<span>nas2</span>', hosts_html: 'None yet', server_options: '<option value="nas2" selected>nas2</option>', folder_options: '<option value="box" data-host>box</option>'});
 assert.deepEqual([text('zfsm-send-servers'), serverChoice()], ['nas2', [[':This server', 'nas2:nas2'], 'nas2']], 'the removed server goes from Server, and nas2 stays chosen');
 window.zfsmSendRemove('nas2', 'remotes');
 posts.pop().done({error: 'Could not save /boot/config/plugins/zfs.master/ssh/remotes.json'});
@@ -152,9 +155,13 @@ assert.deepEqual([text('zfsm-send-servers-status'), serverChoice()], ['Could not
 const keepsShown = () => window.document.getElementById('zfsm-copysched-copy-keeps').closest('dd').style.display;
 $('#zfsm-copysched-server').append('<option value="box" data-host>box</option>').val('box').trigger('change');
 assert.equal(keepsShown(), '', 'a ZFS host chosen shows Copy Keeps');
+$('#zfsm-foldersched-server').val('box');
 window.zfsmSendRemove('box', 'hosts');
-posts.pop().done({servers_html: '<span>nas2</span>', hosts_html: 'None yet', server_options: '<option value="nas2">nas2</option><option value="box" selected>box</option>'});
-assert.deepEqual([serverChoice()[1], keepsShown()], ['box', 'none'], 'its Remove keeps box chosen and hides Copy Keeps');
+const unhosted = posts.pop();
+assert.deepEqual([unhosted.data.server, unhosted.data.folder_server], ['box', 'box'], 'Remove sends what each Server has chosen');
+unhosted.done({servers_html: '<span>nas2</span>', hosts_html: 'None yet', server_options: '<option value="nas2">nas2</option><option value="box" selected>box</option>', folder_options: '<option value="box" selected>box</option>'});
+assert.deepEqual([serverChoice()[1], keepsShown(), folderChoice()], ['box', 'none', [[':This server', 'box:box'], 'box']], 'its Remove keeps box chosen in each and hides Copy Keeps');
+$('#zfsm-foldersched-server').val('');
 $('#zfsm-copysched-server').html('<option value="" selected>This server</option><option value="nas">nas</option>');
 
 // A host: its user shows, a kind changed after a read needs the host key read again, and Add, Test and Remove name the hosts list.
@@ -173,9 +180,10 @@ assert.match(text('zfsm-send-found'), /^Host key SHA256:abc  matches the host's 
 $('#zfsm-send-found input[type=checkbox]').prop('checked', true).trigger('change');
 $('#zfsm-send-found input[type=button]').trigger('click');
 const hostAdd = posts.pop();
-assert.deepEqual({...hostAdd.data}, {cmd: 'replicaadd', name: 'box', user: 'backup', server: '', list: 'hosts', host: '10.0.20.21', port: '2222', key: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:abc'}, 'Add sends the host\'s user');
-hostAdd.done({servers_html: '<span>nas</span>', hosts_html: '<span>box</span>', server_options: '<option value="nas">nas</option>'});
+assert.deepEqual({...hostAdd.data}, {cmd: 'replicaadd', name: 'box', user: 'backup', server: '', folder_server: '', list: 'hosts', host: '10.0.20.21', port: '2222', key: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:abc'}, 'Add sends the host\'s user');
+hostAdd.done({servers_html: '<span>nas</span>', hosts_html: '<span>box</span>', server_options: '<option value="nas">nas</option>', folder_options: '<option value="box" data-host>box</option>'});
 assert.deepEqual([text('zfsm-send-hosts'), text('zfsm-send-servers'), text('zfsm-send-found')], ['box', 'nas', ''], 'both lists redraw');
+assert.deepEqual(folderChoice(), [[':This server', 'box:box'], ''], 'and folder copies\' Server offers the host added');
 $('#zfsm-send-hosts').html('<span id="zfsm-send-626f78"></span>');
 window.zfsmSendTest('box', 'zfsm-send-626f78', 'hosts');
 const hostTest = posts.pop();
@@ -479,20 +487,20 @@ assert.equal(onStart.data.every, 'start', 'and its Save sends it');
 // Its answer turns the Saves back on, which the tests of a repeat's Edit below expect.
 onStart.done({said: 'Saved'});
 
-// Copy Every Dataset to a Folder: Folder, Copy and Leave Out with any repeat, Versions To Keep for Dated versions; Save sends the Folder as typed,
+// Copy Every Dataset to a Folder: Server, Folder, Copy and Leave Out with any repeat, Versions To Keep for Dated versions; Save sends the Folder as typed,
 // Copy and Versions To Keep, its answer its own.
-const folderShown = () => ['zfsm-foldersched-folder', 'zfsm-foldersched-copy', 'zfsm-foldersched-days', 'zfsm-foldersched-time', 'zfsm-foldersched-cron', 'zfsm-foldersched-keep',
+const folderShown = () => ['zfsm-foldersched-server', 'zfsm-foldersched-folder', 'zfsm-foldersched-copy', 'zfsm-foldersched-days', 'zfsm-foldersched-time', 'zfsm-foldersched-cron', 'zfsm-foldersched-keep',
   'zfsm-foldersched-leave-out'].map(id => window.document.getElementById(id).closest('dd').style.display);
-assert.deepEqual(folderShown(), ['none', 'none', 'none', 'none', 'none', 'none', 'none'], 'Off on load shows none of its other rows');
+assert.deepEqual(folderShown(), ['none', 'none', 'none', 'none', 'none', 'none', 'none', 'none'], 'Off on load shows none of its other rows');
 $('#zfsm-foldersched-every').val('hourly').trigger('change');
-assert.deepEqual(folderShown(), ['', '', 'none', 'none', 'none', 'none', ''], 'Every hour shows Folder, Copy and Leave Out; a Mirror, no Versions To Keep');
+assert.deepEqual(folderShown(), ['', '', '', 'none', 'none', 'none', 'none', ''], 'Every hour shows Server, Folder, Copy and Leave Out; a Mirror, no Versions To Keep');
 $('#zfsm-foldersched-copy').val('versions').trigger('change');
-assert.deepEqual(folderShown(), ['', '', 'none', 'none', 'none', '', ''], 'Dated versions shows Versions To Keep');
+assert.deepEqual(folderShown(), ['', '', '', 'none', 'none', 'none', '', ''], 'Dated versions shows Versions To Keep');
 $('#zfsm-foldersched-every').val('days').trigger('change');
-assert.deepEqual(folderShown(), ['', '', '', '', 'none', '', ''], 'On days shows Days and Starts At too');
+assert.deepEqual(folderShown(), ['', '', '', '', '', 'none', '', ''], 'On days shows Days and Starts At too');
 window.zfsmEverySave('zfsm-foldersched', 'schedulefolders');
 const folders = posts.pop();
-assert.deepEqual({...folders.data}, {cmd: 'schedulefolders', every: 'days', time: '05:15', days: '2,4', copy: 'versions', keep: ' 7d ', folder: '/mnt/disk1/Cold Storage ', leave_out: ' appdata '},
+assert.deepEqual({...folders.data}, {cmd: 'schedulefolders', every: 'days', time: '05:15', days: '2,4', copy: 'versions', keep: ' 7d ', folder: '/mnt/disk1/Cold Storage ', server: '', leave_out: ' appdata '},
   'its Save sends Folder, Copy, Versions To Keep and Leave Out');
 assert.deepEqual([$('#zfsm-foldersched-save').prop('disabled'), $('#zfsm-snapsched-save').prop('disabled'), $('#zfsm-copysched-save').prop('disabled'), text('zfsm-foldersched-status'), text('zfsm-copysched-status')],
   [true, true, true, 'Saving…', 'Saved'], 'every Save is off while it saves, and its answer goes under its own');
@@ -505,14 +513,18 @@ posts.pop().done({said: 'Saved'});
 $('#zfsm-foldersched-copy').val('mirror').trigger('change');
 $('#zfsm-foldersched-every').val('cron').trigger('change');
 $('#zfsm-foldersched-cron').val('0 4 * * *');
-assert.deepEqual(folderShown(), ['', '', 'none', 'none', '', 'none', ''], 'Custom (cron) shows Cron Line in place of Days and Starts At; a Mirror again, no Versions To Keep');
+assert.deepEqual(folderShown(), ['', '', '', 'none', 'none', '', 'none', ''], 'Custom (cron) shows Cron Line in place of Days and Starts At; a Mirror again, no Versions To Keep');
 window.zfsmEverySave('zfsm-foldersched', 'schedulefolders');
 assert.deepEqual([posts.at(-1).data.time, posts.at(-1).data.copy], ['0 4 * * *', 'mirror'], 'and its Save sends the Cron Line as the time, and Mirror');
 posts.pop().done({error: 'Nothing was saved: under Folder, name a folder under /mnt, such as /mnt/disk1/backup'});
 assert.deepEqual([text('zfsm-foldersched-status'), window.document.getElementById('zfsm-foldersched-status').style.color], ['Nothing was saved: under Folder, name a folder under /mnt, such as /mnt/disk1/backup', 'rgb(226, 40, 40)'],
   'a refusal says why in red');
+$('#zfsm-foldersched-server').val('box').trigger('change');
+window.zfsmEverySave('zfsm-foldersched', 'schedulefolders');
+assert.deepEqual([posts.at(-1).data.server, folderShown()], ['box', ['', '', '', 'none', 'none', '', 'none', '']], 'a host picked shows the same rows, and its Save sends it');
+posts.pop().done({said: 'Saved'});
 $('#zfsm-foldersched-every').val('off').trigger('change');
-assert.deepEqual(folderShown(), ['none', 'none', 'none', 'none', 'none', 'none', 'none'], 'Off hides them again');
+assert.deepEqual(folderShown(), ['none', 'none', 'none', 'none', 'none', 'none', 'none', 'none'], 'Off hides them again');
 window.zfsmEverySave('zfsm-foldersched', 'schedulefolders');
 assert.equal(posts.at(-1).data.every, 'off', 'and its Save sends Off');
 posts.pop().done({said: 'Copy Every Dataset to a Folder is off; the copies it made stay'});

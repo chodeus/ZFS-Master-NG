@@ -1,5 +1,5 @@
 <?php
-// Folder copies on a host (Settings, Hosts (SSH)): what a run asks of the folder there, each one line on the run's connection ($far, zfsmFolderHostOpen's), and
+// Folder copies on a host (Settings, Hosts (SSH)): what a run or Save asks of the folder there, each one line on its connection ($far, zfsmFolderHostOpen's), and
 // rsync's words for a copy there. Of a folder here: ZFSMFolderPlace.php, ZFSMFolderRsync.php and ZFSMFolderVersions.php.
 
 // Whether $job's folder copy can be on its host: a mirror or dated versions with 'on', where what its folder is on was mounted there at Save (zfsmFolderHostOff), or a None.
@@ -8,11 +8,12 @@ function zfsmFolderHostValid($job) {
 	return zfsmReplicaSenderName($job['server'] ?? null) && ($job['folder'] === 'none' || (in_array($job['folder'], array('mirror', 'versions'), true) && ($on === '/' || zfsmFolderPathValid($on, $job['server']))));
 }
 
-// The connection $job's run copies on (zfsmReplicaHostConnect) with its 'on', null for this server, or array('error' => why). zfsmReplicaDisconnect ends it.
+// The connection $job's run copies on (zfsmReplicaHostConnect) with its 'on' (null at Save, which finds it), null for this server, or array('error' => why).
+// zfsmReplicaDisconnect ends it.
 function zfsmFolderHostOpen($job) {
 	if ($job['server'] === '') return null;
 	$host = zfsmReplicaRemote($job['server'], 'hosts');
-	return is_string($host) ? array('error' => $host) : zfsmReplicaHostConnect($host, 'rsync') + array('on' => $job['on']);
+	return is_string($host) ? array('error' => $host) : zfsmReplicaHostConnect($host, 'rsync') + array('on' => $job['on'] ?? null);
 }
 
 // Why $folder there is, by $mounts, not on what it was on at Save; '' when it is. With its disk not mounted a copy would fill the host's own.
@@ -31,16 +32,51 @@ function zfsmFolderHostAsk($far, $script, $paths, $words) {
 	return in_array($said[0], $words, true) ? $said : array('', $far['remote']['name'].' answered with '.($said[0] !== '' ? $said[0] : 'nothing'));
 }
 
-// $dest there, as zfsmFolderPlace answers for one here. The last line is a dot, as an answer is trimmed and a folder's name may end in a space.
+// $dest there, as zfsmFolderPlace answers for one here; refused when it is not on what it was on at Save.
 function zfsmFolderHostPlace($far, $dest) {
-	list($found, $rest) = zfsmFolderHostAsk($far, 'cd -P "$1" 2>/dev/null || { echo missing; exit 0; }; echo there; cat /proc/self/mounts; echo; pwd -P; echo .', array($dest), array('missing', 'there'));
-	if ($found === '') return array(null, 'the folder could not be read: '.rtrim($rest, '.').'. Folder: '.$dest);
-	if ($found === 'missing') return array(null, 'the folder is not there, or its login there may not open it: is the disk or pool it is on mounted? Folder: '.$dest);
-	list($mounts, $real) = explode("\n\n", "\n".$rest, 2) + array('', '');
-	$mounts = zfsmFolderMountsOf(explode("\n", $mounts));
-	$place = zfsmFolderPlaceOn($dest, (string)substr($real, 0, -2), $mounts);
+	list($place, $mounts) = zfsmFolderHostFound($far, $dest);
 	$off = $place[0] === null ? '' : zfsmFolderHostOff($far, $place[0], $mounts);
 	return $off === '' ? $place : array(null, $off.': is that mounted there? Folder: '.$dest);
+}
+
+// zfsmFolderPlace's answer for $dest there, the mounts there, and whether its login may write in it. The last line is a dot, as an answer is trimmed and a folder's name may end in a space.
+function zfsmFolderHostFound($far, $dest) {
+	list($found, $rest) = zfsmFolderHostAsk($far, 'cd -P "$1" 2>/dev/null || { echo missing; exit 0; }; [ -w . ] && echo there || echo kept; cat /proc/self/mounts; echo; pwd -P; echo .', array($dest), array('missing', 'there', 'kept'));
+	if ($found === '') return array(array(null, 'the folder could not be read: '.rtrim($rest, '.').'. Folder: '.$dest), null, false);
+	if ($found === 'missing') return array(array(null, 'the folder is not there, or its login there may not open it: is the disk or pool it is on mounted? Folder: '.$dest), null, false);
+	list($mounts, $real) = explode("\n\n", "\n".$rest, 2) + array('', '');
+	$mounts = zfsmFolderMountsOf(explode("\n", $mounts));
+	return array(zfsmFolderPlaceOn($dest, (string)substr($real, 0, -2), $mounts), $mounts, $found === 'there');
+}
+
+// Save's look at $job's folder on its host: array($job with its 'on', what Save says of it), or array(null, why no copy goes there).
+function zfsmFolderHostSaved($job) {
+	try {
+		return zfsmWithDeadline(ZFSM_SCHEDULE_COVER_WAIT, function() use ($job) {
+			$far = zfsmFolderHostOpen($job);
+			if (isset($far['error'])) return array(null, $far['error']);
+			try {
+				list(list($place, $why), $mounts, $writes) = zfsmFolderHostFound($far, $job['dest']);
+			} finally {
+				zfsmReplicaDisconnect($far);
+			}
+			if ($place === null) return array(null, $why);
+			$on = zfsmFolderMountOf($place, $mounts)[0];
+			$said = array($on === '/' ? 'The folder is on the system disk of '.$job['server'].': if it belongs on another disk, mount that there and save again' : '',
+				$far['run'] === 'allow' ? 'It copies as '.zfsmReplicaHostAs($far['remote'], 'rsync', $far) : '',
+				$writes ? '' : $far['remote']['user'].' may not write in the folder now: no run can make a dataset\'s folder there until it may');
+			return array(array('on' => $on) + $job, implode('. ', array_filter($said)));
+		});
+	} catch (ZFSMTimeout $timeout) {
+		return array(null, 'no answer from '.$job['server'].' in time ('.$timeout->getMessage().')');
+	}
+}
+
+// What Save says of $job, put in the folder of $was, the same copy as it was saved before, when what the folder was on is not mounted there now; '' when it is.
+// On the system disk, zfsmFolderHostSaved says so.
+function zfsmFolderHostUncovered($was, $job) {
+	if ($was === null || !zfsmFolderInto($job['dest'], $job['server'])($was) || strpos($was['on'] ?? '', ($job['on'] ?? '').'/') !== 0) return '';
+	return 'The folder is on '.$job['on'].' there now, not on '.$was['on'].' as when it was last saved: if that should be mounted, mount it and save again';
 }
 
 // The dated versions at $place there, complete or not, by name; or that they could not be read, as zfsmFolderVersionStart and zfsmFolderMirrorHeld say it.

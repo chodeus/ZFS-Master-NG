@@ -969,8 +969,8 @@ same(1, zfsmRunReplicate('tank/data', 'e', 'data', null, false, 'nas'), 'a serve
 $refused = 'Nothing answers SSH at 10.0.20.11 port 22: turn SSH on there (Settings, Management Access, Use SSH), or check the port. ssh said: ssh: connect to host 10.0.20.11 port 22: Connection refused';
 same(array('warning: Replication of tank/data to data on server nas not started: '.$refused), $read('notify-detail.log'), 'says what to do');
 same(array(1, 0, 0), $logins(array_map(function($line) { return strpos($line, 'known ') === 0 ? 'login' : $line; }, $ssh())), 'after one try');
-same(1, preg_match('/^'.preg_quote($refused, '/').'\. It is tried again in (?:29|30) seconds$/D', zfsmReplicatePreview('tank/data', 'e', 'data', $cfg, 'nas')['error']), 'the dialog says when it is tried again');
-same(1, preg_match('/^'.preg_quote($refused, '/').'\. It is tried again in (?:29|30) seconds$/D', zfsmReplicaHello(zfsmReplicaRemote('nas'))['error'] ?? ''), 'and so does Settings\' Test');
+same(1, preg_match('/^'.preg_quote($refused, '/').'\. It can be tried again in (?:29|30) seconds$/D', zfsmReplicatePreview('tank/data', 'e', 'data', $cfg, 'nas')['error']), 'the dialog says when it is tried again');
+same(1, preg_match('/^'.preg_quote($refused, '/').'\. It can be tried again in (?:29|30) seconds$/D', zfsmReplicaHello(zfsmReplicaRemote('nas'))['error'] ?? ''), 'and so does Settings\' Test');
 same(array(), $ssh(), 'without trying');
 putenv('ZFSM_TEST_SSH_FAIL');
 touch(zfsmReplicaDownFile('nas'), time() - ZFSM_REPLICA_RETRY);
@@ -985,13 +985,13 @@ same(array('area' => 'backup/replicas/tower'), zfsmReplicaHello(zfsmReplicaRemot
 putenv('ZFSM_TEST_SSH_LOST=hello');
 same(array('error' => 'The connection to nas dropped'), zfsmReplicaHello(zfsmReplicaRemote('nas')), 'a hello whose end there is lost after its answer is no answer');
 putenv('ZFSM_TEST_SSH_LOST');
-same(1, preg_match('/^The connection to nas dropped\. It is tried again in (?:29|30) seconds$/D', zfsmReplicaHello(zfsmReplicaRemote('nas'))['error'] ?? ''), 'and the wait says so');
+same(1, preg_match('/^The connection to nas dropped\. It can be tried again in (?:29|30) seconds$/D', zfsmReplicaHello(zfsmReplicaRemote('nas'))['error'] ?? ''), 'and the wait says so');
 touch(zfsmReplicaDownFile('nas'), time() - ZFSM_REPLICA_RETRY);
 putenv('ZFSM_TEST_SSH_FAIL=root@10.0.20.11: Permission denied (publickey,password,keyboard-interactive).');
 zfsmReplicaHello(zfsmReplicaRemote('nas'));
 putenv('ZFSM_TEST_SSH_FAIL');
 $waited = zfsmReplicaHello(zfsmReplicaRemote('nas'))['error'] ?? '';
-same(1, preg_match('/ssh said: root@10\.0\.20\.11: Permission denied \(publickey,password,keyboard-interactive\)\. It is tried again in (?:29|30) seconds$/D', $waited), 'a wait after ssh\'s own sentence ends it once: '.$waited);
+same(1, preg_match('/ssh said: root@10\.0\.20\.11: Permission denied \(publickey,password,keyboard-interactive\)\. It can be tried again in (?:29|30) seconds$/D', $waited), 'a wait after ssh\'s own sentence ends it once: '.$waited);
 touch(zfsmReplicaDownFile('nas'), time() - ZFSM_REPLICA_RETRY);
 // Past the dialog's read limit: a connection being made or ended leaves no key file behind, and ending one doesn't throw.
 $timed_out = function($read) { try { zfsmWithDeadline(0, $read); return 'no throw'; } catch (ZFSMTimeout $timeout) { return $timeout->getMessage(); } };

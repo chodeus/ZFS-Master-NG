@@ -447,7 +447,7 @@ $log_lines = array(
 	// On a host (ZFSMFolderHost.php).
 	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below on server canaryhostbox not made: the folder is not there, or its login there may not open it: is the disk or pool it is on mounted? Folder: /srv/Canary Srv',
 	'Schedule 0a1b2c61: Folder copies of every dataset on server canaryhostbox: 0 of 2 dataset(s) copied. tank/CanaryDs One/CanaryFd Hm was not copied: the folder of its copy could not be made: Permission denied; '
-		.'tank/CanaryDs One/CanaryFd Hd was not copied all through: The connection to canaryhostbox dropped. It is tried again in 5 seconds',
+		.'tank/CanaryDs One/CanaryFd Hd was not copied all through: The connection to canaryhostbox dropped. It can be tried again in 5 seconds',
 	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below on server canaryhostbox: 0 of 1 dataset(s) copied. tank/CanaryDs One and below were not copied: its folder could not be read: The connection to canaryhostbox dropped',
 	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below: 1 of 1 dataset(s) copied. tank/CanaryDs One was copied, but its snapshot could not be destroyed: cannot destroy snapshot tank/CanaryDs One@zfsm-folder-0a1b2c60: dataset is busy',
 	// Copy Every Dataset to a Folder: Leave Out's count, two datasets whose copies clash, one that clashes with a dataset's own, none to copy; a rename's note with Leave Out's.
@@ -522,7 +522,8 @@ $build = function() use ($work, $root, $put, $private_key, $public_key, $send_ke
 		array('id' => '0a1b2c3f', 'dataset' => '', 'dest' => '', 'server' => '', 'every' => 'hourly', 'minute' => 30, 'hour' => 0, 'days' => range(0, 6), 'keep' => 2, 'note' => 'CanarySchedNote'),
 		array('id' => '0a1b2c60', 'dataset' => 'tank/CanaryDs One', 'dest' => '/mnt/disk1/Canary Backup', 'server' => '', 'every' => 'hourly', 'minute' => 0, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0, 'folder' => 'mirror'),
 		array('id' => '0a1b2c61', 'dataset' => '', 'dest' => '/mnt/disk1/Canary Every', 'server' => '', 'every' => 'hourly', 'minute' => 0, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0, 'folder' => 'mirror',
-		'leave_out' => array('CanaryLoEv')))));
+		'leave_out' => array('CanaryLoEv')),
+		array('id' => '0a1b2c63', 'dataset' => 'tank/CanaryDs One', 'dest' => '/srv/Canary Far', 'server' => 'canaryhostbox', 'on' => '/srv', 'every' => 'hourly', 'minute' => 0, 'hour' => 0, 'days' => range(0, 6), 'keep' => '7d', 'folder' => 'versions'))));
 	$put('/boot/config/plugins/zfs.master/ssh/id_ed25519.pub', $send_key." zfs.master@CanaryNas\n");
 	$put('/boot/config/ident.cfg', "NAME=\"CanaryNas\"\n");
 	$put('/var/log/syslog', "Jan  2 10:00:00 CanaryTower zfs.master[41]: ".$log_lines[0]."\n");
@@ -810,6 +811,8 @@ has('Replication of tank/'.$ds.' to '.$rp.$box.' not started: '.$rp.'@'.$token('
 // A folder copy's row: its folder's path alone in its field, a disk's name in clear and each name below it a token.
 has("\n0a1b2c60\ttank/$ds (folder copies, mirror)\t/mnt/disk1/".$token('Canary Backup')."\tevery hour at :00\t0\t0\t(none since the server started)\n", $files['plugin/replication-schedules.txt'], 'a folder copy\'s row');
 has("\n0a1b2c61\t(every dataset) (folder copies, mirror)\t/mnt/disk1/".$token('Canary Every')."\tevery hour at :00\t0\t0\t(none since the server started)\n", $files['plugin/replication-schedules.txt'], 'and Copy Every Dataset to a Folder\'s');
+has("\n0a1b2c63\ttank/$ds (folder copies, versions on server ".$token('canaryhostbox').")\t/".$token('srv').'/'.$token('Canary Far')."\tevery hour at :00\t7d\t0\t(none since the server started)\n", $files['plugin/replication-schedules.txt'],
+	'and one on a host, its name a token');
 // Folder copies: each dataset a token and the plugin's words after it in clear, a folder on a disk its disk and tokens, rsync's quoted path ends at its quote.
 $fd = 'Schedule '.zfsmDiagToken('0a1b2c60').': Folder copies of tank/'.$ds.' and below';
 has($fd.': 2 of 3 dataset(s) copied. Left out: tank/'.$ds.'/'.$token('CanaryFdVol').' is a volume, which holds no files; tank/'.$ds.'/'.$token('CanaryFd Away')
@@ -829,7 +832,7 @@ $on = ' on server '.$token('canaryhostbox');
 $dropped = 'The connection to '.$token('canaryhostbox').' dropped';
 has($fd.$on.' not made: the folder is not there, or its login there may not open it: is the disk or pool it is on mounted? Folder: /'.$token('srv').'/'.$token('Canary Srv')."\n", $log, 'nor one on a host');
 has('Schedule '.zfsmDiagToken('0a1b2c61').': Folder copies of every dataset'.$on.': 0 of 2 dataset(s) copied. tank/'.$ds.'/'.$token('CanaryFd Hm').' was not copied: the folder of its copy could not be made: Permission denied; '
-	.'tank/'.$ds.'/'.$token('CanaryFd Hd').' was not copied all through: '.$dropped.". It is tried again in 5 seconds\n", $log, 'what a host refused, and a connection lost');
+	.'tank/'.$ds.'/'.$token('CanaryFd Hd').' was not copied all through: '.$dropped.". It can be tried again in 5 seconds\n", $log, 'what a host refused, and a connection lost');
 has($fd.$on.': 0 of 1 dataset(s) copied. tank/'.$ds.' and below were not copied: its folder could not be read: '.$dropped."\n", $log, 'and a folder there not read');
 // Copy Every Dataset to a Folder: names that clash each whole, the words between and after them in clear.
 $fe = 'Schedule '.zfsmDiagToken('0a1b2c61').': Folder copies of every dataset';

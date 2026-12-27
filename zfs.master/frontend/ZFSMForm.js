@@ -7,6 +7,13 @@ function zfsmServerSelect(id, servers, selected, error = '') {
 		+servers.map(name => '<option value="'+esc(name)+'"'+(name === selected ? ' selected' : '')+'>'+esc(name)+'</option>').join('')+'</select>';
 }
 
+// The Server row's fields, id's select with its label (zfsmServerSelect; selected kept when servers lacks it) and, under it, why the list is short; '' for no server.
+function zfsmServerField(id, servers, selected, why = '') {
+	const names = selected === '' || servers.includes(selected) ? servers : servers.concat(selected);
+	return (names.length ? '<label style="display:block">Server:'+zfsmServerSelect(id, names, selected, why ? id+'-error' : '')+'</label>' : '')
+		+(why ? '<span id="'+id+'-error" style="display:block;color:#e22828">'+zfsmEscape(why)+'</span>' : '');
+}
+
 // A link to a section of a wiki page, opened in a new tab; frontend_impact_test lists Schedules' sections, schedule_snapshot_test Warnings'.
 function zfsmGuideLink(section, page = 'Schedules') {
 	return '<a href="https://github.com/chodeus/ZFS-Master-NG/wiki/'+page+'#'+section+'" target="_blank" rel="noopener noreferrer">Guide</a>';
