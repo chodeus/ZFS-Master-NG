@@ -15,12 +15,13 @@ define('ZFSM_REPLICA_HOST_TOOLS', array(
 	'rsync' => array('ask' => 'rsync --version', 'says' => '/^rsync +version v?(\d+\.\d+\.\d+)/', 'named' => 'rsync', 'least' => '3.1', 'to' => 'folders', 'system' => 'Linux')));
 
 // The line that asks the host's system, then how each of $tools runs there and its version: root, then sudo when sudo -n runs it, else the
-// user itself (after sudo's last line). Each part is cut to its first three lines, room for a warning of sudo's own, then its exit code.
+// user itself (after sudo's last line). Each part is its lines that start with the tool's name, its version among them, its last line
+// (sudo may say things of its own, and rsync much more than its version) and its exit code.
 function zfsmReplicaHostProbe($tools) {
 	$parts = array_map(function($tool) {
 		$ask = ZFSM_REPLICA_HOST_TOOLS[$tool]['ask'];
 		return 'if [ "$(id -u)" = 0 ]; then echo root; out=$('.$ask.' 2>&1); elif out=$(sudo -n '.$ask.' 2>&1); then echo sudo; '
-			.'else echo allow; printf \'%s\n\' "${out:-nothing}" | tail -n 1; out=$('.$ask.' 2>&1); fi; code=$?; printf \'%s\n\' "$out" | head -n 3; echo "exit $code"';
+			.'else echo allow; printf \'%s\n\' "${out:-nothing}" | tail -n 1; out=$('.$ask.' 2>&1); fi; code=$?; printf \'%s\n\' "$out" | grep \'^'.$tool.'\'; printf \'%s\n\' "$out" | tail -n 1; echo "exit $code"';
 	}, $tools);
 	return 'echo '.ZFSM_REPLICA_HOST_PROBE.'; '.ZFSM_REPLICA_HOST_PATH.'uname -s; '.implode('; ', $parts);
 }
@@ -55,12 +56,16 @@ function zfsmReplicaHostTool($host, $tool, $system, $part) {
 	$sudo = $run === 'allow' ? array_shift($lines) : '';
 	$needs = '; copies to '.$need['to'].' need ';
 	if ($system !== ($need['system'] ?? $system)) return array('error' => $host['name'].' runs '.$system.$needs.$need['system']);
-	if ($code !== '0') return array('error' => $host['name'].' has no '.$tool.' that '.$host['user'].' can run ('.(end($lines) ?: 'it said nothing').')'.$needs.$need['named'].' '.$need['least'].' or later');
+	if ($code !== '0') {
+		// 126 and 127: sh found none to run.
+		$not = in_array($code, array('126', '127'), true) ? $host['name'].' has no '.$tool.' that '.$host['user'].' can run' : $need['ask'].' failed as '.$host['user'].' on '.$host['name'];
+		return array('error' => $not.' ('.(end($lines) ?: 'it said nothing').')'.$needs.$need['named'].' '.$need['least'].' or later');
+	}
 	$versions = array();
 	foreach ($lines as $line) {
 		if (preg_match($need['says'], $line, $match) === 1) $versions[] = $match[1];
 	}
-	if (!$versions) return array('error' => $need['ask'].' as '.$host['user'].' on '.$host['name'].($run === 'sudo' ? ' through sudo' : '').' did not say which '.$need['named'].' it is: '.(end($lines) ?: '(nothing)'));
+	if (!$versions) return array('error' => $need['ask'].' as '.$host['user'].' on '.$host['name'].($run === 'sudo' ? ' through sudo' : '').' did not say which '.$need['named'].' it is: '.($lines[0] ?? '(nothing)'));
 	usort($versions, 'version_compare');
 	if (version_compare($versions[0], $need['least'], '<')) return array('error' => $host['name'].' has '.$need['named'].' '.$versions[0].$needs.$need['least'].' or later');
 	return array('run' => $run, 'version' => $versions[0], 'sudo' => $sudo);
@@ -122,10 +127,11 @@ function zfsmReplicaHostLine($link, $args, $before = '') {
 	return ZFSM_REPLICA_HOST_PATH.$before.($link['run'] === 'sudo' ? 'sudo -n ' : '').'zfs '.implode(' ', $quoted);
 }
 
-// $answer from a ZFS host's zfs that ran, without what sudo says of itself on each run on some hosts (such as sudo: unable to resolve host).
+// $answer from a ZFS host's zfs that ran, without what sudo says of itself on each run on some hosts: sudo: unable to resolve host, or a bad
+// line in its settings (the file and place, the line, and a mark under it).
 function zfsmReplicaHostQuiet($link, $answer) {
 	if (($link['run'] ?? '') !== 'sudo') return $answer;
-	$answer['output'] = implode("\n", preg_grep('/^sudo: /', explode("\n", (string)$answer['output']), PREG_GREP_INVERT));
+	$answer['output'] = rtrim(preg_replace('~^(?:sudo: .*|/\S+:\d+:\d+: .*\n.*\n[ \t]*\^\~*)(?:\n|\z)~m', '', (string)$answer['output']), "\n");
 	return $answer;
 }
 

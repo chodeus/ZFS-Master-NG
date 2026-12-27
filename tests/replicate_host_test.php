@@ -52,9 +52,9 @@ $host_tool = function($name, $body) use ($work) {
 	chmod($work.'/hostbin/'.$name, 0755);
 };
 $host_tool('id', "echo \"\${ZFSM_TEST_HOST_UID:-1000}\"\n");
-// sudo warns of itself on each run, as on a host whose name /etc/hosts lacks.
+// sudo warns of itself on each run: of a host whose name /etc/hosts lacks and, as sudo 1.9.13 says it, of a bad file in /etc/sudoers.d.
 $host_tool('sudo', "[ \"\$1\" = -n ] || exit 2\nshift\n[ -n \"\${ZFSM_TEST_HOST_SUDO:-}\" ] || { echo 'sudo: a password is required' >&2; exit 1; }\n"
-	."echo 'sudo: unable to resolve host box: Name or service not known' >&2\nexec \"\$@\"\n");
+	."printf '%s\\n' 'sudo: unable to resolve host box: Name or service not known' '/etc/sudoers.d/zbad:1:9: syntax error' 'this is not a rule' '        ^~~' >&2\nexec \"\$@\"\n");
 // ZFSM_TEST_HOST_LIST_FAIL: each zfs list there fails, as on a pool with an I/O error; ZFSM_TEST_HOST_HOLDER_FAIL: each read of a holder's mark.
 $host_tool('zfs', "[ \"\$*\" = version ] && { printf 'zfs-2.2.6-1\\nzfs-kmod-2.2.6-1\\n'; exit 0; }\n"
 	."[ \"\$1\" = list ] && [ -n \"\${ZFSM_TEST_HOST_LIST_FAIL:-}\" ] && { eval \"d=\\\${\$#}\"; printf \"cannot open '%s': Input/output error\\n\" \"\$d\" >&2; exit 1; }\n"
@@ -535,7 +535,7 @@ $ssh();
 $rp_plan();
 same(array("zfs 'get' '-H' '-p' '-o' 'value' 'readonly' 'backup/rp'", "zfs 'list' '-H' '-o' 'name,mounted' '-t' 'filesystem,volume' '-r' 'backup/rp'"),
 	array_values(preg_grep("/^zfs '(get' .* 'readonly'|list' '-H' '-o' 'name,mounted')/", $ran($ssh()))), 'box reads whether its copy is read-only, mounted or has datasets below it, by its own zfs');
-same(array('U; only a copy on this server or a ZFS host is replaced', array()), array(zfsmReplicaPlanReplace(array('dest' => 'data'), array('server' => 'nas', 'area' => 'backup/replicas/tower'), 'tank/data', 'U', ''), $ssh()),
+same(array('U; only a copy on this server or a host is replaced', array()), array(zfsmReplicaPlanReplace(array('dest' => 'data'), array('server' => 'nas', 'area' => 'backup/replicas/tower'), 'tank/data', 'U', ''), $ssh()),
 	'one on the trusted server nas is not, and nas is not asked');
 
 $reset();

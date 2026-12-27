@@ -362,7 +362,7 @@ _(Copy Under)_:
 : <input type="text" id="zfsm-copysched-under" maxlength="255" placeholder="backup" value="<?=zfsmHtml(rtrim($zfsm_copysched['dest'], '/'))?>">
 
 :zc_settings_copysched_under_plug:
-> The dataset the copies go under: with `backup`, `cache/appdata` goes to `backup/cache/appdata`. Make it first: on this server in another pool, or on the ZFS host. A server with ZFS Master NG makes its own.
+> The dataset the copies go under: with `backup`, `cache/appdata` goes to `backup/cache/appdata`. Make it first: on this server in another pool, or on the host. A server with ZFS Master NG makes its own.
 :end
 
 _(Days)_:

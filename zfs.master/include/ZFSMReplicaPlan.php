@@ -384,7 +384,7 @@ function zfsmReplicaRollWhyNot($target, $zdest, $newer) {
 // $plan to send in full once the run renames aside the copy that no longer matches on $target (zfsmReplicateAside), with $newer when the
 // copy is only ahead of the snapshot; else $unmatched and why it stays. A trusted server's checker renames nothing.
 function zfsmReplicaPlanReplace($plan, $target, $zdataset, $unmatched, $newer) {
-	if (!zfsmReplicaTargetKept($target)) return $unmatched.'; only a copy on this server or a ZFS host is replaced';
+	if (!zfsmReplicaTargetKept($target)) return $unmatched.'; only a copy on this server or a host is replaced';
 	$readonly = zfsmReplicaReadOnly($target, $plan['dest']);
 	if (is_string($readonly)) return $unmatched.'; whether it is read-only could not be read: '.$readonly;
 	if (!$readonly) return $unmatched.'; it is not read-only, so it is not replaced: only a read-only copy is';

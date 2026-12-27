@@ -362,13 +362,16 @@ $host_tool = function($name, $body) use ($work) {
 };
 $host_tool('id', "echo \"\${ZFSM_TEST_HOST_UID:-1000}\"\n");
 $host_tool('uname', "echo \"\${ZFSM_TEST_HOST_SYSTEM:-Linux}\"\n");
-// ZFSM_TEST_HOST_SUDO: 1 runs all, 'zfs' only zfs; 'warns' runs all after a warning of its own, as on a host whose name /etc/hosts lacks.
+// ZFSM_TEST_HOST_SUDO: 1 runs all, 'zfs' only zfs; 'warns' and 'badfile' run all after words of its own:
+// as on a host whose name /etc/hosts lacks, and as sudo 1.9.13 says a bad file in /etc/sudoers.d.
 $host_tool('sudo', "[ \"\$1\" = -n ] || exit 2\nshift\n[ -n \"\${ZFSM_TEST_HOST_SUDO:-}\" ] || { echo 'sudo: a password is required' >&2; exit 1; }\n"
 	."[ \"\$ZFSM_TEST_HOST_SUDO\" = zfs ] && [ \"\$1\" != zfs ] && { echo 'sudo: a password is required' >&2; exit 1; }\n"
 	."[ \"\$ZFSM_TEST_HOST_SUDO\" = warns ] && echo 'sudo: unable to resolve host box: Name or service not known' >&2\n"
+	."[ \"\$ZFSM_TEST_HOST_SUDO\" = badfile ] && printf '%s\\n' '/etc/sudoers.d/zbad:1:9: syntax error' 'this is not a rule' '        ^~~' >&2\n"
 	."[ \"\$ZFSM_TEST_HOST_SUDO\" = refuse ] && { echo \"Sorry, user backup is not allowed to execute '/usr/bin/\$*' as root on box.\" >&2; exit 1; }\n"
 	."[ \"\$ZFSM_TEST_HOST_SUDO\" = quiet ] && exit 1\nexec \"\$@\"\n");
-$host_tool('zfs', "[ \"\$*\" = version ] || exit 2\n[ -n \"\${ZFSM_TEST_HOST_ZFS:-}\" ] || { echo 'sh: 1: zfs: not found' >&2; exit 127; }\nprintf '%s\\n' \"\$ZFSM_TEST_HOST_ZFS\"\n");
+$host_tool('zfs', "[ \"\$*\" = version ] || exit 2\n[ -n \"\${ZFSM_TEST_HOST_ZFS:-}\" ] || { echo 'sh: 1: zfs: not found' >&2; exit 127; }\nprintf '%s\\n' \"\$ZFSM_TEST_HOST_ZFS\"\n"
+	."[ \"\${ZFSM_TEST_HOST_KMOD:-}\" != none ] || { echo 'zfs_version_kernel() failed: No such file or directory' >&2; exit 1; }\n");
 // Its first lines as rsync 3.2.7 says them, then more than an answer may hold.
 $host_tool('rsync', "[ \"\$*\" = --version ] || exit 2\n[ -n \"\${ZFSM_TEST_HOST_RSYNC:-}\" ] || { echo 'sh: 1: rsync: not found' >&2; exit 127; }\nprintf '%s\\n' \"\$ZFSM_TEST_HOST_RSYNC\"\n"
 	."echo 'Copyright (C) 1996-2022 by Andrew Tridgell, Wayne Davison, and others.'\necho 'Web site: https://rsync.samba.org/'\nseq -f 'Capability %g of a long list' 400\n");
@@ -405,8 +408,12 @@ $probes = array(
 		array('said' => 'Ready: copies to datasets (OpenZFS 2.0.0) and to folders (rsync 3.1.0), as backup')),
 	'an rsync 3.2.4 built from git, which says a v' => array(array('ZFSM_TEST_HOST_UID=0', 'ZFSM_TEST_HOST_RSYNC=rsync  version v3.2.4-12-g5f33238f  protocol version 31'),
 		array('said' => 'Ready: copies to datasets (OpenZFS 2.2.6) and to folders (rsync 3.2.4), as backup')),
+	'sudo that says a bad file of its settings in three lines, on each run' => array(array('ZFSM_TEST_HOST_SUDO=badfile', "ZFSM_TEST_HOST_ZFS=zfs-2.3.1-1\nzfs-kmod-2.1.14-1"),
+		array('said' => 'Ready: copies to datasets (OpenZFS 2.1.14) and to folders (rsync 3.2.7), as backup through sudo')),
+	'zfs without its kernel module loaded' => array(array('ZFSM_TEST_HOST_UID=0', 'ZFSM_TEST_HOST_ZFS=zfs-2.1.11-1', 'ZFSM_TEST_HOST_KMOD=none'),
+		array('said' => 'Ready: copies to folders (rsync 3.2.7), as backup. But zfs version failed as backup on box (zfs_version_kernel() failed: No such file or directory); copies to datasets need OpenZFS 2.0 or later')),
 	'no version said' => array(array('ZFSM_TEST_HOST_SUDO=1', 'ZFSM_TEST_HOST_ZFS=OpenZFS', 'ZFSM_TEST_HOST_RSYNC=rsync'), array('error' => 'zfs version as backup on box through sudo did not say which OpenZFS it is: OpenZFS'
-		.'. And rsync --version as backup on box through sudo did not say which rsync it is: Web site: https://rsync.samba.org/')),
+		.'. And rsync --version as backup on box through sudo did not say which rsync it is: rsync')),
 	'FreeBSD, whose zfs will do' => array(array('ZFSM_TEST_HOST_UID=0', 'ZFSM_TEST_HOST_SYSTEM=FreeBSD'), array('said' => 'Ready: copies to datasets (OpenZFS 2.2.6), as backup. But box runs FreeBSD; copies to folders need Linux')),
 	'a login shell that is no sh' => array(array('ZFSM_TEST_HOST_SAYS=Illegal variable name.'), array('error' => 'The login shell of backup on box did not run the check as sh would: it must be sh, bash or zsh. It said: Illegal variable name.')),
 	'a login shell that prints a line first' => array(array('ZFSM_TEST_HOST_RC=Welcome to box', 'ZFSM_TEST_HOST_SUDO=1'),
