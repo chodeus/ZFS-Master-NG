@@ -73,6 +73,6 @@ function zfsmScheduleCopyKeepsWrong($job) {
 	if ($copy_keeps === null) return '';
 	if (zfsmScheduleCopiesUnder($job) && $job['server'] !== '' && zfsmScheduleCopiesHost($job) === false) return 'leave Copy Keeps empty: what a copy on a server with ZFS Master NG keeps, its Keep Replicas decides';
 	if (zfsmKeepValid($copy_keeps) && zfsmScheduleCopyKept($job)) return '';
-	return !zfsmScheduleCopyKept($job) ? 'leave Copy Keeps empty for a server with ZFS Master NG, whose Keep Replicas decides what its copy keeps; a copy on a ZFS host takes a full name, such as pool/data'
+	return !zfsmScheduleCopyKept($job) ? 'leave Copy Keeps empty for a server with ZFS Master NG, whose Keep Replicas decides what its copy keeps; a copy on a host takes a full name, such as pool/data'
 		: 'under Copy Keeps, give all to keep every snapshot, or '.zfsmKeepFix('keep what its source keeps');
 }

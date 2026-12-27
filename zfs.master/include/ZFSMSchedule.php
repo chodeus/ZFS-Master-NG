@@ -378,7 +378,7 @@ function zfsmScheduleWrong($job) {
 	if (!zfsmKeepValid($job['keep'])) $fix[] = 'under Snapshots to keep, '.zfsmKeepFix();
 	$parts = array(zfsmScheduleCopyKeepsWrong($job), zfsmScheduleLeaveOutWrong($job), zfsmScheduleNoteWrong($job), zfsmScheduleCommandsWrong($job));
 	$fix = array_merge($fix, array_values(array_filter($parts, 'strlen')));
-	if (isset($job['replace']) && !zfsmScheduleCopyKept($job)) $fix[] = 'Replace a copy that no longer matches is only for a copy on this server or a ZFS host';
+	if (isset($job['replace']) && !zfsmScheduleCopyKept($job)) $fix[] = 'Replace a copy that no longer matches is only for a copy on this server or a host';
 	if ($fix === array() && !zfsmScheduleValid($job)) $fix[] = 'give the copy a name as Replicate does';
 	return implode('; ', $fix);
 }

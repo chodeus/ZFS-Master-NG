@@ -843,7 +843,7 @@ same(array('backup/replicas/tower', '', false), array($preview['area'], $preview
 $preview = zfsmReplicatePreview('tank/data', 'b', 'copies/data', $cfg, 'nas');
 same('On nas the copy goes inside backup/replicas/tower, so give it one name with no slash, such as data', $preview['error'] ?? 'proceeds', 'a name with a / is refused there');
 same(array(2, 0, 2), $logins($ssh()), 'one login each preview, ended after it');
-same('No server or ZFS host here is named gone', zfsmReplicatePreview('tank/data', 'b', 'data', $cfg, 'gone')['error'], 'a server no longer trusted is refused');
+same('No server or host here is named gone', zfsmReplicatePreview('tank/data', 'b', 'data', $cfg, 'gone')['error'], 'a server no longer trusted is refused');
 
 // A first run sends in full into the area; later runs send the changes; the bookmark names the server, so a copy here keeps its own.
 $target = zfsmReplicaTargetOpen('nas');
@@ -866,7 +866,7 @@ same(array('send -P -v -L -i tank/data@b tank/data@c'), $calls('send'), 'sends t
 same(array($remote_mark('c')), $names('tank/data', 'bookmark'), 'and the bookmark moves to c');
 same(array(1, 4, 1), $logins($ssh()), 'still one login: exists, token, snapshots and the stream ride it');
 same(array('backup/replicas/tower/data on server nas already holds tank/data@c'), array(zfsmReplicatePreview('tank/data', 'c', 'data', $cfg, 'nas')['error']), 'the copy there is read back through the checker');
-same('backup/replicas/tower/data on server nas already holds tank/data@c, which is newer than tank/data@b; only a copy on this server or a ZFS host is replaced',
+same('backup/replicas/tower/data on server nas already holds tank/data@c, which is newer than tank/data@b; only a copy on this server or a host is replaced',
 	zfsmReplicatePreview('tank/data', 'b', 'data', $cfg, 'nas', false, array('replace' => true))['error'], 'and one there is never replaced');
 same($warning('backup/replicas/tower/data on server nas already holds c, which is newer than b', 'Replicate can\'t send an older snapshot to it', 'the-copy-holds-a-newer-snapshot'),
 	$guide(zfsmReplicatePreview('tank/data', 'b', 'data', $cfg, 'nas')), 'a copy there ahead of the snapshot is a warning');
@@ -1002,8 +1002,8 @@ $target = zfsmReplicaTargetOpen('nas');
 same(array('no throw', array()), array($timed_out(function() use ($target) { zfsmReplicaDisconnect($target); }), $left()), 'ending one past the limit keeps what was read, and its key files go');
 same(true, in_array('connection ends', $ssh(), true), 'and the connection ends all the same, as one whose command hangs there would outlive ControlPersist');
 same(array(), $left(), 'every connection\'s key files are gone');
-same(array('tank/data' => 'Replication to data on server gone not started: No server or ZFS host here is named gone'), zfsmStartReplicate('tank/data', 'e', 'data', $cfg, 'gone')['failed'], 'a start that fails names its server as a run does');
-same(array('tank/data' => 'Replication on server gone not started: No server or ZFS host here is named gone'), zfsmStartReplicate('tank/data', 'e', "<b>\n", $cfg, 'gone')['failed'], 'with only the names that are valid');
+same(array('tank/data' => 'Replication to data on server gone not started: No server or host here is named gone'), zfsmStartReplicate('tank/data', 'e', 'data', $cfg, 'gone')['failed'], 'a start that fails names its server as a run does');
+same(array('tank/data' => 'Replication on server gone not started: No server or host here is named gone'), zfsmStartReplicate('tank/data', 'e', "<b>\n", $cfg, 'gone')['failed'], 'with only the names that are valid');
 same(array('tank/data' => 'A server\'s name is '.ZFSM_REPLICA_NAME_RULE), zfsmStartReplicate('tank/data', 'e', 'data', $cfg, "x\ny")['failed'], 'and none it was given that is not');
 
 // A connection lost just as the receive ends there: the copy may hold the snapshot the run took, so the run keeps it as the next one's base.

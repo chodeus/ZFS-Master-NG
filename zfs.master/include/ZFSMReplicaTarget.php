@@ -348,7 +348,7 @@ function zfsmReplicaAsk($link, $request, $keep_bytes = ZFSM_KEEP_OUTPUT) {
 	$answer = runProcess('ssh', zfsmReplicaSshArgs($link['remote'], $link['files'], $request), null, 0, $keep_bytes);
 	$name = $link['remote']['name'];
 	// runProcess trims the answer: a whole one has as many lines as were read.
-	if (($answer['code'] ?? 1) === 0 && ($answer['lines'] ?? 0) > substr_count((string)$answer['output'], "\n") + 1) return array('code' => 1, 'output' => '', 'error' => 'The answer from '.$name.' is longer than any it gives');
+	if (($answer['code'] ?? 1) === 0 && ($answer['lines'] ?? 0) > substr_count((string)$answer['output'], "\n") + 1) return array('code' => 1, 'output' => '', 'long' => true, 'error' => 'The answer from '.$name.' is longer than any it gives');
 	if (($answer['code'] ?? 1) === 0) return zfsmReplicaHostQuiet($link, $answer);
 	$answer['error'] = zfsmCommandError($answer, 'No answer from '.$name);
 	if ($answer['code'] === 255) {

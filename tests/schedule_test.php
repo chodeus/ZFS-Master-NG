@@ -383,7 +383,7 @@ same(array('tank/data' => 'Nothing was scheduled: '.$no_day.'; under Snapshots t
 same(array(array(null, 0, 0, 0, '30d 12m', 5, -1), array('', 'all', 'all', '5', '30d 12m')),
 	array(array_map('zfsmCopyKeepsParse', array(' ', ' ALL ', 'all', '0', ' 12M 30d ', '5', 'x')), array_map('zfsmCopyKeepsField', array(null, 0, '0', 5, '30d 12m'))),
 	'Copy Keeps: nothing, all (0 too), rules, and what it can\'t read; shown back as given');
-same(array(array('tank/data' => 'Nothing was scheduled: leave Copy Keeps empty for a server with ZFS Master NG, whose Keep Replicas decides what its copy keeps; a copy on a ZFS host takes a full name, such as pool/data'),
+same(array(array('tank/data' => 'Nothing was scheduled: leave Copy Keeps empty for a server with ZFS Master NG, whose Keep Replicas decides what its copy keeps; a copy on a host takes a full name, such as pool/data'),
 	array('tank/data' => 'Nothing was scheduled: under Copy Keeps, give all to keep every snapshot, or give a number up to 9999, periods such as 7d 4w 12m (h, d, w, m or y, each once), both, or nothing to keep what its source keeps')),
 	array(zfsmScheduleAdd('tank/data', '', 'copy', 'nas', 'hourly', '', '', 0, $cfg, 0)['failed'], zfsmScheduleAdd('tank/data', '', 'backup/two', '', 'hourly', '', '', 0, $cfg, -1)['failed']),
 	'Copy Keeps on a copy on another server, and one it can\'t read');
@@ -893,7 +893,7 @@ same(array(array('warning: Replication of tank/re to gone/x/re not started: The 
 same(array(true, true, false, false, false, false, false), array_map('zfsmScheduleValid', array(array('replace' => true) + $hourly, array('replace' => true, 'server' => 'box', 'dest' => 'backup/data') + $hourly,
 	array('replace' => true, 'server' => 'nas', 'dest' => 'data') + $hourly, array('replace' => false) + $hourly, array('replace' => 1) + $hourly, array('replace' => true) + $snapshots_job,
 	array('replace' => true) + $under_job)), 'only a copy\'s schedule here or on a ZFS host saves replace, not one inside a server\'s area, and only as true');
-same(array('Replace a copy that no longer matches is only for a copy on this server or a ZFS host', ''), array(zfsmScheduleWrong(array('replace' => true, 'server' => 'nas', 'dest' => 'data', 'keep' => 0) + $hourly),
+same(array('Replace a copy that no longer matches is only for a copy on this server or a host', ''), array(zfsmScheduleWrong(array('replace' => true, 'server' => 'nas', 'dest' => 'data', 'keep' => 0) + $hourly),
 	zfsmScheduleWrong(array('replace' => true, 'server' => 'box', 'dest' => 'backup/data', 'keep' => 0) + $hourly)), 'one on a server is told why; one on a ZFS host is fine');
 same('give the copy a name as Replicate does', zfsmScheduleWrong(array('replace' => true, 'dest' => '', 'keep' => 0) + $hourly), 'and one here with no copy named is told to name it');
 $pool('datasets', array("tank\tfilesystem", "tank/re\tfilesystem", "backup\tfilesystem"));

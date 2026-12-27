@@ -20,7 +20,7 @@ assert.equal(code.includes('<?'), false, 'no PHP in the Replicate To script');
 const dom = new JSDOM('<!doctype html><body><span id="zfsm-send-key"></span><span id="zfsm-send-key-status"></span>'
   + '<span id="zfsm-send-servers"><span id="zfsm-send-6e6173"></span></span><span id="zfsm-send-servers-status"></span>'
   + '<span id="zfsm-send-hosts"><span id="zfsm-send-626f78"></span></span><span id="zfsm-send-hosts-status"></span>'
-  + '<select id="zfsm-send-list"><option value="remotes">ZFS Master NG server</option><option value="hosts">ZFS host</option></select>'
+  + '<select id="zfsm-send-list"><option value="remotes">ZFS Master NG server</option><option value="hosts">Host (SSH)</option></select>'
   + '<input id="zfsm-send-name"><input id="zfsm-send-host"><input id="zfsm-send-port" value="22"><input id="zfsm-send-user" value="root" hidden><span id="zfsm-send-found"></span>'
   + '<input name="replica_accept"><span id="zfsm-replica-accept-warning"></span><form><input name="replica_keep"><input type="hidden" name="replica_keep_rules" value="24 7d 4w"><span id="zfsm-replica-keep-warning"></span></form>'
   + '<input name="snap_prefix" value="auto-"><input name="snap_pattern"><span id="zfsm-snap-name-warning"></span><select name="snap_utc"><option value="0">Local</option><option value="1" selected>UTC</option></select>'
@@ -157,13 +157,13 @@ posts.pop().done({servers_html: '<span>nas2</span>', hosts_html: 'None yet', ser
 assert.deepEqual([serverChoice()[1], keepsShown()], ['box', 'none'], 'its Remove keeps box chosen and hides Copy Keeps');
 $('#zfsm-copysched-server').html('<option value="" selected>This server</option><option value="nas">nas</option>');
 
-// A ZFS host: its user shows, a kind changed after a read needs the host key read again, and Add, Test and Remove name the hosts list.
+// A host: its user shows, a kind changed after a read needs the host key read again, and Add, Test and Remove name the hosts list.
 $('#zfsm-send-name').val('box');
 $('#zfsm-send-host').val('10.0.20.21').trigger('input');
 window.zfsmSendScan();
 posts.pop().done({key: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:abc'});
 $('#zfsm-send-list').val('hosts').trigger('change');
-assert.deepEqual([$('#zfsm-send-found').children().length, $('#zfsm-send-user').prop('hidden')], [0, false], 'choosing ZFS host drops the server\'s read and shows the user');
+assert.deepEqual([$('#zfsm-send-found').children().length, $('#zfsm-send-user').prop('hidden')], [0, false], 'choosing Host (SSH) drops the server\'s read and shows the user');
 $('#zfsm-send-user').val('backup');
 window.zfsmSendScan();
 const hostScan = posts.pop();
