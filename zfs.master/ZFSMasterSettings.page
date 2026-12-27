@@ -166,7 +166,7 @@ _(Skip When Nothing Changed)_:
   </select>
 
 :zc_settings_snapshots_skip_unchanged_plug:
-> Leaves a pool out of a snapshot schedule while nothing changes in datasets it covers there, up to 7 days (**Dataset Icon Alert Max Days** if fewer). Weekly or rarer schedules, those with commands, Run Now and scripts always run.
+> Leaves a pool out of schedules while their datasets there don't change, up to 7 days (**Dataset Icon Alert Max Days** if fewer). Copies aren't checked then. Weekly or rarer schedules, those with commands, Run Now and scripts always run.
 :end
 
 </details>
@@ -523,7 +523,7 @@ var zfsm_tips = <?=zfsmJson(array(
 	'snap_pattern' => _('Date format for new snapshot names, using PHP date() letters.'),
 	'snap_prefix' => _('Text placed before the date in new snapshot names.'),
 	'snap_utc' => _('Clock used for the date in new snapshot names.'),
-	'skip_unchanged' => _('Leave a pool out of a snapshot schedule while its datasets there do not change.'),
+	'skip_unchanged' => _('Leave a pool out of schedules while their datasets there do not change.'),
 	'alert_interval' => _('How often to check pool health and send Unraid notifications.'),
 	'alert_stale' => _('Also notify when snapshots are older than the Max Days setting.'),
 	'schedule_notify' => _('Which scheduled runs send an Unraid notification.'),

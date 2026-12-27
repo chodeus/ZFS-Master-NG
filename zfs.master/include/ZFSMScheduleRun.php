@@ -170,14 +170,8 @@ function zfsmScheduleRun($id, $cfg, $now, $wait = ZFSM_SCHEDULE_WAIT, $notify = 
 		if (zfsmScheduleCopiesUnder($job)) return zfsmScheduleCopiesRun($job, $read['valid'], $cfg, $now, $notify, $wait);
 		if (zfsmScheduleFolders($job)) return zfsmScheduleFolderRun($job, $read['valid'], $cfg, $now, $notify, $wait);
 		if (!$copy) return zfsmScheduleSnapshotRun($job, $read['valid'], $cfg, $now, $notify);
-		$repeat = zfsmScheduleRepeatRead($job['dataset'], $cfg, ZFSM_SCHEDULE_COVER_WAIT);
-		$not = $repeat['warning'] !== null ? zfsmScheduleSkippedText($repeat['warning']).'. Remove its schedule in Settings' : $repeat['unread'];
-		if ($not !== null) return zfsmScheduleSnapshotTell($job, $what.' not started: '.$not, true, $notify, 'ZFS Replication');
-		list($waits, $problem) = zfsmSwitchCopyWaits($job['dataset'], $repeat['row'] ?? array());
-		if ($waits !== '') return zfsmScheduleSnapshotTell($job, $what.' not started: '.$waits, $problem, $notify, 'ZFS Replication');
-		return zfsmScheduleLockedRun($job, 'ZFS Replication', $what.' not started: ', $notify, function() use ($job, $cfg, $now, $notify, $wait) {
-			return zfsmRunReplicate($job['dataset'], zfsmNewSnapshotName($cfg, $now), $job['dest'], null, true, $job['server'], array('notify' => $notify, 'wait' => $wait, 'gone' => 'remove its schedule in Settings', 'copy_keeps' => $job['copy_keeps'] ?? null, 'remake' => ($job['remake'] ?? false) === true), $job['keep'],
-				array('decrypt' => ($job['decrypted'] ?? false) === true, 'replace' => ($job['replace'] ?? false) === true));
+		return zfsmScheduleLockedRun($job, 'ZFS Replication', $what.' not started: ', $notify, function() use ($job, $read, $cfg, $now, $notify, $wait, $what) {
+			return zfsmScheduleRepeatRun($job, $read['valid'], $cfg, $now, $notify, $wait, $what.' not started: ');
 		}, ZFSM_SCHEDULE_COPIES_GRACE, $now);
 	} catch (Throwable $error) {
 		// Cron drops what PHP prints: an error that ends a run is a problem like any other.
@@ -185,6 +179,38 @@ function zfsmScheduleRun($id, $cfg, $now, $wait = ZFSM_SCHEDULE_WAIT, $notify = 
 		$notify(zfsmScheduleSnapshotsOnly($job) ? 'ZFS Snapshot' : (zfsmScheduleFolders($job) ? ZFSM_FOLDER_TITLE : 'ZFS Replication'), $what.' failed: '.zfsmNotifyText(zfsmOneLine($error->getMessage())), 'warning');
 		return 1;
 	}
+}
+
+// The run, under its lock, of a dataset's own copy (a repeat set in Replicate), unless nothing was written to it since its last. $not starts what one
+// that does not start says. 0, or 1 after a problem.
+function zfsmScheduleRepeatRun($job, $jobs, $cfg, $now, $notify, $wait, $not) {
+	$pools = array(explode('/', $job['dataset'])[0] => array($job['dataset']));
+	list($left, $maybe) = zfsmUnchangedStill($job, $jobs, $cfg, $now);
+	list($why, $problem) = $left ? array('', null) : zfsmScheduleRepeatNot($job, $cfg);
+	if ($why !== '') return zfsmScheduleSnapshotTell($job, $not.$why, $problem, $notify, 'ZFS Replication');
+	if (!$left) $left = zfsmUnchangedSplit($pools, $maybe)[1];
+	if ($left) {
+		zfsmUnchangedKeep($job, $jobs, $cfg, $left);
+		return zfsmScheduleSnapshotTell($job, $not.'the dataset did not change since its last copy', 'unchanged', $notify, 'ZFS Replication');
+	}
+	$name = zfsmNewSnapshotName($cfg, $now);
+	$type = '';
+	$tell = function(...$said) use ($notify, &$type) {
+		$type = $said[2];
+		$notify(...$said);
+	};
+	$code = zfsmRunReplicate($job['dataset'], $name, $job['dest'], null, true, $job['server'], array('notify' => $tell, 'wait' => $wait, 'gone' => 'remove its schedule in Settings', 'copy_keeps' => $job['copy_keeps'] ?? null, 'remake' => ($job['remake'] ?? false) === true), $job['keep'],
+		array('decrypt' => ($job['decrypted'] ?? false) === true, 'replace' => ($job['replace'] ?? false) === true));
+	// A check that held it told 'skipped'.
+	zfsmUnchangedKeep($job, $jobs, $cfg, zfsmUnchangedDid($pools, $type === 'normal' ? array($job['dataset']) : array(), $now, '@'.$name));
+	return $code;
+}
+
+// Why the run of $job, a dataset's own copy, does not start, and whether that is a problem (as zfsmScheduleSnapshotTell takes it); '' when it does.
+function zfsmScheduleRepeatNot($job, $cfg) {
+	$repeat = zfsmScheduleRepeatRead($job['dataset'], $cfg, ZFSM_SCHEDULE_COVER_WAIT);
+	if ($repeat['warning'] !== null) return array(zfsmScheduleSkippedText($repeat['warning']).'. Remove its schedule in Settings', true);
+	return $repeat['unread'] !== null ? array($repeat['unread'], true) : zfsmSwitchCopyWaits($job['dataset'], $repeat['row'] ?? array());
 }
 
 // Why zfsmScheduleRun leaves $job's run, and its log level; '' when it starts. Gone ($job null) or None: a crontab line Unraid didn't
@@ -272,7 +298,7 @@ function zfsmScheduleNameClash($theirs, $cfg, $now, $what = 'this run') {
 // zfsmScheduleClashAhead on, taken as naming from its minute to 7 seconds on, or one still going, named from its lock's time; null when none.
 function zfsmScheduleNameTaker($theirs, $cfg, $now) {
 	$mine = zfsmNewSnapshotName($cfg, $now);
-	// A copy's run reads zfs (up to three waits of ZFSM_SCHEDULE_COVER_WAIT) before its lock tells its name; till then only its start does.
+	// A copy's run can read zfs (zfsmSnapshotExists) before its lock tells its name; till then only its start does.
 	$back = 3 * ZFSM_SCHEDULE_COVER_WAIT + 30;
 	$until = $now + zfsmScheduleClashAhead($theirs);
 	foreach ($theirs as $other) {

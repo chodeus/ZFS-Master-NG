@@ -974,6 +974,7 @@ function createDatasetSnapshot($zdataset, $snapshot_name, $recursive, $props = a
 
 function rollbackDatasetSnapshot($snapshot, $destroy_newer = 0) {
 	if (!zfsmSnapshotExists($snapshot)) return zfsmFailure($snapshot, 'Snapshot does not exist');
+	zfsmFolderMarksDrop(explode('@', $snapshot, 2)[0]);
 	$args = array('rollback');
 	if ((string)$destroy_newer === '1') $args[] = '-r';
 	$args[] = $snapshot;

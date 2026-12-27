@@ -175,7 +175,7 @@ same(1, preg_match('/^Snapshots Pattern could give the run at Mon 1 Jun 10:30 of
 zfsmJobUnlock($held);
 same('', zfsmScheduleNameClash(array($copy), $hours, $calm + 620), 'nor once that run has ended');
 same(array(1, ''), array(preg_match('/^Snapshots Pattern could give the run at Mon 1 Jun 10:30 of /', zfsmScheduleNameClash(array($copy), $by_hour, $at + 3 * ZFSM_SCHEDULE_COVER_WAIT + 29)),
-	zfsmScheduleNameClash(array($copy), $by_hour, $at + 3 * ZFSM_SCHEDULE_COVER_WAIT + 31)), 'a cron run not yet locked is found through its three reads of zfs, not past them');
+	zfsmScheduleNameClash(array($copy), $by_hour, $at + 3 * ZFSM_SCHEDULE_COVER_WAIT + 31)), 'a cron run not yet locked is found while it may still read zfs, not past that');
 // With no seconds a name holds its minute or more: the wait it says is a minute only when a minute on clears it.
 $minutes = array('snap_pattern' => 'Y-m-d-Hi') + $cfg;
 $by_minute = 'Snapshots Pattern could give the run at Mon 1 Jun 10:30 of the copy to backup/data the same snapshot name as this snapshot. ';

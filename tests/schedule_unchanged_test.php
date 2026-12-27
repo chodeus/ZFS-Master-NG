@@ -283,7 +283,7 @@ same(array('tank' => array('tank/data')), $run()['took'], 'a write to it');
 // An array stop during a run: the pools it left are taken by the next, and the one it took is not taken again.
 $fresh();
 $pool('unsynced', array());
-$saved = json_encode(array('as' => zfsmUnchangedAs(zfsmScheduleRead()['valid'], $cfg), 'pools' => array_fill_keys(array('tank', 'disk1'), array('at' => $t, 'name' => 'auto-cut', 'disks' => array()))));
+$saved = json_encode(array('as' => zfsmUnchangedAs($every, zfsmScheduleRead()['valid'], $cfg), 'pools' => zfsmUnchangedDid($all, array_merge(...array_values($all)), $t, '@auto-cut')));
 file_put_contents(zfsmUnchangedFile('0a1b2c3d'), $saved);
 same(0, runProcess('zfs', array('snapshot', 'tank/data@auto-cut', 'tank/vm@auto-cut'))['code'], 'the snapshots it took');
 same('disk1', $pools($run()), 'after an array stop, the pool it did not reach');
@@ -292,5 +292,99 @@ same('disk1', $pools($run()), 'after an array stop, the pool it did not reach');
 $cfg = loadConfig(array('general' => array('skip_unchanged' => '0') + $on['general']));
 $run();
 same(false, file_exists(zfsmUnchangedFile('0a1b2c3d')), 'off, a run forgets the record');
+
+// Copies, by the same rule. Under a dataset, backup/ of a pool of its own: with nothing written, no zfs call at all, not to the copies' pool either.
+$cfg = loadConfig($on);
+$copies = array('dest' => 'backup/', 'keep' => 0) + $every;
+$holds = function($jobs) use ($fresh, $pool, $root, $work) {
+	$fresh($jobs);
+	$pool('datasets', array_merge(file($work.'/pool/datasets', FILE_IGNORE_NEW_LINES), array("backup\tfilesystem")));
+	$pool('disks', array_merge(file($work.'/pool/disks', FILE_IGNORE_NEW_LINES), array("backup\tsdd1\tsdd1")));
+	if (!is_dir($root.'/sys/class/block/sdd1')) mkdir($root.'/sys/class/block/sdd1');
+	file_put_contents($root.'/sys/class/block/sdd1/stat', "     500        0     4000       10       50        0 900       20        0       30       30\n");
+};
+$zfs = function($made) { return array_values(preg_grep('/^zpool /', $made['calls'], PREG_GREP_INVERT)); };
+// The copies a run received: one a check of the array holds has its snapshot taken all the same.
+$landed = function($made) { return array_values(preg_replace('/^receive .* /', '', preg_grep('/^receive /', $made['calls']))); };
+$none = 'Scheduled copies not made: no dataset it covers changed since its last ones';
+$holds(array($copies));
+$made = $run();
+same(array(0, array_reverse($all), 'Scheduled copies under backup: 3 of 3 dataset(s) copied', 'worked'), array($made['code'], $made['took'], $made['log'], $made['last']), 'copies, the first run');
+$first = zfsmNewSnapshotName($cfg, $t);
+$write('backup/tank/data');
+$made = $run();
+same(array(0, array(), $none, 'unchanged', 1), array($made['code'], $made['took'], $made['log'], $made['last'], $made['told']), 'the second leaves out both pools');
+same(array("get -H -p -o value written@$first tank/data tank/vm", "get -H -p -o value written@$first disk1/media"), array_values(preg_grep('/written/', $made['calls'])), 'as zfs says neither changed');
+$made = $run();
+same(array('unchanged', array()), array($made['last'], $zfs($made)), 'the third asks zfs nothing');
+$write('disk1/media');
+$made = $run();
+same(array(array('disk1' => $all['disk1']), 'worked', array()), array($made['took'], $made['last'], array_values(preg_grep('~^(list|get) .*tank~', $made['calls']))), 'a write to disk1: its copy alone, and tank is not read');
+same('Scheduled copies under backup: 1 of 1 dataset(s) copied. Left out, as no dataset it covers there changed since its last ones (tank)', $made['log'], 'as its line says');
+same('', $pools($run()), 'nothing since');
+$pool('load', array('4343'));
+same('disk1 tank', $pools($run()), 'the copies\' pool connected again: it may be another of that name');
+same('', $pools($run()), 'nothing since');
+// A dataset renamed at a shell keeps its snapshots, but there is no copy of the new name.
+$run();
+foreach (array('datasets', 'marks') as $file) $pool($file, preg_replace('~^tank/vm\b~', 'tank/vm2', file($work.'/pool/'.$file, FILE_IGNORE_NEW_LINES)));
+$write('tank/ro');
+same(array(array('tank' => array('tank/data', 'tank/vm2')), 'worked'), array(($made = $run())['took'], $made['last']), 'a dataset renamed since');
+same('', $pools($run()), 'nothing since');
+// One destroyed, and another renamed to its name: the copy there is still the old one's, which the run says.
+$run();
+foreach (array('datasets', 'marks') as $file) $pool($file, preg_replace('~^tank/vm2\b~', 'tank/data', preg_grep('~^tank/data\b~', file($work.'/pool/'.$file, FILE_IGNORE_NEW_LINES), PREG_GREP_INVERT)));
+$write('tank/ro');
+same(array(array('tank' => array('tank/data')), 'problem'), array(($made = $run())['took'], $made['last']), 'one renamed to the name of one destroyed: '.$made['log']);
+// A check of the array holds disk1's copy: the first run after it makes it, though nothing changed.
+$ini = $root.'/var/local/emhttp/var.ini';
+$check = function($on) use ($ini) { file_put_contents($ini, "fsState=\"Started\"\nmdResync=\"".($on ? 976762552 : 0)."\"\nmdResyncAction=\"check P\"\n"); };
+$holds(array($copies));
+$check(true);
+$held = $run();
+$check(false);
+$made = $run();
+same(array(array('backup/tank/data', 'backup/tank/vm'), array('backup/disk1/media')), array($landed($held), $landed($made)), 'one a Parity-Check held');
+unlink($ini);
+// One that could not be made: the next run makes every one it can.
+putenv('ZFSM_TEST_SEND_FAIL=1');
+$write('tank/data');
+same('problem', $run()['last'], 'a copy that fails');
+putenv('ZFSM_TEST_SEND_FAIL');
+same('disk1 tank', $pools($run()), 'the run after it');
+
+// A dataset's own copy.
+$own = array('dataset' => 'tank/data', 'dest' => 'backup/own') + $copies;
+$none = 'Replication of tank/data to backup/own not started: the dataset did not change since its last copy';
+$holds(array($own));
+$made = $run();
+same(array(0, array('tank' => array('tank/data')), 'worked'), array($made['code'], $made['took'], $made['last']), 'its own, the first run');
+$first = zfsmNewSnapshotName($cfg, $t);
+$made = $run();
+same(array(0, array(), $none, 'unchanged', 1), array($made['code'], $made['took'], $made['log'], $made['last'], $made['told']), 'the second does not start');
+same(array("get -H -p -o value written@$first tank/data"), array_values(preg_grep('/written/', $made['calls'])), 'as zfs says it did not change');
+$made = $run();
+same(array('unchanged', array()), array($made['last'], $zfs($made)), 'the third asks zfs nothing');
+$write('tank/vm');
+same(array(array(), 'unchanged'), array(($made = $run())['took'], $made['last']), 'a write to another dataset of its pool');
+$write('tank/data');
+same(array('tank' => array('tank/data')), $run()['took'], 'a write to it');
+same('unchanged', $run()['last'], 'nothing since');
+$pool('load', array('4343'));
+same('tank', $pools($run()), 'its copy\'s pool connected again');
+same('tank', $pools($run(3600, '0a1b2c3d', true)), 'Run Now');
+// Its Keep goes on in the next runs, as a schedule of snapshots does.
+$holds(array(array('keep' => 2) + $own));
+$pool('marks', array_map(function($name, $k) { return $name."\t".(9000 + $k)."\t".(10 + $k); }, $old, array_keys($old)));
+$pool('props', array_merge(array("tank/ro\treadonly\ton"), array_map(function($name) { return $name."\t".ZFSM_KEEP_TAG."\t".zfsmKeepTag('', 'backup/own'); }, $old)));
+$removed = array_map(function() use ($run) { $made = $run(); return array(count(preg_grep('~^destroy tank/data@old~', $made['calls'])), $made['last']); }, range(1, 3));
+same(array(array(ZFSM_KEEP_PER_RUN, 'worked'), array(ZFSM_KEEP_PER_RUN, 'worked'), array(0, 'unchanged')), $removed, 'a copy\'s Keep with more to remove than one run does');
+// One a Parity-Check held.
+$holds(array(array('dataset' => 'disk1/media') + $own));
+$check(true);
+$held = $run();
+$check(false);
+same(array(array(), array('backup/own')), array($landed($held), $landed($run())), 'its own, held');
+unlink($ini);
 
 echo "schedule unchanged tests passed\n";

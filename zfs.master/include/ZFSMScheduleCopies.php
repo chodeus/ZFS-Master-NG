@@ -214,25 +214,28 @@ function zfsmScheduleCopiesRun($job, $jobs, $cfg, $now, $notify, $wait = ZFSM_SC
 }
 
 // What a run copied, whether it had a problem (null when zfs read every pool and none had a dataset to copy, or it only left out:
-// zfsmScheduleTakenBeforeProblem), whether a run was news (zfsmReplicatePasses), its notification (zfsmScheduleRunNotice).
+// zfsmScheduleTakenBeforeProblem; zfsmUnchangedAll's), whether a run was news (zfsmReplicatePasses), its notification (zfsmScheduleRunNotice).
 // Its waits for a dataset's other replications share $wait. $notify: the run's, which one with commands needs.
 function zfsmScheduleCopiesMade($job, $jobs, $cfg, $now, $wait, $notify = null) {
+	$untaken = zfsmNewSnapshotNameWhy(zfsmNewSnapshotName($cfg, $now));
+	if ($untaken !== '') return array('Scheduled copies not made: '.$untaken, true);
+	$covered = zfsmUnchangedCovered($job, $jobs, $cfg, $now, ZFSM_SCHEDULE_COVER_WAIT);
+	list(, $pools, $unread, $unchanged) = $covered;
+	$all = zfsmUnchangedAll($job, $jobs, $cfg, $pools, $unread, $unchanged, 'Scheduled copies'.($job['dataset'] === '' ? '' : ' of '.$job['dataset']).' not made: ');
+	if ($all !== null) return $all;
 	// Its own connection, for the levels above each copy (zfsmScheduleCopiesPlace); each copy's run opens another.
 	$target = zfsmReplicaTargetOpen($job['server']);
 	try {
-		return zfsmScheduleCopiesMadeOn($target, $job, $jobs, $cfg, $now, $wait, $notify);
+		return zfsmScheduleCopiesMadeOn($target, $job, $jobs, $cfg, $now, $wait, $notify, $covered);
 	} finally {
 		zfsmReplicaDisconnect($target);
 	}
 }
 
-// zfsmScheduleCopiesMade with $target open.
-function zfsmScheduleCopiesMadeOn($target, $job, $jobs, $cfg, $now, $wait, $notify) {
+// zfsmScheduleCopiesMade with $target open, of what the run covers (zfsmUnchangedCovered).
+function zfsmScheduleCopiesMadeOn($target, $job, $jobs, $cfg, $now, $wait, $notify, $covered) {
 	$name = zfsmNewSnapshotName($cfg, $now);
-	$untaken = zfsmNewSnapshotNameWhy($name);
-	if ($untaken !== '') return array('Scheduled copies not made: '.$untaken, true);
-	$listed = zfsmScheduleCoverRead($cfg, ZFSM_SCHEDULE_COVER_WAIT);
-	list($pools, $unread) = zfsmScheduleCovered($listed, $job, $jobs);
+	list($listed, $pools, $unread, $unchanged) = $covered;
 	$none = zfsmScheduleCopiesNone($job, $listed, $pools, $unread);
 	if ($none !== null) return $none;
 	$cannot = zfsmReplicaTargetHolders($target) ?: zfsmScheduleCopiesUnderThere($target, $job);
@@ -248,6 +251,7 @@ function zfsmScheduleCopiesMadeOn($target, $job, $jobs, $cfg, $now, $wait, $noti
 	$datasets = array_values(array_diff($datasets, $long));
 	list($ran, $gone, $waiting, $held, $awaited, $failed) = zfsmScheduleCopiesEach($target, $job, $jobs, $cfg, $datasets, $listed, $name, $wait, $notify);
 	list($copied, $wrong, $rolled, $problems, $news, $lines) = zfsmScheduleCopiesTold($ran);
+	zfsmUnchangedKeep($job, $jobs, $cfg, $unchanged + zfsmUnchangedDid($pools, $copied, $now, '@'.$name));
 	$with = zfsmSwitchWaitsWith($waiting, $switched);
 	$waiting = array_values(array_diff($waiting, $with));
 	$due = array_diff($datasets, $gone, $with);
@@ -256,7 +260,7 @@ function zfsmScheduleCopiesMadeOn($target, $job, $jobs, $cfg, $now, $wait, $noti
 	sort($switched, SORT_STRING);
 	$under = zfsmScheduleCopiesUnderText($job);
 	$left = zfsmScheduleLeaveOutRan($listed, $job, $jobs).zfsmScheduleCommandsSaid($failed);
-	$reasons = zfsmScheduleCopiesReasons($again, $long, $waiting, $awaited, $held, $unread, $switched);
+	$reasons = array_merge(array_filter(array(zfsmUnchangedSaid($unchanged))), zfsmScheduleCopiesReasons($again, $long, $waiting, $awaited, $held, $unread, $switched));
 	$named = array('Not copied' => array_diff($due, $copied, $held), 'Copied, but with a problem' => $wrong, 'Copy rolled back first' => $rolled, 'Skipped' => array_merge($again, $long, $switched));
 	$problem = $waiting || $unread !== '' || $problems;
 	return array(zfsmScheduleCopiesSaid($under, $made, $left, $reasons, $problems, $news),
