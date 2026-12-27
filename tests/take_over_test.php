@@ -786,9 +786,9 @@ $base = function($zdataset, $how) use ($snap) { return '/^send (?:(?!-[wL] ).)*'
 same(array(false, 2, 1, 1), array($ran[1], count($sends), preg_match($base('tank/data', '-L'), $sends[0] ?? ''), preg_match($base('tank/data/kid', '-w'), $sends[1] ?? '')),
 	'the first scheduled copy after sends each only the changes since the copy\'s newest snapshot, decrypted or raw as Syncoid sent it');
 // As Syncoid's first copy of one below it can leave a copy, written to since its newest snapshot: rolled back once unmounted and Read Only, before the move, and logged;
-// the first scheduled copy after sends only the changes, which zfs refuses into one written to.
+// the first scheduled copy after sends only the changes, which zfs refuses into one written to. A folder copy's own bookmark, newer than that snapshot, goes first.
 $jobs(array($copies_job));
-$moving(array(), array($c."\twritten\t4096"));
+$moving(array(), array($c."\twritten\t4096"), array($c."#zfsm-folder-0f0f0f0f\t204\t8"));
 @unlink($work.'/calls.log');
 $rolled = $take('tank/data');
 $calls = array_values(preg_grep('/^(unmount |set canmount=|rollback |rename )/', $read('calls.log')));

@@ -73,6 +73,7 @@ function zfsmFolderVersionsPrune($zdataset, $top, $keep, $below, $out) {
 		else $failed[] = 'Version '.$name.' of '.$zdataset.' was not removed: '.$why;
 	}
 	$later = count($gone) - $removed;
+	if ($later > 0) zfsmKeepMore(true);
 	$did = $removed ? 'Versions to keep removed '.$removed.' version(s) of '.$zdataset : '';
 	return array($did.($later > 0 ? ($removed ? '; ' : 'Versions to keep removes ').$later.' more at the next runs' : ''), $failed);
 }

@@ -295,6 +295,9 @@ $log_lines = array(
 	// Skip When Nothing Changed: a dataset's own schedule that took none, and the pools a run left out.
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryIdle Ds not taken: no dataset it covers changed since its last ones',
 	'Schedule 0a1b2c3f: Scheduled snapshots of 2 of 2 dataset(s) taken. Left out, as no dataset it covers there changed since its last ones (tank)',
+	'Schedule 0a1b2c41: Replication of tank/CanaryIdle Ds to tank/CanaryIdle To not started: the dataset did not change since its last copy',
+	'Schedule 0a1b2c40: Scheduled copies of tank/CanaryIdle Ds not made: no dataset it covers changed since its last ones',
+	'Schedule 0a1b2c60: Folder copies of tank/CanaryIdle Ds and below not made: no dataset it covers changed since its last ones',
 	// A dataset's own snapshot schedule: its dataset in running text, and why it takes none of one, in zfsmScheduleSkipped's words.
 	'Schedule 0a1b2c3e: Scheduled snapshots of 2 of 2 dataset(s) (tank/CanaryOwn Ds and below) taken',
 	'Schedule 0a1b2c3e: Scheduled snapshots of 2 of 2 dataset(s) (tank/CanaryOwn Ds and below) taken'.ZFSM_TEST_COMMANDS_SAID,
@@ -955,6 +958,10 @@ has('Schedule '.zfsmDiagToken('0a1b2c3f').': Scheduled snapshots of 0 of 0 datas
 	$log, 'a run cron started again where the clock went back: each name a token, the pool in clear');
 has('Schedule '.zfsmDiagToken('0a1b2c3e').': Scheduled snapshots of tank/'.$token('CanaryIdle Ds')." not taken: no dataset it covers changed since its last ones\n", $log, 'a run that left out all: its dataset a token, the words after it in clear');
 has("taken. Left out, as no dataset it covers there changed since its last ones (tank)\n", $log, 'the pools a run left out, in clear');
+$idle = 'tank/'.$token('CanaryIdle Ds');
+foreach (array('0a1b2c41' => 'Replication of '.$idle.' to tank/'.$token('CanaryIdle To').' not started: the dataset did not change since its last copy',
+	'0a1b2c40' => 'Scheduled copies of '.$idle.' not made: no dataset it covers changed since its last ones',
+	'0a1b2c60' => 'Folder copies of '.$idle.' and below not made: no dataset it covers changed since its last ones') as $id => $said) has('Schedule '.zfsmDiagToken($id).': '.$said."\n", $log, 'copies that left out all: '.$said);
 has('Replication of tank/'.$token('CanaryCpSrc')." to $cp not started: $cp only holds the copies of datasets below this one, made while it was not copied; its own copy cannot go there without destroying them\n", $log, 'and one in a copy\'s place');
 has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 8 dataset(s) copied. tank/".$token('CanaryLost')." is gone, so it was not copied\n", $log, 'a dataset gone before its copy');
 has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 8 dataset(s) copied. whether tank/".$token('CanaryLostUn')." is still there could not be read, so it was not copied\n", $log, 'or not read');

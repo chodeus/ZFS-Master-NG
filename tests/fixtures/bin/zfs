@@ -374,13 +374,13 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1
 		fi ;;
 	get)
-		# What was written to each named since its snapshot of that name, from the fake zpool sync's written: - without one. ZFSM_TEST_WRITTEN_FAIL=1 fails it.
-		case "$5" in value) case "$6" in written@*)
+		# What was written to each named since its snapshot or bookmark of that name, from the fake zpool sync's written: - without one. ZFSM_TEST_WRITTEN_FAIL=1 fails it.
+		case "$5" in value) case "$6" in written[@#]*)
 			[ "${ZFSM_TEST_WRITTEN_FAIL:-0}" = 1 ] && { printf 'cannot get property: Input/output error\n' >&2; exit 1; }
-			s=${6#written@}; shift 6; touch "$R/written"
+			s=${6#written}; shift 6; touch "$R/written"
 			for n in "$@"; do
 				exists "$n" || { printf "cannot open '%s': dataset does not exist\n" "$n" >&2; exit 1; }
-				t=$(mark "$n@$s" 3)
+				t=$(mark "$n$s" 3)
 				if [ -z "$t" ]; then echo -; else awk -F'\t' -v n="$n" -v t="$t" '$1 == n && $2 > t { w += 4096 } END { print w + 0 }' "$R/written"; fi
 			done
 			exit 0 ;;

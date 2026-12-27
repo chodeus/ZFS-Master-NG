@@ -16,6 +16,13 @@ define('ZFSM_KEEP_TWIN', ', so its source stays too: ');
 // one removes more.
 define('ZFSM_KEEP_PER_RUN', 50);
 
+// Whether a Keep or Versions to keep left more for the next run to remove since this was last asked: that run isn't left out (zfsmUnchangedDid).
+function zfsmKeepMore($more = false) {
+	$had = $GLOBALS['zfsm_keep_more'] ?? false;
+	$GLOBALS['zfsm_keep_more'] = $more;
+	return $had;
+}
+
 // Why Keep removed a snapshot, as its log line says: $who keeps the others ("its schedule").
 function zfsmKeepWhy($keep, $who) {
 	return 'not among '.zfsmKeepWords($keep).' '.$who.' keeps';
@@ -175,6 +182,7 @@ function zfsmKeepEvery($zdataset, $keep, $who, $then, $spare = '', $target = arr
 // does. Each that stayed, and why.
 function zfsmKeepRemove($removable, $copies, $why) {
 	$stayed = array();
+	if (count($removable) > ZFSM_KEEP_PER_RUN) zfsmKeepMore(true);
 	foreach (array_slice($removable, 0, ZFSM_KEEP_PER_RUN) as $snapshot) {
 		$copy = $copies[$snapshot['guid']] ?? null;
 		$failed = $copy === null ? '' : zfsmKeepDestroy($copy['name'], $copy['guid'], $why, $copy['on']);
