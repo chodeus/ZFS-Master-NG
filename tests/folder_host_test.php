@@ -265,8 +265,8 @@ $GLOBALS['zfsm_on'] = array('replicate_stop tank/app/kid' => function() use ($wo
 same(array($stays(5, $unread), $named(array(5, 6, 7))), array($run($versions, array(), $day(7)), $in()), 'its mounts unread');
 $GLOBALS['zfsm_on'] = array();
 file_put_contents($work.'/box.mounts', $there);
-putenv('ZFSM_TEST_HOST_DROP_AT=echo read; cat /proc/self/mounts');
-same(array($stays(5, $unread, 2), $named(array(5, 6, 7, 8))), array($run($versions, array(), $day(8)), $in()), 'a connection that drops as its mounts are read');
+putenv('ZFSM_TEST_HOST_DROP_AT=m=$(cat /proc/self/mounts');
+same(array($stays(5, $unread.': The connection to box dropped', 2), $named(array(5, 6, 7, 8))), array($run($versions, array(), $day(8)), $in()), 'a connection that drops as its mounts are read');
 unlink($down);
 // Any other line that drops: nothing is removed, the version is there or its .part is carried on, and the run says which.
 $drops = 'The connection to box dropped';
@@ -292,9 +292,12 @@ same(array(array(1, $both.' Versions to keep removes 4 more at the next runs. '.
 	$named(array(5, 6, 7, 8, 9, 11))), array($run($versions, array(), $day(11)), $in()), 'versions that can\'t be removed there');
 $tool('hostbin/rm', "[ \"\$1\" = --help ] && exec /bin/rm --help\n[ \"\$LC_ALL\" = C ] || exit 1\necho \"rm: skipping '\$3/x', since it's on a different device\" >&2\nexit 1\n");
 same(1, preg_match('/Version 2026-03-05_0000 of tank\/app was not removed: another filesystem is mounted at or inside it: unmount that first; /', $run($versions, array(), $day(11) + 60)[1]), 'one mounted in it that its mounts don\'t show');
-unlink($work.'/hostbin/rm');
 exec('rm -rf '.escapeshellarg($vtop.'/2026-03-11_0001'));
-same(array(array(0, $both.' Versions to keep removed 5 version(s) of tank/app.'), $named(array(11, 12))), array($run($versions, array(), $day(12)), $in()), 'and once they can');
+// As a login that is not root: rm can't empty a folder it may not write to.
+chmod($vtop.'/2026-03-05_0000/kid', 0555);
+$tool('hostbin/rm', "for last; do :; done\n[ \"\$last\" = --help ] || [ -z \"\$(find \"\$last\" -type d ! -perm -200)\" ] || { echo \"rm: cannot remove '\$last/kid/k.txt': Permission denied\" >&2; exit 1; }\nexec /bin/rm \"\$@\"\n");
+same(array(array(0, $both.' Versions to keep removed 5 version(s) of tank/app.'), $named(array(11, 12))), array($run($versions, array(), $day(12)), $in()), 'and once they can, one with a read-only folder too');
+unlink($work.'/hostbin/rm');
 
 // The newest copy there of a dataset a run leaves out stays: a place made for the one below it is no copy. When that can't be told, none goes.
 $mount($live.'/kid/grand');
@@ -309,6 +312,10 @@ putenv('ZFSM_TEST_HOST_DROP_AT=grep -qvxF');
 same(array(array(1, $left.' Versions to keep removed none: the folder of tank/app could not be read: '.$drops.'.'), $named(array(12, 13, 14))), array($run($versions, array(), $day(14)), $in()), 'a connection that drops as that is asked');
 putenv('ZFSM_TEST_HOST_DROP_AT');
 unlink($down);
+$tool('hostbin/grep', "[ \"\$1\" = -qvxF ] && exit 2\nexec /bin/grep \"\$@\"\n");
+same(array(array(1, $left.' Versions to keep removed none: the folder of tank/app could not be read.'), $named(array(12, 13, 14, 15))), array($run($versions, array(), $day(15)), $in()), 'a grep there that fails');
+unlink($work.'/hostbin/grep');
+exec('rm -rf '.escapeshellarg($vtop.'/2026-03-15_0000'));
 same(array(array(0, $left.' Versions to keep removed 2 version(s) of tank/app.'), $named(array(12, 15))), array($run($versions, array(), $day(15)), $in()), 'and once it is told');
 file_put_contents($root.'/proc/self/mounts', $here);
 $pool('datasets', array("tank\tfilesystem", "tank/app\tfilesystem", "tank/app/kid\tfilesystem"));
@@ -321,6 +328,21 @@ same(array(array(0, $both), 'K'), array($run($fresh, array(), $day(20)), $read($
 symlink($beside.'/tank_app', $ftop.'/2026-03-21_0000');
 same(array(array(1, $both.' Version 2026-03-21_0000 of tank/app could not be named: the next run carries it on (File exists).'), array('mine.txt'), true),
 	array($run($fresh, array(), $day(21)), array_values(array_diff(scandir($beside.'/tank_app'), array('.', '..'))), is_dir($ftop.'/2026-03-21_0000.part')), 'a link in the place of its name');
+// With two datasets' versions to name, one login: a host that just dropped is not asked for the second.
+$mount($root.'/mnt/tank/web');
+file_put_contents($root.'/mnt/tank/web/w.txt', 'W');
+$pool('datasets', array("tank\tfilesystem", "tank/app\tfilesystem", "tank/app/kid\tfilesystem", "tank/web\tfilesystem"));
+file_put_contents($root.'/proc/self/mounts', $here."tank/web $root/mnt/tank/web zfs rw 0 0\n");
+mkdir($work.'/srv/two');
+putenv('ZFSM_TEST_HOST_DROP_AT=mv "$2"');
+list($code, $text) = $run(array('dataset' => '', 'dest' => $work.'/srv/two') + $versions, array(), $day(22));
+same(array(1, 1, 1), array($code, count(preg_grep('/^login$/', $log('ssh.log'))),
+	preg_match('/Version 2026-03-22_0000 of tank\/app could not be named: the next run carries it on \(The connection to box dropped\)[;.] Version 2026-03-22_0000 of tank\/web could not be named: .* dropped\. It is tried again in \d+ seconds\)/', $text)), 'a drop as two are named: '.$text);
+putenv('ZFSM_TEST_HOST_DROP_AT');
+unlink($down);
+$pool('datasets', array("tank\tfilesystem", "tank/app\tfilesystem", "tank/app/kid\tfilesystem"));
+file_put_contents($root.'/proc/self/mounts', $here);
+exec('umount '.escapeshellarg($root.'/mnt/tank/web').' && rmdir '.escapeshellarg($root.'/mnt/tank/web'));
 // A Parity-Check here holds no copy into a folder there, though that path is on an array disk here.
 mkdir($work.'/srv/disk1');
 file_put_contents($root.'/proc/self/mounts', $here."/dev/md1p1 $work/srv/disk1 xfs rw 0 0\n");

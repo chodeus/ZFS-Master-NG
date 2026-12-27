@@ -48,9 +48,8 @@ function zfsmFolderDated($top) {
 	return zfsmFolderVersions($top, array()) || zfsmFolderVersions($top, array(), true);
 }
 
-// Where a run makes $zdataset's version $name in $top: its folder (part, null for none), the newest version before (base), why none, and
-// whether that is a problem. One a stopped run left is carried on under $name; two runs in one minute make one.
-// $far: the host $top is on (zfsmFolderHostOpen).
+// Where a run makes $zdataset's version $name in $top, on $far when it is there: its folder (part, null for none), the newest version before (base),
+// why none, and whether that is a problem. One a stopped run left is carried on under $name; two runs in one minute make one.
 function zfsmFolderVersionStart($zdataset, $top, $name, $below, $far = null) {
 	$version = array('top' => $top, 'name' => $name, 'below' => $below, 'part' => null, 'base' => null, 'why' => '', 'problem' => false);
 	$not = $zdataset.' and below were not copied: ';
@@ -108,16 +107,15 @@ function zfsmFolderVersionsPrune($zdataset, $top, $keep, $below, $out, $far = nu
 // rm --one-file-system empties one mounted at $path itself, and can't tell one behind a user share (zfsmFolderMountsIn).
 function zfsmFolderVersionRemove($path, $far = null) {
 	$mounts = $far === null ? zfsmFolderMounts() : zfsmFolderHostMounts($far);
-	if ($mounts === null) return 'what is mounted in it could not be read';
+	if (!is_array($mounts)) return 'what is mounted in it could not be read'.$mounts;
 	if (zfsmFolderMountsIn($path, $mounts)) return ZFSM_FOLDER_VERSION_MOUNTED;
 	if ($far !== null) return zfsmFolderHostRemove($far, dirname($path), basename($path));
 	$rm = runProcess('rm', array('-rf', '--one-file-system', '--', $path));
 	return ($rm['code'] ?? 1) === 0 ? '' : zfsmCommandError($rm, 'rm failed');
 }
 
-// Of the versions in $top, newest first ($newest), the newest holding a copy of each dataset a run left out ($out, its place => the places
-// of those just below it, which a run makes for them), or whose place for it is there but can't be read: Keep never removes its last.
-// By name; or why a host's ($far: $top is on it) could not be read.
+// Of the versions in $top, newest first ($newest), by name, the newest holding a copy of each dataset a run left out ($out, its place => the places of those just
+// below it, which a run makes for them), or whose place for it is there but can't be read: Keep never removes its last. Or why $far's could not be read.
 function zfsmFolderVersionsHolding($top, $newest, $out, $far = null) {
 	if ($far !== null) return zfsmFolderHostHolding($far, $top, $newest, $out);
 	$held = array();

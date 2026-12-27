@@ -21,7 +21,10 @@ function zfsmFolderHostOff($far, $folder, $mounts) {
 }
 
 // What $script says there, run by sh with $paths as $1 and on: array(its first line, one of $words, and the lines after it), or array('', why not).
+// Not asked just after it failed: each ask would be a login.
 function zfsmFolderHostAsk($far, $script, $paths, $words) {
+	$down = zfsmReplicaDown($far['remote']['name']);
+	if ($down !== null) return array('', $down);
 	$answer = zfsmReplicaAsk($far, zfsmReplicaHostRun($far, 'sh', array_merge(array('-c', $script, 'sh'), $paths)), ZFSM_REPLICA_LIST_BYTES);
 	if ($answer['code'] !== 0) return array('', $answer['error']);
 	$said = explode("\n", $answer['output'], 2) + array('', '');
@@ -54,8 +57,10 @@ function zfsmFolderHostMove($far, $top, $from, $to) {
 }
 
 // The version $name in $top there removed, once nothing is mounted in it (zfsmFolderVersionRemove): '' or why not. BusyBox's rm has no --one-file-system.
+// A login that is not root can't empty a read-only folder, though the copy is its own.
 function zfsmFolderHostRemove($far, $top, $name) {
-	$why = zfsmFolderHostDo($far, 'o=; rm --help 2>&1 | grep -q one-file-system && o=--one-file-system; e=$(rm -rf $o "$2" 2>&1)', array($top, $name));
+	$why = zfsmFolderHostDo($far, 'o=; rm --help 2>&1 | grep -q one-file-system && o=--one-file-system; e=$(rm -rf $o "$2" 2>&1) || { '
+		.'find "$2" -xdev -type d ! -perm -700 -exec chmod u+rwx {} \\; 2>/dev/null; e=$(rm -rf $o "$2" 2>&1); }', array($top, $name));
 	return strpos($why, 'on a different device') === false ? $why : ZFSM_FOLDER_VERSION_MOUNTED;
 }
 
@@ -65,20 +70,22 @@ function zfsmFolderHostDo($far, $script, $paths) {
 	return $did === 'done' ? '' : (string)strtok($why."\n", "\n");
 }
 
-// zfsmFolderMounts there; null too when not told, as why not must never pass for a list of mounts.
+// zfsmFolderMounts there; '' when unread, or after a colon why it was not told: neither must pass for a list of mounts.
 function zfsmFolderHostMounts($far) {
-	list($found, $rest) = zfsmFolderHostAsk($far, 'echo read; cat /proc/self/mounts', array(), array('read'));
-	return $found === '' ? null : zfsmFolderMountsOf(explode("\n", $rest));
+	list($found, $rest) = zfsmFolderHostAsk($far, 'm=$(cat /proc/self/mounts 2>/dev/null) || { echo unread; exit 0; }; echo read; printf "%s\n" "$m"', array(), array('read', 'unread'));
+	if ($found === '') return ': '.$rest;
+	return $found === 'unread' ? '' : zfsmFolderMountsOf(explode("\n", $rest));
 }
 
 // zfsmFolderVersionsHolding there: each dataset's place asked of all of $newest at once.
 function zfsmFolderHostHolding($far, $top, $newest, $out) {
 	$held = array();
 	$script = 't=$1; p=$2; shift 2; v=; while [ "$1" != -- ]; do v="$v $1"; shift; done; shift; for b in "$@"; do shift; set -- "$@" -e "$b"; done; '
-		.'for n in $v; do [ -d "$t/$n/$p" ] || continue; l=$(ls -A "$t/$n/$p" 2>/dev/null) && ! printf "%s\n" "$l" | LC_ALL=C grep -qvxF -e "" "$@" && continue; echo held; echo "$n"; exit 0; done; echo none';
+		.'for n in $v; do [ -d "$t/$n/$p" ] || continue; l=$(ls -A "$t/$n/$p" 2>/dev/null) && { printf "%s\n" "$l" | LC_ALL=C grep -qvxF -e "" "$@"; case $? in 0) false ;; 1) ;; *) echo unread; exit 0 ;; esac; } && continue; echo held; echo "$n"; exit 0; done; echo none';
 	foreach ($out as $place => $below) {
-		list($found, $rest) = zfsmFolderHostAsk($far, $script, array_merge(array($top, $place), $newest, array('--'), $below), array('held', 'none'));
+		list($found, $rest) = zfsmFolderHostAsk($far, $script, array_merge(array($top, $place), $newest, array('--'), $below), array('held', 'none', 'unread'));
 		if ($found === '') return 'could not be read: '.$rest;
+		if ($found === 'unread') return 'could not be read';
 		if ($found === 'held') $held[rtrim($rest)] = true;
 	}
 	return $held;
