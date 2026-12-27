@@ -17,8 +17,8 @@ function zfsmUnchangedAs($job, $jobs, $cfg, $mounts = null) {
 	return $place === null ? null : sha1(zfsmJson(array($jobs, $cfg, $place)));
 }
 
-// The pool or disk $job copies to and when it was connected, as another in its place has no copy yet; no disk is read for it. Null when it can't be
-// told. $mounts: a folder copy's (zfsmFolderMounts), those now when null.
+// The pool or disk here $job copies to and when it was connected, as another in its place has no copy yet; no disk is read for it, and no other server or
+// network share asked: one swapped there isn't seen. Null when it can't be told. $mounts: a folder copy's (zfsmFolderMounts), those now when null.
 function zfsmUnchangedPlace($job, $mounts) {
 	if (zfsmScheduleFolders($job)) {
 		$mounts = $mounts ?? zfsmFolderMounts() ?? array();
