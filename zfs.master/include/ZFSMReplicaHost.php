@@ -39,6 +39,7 @@ function zfsmReplicaHostShellError($host, $lines, $whole) {
 // The probe's answer on each of $tools (zfsmReplicaHostTool), or array('error' => why) when it can't be read.
 function zfsmReplicaHostRead($host, $answer, $tools) {
 	if (($answer['code'] ?? 1) === 255) return array('error' => $answer['error'] ?? zfsmCommandError($answer, 'No answer from '.$host['name']));
+	if (isset($answer['long'])) return array('error' => $answer['error'].': stop its user\'s startup files (such as ~/.bashrc) printing when ssh runs a command');
 	$lines = zfsmLines(str_replace("\r", '', (string)($answer['output'] ?? '')));
 	preg_match_all('/^(root|sudo|allow)\n((?:.*\n)*?)exit (\d+)$/m', implode("\n", $lines), $parts, PREG_SET_ORDER);
 	$shell = zfsmReplicaHostShellError($host, $lines, count($parts) === count($tools));
