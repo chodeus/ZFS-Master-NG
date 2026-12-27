@@ -446,6 +446,8 @@ same(array(array('error' => 'The connection to box dropped'), true), array(zfsmR
 putenv('ZFSM_TEST_HOST_DROP');
 @unlink(zfsmReplicaDownFile('box'));
 rename($work.'/hostbin/sudo', $work.'/sudo-off');
+// A fake answers as sh does with none there: without one, this machine's own sudo would run its zfs.
+$host_tool('sudo', "echo 'sh: 1: sudo: not found' >&2\nexit 127\n");
 same(array('said' => 'Ready: '.$allow('sh: 1: sudo: not found').'. Also '.$plain('sh: 1: sudo: not found')), zfsmReplicaTestSaid($box), 'Test on a host: no sudo there, in the shell\'s own words');
 rename($work.'/sudo-off', $work.'/hostbin/sudo');
 putenv('ZFSM_TEST_SSH_FAIL=backup@10.0.20.21: Permission denied (publickey).');

@@ -118,6 +118,8 @@ same(array("'list' '-H' '-o' 'name,type' 'backup'", "'list' '-H' '-o' 'name,type
 
 // A host with no zfs, one for folders alone, takes no copy to a dataset, and is told why; it is asked of zfs alone, never rsync.
 rename($work.'/hostbin/zfs', $work.'/zfs-off');
+// A fake answers as sh does with none there: without one, a zfs of this machine's own would run.
+$host_tool('zfs', "echo 'sh: 1: zfs: not found' >&2\nexit 127\n");
 $no_zfs = 'box has no zfs that backup can run (sh: 1: zfs: not found); copies to datasets need OpenZFS 2.0 or later';
 same($no_zfs, zfsmReplicatePreview('tank/data', 'b', 'backup/host copy', $cfg, 'box')['error'], 'the dialog says box has no zfs');
 same(1, zfsmRunReplicate('tank/data', 'b', 'backup/host copy', null, false, 'box'), 'and a run to box fails');
