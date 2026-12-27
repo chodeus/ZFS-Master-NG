@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: Security: folder names show as plain text in the Actions menu and in notifications; please update
+- New: Schedules can repeat Monthly
+- New: A dataset's own schedule can run a command before and after its snapshots, such as stopping and starting a container
+- New: Skip When Nothing Changed leaves a pool out of scheduled snapshots and copies while nothing changes there, for up to 7 days
+- New: Snapshots Admin's Kept as shows the rules that keep each snapshot
+- New: Settings' schedule list has Edit
+- Improved: A clone's first copy to a ZFS Master NG server sends only its changes when both run this version
+- Improved: Snapshot and folder copy notifications give each problem its own line
+- Improved: Test on a host says which copies it takes; copies to folders there can't be set up yet
+- Fixed: A Mirror keeps the dated versions of a renamed or destroyed dataset
+- Fixed: A Mirror leaves what is mounted inside its folder
+- Fixed: Versions to keep no longer empties a filesystem mounted at a dated version's folder
+
 ## 2026.12.27
 
 - Fixed: Security: folder names show as plain text in the Actions menu and in notifications; please update
