@@ -112,6 +112,8 @@ $settled = function($jobs = null) use ($fresh, $run) { $fresh($jobs); $run(); $r
 $settled();
 same('tank disk1', $pools($run(3600, '0a1b2c3d', true)), 'Run Now');
 same('', $pools($run()), 'whose snapshots count as the last');
+$t += 3600;
+same(array(0, 'worked'), array(zfsmScheduleRunByScript('0a1b2c3d', $cfg, $t), zfsmScheduleLast('0a1b2c3d')['result']), 'a script\'s run');
 same('tank disk1', $pools($run(-7200)), 'a clock set back to before the last ones');
 $settled();
 file_put_contents(zfsmScheduleFile(), json_encode(array(array('keep' => 3) + $every)));

@@ -274,10 +274,10 @@ function zfsmScheduleSnapshotKeep($pool, $taken, $keep) {
 define('ZFSM_SCHEDULE_SNAPSHOT_GRACE', 3600);
 
 // Cron's run of a snapshot schedule ($jobs: all of them, which share the datasets out): a snapshot of every dataset it covers, then its
-// Keep; logged, and given to $notify. $timed: no Run Now or script's, so it may leave pools out (zfsmUnchangedCovered). 0, or 1 after a problem.
-function zfsmScheduleSnapshotRun($job, $jobs, $cfg, $now, $notify, $wait = ZFSM_SCHEDULE_COVER_WAIT, $timed = false) {
-	return zfsmScheduleLockedRun($job, 'ZFS Snapshot', 'Scheduled snapshots not taken: ', $notify, function() use ($job, $jobs, $cfg, $now, $notify, $wait, $timed) {
-		$made = zfsmScheduleSnapshotsTaken($job, $jobs, $cfg, $now, $wait, $timed);
+// Keep; logged, and given to $notify. 0, or 1 after a problem.
+function zfsmScheduleSnapshotRun($job, $jobs, $cfg, $now, $notify, $wait = ZFSM_SCHEDULE_COVER_WAIT) {
+	return zfsmScheduleLockedRun($job, 'ZFS Snapshot', 'Scheduled snapshots not taken: ', $notify, function() use ($job, $jobs, $cfg, $now, $notify, $wait) {
+		$made = zfsmScheduleSnapshotsTaken($job, $jobs, $cfg, $now, $wait);
 		if ($made[3] ?? false) return zfsmUnchangedTell($job, $made[0], $notify);
 		return zfsmScheduleSnapshotTell($job, $made[0], $made[1], $notify, 'ZFS Snapshot', false, $made[2] ?? null);
 	}, ZFSM_SCHEDULE_SNAPSHOT_GRACE, $now);
@@ -322,11 +322,11 @@ function zfsmScheduleLockedSkip($job, $title, $not, $notify, $file, $grace, $now
 
 // What a run took and kept, its problem (null when zfs read every pool and the default had none to take, or it only left out), and its
 // notification (zfsmScheduleSnapshotNotice); without one, as when there was none to take, the first is told. Last, whether it took none as nothing changed.
-function zfsmScheduleSnapshotsTaken($job, $jobs, $cfg, $now, $wait, $timed = false) {
+function zfsmScheduleSnapshotsTaken($job, $jobs, $cfg, $now, $wait) {
 	$name = zfsmNewSnapshotName($cfg, $now);
 	$untaken = zfsmNewSnapshotNameWhy($name);
 	if ($untaken !== '') return array('Scheduled snapshots not taken: '.$untaken, true);
-	list($listed, $pools, $unread, $unchanged) = zfsmUnchangedCovered($job, $jobs, $cfg, $now, $wait, $timed);
+	list($listed, $pools, $unread, $unchanged) = zfsmUnchangedCovered($job, $jobs, $cfg, $now, $wait);
 	if ($unchanged && !$pools && $unread === '') {
 		zfsmUnchangedKeep($job['id'], $jobs, $cfg, $unchanged);
 		return array('Scheduled snapshots'.($job['dataset'] === '' ? '' : ' of '.$job['dataset']).' not taken: no dataset it covers changed since its last ones', null, null, true);

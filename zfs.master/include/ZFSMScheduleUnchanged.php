@@ -1,5 +1,5 @@
 <?php
-// Settings' Skip When Nothing Changed: the pools a timed run of scheduled snapshots leaves out, as no dataset it covers there was written to since the
+// Settings' Skip When Nothing Changed: the pools a run of scheduled snapshots leaves out, as no dataset it covers there was written to since the
 // snapshots it last took. A pool whose disks show no write isn't listed either: a read could wake a disk that sleeps.
 
 // How old, in days, a pool's last snapshots may be at the next run for this one to leave it out; Dataset Icon Alert Max Days when that is fewer.
@@ -33,8 +33,13 @@ function zfsmUnchangedRead($job, $jobs, $cfg, $now) {
 // Keeps $pools for schedule $id's next run; with the setting off, forgets them. When it can't be written the older record stays: nothing written since
 // its snapshots is nothing written since the last ones either.
 function zfsmUnchangedKeep($id, $jobs, $cfg, $pools) {
-	if (!zfsmUnchangedOn($cfg)) @unlink(zfsmUnchangedFile($id));
+	if (!zfsmUnchangedOn($cfg)) zfsmUnchangedForget($id);
 	else zfsmWriteFileAtomic(zfsmUnchangedFile($id), zfsmJson(array('as' => zfsmUnchangedAs($jobs, $cfg), 'pools' => $pools))."\n");
+}
+
+// Before Run Now and a script's run, so those take every pool.
+function zfsmUnchangedForget($id) {
+	@unlink(zfsmUnchangedFile($id));
 }
 
 // The sectors each disk of $pool was written so far, by name; empty when one can't be told. What is still in memory is written first, as zfs's written
@@ -56,7 +61,7 @@ function zfsmDiskWritten($disk) {
 	return (int)($counts[6] ?? 0) ?: null;
 }
 
-// Before a timed run of $job lists a dataset: array(the pools it leaves out; those zfsmUnchangedSplit may, with 'disks' as they are now; zfs list's
+// Before a run of $job lists a dataset: array(the pools it leaves out; those zfsmUnchangedSplit may, with 'disks' as they are now; zfs list's
 // arguments for the rest: none lists every pool, null when there is no rest).
 function zfsmUnchangedStill($job, $jobs, $cfg, $now) {
 	$still = $maybe = array();
@@ -83,9 +88,9 @@ function zfsmUnchangedSplit($pools, $maybe) {
 	return array(array_diff_key($pools, $left), $left);
 }
 
-// What a run of $job covers now: array(what zfs listed, null when it had nothing to list; zfsmScheduleCovered's two; the pools a $timed one leaves out).
-function zfsmUnchangedCovered($job, $jobs, $cfg, $now, $wait, $timed) {
-	list($left, $maybe, $only) = $timed ? zfsmUnchangedStill($job, $jobs, $cfg, $now) : array(array(), array(), array());
+// What a run of $job covers now: array(what zfs listed, null when it had nothing to list; zfsmScheduleCovered's two; the pools it leaves out).
+function zfsmUnchangedCovered($job, $jobs, $cfg, $now, $wait) {
+	list($left, $maybe, $only) = zfsmUnchangedStill($job, $jobs, $cfg, $now);
 	if ($only === null) return array(null, array(), '', $left);
 	$listed = zfsmScheduleCoverRead($cfg, $wait, $only);
 	list($pools, $unread) = zfsmScheduleCovered($listed, $job, $jobs);
