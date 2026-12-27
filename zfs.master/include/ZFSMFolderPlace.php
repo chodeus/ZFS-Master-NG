@@ -100,8 +100,20 @@ function zfsmFolderInside($copies, $mount) {
 // a run leaves each out, or two copies in one dataset would copy each other at every run. One on a host is in no dataset here.
 function zfsmFolderCopies($job, $folder, $jobs, $mounts) {
 	$copies = $job['server'] === '' ? zfsmFolderTopPlaces($job, $folder, $mounts) : array();
-	foreach (zfsmFolderCopying($jobs) as $other) if ($other['server'] === '') $copies = array_merge($copies, zfsmFolderTopPlaces($other, zfsmStatePath($other['dest']), $mounts));
+	foreach (zfsmFolderCopying($jobs) as $other) if ($other['server'] === '') $copies = array_merge($copies, zfsmFolderNamedPlaces($other, $mounts));
 	return array_values(array_unique($copies));
+}
+
+// zfsmFolderPlace of $job's folder; for one on a host, which only its run and Save ask, no place, and why not only when Settings has no such host.
+function zfsmFolderHere($job, $mounts) {
+	if ($job['server'] === '') return zfsmFolderPlace($job['dest'], $mounts);
+	$host = zfsmReplicaRemote($job['server'], 'hosts');
+	return array(null, is_string($host) ? lcfirst($host) : '');
+}
+
+// Where $job's copy is by its folder as named (zfsmFolderTopPlaces); on a host, that alone.
+function zfsmFolderNamedPlaces($job, $mounts) {
+	return $job['server'] === '' ? zfsmFolderTopPlaces($job, zfsmStatePath($job['dest']), $mounts) : array(zfsmFolderTop($job));
 }
 
 // Where $job's copy is with its folder at $folder: at each place of that (zfsmFolderPlaces). Copy Every Dataset to a Folder's is the folder:

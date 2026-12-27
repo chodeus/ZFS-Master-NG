@@ -186,9 +186,9 @@ function zfsmFolderMirrorOf($zdataset, &$versions, $place, $rows, $far = null) {
 	return false;
 }
 
-// Where $job, a folder copy, mirrors into now by the kernel's $mounts; null when no run copies there (zfsmFolderPlace), and for Dated versions.
+// Where $job, a folder copy, mirrors into now by the kernel's $mounts; null when no run copies there (zfsmFolderHere), and for Dated versions.
 function zfsmFolderMirrorInto($job, $mounts) {
-	return $job['folder'] === 'mirror' ? zfsmFolderPlace($job['dest'], $mounts)[0] : null;
+	return $job['folder'] === 'mirror' ? zfsmFolderHere($job, $mounts)[0] : null;
 }
 
 // Of $datasets, a run's of $job into $folder with parents first, each a mirror refuses (zfsmFolderMirrorOf), none below another: by name, why.

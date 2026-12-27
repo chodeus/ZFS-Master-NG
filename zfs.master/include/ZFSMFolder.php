@@ -17,6 +17,11 @@ function zfsmFolderTop($job) {
 	return $job['dest'].($job['dataset'] === '' ? '' : '/'.zfsmFolderName($job['dataset']));
 }
 
+// The same as a message names it, with its server when that is another.
+function zfsmFolderTopSaid($job) {
+	return zfsmFolderTop($job).zfsmReplicaTargetOn($job);
+}
+
 // The dataset whose copy holds $job's copy of $zdataset: its own, or under Copy Every Dataset to a Folder the one at the top of its pool (pool/x).
 function zfsmFolderTopOf($job, $zdataset) {
 	return $job['dataset'] !== '' ? $job['dataset'] : implode('/', array_slice(explode('/', $zdataset, 3), 0, 2));
@@ -38,7 +43,7 @@ function zfsmFolderMoved($before, $after, $from, $to, $cfg) {
 		$places = $job['dataset'] === '' ? zfsmFolderEveryMoved($was, $job, $before, $after, $from, $to, $cfg)
 			: ($was['dataset'] === $job['dataset'] ? null : array(zfsmFolderTop($was), zfsmFolderOwnMoved($job, $after, $cfg)));
 		if ($places === null) continue;
-		$note = !is_dir(zfsmStatePath($job['dest'])) ? 'its folder is not there now, so it copies nothing until you set its folder again: '.$job['dest']
+		$note = $job['server'] === '' && !is_dir(zfsmStatePath($job['dest'])) ? 'its folder is not there now, so it copies nothing until you set its folder again: '.$job['dest']
 			: $places[1].zfsmFolderOldLeft($job, $from, $places[0], $after);
 		$what = zfsmScheduleWhat($job);
 		$said[$what] = isset($said[$what]) ? $said[$what].'; '.$note : $note;
@@ -46,11 +51,20 @@ function zfsmFolderMoved($before, $after, $from, $to, $cfg) {
 	return $said;
 }
 
-// What a rename of $from leaves at $old, where $job copied it ($jobs after it), for the end of its note: '' for nothing.
+// What a rename of $from leaves at $old, where $job copied it ($jobs after it), for the end of its note: '' for nothing. A host is not asked.
 function zfsmFolderOldLeft($job, $from, $old, $jobs) {
-	if (!is_dir(zfsmStatePath($old))) return '';
-	if (!zfsmFolderOldGoes($job, $from, $old, $jobs)) return '; the copy of the old name stays as it was until you remove it: '.$old;
-	return zfsmFolderDated(zfsmStatePath($old)) ? '; the dated versions of the old name were kept for you to remove: '.$old : '';
+	$on = zfsmReplicaTargetOn($job);
+	if ($on === '' && !is_dir(zfsmStatePath($old))) return '';
+	if (!zfsmFolderOldGoes($job, $from, $old, $jobs)) return '; the copy of the old name'.($on === '' ? '' : $on.', if there is one,').' stays as it was until you remove it: '.$old;
+	$dated = zfsmFolderDatedLeft($job, 'the old name', $old);
+	return $dated === '' ? '' : '; '.$dated;
+}
+
+// That $job's dated versions of $of stay at $place; '' when it has none there. A host is not asked: only a copy that makes them may have left some.
+function zfsmFolderDatedLeft($job, $of, $place) {
+	$on = zfsmReplicaTargetOn($job);
+	if (!($on === '' ? zfsmFolderDated(zfsmStatePath($place)) : $job['folder'] === 'versions')) return '';
+	return 'the dated versions of '.$of.($on === '' ? '' : $on.', if there are any,').' were kept for you to remove: '.$place;
 }
 
 // Where the folder copies of $from, destroyed, left dated versions, which no run or Keep removes while nothing of its name is copied there: those of the schedules that went with it
@@ -61,10 +75,11 @@ function zfsmFolderGone($before, $after, $from) {
 		$zdataset = $job['dataset'] === '' ? $from : $job['dataset'];
 		if (!zfsmScheduleFolders($job) || ($job['dataset'] === '' ? substr_count($from, '/') !== 1 : isset($after[$id]))) continue;
 		$place = zfsmFolderOf($job, $zdataset);
-		if (isset($places[$place]) || !zfsmFolderDated(zfsmStatePath($place))) continue;
-		$places[$place] = true;
+		$dated = isset($places[$job['server']."\n".$place]) ? '' : zfsmFolderDatedLeft($job, $zdataset, $place);
+		if ($dated === '') continue;
+		$places[$job['server']."\n".$place] = true;
 		$what = zfsmScheduleWhat($job);
-		$said[$what] = (isset($said[$what]) ? $said[$what].'; ' : '').'the dated versions of '.$zdataset.' were kept for you to remove: '.$place;
+		$said[$what] = (isset($said[$what]) ? $said[$what].'; ' : '').$dated;
 	}
 	return $said;
 }
@@ -95,7 +110,7 @@ function zfsmFolderMovedInto($job, $to, $why, $refused) {
 	if ($why !== '') return 'its next run copies none of '.$to.', as '.$why;
 	$not = array();
 	foreach ($refused as $zdataset => $held) if (zfsmStartsWith($zdataset, $to.'/')) $not[] = $zdataset.' and below, as '.zfsmFolderRefusedSaid($zdataset, $held);
-	return 'copies into '.zfsmFolderOf($job, $to).' from its next run'.($not ? ', but not '.zfsmKeepFirst($not) : '');
+	return 'copies into '.zfsmFolderOf($job, $to).zfsmReplicaTargetOn($job).' from its next run'.($not ? ', but not '.zfsmKeepFirst($not) : '');
 }
 
 // Whether $old, $job's copy of $from before a rename, is inside the place in $job's folder of the dataset above $from ($jobs after it), which
@@ -264,7 +279,7 @@ function zfsmFolderSkipped($job, $jobs, $rows) {
 // Why a run of $job, a folder copy, would copy nothing of $zdataset now (listed as $row, zfsmScheduleListed's; null when unread: only its
 // folder's reason): as a run says it (zfsmFolderLeft, zfsmFolderMirrorWhy, zfsmFolderEveryNot), or why its copy's top could not be read; '' if none.
 function zfsmFolderNotTaken($job, $jobs, $zdataset, $row, $mounts, $cfg, $wait) {
-	$place = zfsmFolderPlace($job['dest'], $mounts)[1];
+	$place = zfsmFolderHere($job, $mounts)[1];
 	if ($place !== '' || $row === null) return $place;
 	if ($job['dataset'] === '') return zfsmFolderEveryNot($job, $jobs, $zdataset, $mounts, zfsmFolderEveryRead($job, $zdataset, $cfg, $wait));
 	$top = zfsmFolderTopOf($job, $zdataset);

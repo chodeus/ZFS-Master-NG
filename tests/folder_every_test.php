@@ -180,7 +180,7 @@ same(array_fill(0, 3, array('/mnt/disk1/backup' => '')), array($readOnly, $unmou
 $roNone = array('id' => 'a2a2a2a2', 'dataset' => 'tank/ro', 'every' => 'none', 'folder' => 'none') + $base;
 same(array(1, array('ZFS Folder Copies warning: Folder copies of every dataset: 4 of 6 dataset(s) copied, 1 left out by Leave Out. Left out: tank/vol is a volume, which holds no files. '.$clash.'.')),
 	array($runOf(array_merge($records, array($roNone)), $every['id']), $told), 'one left out by its None is not named as Read Only');
-same(array(array('folder' => '/mnt/disk1/backup', 'left_out' => $roNone['id'], 'settings' => false, 'text' => 'Left out of Copy Every Dataset to a Folder into /mnt/disk1/backup',
+same(array(array('folder' => '/mnt/disk1/backup', 'server' => '', 'left_out' => $roNone['id'], 'settings' => false, 'text' => 'Left out of Copy Every Dataset to a Folder into /mnt/disk1/backup',
 	'skipped' => 'tank/ro is Read Only')), zfsmScheduleDialogPreview('tank/ro', $cfg)['folders']['above'], 'but its dialog says why Put Back would not copy it');
 
 // A dataset's own into the folder whose copy gets the name of one at the top of a pool: that one is not copied, the own one is.

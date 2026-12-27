@@ -493,6 +493,10 @@ $log_lines = array(
 	$note('the folder copies of tank/CanaryFm Kid and below', 'copies into /mnt/user/CanaryFm Share/tank_CanaryFm Kid from its next run, but not tank/CanaryFm Kid/CanaryKc c and below, as the folder of '
 		.'tank/CanaryFm Kid/CanaryKc c holds dated versions, which a mirror could remove; the copy of the old name stays as it was until you remove it: /mnt/user/CanaryFm Share/tank_CanaryFm Kin'),
 	$note('the folder copies of tank/CanaryFm Kid and below', 'copies into /mnt/user/CanaryFm Share/tank_CanaryFm Kid from its next run; the dated versions of the old name were kept for you to remove: /mnt/user/CanaryFm Share/tank_CanaryFm Kio'),
+	$note('the folder copies of tank/CanaryFm Far and below', 'copies into /srv/Canary Srv/tank_CanaryFm Far on server canaryhostbox from its next run; the dated versions of the old name on server canaryhostbox, if there are any, '
+		.'were kept for you to remove: /srv/Canary Srv/tank_CanaryFm Fao'),
+	$note('the folder copies of tank/CanaryFm Fay and below', 'copies into /srv/Canary Srv/tank_CanaryFm Fay on server canaryhostbox from its next run; the copy of the old name on server canaryhostbox, if there is one, '
+		.'stays as it was until you remove it: /srv/Canary Srv/tank_CanaryFm Faz'),
 	zfsmActionLogLines('ZFS Dataset Destroy', array('said' => array('the folder copies of tank/CanaryFm Kid and below' => 'the dated versions of tank/CanaryFm Kid were kept for you to remove: /mnt/user/CanaryFm Share/tank_CanaryFm Kid; '
 		.'the dated versions of tank/CanaryFm Kid were kept for you to remove: /mnt/disk1/Canary Every/tank_CanaryFm Kid')))[0],
 	'ZFS Folder Copies: Folder copies of tank/CanaryFm Kid and below: 1 of 1 dataset(s) copied. Dated versions kept for you to remove in or below the folder(s) of tank/CanaryFm Kid/CanaryKa a; tank/CanaryFm Kid/CanaryKb b; tank/CanaryFm Kid/CanaryKc c; and 2 more',
@@ -885,6 +889,10 @@ has('the folder copies of '.$kid.' and below: copies into /mnt/user/'.$token('Ca
 	$log, 'with an old copy that stays');
 $old = "were kept for you to remove: /mnt/user/".$token('CanaryFm Share').'/';
 has(' from its next run; the dated versions of the old name '.$old.$token('tank_CanaryFm Kio')."\n", $log, 'with dated versions of it that stay');
+$far = function($name) use ($token) { return '/'.$token('srv').'/'.$token('Canary Srv').'/'.$token('tank_CanaryFm '.$name); };
+$at = ' on server '.$token('canaryhostbox');
+has(' and below: copies into '.$far('Far').$at.' from its next run; the dated versions of the old name'.$at.', if there are any, were kept for you to remove: '.$far('Fao')."\n", $log, 'and there');
+has(' and below: copies into '.$far('Fay').$at.' from its next run; the copy of the old name'.$at.', if there is one, stays as it was until you remove it: '.$far('Faz')."\n", $log, 'with an old copy there');
 has('ZFS Dataset Destroy: the folder copies of '.$kid.' and below: the dated versions of '.$kid.' '.$old.$token('tank_CanaryFm Kid').'; the dated versions of '.$kid.' were kept for you to remove: /mnt/disk1/'
 	.$token('Canary Every').'/'.$token('tank_CanaryFm Kid')."\n", $log, 'and those of one destroyed, in two folders');
 has('dataset(s) copied. Dated versions kept for you to remove in or below the folder(s) of '.$kid.'/'.$token('CanaryKa a').'; '.$kid.'/'.$token('CanaryKb b').'; '.$kc."; and 2 more\n", $log, 'and as a run says it');
