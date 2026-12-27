@@ -201,7 +201,7 @@ switch ($check) {
 		require_once $docroot.'/webGui/include/Helpers.php';
 		require_once $docroot.'/plugins/zfs.master/backend/ZFSMOperations.php';
 		$saved = loadConfig(parse_plugin_cfg('zfs.master', true));
-		$expected = array('refresh_interval' => 300, 'lazy_load' => 0, 'destructive_mode' => 1, 'snap_max_days_alert' => 7, 'snap_prefix' => 'auto-', 'snap_pattern' => 'Y-m-d', 'snap_utc' => 1, 'alert_interval' => 60, 'alert_stale' => 1, 'schedule_notify' => 'problems', 'size_units' => 'binary',
+		$expected = array('refresh_interval' => 300, 'lazy_load' => 0, 'destructive_mode' => 1, 'snap_max_days_alert' => 7, 'snap_prefix' => 'auto-', 'snap_pattern' => 'Y-m-d', 'snap_utc' => 1, 'skip_unchanged' => 0, 'alert_interval' => 60, 'alert_stale' => 1, 'schedule_notify' => 'problems', 'size_units' => 'binary',
 			'replica_keep' => '24 7d 4w', 'dataset_exclusion' => '/docker%-old/.*', 'directory_listing' => array('cache/appdata', 'cache/My Share'));
 		foreach ($expected as $key => $value) if ($saved[$key] !== $value) { fwrite(STDERR, "saved $key read as ".json_encode($saved[$key])."\n"); exit(1); }
 		if (!zfsmMatchesExclusion('cache/docker-old/abc', $saved['dataset_exclusion']) || zfsmMatchesExclusion('cache/data', $saved['dataset_exclusion'])) { fwrite(STDERR, "saved exclusion no longer matches\n"); exit(1); }
@@ -338,7 +338,7 @@ switch ($check) {
 			$dates = '<select id="'.$prefix.'-date"><option value="1" selected>1</option>'.implode('', array_map(function($day) { return "<option value=\"$day\">$day</option>"; }, range(2, 28))).'</select>';
 			if (!$row_has('(Day)', $dates)) { fwrite(STDERR, "settings page lost the Day of $prefix\n"); exit(1); }
 		}
-		foreach (array('Pool Health Alerts' => 'alert_interval', 'Stale Snapshot Alerts' => 'alert_stale', 'Schedule Notifications' => 'schedule_notify', 'Size Units' => 'size_units') as $label => $name) {
+		foreach (array('Pool Health Alerts' => 'alert_interval', 'Stale Snapshot Alerts' => 'alert_stale', 'Schedule Notifications' => 'schedule_notify', 'Skip When Nothing Changed' => 'skip_unchanged', 'Size Units' => 'size_units') as $label => $name) {
 			if (!$row_has($label, '<select name="'.$name.'">')) { fwrite(STDERR, "settings page lost the $label row\n"); exit(1); }
 		}
 		// The Diagnostics section is after the form, so its tick box never arms Apply; its button and link are there for the script.

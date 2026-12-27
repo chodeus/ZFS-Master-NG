@@ -42,6 +42,7 @@ function loadConfig($config) {
 		'snap_prefix' => $general['snap_prefix'] ?? '',
 		'snap_pattern' => zfsmSettingText($general, 'snap_pattern', 'Y-m-d-His'),
 		'snap_utc' => zfsmSettingInt($general, 'snap_utc', 0),
+		'skip_unchanged' => zfsmSettingInt($general, 'skip_unchanged', 0),
 		'alert_interval' => zfsmSettingInt($general, 'alert_interval', 0),
 		'alert_stale' => zfsmSettingInt($general, 'alert_stale', 0),
 		// Which scheduled runs notify (zfsmScheduleNotifier); any other value is the default.

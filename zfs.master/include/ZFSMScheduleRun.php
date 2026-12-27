@@ -38,7 +38,7 @@ function zfsmScheduleNotifyHow($level, $hand) {
 	return array($hand || $level === 'all', !$hand && $level === 'none');
 }
 
-// $type 'skipped': a run that did not start, had nothing to do, or had its send held by a check; told only when every result is.
+// $type 'skipped': a run that did not start, had nothing to do, or had its send held by a check; told only when every result is. 'unchanged': never told.
 // Each result is saved as the Last Run of the run that started at $now, else when this is called (zfsmScheduleLastSave).
 function zfsmScheduleNotifier($id, $hand = false, $now = null) {
 	$level = zfsmScheduleNotifyLevel();
@@ -56,6 +56,7 @@ function zfsmScheduleNotifier($id, $hand = false, $now = null) {
 		}
 		zfsmScheduleLastSave($id, $started, zfsmScheduleLastResult($type, in_array('skipped', array_slice(zfsmJobToldTypes(), $told), true)));
 		zfsmJobTold($type);
+		if ($type === 'unchanged') return;
 		if ($type === 'skipped') {
 			if ($every) zfsmScheduleNotice($title, $text, 'normal', $notice);
 			return;
@@ -141,6 +142,7 @@ function zfsmScheduleTakenBeforeSaid($again) {
 // Cron's run of one schedule: the job read by its id; a copy's run takes its snapshot first, as Replicate's "Take one now" does.
 // $notify: zfsmScheduleNotifier's, null for cron's.
 function zfsmScheduleRun($id, $cfg, $now, $wait = ZFSM_SCHEDULE_WAIT, $notify = null) {
+	$timed = $notify === null;
 	$notify = $notify ?? zfsmScheduleNotifier($id, false, $now);
 	$read = zfsmScheduleRead();
 	if ($read === null) {
@@ -169,7 +171,7 @@ function zfsmScheduleRun($id, $cfg, $now, $wait = ZFSM_SCHEDULE_WAIT, $notify = 
 		}
 		if (zfsmScheduleCopiesUnder($job)) return zfsmScheduleCopiesRun($job, $read['valid'], $cfg, $now, $notify, $wait);
 		if (zfsmScheduleFolders($job)) return zfsmScheduleFolderRun($job, $read['valid'], $cfg, $now, $notify, $wait);
-		if (!$copy) return zfsmScheduleSnapshotRun($job, $read['valid'], $cfg, $now, $notify);
+		if (!$copy) return zfsmScheduleSnapshotRun($job, $read['valid'], $cfg, $now, $notify, ZFSM_SCHEDULE_COVER_WAIT, $timed);
 		$repeat = zfsmScheduleRepeatRead($job['dataset'], $cfg, ZFSM_SCHEDULE_COVER_WAIT);
 		$not = $repeat['warning'] !== null ? zfsmScheduleSkippedText($repeat['warning']).'. Remove its schedule in Settings' : $repeat['unread'];
 		if ($not !== null) return zfsmScheduleSnapshotTell($job, $what.' not started: '.$not, true, $notify, 'ZFS Replication');
