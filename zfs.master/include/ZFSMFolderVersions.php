@@ -154,7 +154,12 @@ function zfsmFolderMirrorHeld($to, $mount, $far = null) {
 	if ($far === null && @scandir($to) === false) return is_dir($to) ? ZFSM_FOLDER_MIRROR_UNREAD : '';
 	$dated = zfsmFolderVersionsIn($to, array(), $far);
 	if (is_string($dated)) return $dated === 'could not be read' ? ZFSM_FOLDER_MIRROR_UNREAD : $dated;
-	foreach (array_merge(...$dated) as $name) {
+	return zfsmFolderMirrorLacks(array_merge(...$dated), $mount);
+}
+
+// Why a mirror of the dataset mounted at $mount could remove one of the dated versions $names in its copy: it does not have it; '' when none.
+function zfsmFolderMirrorLacks($names, $mount) {
+	foreach ($names as $name) {
 		if (@lstat($mount.'/'.$name) === false) return ZFSM_FOLDER_MIRROR_NOT;
 	}
 	return '';

@@ -190,7 +190,7 @@ $GLOBALS['zfsm_on'] = array();
 putenv('ZFSM_TEST_SSH_FAIL');
 unlink($down);
 foreach (array('echo missing' => array(' not made: the folder could not be read: The connection to box dropped. Folder: '.$disk.'.', false),
-	'echo unread; exit 0; }; echo read' => array(': 0 of 2 dataset(s) copied. tank/app/kid and the datasets after it were not copied: The connection to box dropped. It can be tried again in N seconds; '
+	'echo read; i=0; for p in' => array(': 0 of 2 dataset(s) copied. tank/app/kid and the datasets after it were not copied: The connection to box dropped. It can be tried again in N seconds; '
 		.'tank/app and below were not copied: its folder could not be read: The connection to box dropped.', false),
 	'echo link' => array(': 0 of 2 dataset(s) copied. tank/app was not copied: the folder of its copy could not be made: The connection to box dropped; '
 		.'tank/app/kid and the datasets after it were not copied: The connection to box dropped. It can be tried again in N seconds.', false)) as $line => $said) {
@@ -403,9 +403,50 @@ putenv('ZFSM_TEST_SSH_FAIL');
 unlink($down);
 file_put_contents($work.'/box.mounts', $there."/dev/sdc1 $above ext4 rw 0 0\n/dev/sdb1 $onUsb ext4 rw 0 0\n");
 same(array($saved($disk, 'dated versions').'; it keeps all versions', 0), array($save($disk, 'box', 'versions', $id), $ran()), 'and with it back: '.$told);
+// A mirror where dated versions are, there as here: refused, in the one login, as an edit, as a new one and as Settings'; its runs would copy none of it.
+$record = file_get_contents(zfsmScheduleFile());
+$holds = function($place, $why = 'holds dated versions, which a mirror could remove: pick Dated versions, or another Folder') { return "Nothing was saved: $place on server box $why"; };
+$saveEvery = function() use ($disk, $cfg) { $every = zfsmScheduleFoldersSave($disk, 'days', '03:00', '1', 'mirror', 0, $cfg, 10, array(), 'box'); return $every['saved'] ? $every['said'] : $every['why']; };
+same(array($holds($copy), array(1, 1, array()), $record), array($save($disk, 'box', 'mirror', $id), $logins(), file_get_contents(zfsmScheduleFile())), 'an edit to a mirror over its dated versions');
+file_put_contents(zfsmScheduleFile(), '[]');
+same(array($holds($copy), $holds($copy), array()), array($save($disk, 'box'), $saveEvery(), $stored()), 'a new mirror over them, and Settings\'');
+// Those of a dataset below, in its own place; one its dataset has too is a folder of its files.
+mkdir($work.'/srv/below/tank_app/kid/2026-01-02_0300.part', 0755, true);
+same($holds($work.'/srv/below/tank_app/kid'), $save($work.'/srv/below', 'box'), 'over a stopped version of the dataset below');
+mkdir($live.'/kid/2026-01-02_0300.part');
+same($saved($work.'/srv/below'), $save($work.'/srv/below', 'box'), 'over a folder so named that the dataset has');
+rmdir($live.'/kid/2026-01-02_0300.part');
+file_put_contents(zfsmScheduleFile(), '[]');
+// A place that can't be read may hold some.
+$tool('hostbin/ls', "exit 2\n");
+same($holds($copy, 'could not be read, so it may hold dated versions a mirror could remove'), $save($disk, 'box'), 'over a place that can\'t be read');
+unlink($work.'/hostbin/ls');
+putenv('ZFSM_TEST_HOST_DROP_AT=echo read; i=0; for p in');
+same(true, zfsmStartsWith($dropped = $save($disk, 'box'), 'Nothing was saved: whether dated versions are in the folder could not be read: The connection to box dropped'), 'a connection that drops as that is asked: '.$dropped);
+putenv('ZFSM_TEST_HOST_DROP_AT');
+unlink($down);
+// A dataset's own dated versions there are not in the way of the mirror of the others, which leaves it out.
+same(array(true, true), array(zfsmStartsWith($save($disk, 'box', 'versions'), 'Saved: '), zfsmStartsWith($everySaid = $saveEvery(), 'Saved: a mirror')), 'Settings\' mirror beside a dataset\'s own dated versions: '.$everySaid);
+// Past one ask's places: each answer goes with its own.
+$far = zfsmFolderHostOpen($job);
+$places = array_map(function($i) use ($work) { return $work.'/srv/none'.$i; }, range(0, 249));
+$places[3] = $places[203] = $copy;
+$dated = zfsmFolderHostDatedAt($far, $places);
+zfsmReplicaDisconnect($far);
+same(array(250, array(3, 203), $dated[3]), array(count($dated), array_keys(array_filter($dated)), $dated[203]), 'the places of more datasets than one ask takes');
+file_put_contents(zfsmScheduleFile(), $record);
+// Saved with box off, it is not known what is there: said, and its run refuses.
+putenv('ZFSM_TEST_SSH_FAIL=ssh: connect to host 10.0.20.12 port 22: Connection refused');
+$off = $save($disk, 'box', 'mirror', $id);
+putenv('ZFSM_TEST_SSH_FAIL');
+unlink($down);
 $held = '. Where dated versions are still there, a run makes no mirror: remove them there, or pick Dated versions';
-same(array($saved($disk).$held, 1), array($save($disk, 'box', 'mirror', $id), $ran()), 'a mirror where its dated versions are: '.$told);
-same(array($saved($disk), $saved($disk, 'dated versions').'; it keeps all versions'), array($save($disk, 'box', 'mirror', $id), $save($disk, 'box', 'versions', $id)), 'a mirror saved again, and dated versions');
+same(array(true, $held, 1), array(zfsmStartsWith($off, $saved($disk).'. The folder on box can\'t be used now'), substr($off, -strlen($held)), $ran()), 'an edit to a mirror with box off: '.$off.' '.$told);
+file_put_contents(zfsmScheduleFile(), $record);
+// Nor with its disk not mounted there: what is at that path then is on the disk above.
+file_put_contents($work.'/box.mounts', $there."/dev/sdc1 $above ext4 rw 0 0\n");
+same($saved($disk).$uncovered.$held, $save($disk, 'box', 'mirror', $id), 'an edit to a mirror with its disk gone');
+file_put_contents(zfsmScheduleFile(), $record);
 file_put_contents($work.'/box.mounts', $there);
 // Moved here, it is a copy here, with nothing left of box's.
 mkdir($root.'/mnt/disk1/b', 0755, true);
@@ -414,13 +455,14 @@ same(array(true, array(array('tank/app', '', '/mnt/disk1/b', null)), array()), a
 file_put_contents($root.'/proc/self/mounts', $here);
 // Settings' too, and with no sudo there, whose the files will be.
 file_put_contents(zfsmScheduleFile(), '[]');
+mkdir($bare = $work.'/srv/bare');
 putenv('ZFSM_TEST_HOST_SUDO=rsync');
 file_put_contents($work.'/box.mounts', $there."/dev/sdb1 $onUsb ext4 rw 0 0\n");
-$every = zfsmScheduleFoldersSave($disk, 'days', '03:00', '1', 'mirror', 0, $cfg, 10, array(), 'box');
-same(array(true, true, array(array('', 'box', $disk, $work.'/srv'))), array($every['saved'],
+$every = zfsmScheduleFoldersSave($bare, 'days', '03:00', '1', 'mirror', 0, $cfg, 10, array(), 'box');
+same(array(true, true, array(array('', 'box', $bare, $work.'/srv'))), array($every['saved'],
 	strpos($every['said'], '. It copies as backup without sudo (sudo -n sh said: sudo: a password is required): the files there will belong to backup') !== false, $stored()), 'Copy Every Dataset to a Folder: '.$every['said']);
 file_put_contents($work.'/box.mounts', $there."/dev/sdc1 $above ext4 rw 0 0\n");
-$every = zfsmScheduleFoldersSave($disk, 'days', '03:00', '1', 'mirror', 0, $cfg, 10, array(), 'box');
+$every = zfsmScheduleFoldersSave($bare, 'days', '03:00', '1', 'mirror', 0, $cfg, 10, array(), 'box');
 same(true, substr($every['said'], -strlen($uncovered)) === $uncovered, 'saved again with its disk gone: '.$every['said']);
 // A folder its login there may not write in: Save says so, as its runs do.
 $tool('hostbin/sh', "[ \"\$(/usr/bin/id -u)\" = 0 ] || exec /bin/sh \"\$@\"\nexec setpriv --reuid=65534 --regid=65534 --clear-groups /bin/sh \"\$@\"\n");
@@ -462,7 +504,7 @@ unlink($down);
 $tool('hostbin/cat', "[ \"\$1\" = /proc/self/mounts ] && sleep 20\nexec /bin/cat \"\$@\"\n");
 @unlink($work.'/ssh.log');
 same(array(array(null, 'no answer from box in time (ssh timed out)'), array(1, 1, array())),
-	array(zfsmWithDeadline(2, function() use ($job) { return zfsmFolderHostSaved($job); }), $logins()), 'a host that hangs, its connection ended');
+	array(zfsmWithDeadline(2, function() use ($job) { return zfsmFolderHostSaved($job, array(), array()); }), $logins()), 'a host that hangs, its connection ended');
 same($before, file_get_contents(zfsmScheduleFile()), 'nothing was saved by any of them');
 unlink($work.'/hostbin/cat');
 // Servers to pick for a folder copy are the hosts alone, the saved one kept: a server with ZFS Master NG takes none.

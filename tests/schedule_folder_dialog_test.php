@@ -384,7 +384,7 @@ rmdir($root.'/mnt/disk1/mir/tank_app/kid/2024-01-01_0000.part');
 chmod($work, 0755);
 chmod($root.'/mnt/disk1/mir/tank_app/kid', 0700);
 $not = 'posix_setgid(65534); posix_setuid(65534); require $argv[1]; list($job, $jobs, $listed, $mounts, $GLOBALS["zfsm_root"]) = json_decode($argv[2], true); '
-	.'echo zfsmFolderMirrorNot($job, $jobs, $listed, $mounts);';
+	.'echo zfsmFolderMirrorNot($job, $jobs, $listed, $mounts, array());';
 $args = json_encode(array($mirror, zfsmScheduleRead()['valid'], zfsmScheduleCoverRead($cfg, ZFSM_SCHEDULE_COVER_WAIT), zfsmFolderMounts(), $root));
 exec(escapeshellarg(PHP_BINARY).' -n -r '.escapeshellarg($not).' '.escapeshellarg(__DIR__.'/../zfs.master/backend/ZFSMOperations.php').' '.escapeshellarg($args), $refused, $code);
 chmod($root.'/mnt/disk1/mir/tank_app/kid', 0755);

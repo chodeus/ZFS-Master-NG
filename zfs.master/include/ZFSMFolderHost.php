@@ -49,23 +49,25 @@ function zfsmFolderHostFound($far, $dest) {
 	return array(zfsmFolderPlaceOn($dest, (string)substr($real, 0, -2), $mounts), $mounts, $found === 'there');
 }
 
-// Save's look at $job's folder on its host: array($job with its 'on', what Save says of it), or array(null, why no copy goes there).
-function zfsmFolderHostSaved($job) {
+// Save's look at $job's folder on its host: array($job with its 'on', what Save says of it, zfsmFolderHostHeld's of $datasets), or array(null, why no copy goes there).
+function zfsmFolderHostSaved($job, $datasets, $rows) {
 	try {
-		return zfsmWithDeadline(ZFSM_SCHEDULE_COVER_WAIT, function() use ($job) {
+		return zfsmWithDeadline(ZFSM_SCHEDULE_COVER_WAIT, function() use ($job, $datasets, $rows) {
 			$far = zfsmFolderHostOpen($job);
 			if (isset($far['error'])) return array(null, $far['error']);
 			try {
 				list(list($place, $why), $mounts, $writes) = zfsmFolderHostFound($far, $job['dest']);
+				$held = $place === null ? array() : zfsmFolderHostHeld($far, $job, $place, $datasets, $rows);
 			} finally {
 				zfsmReplicaDisconnect($far);
 			}
 			if ($place === null) return array(null, $why);
+			if (is_string($held)) return array(null, $held);
 			$on = zfsmFolderMountOf($place, $mounts)[0];
 			$said = array($on === '/' ? 'The folder is on the system disk of '.$job['server'].': if it belongs on another disk, mount that there and save again' : '',
 				$far['run'] === 'allow' ? 'It copies as '.zfsmReplicaHostAs($far['remote'], 'rsync', $far) : '',
 				$writes ? '' : ($far['run'] === 'allow' ? $far['remote']['user'] : 'root').' can\'t write in the folder now: no run can make a dataset\'s folder there until it can');
-			return array(array('on' => $on) + $job, implode('. ', array_filter($said)));
+			return array(array('on' => $on) + $job, implode('. ', array_filter($said)), $held);
 		});
 	} catch (ZFSMTimeout $timeout) {
 		return array(null, 'no answer from '.$job['server'].' in time ('.$timeout->getMessage().')');
@@ -73,23 +75,50 @@ function zfsmFolderHostSaved($job) {
 }
 
 // $placed, Save's look at $job's folder (zfsmFolderHostSaved), once $was is the same copy as saved there before: it keeps its 'on' when the folder was not
-// read or that is not mounted there now, so no run fills the disk below. Else $placed, as read.
+// read or that is not mounted there now, so no run fills the disk below; what its places hold is then not known. Else $placed, as read.
 function zfsmFolderHostKept($job, $was, $placed) {
 	list($found, $said) = $placed;
 	if (!isset($was['on']) || !zfsmFolderInto($job['dest'], $job['server'])($was)) return $placed;
 	$gone = $found !== null && $was['on'] !== $found['on'] && zfsmStartsWith($was['on'], rtrim($found['on'], '/').'/');
-	if ($found === null) $said = 'The folder on '.$job['server'].' can\'t be used now, so a run copies nothing: '.$said;
-	if ($gone) $said = 'The folder is not on '.$was['on'].' there now, as when it was saved: no run copies until it is. If it moved for good, remove this folder copy and save a new one';
+	if ($found !== null && !$gone) return $placed;
+	$said = $gone ? 'The folder is not on '.$was['on'].' there now, as when it was saved: no run copies until it is. If it moved for good, remove this folder copy and save a new one'
+		: 'The folder on '.$job['server'].' can\'t be used now, so a run copies nothing: '.$said;
 	$dated = $was['folder'] === 'versions' && $job['folder'] === 'mirror' ? 'Where dated versions are still there, a run makes no mirror: remove them there, or pick Dated versions' : '';
-	return array($found === null || $gone ? array('on' => $was['on']) + $job : $found, implode('. ', array_filter(array($said, $dated))));
+	return array(array('on' => $was['on']) + $job, implode('. ', array_filter(array($said, $dated))), array());
 }
 
 // The dated versions at $place there, complete or not, by name; or that they could not be read, as zfsmFolderVersionStart and zfsmFolderMirrorHeld say it.
 function zfsmFolderHostDated($far, $place) {
-	list($found, $rest) = zfsmFolderHostAsk($far, '[ -d "$1" ] || { echo none; exit 0; }; cd -P "$1" 2>/dev/null && ls -A . >/dev/null 2>&1 || { echo unread; exit 0; }; echo read; '
-		.'for n in '.ZFSM_FOLDER_VERSION_GLOB.' '.ZFSM_FOLDER_VERSION_GLOB.'.part; do [ -L "$n" ] || [ ! -d "$n" ] || echo "$n"; done', array($place), array('none', 'unread', 'read'));
-	if ($found === '') return 'could not be read: '.$rest;
-	return $found === 'unread' ? 'could not be read' : zfsmLines($rest);
+	$dated = zfsmFolderHostDatedAt($far, array($place));
+	return is_string($dated) ? 'could not be read: '.$dated : $dated[0] ?? 'could not be read';
+}
+
+// The dated versions at each of $places there, as zfsmFolderHostDated's, null for a place that could not be read; or why none was asked. 200 an ask: ssh's line is one
+// argument, which Linux holds to 128 KB.
+function zfsmFolderHostDatedAt($far, $places) {
+	$dated = array();
+	foreach (array_chunk($places, 200) as $some) {
+		list($found, $rest) = zfsmFolderHostAsk($far, 'echo read; i=0; for p in "$@"; do if [ ! -d "$p" ]; then :; elif cd -P "$p" 2>/dev/null && ls -A . >/dev/null 2>&1; then '
+			.'for n in '.ZFSM_FOLDER_VERSION_GLOB.' '.ZFSM_FOLDER_VERSION_GLOB.'.part; do [ -L "$n" ] || [ ! -d "$n" ] || echo "$i $n"; done; else echo "$i"; fi; i=$((i+1)); done', $some, array('read'));
+		if ($found === '') return $rest;
+		$names = array_fill(0, count($some), array());
+		foreach (zfsmLines($rest) as $line) {
+			list($i, $name) = explode(' ', $line, 2) + array('', null);
+			if (!array_key_exists($i, $names)) continue;
+			if ($name === null) $names[$i] = null;
+			else $names[$i][] = $name;
+		}
+		$dated = array_merge($dated, $names);
+	}
+	return $dated;
+}
+
+// Of $datasets, each a mirror into its place in $job's folder there, at $folder, would refuse, as zfsmFolderMirrorHeld: by name, why; or why that was not read.
+function zfsmFolderHostHeld($far, $job, $folder, $datasets, $rows) {
+	$dated = zfsmFolderHostDatedAt($far, array_map(function($zdataset) use ($job, $folder) { return zfsmFolderOf($job, $zdataset, $folder); }, $datasets));
+	if (is_string($dated)) return 'whether dated versions are in the folder could not be read: '.$dated;
+	$held = array_map(function($zdataset, $names) use ($rows) { return $names === null ? ZFSM_FOLDER_MIRROR_UNREAD : zfsmFolderMirrorLacks($names, rtrim($rows[$zdataset][1], '/')); }, $datasets, $dated);
+	return array_filter(array_combine($datasets, $held), 'strlen');
 }
 
 // The version $from in $top there renamed $to: '' or why not. mv would put it inside a folder that is at $to.
