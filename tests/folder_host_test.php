@@ -61,10 +61,10 @@ same(array('', ''), array($add('box', '10.0.20.12'), $add('six', 'fd12::12')), '
 // tank/app and the child in it, here. On box: a disk whose name rsync would read as a wildcard for disk1's, beside it.
 $pool = function($file, $lines) use ($work) { file_put_contents($work.'/pool/'.$file, $lines ? implode("\n", $lines)."\n" : ''); };
 $pool('datasets', array("tank\tfilesystem", "tank/app\tfilesystem", "tank/app/kid\tfilesystem"));
-$pool('props', array("tank\tmountpoint\t$work/mnt/tank"));
+$pool('props', array("tank\tmountpoint\t$root/mnt/tank"));
 $pool('marks', array());
 $pool('holds', array());
-$live = $work.'/mnt/tank/app';
+$live = $root.'/mnt/tank/app';
 $mount($live);
 $mount($live.'/kid');
 file_put_contents($live.'/a.txt', 'A');
@@ -82,7 +82,7 @@ file_put_contents($beside.'/tank_app/mine.txt', 'M');
 $copy = $disk.'/tank_app';
 
 $cfg = array('snap_prefix' => '', 'snap_pattern' => 'YmdHi', 'snap_utc' => 1, 'snap_max_days_alert' => 30);
-$job = array('id' => '0f0f0f0f', 'dataset' => 'tank/app', 'dest' => $disk, 'server' => 'box', 'every' => 'hourly', 'minute' => 0, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0, 'folder' => 'mirror');
+$job = array('id' => '0f0f0f0f', 'dataset' => 'tank/app', 'dest' => $disk, 'server' => 'box', 'every' => 'hourly', 'minute' => 0, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0, 'folder' => 'mirror', 'on' => '/');
 // One run: its exit code, and its notification's text past its head.
 $head = 'Folder copies of tank/app and below on server box';
 $run = function($change = array(), $others = array()) use ($job, &$cfg, $work, $head) {
@@ -98,8 +98,8 @@ $both = ': 2 of 2 dataset(s) copied.';
 
 // The record: any full path on a host but /, a mirror or a None; a path outside /mnt is none here.
 $records = array($job, array('dest' => '/srv/b') + $job, array('dest' => '/') + $job, array('dest' => '/srv/../b') + $job, array('server' => '') + $job, array('server' => 'a b') + $job, array('server' => null) + $job,
-	array('folder' => 'versions') + $job, array('every' => 'none', 'folder' => 'none') + $job, array('dataset' => '') + $job);
-same(array(true, true, false, false, false, false, false, false, true, true), array_map('zfsmScheduleValid', $records), 'which records are folder copies on a host');
+	array('folder' => 'versions') + $job, array('every' => 'none', 'folder' => 'none', 'on' => null) + $job, array('dataset' => '') + $job, array('on' => null) + $job, array('on' => '/mnt/usb') + $job);
+same(array(true, true, false, false, false, false, false, false, true, true, false, true), array_map('zfsmScheduleValid', $records), 'which records are folder copies on a host');
 
 // The first run: the copy is there, a hard link one file, by one login as root through sudo, and nothing of the connection is left.
 same(array(0, $both), $run(), 'the first run');
@@ -161,6 +161,16 @@ unlink($work.'/hostbin/stat');
 $GLOBALS['zfsm_on'] = array('replicate_stop tank/app' => function() use ($work) { file_put_contents($work.'/box.mounts', "rootfs / rootfs rw 0 0\n"); });
 same(array(1, ': 1 of 2 dataset(s) copied. tank/app/kid was not copied: the folder is no longer on a disk or pool.'), $run(), 'a disk unmounted there during a run');
 $GLOBALS['zfsm_on'] = array();
+// A disk there that is not mounted leaves an empty folder on the host's own disk: nothing goes into it, at the start of a run or during one.
+$off = 'the folder is not on the disk or pool it was on when it was saved';
+$usb = $work.'/srv/usb';
+mkdir($usb);
+file_put_contents($work.'/box.mounts', $there);
+same(array(array(1, ' not made: '.$off.': is that mounted there? Folder: '.$usb.'.'), array('.', '..')), array($run(array('dest' => $usb, 'on' => $usb)), scandir($usb)), 'a disk not mounted there');
+file_put_contents($work.'/box.mounts', $there."/dev/sdb1 $usb ext4 rw 0 0\n");
+$GLOBALS['zfsm_on'] = array('replicate_stop tank/app' => function() use ($work, $there) { file_put_contents($work.'/box.mounts', $there); });
+same(array(1, ': 1 of 2 dataset(s) copied. tank/app/kid was not copied: '.$off.'.'), $run(array('dest' => $usb, 'on' => $usb)), 'a disk unmounted there between two datasets');
+$GLOBALS['zfsm_on'] = array();
 file_put_contents($work.'/box.mounts', $there);
 
 // The connection drops at one line and is back for the next: that dataset's copy says so and the next goes on.
@@ -213,10 +223,9 @@ mkdir($work.'/srv/six');
 same(array(0, 'Folder copies of tank/app and below on server six'.$both, 'K'), array_merge($run(array('server' => 'six', 'dest' => $work.'/srv/six')), array($read($work.'/srv/six/tank_app/kid/k.txt'))), 'a host by its IPv6 address');
 
 // A folder there with the path of one in the dataset here: this server's files at that path are no copy, and go too. Another's folder copy on a host leaves none out either.
-mkdir($live.'/in/tank_app', 0755, true);
-file_put_contents($live.'/in/tank_app/mine.txt', 'M');
-$other = array('id' => '0e0e0e0e', 'dataset' => 'tank/app/kid', 'dest' => $live.'/in') + $job;
-same(array(0, 'M'), array($run(array(), array($other))[0], $read($copy.'/in/tank_app/mine.txt')), 'a folder on a host is not that path here');
+foreach (array('tank_app', 'tank_app/kid') as $folder) mkdir($live.'/in/'.$folder, 0755, true) && file_put_contents($live.'/in/'.$folder.'/mine.txt', 'M');
+$other = array('id' => '0e0e0e0e', 'dataset' => 'tank/app/kid', 'dest' => '/mnt/tank/app/in') + $job;
+same(array(0, 'M'), array($run(array(), array($other))[0], $read($copy.'/in/tank_app/kid/mine.txt')), 'a folder on a host is not that path here');
 same(array(0, 'M'), array($run(array('dest' => $live.'/in'))[0], $read($live.'/in/tank_app/in/tank_app/mine.txt')), 'its own neither');
 exec('rm -rf '.escapeshellarg($live.'/in'));
 
@@ -228,12 +237,13 @@ same(array(0, $both), $run(array('dest' => $work.'/srv/disk1')), 'a Parity-Check
 unlink($root.'/var/local/emhttp/var.ini');
 file_put_contents($root.'/proc/self/mounts', $here);
 
-// Skip When Nothing Changed: box is not asked when nothing was written here since.
+// Skip When Nothing Changed: box is not asked when nothing was written here since, whatever is mounted here at its folder's path.
 mkdir($root.'/sys/class/block/sda1', 0755, true);
 file_put_contents($root.'/sys/class/block/sda1/stat', "     500        0     4000       10       50        0      100       20        0       30       30\n");
 putenv('ZFSM_TEST_SYS_BLOCK='.$root.'/sys/class/block');
 foreach (array('disks' => array("tank\tsda1\tsda1"), 'load' => array('4242'), 'written' => array()) as $file => $lines) $pool($file, $lines);
 $cfg['skip_unchanged'] = 1;
 same(array(0, $both), $run(), 'the first run with it on');
+file_put_contents($root.'/proc/self/mounts', $here."/dev/sdd1 ".$root.strtr($disk, array(' ' => '\\040'))." ext4 rw 0 0\n");
 same(array(array(0, ' not made: no dataset it covers changed since its last ones.'), array()), array($run(), $log('ssh.log')), 'the next asks box nothing');
 echo "folder host tests passed\n";

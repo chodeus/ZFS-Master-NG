@@ -2,11 +2,22 @@
 // Folder copies on a host (Settings, Hosts (SSH)): what a run asks of the folder there, each one line on the run's connection ($far, zfsmFolderHostOpen's), and
 // rsync's words for a copy there. Of a folder here: ZFSMFolderPlace.php, ZFSMFolderRsync.php and ZFSMFolderVersions.php.
 
-// The connection a run copies to $server on (zfsmReplicaHostConnect), null for this server, or array('error' => why). zfsmReplicaDisconnect ends it.
-function zfsmFolderHostOpen($server) {
-	if ($server === '') return null;
-	$host = zfsmReplicaRemote($server, 'hosts');
-	return is_string($host) ? array('error' => $host) : zfsmReplicaHostConnect($host, 'rsync');
+// Whether $job's folder copy can be on its host: a mirror with 'on', where what its folder is on was mounted there at Save (zfsmFolderHostOff), or a None.
+function zfsmFolderHostValid($job) {
+	$on = $job['on'] ?? null;
+	return zfsmReplicaSenderName($job['server'] ?? null) && ($job['folder'] === 'none' || ($job['folder'] === 'mirror' && ($on === '/' || zfsmFolderPathValid($on, $job['server']))));
+}
+
+// The connection $job's run copies on (zfsmReplicaHostConnect) with its 'on', null for this server, or array('error' => why). zfsmReplicaDisconnect ends it.
+function zfsmFolderHostOpen($job) {
+	if ($job['server'] === '') return null;
+	$host = zfsmReplicaRemote($job['server'], 'hosts');
+	return is_string($host) ? array('error' => $host) : zfsmReplicaHostConnect($host, 'rsync') + array('on' => $job['on']);
+}
+
+// Why $folder there is, by $mounts, not on what it was on at Save; '' when it is. With its disk not mounted a copy would fill the host's own.
+function zfsmFolderHostOff($far, $folder, $mounts) {
+	return zfsmFolderMountOf($folder, $mounts)[0] === $far['on'] ? '' : 'the folder is not on the disk or pool it was on when it was saved';
 }
 
 // What $script says there, run by sh with $paths as $1 and on: array(its first line, one of $words, and the lines after it), or array('', why not).
@@ -23,7 +34,10 @@ function zfsmFolderHostPlace($far, $dest) {
 	if ($found === '') return array(null, 'the folder could not be read: '.rtrim($rest, '.').'. Folder: '.$dest);
 	if ($found === 'missing') return array(null, 'the folder is not there, or its login there may not open it: is the disk or pool it is on mounted? Folder: '.$dest);
 	list($mounts, $real) = explode("\n\n", "\n".$rest, 2) + array('', '');
-	return zfsmFolderPlaceOn($dest, (string)substr($real, 0, -2), zfsmFolderMountsOf(explode("\n", $mounts)));
+	$mounts = zfsmFolderMountsOf(explode("\n", $mounts));
+	$place = zfsmFolderPlaceOn($dest, (string)substr($real, 0, -2), $mounts);
+	$off = $place[0] === null ? '' : zfsmFolderHostOff($far, $place[0], $mounts);
+	return $off === '' ? $place : array(null, $off.': is that mounted there? Folder: '.$dest);
 }
 
 // The dated versions at $place there, complete or not, by name; or what zfsmFolderMirrorHeld says when they could not be read.
@@ -44,7 +58,8 @@ function zfsmFolderHostMake($far, $folder, $to, &$mounts) {
 	if ($found === '' || $found === 'make') return ZFSM_FOLDER_MAKE_NOT['make'].': '.$rest;
 	if ($found !== 'made') return ZFSM_FOLDER_MAKE_NOT[$found];
 	$mounts = zfsmFolderMountsOf(explode("\n", $rest));
-	return zfsmFolderOnDisk($folder, $mounts);
+	$why = zfsmFolderOnDisk($folder, $mounts);
+	return $why !== '' ? $why : zfsmFolderHostOff($far, $folder, $mounts);
 }
 
 // rsync's words for a copy there: on the run's connection, compressed, as root when its login can be. -s keeps its paths from the login shell.

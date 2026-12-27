@@ -18,7 +18,7 @@ function zfsmFolderInto($dest) {
 }
 
 // A dataset's own mirror or dated versions (folder 'versions', Keep their Versions to keep) into a folder (zfsmFolderPathValid) that repeats, or its None
-// there (folder 'none'), or Copy Every Dataset to a Folder (dataset '', a repeat); no Copy Keeps or copy's choices. On a host ('server') no dated versions.
+// there (folder 'none'), or Copy Every Dataset to a Folder (dataset '', a repeat); no Copy Keeps or copy's choices. On a host: zfsmFolderHostValid.
 function zfsmScheduleFolderValid($job) {
 	$every = $job['every'] ?? null;
 	$dataset = $job['dataset'] ?? null;
@@ -26,7 +26,7 @@ function zfsmScheduleFolderValid($job) {
 	// Versions to keep is checked as every Keep is (zfsmScheduleValid); a mirror keeps none.
 	$kept = $copy === 'versions' || ($job['keep'] ?? 0) === 0;
 	return in_array($copy, $every === 'none' ? array('none') : array('mirror', 'versions'), true) && (zfsmValidDatasetName($dataset) || ($dataset === '' && $every !== 'none'))
-		&& (($job['server'] ?? null) === '' || ($copy !== 'versions' && zfsmReplicaSenderName($job['server'] ?? null)))
+		&& (($job['server'] ?? null) === '' || zfsmFolderHostValid($job))
 		&& (zfsmScheduleRepeats($every) || $every === 'none') && zfsmFolderPathValid($job['dest'] ?? null, $job['server']) && $kept && !isset($job['copy_keeps']);
 }
 

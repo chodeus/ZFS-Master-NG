@@ -8,9 +8,8 @@ define('ZFSM_REPLICA_HOST_PATH', 'PATH="$PATH:/usr/sbin:/sbin:/usr/local/sbin"; 
 // The first line of a host's answer to the probe (zfsmReplicaHostProbe).
 define('ZFSM_REPLICA_HOST_PROBE', 'zfsm-host 1');
 
-// What copies need on a host, by the tool that makes them there: the line that says its version, the pattern that reads it, the oldest that
-// will do, what the copies go to, and the one system that will do when not any (a folder's mounts are read from Linux's /proc). 'sudo': that
-// line through sudo, when a run has sudo start sh and not the tool.
+// What copies need on a host, by the tool that makes them there: the line that says its version (through sudo as a run uses it), the pattern that
+// reads it, the oldest that will do, what they go to, and the one system that will do when not any (a folder's mounts are read from Linux's /proc).
 define('ZFSM_REPLICA_HOST_TOOLS', array(
 	'zfs' => array('ask' => 'zfs version', 'says' => '/^zfs(?:-kmod)?-(\d+\.\d+\.\d+)/', 'named' => 'OpenZFS', 'least' => '2.0', 'to' => 'datasets'),
 	'rsync' => array('ask' => 'rsync --version', 'sudo' => 'sh -c \'rsync --version\'', 'says' => '/^rsync +version v?(\d+\.\d+\.\d+)/', 'named' => 'rsync', 'least' => '3.1', 'to' => 'folders', 'system' => 'Linux')));

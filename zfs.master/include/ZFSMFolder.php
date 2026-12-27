@@ -127,7 +127,7 @@ function zfsmFolderMade($job, $jobs, $cfg, $wait, $now) {
 	list($listed, $pools, $unread, $unchanged) = $covered;
 	$all = zfsmUnchangedAll($job, $jobs, $cfg, $pools, $unread, $unchanged, zfsmFolderHead($job).' not made: ');
 	if ($all !== null) return $all;
-	$far = zfsmFolderHostOpen($job['server']);
+	$far = zfsmFolderHostOpen($job);
 	if (isset($far['error'])) return array(zfsmFolderHead($job).' not made: '.$far['error'], true);
 	try {
 		list($folder, $why) = $far === null ? zfsmFolderPlace($job['dest'], $mounts) : zfsmFolderHostPlace($far, $job['dest']);
