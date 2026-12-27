@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: Security: folder names show as plain text in the Actions menu and in notifications; please update
+
 ## 2026.12.26
 
 - New: Preview, in Snapshots Admin, opens a snapshot as a writable copy to look through or copy files from
