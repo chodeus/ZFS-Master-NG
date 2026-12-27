@@ -47,8 +47,18 @@ function zfsmReplicaHostRead($host, $answer, $tools) {
 	return array_combine($tools, array_map(function($tool, $part) use ($host, $lines) { return zfsmReplicaHostTool($host, $tool, $lines[1], $part); }, $tools, $parts));
 }
 
-// One tool's $part of the probe's answer from a host whose system is $system: array('run' => root, sudo or allow, 'version' => the lowest it
-// said, as zfs and its kernel module can differ, 'sudo' => what sudo last said when it failed), or array('error' => why no copies go there).
+// The lowest version a tool's $lines say, as zfs and its kernel module can differ; null when none does.
+function zfsmReplicaHostVersion($need, $lines) {
+	$versions = array();
+	foreach ($lines as $line) {
+		if (preg_match($need['says'], $line, $match) === 1) $versions[] = $match[1];
+	}
+	usort($versions, 'version_compare');
+	return $versions[0] ?? null;
+}
+
+// One tool's $part of the probe's answer from a host whose system is $system: array('run' => root, sudo or allow, 'version',
+// 'sudo' => what sudo last said when it failed), or array('error' => why no copies go there).
 function zfsmReplicaHostTool($host, $tool, $system, $part) {
 	$need = ZFSM_REPLICA_HOST_TOOLS[$tool];
 	list(, $run, $said, $code) = $part;
@@ -61,14 +71,10 @@ function zfsmReplicaHostTool($host, $tool, $system, $part) {
 		$not = in_array($code, array('126', '127'), true) ? $host['name'].' has no '.$tool.' that '.$host['user'].' can run' : $need['ask'].' failed as '.$host['user'].' on '.$host['name'];
 		return array('error' => $not.' ('.(end($lines) ?: 'it said nothing').')'.$needs.$need['named'].' '.$need['least'].' or later');
 	}
-	$versions = array();
-	foreach ($lines as $line) {
-		if (preg_match($need['says'], $line, $match) === 1) $versions[] = $match[1];
-	}
-	if (!$versions) return array('error' => $need['ask'].' as '.$host['user'].' on '.$host['name'].($run === 'sudo' ? ' through sudo' : '').' did not say which '.$need['named'].' it is: '.($lines[0] ?? '(nothing)'));
-	usort($versions, 'version_compare');
-	if (version_compare($versions[0], $need['least'], '<')) return array('error' => $host['name'].' has '.$need['named'].' '.$versions[0].$needs.$need['least'].' or later');
-	return array('run' => $run, 'version' => $versions[0], 'sudo' => $sudo);
+	$version = zfsmReplicaHostVersion($need, $lines);
+	if ($version === null) return array('error' => $need['ask'].' as '.$host['user'].' on '.$host['name'].($run === 'sudo' ? ' through sudo' : '').' did not say which '.$need['named'].' it is: '.($lines[0] ?? '(nothing)'));
+	if (version_compare($version, $need['least'], '<')) return array('error' => $host['name'].' has '.$need['named'].' '.$version.$needs.$need['least'].' or later');
+	return array('run' => $run, 'version' => $version, 'sudo' => $sudo);
 }
 
 // A connection to $host, kept for more requests, and what its probe read of $tools (zfsmReplicaHostRead): array('link', 'read'), or
