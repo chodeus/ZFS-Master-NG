@@ -1,10 +1,10 @@
 <?php
-// The servers (remotes.json) and ZFS hosts (hosts.json) this server sends copies to: one list of names across both, each record with
-// its pinned host key, a ZFS host's with the user ssh logs in as.
+// The servers (remotes.json) and hosts (hosts.json) this server sends copies to: one list of names across both, each record with
+// its pinned host key, a host's with the user ssh logs in as.
 
 // Add refuses a name the other list has: copies, schedules and diagnostics know each by its name alone.
-define('ZFSM_REPLICA_LISTS', array('remotes' => array('a server', 'servers'), 'hosts' => array('a ZFS host', 'ZFS hosts')));
-define('ZFSM_REPLICA_NO_LIST', 'Not a list of servers or ZFS hosts');
+define('ZFSM_REPLICA_LISTS', array('remotes' => array('a server', 'servers'), 'hosts' => array('a host', 'hosts')));
+define('ZFSM_REPLICA_NO_LIST', 'Not a list of servers or hosts');
 
 // Records in hosts.json carry the user they log in as; a server's in remotes.json never do (zfsmReplicaRemotesRead).
 function zfsmReplicaIsHost($remote) {
@@ -16,12 +16,12 @@ function zfsmReplicaHostUserValid($user) {
 	return is_string($user) && preg_match('/^[A-Za-z_][A-Za-z0-9_.-]{0,31}$/D', $user) === 1;
 }
 
-// Whether $entry is a whole record of $list: a server's, or a ZFS host's, which adds the user it logs in as.
+// Whether $entry is a whole record of $list: a server's, or a host's, which adds the user it logs in as.
 function zfsmReplicaEntryValid($entry, $list) {
 	return zfsmReplicaRemoteValid($entry) && ($list !== 'hosts' || zfsmReplicaHostUserValid($entry['user'] ?? null));
 }
 
-// The trusted servers ($list 'hosts': ZFS hosts) by name, null when the list can't be read; an entry in any other shape is left out, never half-used.
+// The trusted servers ($list 'hosts': the hosts) by name, null when the list can't be read; an entry in any other shape is left out, never half-used.
 function zfsmReplicaRemotes($list = 'remotes') {
 	return zfsmReplicaRemotesRead($list)['valid'] ?? null;
 }
@@ -35,7 +35,7 @@ function zfsmReplicaRemote($name, $list = 'remotes') {
 	return $remotes[$name] ?? 'No '.substr(ZFSM_REPLICA_LISTS[$list][0], 2).' here is named '.$name;
 }
 
-// The record named $name in either list (a ZFS host's has its user), or why there is none: a list that can't be read may hold it.
+// The record named $name in either list (a host's has its user), or why there is none: a list that can't be read may hold it.
 function zfsmReplicaRemoteNamed($name) {
 	if (!zfsmReplicaSenderName($name)) return zfsmReplicaRemote($name);
 	$unread = '';
@@ -44,7 +44,7 @@ function zfsmReplicaRemoteNamed($name) {
 		if (isset($remotes[$name])) return $remotes[$name];
 		if ($remotes === null && $unread === '') $unread = zfsmReplicaRemotesUnreadable($list);
 	}
-	return $unread !== '' ? $unread : 'No server or ZFS host here is named '.$name;
+	return $unread !== '' ? $unread : 'No server or host here is named '.$name;
 }
 
 function zfsmReplicaRemotesUnreadable($list = 'remotes') {
@@ -128,7 +128,7 @@ function zfsmReplicaRemoteRemove($name, $list = 'remotes') {
 	return $why;
 }
 
-// Settings' Test on a server or a ZFS host: array('said' => what is ready), or array('error' => why not).
+// Settings' Test on a server or a host: array('said' => what is ready), or array('error' => why not).
 function zfsmReplicaTestSaid($remote) {
 	if (zfsmReplicaIsHost($remote)) return zfsmReplicaHostTest($remote);
 	$hello = zfsmReplicaHello($remote);

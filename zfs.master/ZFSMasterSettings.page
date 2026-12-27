@@ -263,18 +263,18 @@ _(Servers)_:
 > The servers this one may send copies to. Under each is the line to paste into that server's **Users**, **root**, **SSH authorized keys**. **Test** checks that server, and makes this server's dataset there if it is missing. [Servers](https://github.com/chodeus/ZFS-Master-NG/wiki/Settings#servers)
 :end
 
-_(ZFS Hosts)_:
+_(Hosts (SSH))_:
 : <span id="zfsm-send-hosts"><?=zfsmReplicaRemotesHtml(zfsmReplicaRemotes('hosts'), 'hosts')?></span> <span id="zfsm-send-hosts-status" style="color:#e22828"></span>
 
 :zc_settings_send_hosts_plug:
-> Other ZFS servers to send copies to, without ZFS Master NG there. Under each is the line for its user's SSH authorized keys; it can run any command there. [ZFS Hosts](https://github.com/chodeus/ZFS-Master-NG/wiki/Settings#zfs-hosts)
+> Other servers to send copies to, without ZFS Master NG there. **Test** says which copies each takes. Under each is the line for its user's SSH authorized keys; it can run any command there. [ZFS Hosts](https://github.com/chodeus/ZFS-Master-NG/wiki/Settings#zfs-hosts)
 :end
 
 _(Add A Server)_:
-: <select id="zfsm-send-list" aria-label="Kind"><option value="remotes">ZFS Master NG server</option><option value="hosts">ZFS host</option></select> <input type="text" id="zfsm-send-name" placeholder="name" aria-label="Name" style="width:8em"> <input type="text" id="zfsm-send-host" placeholder="IP address" aria-label="IP address"> <input type="text" id="zfsm-send-port" value="22" aria-label="SSH port" style="width:4em"> <input type="text" id="zfsm-send-user" value="root" placeholder="user" aria-label="User to log in as" style="width:6em" hidden> <input type="button" value="Read Host Key" onclick="zfsmSendScan()"> <span id="zfsm-send-found" aria-live="polite"></span>
+: <select id="zfsm-send-list" aria-label="Kind"><option value="remotes">ZFS Master NG server</option><option value="hosts">Host (SSH)</option></select> <input type="text" id="zfsm-send-name" placeholder="name" aria-label="Name" style="width:8em"> <input type="text" id="zfsm-send-host" placeholder="IP address" aria-label="IP address"> <input type="text" id="zfsm-send-port" value="22" aria-label="SSH port" style="width:4em"> <input type="text" id="zfsm-send-user" value="root" placeholder="user" aria-label="User to log in as" style="width:6em" hidden> <input type="button" value="Read Host Key" onclick="zfsmSendScan()"> <span id="zfsm-send-found" aria-live="polite"></span>
 
 :zc_settings_send_add_plug:
-> Its name, IP address, SSH port and, on a ZFS host, the user to log in as; then **Read Host Key**. Add it only if the key matches **This Server's Host Key** on that server, or the host's own.
+> Its name, IP address, SSH port and, on a host, the user to log in as; then **Read Host Key**. Add it only if the key matches **This Server's Host Key** on that server, or the host's own.
 :end
 
 </details>
@@ -597,7 +597,7 @@ function zfsmSendScan() {
 		found.empty().append(document.createTextNode('Host key '+answer.fingerprint+' '), $('<label>').append(match, where), ' ', add);
 	});
 }
-// A changed address, port or kind needs its own host key read again; only a ZFS host has a user.
+// A changed address, port or kind needs its own host key read again; only a host has a user.
 function zfsmSendForget() { zfsm_send_asked++; zfsm_send_found = null; $('#zfsm-send-found').empty(); }
 $('#zfsm-send-host, #zfsm-send-port').on('input', zfsmSendForget);
 $('#zfsm-send-list').on('change', function() { zfsmSendForget(); $('#zfsm-send-user').prop('hidden', this.value !== 'hosts'); }).trigger('change');

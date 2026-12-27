@@ -95,7 +95,7 @@ same(array(array('nas'), array(), zfsmReplicaRemotesUnreadable('hosts')), array(
 same(zfsmReplicaRemotesUnreadable('hosts'), zfsmReplicatePreview('tank/data', 'b', 'backup/data', $cfg, 'box')['error'], 'and a host is not "no such name" then');
 unlink($work.'/flash/ssh/hosts.json');
 same('', zfsmReplicaHostAdd('box', '10.0.20.12', 22, 'backup', $host_key, zfsmKeyFingerprint($host_key)), 'box added again');
-same('No server or ZFS host here is named gone', zfsmReplicatePreview('tank/data', 'b', 'backup/data', $cfg, 'gone')['error'], 'a name in neither list');
+same('No server or host here is named gone', zfsmReplicatePreview('tank/data', 'b', 'backup/data', $cfg, 'gone')['error'], 'a name in neither list');
 $servers = file_get_contents($work.'/flash/ssh/remotes.json');
 file_put_contents($work.'/flash/ssh/remotes.json', '{');
 same(array('box', 'backup'), array_values(array_intersect_key(zfsmReplicaRemoteNamed('box'), array('name' => 1, 'user' => 1))), 'a remotes.json that is no list still leaves box reachable');
@@ -115,6 +115,16 @@ $preview = zfsmReplicatePreview('tank/data', 'b', 'backup/host copy', $cfg, 'box
 same(array(true, 'full', 'backup/host copy', 'box', null), array($preview['can_proceed'], $preview['mode'] ?? $preview['error'], $preview['dest'] ?? null, $preview['server'], $preview['area']), 'a new copy there is a full send, with no area');
 same(array("'list' '-H' '-o' 'name,type' 'backup'", "'list' '-H' '-o' 'name,type' 'backup/host copy'"), array_map(function($line) { return substr($line, 4); }, $ran($ssh())),
 	'box is asked by zfs itself, as root, each argument quoted whole');
+
+// A host with no zfs, one for folders alone, takes no copy to a dataset, and is told why; it is asked of zfs alone, never rsync.
+rename($work.'/hostbin/zfs', $work.'/zfs-off');
+$no_zfs = 'box has no zfs that backup can run (sh: 1: zfs: not found); copies to datasets need OpenZFS 2.0 or later';
+same($no_zfs, zfsmReplicatePreview('tank/data', 'b', 'backup/host copy', $cfg, 'box')['error'], 'the dialog says box has no zfs');
+same(1, zfsmRunReplicate('tank/data', 'b', 'backup/host copy', null, false, 'box'), 'and a run to box fails');
+same(array('warning: Replication of tank/data to backup/host copy on server box not started: '.$no_zfs), $read('notify-detail.log'), 'and says so');
+same(array(), preg_grep('/rsync/', $ssh()), 'rsync is not asked of');
+same(array(), glob(zfsmJobDir('replica-send').'/ssh-*'), 'and no connection or key copy stays');
+rename($work.'/zfs-off', $work.'/hostbin/zfs');
 
 // A first run as root sends in full; the copy is read-only and unmounted, and the bookmark names box.
 $reset();
@@ -261,7 +271,7 @@ $saved = $dialog('tank/cu/kid', array('copy_keeps' => 1));
 same(array('dest' => 'backup/cu/', 'server' => 'box', 'copy_keeps' => 1), array_intersect_key($own('tank/cu/kid') ?? array(), array_flip(array('dest', 'server', 'copy_keeps'))), 'saved on box with its Copy Keeps: '.$saved['why']);
 same(array(), $ssh(), 'Save asks box nothing');
 // A server in neither list, or hosts.json unread, is said so, not that Copy Keeps is for no server; a part saved as it was isn't checked again.
-same('Nothing was saved: Replication: No server or ZFS host here is named gone', $dialog('tank/cu/kid', array('server' => 'gone', 'copy_keeps' => 1))['why'], 'a server in neither list is named so');
+same('Nothing was saved: Replication: No server or host here is named gone', $dialog('tank/cu/kid', array('server' => 'gone', 'copy_keeps' => 1))['why'], 'a server in neither list is named so');
 $hosts_json = file_get_contents($work.'/flash/ssh/hosts.json');
 file_put_contents($work.'/flash/ssh/hosts.json', '{');
 same('Nothing was saved: Replication: '.zfsmReplicaRemotesUnreadable('hosts'), $dialog('tank/cu/kid', array('keep' => 2, 'copy_keeps' => 1))['why'], 'a changed part on box says hosts.json is unread');

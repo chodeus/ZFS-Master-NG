@@ -261,7 +261,7 @@ $log_lines = array(
 		.zfsmReplicaTargetReceiveText(array('server' => 'canaryhostbox', 'run' => 'sudo', 'remote' => array('host' => '203.0.113.7')), array('dest' => 'hostpool/CanaryHostDir/CanaryHost Copy', 'holder' => false, 'type' => 'filesystem', 'how' => '', 'raw' => false, 'origin' => null, 'restart' => false)),
 	'Replication of tank/CanaryDs One@CanarySnapA to hostpool/CanaryHostDir/CanaryHost Copy on server canaryhostbox finished (in full). hostpool/CanaryHostDir/CanaryHost Copy on server canaryhostbox did not get canmount=noauto, '
 		.'which its user may not set there: on the host run zfs allow canaryuser canmount hostpool/CanaryHostDir, then zfs set canmount=noauto hostpool/CanaryHostDir/CanaryHost\\ Copy',
-	'Replication of tank/CanarySrc to hostpool/CanaryHostDir on server canaryhostbox not started: '.zfsmReplicaHostShellError(array('user' => 'canaryuser', 'name' => 'canaryhostbox'), array('Welcome to canaryhostbox', ZFSM_REPLICA_HOST_PROBE)),
+	'Replication of tank/CanarySrc to hostpool/CanaryHostDir on server canaryhostbox not started: '.zfsmReplicaHostShellError(array('user' => 'canaryuser', 'name' => 'canaryhostbox'), array('Welcome to canaryhostbox', ZFSM_REPLICA_HOST_PROBE), true),
 	// Names the word net alone keeps, as each is one of its words: a server removed since, and this server's name before a rename.
 	$action('ZFS Replication', 'tank/CanaryDs One', 'Replication to CanaryGone on server media not started: media does not accept this server\'s key: copy the line shown under media here into its root user\'s SSH authorized keys, and Apply there'),
 	'Replication of tank/CanarySrc to Canary Name on server canary.backup not started: The key line on canary.backup is for remote, but this server is CanaryNas: canary.backup needs this server\'s own line in its place. Copies already in remote\'s area stay there, and this server\'s area starts with full copies',
@@ -1070,18 +1070,23 @@ zfsmDiagLearnPools($said, "2026-01-02 10:00:03 debug [41] exit 1 in 0.100 s: zfs
 same(array(array('gonepool' => true, 'otherpool' => true), array('typedpool' => true, 'dottedpool' => true, 'askedpool' => true), 'zfs list gonepool/'.zfsmDiagToken('a').' otherpool/'.zfsmDiagToken('a')),
 	array(zfsmDiagKnownPools(), array_diff_key($GLOBALS['zfsm_diag_names']['roots'], zfsmDiagKnownPools()), zfsmDiagAnonText('zfs list gonepool/a otherpool/a')),
 	'a pool is learned only from a line with a success and no failure, then found anywhere; another line\'s names only end names');
-// A ZFS host's user, by each line that names it, once the host is gone from hosts.json; root stays.
+// A host's user, by each line that names it, once the host is gone from hosts.json; root stays.
 $gone = array('name' => 'gonebox', 'host' => '203.0.113.8', 'port' => 22);
+$tool = function($user, $tool, $part) use ($gone) { return zfsmReplicaHostRead($gone + array('user' => $user), array('code' => 0, 'output' => ZFSM_REPLICA_HOST_PROBE."\nLinux\n".$part), array($tool))[$tool]['error']; };
 $said = implode("\n", array_map(function($why) use ($at) { return $at.'Replication of tank/a@b to backup/a on server gonebox not started: '.$why; }, array(
-	zfsmReplicaHostShellError($gone + array('user' => 'shelluser'), array('Welcome', ZFSM_REPLICA_HOST_PROBE)),
-	zfsmReplicaHostRead($gone + array('user' => 'failuser'), array('code' => 127, 'output' => ZFSM_REPLICA_HOST_PROBE."\nallow\nnothing\nzfs: not found"))['error'],
-	zfsmReplicaHostRead($gone + array('user' => 'sudouser'), array('code' => 0, 'output' => ZFSM_REPLICA_HOST_PROBE."\nsudo\nzfs 2"))['error'],
+	zfsmReplicaHostShellError($gone + array('user' => 'shelluser'), array('Welcome', ZFSM_REPLICA_HOST_PROBE), true),
+	$tool('nozfsuser', 'zfs', "allow\nnothing\nsh: 1: zfs: not found\nexit 127"),
+	$tool('norsyncuser', 'rsync', "root\nsh: 1: rsync: not found\nexit 127"),
+	$tool('sudouser', 'zfs', "sudo\nzfs 2\nexit 0"),
+	$tool('oddrsyncuser', 'rsync', "sudo\nrsync\nexit 0"),
+	// As versions before this one logged it.
+	'zfs version failed as failuser on gonebox, so its OpenZFS could not be read (2.0 or later is needed): zfs: not found',
 	zfsmReplicaSshAdvice($gone + array('user' => 'keysuser'), array('code' => 255, 'output' => 'keysuser@203.0.113.8: Permission denied (publickey).')),
 	'backup/a on server gonebox did not get canmount=noauto, which its user may not set there: on the host run zfs allow allowuser canmount backup, then zfs set canmount=noauto backup/a',
 	'backup/a on server gonebox did not get canmount=noauto, which its user may not set there: on the host run zfs allow root canmount backup, then zfs set canmount=noauto backup/a')))."\n";
 zfsmDiagLearnPools($said, '');
-same(array(true, true, true, true, true, false), array_map(function($user) { return isset($GLOBALS['zfsm_diag_names']['words'][$user]); }, array('shelluser', 'failuser', 'sudouser', 'keysuser', 'allowuser', 'root')),
-	'each user a ZFS host\'s line names is a word the bundle replaces: '.$said);
+same(array('shelluser', 'nozfsuser', 'norsyncuser', 'sudouser', 'oddrsyncuser', 'failuser', 'keysuser', 'allowuser'), array_values(array_filter(array('shelluser', 'nozfsuser', 'norsyncuser', 'sudouser', 'oddrsyncuser', 'failuser', 'keysuser', 'allowuser', 'root'), function($user) { return isset($GLOBALS['zfsm_diag_names']['words'][$user]); })),
+	'each user a host\'s line names is a word the bundle replaces: '.$said);
 // Property rows: a value can hold tabs and line breaks, so the rows are read against the same read without its values.
 $heads = "tank/a\torg.znapzend:src_plan\ntank/a\tcom.clientacme:owner_tab\ntank/a\tcompression\ntank/a\tmountpoint\ntank/a\tkeylocation\ntank/b\tkeylocation\ntank/b\tsharenfs\ntank/b\tcompression\n";
 $values = "tank/a\torg.znapzend:src_plan\t1d=>1h,1w=>1d\tlocal\ntank/a\tcom.clientacme:owner_tab\tfirst\tSecret After\tlocal\ntank/a\tcompression\tlz4\tlocal\ntank/a\tmountpoint\t/mnt/tank/My Data\tlocal\n"

@@ -1,6 +1,6 @@
 <?php
-// Sending copies: this server's own key, the servers and ZFS hosts it trusts (ZFSMReplicaLists.php, host keys pinned when added), and
-// ssh to a server's checker (scripts/replica-serve.php, ZFSMReplicaServe.php) or to a ZFS host's shell (ZFSMReplicaHost.php).
+// Sending copies: this server's own key, the servers and hosts it trusts (ZFSMReplicaLists.php, host keys pinned when added), and
+// ssh to a server's checker (scripts/replica-serve.php, ZFSMReplicaServe.php) or to a host's shell (ZFSMReplicaHost.php).
 require_once __DIR__.'/ZFSMJobs.php';
 require_once __DIR__.'/ZFSMReplicaLists.php';
 
@@ -156,7 +156,7 @@ function zfsmReplicaSourceAddress($host) {
 	return preg_match('/\bsrc (\S+)/', (string)($route['output'] ?? ''), $match) === 1 && filter_var($match[1], FILTER_VALIDATE_IP) !== false ? $match[1] : null;
 }
 
-// The one line the other server's root adds to authorized_keys, which Settings there shows as held (zfsmReplicaKeys), or a ZFS host's
+// The one line the other server's root adds to authorized_keys, which Settings there shows as held (zfsmReplicaKeys), or a host's
 // user does: it has no checker to run, so no command=. null without a from= address.
 function zfsmReplicaKeyLine($remote, $sender) {
 	$from = $sender === null ? null : zfsmReplicaSourceAddress($remote['host']);
@@ -244,7 +244,7 @@ function zfsmReplicaServerNames($selected, $remotes) {
 	return $names;
 }
 
-// What a Server select offers after This server: 'servers', the trusted servers then the ZFS hosts (zfsmReplicaServerNames, $selected kept),
+// What a Server select offers after This server: 'servers', the trusted servers then the hosts (zfsmReplicaServerNames, $selected kept),
 // 'hosts', theirs, and 'servers_error' when either list can't be read.
 function zfsmReplicaServerLists($selected) {
 	$remotes = zfsmReplicaRemotes();
@@ -254,7 +254,7 @@ function zfsmReplicaServerLists($selected) {
 		+ ($unread !== array() ? array('servers_error' => implode(' ', $unread)) : array());
 }
 
-// Those (zfsmReplicaServerLists) as options, each ZFS host's marked data-host, $selected chosen.
+// Those (zfsmReplicaServerLists) as options, each host's marked data-host, $selected chosen.
 function zfsmReplicaServerOptions($selected) {
 	$lists = zfsmReplicaServerLists($selected);
 	return implode('', array_map(function($name) use ($selected, $lists) {
@@ -270,7 +270,7 @@ function zfsmReplicaKeyHtml() {
 	$read = zfsmReplicaKeyReadBack();
 	if (isset($read['public'])) return $html;
 	if (isset($read['error'])) return $html.'<span style="display:block;color:#e22828">'.zfsmHtml($read['error']).'</span>';
-	return $html.'<span style="display:block;color:#e22828">Its private half is damaged, so no copy can be sent. Make a new key, then give each server and ZFS host its new line.</span>'
+	return $html.'<span style="display:block;color:#e22828">Its private half is damaged, so no copy can be sent. Make a new key, then give each server and host its new line.</span>'
 		.'<input type="button" value="Make A New Key" onclick="zfsmSendKey()">';
 }
 
