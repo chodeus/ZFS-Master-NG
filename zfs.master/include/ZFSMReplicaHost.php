@@ -8,18 +8,19 @@ define('ZFSM_REPLICA_HOST_PATH', 'PATH="$PATH:/usr/sbin:/sbin:/usr/local/sbin"; 
 // The first line of a host's answer to the probe (zfsmReplicaHostProbe).
 define('ZFSM_REPLICA_HOST_PROBE', 'zfsm-host 1');
 
-// What copies need on a host, by the tool that makes them there: the line that says its version, the pattern that reads it, the oldest that
-// will do, what the copies go to, and the one system that will do when not any (a folder's mounts are read from Linux's /proc).
+// What copies need on a host, by the tool that makes them there: the line that says its version (through sudo as a run uses it), the pattern that
+// reads it, the oldest that will do, what they go to, and the one system that will do when not any (a folder's mounts are read from Linux's /proc).
 define('ZFSM_REPLICA_HOST_TOOLS', array(
 	'zfs' => array('ask' => 'zfs version', 'says' => '/^zfs(?:-kmod)?-(\d+\.\d+\.\d+)/', 'named' => 'OpenZFS', 'least' => '2.0', 'to' => 'datasets'),
-	'rsync' => array('ask' => 'rsync --version', 'says' => '/^rsync +version v?(\d+\.\d+\.\d+)/', 'named' => 'rsync', 'least' => '3.1', 'to' => 'folders', 'system' => 'Linux')));
+	'rsync' => array('ask' => 'rsync --version', 'sudo' => 'sh -c \'rsync --version\'', 'says' => '/^rsync +version v?(\d+\.\d+\.\d+)/', 'named' => 'rsync', 'least' => '3.1', 'to' => 'folders', 'system' => 'Linux')));
 
 // The line that asks the host's system, then each of $tools: how it runs there (root, through sudo, or as the user, after sudo's last line),
 // its lines that start with its name (its version's), its last, and its exit code. The rest, sudo's own words too, could be past what an answer holds.
 function zfsmReplicaHostProbe($tools) {
 	$parts = array_map(function($tool) {
 		$ask = ZFSM_REPLICA_HOST_TOOLS[$tool]['ask'];
-		return 'if [ "$(id -u)" = 0 ]; then echo root; out=$('.$ask.' 2>&1); elif out=$(sudo -n '.$ask.' 2>&1); then echo sudo; '
+		$sudo = ZFSM_REPLICA_HOST_TOOLS[$tool]['sudo'] ?? $ask;
+		return 'if [ "$(id -u)" = 0 ]; then echo root; out=$('.$ask.' 2>&1); elif out=$(sudo -n '.$sudo.' 2>&1); then echo sudo; '
 			.'else echo allow; printf \'%s\n\' "${out:-nothing}" | tail -n 1; out=$('.$ask.' 2>&1); fi; code=$?; printf \'%s\n\' "$out" | grep \'^'.$tool.'\'; printf \'%s\n\' "$out" | tail -n 1; echo "exit $code"';
 	}, $tools);
 	return 'echo '.ZFSM_REPLICA_HOST_PROBE.'; '.ZFSM_REPLICA_HOST_PATH.'uname -s; '.implode('; ', $parts);
@@ -92,12 +93,12 @@ function zfsmReplicaHostLink($host, $tools) {
 	return array('link' => $link, 'read' => $read);
 }
 
-// A connection to $host for copies to its datasets: array('remote', 'files', 'run', 'version', 'sudo'), or array('error' => why).
+// A connection to $host for the copies $tool makes there: array('remote', 'files', 'run', 'version', 'sudo'), or array('error' => why).
 // zfsmReplicaDisconnect ends it.
-function zfsmReplicaHostConnect($host) {
-	$asked = zfsmReplicaHostLink($host, array('zfs'));
+function zfsmReplicaHostConnect($host, $tool = 'zfs') {
+	$asked = zfsmReplicaHostLink($host, array($tool));
 	if (isset($asked['error'])) return $asked;
-	$read = $asked['read']['zfs'];
+	$read = $asked['read'][$tool];
 	if (!isset($read['error'])) return $asked['link'] + $read;
 	zfsmReplicaDisconnect($asked['link']);
 	return $read;
@@ -122,18 +123,23 @@ function zfsmReplicaHostTest($host) {
 // Whom $tool runs as on $host, as $read found it, with what that leaves to do or changes.
 function zfsmReplicaHostAs($host, $tool, $read) {
 	if ($read['run'] !== 'allow') return $host['user'].($read['run'] === 'sudo' ? ' through sudo' : '');
-	return $host['user'].' without sudo (sudo -n '.ZFSM_REPLICA_HOST_TOOLS[$tool]['ask'].' said: '.$read['sudo'].'): '.($tool === 'rsync' ? 'the files there will belong to '.$host['user']
+	return $host['user'].' without sudo (sudo -n '.($tool === 'rsync' ? 'sh' : 'zfs version').' said: '.$read['sudo'].'): '.($tool === 'rsync' ? 'the files there will belong to '.$host['user']
 		: 'give '.$host['user'].' zfs allow create,mount,receive,readonly,canmount,volmode,userprop,destroy,rename,rollback on each dataset copies go into there');
 }
 
-// The line that runs zfs with $args in the user's shell on the host $link reached, as its probe found zfs runs there; $before is a step
-// zfs reads from. Quoted by hand: escapeshellarg drops bytes that a UTF-8 locale finds invalid.
+// The line that runs zfs with $args on the host $link reached; $before is a step zfs reads from.
 function zfsmReplicaHostLine($link, $args, $before = '') {
-	$quoted = array_map(function($arg) { return '\''.str_replace('\'', '\'\\\'\'', (string)$arg).'\''; }, $args);
-	return ZFSM_REPLICA_HOST_PATH.$before.($link['run'] === 'sudo' ? 'sudo -n ' : '').'zfs '.implode(' ', $quoted);
+	return zfsmReplicaHostRun($link, 'zfs', $args, $before);
 }
 
-// $answer from a ZFS host's zfs that ran, without what sudo says of itself on each run on some hosts: sudo: unable to resolve host, or a bad
+// The line that runs $command with $args in the user's shell on the host $link reached, through sudo when its probe found it runs so.
+// Quoted by hand: escapeshellarg drops bytes that a UTF-8 locale finds invalid.
+function zfsmReplicaHostRun($link, $command, $args, $before = '') {
+	$quoted = array_map(function($arg) { return '\''.str_replace('\'', '\'\\\'\'', (string)$arg).'\''; }, $args);
+	return ZFSM_REPLICA_HOST_PATH.$before.($link['run'] === 'sudo' ? 'sudo -n ' : '').$command.' '.implode(' ', $quoted);
+}
+
+// $answer from a host's command that ran, without what sudo says of itself on each run on some hosts: sudo: unable to resolve host, or a bad
 // line in its settings (the file and place, the line, and a mark under it).
 function zfsmReplicaHostQuiet($link, $answer) {
 	if (($link['run'] ?? '') !== 'sudo') return $answer;

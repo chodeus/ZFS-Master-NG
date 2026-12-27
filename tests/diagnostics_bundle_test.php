@@ -444,6 +444,11 @@ $log_lines = array(
 	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below: 1 of 1 dataset(s) copied. tank/CanaryDs One/CanaryFd Part was copied, but not every file: rsync: [sender] send_files failed to open '
 		.'"/mnt/tank/CanaryDs One/CanaryFd Part/.zfs/snapshot/zfsm-folder-0a1b2c60/Canary Secret": Permission denied (13)',
 	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below not made: the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/disk1/Canary Backup',
+	// On a host (ZFSMFolderHost.php).
+	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below on server canaryhostbox not made: the folder is not there, or its login there may not open it: is the disk or pool it is on mounted? Folder: /srv/Canary Srv',
+	'Schedule 0a1b2c61: Folder copies of every dataset on server canaryhostbox: 0 of 2 dataset(s) copied. tank/CanaryDs One/CanaryFd Hm was not copied: the folder of its copy could not be made: Permission denied; '
+		.'tank/CanaryDs One/CanaryFd Hd was not copied all through: The connection to canaryhostbox dropped. It is tried again in 5 seconds',
+	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below on server canaryhostbox: 0 of 1 dataset(s) copied. tank/CanaryDs One and below were not copied: its folder could not be read: The connection to canaryhostbox dropped',
 	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below: 1 of 1 dataset(s) copied. tank/CanaryDs One was copied, but its snapshot could not be destroyed: cannot destroy snapshot tank/CanaryDs One@zfsm-folder-0a1b2c60: dataset is busy',
 	// Copy Every Dataset to a Folder: Leave Out's count, two datasets whose copies clash, one that clashes with a dataset's own, none to copy; a rename's note with Leave Out's.
 	'Schedule 0a1b2c61: Folder copies of every dataset: 3 of 5 dataset(s) copied, 1 left out by Leave Out. Left out: tank/CanaryEv Vol is a volume, which holds no files. '
@@ -811,6 +816,12 @@ has($fd.': 1 of 2 dataset(s) copied. tank/'.$ds.'/'.$token('CanaryFd Next')." an
 has($fd.': 1 of 1 dataset(s) copied. tank/'.$ds.'/'.$token('CanaryFd Part').' was copied, but not every file: rsync: [sender] '.zfsmDiagToken('send_files').' failed to open ?/mnt/tank/'.$ds.'/'.$token('CanaryFd Part')
 	.'/'.implode('/', array_map('zfsmDiagToken', array('.zfs', 'snapshot', 'zfsm-folder-0a1b2c60', 'Canary Secret')))."?: Permission denied (13)\n", $log, 'and rsync\'s why');
 has($fd.' not made: the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/disk1/'.$token('Canary Backup')."\n", $log, 'a folder that is not there');
+$on = ' on server '.$token('canaryhostbox');
+$dropped = 'The connection to '.$token('canaryhostbox').' dropped';
+has($fd.$on.' not made: the folder is not there, or its login there may not open it: is the disk or pool it is on mounted? Folder: /'.$token('srv').'/'.$token('Canary Srv')."\n", $log, 'nor one on a host');
+has('Schedule '.zfsmDiagToken('0a1b2c61').': Folder copies of every dataset'.$on.': 0 of 2 dataset(s) copied. tank/'.$ds.'/'.$token('CanaryFd Hm').' was not copied: the folder of its copy could not be made: Permission denied; '
+	.'tank/'.$ds.'/'.$token('CanaryFd Hd').' was not copied all through: '.$dropped.". It is tried again in 5 seconds\n", $log, 'what a host refused, and a connection lost');
+has($fd.$on.': 0 of 1 dataset(s) copied. tank/'.$ds.' and below were not copied: its folder could not be read: '.$dropped."\n", $log, 'and a folder there not read');
 // Copy Every Dataset to a Folder: names that clash each whole, the words between and after them in clear.
 $fe = 'Schedule '.zfsmDiagToken('0a1b2c61').': Folder copies of every dataset';
 $ev = $token('tank_CanaryEv');

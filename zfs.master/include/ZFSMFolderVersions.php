@@ -122,10 +122,12 @@ define('ZFSM_FOLDER_MIRROR_NOT', 'holds dated versions, which a mirror could rem
 define('ZFSM_FOLDER_MIRROR_UNREAD', 'could not be read, so it may hold dated versions a mirror could remove');
 
 // Why a mirror's --delete into $to could remove a dated version, complete or not (.part), the dataset mounted at $mount does not have,
-// such as the script's or a Dated versions copy's; '' when none. A $to that is there but can't be read may hold one.
-function zfsmFolderMirrorHeld($to, $mount) {
-	if (@scandir($to) === false) return is_dir($to) ? ZFSM_FOLDER_MIRROR_UNREAD : '';
-	foreach (array_merge(zfsmFolderVersions($to, array()), zfsmFolderVersions($to, array(), true)) as $name) {
+// such as the script's or a Dated versions copy's; '' when none. A $to that is there but can't be read may hold one. $far: $to is on that host.
+function zfsmFolderMirrorHeld($to, $mount, $far = null) {
+	if ($far === null && @scandir($to) === false) return is_dir($to) ? ZFSM_FOLDER_MIRROR_UNREAD : '';
+	$dated = $far === null ? array_merge(zfsmFolderVersions($to, array()), zfsmFolderVersions($to, array(), true)) : zfsmFolderHostDated($far, $to);
+	if (is_string($dated)) return $dated;
+	foreach ($dated as $name) {
 		if (@lstat($mount.'/'.$name) === false) return ZFSM_FOLDER_MIRROR_NOT;
 	}
 	return '';
@@ -136,22 +138,22 @@ function zfsmFolderMirrorPick($held) {
 	return $held.($held === ZFSM_FOLDER_MIRROR_NOT ? ': pick Dated versions, or another Folder' : '');
 }
 
-// The version a run of $job started at $now makes of the dataset at the top of $zdataset's copy in $folder, decided at its first dataset
+// The version a run of $job started at $now makes of the dataset at the top of $zdataset's copy in $into (zfsmFolderMade's), decided at its first dataset
 // in $versions (by top): zfsmFolderVersionStart's, false when it copies none of the top's datasets. A mirror's: zfsmFolderMirrorOf's.
-function zfsmFolderVersionOf($job, $zdataset, &$versions, $folder, $rows, $mounted, $now) {
-	if ($job['folder'] !== 'versions') return zfsmFolderMirrorOf($zdataset, $versions, zfsmFolderOf($job, $zdataset, $folder), $rows);
+function zfsmFolderVersionOf($job, $zdataset, &$versions, $into, $rows, $mounted, $now) {
+	if ($job['folder'] !== 'versions') return zfsmFolderMirrorOf($zdataset, $versions, zfsmFolderOf($job, $zdataset, $into['path']), $rows, $into['far']);
 	$top = zfsmFolderTopOf($job, $zdataset);
 	if (!array_key_exists($top, $versions)) {
-		$versions[$top] = zfsmFolderVersionStart($top, zfsmFolderOf($job, $top, $folder), date(ZFSM_FOLDER_VERSION_DATE, $now), zfsmFolderBelow($top, $rows, $mounted));
+		$versions[$top] = zfsmFolderVersionStart($top, zfsmFolderOf($job, $top, $into['path']), date(ZFSM_FOLDER_VERSION_DATE, $now), zfsmFolderBelow($top, $rows, $mounted));
 	}
 	return $versions[$top]['part'] === null ? false : $versions[$top];
 }
 
 // A mirror's copy of $zdataset into $place: null, or false when its place or one above's may hold a dated version its dataset lacks
 // (zfsmFolderMirrorHeld, in $versions by dataset as held), which it could remove. Parents come first (zfsmFolderPlan).
-function zfsmFolderMirrorOf($zdataset, &$versions, $place, $rows) {
+function zfsmFolderMirrorOf($zdataset, &$versions, $place, $rows, $far = null) {
 	if (zfsmUnderAny($zdataset, array_keys($versions))) return false;
-	$held = zfsmFolderMirrorHeld($place, rtrim($rows[$zdataset][1], '/'));
+	$held = zfsmFolderMirrorHeld($place, rtrim($rows[$zdataset][1], '/'), $far);
 	if ($held === '') return null;
 	$versions[$zdataset] = array('part' => null, 'why' => $zdataset.' and below were not copied: its folder '.zfsmFolderMirrorPick($held), 'problem' => true, 'held' => $held);
 	return false;

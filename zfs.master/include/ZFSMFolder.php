@@ -1,6 +1,6 @@
 <?php
 // Folder copies (records: ZFSMScheduleFolders.php): where each copies (<folder>/<pool>_<dataset>) and their runs. Where a folder and
-// its copies are: ZFSMFolderPlace.php; one dataset's rsync: ZFSMFolderRsync.php.
+// its copies are: ZFSMFolderPlace.php; one dataset's rsync: ZFSMFolderRsync.php; a folder on a host: ZFSMFolderHost.php.
 
 define('ZFSM_FOLDER_TITLE', 'ZFS Folder Copies');
 // On each snapshot a run takes, its schedule's id: a run removes only its own.
@@ -108,7 +108,7 @@ function zfsmFolderOldGoes($job, $from, $old, $jobs) {
 }
 
 function zfsmFolderHead($job) {
-	return 'Folder copies of '.($job['dataset'] === '' ? 'every dataset' : $job['dataset'].' and below');
+	return 'Folder copies of '.($job['dataset'] === '' ? 'every dataset' : $job['dataset'].' and below').zfsmReplicaTargetOn($job);
 }
 
 // Cron's run of a folder copy: each dataset it covers, parents first; one notification. 0, or 1 after a problem.
@@ -127,17 +127,24 @@ function zfsmFolderMade($job, $jobs, $cfg, $wait, $now) {
 	list($listed, $pools, $unread, $unchanged) = $covered;
 	$all = zfsmUnchangedAll($job, $jobs, $cfg, $pools, $unread, $unchanged, zfsmFolderHead($job).' not made: ');
 	if ($all !== null) return $all;
-	list($folder, $why) = zfsmFolderPlace($job['dest'], $mounts);
-	if ($folder === null) return array(zfsmFolderHead($job).' not made: '.$why, true);
-	return $pools ? zfsmFolderMadeIn($folder, $mounts, $job, $jobs, $cfg, $wait, $now, $covered) : zfsmFolderNone($job, $listed, $unread);
+	$far = zfsmFolderHostOpen($job);
+	if (isset($far['error'])) return array(zfsmFolderHead($job).' not made: '.$far['error'], true);
+	try {
+		list($folder, $why) = $far === null ? zfsmFolderPlace($job['dest'], $mounts) : zfsmFolderHostPlace($far, $job['dest']);
+		if ($folder !== null && $mounts === null) $why = 'what is mounted on this server could not be read from /proc/self/mounts';
+		if ($why !== '') return array(zfsmFolderHead($job).' not made: '.$why, true);
+		return $pools ? zfsmFolderMadeIn(array('path' => $folder, 'far' => $far), $mounts, $job, $jobs, $cfg, $wait, $now, $covered) : zfsmFolderNone($job, $listed, $unread);
+	} finally {
+		zfsmReplicaDisconnect($far);
+	}
 }
 
-// zfsmFolderMade into $folder, of what the run covers (zfsmUnchangedCovered).
-function zfsmFolderMadeIn($folder, $mounts, $job, $jobs, $cfg, $wait, $now, $covered) {
+// zfsmFolderMade into $into, its folder's real path and the host that is on ('far', zfsmFolderHostOpen's), of what the run covers (zfsmUnchangedCovered).
+// $mounts: this server's.
+function zfsmFolderMadeIn($into, $mounts, $job, $jobs, $cfg, $wait, $now, $covered) {
 	list($listed, $pools, $unread, $unchanged) = $covered;
 	$rows = zfsmScheduleListed($listed)[0];
-	$places = zfsmFolderPlaces($folder, $mounts);
-	$copies = zfsmFolderCopies($job, $folder, $jobs, $mounts);
+	$copies = zfsmFolderCopies($job, $into['path'], $jobs, $mounts);
 	$mounted = zfsmFolderMounted($mounts);
 	list($left, $todo, $clashes, $copying) = zfsmFolderPlan($job, $jobs, $pools, $rows, $mounted, array_merge(array(), ...array_column($unchanged, 'took')));
 	$problems = array_values(array_unique(array_map('zfsmFolderClashRan', array_keys($clashes), $clashes)));
@@ -145,21 +152,22 @@ function zfsmFolderMadeIn($folder, $mounts, $job, $jobs, $cfg, $wait, $now, $cov
 	$stay = array('versions' => array(), 'mounts' => array());
 	list($running, $onArray) = array('', null);
 	foreach ($copying as $zdataset) {
-		if (zfsmJobStopping()) {
-			$problems[] = $zdataset.' and the datasets after it were not copied: '.ZFSM_JOBS_STOP_WHY;
+		$ends = zfsmScheduleCopiesEnds($job, $job);
+		if ($ends !== '') {
+			$problems[] = $zdataset.' and the datasets after it were not copied: '.$ends;
 			break;
 		}
-		$version = zfsmFolderVersionOf($job, $zdataset, $versions, $folder, $rows, $mounted, $now);
+		$version = zfsmFolderVersionOf($job, $zdataset, $versions, $into, $rows, $mounted, $now);
 		if ($version === false) continue;
-		// Where the folder is, read only while a check runs (zfsmArrayHoldOn), and once a run.
-		$check = zfsmArrayHoldOn(function() use ($zdataset, $folder, $places, $mounts, &$onArray) { return zfsmArrayDisk($zdataset) || ($onArray = $onArray ?? zfsmFolderOnArray($folder, $places, $mounts)); }, $running);
+		// Where a folder here is, read only while a check runs (zfsmArrayHoldOn), and once a run.
+		$check = zfsmArrayHoldOn(function() use ($zdataset, $into, $mounts, &$onArray) { return zfsmArrayDisk($zdataset) || ($into['far'] === null && ($onArray = $onArray ?? zfsmFolderOnArray($into['path'], $mounts))); }, $running);
 		if ($check !== '') {
 			$running = $check;
 			$held[] = $zdataset;
 			zfsmJobTold('skipped');
 			continue;
 		}
-		list($landed, $said, $whole, $kept) = zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $copies, $wait, $version, zfsmUnchangedOn($cfg));
+		list($landed, $said, $whole, $kept) = zfsmFolderCopy($job, $zdataset, $rows, $mounted, $into, $copies, $wait, $version, zfsmUnchangedOn($cfg));
 		$stay = array_merge_recursive($stay, $kept);
 		if ($landed) $done[] = $zdataset;
 		if ($whole) $wholes[] = $zdataset;
@@ -354,9 +362,9 @@ function zfsmFolderMarksDrop($zdataset) {
 	}
 }
 
-// One dataset's copy into its place in the run's copy in $folder, or in its $version (zfsmFolderVersionOf's), under its replication lock, with $wait left
+// One dataset's copy into its place in the run's copy in $into (zfsmFolderMade's), or in its $version (zfsmFolderVersionOf's), under its replication lock, with $wait left
 // to wait for others: array(whether it landed, what went wrong or '', whether every file did, whose folders keep what: zfsmFolderMirrorKept's). $mark: zfsmFolderMark.
-function zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $copies, &$wait, $version = null, $mark = false) {
+function zfsmFolderCopy($job, $zdataset, $rows, $mounted, $into, $copies, &$wait, $version = null, $mark = false) {
 	$file = zfsmJobLockFile($zdataset, 'replicate');
 	$lock = $file === null ? null : zfsmReplicateLock($file, array('wait' => $wait, 'waited' => function($seconds) use (&$wait) { $wait = max(0, $wait - $seconds); }));
 	if (!is_resource($lock)) return array(false, $zdataset.' was not copied: '.($lock === false ? 'another replication of it was still running' : 'its lock could not be opened'), false, array());
@@ -370,7 +378,7 @@ function zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $copies, &$wa
 		$mount = $rows[$zdataset][1];
 		$from = rtrim($mount, '/').'/.zfs/snapshot/'.$name;
 		$below = zfsmFolderBelow($zdataset, $rows, $mounted);
-		$to = zfsmFolderOf($job, $zdataset, $folder);
+		$to = zfsmFolderOf($job, $zdataset, $into['path']);
 		$link = null;
 		if ($version !== null) {
 			// Its place in the version, and in the one before.
@@ -379,7 +387,7 @@ function zfsmFolderCopy($job, $zdataset, $rows, $mounted, $folder, $copies, &$wa
 			$link = $version['base'] === null ? null : $version['base'].$at;
 		}
 		$stayed = $version === null ? array('versions' => array(), 'mounts' => array()) : null;
-		list($landed, $said) = zfsmFolderSend($zdataset, $mount, $from, $folder, $to, array_merge($below, zfsmFolderInside($copies, $mount)), $link, $stayed);
+		list($landed, $said) = zfsmFolderSend($zdataset, $mount, $from, $into, $to, array_merge($below, zfsmFolderInside($copies, $mount)), $link, $stayed);
 		// zfsmFolderSend says why only when some file did not land.
 		$whole = $landed && $said === '';
 		$kept = $stayed === null ? array() : zfsmFolderMirrorKept($zdataset, $from, $stayed);
