@@ -369,7 +369,7 @@ $host_tool('sudo', "[ \"\$1\" = -n ] || exit 2\nshift\n[ -n \"\${ZFSM_TEST_HOST_
 	."[ \"\$ZFSM_TEST_HOST_SUDO\" = refuse ] && { echo \"Sorry, user backup is not allowed to execute '/usr/bin/\$*' as root on box.\" >&2; exit 1; }\n"
 	."[ \"\$ZFSM_TEST_HOST_SUDO\" = quiet ] && exit 1\nexec \"\$@\"\n");
 $host_tool('zfs', "[ \"\$*\" = version ] || exit 2\n[ -n \"\${ZFSM_TEST_HOST_ZFS:-}\" ] || { echo 'sh: 1: zfs: not found' >&2; exit 127; }\nprintf '%s\\n' \"\$ZFSM_TEST_HOST_ZFS\"\n");
-// As rsync 3.2.7 says it: the version, then more lines than the answer may hold.
+// Its first lines as rsync 3.2.7 says them, then more than an answer may hold.
 $host_tool('rsync', "[ \"\$*\" = --version ] || exit 2\n[ -n \"\${ZFSM_TEST_HOST_RSYNC:-}\" ] || { echo 'sh: 1: rsync: not found' >&2; exit 127; }\nprintf '%s\\n' \"\$ZFSM_TEST_HOST_RSYNC\"\n"
 	."echo 'Copyright (C) 1996-2022 by Andrew Tridgell, Wayne Davison, and others.'\necho 'Web site: https://rsync.samba.org/'\nseq -f 'Capability %g of a long list' 400\n");
 putenv('ZFSM_TEST_HOST_BIN='.$work.'/hostbin');
@@ -403,7 +403,7 @@ $probes = array(
 		array('error' => 'box has OpenZFS 0.8.6; copies to datasets need 2.0 or later. And box has rsync 3.0.9; copies to folders need 3.1 or later')),
 	'the oldest that will do' => array(array('ZFSM_TEST_HOST_UID=0', "ZFSM_TEST_HOST_ZFS=zfs-2.0.0-1\nzfs-kmod-2.0.0-1", 'ZFSM_TEST_HOST_RSYNC=rsync  version 3.1.0  protocol version 31'),
 		array('said' => 'Ready: copies to datasets (OpenZFS 2.0.0) and to folders (rsync 3.1.0), as backup')),
-	'an rsync built from git, 3.2.3 to 3.2.6 of which say a v' => array(array('ZFSM_TEST_HOST_UID=0', 'ZFSM_TEST_HOST_RSYNC=rsync  version v3.2.4-12-g5f33238f  protocol version 31'),
+	'an rsync 3.2.4 built from git, which says a v' => array(array('ZFSM_TEST_HOST_UID=0', 'ZFSM_TEST_HOST_RSYNC=rsync  version v3.2.4-12-g5f33238f  protocol version 31'),
 		array('said' => 'Ready: copies to datasets (OpenZFS 2.2.6) and to folders (rsync 3.2.4), as backup')),
 	'no version said' => array(array('ZFSM_TEST_HOST_SUDO=1', 'ZFSM_TEST_HOST_ZFS=OpenZFS', 'ZFSM_TEST_HOST_RSYNC=rsync'), array('error' => 'zfs version as backup on box through sudo did not say which OpenZFS it is: OpenZFS'
 		.'. And rsync --version as backup on box through sudo did not say which rsync it is: Web site: https://rsync.samba.org/')),

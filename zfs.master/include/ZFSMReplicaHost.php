@@ -15,7 +15,7 @@ define('ZFSM_REPLICA_HOST_TOOLS', array(
 	'rsync' => array('ask' => 'rsync --version', 'says' => '/^rsync +version v?(\d+\.\d+\.\d+)/', 'named' => 'rsync', 'least' => '3.1', 'to' => 'folders', 'system' => 'Linux')));
 
 // The line that asks the host's system, then how each of $tools runs there and its version: root, then sudo when sudo -n runs it, else the
-// user itself (after sudo's last line). Each part is its first three lines, one of them sudo's own warning, and its exit code.
+// user itself (after sudo's last line). Each part is cut to its first three lines, room for a warning of sudo's own, then its exit code.
 function zfsmReplicaHostProbe($tools) {
 	$parts = array_map(function($tool) {
 		$ask = ZFSM_REPLICA_HOST_TOOLS[$tool]['ask'];
@@ -47,7 +47,7 @@ function zfsmReplicaHostRead($host, $answer, $tools) {
 }
 
 // One tool's $part of the probe's answer from a host whose system is $system: array('run' => root, sudo or allow, 'version' => the lowest it
-// said, as zfs and its kernel module differ, 'sudo' => what sudo last said when it failed), or array('error' => why no copies go there).
+// said, as zfs and its kernel module can differ, 'sudo' => what sudo last said when it failed), or array('error' => why no copies go there).
 function zfsmReplicaHostTool($host, $tool, $system, $part) {
 	$need = ZFSM_REPLICA_HOST_TOOLS[$tool];
 	list(, $run, $said, $code) = $part;
