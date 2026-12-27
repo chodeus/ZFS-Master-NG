@@ -14,9 +14,8 @@ define('ZFSM_REPLICA_HOST_TOOLS', array(
 	'zfs' => array('ask' => 'zfs version', 'says' => '/^zfs(?:-kmod)?-(\d+\.\d+\.\d+)/', 'named' => 'OpenZFS', 'least' => '2.0', 'to' => 'datasets'),
 	'rsync' => array('ask' => 'rsync --version', 'says' => '/^rsync +version v?(\d+\.\d+\.\d+)/', 'named' => 'rsync', 'least' => '3.1', 'to' => 'folders', 'system' => 'Linux')));
 
-// The line that asks the host's system, then how each of $tools runs there and its version: root, then sudo when sudo -n runs it, else the
-// user itself (after sudo's last line). Each part is its lines that start with the tool's name, its version among them, its last line
-// (sudo may say things of its own, and rsync much more than its version) and its exit code.
+// The line that asks the host's system, then each of $tools: how it runs there (root, through sudo, or as the user, after sudo's last line),
+// its lines that start with its name (its version's), its last, and its exit code. The rest, sudo's own words too, could be past what an answer holds.
 function zfsmReplicaHostProbe($tools) {
 	$parts = array_map(function($tool) {
 		$ask = ZFSM_REPLICA_HOST_TOOLS[$tool]['ask'];
