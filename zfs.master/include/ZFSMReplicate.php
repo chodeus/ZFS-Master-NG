@@ -180,7 +180,7 @@ function zfsmReplicateLevels($schedule, $target, $zdataset, $zdest) {
 }
 
 // The background run, here or to $server (opened under the lock): one per dataset at a time, its progress on the row, a notification at the end, or why it didn't start.
-// $take: the run takes $snapshot first, under its lock, and removes it again unless a copy or a check (zfsmReplicateHeld) holds it, or a stopped run may need it.
+// $take: the run takes $snapshot first, under its lock (or its schedule's run took it: 'taken'), and removes it again unless a copy or a check (zfsmReplicateHeld) holds it, or a stopped run may need it.
 // $started runs once the plan holds, before zfs send; until then the reason a run doesn't start also goes to the starting page.
 // $schedule, for a scheduled run (zfsmScheduleRun): its 'notify'(title, text, importance), the seconds to 'wait' out another run, and no full send to a copy that is gone;
 // optional: 'waited'(seconds) told the wait, 'gone' what to do when the dataset is, a 'tag' (zfsmKeepTag) for Keep, 'remake' a gone copy in full (zfsmReplicateLevels),
@@ -235,7 +235,7 @@ function zfsmReplicateHeld($run, $check) {
 	return 0;
 }
 
-// As zfsmReplicateNotStarted, naming the datasets $run made (zfsmReplicateMade); it removes only the snapshot it just took, which nothing has used.
+// As zfsmReplicateNotStarted, naming the datasets $run made (zfsmReplicateMade); it removes only the snapshot taken for it, which nothing has used.
 function zfsmReplicateRefused($run, $made, $why, $first) {
 	if ($run['take']) runProcess('zfs', array('destroy', $run['dataset'].'@'.$run['snapshot']));
 	return zfsmReplicateNotStarted($run, zfsmReplicateMade($made, $why), $first);

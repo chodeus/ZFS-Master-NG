@@ -47,6 +47,8 @@ function zfsmScheduleNotifier($id, $hand = false, $now = null) {
 	// A check that holds a send or folder copy tells it as 'skipped' in this run's process before the result (zfsmReplicateHeld, ZFSMFolder.php).
 	$told = count(zfsmJobToldTypes());
 	return function($title, $text, $type, $news = false, $notice = null) use ($id, $level, $hand, $every, $quiet, $started, $told) {
+		// A problem told while its run goes on (zfsmScheduleCommandsTellNow), so no result: whether it needs no more telling.
+		if ($type === 'now') return $quiet || zfsmScheduleNotice($title, $text, 'warning', $notice);
 		// An array stop's run (zfsmJobsStop) logs its own result: none is told or counted.
 		if (zfsmJobStopping()) {
 			zfsmScheduleLastSave($id, $started, 'stopped');
@@ -71,7 +73,7 @@ function zfsmScheduleNotifier($id, $hand = false, $now = null) {
 }
 
 // Tells a run's $text, or its $notice instead: array(a short text, its lines, each told after "- ", as Unraid's notify drops what isn't ASCII on its
-// way to an agent; whether a problem is told each time: zfsmScheduleProblemSaid). $more ends the text, or the short one, which is all most agents show. Whether Unraid took it.
+// way to an agent; whether a problem is told each time, or 'told' already: zfsmScheduleProblem). $more ends the text, or the short one, which is all most agents show. Whether Unraid took it.
 function zfsmScheduleNotice($title, $text, $type, $notice, $more = '') {
 	$said = $notice === null ? $text : zfsmNotifyText($notice[0].'.');
 	$lines = implode("\n", array_map(function($line) { return '- '.zfsmNotifyText($line); }, $notice[1] ?? array()));
@@ -99,7 +101,8 @@ function zfsmScheduleProblem($id, $state, $level, $hand, $said) {
 	$save = function($told) use ($file, $failures) { return zfsmWriteFileAtomic($file, zfsmJson(array('failures' => $failures, 'told' => $told))."\n"); };
 	$kept = $save($told);
 	zfsmLog('Schedule '.$id.': '.$failures.' run(s) in a row with a problem');
-	$later = zfsmScheduleProblemSaid($level, $hand, $kept, $told, $notice[2] ?? false);
+	$each = $notice[2] ?? false;
+	$later = zfsmScheduleProblemSaid($level, $hand, $kept, $told || $each === 'told', $each === true);
 	if ($later === null) return;
 	if (zfsmScheduleNotice($title, $text, $type, $notice, $later) && $later !== '') $save(true);
 }

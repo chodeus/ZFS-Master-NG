@@ -369,7 +369,7 @@ function zfsmScheduleSnapshotNotice($count, $self, $failed, $stayed, $again, $un
 	$named = array('Not taken' => array_merge(array_keys($self), $before($failed, '@')), 'Keep could not remove' => $before($stayed, ' ('), 'Skipped' => $again);
 	$untaken = array_merge(array_values($self), array_map(function($snapshot) { return 'Could not take '.$snapshot; }, $failed));
 	$kept = array_map(function($snapshot) { return zfsmKeepStayed('Keep', array($snapshot), 'run'); }, $stayed);
-	return zfsmScheduleCommandsNotice($wrong, $count, $named, 0, $unread !== '', array($untaken, $kept),
+	return zfsmScheduleCommandsNotice($wrong, true, $count, $named, 0, $unread !== '', array($untaken, $kept),
 		array_values(array_filter(array(substr(zfsmScheduleTakenBeforeSaid($again), 2), $unread !== '' ? 'Not every dataset could be read: '.$unread : ''), 'strlen')));
 }
 

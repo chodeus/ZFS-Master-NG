@@ -19,7 +19,7 @@ function zfsmScheduleDialogHtml(preview) {
 		+zfsmHint('zfsm-schedules-note-hint', 'Each snapshot this schedule takes gets this note, shown in Snapshots Admin.', 'snapshot-notes')+'</p>';
 	// Snapshots' and Replication's commands, shown when either repeats, folded away until one is set.
 	const command = (id, name, example) => '<label style="display:block;margin:.3em 0">'+name+':<input id="zfsm-schedules-'+id+'" type="text" maxlength="1000" spellcheck="false" autocapitalize="off" autocomplete="off" style="width:100%" placeholder="such as '+example+'" value="'+esc(preview[id])+'" aria-describedby="zfsm-schedules-commands-hint"></label>';
-	const commands = '<details id="zfsm-schedules-commands-row" style="margin:.5em 0;display:none"><summary style="cursor:pointer">Commands before and after each repeat\'s snapshots</summary>'
+	const commands = '<details id="zfsm-schedules-commands-row" style="margin:.5em 0;display:none"><summary style="cursor:pointer">Commands before and after the snapshots above</summary>'
 		+command('before', 'Before', 'docker stop nextcloud')+command('after', 'After', 'docker start nextcloud')
 		+zfsmHint('zfsm-schedules-commands-hint', 'Each runs as root, 5 minutes at most.', 'snapshots')+'</details>';
 	const section = (name, html) => '<div role="group" aria-label="'+name+'" style="margin:0 0 1em">'+html+'</div>';

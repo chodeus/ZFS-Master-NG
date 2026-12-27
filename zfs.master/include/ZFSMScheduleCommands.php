@@ -96,14 +96,23 @@ function zfsmScheduleCommandWrong($job, $key) {
 }
 
 // For copies under a dataset with commands, $name of each of $datasets taken between them, before any is sent: array(each dataset's zfsmRunReplicate
-// 'taken', null without commands, when each copy's run takes its own; zfsmScheduleCommandsBetween's failed commands).
-function zfsmScheduleCommandsTake($job, $datasets, $name) {
-	if (!$datasets || zfsmScheduleCommandsOf($job) === array()) return array(null, array());
+// 'taken'; zfsmScheduleCommandsTellNow's failed commands).
+function zfsmScheduleCommandsTake($job, $datasets, $name, $notify) {
 	list($made, $wrong) = zfsmScheduleCommandsAround($job, function() use ($job, $datasets, $name) { return zfsmScheduleSnapshotTake($datasets, $name, '', zfsmKeepTag($job['server'], $job['dest'])); });
 	$taken = array_fill_keys($made[0] ?? array(), '');
 	// Each reads 'dataset@name (why)'.
 	foreach ($made[1] ?? array() as $not) $taken[strstr($not, '@', true)] = substr(strstr($not, ' ('), 2, -1);
-	return array($taken, $wrong);
+	return array($taken, zfsmScheduleCommandsTellNow($job, $wrong, $notify));
+}
+
+// Logs and tells copies' failed commands ($wrong: zfsmScheduleCommandsBetween's) before the copies are sent, which can take hours, when After is one:
+// a program may be left stopped. $wrong, with 'told' for its "told each time" once $notify (zfsmScheduleNotifier's) needs no more.
+function zfsmScheduleCommandsTellNow($job, $wrong, $notify) {
+	if (zfsmJobStopping() || !in_array(true, array_column($wrong, 2), true)) return $wrong;
+	$said = 'Scheduled copies of '.$job['dataset'].' and below: still running'.zfsmScheduleCommandsSaid($wrong);
+	zfsmLog('Schedule '.$job['id'].': '.$said, LOG_WARNING);
+	if (!$notify('ZFS Replication', zfsmNotifyText($said.'.'), 'now', false, array($said, array_filter(array_column($wrong, 1), 'strlen')))) return $wrong;
+	return array_map(function($command) { return array($command[0], $command[1], $command[2] ? 'told' : false); }, $wrong);
 }
 
 // Removes $name of each of $taken (zfsmScheduleCommandsTake's) that no copy's run got, as a copy that doesn't start leaves none. An array stop
@@ -120,10 +129,12 @@ function zfsmScheduleCommandsSaid($wrong) {
 	return implode('', array_map(function($command) { return '. '.$command[0]; }, $wrong));
 }
 
-// A run's notification (zfsmScheduleRunNotice's arguments) with $wrong: what each printed, first of its lines, and whether it is told each time.
-function zfsmScheduleCommandsNotice($wrong, $count, $named, $held, $unread, $kinds, $reasons) {
+// A run's notification (zfsmScheduleRunNotice's arguments) with $wrong: what each printed, first of its lines, and that it is told each time after a
+// failed After, or 'told' when that was told already (zfsmScheduleCommandsTellNow) and the run had no $other problem.
+function zfsmScheduleCommandsNotice($wrong, $other, $count, $named, $held, $unread, $kinds, $reasons) {
 	array_unshift($kinds, array_filter(array_column($wrong, 1), 'strlen'));
-	return zfsmScheduleRunNotice($count, $named, $held, $unread, $kinds, $reasons) + (in_array(true, array_column($wrong, 2), true) ? array(2 => true) : array());
+	$each = array_filter(array_column($wrong, 2));
+	return zfsmScheduleRunNotice($count, $named, $held, $unread, $kinds, $reasons) + ($each ? array(2 => $other || in_array(true, $each, true) ? true : 'told') : array());
 }
 
 // Runs $line, for $stop seconds at most once the array is stopping: array(its exit code, null when it was not seen; why it was cut short or

@@ -47,12 +47,12 @@ $says = function($word) use ($calls) { return 'echo '.$word.' >> '.$calls; };
 $at = 1800000000;
 // One run of the schedule with these commands, an hour after the last: 'did', this test's words and each snapshot command and destroy, by how
 // many snapshots it names, and send, by its dataset, in order; 'log' and 'said', the log's and the notification's text; 'took', its seconds.
-$run = function($lines, $again = false) use ($job, &$cfg, $work, $read, &$at) {
+$run = function($lines, $again = false, $others = array()) use ($job, &$cfg, $work, $read, &$at) {
 	$at += 3600;
 	foreach (array('calls.log', 'notify.log', 'notify-detail.log', 'notify-message.log') as $name) @unlink($work.'/'.$name);
 	@unlink(zfsmLogFile());
 	if (!$again) @unlink(zfsmScheduleStateFile($job['id']));
-	file_put_contents(zfsmScheduleFile(), json_encode(array($lines + $job)));
+	file_put_contents(zfsmScheduleFile(), json_encode(array_merge(array($lines + $job), $others)));
 	$began = microtime(true);
 	$code = zfsmScheduleRun($job['id'], $cfg, $at, 0);
 	$took = microtime(true) - $began;
@@ -256,7 +256,42 @@ $failed = $copy(array('before' => 'echo No such container; exit 1') + $both);
 $why = '. The Before command failed (exit code 1), so files may have been in use as the snapshots were taken';
 same(array(1, array_slice($sent, 1), array($copied.$why), array('warning: 2 of 2 datasets copied to backup'.$why.$later), array('- The Before command printed: No such container')), $parts($failed, 'code', 'did', 'log', 'said', 'lines'), 'Before failed');
 $why = '. The After command failed (exit code 1), so what Before stopped may still be stopped';
-foreach (array('once', 'and again') as $time) same(array(1, array('warning: 2 of 2 datasets copied to backup'.$why.'.')), $parts($run($bad['after'] + array('dest' => 'backup/'), $time !== 'once'), 'code', 'said'), 'After failed, told '.$time);
+$under = array('dest' => 'backup/');
+$early = 'Scheduled copies of tank/app and below: still running'.$why;
+foreach (array('once', 'and again') as $time) same(array(1, array($early, $copied.$why), array('warning: '.$early.'.')), $parts($run($bad['after'] + $under, $time !== 'once'), 'code', 'log', 'said'), 'After failed, told '.$time);
+// Told and logged before the first copy is sent, which can take hours.
+$order = function() use ($read) { return preg_replace('/ .*/', '', preg_grep('/^(warning: |send -P -v (?!-n ))/', $read('calls.log'))); };
+putenv('ZFSM_TEST_NOTIFY_DETAIL_LOG='.$calls);
+$copy($bad['after']);
+putenv('ZFSM_TEST_NOTIFY_DETAIL_LOG='.$work.'/notify-detail.log');
+same(array('warning:', 'send', 'send'), array_values($order()), 'a failed After, before the sends');
+same(1, preg_match('/ still running\. The After command failed .*\n.* Replication of tank\/app@.* started: /', (string)file_get_contents(zfsmLogFile())), 'in the log too: '.file_get_contents(zfsmLogFile()));
+// Its result is told as well where every one is or another problem joins it, and neither at Off.
+$result = 'warning: 2 of 2 datasets copied to backup'.$why.'.';
+foreach (array('all' => array('warning: '.$early.'.', $result), 'none' => array()) as $level => $expected) {
+	file_put_contents($root.'/boot/config/plugins/zfs.master/zfs.master.cfg', "[general]\nschedule_notify=\"$level\"\n");
+	same($expected, $run($bad['after'] + $under)['said'], 'a failed After at '.$level);
+}
+unlink($root.'/boot/config/plugins/zfs.master/zfs.master.cfg');
+putenv('ZFSM_TEST_SNAP_FAIL=tank/app/db');
+$joined = $copy($bad['after'])['said'];
+putenv('ZFSM_TEST_SNAP_FAIL');
+same(array('warning: '.$early.'.', 'warning: 1 of 2 datasets copied to backup'.$why.'. Not copied: tank/app/db.'), $joined, 'with another problem');
+// One Unraid did not take is told by the result.
+$command = array(array('The After command failed', '', true));
+$now = function($fail) use ($command, $job) {
+	putenv('ZFSM_TEST_NOTIFY_FAIL='.$fail);
+	$wrong = zfsmScheduleCommandsTellNow($job, $command, zfsmScheduleNotifier($job['id']));
+	putenv('ZFSM_TEST_NOTIFY_FAIL');
+	return $wrong[0][2];
+};
+same(array(true, 'told'), array($now(1), $now(0)), 'one Unraid did not take');
+
+// None run while no copy can start, as the copy above is due from another schedule that has not run yet.
+$fresh();
+$parent = array('id' => '0a1b2c3f', 'dataset' => '', 'dest' => 'backup/', 'every' => 'days', 'minute' => 0, 'hour' => 3) + $job;
+$waits = $run(array('dataset' => 'tank/app/db') + $under + $both, false, array($parent));
+same(array(array(), 1), array($waits['did'], preg_match('/^Scheduled copies under backup: 0 of 1 dataset\(s\) copied\. Not copied yet, because the copy of the dataset above each is missing \(tank\/app\/db\)/', $waits['log'][0])), 'a copy that waits for the one above it: '.$waits['log'][0]);
 
 // One whose snapshot could not be taken is not copied; the other is.
 putenv('ZFSM_TEST_SNAP_FAIL=tank/app/db');
@@ -274,6 +309,8 @@ $none = array('id' => '0a1b2c3e', 'dataset' => 'tank/app/db', 'dest' => '/', 'ev
 $set = array('dest' => 'backup/', 'before' => 'cp '.$work.'/none.json '.zfsmScheduleFile()) + $both + $job;
 file_put_contents($work.'/none.json', json_encode(array($set, $none)));
 same(array(0, array('snapshot 2', 'AFTER', 'send tank/app'), array('Scheduled copies under backup: 1 of 1 dataset(s) copied'), array('tank/app')), $parts($copy($set), 'code', 'did', 'log', 'left'), 'one set to None meanwhile');
+file_put_contents($work.'/none.json', '[]');
+same(array(0, array('snapshot 2', 'AFTER'), array()), $parts($copy($set), 'code', 'did', 'left'), 'or the schedule removed: neither is copied');
 
 // One held by a parity check that starts meanwhile keeps its snapshot, for the first run after the check, as with no commands.
 mkdir($root.'/var/local/emhttp', 0755, true);

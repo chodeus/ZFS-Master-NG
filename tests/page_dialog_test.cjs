@@ -836,7 +836,7 @@ async function confirm() {
       'and its note as text, with its hint and Guide');
     const commands = () => [visible('zfsm-schedules-commands-row'), field('commands-row').open];
     assert.deepEqual([commands(), field('before').value, field('after').value, field('commands-row').querySelector('summary').textContent, Array.from(field('commands-row').querySelectorAll('label'), label => label.textContent)],
-      [[true, true], '', 'docker start "<app>"', 'Commands before and after each repeat\'s snapshots', ['Before:', 'After:']], 'and its command as text, unfolded as it has one');
+      [[true, true], '', 'docker start "<app>"', 'Commands before and after the snapshots above', ['Before:', 'After:']], 'and its command as text, unfolded as it has one');
     assert.deepEqual([field('commands-hint').textContent, field('commands-hint').querySelector('a').href], ['Each runs as root, 5 minutes at most. Guide',
       'https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#snapshots'], 'with their hint and Guide');
     assert.equal(field('skipped'), null, 'one a run can take says nothing of it');
