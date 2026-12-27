@@ -20,9 +20,9 @@ function zfsmUnchangedOn($cfg) {
 }
 
 // By pool, what $job's last run kept that still holds: 'at' and 'name' of its last snapshots there, and 'disks' (zfsmPoolWritten's; empty until a run
-// left the pool out). None with the setting off, or after a run with a problem.
+// left the pool out). None with the setting off, after a run with a problem, or for a schedule with commands: its Before may write what it covers.
 function zfsmUnchangedRead($job, $jobs, $cfg, $now) {
-	if (!zfsmUnchangedOn($cfg) || zfsmScheduleFailures($job['id']) > 0) return array();
+	if (!zfsmUnchangedOn($cfg) || zfsmScheduleCommandsOf($job) || zfsmScheduleFailures($job['id']) > 0) return array();
 	$kept = json_decode((string)@file_get_contents(zfsmUnchangedFile($job['id'])), true);
 	if (($kept['as'] ?? null) !== zfsmUnchangedAs($jobs, $cfg)) return array();
 	// When the array starts has no next time: how old they are now.
@@ -42,21 +42,27 @@ function zfsmUnchangedForget($id) {
 	@unlink(zfsmUnchangedFile($id));
 }
 
-// The sectors each disk of $pool was written so far, by name; empty when one can't be told. What is still in memory is written first, as zfs's written
-// counts it only then: null when it could not be.
+// The sectors each disk of $pool was written so far, by name, and its load_guid; empty when one can't be told. What is still in memory is written first,
+// as zfs's written counts it only then: null when it could not be.
 function zfsmPoolWritten($pool) {
 	if ((zfsmReadWithin(ZFSM_SCHEDULE_COVER_WAIT, 'zpool', array('sync', $pool))['code'] ?? 1) !== 0) return null;
 	$status = zfsmReadWithin(ZFSM_SCHEDULE_COVER_WAIT, 'zpool', array('status', '-LP', $pool));
-	if (($status['code'] ?? 1) !== 0) return array();
-	preg_match_all('~^[ \t]+/dev/(\S+)~m', $status['output'], $found);
+	// New at each import: an encrypted disk counts from none again once unlocked.
+	$loaded = zfsmReadWithin(ZFSM_SCHEDULE_COVER_WAIT, 'zpool', array('get', '-H', '-p', '-o', 'value', 'load_guid', $pool));
+	if (($status['code'] ?? 1) !== 0 || ($loaded['code'] ?? 1) !== 0) return array();
+	// A spare not in use is written nothing.
+	preg_match_all('~^[ \t]+/dev/(\S+)~m', preg_split('/^\tspares\s*$/m', $status['output'])[0], $found);
 	$written = array_combine($found[1], array_map('zfsmDiskWritten', $found[1]));
-	return in_array(null, $written, true) ? array() : $written;
+	return !$written || in_array(null, $written, true) ? array() : $written + array('load_guid' => trim($loaded['output']));
 }
 
-// The sectors $disk (its name in /dev) was written so far; null when that can't be told. Unraid's md devices, which array disks' pools are on, count none:
-// disks.ini has the disk behind each. So none written means not counted.
+// The sectors $disk (its name in /dev) was written so far; null when that can't be told, as when none are. Unraid's md devices, which array disks' pools
+// are on, count none: disks.ini has the disk behind each, which Unraid may not write to unless its status is DISK_OK (a disabled disk is emulated).
 function zfsmDiskWritten($disk) {
-	if (preg_match('/^md[0-9]/', $disk) === 1) $disk = array_column(@parse_ini_file(zfsmStatePath('/var/local/emhttp/disks.ini'), true) ?: array(), 'device', 'deviceSb')[$disk] ?? '';
+	if (preg_match('/^md[0-9]/', $disk) === 1) {
+		$disks = @parse_ini_file(zfsmStatePath('/var/local/emhttp/disks.ini'), true) ?: array();
+		$disk = array_column(array_filter($disks, function($row) { return ($row['status'] ?? '') === 'DISK_OK'; }), 'device', 'deviceSb')[$disk] ?? '';
+	}
 	$counts = preg_split('/\s+/', trim((string)@file_get_contents(zfsmStatePath('/sys/class/block/'.$disk.'/stat'))));
 	return (int)($counts[6] ?? 0) ?: null;
 }
@@ -99,14 +105,21 @@ function zfsmUnchangedCovered($job, $jobs, $cfg, $now, $wait) {
 	return array($listed, $pools, $unread, $left + $same);
 }
 
+// The result of a run that leaves out all it covers ($left), as zfsmScheduleSnapshotsTaken's; null for any other.
+function zfsmUnchangedAll($job, $jobs, $cfg, $pools, $unread, $left) {
+	if (!$left || $pools || $unread !== '') return null;
+	zfsmUnchangedKeep($job['id'], $jobs, $cfg, $left);
+	return array('Scheduled snapshots'.($job['dataset'] === '' ? '' : ' of '.$job['dataset']).' not taken: no dataset it covers changed since its last ones', null, null, true);
+}
+
 // What a run that took snapshots says of the pools it left out ($left); '' for none.
 function zfsmUnchangedSaid($left) {
 	return $left ? '. Left out, as no dataset it covers there changed since its last ones '.zfsmScheduleNamesSaid(array_keys($left)) : '';
 }
 
-// Logs a run that left out all it covers; Last Run shows it, and no level of Schedule Notifications tells it.
+// Logs a run that left out all it covers, and has $notify tell it.
 function zfsmUnchangedTell($job, $text, $notify) {
 	zfsmLog('Schedule '.$job['id'].': '.$text, LOG_NOTICE);
-	$notify('', '', 'unchanged');
+	$notify('ZFS Snapshot', zfsmNotifyText($text.'.'), 'unchanged');
 	return 0;
 }

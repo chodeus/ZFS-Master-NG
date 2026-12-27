@@ -27,7 +27,7 @@ copy(__DIR__.'/fixtures/unraid/notify', $work.'/docroot/plugins/dynamix/scripts/
 chmod($work.'/docroot/plugins/dynamix/scripts/notify', 0755);
 $GLOBALS['docroot'] = $work.'/docroot';
 $GLOBALS['zfsm_root'] = $root;
-// Every run notifies, so a run without a notification is one no level tells.
+// Every run notifies.
 file_put_contents($root.'/boot/config/plugins/zfs.master/zfs.master.cfg', "[general]\r\nschedule_notify=\"all\"\r\n");
 
 $pool = function($file, $lines) use ($work) { file_put_contents($work.'/pool/'.$file, $lines ? implode("\n", $lines)."\n" : ''); };
@@ -42,12 +42,13 @@ $fresh = function($jobs = null) use ($pool, $root, $every) {
 	$pool('datasets', array("tank\tfilesystem", "tank/data\tfilesystem", "tank/ro\tfilesystem", "tank/vm\tvolume", "disk1\tfilesystem", "disk1/media\tfilesystem"));
 	$pool('props', array("tank/ro\treadonly\ton"));
 	$pool('disks', array("tank\tsda1\tsda1", "tank\tnvme0n1p1\tnvme0n1p1", "disk1\tmd1p1\tsdc"));
+	$pool('load', array('4242'));
 	foreach (array('marks', 'holds', 'written', 'unsynced') as $file) $pool($file, array());
 	foreach (array('sda1' => 100, 'nvme0n1p1' => 200, 'sdc' => 300, 'md1p1' => 0) as $disk => $sectors) {
 		if (!is_dir($root.'/sys/class/block/'.$disk)) mkdir($root.'/sys/class/block/'.$disk);
 		file_put_contents($root.'/sys/class/block/'.$disk.'/stat', "     500        0     4000       10       50        0 $sectors       20        0       30       30\n");
 	}
-	file_put_contents($root.'/var/local/emhttp/disks.ini', "[\"disk1\"]\nname=\"disk1\"\ndevice=\"sdc\"\ndeviceSb=\"md1p1\"\n[\"cache\"]\nname=\"cache\"\ndevice=\"nvme0n1\"\ndeviceSb=\"nvme0n1p1\"\n");
+	file_put_contents($root.'/var/local/emhttp/disks.ini', "[\"disk1\"]\nname=\"disk1\"\ndevice=\"sdc\"\ndeviceSb=\"md1p1\"\nstatus=\"DISK_OK\"\n[\"cache\"]\nname=\"cache\"\ndevice=\"nvme0n1\"\ndeviceSb=\"nvme0n1p1\"\nstatus=\"DISK_OK\"\n");
 	array_map('unlink', glob(zfsmJobDir('schedule').'/*'));
 	file_put_contents(zfsmScheduleFile(), json_encode($jobs ?? array($every)));
 };
@@ -83,13 +84,19 @@ $made = $run();
 same(array(0, $all, 'Scheduled snapshots of 3 of 3 dataset(s) taken', 'worked', 1), array($made['code'], $made['took'], $made['log'], $made['last'], $made['told']), 'on, the first run');
 $first = zfsmNewSnapshotName($cfg, $t);
 $made = $run();
-same(array(0, array(), $none, 'unchanged', 0), array($made['code'], $made['took'], $made['log'], $made['last'], $made['told']), 'the second leaves out both, notified at no level');
-same(array('zpool sync tank', 'zpool status -LP tank', 'zpool sync disk1', 'zpool status -LP disk1'), array_values(preg_grep('/^zpool /', $made['calls'])), 'it syncs each pool before it counts');
+same(array(0, array(), $none, 'unchanged', 1), array($made['code'], $made['took'], $made['log'], $made['last'], $made['told']), 'the second leaves out both, told as every run is');
+same(array('normal: '.$none.'.'), $read('notify-detail.log'), 'in its log line\'s words');
+same(array('zpool sync tank', 'zpool status -LP tank', 'zpool get -H -p -o value load_guid tank', 'zpool sync disk1', 'zpool status -LP disk1', 'zpool get -H -p -o value load_guid disk1'), array_values(preg_grep('/^zpool /', $made['calls'])), 'it syncs each pool before it counts');
 same(array("get -H -p -o value written@$first tank/data tank/vm", "get -H -p -o value written@$first disk1/media"), array_values(preg_grep('/^get /', $made['calls'])), 'and asks what was written since this schedule\'s last snapshots');
-$quiet = array('zpool sync tank', 'zpool status -LP tank', 'zpool sync disk1', 'zpool status -LP disk1', 'zpool list -H -o name');
+$quiet = array('zpool sync tank', 'zpool status -LP tank', 'zpool get -H -p -o value load_guid tank', 'zpool sync disk1', 'zpool status -LP disk1', 'zpool get -H -p -o value load_guid disk1', 'zpool list -H -o name');
 $made = $run();
 same(array($none, $quiet), array($made['log'], $made['calls']), 'the third asks zfs nothing, so no disk is read');
 same(preg_match('/ \| nothing changed$/', zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), 'Every dataset')[0][4] ?? ''), 1, 'Last Run in Settings');
+
+file_put_contents($root.'/boot/config/plugins/zfs.master/zfs.master.cfg', "[general]\r\nschedule_notify=\"problems\"\r\n");
+$made = $run();
+same(array('unchanged', 0), array($made['last'], $made['told']), 'told only when every run is');
+file_put_contents($root.'/boot/config/plugins/zfs.master/zfs.master.cfg', "[general]\r\nschedule_notify=\"all\"\r\n");
 
 // A write to one pool: its snapshots alone, in memory until the run syncs it; the other isn't listed.
 $write('tank/data');
@@ -172,7 +179,7 @@ $run();
 putenv('ZFSM_TEST_WRITTEN_FAIL=1');
 same('tank disk1', $pools($run()), 'no answer from zfs, and no count kept yet');
 putenv('ZFSM_TEST_WRITTEN_FAIL');
-foreach (array('status' => function() { putenv('ZFSM_TEST_POOL_CALL_FAIL=status disk1'); }, 'disks.ini' => function() use ($root) { unlink($root.'/var/local/emhttp/disks.ini'); }) as $what => $break) {
+foreach (array('status' => function() { putenv('ZFSM_TEST_POOL_CALL_FAIL=status disk1'); }, 'load_guid' => function() { putenv('ZFSM_TEST_POOL_CALL_FAIL=get disk1'); }, 'disks.ini' => function() use ($root) { unlink($root.'/var/local/emhttp/disks.ini'); }) as $what => $break) {
 	$fresh();
 	$run();
 	$break();
@@ -182,6 +189,53 @@ foreach (array('status' => function() { putenv('ZFSM_TEST_POOL_CALL_FAIL=status 
 	putenv('ZFSM_TEST_POOL_CALL_FAIL');
 }
 
+// A pool on a file has no disk to count.
+$fresh();
+$pool('disks', array("tank\tsda1\tsda1", "disk1\t/mnt/disk1.img\tsdc"));
+$run();
+$run();
+$write('disk1/media');
+same('disk1', $pools($run()), 'a write to a pool on a file');
+
+// A disk Unraid disabled: what is written to its pool goes to parity, and the disk's own count stays.
+$fresh();
+$run();
+$run();
+$ini = $root.'/var/local/emhttp/disks.ini';
+file_put_contents($ini, preg_replace('/DISK_OK/', 'DISK_DSBL', file_get_contents($ini), 1));
+$pool('disks', array("tank\tsda1\tsda1", "disk1\tmd1p1\tmd1p1"));
+foreach (array('first', 'second') as $which) {
+	$write('disk1/media');
+	same('disk1', $pools($run()), "a write to a disabled disk's pool, the $which");
+}
+
+// Its pool imported again, and written until an encrypted disk's count, from none again, is what it was.
+$fresh();
+$run();
+$run();
+$pool('load', array('4343'));
+foreach (array('sda1' => 92, 'nvme0n1p1' => 192) as $disk => $sectors) file_put_contents($root.'/sys/class/block/'.$disk.'/stat', "5 0 40 1 5 0 $sectors 2 0 3 3\n");
+$write('tank/data');
+same('tank', $pools($run()), 'a write since the pool was imported again');
+
+// A spare not in use, never written to since the server started: the disks in use still tell.
+$fresh();
+mkdir($root.'/sys/class/block/sdz1');
+file_put_contents($root.'/sys/class/block/sdz1/stat', "5 0 40 1 0 0 0 0 0 1 1\n");
+$pool('spares', array("tank\tsdz1"));
+$run();
+$run();
+same($quiet, $run()['calls'], 'a pool with a spare');
+unlink($work.'/pool/spares');
+
+// Snapshots To Keep lowered: a run removes 50 of a dataset's at most, so the pool is left out only once the rest are gone too.
+$fresh(array(array('dataset' => 'tank/data') + $every));
+$old = array_map(function($k) { return 'tank/data@old'.$k; }, range(1, 2 * ZFSM_KEEP_PER_RUN));
+$pool('marks', array_map(function($name, $k) { return $name."\t".(9000 + $k)."\t".(10 + $k); }, $old, array_keys($old)));
+$pool('props', array_merge(array("tank/ro\treadonly\ton"), array_map(function($name) { return $name."\t".ZFSM_KEEP_TAG."\t".ZFSM_KEEP_SNAPSHOTS; }, $old)));
+$removed = array_map(function() use ($run) { $made = $run(); return array(count(preg_grep('~^destroy tank/data@old~', $made['calls'])), $made['last']); }, range(1, 3));
+same(array(array(ZFSM_KEEP_PER_RUN, 'worked'), array(ZFSM_KEEP_PER_RUN, 'worked'), array(0, 'unchanged')), $removed, 'a Keep with more to remove than one run does');
+
 // A run with a problem leaves out nothing next time; one that could not read every dataset takes what it could.
 $fresh();
 $run();
@@ -190,6 +244,12 @@ $made = $run();
 same(array('tank', 'problem'), array($pools($made), $made['last']), 'disk1\'s one dataset could not be read: tank is taken, though nothing changed');
 putenv('ZFSM_TEST_COVER_FAIL');
 same('tank disk1', $pools($run()), 'the run after it');
+$settled();
+$write('disk1/media');
+putenv('ZFSM_TEST_COVER_FAIL=disk1/media');
+$made = $run();
+same(array(array(), 'problem', 1), array($made['took'], $made['last'], $made['code']), 'disk1\'s one dataset could not be read, and nothing changed on tank: told as a problem');
+putenv('ZFSM_TEST_COVER_FAIL');
 
 // A dataset no run can take, with one below it unchanged: its problem is told, not hidden.
 $fresh(array(array('dataset' => 'tank/data') + $every));
@@ -199,15 +259,21 @@ $pool('props', array("tank/data\treadonly\ton", "tank/data/sub\treadonly\toff"))
 $made = $run();
 same(array(array('tank' => array('tank/data/sub')), 'problem', 1), array($made['took'], $made['last'], $made['code']), 'its dataset now Read Only');
 
-// A dataset's own schedule: its pool alone, its name in the log, and no command of its run.
+// A schedule with commands: every run runs them, as Before may write what it covers, such as a database's dump.
 $own = array('dataset' => 'tank/data', 'before' => 'echo before >> '.$work.'/calls.log', 'after' => 'echo after >> '.$work.'/calls.log') + $every;
 $fresh(array($own));
-same(array('before', 'after'), array_values(preg_grep('/^(before|after)$/', $run()['calls'])), 'its first run runs its commands');
-$made = $run();
-same(array('Scheduled snapshots of tank/data not taken: no dataset it covers changed since its last ones', array()), array($made['log'], preg_grep('/^(before|after)$/', $made['calls'])), 'left out, no command runs');
-same(array('zpool sync tank', 'zpool status -LP tank'), $run()['calls'], 'then only its pool is asked');
+foreach (array('first', 'second', 'third') as $which) {
+	$made = $run();
+	same(array(array('before', 'after'), array('tank' => array('tank/data'))), array(array_values(preg_grep('/^(before|after)$/', $made['calls'])), $made['took']), "with commands, the $which run");
+}
+
+// A dataset's own schedule: its pool alone, and its name in the log.
+$fresh(array(array('dataset' => 'tank/data') + $every));
+$run();
+same('Scheduled snapshots of tank/data not taken: no dataset it covers changed since its last ones', $run()['log'], 'its own, left out');
+same(array('zpool sync tank', 'zpool status -LP tank', 'zpool get -H -p -o value load_guid tank'), $run()['calls'], 'then only its pool is asked');
 $write('disk1/media');
-same(array('zpool sync tank', 'zpool status -LP tank'), $run()['calls'], 'a write to another pool is not its');
+same(array('zpool sync tank', 'zpool status -LP tank', 'zpool get -H -p -o value load_guid tank'), $run()['calls'], 'a write to another pool is not its');
 $write('tank');
 $made = $run();
 same(array(array(), 1), array($made['took'], count(preg_grep('/^get /', $made['calls']))), 'one above it is not either');

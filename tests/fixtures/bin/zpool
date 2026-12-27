@@ -1,8 +1,7 @@
 #!/bin/sh
 
-# Skip When Nothing Changed's calls (ZFSMScheduleUnchanged.php), logged to ZFSM_TEST_CALL_LOG, on the pools of ZFSM_TEST_REPL_DIR's disks: pool, its device and
-# the disk that counts. sync moves each line of unsynced (a dataset written to) to written with its txg, as zfs's written counts a write only then, and adds
-# to the counts in ZFSM_TEST_SYS_BLOCK. ZFSM_TEST_POOL_CALL_FAIL='sync tank' fails that one.
+# Skip When Nothing Changed's calls, on ZFSM_TEST_REPL_DIR's disks (pool, device or file, the disk that counts), spares (pool, device) and load (the load_guid). sync
+# moves unsynced (datasets written to) to written, and adds to ZFSM_TEST_SYS_BLOCK's counts. ZFSM_TEST_POOL_CALL_FAIL='sync tank' fails that one.
 if [ -f "${ZFSM_TEST_REPL_DIR:-/nowhere}/disks" ]; then
 	R=$ZFSM_TEST_REPL_DIR
 	for pool in "$@"; do :; done
@@ -21,8 +20,10 @@ if [ -f "${ZFSM_TEST_REPL_DIR:-/nowhere}/disks" ]; then
 		exit 0 ;;
 	"status -LP $pool")
 		printf '  pool: %s\n state: ONLINE\nconfig:\n\n\tNAME\tSTATE     READ WRITE CKSUM\n\t%s\tONLINE       0     0     0\n' "$pool" "$pool"
-		awk -F'\t' -v p="$pool" '$1 == p { print "\t  /dev/" $2 "\tONLINE       0     0     0" }' "$R/disks"
+		awk -F'\t' -v p="$pool" '$1 == p { print "\t  " ($2 ~ /^\// ? "" : "/dev/") $2 "\tONLINE       0     0     0" }' "$R/disks"
+		[ ! -f "$R/spares" ] || awk -F'\t' -v p="$pool" '$1 == p { print "\tspares\n\t  /dev/" $2 "\tAVAIL" }' "$R/spares"
 		printf '\nerrors: No known data errors\n'; exit 0 ;;
+	"get -H -p -o value load_guid $pool") cat "$R/load"; exit 0 ;;
 	'list -H -o name') cut -f1 "$R/disks" | sort -u; exit 0 ;;
 	esac
 	printf 'unexpected zpool %s\n' "$*" >&2; exit 1

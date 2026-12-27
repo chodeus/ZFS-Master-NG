@@ -260,13 +260,17 @@ function zfsmScheduleSnapshotTake($datasets, $name, $note = '', $tag = ZFSM_KEEP
 }
 
 // After a run took a snapshot of $taken (datasets of $pool): of each one's snapshots with the snapshots tag, up to ZFSM_KEEP_PER_RUN
-// that $keep doesn't keep go (zfsmKeepPast, zfsmKeepRemove). Each that stayed, and why.
-function zfsmScheduleSnapshotKeep($pool, $taken, $keep) {
+// that $keep doesn't keep go (zfsmKeepPast, zfsmKeepRemove). Each that stayed, and why; $more: whether the next run has more to remove.
+function zfsmScheduleSnapshotKeep($pool, $taken, $keep, &$more = false) {
 	if (!zfsmKeepRules($keep) || !$taken) return array();
 	$by = zfsmKeepSnapshotsOf($taken);
 	if (is_string($by)) return array('the snapshots of '.$pool.' (they could not be read: '.$by.')');
 	$stayed = array();
-	foreach ($taken as $zdataset) $stayed = array_merge($stayed, zfsmKeepRemove(zfsmKeepPast($by[$zdataset] ?? array(), $keep, ZFSM_KEEP_SNAPSHOTS), array(), zfsmKeepWhy($keep, 'its schedule')));
+	foreach ($taken as $zdataset) {
+		$past = zfsmKeepPast($by[$zdataset] ?? array(), $keep, ZFSM_KEEP_SNAPSHOTS);
+		$more = $more || count($past) > ZFSM_KEEP_PER_RUN;
+		$stayed = array_merge($stayed, zfsmKeepRemove($past, array(), zfsmKeepWhy($keep, 'its schedule')));
+	}
 	return $stayed;
 }
 
@@ -327,19 +331,17 @@ function zfsmScheduleSnapshotsTaken($job, $jobs, $cfg, $now, $wait) {
 	$untaken = zfsmNewSnapshotNameWhy($name);
 	if ($untaken !== '') return array('Scheduled snapshots not taken: '.$untaken, true);
 	list($listed, $pools, $unread, $unchanged) = zfsmUnchangedCovered($job, $jobs, $cfg, $now, $wait);
-	if ($unchanged && !$pools && $unread === '') {
-		zfsmUnchangedKeep($job['id'], $jobs, $cfg, $unchanged);
-		return array('Scheduled snapshots'.($job['dataset'] === '' ? '' : ' of '.$job['dataset']).' not taken: no dataset it covers changed since its last ones', null, null, true);
-	}
+	$all = zfsmUnchangedAll($job, $jobs, $cfg, $pools, $unread, $unchanged);
+	if ($all !== null) return $all;
 	if (!$pools) return zfsmScheduleSnapshotNone($job, $listed, $unread);
 	$self = zfsmScheduleSnapshotSelf($job, $listed);
 	$again = zfsmScheduleTakenBefore($cfg, $now, array_merge(...array_values($pools)), $listed);
-	list($taken, $left, $failed, $stayed, $wrong) = zfsmScheduleSnapshotsEach($job, $pools, $again, $name);
+	list($taken, $left, $failed, $stayed, $wrong, $later) = zfsmScheduleSnapshotsEach($job, $pools, $again, $name);
 	$commands = zfsmScheduleCommandsSaid($wrong);
 	$count = 'Scheduled snapshots of '.$taken.' of '.($taken + count($failed) + $left);
 	$of = ($job['dataset'] === '' ? '' : ' ('.$job['dataset'].' and below)').' taken'.zfsmScheduleLeaveOutRan($listed, $job, $jobs);
 	// Kept after a problem or an array stop too: zfsmUnchangedRead ignores it after the one, and a dataset without its snapshot is taken after the other.
-	$took = array_fill_keys(array_keys($pools), array('at' => $now, 'name' => $name, 'disks' => array()));
+	$took = array_fill_keys(array_diff(array_keys($pools), $later), array('at' => $now, 'name' => $name, 'disks' => array()));
 	zfsmUnchangedKeep($job['id'], $jobs, $cfg, $unchanged + $took);
 	return array($count.' dataset(s)'.$of.$commands.zfsmUnchangedSaid($unchanged).zfsmScheduleTakenBeforeSaid($again).($self !== '' ? '. Not taken: '.$self : '')
 		.($unread !== '' ? '. Not every dataset could be read: '.$unread : '').($failed ? '. Could not take '.zfsmKeepFirst($failed) : '')
@@ -347,11 +349,11 @@ function zfsmScheduleSnapshotsTaken($job, $jobs, $cfg, $now, $wait) {
 		zfsmScheduleSnapshotNotice($count.' datasets'.$of.$commands, $self === '' ? array() : array($job['dataset'] => $self), $failed, $stayed, $again, $unread, $wrong));
 }
 
-// $job's snapshots, named $name, of the datasets in $pools but $again, a pool at a time between its commands (zfsmScheduleCommandsAround), then its Keep: how many
-// it took, how many an array stop left to the next run, those it could not take, those its Keep could not remove, and each command that failed.
+// $job's snapshots, named $name, of the datasets in $pools but $again, a pool at a time between its commands, then its Keep: how many it took, how many an
+// array stop left, those it could not take, those its Keep could not remove, each command that failed, and the pools where the next run's Keep has more to remove.
 function zfsmScheduleSnapshotsEach($job, $pools, $again, $name) {
 	$taken = $left = 0;
-	$failed = $stayed = $wrong = array();
+	$failed = $stayed = $wrong = $later = array();
 	foreach ($pools as $pool => $datasets) {
 		$todo = array_values(array_diff($datasets, $again));
 		if (!$todo) continue;
@@ -364,9 +366,11 @@ function zfsmScheduleSnapshotsEach($job, $pools, $again, $name) {
 		}
 		$taken += count($made[0]);
 		$failed = array_merge($failed, $made[1]);
-		$stayed = array_merge($stayed, zfsmScheduleSnapshotKeep($pool, $made[0], $job['keep']));
+		$more = false;
+		$stayed = array_merge($stayed, zfsmScheduleSnapshotKeep($pool, $made[0], $job['keep'], $more));
+		if ($more) $later[] = $pool;
 	}
-	return array($taken, $left, $failed, $stayed, $wrong);
+	return array($taken, $left, $failed, $stayed, $wrong, $later);
 }
 
 // A run's notification (zfsmScheduleRunNotice): $count; a line for why its own dataset was not taken ($self, by name) and each snapshot not taken

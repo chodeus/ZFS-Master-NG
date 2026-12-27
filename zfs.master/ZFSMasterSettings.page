@@ -166,7 +166,7 @@ _(Skip When Nothing Changed)_:
   </select>
 
 :zc_settings_snapshots_skip_unchanged_plug:
-> A snapshot schedule leaves out a pool while nothing is written to the datasets it covers there, for up to 7 days, or **Dataset Icon Alert Max Days** if fewer. Run Now and scripts still take every snapshot.
+> Leaves a pool out of a snapshot schedule while nothing changes in datasets it covers there, up to 7 days (**Dataset Icon Alert Max Days** if fewer). Weekly or rarer schedules, those with commands, Run Now and scripts always run.
 :end
 
 </details>
