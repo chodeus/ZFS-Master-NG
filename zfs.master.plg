@@ -14,6 +14,9 @@
 <PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" support="https://forums.unraid.net/topic/122261-plugin-zfs-master/" icon="database" min="6.9.2">
 <CHANGES>
 
+###2026.12.27
+- Fixed: Security: folder names show as plain text in the Actions menu and in notifications; please update
+
 ###2026.12.26
 - New: Preview, in Snapshots Admin, opens a snapshot as a writable copy to look through or copy files from
 - New: Discard Preview removes a preview; Keep as Dataset turns it into a regular dataset
