@@ -367,11 +367,14 @@ chmod($notify_root.'/plugins/dynamix/scripts/notify', 0755);
 $saved_docroot = $GLOBALS['docroot'] ?? null;
 $GLOBALS['docroot'] = $notify_root;
 zfsmNotifyAnswer('ZFS Directory Convert', array('succeeded' => array('/mnt/tank/a' => 'Success', '/mnt/tank/b' => 'Success'), 'failed' => array('/mnt/tank/c' => 'no space')), 'Directory converted successfully', 'Unable to convert directory');
+zfsmNotifyAnswer('ZFS Directory Convert', array('succeeded' => array(), 'failed' => array('/mnt/tank/<script>x()' => 'no <b>space')), '', 'Unable to convert directory');
 $GLOBALS['docroot'] = $saved_docroot;
 $sent = (string)@file_get_contents($notify_log);
 assertSameValue(true, strpos($sent, "\nDirectory converted successfully: /mnt/tank/a, /mnt/tank/b\n") !== false, 'Success notification lists the paths: '.$sent);
 assertSameValue(true, strpos($sent, "\nUnable to convert directory: /mnt/tank/c: no space\n") !== false, 'Failure notification gives the reason: '.$sent);
-assertSameValue(false, strpos($sent, '<') !== false, 'Notifications carry no HTML: '.$sent);
+// Unraid before 7.2 shows a notification as HTML, and a folder is named by whatever made it.
+assertSameValue(true, strpos($sent, "\nUnable to convert directory: /mnt/tank/?script?x(): no ?b?space\n") !== false, 'A name in a notification is no markup: '.$sent);
+assertSameValue(false, strpbrk($sent, '<>'), 'Notifications carry no HTML: '.$sent);
 exec('rm -rf '.escapeshellarg($notify_root));
 
 echo "backend logic tests passed\n";

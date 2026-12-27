@@ -361,6 +361,7 @@ async function confirm() {
   window.zfsm_config = {directory_listing: []};
   window._ = text => text;
   let menu = [];
+  const unraidMenu = window.context;
   window.context = {attach: (id, options) => { menu = options; }};
   const opened = [];
   window.openBox = url => opened.push(url);
@@ -1428,6 +1429,18 @@ async function confirm() {
   outside.onclick = () => { outsidePressed++; };
   window.document.body.append(outside);
   assert.deepEqual([key(outside, 'Enter'), outsidePressed], [true, 0], 'a button outside the plugin is not ours to press');
+
+  // Unraid's own menu puts a header in as HTML, and a folder is named by whatever made it: a name is shown as text.
+  window.context = unraidMenu;
+  window.eval(handlers('function addDirectoryContext(', 'function addDatasetContext('));
+  const named = '/mnt/cache/<h1>a & "b" <img src=x onerror=menuRan()>';
+  for (const [id, open] of [['menu-folder', () => window.addDirectoryContext(named, 'cache', 'menu-folder', 1)],
+    ['menu-dataset', () => window.addDatasetContext('cache', named, 0, 'menu-dataset', 1, 'none', '', 'filesystem', 0)]]) {
+    window.document.body.insertAdjacentHTML('beforeend', '<button id="' + id + '"></button>');
+    open();
+    const header = window.document.querySelector('#dropdown-' + id + ' > .nav-header');
+    assert.deepEqual([header.textContent, header.children.length], [named, 0], id + ' shows the name as text');
+  }
 
   assert.deepEqual(thrown, [], 'no handler threw');
   console.log('page dialog tests passed on jQuery ' + window.$.fn.jquery);
