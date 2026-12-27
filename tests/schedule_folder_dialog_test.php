@@ -137,8 +137,8 @@ same(true, $save('tank/web', '/mnt/disk1/other', 'days', '', '0,1,2,3,4,5,6', ar
 // The dialog: its own, and each from above, by folder.
 $kid = array_values(zfsmScheduleOwn(zfsmScheduleRead()['valid'], 'tank/app/kid', 'zfsmScheduleFolders'))[0];
 same(array('own' => array(array('every' => 'days', 'time' => '03:00', 'days' => range(0, 6), 'date' => 1, 'keep' => '', 'id' => $kid['id'],
-	'folder' => '/mnt/disk1/third', 'copy' => 'mirror', 'text' => 'Its own: a mirror in /mnt/disk1/third/tank_app/kid every day at 03:00', 'skipped' => '')),
-	'above' => array(array('folder' => '/mnt/disk1/other', 'left_out' => '', 'settings' => false, 'text' => 'Copied into /mnt/disk1/other/tank_app/kid every hour at :'.sprintf('%02d', $second['minute']).', by the folder copy of tank/app', 'skipped' => ''))),
+	'folder' => '/mnt/disk1/third', 'server' => '', 'copy' => 'mirror', 'text' => 'Its own: a mirror in /mnt/disk1/third/tank_app/kid every day at 03:00', 'skipped' => '')),
+	'above' => array(array('folder' => '/mnt/disk1/other', 'server' => '', 'left_out' => '', 'settings' => false, 'text' => 'Copied into /mnt/disk1/other/tank_app/kid every hour at :'.sprintf('%02d', $second['minute']).', by the folder copy of tank/app', 'skipped' => ''))),
 	$folders('tank/app/kid'), 'what the dialog lists');
 // Leave Out: a None into that folder alone; Put Back removes it.
 $out = zfsmScheduleFolderLeaveOut('tank/app/kid', '/mnt/disk1/other', $cfg);
@@ -146,7 +146,7 @@ same(array(true, '', ''), array($out['saved'], $out['why'], $out['said']), 'Leav
 $none = array_values(array_filter(zfsmScheduleRead()['valid'], function($job) { return $job['every'] === 'none'; }))[0];
 same(array('dataset' => 'tank/app/kid', 'dest' => '/mnt/disk1/other', 'server' => '', 'every' => 'none', 'minute' => 0, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0, 'folder' => 'none'),
 	array_diff_key($none, array('id' => 0)), 'its record');
-same(array(array($kid['id']), array(array('folder' => '/mnt/disk1/other', 'left_out' => $none['id'], 'settings' => false, 'text' => 'Left out of the folder copy of tank/app into /mnt/disk1/other', 'skipped' => ''))),
+same(array(array($kid['id']), array(array('folder' => '/mnt/disk1/other', 'server' => '', 'left_out' => $none['id'], 'settings' => false, 'text' => 'Left out of the folder copy of tank/app into /mnt/disk1/other', 'skipped' => ''))),
 	array(array_column($folders('tank/app/kid')['own'], 'id'), $folders('tank/app/kid')['above']), 'the dialog says so, and lists no None as its own');
 same(array(false, 'Nothing was saved: that folder copy is gone; it may have been removed'), $why($save('tank/app/kid', '/mnt/disk1/other', 'days', $none['id'])), 'an edit of a None');
 // Its own into a folder it is left out of takes that None's place; an edit of one saved after the None that moves there keeps its id.
@@ -212,8 +212,8 @@ mkdir($root.'/mnt/disk1/every');
 $every = array('id' => 'e0e0e0e0', 'dataset' => '', 'dest' => '/mnt/disk1/every') + $daily + array('leave_out' => array('web'));
 file_put_contents(zfsmScheduleFile(), json_encode(array($every)));
 $above = function($zdataset) use ($folders) { return $folders($zdataset)['above']; };
-$byEvery = function($text, $skipped = '') { return array(array('folder' => '/mnt/disk1/every', 'left_out' => '', 'settings' => false, 'text' => $text, 'skipped' => $skipped)); };
-$inSettings = function($text) { return array(array('folder' => '/mnt/disk1/every', 'left_out' => '', 'settings' => true, 'text' => $text, 'skipped' => '')); };
+$byEvery = function($text, $skipped = '') { return array(array('folder' => '/mnt/disk1/every', 'server' => '', 'left_out' => '', 'settings' => false, 'text' => $text, 'skipped' => $skipped)); };
+$inSettings = function($text) { return array(array('folder' => '/mnt/disk1/every', 'server' => '', 'left_out' => '', 'settings' => true, 'text' => $text, 'skipped' => '')); };
 same(array($byEvery('Copied into /mnt/disk1/every/tank_app/kid every day at 03:00, by Copy Every Dataset to a Folder'),
 	$byEvery('Copied into /mnt/disk1/every/tank_app/away every day at 03:00, by Copy Every Dataset to a Folder', 'tank/app/away is mounted outside tank/app, so its copy has no place'),
 	$inSettings('Copy Every Dataset to a Folder, which leaves this dataset out (Leave Out: web): not copied into /mnt/disk1/every'),
@@ -221,15 +221,15 @@ same(array($byEvery('Copied into /mnt/disk1/every/tank_app/kid every day at 03:0
 	array($above('tank/app/kid'), $above('tank/app/away'), $above('tank/web'), $above('tank')), 'what copies each there, and what leaves one out in Settings');
 same(true, zfsmScheduleFolderLeaveOut('tank/web', '/mnt/disk1/every', $cfg)['saved'], 'a None for one Leave Out leaves out in Settings too');
 $webNone = array_values(array_filter(zfsmScheduleRead()['valid'], function($job) { return $job['every'] === 'none'; }))[0]['id'];
-same(array(array('folder' => '/mnt/disk1/every', 'left_out' => $webNone, 'settings' => false, 'text' => 'Left out of Copy Every Dataset to a Folder into /mnt/disk1/every', 'skipped' => '')),
+same(array(array('folder' => '/mnt/disk1/every', 'server' => '', 'left_out' => $webNone, 'settings' => false, 'text' => 'Left out of Copy Every Dataset to a Folder into /mnt/disk1/every', 'skipped' => '')),
 	$above('tank/web'), 'its None first, with Put Back');
 same(true, zfsmScheduleRemove($webNone, $cfg)['saved'], 'Put Back of it');
 same(true, zfsmScheduleFolderLeaveOut('tank/app', '/mnt/disk1/every', $cfg)['saved'], 'Leave Out of it');
 $none = array_values(array_filter(zfsmScheduleRead()['valid'], function($job) { return $job['every'] === 'none'; }))[0];
-same(array(array(array('folder' => '/mnt/disk1/every', 'left_out' => $none['id'], 'settings' => false, 'text' => 'Left out of Copy Every Dataset to a Folder into /mnt/disk1/every', 'skipped' => '')), array()),
+same(array(array(array('folder' => '/mnt/disk1/every', 'server' => '', 'left_out' => $none['id'], 'settings' => false, 'text' => 'Left out of Copy Every Dataset to a Folder into /mnt/disk1/every', 'skipped' => '')), array()),
 	array($above('tank/app'), $above('tank/app/kid')), 'left out, with Put Back; nothing reaches the one below');
 // A None stays saved, and in Settings' list with Edit, while no copy from above goes there: once that is off, or under another's None.
-$idle = function($id) { return array(array('folder' => '/mnt/disk1/every', 'left_out' => $id, 'settings' => false, 'text' => 'Left out of folder copies into /mnt/disk1/every, but none would copy it there now', 'skipped' => '')); };
+$idle = function($id) { return array(array('folder' => '/mnt/disk1/every', 'server' => '', 'left_out' => $id, 'settings' => false, 'text' => 'Left out of folder copies into /mnt/disk1/every, but none would copy it there now', 'skipped' => '')); };
 $saved = file_get_contents(zfsmScheduleFile());
 same(true, zfsmScheduleFolderLeaveOut('tank/app/kid', '/mnt/disk1/every', $cfg)['saved'], 'Leave Out of one below it too');
 $kidNone = array_values(zfsmScheduleOwn(zfsmScheduleRead()['valid'], 'tank/app/kid', 'zfsmScheduleFolders'))[0]['id'];
@@ -508,5 +508,77 @@ foreach (array('1' => 'cannot iterate filesystems: Input/output error', 'tank/we
 $pool('datasets', array("tank\tfilesystem", "tank/app\tfilesystem"));
 $records(array($webUp));
 same($quiet, $removed('ab00ab00'), 'one gone from zfs');
+
+// On a host: its folder is another than the one at that path here, whatever reads or compares it; two on one host meet as two here do. No host is asked.
+$pool('datasets', array("tank\tfilesystem", "tank/app\tfilesystem", "tank/app/kid\tfilesystem", "tank/web\tfilesystem"));
+$onBox = function($job) { return array('server' => 'box', 'on' => '/') + $job; };
+$upHere = array('id' => 'ab66ab66', 'dataset' => 'tank/web', 'dest' => '/mnt/disk1/up') + $daily;
+$inHere = array('id' => 'ab77ab77', 'dataset' => 'tank/app', 'dest' => '/mnt/disk1/up/tank_web/in') + $daily;
+$also = 'the folder copies of tank/web and below (every day at 03:00) also copy into /mnt/disk1/up/tank_web';
+$isIn = '/mnt/disk1/up/tank_web/in/tank_app is inside /mnt/disk1/up/tank_web, which the folder copies of tank/web and below (every day at 03:00) make match tank/web, so their runs would remove it; pick another Folder';
+$isInBox = str_replace('/in/tank_app is', '/in/tank_app on server box is', $isIn);
+$same = array('id' => 'ab88ab88') + $upHere;
+same(array("$also; pick another Folder", "$also on server box; pick another Folder", '', '', ''), array(zfsmFolderMeet($same, array($upHere)), zfsmFolderMeet($onBox($same), array($onBox($upHere))),
+	zfsmFolderMeet($onBox($same), array($upHere)), zfsmFolderMeet($same, array($onBox($upHere))), zfsmFolderMeet(array('server' => 'nas') + $onBox($same), array($onBox($upHere)))), 'two into one folder');
+same(array($isIn, $isInBox, '', ''), array(zfsmFolderMeet($inHere, array($upHere)), zfsmFolderMeet($onBox($inHere), array($onBox($upHere))), zfsmFolderMeet($onBox($inHere), array($upHere)),
+	zfsmFolderMeet($inHere, array($onBox($upHere)))), 'one inside another\'s');
+same(array('/mnt/disk1/up/tank_web/in/tank_app on server box is inside /mnt/disk1/up/tank_web, which holds the dated versions of tank/web (every day at 03:00); pick another Folder',
+	'the folder copies of tank/app and below (every day at 03:00) copy into /mnt/disk1/up/tank_web/in on server box, inside the folder of Copy Every Dataset to a Folder; pick another Folder'),
+	array(zfsmFolderMeet($onBox($inHere), array(array('folder' => 'versions') + $onBox($upHere))), zfsmFolderMeet($onBox($inHere), array(array('dataset' => '') + $onBox($upHere)))), 'inside versions, and inside every dataset\'s');
+// The dialog lists both, this server's first; a None leaves out of its own server's alone.
+$GLOBALS['zfsm_ssh_dir'] = $work.'/ssh';
+mkdir($work.'/ssh');
+$hosts = function($hosts) use ($work) { file_put_contents($work.'/ssh/hosts.json', json_encode($hosts)); };
+$box = array('name' => 'box', 'host' => '10.0.20.21', 'port' => 22, 'user' => 'backup', 'key' => 'ssh-ed25519 '.base64_encode("\0\0\0\x0bssh-ed25519\0\0\0\x20".str_repeat('k', 32)));
+$hosts(array($box));
+$everyUp = array('dest' => '/mnt/disk1/up') + $every;
+unset($everyUp['leave_out']);
+$everyBox = $onBox(array('id' => 'e1e1e1e1') + $everyUp);
+$noneBox = array('id' => 'ab99ab99', 'dataset' => 'tank/web', 'dest' => '/mnt/disk1/up', 'server' => 'box', 'every' => 'none', 'folder' => 'none') + $daily;
+$put = function($jobs) { file_put_contents(zfsmScheduleFile(), json_encode($jobs)); };
+$put(array($everyBox, $everyUp));
+$copied = 'Copied into /mnt/disk1/up/tank_web%s every day at 03:00, by Copy Every Dataset to a Folder';
+$lines = function($jobs) { return array_map(function($line) { return array($line['server'], $line['folder'], $line['left_out'], $line['text'], $line['skipped']); }, $jobs); };
+same(array(array('', '/mnt/disk1/up', '', sprintf($copied, ''), 'the folder of tank/web '.$fact), array('box', '/mnt/disk1/up', '', sprintf($copied, ' on server box'), '')), $lines($above('tank/web')),
+	'from above, here and there: only the one here is held by what is in its folder');
+$put(array($everyBox, $everyUp, $noneBox));
+same(array(array('', '/mnt/disk1/up', '', sprintf($copied, ''), 'the folder of tank/web '.$fact), array('box', '/mnt/disk1/up', 'ab99ab99', 'Left out of Copy Every Dataset to a Folder into /mnt/disk1/up on server box', '')),
+	$lines($above('tank/web')), 'left out there alone');
+$put(array($onBox($upHere), array('id' => 'ab88ab88', 'folder' => 'versions') + $upHere));
+same(array(array('', 'ab88ab88', 'Its own: dated versions in /mnt/disk1/up/tank_web every day at 03:00; it keeps all versions'), array('box', 'ab66ab66', 'Its own: a mirror in /mnt/disk1/up/tank_web on server box every day at 03:00')),
+	array_map(function($own) { return array($own['server'], $own['id'], $own['text']); }, $folders('tank/web')['own']), 'its own, here and there');
+$hosts(array());
+same(array('', 'no host here is named box'), array_column($folders('tank/web')['own'], 'skipped'), 'and why none runs to a host that is gone from Settings');
+$hosts(array($box));
+same(array('Folder copies', 'tank/web and below', '/mnt/disk1/up/tank_web on server box', 'every day at 03:00', array('Mirror')), zfsmScheduleCells($onBox($upHere)), 'Settings\' row');
+same(array('No folder copies', 'tank/web and below', '/mnt/disk1/up on server box', '', array()), zfsmScheduleCells($noneBox), 'and a None\'s');
+// Remove of one here or there: what is in the folder here holds back the Mirror here alone.
+$put(array($everyBox, $everyUp, $onBox($webUp)));
+same($quiet, $removed('ab00ab00'), 'removed there: nothing said of the folder here');
+$put(array($everyBox, $webUp));
+same($quiet, $removed('ab00ab00'), 'removed here, with the Mirror there');
+// An edit, and Copy Every Dataset to a Folder with its Leave Outs, move from here to there at the same path.
+$byId = function($jobs) { return array_map(function($job) { return array($job['server'], $job['dest']); }, $jobs); };
+$list = function(...$jobs) { return array_column($jobs, null, 'id'); };
+$hereNone = array('server' => '', 'id' => 'abaaabaa') + $noneBox;
+same(array('ab66ab66' => array('box', '/mnt/disk1/up')), $byId(zfsmScheduleFolderEdit($list($upHere, $noneBox), $onBox($upHere), 'ab66ab66')), 'an edit moves it there, over its None there');
+same(array('ab88ab88' => array('', '/mnt/disk1/up')), $byId(zfsmScheduleFolderEdit($list($same), $onBox($upHere), '')), 'a new one there leaves the one here');
+same(array('e0e0e0e0' => array('box', '/mnt/disk1/up'), 'abaaabaa' => array('box', '/mnt/disk1/up'), 'ab77ab77' => array('', '/mnt/disk1/up/tank_web/in')),
+	$byId(zfsmFolderEveryMove($list($everyUp, $hereNone, $inHere), $everyUp, $everyBox)), 'Copy Every Dataset to a Folder moves there with its Leave Outs');
+same(array('e0e0e0e0' => array('box', '/mnt/disk1/up'), 'ab99ab99' => array('box', '/mnt/disk1/up')), $byId(zfsmFolderEveryMove($list($everyUp, $hereNone, $noneBox), $everyUp, $everyBox)), 'one with a None there keeps that one');
+// A rename and a destroy: what is in the folder here says nothing of the one there.
+$www = array('dataset' => 'tank/www');
+$moves = function($job) use ($list, $www, $cfg) { return array_values(zfsmFolderMoved($list($job), $list($www + $job), 'tank/web', 'tank/www', $cfg)); };
+$gone = array('dest' => '/srv/gone') + $onBox($upHere);
+same(array(array('copies into /srv/gone/tank_www on server box from its next run; the copy of the old name on server box, if there is one, stays as it was until you remove it: /srv/gone/tank_web')), array($moves($gone)), 'a rename');
+// kid's place there is in a Mirror's of the dataset above it, whose next run removes all of it but dated versions.
+$kid = array('id' => 'ac00ac00', 'dataset' => 'tank/web/kid') + $gone;
+$inMirror = function($kid) use ($list, $gone, $cfg) { return array_values(zfsmFolderMoved($list($gone, $kid), $list($gone, array('dataset' => 'tank/web/new') + $kid), 'tank/web/kid', 'tank/web/new', $cfg)); };
+$into = 'copies into /srv/gone/tank_web/new on server box from its next run';
+same(array(array($into), array($into.'; the dated versions of the old name on server box, if there are any, were kept for you to remove: /srv/gone/tank_web/kid')),
+	array($inMirror($kid), $inMirror(array('folder' => 'versions') + $kid)), 'a rename inside a Mirror there');
+$went = function($job) use ($list) { return array_values(zfsmFolderGone($list($job), array(), 'tank/web')); };
+$kept = 'the dated versions of tank/web%s were kept for you to remove: /mnt/disk1/up/tank_web';
+same(array(array(sprintf($kept, '')), array(sprintf($kept, ' on server box, if there are any,')), array()), array($went($webUp), $went($onBox($webUp)), $went($onBox($upHere))), 'a destroy: a Mirror there left none');
 
 echo "schedule_folder_dialog_test passed\n";

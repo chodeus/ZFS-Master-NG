@@ -266,7 +266,7 @@ function zfsmDiagReplicaSchedules($ctx) {
 		$under = $job['every'] === 'none' ? '(no copies)' : zfsmDiagNamed(rtrim($job['dest'], '/')).'/ (each dataset under it'.$commands.')'.($job['server'] !== '' ? ' on server '.$job['server'] : '');
 		$what = zfsmScheduleCopiesUnder($job) ? array($whose, $under) : (zfsmScheduleSnapshotsOnly($job) ? array($whose, '(snapshots only'.$commands.')') : array(zfsmDiagNamed($job['dataset']), $dest));
 		// A folder's path alone in its field: the rewrite reads it to the tab.
-		$what = zfsmScheduleFolders($job) ? array($whose.' (folder copies, '.$job['folder'].')', $job['dest']) : $what;
+		$what = zfsmScheduleFolders($job) ? array($whose.' (folder copies, '.$job['folder'].zfsmReplicaTargetOn($job).')', $job['dest']) : $what;
 		$runs = zfsmScheduleTimed($job['every']);
 		$failures = zfsmScheduleProblems($job);
 		$last = zfsmScheduleLast($id);

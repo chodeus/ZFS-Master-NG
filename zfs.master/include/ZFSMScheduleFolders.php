@@ -93,8 +93,7 @@ function zfsmScheduleFolderEdit($jobs, $job, $id) {
 		// Its None there: its own copy takes that place.
 		unset($jobs[$other['id']]);
 	}
-	if ($was !== null) $jobs[$id]['dest'] = $job['dest'];
-	return $jobs;
+	return $was === null ? $jobs : zfsmFolderSetInto($jobs, $id, $job);
 }
 
 // Leaves $zdataset and those below out of the folder copies from above into $folder: a None there. As zfsmScheduleChange answers.
@@ -118,7 +117,7 @@ function zfsmScheduleFoldersSave($folder, $every, $time, $days, $copy, $keep, $c
 	$changed = zfsmScheduleSnapshotChange(function($all) use (&$job, $cfg, $listed, $mounts) {
 		// Into $job's folder, where zfsmScheduleSnapshotPlace finds it and its id.
 		$was = zfsmScheduleFollowed('', $all, 'zfsmScheduleFolders');
-		return zfsmFolderPut($was === null ? $all : zfsmFolderEveryMove($all, $was, $job['dest']), $job, $cfg, $listed, $mounts);
+		return zfsmFolderPut($was === null ? $all : zfsmFolderEveryMove($all, $was, $job), $job, $cfg, $listed, $mounts);
 	}, $after);
 	if (!$changed['saved']) return $changed + array('said' => '');
 	return $changed + array('said' => zfsmScheduleFolderSaid($job, $after, $listed, $mounts, zfsmScheduleSavedNow($changed)));
@@ -130,18 +129,25 @@ function zfsmScheduleFoldersOff() {
 	return $changed + array('said' => $changed['saved'] ? 'Copy Every Dataset to a Folder is off; the copies it made stay' : '');
 }
 
-// $jobs with Copy Every Dataset to a Folder, $was, moved into $folder, and with it each None in its old folder that leaves a dataset out of it,
-// not out of a dataset's own copy there; one at or below a dataset with a record in $folder goes, as that record decides there.
-function zfsmFolderEveryMove($jobs, $was, $folder) {
-	if ($was['dest'] === $folder) return $jobs;
+// $jobs with $id's folder copy, or None, in the folder of $job.
+function zfsmFolderSetInto($jobs, $id, $job) {
+	$jobs[$id] = array('dest' => $job['dest'], 'server' => $job['server']) + $jobs[$id];
+	return $jobs;
+}
+
+// $jobs with Copy Every Dataset to a Folder, $was, moved into the folder of $job, and with it each None in its old folder that leaves a dataset out of it,
+// not out of a dataset's own copy there; one at or below a dataset with a record in $job's folder goes, as that record decides there.
+function zfsmFolderEveryMove($jobs, $was, $job) {
+	$into = zfsmFolderInto($job['dest'], $job['server']);
+	if ($into($was)) return $jobs;
 	$from = zfsmFolderInto($was['dest'], $was['server']);
 	$owns = array_column(array_filter(zfsmFolderCopying($jobs), function($job) use ($from) { return $from($job) && $job['dataset'] !== ''; }), 'dataset');
-	$there = array_column(array_filter($jobs, zfsmFolderInto($folder)), 'dataset');
+	$there = array_column(array_filter($jobs, $into), 'dataset');
 	// It and each None not under a dataset's own copy: those copies and their Nones stay.
-	foreach (array_filter($jobs, $from) as $id => $job) {
-		if (zfsmUnderAny($job['dataset'], $owns)) continue;
-		if (zfsmUnderAny($job['dataset'], $there)) unset($jobs[$id]);
-		else $jobs[$id]['dest'] = $folder;
+	foreach (array_filter($jobs, $from) as $id => $moves) {
+		if (zfsmUnderAny($moves['dataset'], $owns)) continue;
+		if (zfsmUnderAny($moves['dataset'], $there)) unset($jobs[$id]);
+		else $jobs = zfsmFolderSetInto($jobs, $id, $job);
 	}
 	return $jobs;
 }
@@ -156,7 +162,7 @@ function zfsmScheduleFolderSaid($job, $jobs, $listed, $mounts, $now) {
 	list($what, $keeps) = zfsmFolderKindWords($job);
 	$beside = zfsmFolderBeside($job, $jobs, $copying, $mounts);
 	return 'Saved: '.$what.' of '.($unread !== '' && !$pools ? 'each dataset' : 'each of '.count($copying).' dataset(s)').($job['dataset'] === '' ? '' : ' ('.$job['dataset'].' and below)')
-		.' in '.zfsmFolderTop($job).' '.zfsmScheduleWhenNext($job, $now).$keeps.($beside !== '' ? '; '.$beside : '')
+		.' in '.zfsmFolderTopSaid($job).' '.zfsmScheduleWhenNext($job, $now).$keeps.($beside !== '' ? '; '.$beside : '')
 		.($left ? '; left out: '.zfsmKeepFirst($left) : '').($clashed ? '; not copied: '.zfsmKeepFirst($clashed) : '')
 		.($unread !== '' ? '; not every dataset could be read: '.$unread : '').($leave !== '' ? '. '.$leave : '');
 }
@@ -167,16 +173,18 @@ function zfsmFolderMeet($job, $jobs) {
 	if (!zfsmScheduleRepeats($job['every'])) return '';
 	// Save has refused already when they can't be read (zfsmScheduleFolderNot).
 	$mounts = zfsmFolderMounts() ?? array();
-	$mine = zfsmFolderTopPlaces($job, zfsmStatePath($job['dest']), $mounts);
+	$mine = zfsmFolderNamedPlaces($job, $mounts);
 	foreach (zfsmFolderCopying($jobs) as $other) {
-		$theirs = zfsmFolderTopPlaces($other, zfsmStatePath($other['dest']), $mounts);
-		if (array_intersect($mine, $theirs)) return zfsmScheduleWhat($other).' ('.zfsmScheduleWhen($other).') also '.($other['dataset'] === '' ? 'copies' : 'copy').' into '.zfsmFolderTop($job).'; pick another Folder';
+		// The same path on another server is another folder.
+		if ($other['server'] !== $job['server']) continue;
+		$theirs = zfsmFolderNamedPlaces($other, $mounts);
+		if (array_intersect($mine, $theirs)) return zfsmScheduleWhat($other).' ('.zfsmScheduleWhen($other).') also '.($other['dataset'] === '' ? 'copies' : 'copy').' into '.zfsmFolderTopSaid($job).'; pick another Folder';
 		foreach (array(array($job, $mine, $other, $theirs), array($other, $theirs, $job, $mine)) as list($outer, $outs, $inner, $ins)) {
 			if (!zfsmFolderNested($outer, $outs, $inner, $ins)) continue;
-			if ($outer['dataset'] === '') return zfsmScheduleWhat($inner).' ('.zfsmScheduleWhen($inner).') copy into '.$inner['dest'].', inside the folder of '.zfsmScheduleWhat($outer).'; pick another Folder';
-			if ($outer['folder'] === 'versions') return zfsmFolderTop($inner).' is inside '.zfsmFolderTop($outer).', which holds the dated versions of '.$outer['dataset']
+			if ($outer['dataset'] === '') return zfsmScheduleWhat($inner).' ('.zfsmScheduleWhen($inner).') copy into '.$inner['dest'].zfsmReplicaTargetOn($inner).', inside the folder of '.zfsmScheduleWhat($outer).'; pick another Folder';
+			if ($outer['folder'] === 'versions') return zfsmFolderTopSaid($inner).' is inside '.zfsmFolderTop($outer).', which holds the dated versions of '.$outer['dataset']
 				.' ('.zfsmScheduleWhen($outer).'); pick another Folder';
-			return zfsmFolderTop($inner).' is inside '.zfsmFolderTop($outer).', which '.zfsmScheduleWhat($outer).' ('.zfsmScheduleWhen($outer).') make match '.$outer['dataset']
+			return zfsmFolderTopSaid($inner).' is inside '.zfsmFolderTop($outer).', which '.zfsmScheduleWhat($outer).' ('.zfsmScheduleWhen($outer).') make match '.$outer['dataset']
 				.', so their runs would remove it; pick another Folder';
 		}
 	}
@@ -239,12 +247,12 @@ function zfsmFolderGivenUpSaid($was, $jobs, $cfg, $listed = null) {
 // Save's note on $job, Dated versions placed in $jobs: the tops it copies ($copying: zfsmFolderPlan's) that hold more than versions, such
 // as a mirror's files, which stay; a place left to a dataset below with its own copy there is not more (Q6). '' when none.
 function zfsmFolderBeside($job, $jobs, $copying, $mounts) {
-	$folder = zfsmFolderPlace($job['dest'], $mounts)[0];
+	$folder = zfsmFolderHere($job, $mounts)[0];
 	if ($job['folder'] !== 'versions' || $folder === null) return '';
 	$beside = array();
 	foreach (zfsmFolderTops($job, $copying) as $top) {
 		$place = zfsmFolderOf($job, $top, $folder);
-		$own = array_filter(zfsmFolderCopying($jobs), function($other) use ($job, $top) { return $other['dest'] === $job['dest'] && zfsmStartsWith($other['dataset'], $top.'/'); });
+		$own = array_filter(zfsmFolderCopying(array_filter($jobs, zfsmFolderInto($job['dest'], $job['server']))), function($other) use ($top) { return zfsmStartsWith($other['dataset'], $top.'/'); });
 		$places = array_map(function($other) use ($top) { return explode('/', substr($other['dataset'], strlen($top) + 1))[0]; }, $own);
 		$held = array_merge(array('.', '..'), $places, zfsmFolderVersions($place, array()), zfsmFolderVersions($place, array(), true));
 		if (array_diff(@scandir($place) ?: array(), $held)) $beside[] = zfsmFolderOf($job, $top);
@@ -264,5 +272,5 @@ function zfsmFolderKindWords($job) {
 
 // Where $job copies $zdataset, as Schedules says it: its place, or for Dated versions the versions in its top's place.
 function zfsmFolderInWords($job, $zdataset) {
-	return $job['folder'] === 'versions' ? 'the dated versions in '.zfsmFolderOf($job, zfsmFolderTopOf($job, $zdataset)) : zfsmFolderOf($job, $zdataset);
+	return ($job['folder'] === 'versions' ? 'the dated versions in '.zfsmFolderOf($job, zfsmFolderTopOf($job, $zdataset)) : zfsmFolderOf($job, $zdataset)).zfsmReplicaTargetOn($job);
 }

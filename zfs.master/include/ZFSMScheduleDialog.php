@@ -50,28 +50,31 @@ function zfsmScheduleDialogCopies($zdataset, $jobs, $listed) {
 // each with its text and why its runs copy nothing of it now (zfsmFolderNotTaken; $row: zfsmScheduleListed's).
 function zfsmScheduleDialogFolders($zdataset, $jobs, $row, $cfg, $wait) {
 	$own = array();
-	$folders = array_unique(array_column(array_filter($jobs, 'zfsmScheduleFolders'), 'dest'));
-	sort($folders, SORT_STRING);
+	$folders = array();
+	// This server's first: no path starts with a line break.
+	foreach (array_filter($jobs, 'zfsmScheduleFolders') as $job) $folders[$job['server']."\n".$job['dest']] = $job;
+	ksort($folders, SORT_STRING);
 	$mounts = $folders ? zfsmFolderMounts() : null;
 	foreach (zfsmScheduleOwn($jobs, $zdataset, 'zfsmScheduleFolders') as $job) {
 		if ($job['every'] === 'none') continue;
 		list($what, $keeps) = zfsmFolderKindWords($job);
-		$own[$job['dest']] = zfsmScheduleDialogFields($job) + array('id' => $job['id'], 'folder' => $job['dest'], 'copy' => $job['folder'],
-			'text' => 'Its own: '.$what.' in '.zfsmFolderTop($job).' '.zfsmScheduleWhen($job).$keeps, 'skipped' => zfsmFolderNotTaken($job, $jobs, $zdataset, $row, $mounts, $cfg, $wait));
+		$own[$job['server']."\n".$job['dest']] = zfsmScheduleDialogFields($job) + array('id' => $job['id'], 'folder' => $job['dest'], 'server' => $job['server'], 'copy' => $job['folder'],
+			'text' => 'Its own: '.$what.' in '.zfsmFolderTopSaid($job).' '.zfsmScheduleWhen($job).$keeps, 'skipped' => zfsmFolderNotTaken($job, $jobs, $zdataset, $row, $mounts, $cfg, $wait));
 	}
 	ksort($own, SORT_STRING);
-	$above = array_map(function($dest) use ($zdataset, $jobs, $row, $mounts, $cfg, $wait) { return zfsmScheduleDialogFolderAbove($zdataset, $dest, $jobs, $row, $mounts, $cfg, $wait); }, $folders);
+	$above = array_map(function($in) use ($zdataset, $jobs, $row, $mounts, $cfg, $wait) { return zfsmScheduleDialogFolderAbove($zdataset, $in, $jobs, $row, $mounts, $cfg, $wait); }, $folders);
 	return array('own' => array_values($own), 'above' => array_values(array_filter($above)));
 }
 
-// The line of the folder copy from above into $dest that takes $zdataset, or that it is left out of: by its own None (left_out: that one's id, for
+// The line of the folder copy from above into the folder of $in, a record, that takes $zdataset, or that it is left out of: by its own None (left_out: that one's id, for
 // Put Back), which stays when none copies there any more, or in Settings, which no button here changes; null for neither.
-function zfsmScheduleDialogFolderAbove($zdataset, $dest, $jobs, $row, $mounts, $cfg, $wait) {
-	$into = zfsmFolderInto($dest);
+function zfsmScheduleDialogFolderAbove($zdataset, $in, $jobs, $row, $mounts, $cfg, $wait) {
+	$into = zfsmFolderInto($in['dest'], $in['server']);
+	$dest = $in['dest'].zfsmReplicaTargetOn($in);
 	$near = zfsmScheduleFollowed($zdataset, $jobs, $into);
 	$out = ($near['dataset'] ?? null) === $zdataset && $near['every'] === 'none';
-	$line = function($text, $skipped = '', $settings = false) use ($dest, $near, $out) {
-		return array('folder' => $dest, 'left_out' => $out ? $near['id'] : '', 'settings' => $settings, 'text' => $text, 'skipped' => $skipped);
+	$line = function($text, $skipped = '', $settings = false) use ($in, $near, $out) {
+		return array('folder' => $in['dest'], 'server' => $in['server'], 'left_out' => $out ? $near['id'] : '', 'settings' => $settings, 'text' => $text, 'skipped' => $skipped);
 	};
 	// What it follows there but for its own None, and why that copies none of it.
 	$others = array_diff_key($jobs, $out ? array($near['id'] => 0) : array());
