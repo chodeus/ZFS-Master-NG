@@ -2,11 +2,6 @@
 
 ## Unreleased
 
-- dry stamp (5dbc835)
-- Show names as text in the Actions menu and in notifications (5b90395)
-
-## 2026.12.27
-
 - Fixed: Security: folder names show as plain text in the Actions menu and in notifications; please update
 
 ## 2026.12.26
