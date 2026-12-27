@@ -14,6 +14,9 @@
 <PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" support="https://forums.unraid.net/topic/122261-plugin-zfs-master/" icon="database" min="6.9.2">
 <CHANGES>
 
+###2026.12.27
+- Fixed: Security: folder names show as plain text in the Actions menu and in notifications; please update
+
 ###2026.12.26.1
 - New: Edit Dataset has Can Mount: On, Noauto or Off
 - Improved: The first copy of a clone, or of a preview kept as a dataset, sends only its changes when it can

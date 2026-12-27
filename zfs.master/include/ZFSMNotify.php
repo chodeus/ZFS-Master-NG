@@ -59,10 +59,10 @@ function zfsmNotifySend($subject, $description, $message, $type, $guide = null) 
 }
 
 // $text as every agent takes it. Discord's from before Unraid 7.2, which stays after an upgrade, puts it in JSON as it is, and Discord drops one that
-// breaks. Line breaks are typed, as Unraid's own are; a name typed for a shell (zfsmReplicaHostTyped) goes in quotes.
+// breaks. Unraid before 7.2 shows it as HTML, so no < or > goes in. Line breaks are typed, as Unraid's own are; a name typed for a shell (zfsmReplicaHostTyped) goes in quotes.
 function zfsmNotifyTyped($text) {
 	$text = preg_replace_callback('~[\w.:/-]*(?:\\\\ [\w.:/-]*)+(?<![.:])~', function($name) { return "'".str_replace('\\ ', ' ', $name[0])."'"; }, $text);
-	return preg_replace('/[\x00-\x1F\x7F]/', '?', strtr($text, array('\\' => '?', '"' => "'", "\t" => ' ', "\n" => '\n')));
+	return preg_replace('/[\x00-\x1F\x7F]/', '?', strtr($text, array('\\' => '?', '<' => '?', '>' => '?', '"' => "'", "\t" => ' ', "\n" => '\n')));
 }
 
 // Both with no typed line break where that agent cuts what it shows, every 1024 characters of $description, a blank line and $message: half a break

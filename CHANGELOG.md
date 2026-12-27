@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026.12.27
+
+- Fixed: Security: folder names show as plain text in the Actions menu and in notifications; please update
+
 ## 2026.12.26.1 (beta)
 
 - New: Edit Dataset has Can Mount: On, Noauto or Off

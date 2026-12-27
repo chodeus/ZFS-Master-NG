@@ -523,7 +523,8 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
   function addDirectoryContext(directory, pool, id, destructive_mode) {
 	var opts = [];
 
-	opts.push({header:directory});
+	// Unraid's menu puts a header in as HTML.
+	opts.push({header:escapeHtml(directory)});
 
 	if (destructive_mode != 0) {
 		opts.push(
@@ -610,7 +611,7 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		}
 	);
 
-	opts.push({header:zdataset});
+	opts.push({header:escapeHtml(zdataset)});
 
 	if (destructive_mode != 0) {
 		opts.push(
