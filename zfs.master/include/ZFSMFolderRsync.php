@@ -1,25 +1,29 @@
 <?php
 // Folder copies (ZFSMFolder.php): one dataset's copy from its snapshot by rsync, and the folders it goes into made.
 
-// rsync of $zdataset's snapshot at $from, less $skip, into $to (made in $folder), sharing files with $link ($stayed: zfsmFolderRsync's):
+// rsync of $zdataset's snapshot at $from, less $skip, into $to (made in $into's folder: zfsmFolderMade's), sharing files with $link ($stayed: zfsmFolderRsync's):
 // array(whether it landed, what went wrong or ''). A snapshot not mounted at $from would read as an empty folder, and --delete would then empty the copy.
-function zfsmFolderSend($zdataset, $mount, $from, $folder, $to, $skip, $link = null, &$stayed = null) {
+function zfsmFolderSend($zdataset, $mount, $from, $into, $to, $skip, $link = null, &$stayed = null) {
 	clearstatcache();
 	$live = @stat($mount);
 	$snap = @stat($from.'/.');
 	if ($live === false || $snap === false || $live['dev'] === $snap['dev']) return array(false, $zdataset.' was not copied: its snapshot could not be read (is the dataset mounted?), so its copy was left as it was');
-	$mounts = zfsmFolderMounts();
-	$why = zfsmFolderMake($folder, $to, $mounts);
+	list($folder, $far) = array($into['path'], $into['far']);
+	// Those of the server the folder is on.
+	$mounts = $far === null ? zfsmFolderMounts() : null;
+	$why = $far === null ? zfsmFolderMake($folder, $to, $mounts) : zfsmFolderHostMake($far, $folder, $to, $mounts);
 	if ($why !== '') return array(false, $zdataset.' was not copied: '.$why);
 	if ($stayed !== null) $stayed['mounts'] = zfsmFolderMirrorMounts($from, $to, $skip, $mounts);
 	zfsmCopyProgress('replicate_start', array('dataset' => $zdataset, 'total' => null));
 	try {
-		list($code, $error) = zfsmFolderRsync($zdataset, $from, $to, $skip, $link, $stayed);
+		list($code, $error) = zfsmFolderRsync($zdataset, $from, $to, $skip, $link, $stayed, $far);
 	} finally {
 		zfsmCopyProgress('replicate_stop', array('dataset' => $zdataset));
 	}
 	if ($code === 0) return array(true, '');
 	if (zfsmJobStopping()) return array(false, $zdataset.' was not copied all through: '.ZFSM_JOBS_STOP_WHY);
+	$lost = $far === null ? '' : zfsmFolderHostLost($far, $code);
+	if ($lost !== '') $error = $lost;
 	$error = $error !== '' ? $error : 'rsync exit code '.$code;
 	// 23 and 24: rsync copied what it could.
 	if (in_array($code, array(23, 24), true)) return array(true, $zdataset.' was copied, but not every file: '.$error);
@@ -27,30 +31,41 @@ function zfsmFolderSend($zdataset, $mount, $from, $folder, $to, $skip, $link = n
 	return array(false, $zdataset.' was not copied all through: '.$error);
 }
 
-// $to's folders below $folder made as needed, through no link, and $to on $folder's own disk or pool, which by $mounts, just read, is still
-// one (a run waits between datasets): '' or why not, which names no path.
-function zfsmFolderMake($folder, $to, $mounts) {
+// Why the folder of a copy is not made, by what is wrong; no path in it.
+define('ZFSM_FOLDER_MAKE_NOT', array('link' => 'a link is in the place of its copy or a folder above it', 'make' => 'the folder of its copy could not be made',
+	'unread' => 'the folder of its copy could not be read', 'disk' => 'the folder of its copy is on another disk or pool than the folder'));
+
+// Why $folder is, by $mounts, just read, no longer on a disk or pool (a run waits between datasets); '' when it is.
+function zfsmFolderOnDisk($folder, $mounts) {
 	if ($mounts === null) return 'what the folder is on could not be read';
-	if (zfsmFolderInRam(zfsmFolderMountOf($folder, $mounts)[1] ?? null)) return 'the folder is no longer on a disk or pool';
+	return zfsmFolderInRam(zfsmFolderMountOf($folder, $mounts)[1] ?? null) ? 'the folder is no longer on a disk or pool' : '';
+}
+
+// $to's folders below $folder made as needed, through no link, and $to on $folder's own disk or pool, still one by $mounts (zfsmFolderOnDisk):
+// '' or why not.
+function zfsmFolderMake($folder, $to, $mounts) {
+	$why = zfsmFolderOnDisk($folder, $mounts);
+	if ($why !== '') return $why;
 	$path = $folder;
 	foreach (explode('/', substr($to, strlen($folder) + 1)) as $part) {
 		$path .= '/'.$part;
-		if (is_link($path)) return 'a link is in the place of its copy or a folder above it';
-		if (!is_dir($path) && !@mkdir($path) && !is_dir($path)) return 'the folder of its copy could not be made';
+		if (is_link($path)) return ZFSM_FOLDER_MAKE_NOT['link'];
+		if (!is_dir($path) && !@mkdir($path) && !is_dir($path)) return ZFSM_FOLDER_MAKE_NOT['make'];
 	}
 	clearstatcache();
 	$there = @stat($to);
 	$base = @stat($folder);
-	if ($there === false || $base === false || realpath($to) !== $to) return 'the folder of its copy could not be read';
-	return $there['dev'] === $base['dev'] ? '' : 'the folder of its copy is on another disk or pool than the folder';
+	if ($there === false || $base === false || realpath($to) !== $to) return ZFSM_FOLDER_MAKE_NOT['unread'];
+	return $there['dev'] === $base['dev'] ? '' : ZFSM_FOLDER_MAKE_NOT['disk'];
 }
 
 // rsync -aHx --delete of $from into $to, less $skip ('': all), a file as in $link a hard link to it; its bytes go to the row every 2 s, an array
 // stop (zfsmJobsStop) ends it: array(its exit code, its first line of errors). A mirror's $stayed: what is at its 'mounts' stays in $to, and dated versions by zfsmFolderKeepRules, each one's path added to its 'versions'.
-function zfsmFolderRsync($zdataset, $from, $to, $skip, $link = null, &$stayed = null) {
+// $far: $to is on that host (zfsmFolderHostOpen), whose rsync says what stays there.
+function zfsmFolderRsync($zdataset, $from, $to, $skip, $link = null, &$stayed = null, $far = null) {
 	$excludes = array_map(function($path) { return '--exclude=/'.($path === '' ? '*' : zfsmFolderPattern($path)); }, $skip);
-	$command = array_merge(array('rsync', '-aHx', '--delete', '--info=progress2'), $link === null ? array() : array('--link-dest='.$link), $excludes,
-		$stayed === null ? array() : array_merge(array('--debug=FILTER'), zfsmFolderMountRules($stayed['mounts']), zfsmFolderKeepRules($from)), array($from.'/', $to.'/'));
+	$command = array_merge(array('rsync', '-aHx', '--delete', '--info=progress2'), $far === null ? array() : zfsmFolderHostRsync($far), $link === null ? array() : array('--link-dest='.$link), $excludes,
+		$stayed === null ? array() : array_merge(array($far === null ? '--debug=FILTER' : '-M--debug=FILTER'), zfsmFolderMountRules($stayed['mounts']), zfsmFolderKeepRules($from)), array($from.'/', ($far === null ? $to : zfsmFolderHostTo($far, $to)).'/'));
 	$pipes = array();
 	$process = @proc_open($command, array(0 => array('file', '/dev/null', 'r'), 1 => array('pipe', 'w'), 2 => array('pipe', 'w')), $pipes, null, null, array('bypass_shell' => true));
 	if (!is_resource($process)) return array(-1, 'rsync could not be started');
@@ -74,6 +89,7 @@ function zfsmFolderRsync($zdataset, $from, $to, $skip, $link = null, &$stayed = 
 	}
 	fclose($pipes[1]);
 	fclose($pipes[2]);
+	$errors = zfsmReplicaHostQuiet($far, array('output' => $errors))['output'];
 	return array(proc_close($process), (string)strtok(trim($errors)."\n", "\n"));
 }
 

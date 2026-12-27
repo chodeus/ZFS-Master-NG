@@ -20,7 +20,7 @@ function zfsmUnchangedAs($job, $jobs, $cfg, $mounts = null) {
 // The pool or disk here $job copies to and when it was connected, as another in its place has no copy yet; no disk is read for it, and no other server or
 // network share asked: one swapped there isn't seen. Null when it can't be told. $mounts: a folder copy's (zfsmFolderMounts), those now when null.
 function zfsmUnchangedPlace($job, $mounts) {
-	if (zfsmScheduleFolders($job)) {
+	if (zfsmScheduleFolders($job) && $job['server'] === '') {
 		$mounts = $mounts ?? zfsmFolderMounts() ?? array();
 		$at = array_map(function($place) use ($mounts) { return zfsmFolderMountOf($place, $mounts)[0] ?? null; }, zfsmFolderPlaces(zfsmStatePath($job['dest']), $mounts));
 		$on = array_values(array_filter($mounts, function($mount) use ($at) { return in_array($mount[1], $at, true); }));

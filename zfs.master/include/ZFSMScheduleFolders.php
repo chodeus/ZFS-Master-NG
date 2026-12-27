@@ -17,8 +17,8 @@ function zfsmFolderInto($dest) {
 	return function($job) use ($dest) { return zfsmScheduleFolders($job) && $job['dest'] === $dest; };
 }
 
-// A dataset's own mirror or dated versions (folder 'versions', Keep their Versions to keep) into a folder under /mnt that repeats, or its None
-// there (folder 'none'), or Copy Every Dataset to a Folder (dataset '', a repeat); no Copy Keeps or copy's choices.
+// A dataset's own mirror or dated versions (folder 'versions', Keep their Versions to keep) into a folder (zfsmFolderPathValid) that repeats, or its None
+// there (folder 'none'), or Copy Every Dataset to a Folder (dataset '', a repeat); no Copy Keeps or copy's choices. On a host ('server') no dated versions.
 function zfsmScheduleFolderValid($job) {
 	$every = $job['every'] ?? null;
 	$dataset = $job['dataset'] ?? null;
@@ -26,12 +26,13 @@ function zfsmScheduleFolderValid($job) {
 	// Versions to keep is checked as every Keep is (zfsmScheduleValid); a mirror keeps none.
 	$kept = $copy === 'versions' || ($job['keep'] ?? 0) === 0;
 	return in_array($copy, $every === 'none' ? array('none') : array('mirror', 'versions'), true) && (zfsmValidDatasetName($dataset) || ($dataset === '' && $every !== 'none'))
-		&& ($job['server'] ?? null) === '' && (zfsmScheduleRepeats($every) || $every === 'none') && zfsmFolderPathValid($job['dest'] ?? null) && $kept && !isset($job['copy_keeps']);
+		&& (($job['server'] ?? null) === '' || ($copy !== 'versions' && zfsmReplicaSenderName($job['server'] ?? null)))
+		&& (zfsmScheduleRepeats($every) || $every === 'none') && zfsmFolderPathValid($job['dest'] ?? null, $job['server']) && $kept && !isset($job['copy_keeps']);
 }
 
-// A folder's full path under /mnt: no // . .. or control bytes, no / at the end. Elsewhere Unraid keeps RAM and the flash drive.
-function zfsmFolderPathValid($path) {
-	return is_string($path) && strlen($path) < 4096 && preg_match('#^/mnt(?:/[^/\x00-\x1f\x7f]+)+$#D', $path) === 1 && preg_match('#/\.\.?(?:/|$)#', $path) !== 1;
+// A folder's full path, no // . .. or control bytes, no / at the end: under /mnt here, as elsewhere Unraid keeps RAM and the flash drive; on a host any but /.
+function zfsmFolderPathValid($path, $server = '') {
+	return is_string($path) && strlen($path) < 4096 && preg_match('#^'.($server === '' ? '/mnt' : '').'(?:/[^/\x00-\x1f\x7f]+)+$#D', $path) === 1 && preg_match('#/\.\.?(?:/|$)#', $path) !== 1;
 }
 
 // The record Save makes of a folder copy of $zdataset into $folder, Leave Out's None too: Copy ($copy, as the page sent it), and for

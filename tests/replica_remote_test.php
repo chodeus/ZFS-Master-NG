@@ -388,7 +388,7 @@ $both = 'Ready: copies to datasets (OpenZFS 2.2.6) and to folders (rsync 3.2.7),
 $allow = function($sudo, $version = '2.2.6') {
 	return 'copies to datasets (OpenZFS '.$version.'), as backup without sudo (sudo -n zfs version said: '.$sudo.'): give backup zfs allow create,mount,receive,readonly,canmount,volmode,userprop,destroy,rename,rollback on each dataset copies go into there';
 };
-$plain = function($sudo) { return 'copies to folders (rsync 3.2.7), as backup without sudo (sudo -n rsync --version said: '.$sudo.'): the files there will belong to backup'; };
+$plain = function($sudo) { return 'copies to folders (rsync 3.2.7), as backup without sudo (sudo -n sh said: '.$sudo.'): the files there will belong to backup'; };
 $password = 'sudo: a password is required';
 $no_zfs = 'box has no zfs that backup can run (sh: 1: zfs: not found); copies to datasets need OpenZFS 2.0 or later';
 $no_rsync = 'box has no rsync that backup can run (sh: 1: rsync: not found); copies to folders need rsync 3.1 or later';
@@ -399,7 +399,7 @@ $probes = array(
 	'no sudo without a password' => array(array(), array('said' => 'Ready: '.$allow($password).'. Also '.$plain($password))),
 	'sudo for zfs alone' => array(array('ZFSM_TEST_HOST_SUDO=zfs'), array('said' => 'Ready: copies to datasets (OpenZFS 2.2.6), as backup through sudo. Also '.$plain($password))),
 	'sudo that refuses both' => array(array('ZFSM_TEST_HOST_SUDO=refuse'), array('said' => 'Ready: '.$allow('Sorry, user backup is not allowed to execute \'/usr/bin/zfs version\' as root on box.')
-		.'. Also '.$plain('Sorry, user backup is not allowed to execute \'/usr/bin/rsync --version\' as root on box.'))),
+		.'. Also '.$plain('Sorry, user backup is not allowed to execute \'/usr/bin/sh -c rsync --version\' as root on box.'))),
 	'sudo that fails saying nothing' => array(array('ZFSM_TEST_HOST_SUDO=quiet'), array('said' => 'Ready: '.$allow('nothing').'. Also '.$plain('nothing'))),
 	'a kernel module older than zfs' => array(array("ZFSM_TEST_HOST_ZFS=zfs-2.3.1-1\nzfs-kmod-2.1.14-1"), array('said' => 'Ready: '.$allow($password, '2.1.14').'. Also '.$plain($password))),
 	'no zfs, as on a Synology' => array(array('ZFSM_TEST_HOST_ZFS', 'ZFSM_TEST_HOST_UID=0'), array('said' => 'Ready: copies to folders (rsync 3.2.7), as backup. But '.$no_zfs)),
