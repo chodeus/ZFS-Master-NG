@@ -133,8 +133,10 @@ unlink($work.'/hostbin/ls');
 $no = function($why, $dest) { return array(1, ' not made: '.$why.' Folder: '.$dest.'.'); };
 $gone = $work.'/srv/gone';
 same($no('the folder is not there, or its login there may not open it: is the disk or pool it is on mounted?', $gone), $run(array('dest' => $gone)), 'a folder that is not there');
-file_put_contents($work.'/box.mounts', "tmpfs / tmpfs rw 0 0\n");
-same($no('the folder is in RAM (tmpfs), not on a disk or pool: is the disk or pool it should be on mounted?', $disk), $run(), 'a folder in RAM');
+foreach (array('tmpfs', 'ramfs', 'rootfs') as $type) {
+	file_put_contents($work.'/box.mounts', "none / $type rw 0 0\n");
+	same($no("the folder is in RAM ($type), not on a disk or pool: is the disk or pool it should be on mounted?", $disk), $run(), "a folder in RAM: $type");
+}
 unlink($work.'/box.mounts');
 same($no('what the folder is on could not be read from /proc/self/mounts.', $disk), $run(), 'its mounts unread');
 file_put_contents($work.'/box.mounts', $there);
@@ -161,7 +163,7 @@ unlink($work.'/hostbin/stat');
 $GLOBALS['zfsm_on'] = array('replicate_stop tank/app' => function() use ($work) { file_put_contents($work.'/box.mounts', "rootfs / rootfs rw 0 0\n"); });
 same(array(1, ': 1 of 2 dataset(s) copied. tank/app/kid was not copied: the folder is no longer on a disk or pool.'), $run(), 'a disk unmounted there during a run');
 $GLOBALS['zfsm_on'] = array();
-// A disk there that is not mounted leaves an empty folder on the host's own disk: nothing goes into it, at the start of a run or during one.
+// A disk there that is not mounted leaves an empty folder on the host's own disk: a run is refused at its start, and its next dataset once it goes.
 $off = 'the folder is not on the disk or pool it was on when it was saved';
 $usb = $work.'/srv/usb';
 mkdir($usb);
@@ -228,6 +230,9 @@ $other = array('id' => '0e0e0e0e', 'dataset' => 'tank/app/kid', 'dest' => '/mnt/
 same(array(0, 'M'), array($run(array(), array($other))[0], $read($copy.'/in/tank_app/kid/mine.txt')), 'a folder on a host is not that path here');
 same(array(0, 'M'), array($run(array('dest' => $live.'/in'))[0], $read($live.'/in/tank_app/in/tank_app/mine.txt')), 'its own neither');
 exec('rm -rf '.escapeshellarg($live.'/in'));
+// A None leaves its dataset out of the copies into its own folder only: that path on another host is another folder.
+$none = array('id' => '0e0e0e0e', 'dataset' => 'tank/app/kid', 'every' => 'none', 'folder' => 'none', 'on' => null) + $job;
+same(array($both, ': 1 of 1 dataset(s) copied.'), array($run(array(), array(array('server' => 'nas') + $none))[1], $run(array(), array($none))[1]), 'a None at that path on another host, and on this one');
 
 // A Parity-Check here holds no copy into a folder there, though that path is on an array disk here.
 mkdir($work.'/srv/disk1');

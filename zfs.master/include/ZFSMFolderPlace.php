@@ -127,7 +127,7 @@ function zfsmFolderClashes($job, $todo, $jobs) {
 // The dataset whose own folder copy into the folder of Copy Every Dataset to a Folder ($job) goes where $top's copy, $name, does or inside
 // it, not one below $top that takes its place there; '' when none does.
 function zfsmFolderOwnClash($job, $top, $name, $jobs) {
-	foreach (array_filter(zfsmFolderCopying($jobs), zfsmFolderInto($job['dest'])) as $own) {
+	foreach (array_filter(zfsmFolderCopying($jobs), zfsmFolderInto($job['dest'], $job['server'])) as $own) {
 		$its = zfsmFolderName($own['dataset']);
 		if (($its === $name || zfsmStartsWith($its, $name.'/')) && !zfsmUnderAny($own['dataset'], array($top))) return $own['dataset'];
 	}

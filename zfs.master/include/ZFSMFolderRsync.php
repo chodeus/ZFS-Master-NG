@@ -59,13 +59,20 @@ function zfsmFolderMake($folder, $to, $mounts) {
 	return $there['dev'] === $base['dev'] ? '' : ZFSM_FOLDER_MAKE_NOT['disk'];
 }
 
-// rsync -aHx --delete of $from into $to, less $skip ('': all), a file as in $link a hard link to it; its bytes go to the row every 2 s, an array
-// stop (zfsmJobsStop) ends it: array(its exit code, its first line of errors). A mirror's $stayed: what is at its 'mounts' stays in $to, and dated versions by zfsmFolderKeepRules, each one's path added to its 'versions'.
-// $far: $to is on that host (zfsmFolderHostOpen), whose rsync says what stays there.
+// rsync of $from into $to, less $skip ('': all), a file as in $link a hard link to it; $stayed, $far: zfsmFolderRsync's.
+function zfsmFolderRsyncCommand($from, $to, $skip, $link, $stayed, $far) {
+	$command = array('rsync', '-aHx', '--delete', '--info=progress2');
+	if ($far !== null) $command = array_merge($command, zfsmFolderHostRsync($far));
+	if ($link !== null) $command[] = '--link-dest='.$link;
+	foreach ($skip as $path) $command[] = '--exclude=/'.($path === '' ? '*' : zfsmFolderPattern($path));
+	if ($stayed !== null) $command = array_merge($command, array($far === null ? '--debug=FILTER' : '-M--debug=FILTER'), zfsmFolderMountRules($stayed['mounts']), zfsmFolderKeepRules($from));
+	return array_merge($command, array($from.'/', ($far === null ? $to : zfsmFolderHostTo($far, $to)).'/'));
+}
+
+// Runs zfsmFolderRsyncCommand's, its bytes on the row every 2 s, until an array stop (zfsmJobsStop): array(its exit code, its first line of errors). $far:
+// the host $to is on (zfsmFolderHostOpen). A mirror's $stayed: in $to what is at its 'mounts' stays, and dated versions, each one's path added to its 'versions'.
 function zfsmFolderRsync($zdataset, $from, $to, $skip, $link = null, &$stayed = null, $far = null) {
-	$excludes = array_map(function($path) { return '--exclude=/'.($path === '' ? '*' : zfsmFolderPattern($path)); }, $skip);
-	$command = array_merge(array('rsync', '-aHx', '--delete', '--info=progress2'), $far === null ? array() : zfsmFolderHostRsync($far), $link === null ? array() : array('--link-dest='.$link), $excludes,
-		$stayed === null ? array() : array_merge(array($far === null ? '--debug=FILTER' : '-M--debug=FILTER'), zfsmFolderMountRules($stayed['mounts']), zfsmFolderKeepRules($from)), array($from.'/', ($far === null ? $to : zfsmFolderHostTo($far, $to)).'/'));
+	$command = zfsmFolderRsyncCommand($from, $to, $skip, $link, $stayed, $far);
 	$pipes = array();
 	$process = @proc_open($command, array(0 => array('file', '/dev/null', 'r'), 1 => array('pipe', 'w'), 2 => array('pipe', 'w')), $pipes, null, null, array('bypass_shell' => true));
 	if (!is_resource($process)) return array(-1, 'rsync could not be started');
