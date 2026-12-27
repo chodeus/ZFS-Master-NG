@@ -180,26 +180,23 @@ function zfsmReplicateLevels($schedule, $target, $zdataset, $zdest) {
 }
 
 // The background run, here or to $server (opened under the lock): one per dataset at a time, its progress on the row, a notification at the end, or why it didn't start.
-// $take: the run takes $snapshot first, under its lock (or its schedule's run took it: 'taken'), and removes it again unless a copy or a check (zfsmReplicateHeld) holds it, or a stopped run may need it.
+// $take: the run takes $snapshot first, under its lock ('takes' has), and removes it again unless a copy or a check (zfsmReplicateHeld) holds it, or a stopped run may need it.
 // $started runs once the plan holds, before zfs send; until then the reason a run doesn't start also goes to the starting page.
 // $schedule, for a scheduled run (zfsmScheduleRun): its 'notify'(title, text, importance), the seconds to 'wait' out another run, and no full send to a copy that is gone;
 // optional: 'waited'(seconds) told the wait, 'gone' what to do when the dataset is, a 'tag' (zfsmKeepTag) for Keep, 'remake' a gone copy in full (zfsmReplicateLevels),
-// 'copy_keeps' a copy here's Copy Keeps (zfsmKeepCopyPrune), 'under' a copy under a dataset, whose run made the levels above it, 'hold'() its check after the snapshot (else zfsmArrayHold), 'taken' '' when that run took $snapshot too, or why it could not.
+// 'copy_keeps' a copy here's Copy Keeps (zfsmKeepCopyPrune), 'under' a copy under a dataset, whose run made the levels above it, 'hold'() its check after the snapshot (else zfsmArrayHold),
+// 'takes'($zdataset) what takes $snapshot instead: '' or why it could not (zfsmScheduleCommandsTaker).
 // $keep, for any run of a schedule: the snapshot it takes is tagged for the copy (zfsmKeepTag), and once it lands only those of
 // them $keep keeps stay (0: all, zfsmKeepPrune). $choices: Replicate's ticks, of which it takes zfsmReplicateTicks'; a schedule's remake comes in $schedule.
 function zfsmRunReplicate($zdataset, $snapshot, $zdest, $started = null, $take = false, $server = '', $schedule = null, $keep = null, $choices = array()) {
 	$run = array('dataset' => $zdataset, 'snapshot' => $snapshot, 'dest' => $zdest, 'server' => $server, 'take' => $take, 'started' => $started, 'schedule' => $schedule,
 		'keep' => $keep, 'tag' => $schedule['tag'] ?? zfsmKeepTag($server, $zdest), 'notify' => $schedule['notify'] ?? function($title, $text, $type) { zfsnotify($title, $text, '', $type); },
 		'to' => zfsmReplicaTargetWhere(array('server' => $server), $zdest));
-	$taken = $schedule['taken'] ?? null;
 	$lock = zfsmReplicateLockFor($run);
-	if (is_int($lock)) {
-		if ($taken === '') runProcess('zfs', array('destroy', $zdataset.'@'.$snapshot));
-		return $lock;
-	}
+	if (is_int($lock)) return $lock;
 	try {
 		if ($take) {
-			$untaken = $taken ?? implode('; ', createDatasetSnapshot($zdataset, $snapshot, 0, zfsmKeepProps($keep, $run['tag']))['failed']);
+			$untaken = isset($schedule['takes']) ? $schedule['takes']($zdataset) : implode('; ', createDatasetSnapshot($zdataset, $snapshot, 0, zfsmKeepProps($keep, $run['tag']))['failed']);
 			if ($untaken !== '') return zfsmReplicateNotStarted($run, $untaken);
 		}
 		// Asked again after the lock and the snapshot: a check may have started since.

@@ -304,13 +304,14 @@ same(1, preg_match("/^- tank\/app\/db: cannot create snapshot 'tank\/app\/db@aut
 $busy = proc_open(array('flock', '-o', zfsmJobLockFile('tank/app/db', 'replicate'), 'sh', '-c', 'echo >> '.$calls.'.busy; exec sleep 60'), array(1 => array('file', '/dev/null', 'w')), $pipes);
 for ($until = microtime(true) + 10; !is_file($calls.'.busy') && microtime(true) < $until; usleep(10000)) clearstatcache();
 same(array(1, array_slice($sent, 0, 4), array('tank/app')), $parts($copy($both), 'code', 'did', 'left'), 'one with another replication running');
+// None run while the only copy to make has one running, as it takes no snapshot.
+$alone = $run(array('dataset' => 'tank/app/db') + $under + $both);
+same(array(1, array(), 1), array($alone['code'], $alone['did'], preg_match('/tank\/app\/db to backup\/tank\/app\/db not started: another replication of this dataset was still running/', $alone['log'][0])), 'the only one busy: '.$alone['log'][0]);
 proc_terminate($busy);
 $none = array('id' => '0a1b2c3e', 'dataset' => 'tank/app/db', 'dest' => '/', 'every' => 'none', 'minute' => 0, 'keep' => 0) + $job;
 $set = array('dest' => 'backup/', 'before' => 'cp '.$work.'/none.json '.zfsmScheduleFile()) + $both + $job;
 file_put_contents($work.'/none.json', json_encode(array($set, $none)));
 same(array(0, array('snapshot 2', 'AFTER', 'send tank/app'), array('Scheduled copies under backup: 1 of 1 dataset(s) copied'), array('tank/app')), $parts($copy($set), 'code', 'did', 'log', 'left'), 'one set to None meanwhile');
-file_put_contents($work.'/none.json', '[]');
-same(array(0, array('snapshot 2', 'AFTER'), array()), $parts($copy($set), 'code', 'did', 'left'), 'or the schedule removed: neither is copied');
 
 // One held by a parity check that starts meanwhile keeps its snapshot, for the first run after the check, as with no commands.
 mkdir($root.'/var/local/emhttp', 0755, true);

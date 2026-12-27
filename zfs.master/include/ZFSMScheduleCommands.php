@@ -95,8 +95,20 @@ function zfsmScheduleCommandWrong($job, $key) {
 	return array($said, $printed === '' ? '' : 'The '.ucfirst($key).' command printed: '.$printed, $key === 'after');
 }
 
-// For copies under a dataset with commands, $name of each of $datasets taken between them, before any is sent: array(each dataset's zfsmRunReplicate
-// 'taken'; zfsmScheduleCommandsTellNow's failed commands).
+// For copies under a dataset with commands, zfsmRunReplicate's 'takes', null without: the first copy's run to have its lock runs them, around $name of its
+// dataset and of each of $left, those after it. Fills $taken and $failed (zfsmScheduleCommandsTake) and takes from $taken the dataset it answers for.
+function zfsmScheduleCommandsTaker($job, $name, $notify, &$left, &$taken, &$failed) {
+	if (zfsmScheduleCommandsOf($job) === array()) return null;
+	return function($zdataset) use ($job, $name, $notify, &$left, &$taken, &$failed) {
+		if ($taken === null) list($taken, $failed) = zfsmScheduleCommandsTake($job, array_merge(array($zdataset), $left), $name, $notify);
+		if (zfsmJobStopping()) return ZFSM_JOBS_STOP_WHY;
+		$why = $taken[$zdataset];
+		unset($taken[$zdataset]);
+		return $why;
+	};
+}
+
+// $name of each of $datasets taken between $job's commands: array(for each, '' or why it could not be; zfsmScheduleCommandsTellNow's failed commands).
 function zfsmScheduleCommandsTake($job, $datasets, $name, $notify) {
 	list($made, $wrong) = zfsmScheduleCommandsAround($job, function() use ($job, $datasets, $name) { return zfsmScheduleSnapshotTake($datasets, $name, '', zfsmKeepTag($job['server'], $job['dest'])); });
 	$taken = array_fill_keys($made[0] ?? array(), '');
