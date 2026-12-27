@@ -2,22 +2,18 @@
 
 ## Unreleased
 
-- Folder copies: say when a Mirror can't copy where a dataset's own copy was (#235) (a5a41b9)
-- Folder copies: a Mirror keeps the dated versions of a renamed or destroyed dataset (#237) (6042c11)
-- Snapshot and folder copy runs notify each problem on its own line (#238) (c462c69)
-- Settings: Edit in the schedule list (#239) (8cd807c)
-- Settings: Edit for a repeat set in Replicate, and icons in the schedule list (#241) (e49fc20)
-- Schedules: Monthly, on a day every month has (#242) (f5693cf)
-- Replicate: a clone's first copy to a trusted server sends only what changed (#243) (d310e95)
-- Folder copies: a Mirror leaves what is mounted inside its folder (#244) (5606d06)
-- Snapshots Admin: Kept as, the rules that keep each snapshot (#245) (eac6bca)
-- Schedules: commands before and after a dataset's scheduled snapshots (#246) (788bea1)
-- Schedules: commands around the snapshots of a dataset's scheduled copies (#247) (8447316)
-- Schedules: leave a pool out of scheduled snapshots while nothing it covers there changed (#248) (ca36bfe)
-- Schedules: leave a pool out of scheduled copies while nothing they cover there changed (#249) (cd3a32a)
-- Settings: Test on a host says which copies it takes, to datasets and to folders (#250) (e985898)
-- dry stamp (5dbc835)
-- Show names as text in the Actions menu and in notifications (5b90395)
+- Fixed: Security: folder names show as plain text in the Actions menu and in notifications; please update
+- New: Schedules can repeat Monthly
+- New: A dataset's own schedule can run a command before and after its snapshots, such as stopping and starting a container
+- New: Skip When Nothing Changed leaves a pool out of scheduled snapshots and copies while nothing changes there, for up to 7 days
+- New: Snapshots Admin's Kept as shows the rules that keep each snapshot
+- New: Settings' schedule list has Edit
+- Improved: A clone's first copy to a ZFS Master NG server sends only its changes when both run this version
+- Improved: Snapshot and folder copy notifications give each problem its own line
+- Improved: Test on a host says which copies it takes; copies to folders there can't be set up yet
+- Fixed: A Mirror keeps the dated versions of a renamed or destroyed dataset
+- Fixed: A Mirror leaves what is mounted inside its folder
+- Fixed: Versions to keep no longer empties a filesystem mounted at a dated version's folder
 
 ## 2026.12.27
 
