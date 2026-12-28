@@ -67,7 +67,7 @@ window.addEventListener('load', () => {
   const wide = () => document.documentElement.scrollWidth - document.documentElement.clientWidth;
   const section = document.querySelector('.zfsm-section'), scroll = document.querySelector('.zfsm-table-scroll'), button = (row, value) => row.querySelector('button[value="' + value + '"]');
   const rows = [...document.querySelectorAll('.zfsm-send-table tbody')];
-  const out = {start: {wide: wide(), scroll: scroll.scrollWidth - scroll.clientWidth, shownLines: rows.map(row => shown(row.querySelector('.zfsm-send-line'))), user: shown(document.getElementById('zfsm-send-user'))}};
+  const out = {start: {blank: Math.round(box(document.getElementById('zfsm-send-key').parentElement).height), wide: wide(), scroll: scroll.scrollWidth - scroll.clientWidth, shownLines: rows.map(row => shown(row.querySelector('.zfsm-send-line'))), user: shown(document.getElementById('zfsm-send-user'))}};
   // How many lines an ordinary name and address take, the user's name on its own at most, and the space right of the kind.
   const lines = (node, from) => { const text = document.createRange(); text.setStart(node, from); text.setEnd(node, node.length); return new Set([...text.getClientRects()].map(part => Math.round(part.top))).size; };
   const whole = row => { const [, name, address] = row.querySelectorAll('td'), last = [...address.childNodes].filter(node => node.nodeType === 3).pop(); return [lines(name.firstChild, 0), lines(last, 0)]; };
@@ -120,6 +120,7 @@ window.addEventListener('load', () => {
     const at = `${theme} at ${width}`;
     assert.ok(match, `${at}: the section did not render, or its script failed`);
     const seen = JSON.parse(match[1].replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
+    assert.equal(seen.start.blank, 0, `${at}: a server that has its key shows ${seen.start.blank}px of blank line above the table`);
     assert.deepEqual([seen.start.wide <= 0, seen.start.scroll <= 0, seen.start.shownLines, seen.start.user], [true, true, [false, false, false], false], `${at}: all of it is in view, each line and a server's User hidden`);
     assert.deepEqual([seen.whole, seen.wholeTested], Array(2).fill(Array(2).fill([1, 1])), `${at}: an ordinary name and address stay whole, beside Test's answers too`);
     if (width === 500) assert.ok(seen.kind.every(gap => gap <= 20), `${at}: each kind is at its card's right edge: ${seen.kind}`);
