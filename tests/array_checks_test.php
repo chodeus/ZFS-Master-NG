@@ -576,6 +576,7 @@ if ($pcntl) {
 	same(1, preg_match('/ notice \[\d+\] Rewrite of cache\/data stopped: the array is stopping\./m', $job_log()), 'and logged');
 	// Its zfs started after the stop looked, so only the run got the signal: it ends zfs itself.
 	$reset();
+	unlink($work.'/rewrite.log');
 	$run = proc_open(array($work.'/php', '-d', 'auto_prepend_file='.$work.'/php.php', '-q', $docroot.'/plugins/zfs.master/scripts/rewrite.php', 'cache/data'), array(1 => array('file', '/dev/null', 'w')), $pipes);
 	for ($i = 0; $i < 200 && $read('rewrite.log') === array(); $i++) usleep(50000);
 	usleep(300000);
