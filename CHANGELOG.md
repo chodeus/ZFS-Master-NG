@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.28.1 (beta)
 
 - New: Folder copies can go to another Linux server over SSH, with or without ZFS
 - New: Add that server in Settings under Hosts (SSH); Test says when it is ready for folder copies

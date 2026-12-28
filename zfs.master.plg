@@ -6,13 +6,18 @@
 <!ENTITY launch "Settings/ZFSMasterSettings">
 <!ENTITY plugdir "/usr/local/emhttp/plugins/&name;">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/beta/&name;.plg">
-<!ENTITY version "2026.12.27.1">
-<!ENTITY md5 "5af75ff40d1636d082537dc160acea86">
+<!ENTITY version "2026.12.28.1">
+<!ENTITY md5 "4b5f00a842c0e9e5ea15ac7ee0d2a134">
 <!ENTITY pkgname "&name;-&version;-x86_64-1">
 ]>
 
 <PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" support="https://forums.unraid.net/topic/122261-plugin-zfs-master/" icon="database" min="6.9.2">
 <CHANGES>
+
+###2026.12.28.1
+- New: Folder copies can go to another Linux server over SSH, with or without ZFS
+- New: Add that server in Settings under Hosts (SSH); Test says when it is ready for folder copies
+- Fixed: A refused Save in Schedules or Folder Copy keeps what you typed
 
 ###2026.12.27.1
 - Fixed: Security: folder names show as plain text in the Actions menu and in notifications; please update
