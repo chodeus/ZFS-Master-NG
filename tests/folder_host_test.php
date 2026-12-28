@@ -325,7 +325,8 @@ putenv('ZFSM_TEST_HOST_DROP_AT=grep -qvxF');
 same(array(array(1, $left.' Versions to keep removed none: the folder of tank/app could not be read: '.$drops.'.'), $named(array(12, 13, 14))), array($run($versions, array(), $day(14)), $in()), 'a connection that drops as that is asked');
 putenv('ZFSM_TEST_HOST_DROP_AT');
 unlink($down);
-$tool('hostbin/grep', "[ \"\$1\" = -qvxF ] && exit 2\nexec /bin/grep \"\$@\"\n");
+// It reads its input first: else printf's own error on the closed pipe can come before "unread".
+$tool('hostbin/grep', "[ \"\$1\" = -qvxF ] && { cat > /dev/null; exit 2; }\nexec /bin/grep \"\$@\"\n");
 same(array(array(1, $left.' Versions to keep removed none: the folder of tank/app could not be read.'), $named(array(12, 13, 14, 15))), array($run($versions, array(), $day(15)), $in()), 'a grep there that fails');
 unlink($work.'/hostbin/grep');
 exec('rm -rf '.escapeshellarg($vtop.'/2026-03-15_0000'));
