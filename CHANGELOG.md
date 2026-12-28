@@ -2,10 +2,9 @@
 
 ## Unreleased
 
-- Folder copies: a Mirror's run copies to a folder on a host (#253) (118c1b2)
-- Folder copies: a Dated versions run copies to a folder on a host (#255) (8189891)
-- Folder copies: the same path on another server is another folder in every comparison and note (#256) (547eb81)
-- Folder copies to a host, set up in Folder Copy and Settings (#257) (ae159de)
+- New: Folder copies can go to another Linux server over SSH, with or without ZFS
+- New: Add that server in Settings under Hosts (SSH); Test says when it is ready for folder copies
+- Fixed: A refused Save in Schedules or Folder Copy keeps what you typed
 
 ## 2026.12.27.1 (beta)
 
