@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.28.3 (beta)
 
 - Fixed: In Settings, an icon's name shows at the icon you point at
 - Fixed: In Settings and Create Dataset, the "?" and the hint show only when you point at a label's text

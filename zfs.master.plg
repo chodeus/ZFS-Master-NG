@@ -6,13 +6,18 @@
 <!ENTITY launch "Settings/ZFSMasterSettings">
 <!ENTITY plugdir "/usr/local/emhttp/plugins/&name;">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/beta/&name;.plg">
-<!ENTITY version "2026.12.28.2">
-<!ENTITY md5 "14445582c890f16972543074b5437087">
+<!ENTITY version "2026.12.28.3">
+<!ENTITY md5 "42196efd78a89da5f1fd6097aaa06a06">
 <!ENTITY pkgname "&name;-&version;-x86_64-1">
 ]>
 
 <PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" support="https://forums.unraid.net/topic/122261-plugin-zfs-master/" icon="database" min="6.9.2">
 <CHANGES>
+
+###2026.12.28.3
+- Fixed: In Settings, an icon's name shows at the icon you point at
+- Fixed: In Settings and Create Dataset, the "?" and the hint show only when you point at a label's text
+- Improved: In Settings, there is a gap below "This server has its key.", and Copy goes back from "Copied" after three seconds
 
 ###2026.12.28.2
 - Improved: In Settings, the servers and hosts copies can go to are in one table, with a Key Line to copy, Test and Remove
