@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- New: Folder copies can go to another Linux server over SSH, with or without ZFS
+- New: Add that server in Settings under Hosts (SSH); Test says when it is ready for folder copies
+- Fixed: A refused Save in Schedules or Folder Copy keeps what you typed
+
 ## 2026.12.27.1 (beta)
 
 - Fixed: Security: folder names show as plain text in the Actions menu and in notifications; please update
