@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Settings: servers and hosts in one table; folder copies to a host keep owners by number (#258) (3133aa8)
+
 ## 2026.12.28.1 (beta)
 
 - New: Folder copies can go to another Linux server over SSH, with or without ZFS
