@@ -427,6 +427,17 @@ putenv('ZFSM_TEST_HOST_DROP_AT');
 unlink($down);
 // A dataset's own dated versions there are not in the way of the mirror of the others, which leaves it out.
 same(array(true, true), array(zfsmStartsWith($save($disk, 'box', 'versions'), 'Saved: '), zfsmStartsWith($everySaid = $saveEvery(), 'Saved: a mirror')), 'Settings\' mirror beside a dataset\'s own dated versions: '.$everySaid);
+// Two whose copies would go into one folder: neither is copied, so nothing is refused; one left out there, the other is.
+file_put_contents(zfsmScheduleFile(), '[]');
+$pool('datasets', array("tank\tfilesystem", "tank/app\tfilesystem", "tank/app/kid\tfilesystem", "tank/a_b\tfilesystem", "tank_a\tfilesystem", "tank_a/b\tfilesystem"));
+$pool('props', array("tank\tmountpoint\t$root/mnt/tank", "tank_a\tmountpoint\t$root/mnt/tank_a"));
+file_put_contents($root.'/proc/self/mounts', $here."tank/a_b $root/mnt/tank/a_b zfs rw 0 0\ntank_a/b $root/mnt/tank_a/b zfs rw 0 0\n");
+mkdir(($clash = $work.'/srv/clash').'/tank_a_b/2026-01-02_0300', 0755, true);
+$clashing = function() use ($clash, $cfg) { $every = zfsmScheduleFoldersSave($clash, 'days', '03:00', '1', 'mirror', 0, $cfg, 10, array(), 'box'); return $every['saved'] ? 'Saved' : $every['why']; };
+same(array('Saved', true, $holds($clash.'/tank_a_b')), array($clashing(), zfsmScheduleFolderLeaveOut('tank_a/b', $clash, $cfg, 'box')['saved'], $clashing()), 'Settings\' mirror once Leave Out ends a clash of names');
+$pool('datasets', array("tank\tfilesystem", "tank/app\tfilesystem", "tank/app/kid\tfilesystem"));
+$pool('props', array("tank\tmountpoint\t$root/mnt/tank"));
+file_put_contents($root.'/proc/self/mounts', $here);
 // Past one ask's places: each answer goes with its own.
 $far = zfsmFolderHostOpen($job);
 $places = array_map(function($i) use ($work) { return $work.'/srv/none'.$i; }, range(0, 249));

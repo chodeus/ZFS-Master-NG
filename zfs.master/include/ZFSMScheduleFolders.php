@@ -60,8 +60,8 @@ function zfsmScheduleFolderNot($job, $listed) {
 // Save's look at $job's folder, here by the kernel's $mounts (zfsmFolderPlace): array($job to save, what Save says of it, what a mirror there would refuse:
 // zfsmFolderHostHeld's), or array(null, why no copy goes there).
 function zfsmScheduleFolderPlaced($job, $mounts, $listed) {
-	// All a mirror copies of $listed with no other record; what it copies beside the others: zfsmFolderPlanRefused.
-	if ($job['server'] !== '') return zfsmFolderHostSaved($job, $job['folder'] === 'mirror' ? zfsmFolderPlanned($job, array($job), $listed, $mounts) : array(), zfsmScheduleListed($listed)[0]);
+	// All a mirror can copy beside any other records, those that clash now too; what it copies beside the saved ones: zfsmFolderPlanRefused.
+	if ($job['server'] !== '') return zfsmFolderHostSaved($job, $job['folder'] === 'mirror' ? zfsmFolderPlanOf($job, array($job), $listed, $mounts)[1] : array(), zfsmScheduleListed($listed)[0]);
 	$why = zfsmFolderPlace($job['dest'], $mounts)[1];
 	return $why === '' ? array($job, '', array()) : array(null, $why);
 }
@@ -233,13 +233,13 @@ function zfsmFolderMirrorNot($job, $jobs, $listed, $mounts, $held) {
 function zfsmFolderPlanRefused($job, $jobs, $listed, $mounts, $held = array()) {
 	$folder = zfsmFolderMirrorInto($job, $mounts);
 	if ($folder === null && !$held) return array();
-	$copying = zfsmFolderPlanned($job, $jobs, $listed, $mounts);
+	$copying = zfsmFolderPlanOf($job, $jobs, $listed, $mounts)[3];
 	return $folder === null ? array_intersect_key($held, array_flip($copying)) : zfsmFolderMirrorRefused($job, $copying, $folder, zfsmScheduleListed($listed)[0]);
 }
 
-// The datasets of $listed a run of $job, placed in $jobs, copies (zfsmFolderPlan).
-function zfsmFolderPlanned($job, $jobs, $listed, $mounts) {
-	return zfsmFolderPlan($job, $jobs, zfsmScheduleCovered($listed, $job, $jobs)[0], zfsmScheduleListed($listed)[0], zfsmFolderMounted($mounts))[3];
+// zfsmFolderPlan of a run of $job, placed in $jobs, by $listed and the kernel's $mounts.
+function zfsmFolderPlanOf($job, $jobs, $listed, $mounts) {
+	return zfsmFolderPlan($job, $jobs, zfsmScheduleCovered($listed, $job, $jobs)[0], zfsmScheduleListed($listed)[0], zfsmFolderMounted($mounts));
 }
 
 // Save's and Remove's note once $was is gone from its folder ($jobs as saved): what a Mirror from above that now takes its dataset there would
