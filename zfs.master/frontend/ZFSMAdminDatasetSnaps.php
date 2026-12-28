@@ -366,18 +366,8 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
 	if (typeof answer.path !== 'string') return {html: formatAnswer(answer)};
 	const left = Object.entries(answer.left).map(([name, why]) => '<br>Left out: '+escapeHtml(name)+' ('+escapeHtml(why)+')').join('');
 	return {html: Object.values(answer.succeeded).map(escapeHtml).join('<br>')
-		+'<div><input id="zfsm-preview-path" readonly value="'+escapeHtml(answer.path)+'"> <button type="button" onclick="copyPreviewPath(this)">Copy</button>'
+		+'<div><input id="zfsm-preview-path" readonly value="'+escapeHtml(answer.path)+'"> <button type="button" onclick="zfsmCopyField(this, this.previousElementSibling)">Copy</button>'
 		+' <a href="/Main/Browse?dir='+encodeURIComponent(answer.path)+'" target="_blank" rel="noopener">Browse</a></div>'+left};
-  }
-
-  // The clipboard API needs HTTPS or localhost; Unraid often serves plain HTTP, where only the older copy command works.
-  function copyPreviewPath(button) {
-	const field = document.getElementById('zfsm-preview-path');
-	field.select();
-	const said = copied => { button.textContent = copied ? 'Copied' : 'Select it and copy'; };
-	const older = () => { try { return document.execCommand('copy'); } catch (error) { return false; } };
-	if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(field.value).then(() => said(true), () => said(older()));
-	else said(older());
   }
 
   // Switch (zfsmSwitchReview): the dataset goes back to the snapshot; what it holds now is kept aside, for Switch Back or Make Permanent on the Main tab.

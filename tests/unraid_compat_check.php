@@ -492,8 +492,8 @@ switch ($check) {
 			unlink($dir.'/remotes.json');
 			unlink($dir.'/hosts.json');
 		}
-		if (!preg_match('#<span id="zfsm-send-servers"><span style="display:block">nas \(10\.0\.20\.11 port 22\), host key SHA256:#', $html)) { fwrite(STDERR, "settings page does not list the saved server\n"); exit(1); }
-		if (!preg_match('#<span id="zfsm-send-hosts"><span style="display:block">box \(backup@10\.0\.20\.21 port 22\), host key SHA256:#', $html)) { fwrite(STDERR, "settings page does not list the saved ZFS host\n"); exit(1); }
+		if (!preg_match('#<div id="zfsm-send-servers"><div class="zfsm-table-scroll"><table [^\n]*<td>nas</td><td>10\.0\.20\.11<div class="zfsm-sched-note">port 22</div>[^\n]*SHA256:#', $html)) { fwrite(STDERR, "settings page does not list the saved server\n"); exit(1); }
+		if (!preg_match('#<div id="zfsm-send-servers"><div class="zfsm-table-scroll"><table [^\n]*<td>box</td><td>backup@<wbr>10\.0\.20\.21<div class="zfsm-sched-note">port 22</div>[^\n]*SHA256:#', $html)) { fwrite(STDERR, "settings page does not list the saved ZFS host\n"); exit(1); }
 		break;
 
 	case 'create_popup':

@@ -39,6 +39,48 @@
 @media (hover:none){.zfsm-sched-buttons button:focus+small{display:block}}
 .zfsm-sched-buttons div:hover button+small{display:none}
 .zfsm-sched-buttons div:hover button:hover+small{display:block}
+/* Settings' servers and hosts, in the Schedules list's table: three icons on one line, and the line to add there in a row of its own. */
+.zfsm-send-block{margin:14px 0 6px}
+/* A 64-letter name or an IPv6 address wraps, else it pushes the buttons out of view; min-width keeps short ones whole beside a long answer. */
+.zfsm-send-table td{overflow-wrap:anywhere}
+.zfsm-send-table td+td{min-width:9em}
+.zfsm-send-table .zfsm-sched-buttons div{grid-template-columns:repeat(3,30px)}
+.zfsm-send-table .zfsm-sched-buttons button:nth-of-type(3):last-of-type{grid-column:auto}
+.zfsm-sched-table .zfsm-send-line td{padding-top:0}
+.zfsm-send-panel{padding:10px 12px;border-radius:4px;background:rgba(128,128,128,.1)}
+.zfsm-send-label{font-size:.9em;opacity:.75;line-height:1.4}
+.zfsm-send-print{font-family:monospace;overflow-wrap:anywhere}
+.zfsm-send-bar{display:flex;align-items:center;gap:10px;margin:4px 0 8px}
+.zfsm-send-bar button,.zfsm-send-bar input{margin:0}
+.zfsm-send-bar input[type=text]{flex:1;min-width:0;width:auto;max-width:none;font-family:monospace}
+.zfsm-send-good{color:#4f8a10}
+.zfsm-send-bad{color:#e22828}
+.zfsm-send-why{margin-top:3px}
+.zfsm-section>dl.zfsm-send-add{display:block;margin:14px 16px 6px;padding:0;border:1px solid rgba(128,128,128,.3);border-radius:4px}
+.zfsm-send-add>dt{float:none;width:auto;margin:0;padding:9px 14px;text-align:left;font-weight:600;background:rgba(128,128,128,.16)}
+.zfsm-send-add>dd{display:block;float:none;width:auto;margin:0;padding:12px 14px;line-height:1.7;white-space:normal}
+.zfsm-send-fields{display:flex;flex-wrap:wrap;gap:12px 18px}
+.zfsm-send-fields label{display:flex;flex-direction:column;justify-content:space-between;width:150px;margin:0;font-size:.9em}
+.zfsm-send-fields label[hidden]{display:none}
+.zfsm-send-fields .zfsm-send-short{width:70px}
+.zfsm-send-fields input,.zfsm-send-fields select{width:100%;min-width:0;max-width:none;margin:0;box-sizing:border-box}
+.zfsm-send-fields input[type=button]{align-self:flex-end;width:auto}
+.zfsm-send-add #zfsm-send-found:not(:empty){overflow-wrap:anywhere;margin-top:12px;padding-top:12px;border-top:1px solid rgba(128,128,128,.3)}
+/* On a phone each server is a card: its buttons would else be past the table's right edge. */
+@media (max-width:768px){
+.zfsm-send-table,.zfsm-send-table tbody,.zfsm-send-table tr:not([hidden]),.zfsm-send-table td{display:block}
+.zfsm-send-table thead{display:none}
+.zfsm-sched-table.zfsm-send-table td{width:auto;padding:2px 12px;border:0}
+.zfsm-send-table tr:first-child{padding:8px 0}
+.zfsm-sched-table.zfsm-send-table .zfsm-sched-buttons{padding:8px 12px 16px}
+.zfsm-sched-table.zfsm-send-table td:first-child:not([colspan]){float:right}
+.zfsm-send-table td:nth-child(2){font-weight:600}
+.zfsm-send-table .zfsm-sched-buttons div{grid-template-columns:repeat(3,44px);justify-content:start}
+.zfsm-sched-table.zfsm-send-table .zfsm-sched-buttons button{width:44px}
+.zfsm-sched-table.zfsm-send-table .zfsm-send-line td{padding-bottom:12px}
+.zfsm-send-panel .zfsm-send-bar{flex-wrap:wrap}
+.zfsm-send-panel .zfsm-send-bar input[type=text]{flex:1 1 100%}
+}
 /* The help of a Settings row hidden for its schedule's choice: !important, as Unraid's Help button shows every help with an inline display. */
 .inline_help.zfsm-row-off{display:none!important}
 

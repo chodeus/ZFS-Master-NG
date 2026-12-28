@@ -71,9 +71,9 @@ function zfsmHtmlData($data) {
 }
 
 // A button of Settings' rows: Font Awesome's fa-$icon, and $name, which styles/zfsm-forms.css shows under the row's icons on hover and focus;
-// $onclick, a function in ZFSMasterSettings.page, gets the button.
-function zfsmScheduleIconButton($name, $icon, $data, $onclick) {
-	return '<button type="button" value="'.$name.'" aria-label="'.$name.'"'.zfsmHtmlData($data).' onclick="'.$onclick.'(this)"><i class="fa fa-'.$icon.'" aria-hidden="true"></i></button><small aria-hidden="true">'.$name.'</small>';
+// $onclick, a function in ZFSMasterSettings.page, gets the button. $attributes: more of the button's own, as HTML.
+function zfsmScheduleIconButton($name, $icon, $data, $onclick, $attributes = '') {
+	return '<button type="button" value="'.$name.'" aria-label="'.$name.'"'.$attributes.zfsmHtmlData($data).' onclick="'.$onclick.'(this)"><i class="fa fa-'.$icon.'" aria-hidden="true"></i></button><small aria-hidden="true">'.$name.'</small>';
 }
 
 // Names where copies go ($to: the row's Copy To): two copies of one dataset must not read the same.

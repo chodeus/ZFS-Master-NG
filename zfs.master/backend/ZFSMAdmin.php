@@ -192,7 +192,7 @@ try {
 
 		case 'replicakey':
 			$made = zfsmReplicaKeyMake();
-			echo zfsmJson(isset($made['error']) ? $made : array('key_html' => zfsmReplicaKeyHtml()) + zfsmReplicaListsHtml());
+			echo zfsmJson(isset($made['error']) ? $made : array('key_html' => zfsmReplicaKeyHtml(), 'servers_html' => zfsmReplicaServersHtml()));
 			break;
 
 		case 'replicascan':
@@ -210,7 +210,7 @@ try {
 			elseif ($list === 'hosts') $why = zfsmReplicaHostAdd($name, zfsmPostString('host'), zfsmPostDigits('port', 5, 0), zfsmPostString('user'), zfsmPostString('key'), zfsmPostString('fingerprint'));
 			else $why = zfsmReplicaRemoteAdd($name, zfsmPostString('host'), zfsmPostDigits('port', 5, 0), zfsmPostString('key'), zfsmPostString('fingerprint'));
 			// Each Server's options keep what the page has chosen there; folder copies go to hosts only.
-			echo zfsmJson($why !== '' ? array('error' => $why) : zfsmReplicaListsHtml() + array('server_options' => zfsmReplicaServerOptions(zfsmPostString('server')),
+			echo zfsmJson($why !== '' ? array('error' => $why) : array('servers_html' => zfsmReplicaServersHtml(), 'server_options' => zfsmReplicaServerOptions(zfsmPostString('server')),
 				'folder_options' => zfsmReplicaServerOptions(zfsmPostString('folder_server'), array('hosts'))));
 			break;
 

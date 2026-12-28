@@ -153,6 +153,9 @@ jobs:
       - name: Settings' Schedules list and its Edit and Run Now dialogs fit in a real browser
         run: node tests/schedules_render_test.cjs .webgui
 
+      - name: Settings' servers list, its key lines and Add A Server fit in a real browser
+        run: node tests/servers_render_test.cjs .webgui
+
       - name: Dialogs and popups read and fit at phone width in a real browser
         run: node tests/phone_render_test.cjs .webgui
 
@@ -178,7 +181,7 @@ jobs:
           image=$(bash .github/scripts/php_image.sh "$PHP_VERSION")
           echo "PHP_IMAGE=$image" >> "$GITHUB_ENV"
 
-      - name: Settings helps open from their own labels, the Schedules help from none, on this version's Markdown and help code
+      - name: Settings helps open from their own labels, the two lists' helps from none, on this version's Markdown and help code
         working-directory: tests
         run: node settings_help_test.cjs ../.webgui
 

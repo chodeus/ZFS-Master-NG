@@ -263,7 +263,7 @@ $log_lines = array(
 		.'which its user may not set there: on the host run zfs allow canaryuser canmount hostpool/CanaryHostDir, then zfs set canmount=noauto hostpool/CanaryHostDir/CanaryHost\\ Copy',
 	'Replication of tank/CanarySrc to hostpool/CanaryHostDir on server canaryhostbox not started: '.zfsmReplicaHostShellError(array('user' => 'canaryuser', 'name' => 'canaryhostbox'), array('Welcome to canaryhostbox', ZFSM_REPLICA_HOST_PROBE), true),
 	// Names the word net alone keeps, as each is one of its words: a server removed since, and this server's name before a rename.
-	$action('ZFS Replication', 'tank/CanaryDs One', 'Replication to CanaryGone on server media not started: media does not accept this server\'s key: copy the line shown under media here into its root user\'s SSH authorized keys, and Apply there'),
+	$action('ZFS Replication', 'tank/CanaryDs One', 'Replication to CanaryGone on server media not started: media does not accept this server\'s key: copy its Key Line, in Settings here, into its root user\'s SSH authorized keys, and Apply there'),
 	'Replication of tank/CanarySrc to Canary Name on server canary.backup not started: The key line on canary.backup is for remote, but this server is CanaryNas: canary.backup needs this server\'s own line in its place. Copies already in remote\'s area stay there, and this server\'s area starts with full copies',
 	'Replication of tank/CanarySrc to Canary Name on server canary.backup not started: Nothing answers SSH at 10.0.20.99 port 22: turn SSH on there (Settings, Management Access, Use SSH), or check the port',
 	// Names with nothing to mark them: a container and a process in the busy text, a refusal's example, a name that was refused.
@@ -646,7 +646,7 @@ same(1, preg_match('~ to '.preg_quote($remote.' on server '.$token('canary.backu
 has('(zfsm-replica 1 receive (as hex) '.$remote.' remotepool/'.$token('CanaryArea').'/'.$token('CanaryTower').'/'.$token('CanaryOrigin').'@'.zfsmDiagToken('CanarySnapA')." whole)\n", $log, 'a clone\'s request there: both its names are read from hex');
 has('ZFS Replication: tank/'.$ds.' failed: Replication to '.$token('CanaryTyped').'/'.$token('Name').' on server '.zfsmDiagToken('canary.backup').' not started: On '.zfsmDiagToken('canary.backup').' the copy goes inside remotepool/'.$token('CanaryArea').'/'.zfsmDiagToken('CanaryTower').', so give it one name with no slash, such as '.$token('Canary Name')."\n", $log,
 	'a refusal to send there: its area is its pool and tokens, and the name it gives as its example is one token');
-has('ZFS Replication: tank/'.$ds.' failed: Replication to '.$token('CanaryGone').' on server '.zfsmDiagToken('media').' not started: '.zfsmDiagToken('media').' does not accept this server?s key: copy the line shown under '.zfsmDiagToken('media').' here', $log,
+has('ZFS Replication: tank/'.$ds.' failed: Replication to '.$token('CanaryGone').' on server '.zfsmDiagToken('media').' not started: '.zfsmDiagToken('media').' does not accept this server?s key: copy its Key Line, in Settings here', $log,
 	'a server removed since is a token wherever the start that failed names it, though it is one of the word net\'s words');
 has(' not started: The key line on '.zfsmDiagToken('canary.backup').' is for '.zfsmDiagToken('remote').', but this server is '.zfsmDiagToken('CanaryNas').': ', $log, 'this server\'s name before a rename is a token');
 has('. Copies already in '.zfsmDiagToken('remote').'?s area stay there', $log, 'wherever the line names it');

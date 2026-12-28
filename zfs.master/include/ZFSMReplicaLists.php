@@ -128,14 +128,10 @@ function zfsmReplicaRemoteRemove($name, $list = 'remotes') {
 	return $why;
 }
 
-// Settings' Test on a server or a host: array('said' => what is ready), or array('error' => why not).
+// Settings' Test on a server or a host: array('said' => what is ready), or array('error' => why not), 'refused' true when it takes no login with this
+// server's key, so the page opens the line to add there.
 function zfsmReplicaTestSaid($remote) {
-	if (zfsmReplicaIsHost($remote)) return zfsmReplicaHostTest($remote);
-	$hello = zfsmReplicaHello($remote);
-	return isset($hello['area']) ? array('said' => 'Ready: copies go into '.$hello['area']) : $hello;
-}
-
-// Both lists as Settings shows them, for an answer that may change either.
-function zfsmReplicaListsHtml() {
-	return array('servers_html' => zfsmReplicaRemotesHtml(zfsmReplicaRemotes()), 'hosts_html' => zfsmReplicaRemotesHtml(zfsmReplicaRemotes('hosts'), 'hosts'));
+	$answer = zfsmReplicaIsHost($remote) ? zfsmReplicaHostTest($remote) : zfsmReplicaHello($remote);
+	if (isset($answer['area'])) return array('said' => 'Ready: copies go into '.$answer['area']);
+	return zfsmStartsWith($answer['error'] ?? '', $remote['name'].ZFSM_REPLICA_KEY_REFUSED) ? $answer + array('refused' => true) : $answer;
 }

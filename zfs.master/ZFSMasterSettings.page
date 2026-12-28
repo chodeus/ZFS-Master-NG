@@ -249,32 +249,16 @@ _(Sender Keys)_:
 <details class="zfsm-section" open markdown="1">
 <summary>_(Replicate To Other Servers)_</summary>
 
-_(This Server's Key)_:
-: <span id="zfsm-send-key"><?=zfsmReplicaKeyHtml()?></span> <span id="zfsm-send-key-status" style="color:#e22828"></span>
-
-:zc_settings_send_key_plug:
-> This server's own SSH key for sending copies. Its private half is on the flash drive, unencrypted: keep the flash share and every flash backup private. [Copies between servers](https://github.com/chodeus/ZFS-Master-NG/wiki/Settings#copies-between-servers)
-:end
-
-_(Servers)_:
-: <span id="zfsm-send-servers"><?=zfsmReplicaRemotesHtml(zfsmReplicaRemotes())?></span> <span id="zfsm-send-servers-status" style="color:#e22828"></span>
+<div class="zfsm-send-block"><div><span id="zfsm-send-key"><?=zfsmReplicaKeyHtml()?></span> <span id="zfsm-send-key-status" aria-live="polite"></span></div><div id="zfsm-send-servers"><?=zfsmReplicaServersHtml()?></div><div id="zfsm-send-servers-status" class="zfsm-send-bad" aria-live="polite"></div></div>
 
 :zc_settings_send_servers_plug:
-> The servers this one may send copies to. Under each is the line to paste into that server's **Users**, **root**, **SSH authorized keys**. **Test** checks that server, and makes this server's dataset there if it is missing. [Servers](https://github.com/chodeus/ZFS-Master-NG/wiki/Settings#servers)
+> The servers and hosts this one may copy to. **Key Line** shows the line to paste there; on a host it can run any command. **Test** checks it, and makes this server's dataset on a ZFS Master NG server. [Servers](https://github.com/chodeus/ZFS-Master-NG/wiki/Settings#servers)
 :end
 
-_(Hosts (SSH))_:
-: <span id="zfsm-send-hosts"><?=zfsmReplicaRemotesHtml(zfsmReplicaRemotes('hosts'), 'hosts')?></span> <span id="zfsm-send-hosts-status" style="color:#e22828"></span>
-
-:zc_settings_send_hosts_plug:
-> Servers without ZFS Master NG to copy datasets to, or any server for folder copies. **Test** says which copies each takes. Under each is the line for its user's SSH authorized keys; it can run any command there. [ZFS Hosts](https://github.com/chodeus/ZFS-Master-NG/wiki/Settings#zfs-hosts)
-:end
-
-_(Add A Server)_:
-: <select id="zfsm-send-list" aria-label="Kind"><option value="remotes">ZFS Master NG server</option><option value="hosts">Host (SSH)</option></select> <input type="text" id="zfsm-send-name" placeholder="name" aria-label="Name" style="width:8em"> <input type="text" id="zfsm-send-host" placeholder="IP address" aria-label="IP address"> <input type="text" id="zfsm-send-port" value="22" aria-label="SSH port" style="width:4em"> <input type="text" id="zfsm-send-user" value="root" placeholder="user" aria-label="User to log in as" style="width:6em" hidden> <input type="button" value="Read Host Key" onclick="zfsmSendScan()"> <span id="zfsm-send-found" aria-live="polite"></span>
+<dl class="zfsm-send-add"><dt>_(Add A Server)_</dt><dd><div class="zfsm-send-fields"><label>_(Kind)_<select id="zfsm-send-list"><option value="remotes">ZFS Master NG server</option><option value="hosts">Host (SSH)</option></select></label><label>_(Name)_<input type="text" id="zfsm-send-name"></label><label>_(IP address)_<input type="text" id="zfsm-send-host"></label><label class="zfsm-send-short">_(SSH port)_<input type="text" id="zfsm-send-port" value="22"></label><label hidden>_(User)_<input type="text" id="zfsm-send-user" value="root"></label><input type="button" value="Read Host Key" onclick="zfsmSendScan()"></div><div id="zfsm-send-found" aria-live="polite"></div></dd></dl>
 
 :zc_settings_send_add_plug:
-> Its name, IP address, SSH port and, on a host, the user to log in as; then **Read Host Key**. Add it only if the key matches **This Server's Host Key** on that server, or the host's own.
+> **Add** it only if the host key matches the one there. For folder copies, or a server without ZFS Master NG, pick **Host (SSH)**. This server's private key is unencrypted on the flash drive: keep flash and backups private. [Servers](https://github.com/chodeus/ZFS-Master-NG/wiki/Settings#copies-between-servers)
 :end
 
 </details>
@@ -570,19 +554,22 @@ function zfsmSendKey() {
 	// Off while it runs: a second click would answer "already has its key" beside the new key.
 	var button = $('#zfsm-send-key input[type=button]').prop('disabled', true);
 	zfsmSendPost({cmd: 'replicakey'}, function(answer) {
-		$('#zfsm-send-key-status').text(answer.error || '');
+		var said = $('#zfsm-send-key-status').toggleClass('zfsm-send-bad', !!answer.error).text(answer.error || 'This server has its key.');
 		if (answer.error) return button.prop('disabled', false);
 		$('#zfsm-send-key').html(answer.key_html);
 		$('#zfsm-send-servers').html(answer.servers_html);
-		$('#zfsm-send-hosts').html(answer.hosts_html);
+		// Each may still hold the line of a key this one replaced.
+		var lines = $('#zfsm-send-servers button[value="Key Line"]');
+		if (lines.length) said.append(' Each server and host needs its line, shown below.');
+		zfsmSendLineShow(lines, true);
 	});
 }
 // What each Server has chosen, sent with an Add or Remove so its answer keeps it.
 function zfsmSendChosen() { return {server: $('#zfsm-copysched-server').val(), folder_server: $('#zfsm-foldersched-server').val()}; }
-// After an Add or Remove: both lists, and each Server's options (all but This server); synced, as a choice may be a host no longer, or now (Copy Keeps).
+// After an Add or Remove: the list, and each Server's options (all but This server); synced, as a choice may be a host no longer, or now (Copy Keeps).
 function zfsmSendServersShown(answer) {
+	$('#zfsm-send-servers-status').empty();
 	$('#zfsm-send-servers').html(answer.servers_html);
-	$('#zfsm-send-hosts').html(answer.hosts_html);
 	$.each({'zfsm-copysched': answer.server_options, 'zfsm-foldersched': answer.folder_options}, function(prefix, options) {
 		var server = $('#' + prefix + '-server');
 		server.children().slice(1).remove();
@@ -590,26 +577,39 @@ function zfsmSendServersShown(answer) {
 		zfsmEverySync(prefix);
 	});
 }
+// The button called value of the server or host called name, in the list as it is now: an answer can land after a redraw.
+function zfsmSendButton(name, value) {
+	return $('#zfsm-send-servers button').filter(function() { return this.dataset.name === name && this.value === value; });
+}
+// The row below a server's own with the line to add there, shown or hidden; within is anything in its rows, or in more than one server's.
+function zfsmSendLineShow(within, open) {
+	var row = $(within).closest('tbody');
+	row.find('.zfsm-send-line').prop('hidden', !open);
+	row.find('button[value="Key Line"]').attr('aria-expanded', String(open));
+}
+function zfsmSendLine(button) { zfsmSendLineShow(button, button.getAttribute('aria-expanded') !== 'true'); }
 function zfsmSendScan() {
 	var asked = {list: $('#zfsm-send-list').val(), host: $('#zfsm-send-host').val(), port: $('#zfsm-send-port').val()};
-	var found = $('#zfsm-send-found').css('color', '').text('Reading…');
+	var found = $('#zfsm-send-found').removeClass('zfsm-send-bad').text('Reading…');
 	var ask = ++zfsm_send_asked;
 	zfsm_send_found = null;
 	zfsmSendPost($.extend({cmd: 'replicascan'}, asked), function(answer) {
 		// An answer for an address or port changed since is dropped.
 		if (ask !== zfsm_send_asked) return;
-		if (answer.error) return found.css('color', '#e22828').text(answer.error);
+		if (answer.error) return found.addClass('zfsm-send-bad').text(answer.error);
 		zfsm_send_found = $.extend(asked, {key: answer.key, fingerprint: answer.fingerprint});
 		var add = $('<input type="button" value="Add" disabled>').on('click', zfsmSendAdd);
 		var match = $('<input type="checkbox">').on('change', function() { add.prop('disabled', !this.checked); });
-		var where = asked.list === 'hosts' ? ' matches the host\'s own key' : ' matches that server\'s Settings';
-		found.empty().append(document.createTextNode('Host key '+answer.fingerprint+' '), $('<label>').append(match, where), ' ', add);
+		var compare = asked.list === 'hosts' ? ['On that host, run ', $('<code>').text('ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub'), ' and compare.']
+			: ['Compare it with This Server\'s Host Key in that server\'s Settings.'];
+		found.empty().append($('<div class="zfsm-send-label">').text(asked.host+' answered with this host key'), $('<div class="zfsm-send-print">').text(answer.fingerprint),
+			$('<div>').append(compare), $('<div class="zfsm-send-bar">').append($('<label>').append(match, ' The keys are the same'), add));
 	});
 }
 // A changed address, port or kind needs its own host key read again; only a host has a user.
 function zfsmSendForget() { zfsm_send_asked++; zfsm_send_found = null; $('#zfsm-send-found').empty(); }
 $('#zfsm-send-host, #zfsm-send-port').on('input', zfsmSendForget);
-$('#zfsm-send-list').on('change', function() { zfsmSendForget(); $('#zfsm-send-user').prop('hidden', this.value !== 'hosts'); }).trigger('change');
+$('#zfsm-send-list').on('change', function() { zfsmSendForget(); $('#zfsm-send-user').parent().prop('hidden', this.value !== 'hosts'); }).trigger('change');
 function zfsmSendAdd() {
 	if (!zfsm_send_found) return;
 	var ask = zfsm_send_asked;
@@ -617,24 +617,43 @@ function zfsmSendAdd() {
 	found.children('.zfsm-send-refused').remove();
 	// Off while it runs: a second click would answer "already a server here" for an Add that worked.
 	var controls = found.find('input').prop('disabled', true);
-	zfsmSendPost($.extend({cmd: 'replicaadd', name: $('#zfsm-send-name').val(), user: $('#zfsm-send-user').val()}, zfsmSendChosen(), zfsm_send_found), function(answer) {
-		if (!answer.error) zfsmSendServersShown(answer);
+	var name = $('#zfsm-send-name').val();
+	zfsmSendPost($.extend({cmd: 'replicaadd', name: name, user: $('#zfsm-send-user').val()}, zfsmSendChosen(), zfsm_send_found), function(answer) {
+		if (!answer.error) {
+			zfsmSendServersShown(answer);
+			// The next step is to add its line there.
+			zfsmSendLineShow(zfsmSendButton(name, 'Key Line'), true);
+		}
 		// A host key read since keeps its fields and its Add.
 		if (ask !== zfsm_send_asked) return;
 		if (answer.error) {
 			// Add and its ticked box come back: a name put right is added without reading the host key again.
 			controls.prop('disabled', false);
-			return found.append($('<span class="zfsm-send-refused" style="color:#e22828">').text(' '+answer.error));
+			return found.append($('<div class="zfsm-send-refused zfsm-send-bad">').text(answer.error));
 		}
 		zfsm_send_found = null;
 		found.empty();
 		$('#zfsm-send-name, #zfsm-send-host').val('');
 	});
 }
+// Asks first, as zfsmScheduleRemoveDialog does.
+function zfsmSendRemoveDialog(button) {
+	var data = button.dataset, name = zfsmEscape(data.name);
+	zfsmFormDialog({
+		title: '<strong>Remove ' + (data.list === 'hosts' ? 'Host' : 'Server') + '<br>' + name + '</strong>',
+		html: '<p style="margin:.2em 0 .8em">Schedules that copy to ' + name + ' fail until it is added again. The copies there, and this server\'s line in its authorized keys, stay.</p>',
+		showCancelButton: true, confirmButtonText: 'Remove'
+	}).then(function(result) {
+		button.focus();
+		if (result.isConfirmed) zfsmSendRemove(data.name, data.list);
+	});
+}
 function zfsmSendRemove(name, list) {
+	var at = zfsmListPlace('#zfsm-send-servers', document.activeElement);
 	zfsmSendPost($.extend({cmd: 'replicaremove', name: name, list: list}, zfsmSendChosen()), function(answer) {
-		$('#zfsm-send-' + (list === 'hosts' ? 'hosts' : 'servers') + '-status').text(answer.error || '');
-		if (!answer.error) zfsmSendServersShown(answer);
+		if (answer.error) return $('#zfsm-send-servers-status').text(answer.error);
+		zfsmSendServersShown(answer);
+		if (at >= 0 && document.activeElement === document.body) zfsmListFocus('#zfsm-send-servers', at, 'Remove');
 	});
 }
 // Every Dataset's Saves and the list's buttons, one at a time, as an answer can redraw the list: all are off until it lands.
@@ -651,13 +670,13 @@ function zfsmSchedulesSend(data, done) {
 		done(answer);
 	});
 }
-// The place in the list of the row that holds element, or -1; and focus a redraw dropped from that place: to the button called name of the
-// row now there, else of the last row, or that row's first button when it has none of that name.
-function zfsmSchedulesPlace(element) {
-	return $('#zfsm-schedules tbody').index($(element).closest('#zfsm-schedules tbody'));
+// The place in list (#zfsm-schedules or #zfsm-send-servers) of the row that holds element, or -1; and focus a redraw dropped from that place: to
+// the button called name of the row now there, else of the last row, or that row's first button when it has none of that name.
+function zfsmListPlace(list, element) {
+	return $(list + ' tbody').index($(element).closest(list + ' tbody'));
 }
-function zfsmSchedulesFocus(at, name) {
-	var rows = $('#zfsm-schedules tbody'), buttons = rows.eq(Math.min(at, rows.length - 1)).find('button');
+function zfsmListFocus(list, at, name) {
+	var rows = $(list + ' tbody'), buttons = rows.eq(Math.min(at, rows.length - 1)).find('button');
 	var named = buttons.filter(function() { return this.value === name; });
 	(named.length ? named : buttons).first().trigger('focus');
 }
@@ -679,16 +698,16 @@ function zfsmScheduleRemoveDialog(button) {
 }
 // Why not shows under the list.
 function zfsmScheduleRemove(id) {
-	var at = zfsmSchedulesPlace(document.activeElement);
+	var at = zfsmListPlace('#zfsm-schedules', document.activeElement);
 	zfsmSchedulesSend({cmd: 'scheduleremove', id: id}, function(answer) {
 		zfsmSchedulesStatus(answer);
-		if (at >= 0 && document.activeElement === document.body) zfsmSchedulesFocus(at, 'Remove');
+		if (at >= 0 && document.activeElement === document.body) zfsmListFocus('#zfsm-schedules', at, 'Remove');
 	});
 }
 // Edit, from its button's data (zfsmScheduleEditButton): Every Dataset's goes to its fields above. A dataset's own opens its Schedules dialog
 // (ZFSMScheduleOpen.js); once that closes the list is read again, as Take Over and Folder Copy in it save before its own Save.
 function zfsmScheduleEdit(button) {
-	var data = button.dataset, at = zfsmSchedulesPlace(button);
+	var data = button.dataset, at = zfsmListPlace('#zfsm-schedules', button);
 	if (data.fields) {
 		var every = document.getElementById(data.fields + '-every');
 		every.scrollIntoView({block: 'center'});
@@ -702,7 +721,7 @@ function zfsmScheduleEdit(button) {
 			if (document.activeElement !== document.body && !$(document.activeElement).closest('.swal2-hide').length) return;
 			var edit = zfsmSchedulesButton(button);
 			if (edit.length) edit.trigger('focus');
-			else zfsmSchedulesFocus(at, 'Edit');
+			else zfsmListFocus('#zfsm-schedules', at, 'Edit');
 		});
 	});
 }
@@ -826,11 +845,18 @@ function zfsmEverySave(prefix, cmd) {
 	$('#' + prefix + '-every, #' + prefix + '-server, #' + prefix + '-copy').on('change', function() { zfsmEverySync(prefix); });
 	zfsmEverySync(prefix);
 });
-function zfsmSendTest(name, id, list) {
-	var status = $(document.getElementById(id)).css('color', '').text('Asking…');
-	zfsmSendPost({cmd: 'replicatest', name: name, list: list}, function(answer) {
-		if (answer.error) return status.css('color', '#e22828').text(answer.error);
-		status.text(answer.said);
+// Asks once at a time: a second answer, that it was only just tried, would replace the first's reason.
+function zfsmSendTest(button) {
+	var data = button.dataset, cell = $(button).closest('tr').find('.zfsm-send-test');
+	if (cell.attr('aria-busy') === 'true') return;
+	cell.attr('aria-busy', 'true').text('Asking…');
+	zfsmSendPost({cmd: 'replicatest', name: data.name, list: data.list}, function(answer) {
+		var row = zfsmSendButton(data.name, 'Test').closest('tr');
+		var ready = !answer.error;
+		var note = answer.error || answer.said.replace(/^Ready: ./, function(start) { return start.slice(-1).toUpperCase(); });
+		row.find('.zfsm-send-test').removeAttr('aria-busy').empty().append($('<i aria-hidden="true">').addClass(ready ? 'fa fa-check zfsm-send-good' : 'fa fa-times zfsm-send-bad'),
+			ready ? ' Ready' : ' Test failed', $('<div>').addClass(ready ? 'zfsm-sched-note' : 'zfsm-send-why').text(note));
+		if (answer.refused) zfsmSendLineShow(row, true);
 	});
 }
 // Accept Replicas Into, checked on load too (no change event) so the saved value shows its warning; an answer for a value changed since is dropped.
