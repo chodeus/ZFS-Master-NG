@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Settings: icon names show at their icons, and the help pointer only on the label text (#261) (c0df56d)
+
 ## 2026.12.28.2 (beta)
 
 - Improved: In Settings, the servers and hosts copies can go to are in one table, with a Key Line to copy, Test and Remove
