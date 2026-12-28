@@ -180,10 +180,17 @@ function zfsmPreviewRemove($names) {
 	foreach ($names as $name) {
 		$result = runProcess('zfs', array('destroy', $name));
 		if (($result['code'] ?? 1) !== 0 && !zfsmDatasetMissingSaid($result['output'] ?? '')) return array('stopped' => $name, 'why' => zfsmCommandError($result, 'zfs destroy failed'));
-		// zfs keeps the folder of a mountpoint set on the dataset itself (the top's): left, the next preview's name would move on to -2.
-		@rmdir(zfsmPreviewMountpoint($name));
+		zfsmPreviewTidy(zfsmPreviewMountpoint($name));
 	}
 	return array('stopped' => null, 'why' => '');
+}
+
+// zfs keeps the folder of a mountpoint set on the dataset itself (the top's): left, the next preview's name would move on to -2. The folders
+// above it, ZFSM_PREVIEW_ROOT the last, go too once empty: File Manager would offer them as a place to copy to.
+function zfsmPreviewTidy($folder) {
+	for (; zfsmUnderAny($folder, array(ZFSM_PREVIEW_ROOT)); $folder = dirname($folder)) {
+		if (is_dir($folder) && !@rmdir($folder)) return;
+	}
 }
 
 // 'props': $zdataset and each dataset below it, name => property => array(value, source), of $properties (origin, mountpoint and the mark

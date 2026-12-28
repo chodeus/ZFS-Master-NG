@@ -42,6 +42,8 @@
 @media (hover:none){.zfsm-sched-icon button:focus+small{display:block}}
 .zfsm-sched-buttons div:hover small{display:none}
 .zfsm-sched-buttons div:hover .zfsm-sched-icon:hover small{display:block}
+/* A fingerprint or a sender's name has no space to wrap at: on a phone it would run past the section's edge. */
+.zfsm-section #zfsm-replica-hostkey,.zfsm-section #zfsm-replica-keys{white-space:normal;overflow-wrap:anywhere}
 /* Settings' servers and hosts, in the Schedules list's table, and the line to add there in a row of its own. */
 .zfsm-send-block{margin:14px 0 6px}
 .zfsm-send-block #zfsm-send-key-status:not(:empty){display:inline-block;margin-bottom:10px}
