@@ -1,11 +1,12 @@
 // Real browser, real input: a label's hint shows on hover, on keyboard focus and on any focus on a touch screen, and goes when the pointer leaves
-// a label a click focused (a click on a Settings label opens Unraid's help). The schedule list's icons show one name at a time. Usage: tip_focus_render_test.cjs <webgui-tree>; php on PATH, CHROME to override the browser path.
+// a label a click focused (a click on a Settings label opens Unraid's help). The rest of a label's cell does none of it. The schedule list's icons show one name at a time. Usage: tip_focus_render_test.cjs <webgui-tree>; php on PATH, CHROME to override the browser path.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {execFileSync, spawn} = require('node:child_process');
+const helpBinder = require('./help_binder.cjs');
 // A Node test whose await never settles exits 0: only the last line clears this.
 process.exitCode = 1;
 const plugin = path.resolve(__dirname, '../zfs.master');
@@ -31,7 +32,7 @@ const to = settings.indexOf(`$('textarea[name="exclusion"]')`);
 assert.ok(from > 0 && to > from, 'the script that marks the labels found in ZFSMasterSettings.page');
 const sizeTip = settings.match(/'size_units' => _\('([^']+)'\)/);
 assert.ok(sizeTip, 'ZFSMasterSettings.page has a hint for Size Units');
-const mount = fs.readFileSync(path.join(plugin, 'frontend/ZFSMCreateDataset.php'), 'utf8').match(/<dl><dt class="zfsm-tip"[^>]*>Mount:<\/dt>.*?<\/dl>/);
+const mount = fs.readFileSync(path.join(plugin, 'frontend/ZFSMCreateDataset.php'), 'utf8').match(/<dl><dt class="zfsm-tip"[^>]*>(?:<span>)?Mount:.*?<\/dl>/);
 assert.ok(mount, 'the Create Dataset dialog has no Mount row with a hint');
 // Settings' schedule list with one row that has all four icons.
 const icons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {} require $argv[1]; $job = json_decode($argv[2], true); echo zfsmScheduleRowHtml($job, array($job["id"] => $job), array("snap_pattern" => "Ymd-His", "snap_prefix" => "", "snap_utc" => "1"), time());',
@@ -93,6 +94,7 @@ async function check(theme, width, work) {
   fs.writeFileSync(file, `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 ${[...base, theme].map(sheet => `<link rel="stylesheet" href="${pathToFileURL(sheet).href}">`).join('\n')}
 <link rel="stylesheet" href="${pathToFileURL(path.join(plugin, 'styles/zfsm-forms.css')).href}">
+<style>.inline_help{display:none}/* From the layout page before 7.2. */</style>
 <script src="${pathToFileURL(jquery).href}"></script></head><body>${body}</body></html>`);
   const {child, send, exited} = launch(file, width, path.join(work, `profile-${width}`));
   const where = `${path.basename(theme)} at ${width}`;
@@ -117,7 +119,12 @@ ${[...base, theme].map(sheet => `<link rel="stylesheet" href="${pathToFileURL(sh
     }
     assert.ok(loaded, `${where}: the page never loaded`);
     await run('document.fonts.ready.then(() => true)');
-    const labels = await run(`[...document.querySelectorAll('.zfsm-tip')].map(dt => { const box = dt.getBoundingClientRect(); return {name: dt.textContent, tip: dt.dataset.tip, x: box.left + box.width / 2, y: box.top + box.height / 2}; })`);
+    const labels = await run(`[...document.querySelectorAll('.zfsm-tip')].map(dt => {
+      const box = dt.getBoundingClientRect(), range = document.createRange();
+      range.selectNodeContents(dt);
+      const text = range.getBoundingClientRect(), before = text.left - box.left, after = box.right - text.right;
+      return {name: dt.textContent, tip: dt.dataset.tip, x: text.left + text.width / 2, y: text.top + text.height / 2, room: Math.max(before, after), beside: before > after ? text.left - before / 2 : text.right + after / 2};
+    })`);
     assert.deepEqual(labels.map(label => label.name), ['Size Units:', 'Mount:'], `${where}: both labels rendered`);
     const shown = index => run(`getComputedStyle(document.querySelectorAll('.zfsm-tip')[${index}], '::after').content`);
     const focused = () => run(`document.activeElement.classList.contains('zfsm-tip') ? document.activeElement.textContent : document.activeElement.tagName`);
@@ -131,7 +138,9 @@ ${[...base, theme].map(sheet => `<link rel="stylesheet" href="${pathToFileURL(sh
     assert.equal(await run(`matchMedia('(hover: hover) and (pointer: fine)').matches`), true, `${where}: the page sees a mouse`);
 
     for (const [index, label] of labels.entries()) {
-      await away();
+      assert.ok(label.room > 40, `${where}: ${label.name} has only ${label.room}px beside its text`);
+      await mouse('mouseMoved', label.beside, label.y);
+      assert.equal(await shown(index), 'none', `${where}: hovering beside ${label.name} showed its hint`);
       await mouse('mouseMoved', label.x, label.y);
       assert.equal(await shown(index), JSON.stringify(label.tip), `${where}: hovering ${label.name} shows its hint`);
       await mouse('mousePressed', label.x, label.y);
@@ -182,6 +191,16 @@ ${[...base, theme].map(sheet => `<link rel="stylesheet" href="${pathToFileURL(sh
     await click(at[2]);
     await away();
     assert.deepEqual([await icon(), await names()], ['Edit', 'Edit'], `${where}: on a touch screen, a tapped icon shows its name with no hover`);
+    // Last, as the help moves the rows below it: Unraid's help cursor and click, on the label's text only.
+    await run(`jQuery.fx.off = true; ${helpBinder(dynamix)} true`);
+    const helped = async (x, y) => {
+      const cursor = await run(`getComputedStyle(document.elementFromPoint(${x}, ${y})).cursor`);
+      await mouse('mousePressed', x, y);
+      await mouse('mouseReleased', x, y);
+      return [cursor === 'help', await run(`document.querySelector('.inline_help').getClientRects().length > 0`)];
+    };
+    assert.deepEqual(await helped(labels[0].beside, labels[0].y), [false, false], `${where}: beside ${labels[0].name}, the help cursor shows or a click opens Unraid's help`);
+    assert.deepEqual(await helped(labels[0].x, labels[0].y), [true, true], `${where}: on ${labels[0].name}, the help cursor shows and a click opens Unraid's help`);
     await send('Browser.close').catch(() => {});
   } finally {
     // Its profile folder is removed next: Chrome must be gone first.

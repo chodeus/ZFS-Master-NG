@@ -59,6 +59,7 @@ ${add}
 window.addEventListener('load', () => {
   const answers = {replicatest: post => post.list === 'hosts' ? {said: 'Ready: copies to datasets (OpenZFS 2.4.4) and to folders (rsync 3.5.0), as backup-operator through sudo'}
     : {error: 'tower does not accept this server\\'s key: copy its Key Line, in Settings here, into its root user\\'s SSH authorized keys, and Apply there', refused: true},
+    replicakey: () => ({key_html: '', servers_html: document.getElementById('zfsm-send-servers').innerHTML}),
     replicascan: () => ({key: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:4tWkPm8qLzV1c9eXyR0bGh7sJd2uNf5oTa3iKw6ZxQE'})};
   window.zfsmSendPost = (post, then) => then(answers[post.cmd](post));
   const box = element => element.getBoundingClientRect(), shown = element => element.getClientRects().length > 0;
@@ -66,7 +67,7 @@ window.addEventListener('load', () => {
   const wide = () => document.documentElement.scrollWidth - document.documentElement.clientWidth;
   const section = document.querySelector('.zfsm-section'), scroll = document.querySelector('.zfsm-table-scroll'), button = (row, value) => row.querySelector('button[value="' + value + '"]');
   const rows = [...document.querySelectorAll('.zfsm-send-table tbody')];
-  const out = {start: {wide: wide(), scroll: scroll.scrollWidth - scroll.clientWidth, shownLines: rows.map(row => shown(row.querySelector('.zfsm-send-line'))), user: shown(document.getElementById('zfsm-send-user'))}};
+  const out = {start: {blank: Math.round(box(document.getElementById('zfsm-send-key').parentElement).height), wide: wide(), scroll: scroll.scrollWidth - scroll.clientWidth, shownLines: rows.map(row => shown(row.querySelector('.zfsm-send-line'))), user: shown(document.getElementById('zfsm-send-user'))}};
   // How many lines an ordinary name and address take, the user's name on its own at most, and the space right of the kind.
   const lines = (node, from) => { const text = document.createRange(); text.setStart(node, from); text.setEnd(node, node.length); return new Set([...text.getClientRects()].map(part => Math.round(part.top))).size; };
   const whole = row => { const [, name, address] = row.querySelectorAll('td'), last = [...address.childNodes].filter(node => node.nodeType === 3).pop(); return [lines(name.firstChild, 0), lines(last, 0)]; };
@@ -80,13 +81,14 @@ window.addEventListener('load', () => {
     return {names: icons.map(icon => icon.value), tops: new Set(icons.map(icon => Math.round(box(icon).top))).size, inside: icons.every(icon => inside(icon, scroll)),
       glyphs: icons.every(icon => getComputedStyle(icon.firstElementChild, '::before').content.length === 3)};
   });
-  // The name each icon shows with keyboard focus.
+  // The name each icon shows with keyboard focus: in its own cell and in view, at one of the icon's sides, above it; on a phone's card, below it.
   out.focus = rows.flatMap(row => [...row.querySelectorAll('.zfsm-sched-buttons button')]).map(icon => {
     icon.focus({focusVisible: true});
-    const name = [...document.querySelectorAll('.zfsm-sched-buttons small')].filter(shown), text = document.createRange();
-    if (name.length !== 1) return name.length + ' names';
-    text.selectNodeContents(name[0]);
-    return box(text).left >= box(scroll).left && box(text).right <= box(scroll).right && box(text).top >= box(icon).bottom - 1 ? name[0].textContent : name[0].textContent + ' out of view';
+    const names = [...document.querySelectorAll('.zfsm-sched-buttons small')].filter(shown), name = names[0];
+    if (names.length !== 1) return names.length + ' names';
+    const at = box(name), of = box(icon), view = box(scroll), cell = box(icon.closest('td'));
+    if (at.left < cell.left || at.right > cell.right || at.top < view.top || at.bottom > view.bottom) return name.textContent + ' out of view';
+    return (matchMedia('(max-width:768px)').matches ? at.top >= of.bottom : at.bottom <= of.top) && [at.left - of.left, at.right - of.right].some(off => Math.abs(off) < 1) ? name.textContent : name.textContent + ' not at its icon';
   });
   document.activeElement.blur();
   rows.forEach(row => button(row, 'Test').click());
@@ -105,6 +107,9 @@ window.addEventListener('load', () => {
   out.add = {fields: fields.map(field => shown(field) && inside(field, card)), bottoms: new Set(fields.map(field => Math.round(box(field.lastElementChild).bottom))).size, tops: new Set(fields.map(field => { const name = document.createRange(); name.selectNode(field.firstChild); return Math.round(box(name).top); })).size, found: document.getElementById('zfsm-send-found').textContent,
     inside: [...document.querySelectorAll('#zfsm-send-found *')].every(part => inside(part, card)), add: document.querySelector('#zfsm-send-found input[type=button]').disabled};
   out.end = {wide: wide(), scroll: scroll.scrollWidth - scroll.clientWidth, card: [Math.round(box(card).left - box(section).left), Math.round(box(section).right - box(card).right)]};
+  zfsmSendKey();
+  const made = document.createRange(); made.selectNodeContents(document.getElementById('zfsm-send-key-status'));
+  out.key = {said: made.toString(), gap: Math.round(box(document.querySelector('.zfsm-send-table')).top - box(made).bottom)};
   const pre = document.createElement('pre'); pre.id = 'zfsm-result'; pre.hidden = true; pre.textContent = JSON.stringify(out);
   document.documentElement.appendChild(pre);
 });
@@ -115,6 +120,7 @@ window.addEventListener('load', () => {
     const at = `${theme} at ${width}`;
     assert.ok(match, `${at}: the section did not render, or its script failed`);
     const seen = JSON.parse(match[1].replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'));
+    assert.equal(seen.start.blank, 0, `${at}: a server that has its key shows ${seen.start.blank}px of blank line above the table`);
     assert.deepEqual([seen.start.wide <= 0, seen.start.scroll <= 0, seen.start.shownLines, seen.start.user], [true, true, [false, false, false], false], `${at}: all of it is in view, each line and a server's User hidden`);
     assert.deepEqual([seen.whole, seen.wholeTested], Array(2).fill(Array(2).fill([1, 1])), `${at}: an ordinary name and address stay whole, beside Test's answers too`);
     if (width === 500) assert.ok(seen.kind.every(gap => gap <= 20), `${at}: each kind is at its card's right edge: ${seen.kind}`);
@@ -128,6 +134,8 @@ window.addEventListener('load', () => {
     assert.match(seen.add.found, /^192\.168\.100\.122 answered with this host keySHA256:4tWkPm8qLzV1c9eXyR0bGh7sJd2uNf5oTa3iKw6ZxQEOn that host, run ssh-keygen -lf \/etc\/ssh\/ssh_host_ed25519_key\.pub and compare\./, at);
     if (width === 1280) assert.deepEqual([seen.add.bottoms, seen.add.tops], [1, 1], `${at}: the fields and their names line up`);
     assert.deepEqual([seen.end.wide <= 0, seen.end.scroll <= 0, seen.end.card[0] === seen.end.card[1]], [true, true, true], `${at}: with all of it open it is still in view: ${JSON.stringify(seen.end)}`);
+    assert.equal(seen.key.said, 'This server has its key. Each server and host needs its line, shown below.', at);
+    assert.ok(seen.key.gap >= 8 && seen.key.gap <= 24, `${at}: ${seen.key.gap}px between what Make This Server's Key said and the table`);
     checked++;
   }
   assert.equal(checked, 8);

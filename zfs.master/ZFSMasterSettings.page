@@ -521,8 +521,8 @@ var zfsm_tips = <?=zfsmJson(array(
 	'replica_keep' => _('Which snapshots each copy received here keeps, by the rules of Snapshots To Keep. Empty keeps all.'),
 ), JSON_HEX_TAG | JSON_HEX_AMP)?>;
 $('details.zfsm-section dl').each(function() {
-	var name = $(this).find('[name]').attr('name');
-	if (zfsm_tips[name]) $(this).children('dt').addClass('zfsm-tip').attr({'data-tip': zfsm_tips[name], tabindex: 0});
+	var name = $(this).find('[name]').attr('name'), labels = $(this).children('dt').addClass('zfsm-label').wrapInner('<span></span>');
+	if (zfsm_tips[name]) labels.addClass('zfsm-tip').attr({'data-tip': zfsm_tips[name], tabindex: 0});
 });
 $('textarea[name="exclusion"]').on('change', function() {
 	$.post(zfsmAdminUrl, {cmd: 'validateexclusion', pattern: $(this).val()}, function(answer) {
