@@ -38,7 +38,9 @@ function zfsmTestScheduleCell($node) {
 			$lines[] = zfsmTestScheduleCell($child);
 			$lines[] = '';
 		} elseif ($child->nodeName === 'small') {
-			$lines[count($lines) - 1] .= ' ['.$child->nodeValue.'] ';
+			$lines[count($lines) - 1] .= '['.$child->nodeValue.']';
+		} elseif ($child->nodeName === 'span' && $child->getAttribute('class') === 'zfsm-sched-icon') {
+			$lines[count($lines) - 1] .= ' '.zfsmTestScheduleCell($child).' ';
 		} else {
 			$lines[count($lines) - 1] .= $child->nodeName === '#text' ? $child->nodeValue : zfsmTestScheduleCell($child);
 		}

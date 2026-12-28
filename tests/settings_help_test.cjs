@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {JSDOM} = require('jsdom');
 const {execFileSync} = require('node:child_process');
+const helpBinder = require('./help_binder.cjs');
 const tree = path.resolve(process.argv[2]);
 const dynamix = [path.join(tree, 'emhttp/plugins/dynamix'), path.join(tree, 'plugins/dynamix')].find(fs.existsSync);
 assert.ok(dynamix, 'webGUI not found under ' + tree);
@@ -22,12 +23,9 @@ const render = ['php', '-n', '-d', 'display_errors=stderr', '-r', `$inc = $argv[
 const image = process.env.PHP_IMAGE;
 const html = image ? execFileSync('docker', ['run', '--rm', '-v', `${dynamix}:${dynamix}:ro`, '-v', `${page}:${page}:ro`, image, ...render], {encoding: 'utf8'})
   : execFileSync(render[0], render.slice(1), {encoding: 'utf8'});
-const layout = ['include/DefaultPageLayout/BodyInlineJS.php', 'include/DefaultPageLayout.php'].map(name => path.join(dynamix, name)).find(fs.existsSync);
-const source = fs.readFileSync(layout, 'utf8');
-const start = source.indexOf("$('blockquote.inline_help').each(function(i) {");
-assert.ok(start > 0, 'no help binder in ' + layout);
-let end = source.indexOf('(', start + 30), depth = 0;
-do depth += {'(': 1, ')': -1}[source[end++]] || 0; while (depth > 0);
+const settings = fs.readFileSync(page, 'utf8');
+const marks = settings.slice(settings.indexOf("$('details.zfsm-section dl').each("), settings.indexOf(`$('textarea[name="exclusion"]')`));
+assert.ok(marks.startsWith('$('), 'the script that marks the labels found in ZFSMasterSettings.page');
 
 const {window} = new JSDOM(html, {runScripts: 'outside-only'});
 window.eval(fs.readFileSync(path.join(dynamix, 'javascript/dynamix.js'), 'utf8'));
@@ -37,12 +35,14 @@ assert.ok(helps.length > 20, `Markdown made ${helps.length} help blocks`);
 // Each click records the help it opens, in place of Unraid's slide.
 let opened = [];
 $.fn.toggle = function() { opened.push(...this.get()); return this; };
-window.eval(source.slice(start, end) + ';');
+// The page's script marks its labels before Unraid's, which waits for the document.
+window.eval('var zfsm_tips = {};' + marks);
+window.eval(helpBinder(dynamix));
 const words = help => help.textContent.trim().split(/\s+/).slice(0, 5).join(' ');
 const labels = new Map(helps.map(help => [help, []]));
 for (const dt of $('dt').get().filter(dt => dt.style.cursor === 'help')) {
   opened = [];
-  $(dt).trigger('click');
+  $(dt).children('span').trigger('click');
   for (const help of opened) labels.get(help).push(dt.textContent.trim());
   assert.ok(opened.length <= 1, `${dt.textContent.trim()} opens ${opened.length} helps: ${opened.map(words).join(' / ')}`);
 }
@@ -72,9 +72,8 @@ window.document.head.appendChild(style);
 for (const id of ['zfsm-snapsched-every', 'zfsm-copysched-every', 'zfsm-foldersched-every']) $('#' + id).append(['off', 'hourly', 'days', 'cron', 'start'].map(value => `<option value="${value}">`).join(''));
 $('#zfsm-copysched-server').append('<option value=""></option><option value="nas"></option><option value="box" data-host></option>');
 $('#zfsm-foldersched-copy').append('<option value="mirror"></option><option value="versions"></option>');
-const script = fs.readFileSync(page, 'utf8');
-const from = script.indexOf('// Replicate To Other Servers:');
-window.eval(script.slice(from, script.indexOf('</script>', from)));
+const from = settings.indexOf('// Replicate To Other Servers:');
+window.eval(settings.slice(from, settings.indexOf('</script>', from)));
 const buttonPage = fs.readFileSync(path.join(dynamix, 'HelpButton.page'), 'utf8');
 const button = buttonPage.indexOf('function HelpButton()');
 assert.ok(button > 0, 'no HelpButton in ' + dynamix);

@@ -408,7 +408,7 @@ assert.deepEqual([failedSwitch.result.body, failedSwitch.result.icon], ['  t
 // Copy: the clipboard API where the page is secure, the older copy command where it is plain HTTP or the API fails; the field stays selected.
 const copying = load([]);
 copying.window.eval(fs.readFileSync(path.join(frontend, 'ZFSMDialogs.js'), 'utf8'));
-const copyCase = async ({secure, api, older}) => {
+const copyCase = async ({secure, api, older, then}) => {
   const {window} = copying;
   window.document.body.insertAdjacentHTML('beforeend', '<div id="copy-case"><input id="zfsm-preview-path" readonly value="/mnt/zfsm-preview/tank/data-preview-a"> <button type="button">Copy</button></div>');
   const writes = [];
@@ -416,19 +416,28 @@ const copyCase = async ({secure, api, older}) => {
   Object.defineProperty(window.navigator, 'clipboard', {value: api && {writeText: text => { writes.push(text); return api === 'ok' ? Promise.resolve() : Promise.reject(new Error('denied')); }}, configurable: true});
   window.document.execCommand = command => { if (older === 'throws') throw new Error(command); writes.push(command); return older; };
   const button = window.document.querySelector('#copy-case button');
-  window.zfsmCopyField(button, window.document.getElementById('zfsm-preview-path'));
-  await new Promise(resolve => window.setTimeout(resolve, 0));
   const field = window.document.getElementById('zfsm-preview-path');
+  const timers = [];
+  window.setTimeout = (run, wait) => timers.push({run, wait});
+  window.clearTimeout = timer => { if (timer) timers[timer - 1] = null; };
+  const click = async () => { window.zfsmCopyField(button, field); await new Promise(resolve => setTimeout(resolve, 0)); };
+  await click();
   const said = [button.textContent, writes, field.selectionStart === 0 && field.selectionEnd === field.value.length];
+  if (then) { window.document.execCommand = () => then === 'copied'; await click(); }
+  const waits = timers.filter(Boolean);
+  waits.forEach(timer => timer.run());
+  said.push([waits.map(timer => timer.wait), button.textContent]);
   window.document.getElementById('copy-case').remove();
   return said;
 };
 const copied = '/mnt/zfsm-preview/tank/data-preview-a';
-assert.deepEqual(await copyCase({secure: true, api: 'ok', older: true}), ['Copied', [copied], true], 'a secure page copies through the clipboard API');
-assert.deepEqual(await copyCase({secure: true, api: 'denied', older: true}), ['Copied', [copied, 'copy'], true], 'a refused API falls back to the copy command');
-assert.deepEqual(await copyCase({secure: false, api: 'ok', older: true}), ['Copied', ['copy'], true], 'plain HTTP uses the copy command');
-assert.deepEqual(await copyCase({secure: false, api: null, older: false}), ['Select it and copy', ['copy'], true], 'a copy command that did nothing says so, the path selected');
-assert.deepEqual(await copyCase({secure: false, api: null, older: 'throws'}), ['Select it and copy', [], true], 'and so does one that throws');
+assert.deepEqual(await copyCase({secure: true, api: 'ok', older: true}), ['Copied', [copied], true, [[3000], 'Copy']], 'a secure page copies through the clipboard API, and the button is Copy again 3 seconds later');
+assert.deepEqual(await copyCase({secure: true, api: 'denied', older: true}), ['Copied', [copied, 'copy'], true, [[3000], 'Copy']], 'a refused API falls back to the copy command');
+assert.deepEqual(await copyCase({secure: false, api: 'ok', older: true}), ['Copied', ['copy'], true, [[3000], 'Copy']], 'plain HTTP uses the copy command');
+assert.deepEqual(await copyCase({secure: false, api: null, older: false}), ['Select it and copy', ['copy'], true, [[], 'Select it and copy']], 'a copy command that did nothing says so, the path selected');
+assert.deepEqual(await copyCase({secure: false, api: null, older: 'throws'}), ['Select it and copy', [], true, [[], 'Select it and copy']], 'and so does one that throws');
+assert.deepEqual((await copyCase({secure: false, api: null, older: true, then: 'failed'})).pop(), [[], 'Select it and copy'], 'a second click that copies nothing keeps its own words past the first one\'s 3 seconds');
+assert.deepEqual((await copyCase({secure: false, api: null, older: true, then: 'copied'})).pop(), [[3000], 'Copy'], 'a second copy starts its own 3 seconds');
 
 // The row's icons act as buttons: Enter and Space press them, other keys pass through.
 const keys = load([['a', 1, 1]]);

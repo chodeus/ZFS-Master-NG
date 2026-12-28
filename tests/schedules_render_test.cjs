@@ -84,20 +84,19 @@ window.addEventListener('load', () => {
   const buttons = [...copy.querySelectorAll('button')];
   const list = {page: document.documentElement.scrollWidth - document.documentElement.clientWidth, scroll: scroll.scrollWidth - scroll.clientWidth,
     keep: lines(rows[0].cells[5].firstElementChild), buttons: rows.map(row => {
-      const cell = row.cells[6], places = [...cell.querySelectorAll('button')].map(button => button.getBoundingClientRect()), of = (side, place) => [...new Set(places.map(p => Math.round(p[side])))].sort((a, b) => a - b).indexOf(Math.round(place[side]));
-      return places.map(place => 'ab'[of('left', place)] + (of('top', place) + 1)).join(' ');
+      const icons = [...row.cells[6].querySelectorAll('button')], places = icons.map(icon => icon.getBoundingClientRect());
+      return {names: icons.map(icon => icon.value).join(), lines: new Set(places.map(place => Math.round(place.top))).size, end: Math.round(row.cells[6].getBoundingClientRect().right - places.pop().right)};
     }), column: Math.round(copy.cells[6].getBoundingClientRect().width),
     dash: getComputedStyle(rows[0].cells[2], '::before').content, warning: Math.round(document.querySelector('td[colspan="7"]').getBoundingClientRect().width - copy.getBoundingClientRect().width)};
-  // The name each icon shows with keyboard focus, and where: in its own cell, clear of the icons.
+  // The name each icon shows with keyboard focus, and where: above the icon, at one of its sides, in its own cell and in view.
   list.names = [...document.querySelectorAll('.zfsm-sched-buttons button')].map(button => {
     button.closest('td').scrollIntoView({inline: 'end'});
     button.focus({focusVisible: true});
-    const shown = [...document.querySelectorAll('.zfsm-sched-buttons small')].filter(name => name.getClientRects().length), text = document.createRange(), icon = button.getBoundingClientRect();
-    if (shown.length) text.selectNodeContents(shown[0]);
-    const name = text.getBoundingClientRect(), cell = button.closest('td').getBoundingClientRect(), icons = button.parentElement.getBoundingClientRect(), view = scroll.getBoundingClientRect();
+    const shown = [...document.querySelectorAll('.zfsm-sched-buttons small')].filter(name => name.getClientRects().length), icon = button.getBoundingClientRect();
+    const name = (shown[0] || document.body).getBoundingClientRect(), view = scroll.getBoundingClientRect(), cell = button.closest('td').getBoundingClientRect();
     return {name: button.value, shown: shown.map(name => name.textContent).join(), glyph: getComputedStyle(button.firstElementChild, '::before').content.length === 3,
-      size: [Math.round(icon.width), Math.round(icon.height)].join(), under: name.top >= icons.bottom - 1, inside: name.bottom <= Math.min(cell.bottom, view.bottom) && name.left >= cell.left && name.right <= Math.min(cell.right, view.right),
-      centred: Math.abs((name.left + name.right) - (icons.right - 64 + icons.right)) <= 2, plain: shown.length > 0 && getComputedStyle(shown[0]).color === getComputedStyle(button.closest('td')).color};
+      size: [Math.round(icon.width), Math.round(icon.height)].join(), above: Math.round(icon.top - name.bottom), side: [name.left - icon.left, name.right - icon.right].some(off => Math.abs(off) < 1),
+      inside: name.top >= view.top && name.left >= Math.max(cell.left, view.left) && name.right <= Math.min(cell.right, view.right)};
   });
   document.activeElement.blur();
   scroll.scrollLeft = 0;
@@ -137,11 +136,11 @@ window.addEventListener('load', () => {
     // A phone scrolls the table on its own (.zfsm-table-scroll); a desktop has room for it all.
     if (width === 1280) assert.equal(list.keep, 1, `${at}: the newest 2 takes ${list.keep} lines`);
     if (width === 1280) assert.ok(list.scroll <= 0, `${at}: the table is ${list.scroll}px wider than the section`);
-    // a is the left column, b the right, 1 the upper line: Remove is always on the right.
-    assert.deepEqual(list.buttons, ['a1 b1', 'a1 b1', 'a1 b1', 'a1 b1 a2 b2', 'a1 b1 b2', 'a1 b1', 'a1 b1'], `${at}: the icons are not two to a line`);
-    assert.ok(list.column <= 95, `${at}: the icons' column is ${list.column}px wide`);
+    assert.deepEqual(list.buttons.map(row => row.names), ['Run Now,Edit', 'Run Now,Edit', 'Run Now,Edit', 'Run Now,Script Line,Edit,Remove', 'Run Now,Edit,Remove', 'Edit,Remove', 'Edit,Remove'], `${at}: each row's icons`);
+    for (const row of list.buttons) assert.deepEqual([row.lines, row.end], [1, list.buttons[0].end], `${at}: ${row.names} are not on one line, or end elsewhere than the first row's`);
+    assert.ok(list.column <= 165, `${at}: the icons' column is ${list.column}px wide`);
     assert.equal(list.names.length, 17, `${at}: the icons of all 7 rows`);
-    for (const {name, ...icon} of list.names) assert.deepEqual(icon, {shown: name, glyph: true, size: '30,28', under: true, inside: true, centred: true, plain: true}, `${at}: ${name}'s icon, or its name under the row's icons`);
+    for (const {name, ...icon} of list.names) assert.deepEqual(icon, {shown: name, glyph: true, size: '30,28', above: 3, side: true, inside: true}, `${at}: ${name}'s icon, or its name above it`);
     assert.equal(list.dash, '"–"', `${at}: an empty cell shows ${list.dash}, not a dash`);
     assert.ok(Math.abs(list.warning) <= 1, `${at}: the warning is ${list.warning}px off its row's width`);
     // The library sizes its text 1.125 times the popup's, a hint is .9 of that: 15.2px and 13.7px on Unraid's 10px root.
