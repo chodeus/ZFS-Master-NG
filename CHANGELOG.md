@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Settings: icon names show at their icons, and the help pointer only on the label text (#261) (c0df56d)
+- Fixed: In Settings, an icon's name shows at the icon you point at
+- Fixed: In Settings and Create Dataset, the "?" and the hint show only when you point at a label's text
+- Improved: In Settings, there is a gap below "This server has its key.", and Copy goes back from "Copied" after three seconds
 
 ## 2026.12.28.2 (beta)
 
