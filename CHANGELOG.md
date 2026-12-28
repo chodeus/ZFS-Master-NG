@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Settings: servers and hosts in one table; folder copies to a host keep owners by number (#258) (3133aa8)
+- Improved: In Settings, the servers and hosts copies can go to are in one table, with a Key Line to copy, Test and Remove
+- Fixed: Folder copies to a host keep each file's owner and group by number
+- Note: if you already have dated versions on a host, the next one copies the files whose owner or group number changes in full once, so it needs that space
 
 ## 2026.12.28.1 (beta)
 
