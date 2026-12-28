@@ -49,10 +49,6 @@ Each dataset row has an **Actions** menu. These items do more than their name sa
 - **Add Directory Listing** — shows the dataset's folders as rows under it on the Main tab. Each folder gets its own Actions: move or rename, delete, or convert to a dataset.
 - **Convert to Dataset** (folder Actions) — turns a folder directly inside a dataset into a child dataset with the same name. Files are cloned where the pool can, otherwise copied, and the copy is checked before the folder is deleted.
 
-## Coming next
-
-- **Skip empty snapshots** — no new snapshot when nothing changed since the last one
-
 ## Requirements
 
 Unraid 6.9.2 or later. ZFS is built in from 6.12; older versions need a ZFS plugin.
