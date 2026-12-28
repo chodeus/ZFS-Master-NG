@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Improved: In Settings, the servers and hosts copies can go to are in one table, with a Key Line to copy, Test and Remove
+- Fixed: Folder copies to a host keep each file's owner and group by number
+- Note: if you already have dated versions on a host, the next one copies the files whose owner or group number changes in full once, so it needs that space
+
 ## 2026.12.28.1 (beta)
 
 - New: Folder copies can go to another Linux server over SSH, with or without ZFS
