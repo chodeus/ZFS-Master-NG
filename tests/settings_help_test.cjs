@@ -101,4 +101,4 @@ pick('zfsm-foldersched-every', 'cron');
 assert.deepEqual(seen().slice(11), [true, true, true, true, true, true, true], 'and at Custom (cron) Cron Line\'s too');
 window.HelpButton();
 assert.deepEqual(seen(), Array(18).fill(false), 'and Help again hides them all');
-console.log(`${helps.length - 1} Settings helps open from their own labels, the two lists' helps from none, and each hides with its row, on jQuery ${$.fn.jquery}`);
+console.log(`${helps.length - 2} Settings helps open from their own labels, the two lists' helps from none, and each hides with its row, on jQuery ${$.fn.jquery}`);

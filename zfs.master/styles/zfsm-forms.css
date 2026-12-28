@@ -65,7 +65,7 @@
 .zfsm-send-fields .zfsm-send-short{width:70px}
 .zfsm-send-fields input,.zfsm-send-fields select{width:100%;min-width:0;max-width:none;margin:0;box-sizing:border-box}
 .zfsm-send-fields input[type=button]{align-self:flex-end;width:auto}
-#zfsm-send-found:not(:empty){overflow-wrap:anywhere;margin-top:12px;padding-top:12px;border-top:1px solid rgba(128,128,128,.3)}
+.zfsm-send-add #zfsm-send-found:not(:empty){overflow-wrap:anywhere;margin-top:12px;padding-top:12px;border-top:1px solid rgba(128,128,128,.3)}
 /* On a phone each server is a card: its buttons would else be past the table's right edge. */
 @media (max-width:768px){
 .zfsm-send-table,.zfsm-send-table tbody,.zfsm-send-table tr:not([hidden]),.zfsm-send-table td{display:block}
