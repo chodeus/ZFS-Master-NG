@@ -409,11 +409,11 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 		// An encryption root, switched with the passphrase it posts.
 		'switchsnapshotkey' => array_keys($answer['succeeded'] ?? array()) === array('tank/data@b'),
 		// A server removed while Server has it chosen stays there, chosen: Save says why not.
-		'replicaremove' => array_keys($answer) === array('servers_html', 'hosts_html', 'server_options', 'folder_options') && $answer['server_options'] === '<option value="nas">nas</option><option value="box" data-host>box</option><option value="old" selected>old</option>'
+		'replicaremove' => array_keys($answer) === array('servers_html', 'server_options', 'folder_options') && $answer['server_options'] === '<option value="nas">nas</option><option value="box" data-host>box</option><option value="old" selected>old</option>'
 			&& $answer['folder_options'] === '<option value="box" data-host>box</option>'
-			&& array_column(json_decode(file_get_contents('/boot/config/plugins/zfs.master/ssh/remotes.json'), true), 'name') === array('nas') && strpos($answer['hosts_html'], 'box (backup@10.0.20.21 port 22)') !== false,
+			&& array_column(json_decode(file_get_contents('/boot/config/plugins/zfs.master/ssh/remotes.json'), true), 'name') === array('nas') && substr_count($answer['servers_html'], '<tbody>') === 2 && strpos($answer['servers_html'], '<td>nas</td>') !== false && strpos($answer['servers_html'], '<td>box</td><td>backup@<wbr>10.0.20.21<') !== false,
 		// A host goes from hosts.json alone; the servers stay.
-		'replicaremovehost' => array_keys($answer) === array('servers_html', 'hosts_html', 'server_options', 'folder_options') && $answer['hosts_html'] === 'None yet' && $answer['folder_options'] === '<option value="box" selected>box</option>'
+		'replicaremovehost' => array_keys($answer) === array('servers_html', 'server_options', 'folder_options') && substr_count($answer['servers_html'], '<tbody>') === 2 && strpos($answer['servers_html'], '<td>box</td>') === false && $answer['folder_options'] === '<option value="box" selected>box</option>'
 			&& json_decode(file_get_contents('/boot/config/plugins/zfs.master/ssh/hosts.json'), true) === array()
 			&& array_column(json_decode(file_get_contents('/boot/config/plugins/zfs.master/ssh/remotes.json'), true), 'name') === array('nas', 'old'),
 		// A list neither file is: nothing is removed.

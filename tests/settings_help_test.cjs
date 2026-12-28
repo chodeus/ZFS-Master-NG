@@ -1,4 +1,4 @@
-// The Settings page through this Unraid version's Markdown and help binder: each help opens from one label, the Schedules help from none;
+// The Settings page through this Unraid version's Markdown and help binder: each help opens from one label, the two lists' helps from none;
 // none is a wall, and each Schedules help hides with its row, Help button or not.
 // Usage: settings_help_test.cjs <webgui-tree>; php on PATH, or PHP_IMAGE to run it in that image, for an Unraid older than that PHP.
 const assert = require('node:assert/strict');
@@ -48,8 +48,9 @@ for (const dt of $('dt').get().filter(dt => dt.style.cursor === 'help')) {
 }
 const schedules = helps.find(help => words(help) === 'Every schedule on this server,');
 assert.ok(schedules, 'no Schedules help');
-assert.deepEqual([...labels].filter(([, by]) => by.length !== 1).map(([help, by]) => [words(help), by]), [['Every schedule on this server,', []]],
-  'every help but the Schedules help opens from one label, and that one from none');
+assert.deepEqual([...labels].filter(([, by]) => by.length !== 1).map(([help, by]) => [words(help), by]), [['The servers and hosts this', []], ['Every schedule on this server,', []]],
+  'every help but the two lists\' opens from one label, and those from none');
+assert.deepEqual([...labels].filter(([, by]) => by[0] === 'Add A Server').map(([help]) => words(help)), ['Add it only if the'], 'Add A Server opens its own help');
 // Each help under Schedules opens from the setting it is about, and no help is over 40 words.
 const section = [...$('#zfsm-snapsched-every').closest('details').find('blockquote.inline_help').get()];
 assert.deepEqual(section.map(help => [labels.get(help)[0] ?? null, words(help)]), [
@@ -100,4 +101,4 @@ pick('zfsm-foldersched-every', 'cron');
 assert.deepEqual(seen().slice(11), [true, true, true, true, true, true, true], 'and at Custom (cron) Cron Line\'s too');
 window.HelpButton();
 assert.deepEqual(seen(), Array(18).fill(false), 'and Help again hides them all');
-console.log(`${helps.length - 1} Settings helps open from their own labels, the Schedules help from none, and each hides with its row, on jQuery ${$.fn.jquery}`);
+console.log(`${helps.length - 1} Settings helps open from their own labels, the two lists' helps from none, and each hides with its row, on jQuery ${$.fn.jquery}`);

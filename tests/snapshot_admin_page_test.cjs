@@ -407,7 +407,7 @@ assert.deepEqual([failedSwitch.result.body, failedSwitch.result.icon], ['  t
 
 // Copy: the clipboard API where the page is secure, the older copy command where it is plain HTTP or the API fails; the field stays selected.
 const copying = load([]);
-copying.window.eval(pageFunction('function copyPreviewPath('));
+copying.window.eval(fs.readFileSync(path.join(frontend, 'ZFSMDialogs.js'), 'utf8'));
 const copyCase = async ({secure, api, older}) => {
   const {window} = copying;
   window.document.body.insertAdjacentHTML('beforeend', '<div id="copy-case"><input id="zfsm-preview-path" readonly value="/mnt/zfsm-preview/tank/data-preview-a"> <button type="button">Copy</button></div>');
@@ -416,7 +416,7 @@ const copyCase = async ({secure, api, older}) => {
   Object.defineProperty(window.navigator, 'clipboard', {value: api && {writeText: text => { writes.push(text); return api === 'ok' ? Promise.resolve() : Promise.reject(new Error('denied')); }}, configurable: true});
   window.document.execCommand = command => { if (older === 'throws') throw new Error(command); writes.push(command); return older; };
   const button = window.document.querySelector('#copy-case button');
-  window.copyPreviewPath(button);
+  window.zfsmCopyField(button, window.document.getElementById('zfsm-preview-path'));
   await new Promise(resolve => window.setTimeout(resolve, 0));
   const field = window.document.getElementById('zfsm-preview-path');
   const said = [button.textContent, writes, field.selectionStart === 0 && field.selectionEnd === field.value.length];

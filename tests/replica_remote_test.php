@@ -68,7 +68,7 @@ same(array('id_ed25519', 'id_ed25519.pub'), array_values(array_diff(scandir($wor
 $private = file_get_contents($work.'/flash/ssh/id_ed25519');
 same(array('error' => 'This server already has its key'), zfsmReplicaKeyMake(), 'a second make is refused');
 same($private, file_get_contents($work.'/flash/ssh/id_ed25519'), 'and the key stays the same');
-same(true, strpos(zfsmReplicaKeyHtml(), 'value="'.zfsmHtml($public).'"') !== false, 'Settings shows the public half');
+same('', zfsmReplicaKeyHtml(), 'Settings asks nothing of a key that works');
 // A lost or emptied public half is read back from the private key by the real ssh-keygen -y, never replaced by a new key.
 foreach (array('lost' => null, 'emptied' => '') as $how => $content) {
 	if ($content === null) unlink($work.'/flash/ssh/id_ed25519.pub');
@@ -83,20 +83,20 @@ $aside = function() use ($work) { return glob($work.'/flash/ssh/id_ed25519.damag
 foreach (array('damaged' => "-----BEGIN OPENSSH PRIVATE KEY-----\nbroken\n-----END OPENSSH PRIVATE KEY-----\n", 'emptied' => '') as $how => $content) {
 	file_put_contents($work.'/flash/ssh/id_ed25519', $content);
 	$html = zfsmReplicaKeyHtml();
-	same(array(true, true), array(strpos($html, 'Its private half is damaged, so no copy can be sent.') !== false, strpos($html, '<input type="button" value="Make A New Key" onclick="zfsmSendKey()">') !== false),
+	same(array(true, true), array(strpos($html, 'private key is damaged, so no copy can be sent. Make a new key, then give each server and host its new line.') !== false, strpos($html, '<input type="button" value="Make A New Key" onclick="zfsmSendKey()">') !== false),
 		'Settings says a '.$how.' private half sends nothing, and offers a new key');
 	$remade = zfsmReplicaKeyMake();
 	$new = trim(file_get_contents($work.'/flash/ssh/id_ed25519.pub'));
 	same(array(array('key' => $new), true, array($content)), array($remade, $new !== $public, array_map('file_get_contents', $aside())), 'a new key is made, and the '.$how.' one kept aside');
 	same(array('public' => implode(' ', array_slice(explode(' ', $new), 0, 2))), zfsmReplicaKeyReadBack(), 'the new private half reads back to its public half');
-	same(false, strpos(zfsmReplicaKeyHtml(), 'damaged') !== false, 'and Settings shows it as any key');
+	same('', zfsmReplicaKeyHtml(), 'and Settings asks no more');
 	array_map('unlink', $aside());
 	$public = $new;
 }
 $private = file_get_contents($work.'/flash/ssh/id_ed25519');
 // A key that could not be read is not a damaged one: it stays, and both say why.
 $script('ssh-keygen', "echo 'ssh-keygen: out of memory' >&2\nexit 1\n");
-same(true, strpos(zfsmReplicaKeyHtml(), '<span style="display:block;color:#e22828">ssh-keygen: out of memory</span>') !== false, 'Settings says why the key could not be read');
+same('<span class="zfsm-send-bad">ssh-keygen: out of memory</span>', zfsmReplicaKeyHtml(), 'Settings says why the key could not be read');
 same(array(array('error' => 'ssh-keygen: out of memory'), $private, array()), array(zfsmReplicaKeyMake(), file_get_contents($work.'/flash/ssh/id_ed25519'), $aside()), 'and Make leaves the key where it is');
 unlink($work.'/bin/ssh-keygen');
 
@@ -163,7 +163,7 @@ foreach (array('{}', json_encode(json_decode($kept, true)[0])) as $not_a_list) {
 	same(array(null, $unreadable, $not_a_list), array(zfsmReplicaRemotes(), zfsmReplicaRemoteAdd('other', '10.0.20.12', 22, $host_key, $host_print), file_get_contents($work.'/flash/ssh/remotes.json')), 'a file that is not a list is not an empty list either, and is left as it was: '.substr($not_a_list, 0, 20));
 }
 file_put_contents($work.'/flash/ssh/remotes.json', '{"name": "nas", "host"');
-same('<span style="color:#e22828">'.zfsmHtml($unreadable).'</span>', zfsmReplicaRemotesHtml(zfsmReplicaRemotes()), 'so does Settings, where "None yet" would hide the pinned servers');
+same('<div class="zfsm-send-bad">'.zfsmHtml($unreadable).'</div>', zfsmReplicaServersHtml(), 'so does Settings, where "No servers" would hide the pinned ones');
 file_put_contents($work.'/flash/ssh/remotes.json', $kept);
 $nas = zfsmReplicaRemotes()['nas'];
 same(array($nas, 'No server here is named other'), array(zfsmReplicaRemote('nas'), zfsmReplicaRemote('other')), 'one server by its name, or that none has it');
@@ -175,19 +175,20 @@ same(array('ip route get 10.0.20.11'), $log(), 'from the kernel\'s route to it')
 file_put_contents($work.'/authorized_keys', "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHwdIausNEPnAJgtomzVsSoe8NyNhe7L/745s7iIuKjF someone\n".$line."\n");
 same(array(array('sender' => 'tower', 'comment' => 'zfs.master@tower', 'restrict' => true, 'from' => true)), zfsmReplicaKeys($work.'/authorized_keys'), 'the other server\'s Settings read it as held, for tower');
 same(true, strpos(zfsmReplicaKeysHtml(zfsmReplicaKeys($work.'/authorized_keys')), 'tower (zfs.master@tower): limited to replication') !== false, 'and say so');
-$listed_html = zfsmReplicaRemotesHtml(zfsmReplicaRemotes());
-same(true, strpos($listed_html, 'nas (10.0.20.11 port 2222), host key '.$host_print) !== false && strpos($listed_html, 'value="'.zfsmHtml($line).'"') !== false, 'Settings lists the server with its line');
+foreach (array('ZFS Master NG</span></td><td>nas</td><td>10.0.20.11<div class="zfsm-sched-note">port 2222</div></td>', '<tr class="zfsm-send-line" hidden>', 'aria-expanded="false"', '<span class="zfsm-send-print">'.$host_print.'</span>',
+	'aria-label="Paste this line on nas under Users, root, SSH authorized keys" value="'.zfsmHtml($line).'"') as $part) same(1, substr_count(zfsmReplicaServersHtml(), $part), 'Settings lists the server, its line hidden: '.$part);
 putenv('ZFSM_TEST_NO_ROUTE=1');
 same(null, zfsmReplicaKeyLine($nas, zfsmReplicaSender()), 'no route to it, no line: a from= that can\'t match is never offered');
-same(true, strpos(zfsmReplicaRemotesHtml(zfsmReplicaRemotes()), 'The address this server sends from to it could not be read.') !== false, 'Settings says why');
+same(array(1, 1, 0), array(substr_count(zfsmReplicaServersHtml(), '<div class="zfsm-send-panel">The address this server sends from to it could not be read.'), substr_count(zfsmReplicaServersHtml(), 'aria-expanded="true"'),
+	substr_count(zfsmReplicaServersHtml(), '<tr class="zfsm-send-line" hidden>')), 'Settings says why, in view');
 putenv('ZFSM_TEST_NO_ROUTE');
 same(null, zfsmReplicaKeyLine($nas, null), 'nor before this server has its key');
 // No sender, no line: Settings asks for the key only when that is what is missing.
 file_put_contents($work.'/ident.cfg', "NAME=\"bad name\"\n");
-same(true, strpos(zfsmReplicaRemotesHtml(zfsmReplicaRemotes()), 'This server\'s name must be 1 to 64 letters, digits, _ . : or -, starting with a letter or digit; rename it under Settings, Identification to see the line to add there.') !== false, 'a key under a server name no sender can have asks for the name');
+same(true, strpos(zfsmReplicaServersHtml(), 'This server\'s name must be 1 to 64 letters, digits, _ . : or -, starting with a letter or digit; rename it under Settings, Identification to see the line to add there.') !== false, 'a key under a server name no sender can have asks for the name');
 file_put_contents($work.'/ident.cfg', "NAME=\"tower\"\n");
 rename($work.'/flash/ssh/id_ed25519', $work.'/flash/ssh/id_ed25519.away');
-same(true, strpos(zfsmReplicaRemotesHtml(zfsmReplicaRemotes()), 'Make this server\'s key to see the line to add there.') !== false, 'no key asks for the key');
+same(true, strpos(zfsmReplicaServersHtml(), 'Make this server\'s key to see the line to add there.') !== false, 'no key asks for the key');
 rename($work.'/flash/ssh/id_ed25519.away', $work.'/flash/ssh/id_ed25519');
 $log();
 
@@ -260,7 +261,7 @@ same(array('error' => 'This server does not accept replicas from this key'), zfs
 // ssh's own failures as OpenSSH 9.7 prints them: what to do, then ssh's last line.
 $ssh_fails = array(
 	'root@10.0.20.11: Permission denied (publickey,password,keyboard-interactive).' =>
-		'nas does not accept this server\'s key: copy the line shown under nas here into its root user\'s SSH authorized keys, and Apply there. If the line is there already, nas sees this server at another address than the line\'s from=. ssh said: root@10.0.20.11: Permission denied (publickey,password,keyboard-interactive).',
+		'nas does not accept this server\'s key: copy its Key Line, in Settings here, into its root user\'s SSH authorized keys, and Apply there. If the line is there already, nas sees this server at another address than the line\'s from=. ssh said: root@10.0.20.11: Permission denied (publickey,password,keyboard-interactive).',
 	"@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\n@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n"
 		."IT IS POSSIBLE THAT SOMEONE IS DOING SOMETHING NASTY!\nSomeone could be eavesdropping on you right now (man-in-the-middle attack)!\nIt is also possible that a host key has just been changed.\n"
 		."The fingerprint for the ED25519 key sent by the remote host is\nSHA256:OskrQvlTBbkDIDNmxf93Igs9kBX0KPvKLr21B1r6dWY.\nPlease contact your system administrator.\n"
@@ -314,7 +315,7 @@ same('', zfsmReplicaRemoteRemove('nas'), 'a server is removed');
 same(array('spare'), array_keys(zfsmReplicaRemotes()), 'and is gone: its second record does not bring it back');
 same(array('spare', 'broken', 'smuggled'), $names(), 'the entries in other shapes are written back as they were');
 same('', zfsmReplicaRemoteRemove('spare'), 'the last server is removed');
-same('None yet', zfsmReplicaRemotesHtml(zfsmReplicaRemotes()), 'Settings says when there are none');
+same('No servers or hosts yet', zfsmReplicaServersHtml(), 'Settings says when there are none');
 
 // Hosts: their own list, hosts.json, whose records add the user ssh logs in as. A name is a server's or a host's, never both.
 same('', zfsmReplicaRemoteAdd('nas', '10.0.20.11', 2222, $host_key, $host_print), 'a server is added again');
@@ -342,9 +343,9 @@ same(array($box, 'No host here is named nas'), array(zfsmReplicaRemote('box', 'h
 
 // The line a host's user adds: restrict and from=, and no command=, as nothing there could run one.
 same('restrict,from="10.0.20.5" '.$public, zfsmReplicaKeyLine($box, zfsmReplicaSender()), 'a host\'s line limits where it comes from');
-$hosts_html = zfsmReplicaRemotesHtml(zfsmReplicaRemotes('hosts'), 'hosts');
-foreach (array('box (backup@10.0.20.21 port 22), host key '.$host_print, 'onclick="zfsmSendTest(&quot;box&quot;, \'zfsm-send-626f78\', \'hosts\')"', 'onclick="zfsmSendRemove(&quot;box&quot;, \'hosts\')"',
-	'aria-label="The line to add to the SSH authorized keys of backup on box" value="'.zfsmHtml('restrict,from="10.0.20.5" '.$public).'"') as $part) {
+$hosts_html = zfsmReplicaServersHtml();
+foreach (array('Host (SSH)</span></td><td>box</td><td>backup@<wbr>10.0.20.21<div class="zfsm-sched-note">port 22</div></td>', 'aria-label="Test" data-name="box" data-list="hosts" onclick="zfsmSendTest(this)"',
+	'aria-label="Add this line to the SSH authorized keys of backup on box" value="'.zfsmHtml('restrict,from="10.0.20.5" '.$public).'"') as $part) {
 	same(true, strpos($hosts_html, $part) !== false, 'Settings lists the host: '.$part);
 }
 $log();
@@ -451,7 +452,7 @@ $host_tool('sudo', "echo 'sh: 1: sudo: not found' >&2\nexit 127\n");
 same(array('said' => 'Ready: '.$allow('sh: 1: sudo: not found').'. Also '.$plain('sh: 1: sudo: not found')), zfsmReplicaTestSaid($box), 'Test on a host: no sudo there, in the shell\'s own words');
 rename($work.'/sudo-off', $work.'/hostbin/sudo');
 putenv('ZFSM_TEST_SSH_FAIL=backup@10.0.20.21: Permission denied (publickey).');
-same(array('error' => 'box does not accept this server\'s key: add the line shown under box here to the SSH authorized keys of backup there. If the line is there already, box sees this server at another address than the line\'s from=. ssh said: backup@10.0.20.21: Permission denied (publickey).'),
+same(array('error' => 'box does not accept this server\'s key: add its Key Line, in Settings here, to the SSH authorized keys of backup there. If the line is there already, box sees this server at another address than the line\'s from=. ssh said: backup@10.0.20.21: Permission denied (publickey).', 'refused' => true),
 	zfsmReplicaTestSaid($box), 'a host that refuses the key says where its line goes');
 touch(zfsmReplicaDownFile('box'), time() - ZFSM_REPLICA_RETRY);
 putenv('ZFSM_TEST_SSH_FAIL=ssh: connect to host 10.0.20.21 port 22: Connection refused');
@@ -467,6 +468,6 @@ putenv('ZFSM_TEST_ACCEPT=');
 $log();
 
 same(array('No host here is named nas', ''), array(zfsmReplicaRemoteRemove('nas', 'hosts'), zfsmReplicaRemoteRemove('box', 'hosts')), 'a host is removed from its own list only');
-same(array('None yet', array('nas')), array(zfsmReplicaRemotesHtml(zfsmReplicaRemotes('hosts'), 'hosts'), array_keys(zfsmReplicaRemotes())), 'and the servers stay');
+same(array(1, 1, array('nas')), array(substr_count(zfsmReplicaServersHtml(), '<tbody>'), substr_count(zfsmReplicaServersHtml(), '<td>nas</td>'), array_keys(zfsmReplicaRemotes())), 'and the servers stay');
 
 echo "replica remote tests passed\n";

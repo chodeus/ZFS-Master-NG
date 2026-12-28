@@ -108,6 +108,16 @@ same(array('A', 'K', true, 'M', false), array($read($copy.'/a.txt'), $read($copy
 same(array(1, 1, array()), array(count(preg_grep('/^login$/', $log('ssh.log'))), count(preg_grep('/^connection ends$/', $log('ssh.log'))), glob($work.'/state/replica-send/ssh-*')), 'one login for all of it, ended after');
 same(array('-n sh'), array_values(array_unique($log('sudo.log'))), 'all of it through sudo\'s sh');
 
+// Owners go by number: box has this server's nobody under another number, as an Unraid's 99 is most hosts' 65534.
+chown($live.'/a.txt', 'nobody');
+clearstatcache();
+$nobody = fileowner($live.'/a.txt');
+file_put_contents($work.'/passwd', "root:x:0:0::/:/bin/sh\nnobody:x:4321:4321::/:/bin/sh\n");
+$tool('hostbin/rsync', "exec unshare --mount --propagation private sh -c 'mount --bind \"\$0\" /etc/passwd && exec /usr/bin/rsync \"\$@\"' ".escapeshellarg($work.'/passwd')." \"\$@\"\n");
+same(array(array(0, $both), $nobody), array($run(), fileowner($copy.'/a.txt')), 'a file of nobody here keeps its number there, not the number of box\'s nobody');
+unlink($work.'/hostbin/rsync');
+chown($live.'/a.txt', 0);
+
 // A mirror by box's mounts, not this server's: what is mounted there stays, what only this server has mounted at that path goes, and dated versions below the top stay.
 unlink($live.'/a.txt');
 foreach (array('/gone', '/mounted', '/sub/2026-01-02_0304') as $folder) mkdir($copy.$folder, 0755, true) && file_put_contents($copy.$folder.'/f', 'F');
@@ -179,7 +189,10 @@ file_put_contents($work.'/box.mounts', $there);
 $down = zfsmReplicaDownFile('box');
 putenv('ZFSM_TEST_HOST_DROP_AT=exec rsync');
 $lost = ' was not copied all through: The connection to box dropped';
-same(array(1, ': 0 of 2 dataset(s) copied. tank/app'.$lost.'; tank/app/kid'.$lost.'.'), $run(), 'a connection that drops as rsync runs');
+// rsync says it in its own words when ssh has not ended yet as it does.
+list($code, $text) = $run();
+same(array(1, ': 0 of 2 dataset(s) copied. tank/app'.$lost.'; tank/app/kid'.$lost.'.'), array($code, str_replace('rsync: connection unexpectedly closed (0 bytes received so far) [sender]', 'The connection to box dropped', $text)),
+	'a connection that drops as rsync runs');
 // Not back: the run ends there.
 $GLOBALS['zfsm_on'] = array('replicate_start tank/app' => function() { putenv('ZFSM_TEST_SSH_FAIL=ssh: connect to host 10.0.20.12 port 22: No route to host'); });
 $unreached = '10.0.20.12 port 22 can\'t be reached: check the address, and that the server is on. ssh said: ssh: connect to host 10.0.20.12 port 22: No route to host';

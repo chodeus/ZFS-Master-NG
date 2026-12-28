@@ -1,5 +1,5 @@
 <?php
-// Folder copies on a host (Settings, Hosts (SSH)): what a run or Save asks of the folder there, each one line on its connection ($far, zfsmFolderHostOpen's), and
+// Folder copies on a host (Settings, a Host (SSH)): what a run or Save asks of the folder there, each one line on its connection ($far, zfsmFolderHostOpen's), and
 // rsync's words for a copy there. Of a folder here: ZFSMFolderPlace.php, ZFSMFolderRsync.php and ZFSMFolderVersions.php.
 
 // Whether $job's folder copy can be on its host: a mirror or dated versions with 'on', where what its folder is on was mounted there at Save (zfsmFolderHostOff), or a None.
@@ -176,10 +176,11 @@ function zfsmFolderHostMake($far, $folder, $to, &$mounts) {
 }
 
 // rsync's words for a copy there: on the run's connection, compressed, as root when its login can be. -s keeps its paths from the login shell.
+// Owners go by number: by name, Unraid's nobody (99) would land as that host's nobody, often 65534.
 function zfsmFolderHostRsync($far) {
 	// zfsmReplicaSshArgs less the host and the request, which rsync adds. It splits them at spaces: none holds one.
 	$ssh = array_slice(zfsmReplicaSshArgs($far['remote'], $far['files'], ''), 0, -2);
-	return array('-s', '-z', '-e', implode(' ', array_merge(array(zfsmCommandPath('ssh')), $ssh)), '--rsync-path='.zfsmReplicaHostRun($far, 'sh', array('-c', 'exec rsync "$@"', 'rsync')));
+	return array('-s', '-z', '--numeric-ids', '-e', implode(' ', array_merge(array(zfsmCommandPath('ssh')), $ssh)), '--rsync-path='.zfsmReplicaHostRun($far, 'sh', array('-c', 'exec rsync "$@"', 'rsync')));
 }
 
 // $to there as rsync is given it. With -s too rsync there reads * ? [ in it as wildcards, and could copy into another folder.

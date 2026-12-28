@@ -3,6 +3,7 @@
 // Usage: settings_send_test.cjs <webgui-tree>
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const vm = require('node:vm');
 const {JSDOM} = require('jsdom');
@@ -18,10 +19,9 @@ const code = page.slice(from, to);
 assert.equal(code.includes('<?'), false, 'no PHP in the Replicate To script');
 
 const dom = new JSDOM('<!doctype html><body><span id="zfsm-send-key"></span><span id="zfsm-send-key-status"></span>'
-  + '<span id="zfsm-send-servers"><span id="zfsm-send-6e6173"></span></span><span id="zfsm-send-servers-status"></span>'
-  + '<span id="zfsm-send-hosts"><span id="zfsm-send-626f78"></span></span><span id="zfsm-send-hosts-status"></span>'
+  + '<div id="zfsm-send-servers"></div><div id="zfsm-send-servers-status"></div>'
   + '<select id="zfsm-send-list"><option value="remotes">ZFS Master NG server</option><option value="hosts">Host (SSH)</option></select>'
-  + '<input id="zfsm-send-name"><input id="zfsm-send-host"><input id="zfsm-send-port" value="22"><input id="zfsm-send-user" value="root" hidden><span id="zfsm-send-found"></span>'
+  + '<input id="zfsm-send-name"><input id="zfsm-send-host"><input id="zfsm-send-port" value="22"><label id="user-field" hidden><input id="zfsm-send-user" value="root"></label><div id="zfsm-send-found"></div>'
   + '<input name="replica_accept"><span id="zfsm-replica-accept-warning"></span><form><input name="replica_keep"><input type="hidden" name="replica_keep_rules" value="24 7d 4w"><span id="zfsm-replica-keep-warning"></span></form>'
   + '<input name="snap_prefix" value="auto-"><input name="snap_pattern"><span id="zfsm-snap-name-warning"></span><select name="snap_utc"><option value="0">Local</option><option value="1" selected>UTC</option></select>'
   + '<dl><dt>Snapshot Every Dataset:</dt><dd><select id="zfsm-snapsched-every"><option value="off" selected>Off</option><option value="hourly">Every hour</option><option value="days">On days</option><option value="monthly">Monthly</option><option value="cron">Custom (cron)</option><option value="start">When the array starts</option></select></dd>'
@@ -67,18 +67,61 @@ $('#zfsm-send-key').html('<input type="button" value="Make">');
 window.zfsmSendKey();
 assert.equal($('#zfsm-send-key input').prop('disabled'), true, 'Make is off while it runs');
 posts.pop().done({error: 'Could not make the key folder'});
-assert.deepEqual([$('#zfsm-send-key input').prop('disabled'), text('zfsm-send-key-status')], [false, 'Could not make the key folder'], 'and back on after a failure, saying why');
+const keySaid = () => [text('zfsm-send-key-status'), $('#zfsm-send-key-status').hasClass('zfsm-send-bad')];
+assert.deepEqual([$('#zfsm-send-key input').prop('disabled'), ...keySaid()], [false, 'Could not make the key folder', true], 'and back on after a failure, saying why');
+window.zfsmSendKey();
+posts.pop().done({key_html: '', servers_html: 'No servers or hosts yet'});
+assert.deepEqual([text('zfsm-send-key'), ...keySaid(), text('zfsm-send-servers')], ['', 'This server has its key.', false, 'No servers or hosts yet'], 'a key made says so, as its button goes');
+
+// The list as zfsmReplicaServersHtml makes it, for a server and a host; ip answers as Unraid's does.
+const bin = fs.mkdtempSync(path.join(os.tmpdir(), 'zfsm-send-bin-'));
+process.on('exit', () => fs.rmSync(bin, {recursive: true, force: true}));
+fs.writeFileSync(path.join(bin, 'ip'), '#!/bin/sh\necho "$3 dev br0 src 10.0.20.5 uid 0"\n', {mode: 0o755});
+const nas = {name: 'nas', host: '10.0.20.11', port: 2222, key: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIHwdIausNEPnAJgtomzVsSoe8NyNhe7L/745s7iIuKjF'};
+const rows = (...remotes) => '<table>' + remotes.map(remote => execFileSync('php', ['-n', '-r', 'function publish($c, $m) {} require $argv[1]; $remote = json_decode($argv[2], true);'
+  + 'echo zfsmReplicaRowHtml($remote, isset($remote["user"]) ? "hosts" : "remotes", array("public" => "ssh-ed25519 AAAA zfs.master@tower", "name" => "tower"));',
+  path.join(__dirname, '../zfs.master/backend/ZFSMOperations.php'), JSON.stringify(remote)], {encoding: 'utf8', env: {...process.env, ZFSM_TEST_BIN_DIR: bin}})).join('') + '</table>';
+const boxHost = {...nas, name: 'box', host: '10.0.20.21', user: 'backup'};
+const both = rows(nas, boxHost), nasAlone = rows(nas);
+$('#zfsm-send-servers').html(both);
+const press = (name, value) => $('#zfsm-send-servers button').filter((i, button) => button.dataset.name === name && button.value === value).get(0);
+const names = () => [...new Set($('#zfsm-send-servers button[data-name]').get().map(button => button.dataset.name))];
+const testCell = name => press(name, 'Test').closest('tr').querySelector('.zfsm-send-test');
+const lineOpen = name => [!press(name, 'Key Line').closest('tbody').querySelector('.zfsm-send-line').hidden, press(name, 'Key Line').getAttribute('aria-expanded')];
+
+// Key Line shows its own row's line, and hides it again.
+assert.deepEqual([lineOpen('nas'), lineOpen('box')], [[false, 'false'], [false, 'false']], 'each line starts hidden');
+assert.equal(press('nas', 'Key Line').getAttribute('onclick'), 'zfsmSendLine(this)');
+window.zfsmSendLine(press('nas', 'Key Line'));
+assert.deepEqual([lineOpen('nas'), lineOpen('box')], [[true, 'true'], [false, 'false']], 'Key Line shows that server\'s alone');
+window.zfsmSendLine(press('nas', 'Key Line'));
+assert.deepEqual(lineOpen('nas'), [false, 'false'], 'and hides it again');
+
+// A key made in a damaged one's place: the line each server and host has is the old key's.
+window.zfsmSendKey();
+posts.pop().done({key_html: '', servers_html: both});
+assert.deepEqual([...keySaid(), lineOpen('nas'), lineOpen('box')], ['This server has its key. Each server and host needs its line, shown below.', false, [true, 'true'], [true, 'true']], 'a new key shows each line to add');
+$('#zfsm-send-servers').html(both);
 
 // ZFSMAdmin.php's catch-all answers {succeeded: {}, failed: {request: why}}, with no error field.
-window.zfsmSendTest('nas', 'zfsm-send-6e6173', 'remotes');
-assert.equal(text('zfsm-send-6e6173'), 'Asking…');
+assert.equal(press('nas', 'Test').getAttribute('onclick'), 'zfsmSendTest(this)');
+window.zfsmSendTest(press('nas', 'Test'));
+assert.equal(testCell('nas').textContent, 'Asking…');
+window.zfsmSendTest(press('nas', 'Test'));
+assert.equal(posts.length, 1, 'a second press while it asks sends nothing');
 posts.pop().done({succeeded: {}, failed: {request: 'ssh timed out'}});
-assert.equal(text('zfsm-send-6e6173'), 'ssh timed out', 'a backend failure shows as one, not as ready');
-window.zfsmSendTest('nas', 'zfsm-send-6e6173', 'remotes');
+assert.deepEqual([testCell('nas').textContent, testCell('nas').querySelector('i').className, lineOpen('nas')[0]], [' Test failedssh timed out', 'fa fa-times zfsm-send-bad', false],
+  'a backend failure shows as one, not as ready, and opens no line');
+window.zfsmSendTest(press('nas', 'Test'));
 const tested = posts.pop();
 assert.deepEqual({...tested.data}, {cmd: 'replicatest', name: 'nas', list: 'remotes'}, 'Test names the list the server is in');
 tested.done({said: 'Ready: copies go into backup/My Replicas/tower'});
-assert.equal(text('zfsm-send-6e6173'), 'Ready: copies go into backup/My Replicas/tower');
+assert.deepEqual([testCell('nas').textContent, testCell('nas').querySelector('i').className], [' ReadyCopies go into backup/My Replicas/tower', 'fa fa-check zfsm-send-good']);
+window.zfsmSendTest(press('nas', 'Test'));
+const refusedTest = posts.pop();
+$('#zfsm-send-servers').html(both);
+refusedTest.done({error: 'nas does not accept this server\'s key: copy the line', refused: true});
+assert.deepEqual([testCell('nas').textContent, lineOpen('nas')[0], lineOpen('box')[0]], [' Test failednas does not accept this server\'s key: copy the line', true, false], 'a refused key opens that server\'s line, in the list as redrawn while Test ran too');
 
 // Add waits for the match box, then sends the address, port and key read, with the fingerprint shown.
 $('#zfsm-send-name').val('nas');
@@ -86,7 +129,7 @@ $('#zfsm-send-host').val('10.0.20.11');
 $('#zfsm-send-port').val('2222');
 window.zfsmSendScan();
 const scan = posts.pop();
-assert.deepEqual([scan.data.cmd, scan.data.host, scan.data.port, $('#zfsm-send-user').prop('hidden')], ['replicascan', '10.0.20.11', '2222', true], 'a server has no user to give');
+assert.deepEqual([scan.data.cmd, scan.data.host, scan.data.port, $('#user-field').prop('hidden')], ['replicascan', '10.0.20.11', '2222', true], 'a server has no user to give');
 scan.done({key: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:abc'});
 const add = $('#zfsm-send-found input[type=button]');
 assert.equal(add.prop('disabled'), true, 'Add waits for the match box');
@@ -101,14 +144,19 @@ assert.deepEqual({...refused.data}, {cmd: 'replicaadd', name: 'nas', user: 'root
 refused.done({error: 'nas is already a server here; remove it first to change it'});
 const box = $('#zfsm-send-found input[type=checkbox]');
 assert.deepEqual([add.prop('disabled'), box.prop('disabled'), box.prop('checked')], [false, false, true], 'Add and its ticked box are back on');
-assert.match(text('zfsm-send-found'), /^Host key SHA256:abc .* nas is already a server here; remove it first to change it$/, 'the reason shows after the host key read');
+assert.equal(text('zfsm-send-found'), '10.0.20.11 answered with this host keySHA256:abcCompare it with This Server\'s Host Key in that server\'s Settings. The keys are the same'
+  + 'nas is already a server here; remove it first to change it', 'the reason shows after the host key read');
 $('#zfsm-send-name').val('nas2');
 add.trigger('click');
 assert.equal(text('zfsm-send-found').includes('already a server'), false, 'the reason goes when Add runs again');
 const again = posts.pop();
 assert.deepEqual({...again.data}, {cmd: 'replicaadd', name: 'nas2', user: 'root', server: '', folder_server: '', list: 'remotes', host: '10.0.20.11', port: '2222', key: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:abc'}, 'the same host key goes with the new name');
-again.done({servers_html: '<span>nas2</span>', hosts_html: 'None yet', server_options: '<option value="nas">nas</option><option value="nas2">nas2</option>', folder_options: '<option value="box" data-host>box</option>'});
-assert.deepEqual([text('zfsm-send-found'), $('#zfsm-send-name').val(), $('#zfsm-send-host').val(), text('zfsm-send-servers')], ['', '', '', 'nas2'], 'an Add that worked lists the server and clears the read and its fields');
+window.zfsmSendRemove('nas', 'remotes');
+posts.pop().done({error: 'Could not save remotes.json'});
+again.done({servers_html: rows(nas, {...nas, name: 'nas2'}), server_options: '<option value="nas">nas</option><option value="nas2">nas2</option>', folder_options: '<option value="box" data-host>box</option>'});
+assert.deepEqual([text('zfsm-send-found'), $('#zfsm-send-name').val(), $('#zfsm-send-host').val(), names()], ['', '', '', ['nas', 'nas2']], 'an Add that worked lists the server and clears the read and its fields');
+assert.equal(text('zfsm-send-servers-status'), '', 'and takes the last refused Remove\'s reason away');
+assert.deepEqual([lineOpen('nas')[0], lineOpen('nas2')[0]], [false, true], 'and opens its line, the next step, alone');
 const serverChoice = () => [[...$('#zfsm-copysched-server option').map((i, option) => option.value + ':' + option.textContent)], $('#zfsm-copysched-server').val()];
 assert.deepEqual(serverChoice(), [[':This server', 'nas:nas', 'nas2:nas2'], ''], 'and Server offers it, This server still chosen');
 const folderChoice = () => [[...$('#zfsm-foldersched-server option').map((i, option) => option.value + ':' + option.textContent)], $('#zfsm-foldersched-server').val()];
@@ -138,16 +186,16 @@ const late = posts.pop();
 $('#zfsm-send-host').val('10.0.20.12').trigger('input');
 window.zfsmSendScan();
 posts.pop().done({key: 'ssh-ed25519 BBBB', fingerprint: 'SHA256:def'});
-late.done({servers_html: '<span>nas</span>', hosts_html: 'None yet', server_options: '<option value="nas">nas</option><option value="nas2">nas2</option>', folder_options: '<option value="box" data-host>box</option>'});
-assert.deepEqual([$('#zfsm-send-found input[type=button]').length, $('#zfsm-send-host').val(), text('zfsm-send-servers')], [1, '10.0.20.12', 'nas'], 'the newer read keeps its Add and address');
+late.done({servers_html: rows(nas), server_options: '<option value="nas">nas</option><option value="nas2">nas2</option>', folder_options: '<option value="box" data-host>box</option>'});
+assert.deepEqual([$('#zfsm-send-found input[type=button]').length, $('#zfsm-send-host').val(), names()], [1, '10.0.20.12', ['nas']], 'the newer read keeps its Add and address');
 
 // A Remove sends what Server has chosen, and its answer redraws Server's options with that choice kept.
 $('#zfsm-copysched-server').val('nas2');
 window.zfsmSendRemove('nas', 'remotes');
 const removed = posts.pop();
 assert.deepEqual({...removed.data}, {cmd: 'replicaremove', name: 'nas', list: 'remotes', server: 'nas2', folder_server: ''});
-removed.done({servers_html: '<span>nas2</span>', hosts_html: 'None yet', server_options: '<option value="nas2" selected>nas2</option>', folder_options: '<option value="box" data-host>box</option>'});
-assert.deepEqual([text('zfsm-send-servers'), serverChoice()], ['nas2', [[':This server', 'nas2:nas2'], 'nas2']], 'the removed server goes from Server, and nas2 stays chosen');
+removed.done({servers_html: rows({...nas, name: 'nas2'}), server_options: '<option value="nas2" selected>nas2</option>', folder_options: '<option value="box" data-host>box</option>'});
+assert.deepEqual([names(), serverChoice()], [['nas2'], [[':This server', 'nas2:nas2'], 'nas2']], 'the removed server goes from Server, and nas2 stays chosen');
 window.zfsmSendRemove('nas2', 'remotes');
 posts.pop().done({error: 'Could not save /boot/config/plugins/zfs.master/ssh/remotes.json'});
 assert.deepEqual([text('zfsm-send-servers-status'), serverChoice()], ['Could not save /boot/config/plugins/zfs.master/ssh/remotes.json', [[':This server', 'nas2:nas2'], 'nas2']], 'a refused Remove leaves Server as it was');
@@ -159,7 +207,7 @@ $('#zfsm-foldersched-server').val('box');
 window.zfsmSendRemove('box', 'hosts');
 const unhosted = posts.pop();
 assert.deepEqual([unhosted.data.server, unhosted.data.folder_server], ['box', 'box'], 'Remove sends what each Server has chosen');
-unhosted.done({servers_html: '<span>nas2</span>', hosts_html: 'None yet', server_options: '<option value="nas2">nas2</option><option value="box" selected>box</option>', folder_options: '<option value="box" selected>box</option>'});
+unhosted.done({servers_html: rows({...nas, name: 'nas2'}), server_options: '<option value="nas2">nas2</option><option value="box" selected>box</option>', folder_options: '<option value="box" selected>box</option>'});
 assert.deepEqual([serverChoice()[1], keepsShown(), folderChoice()], ['box', 'none', [[':This server', 'box:box'], 'box']], 'its Remove keeps box chosen in each and hides Copy Keeps');
 $('#zfsm-foldersched-server').val('');
 $('#zfsm-copysched-server').html('<option value="" selected>This server</option><option value="nas">nas</option>');
@@ -170,31 +218,30 @@ $('#zfsm-send-host').val('10.0.20.21').trigger('input');
 window.zfsmSendScan();
 posts.pop().done({key: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:abc'});
 $('#zfsm-send-list').val('hosts').trigger('change');
-assert.deepEqual([$('#zfsm-send-found').children().length, $('#zfsm-send-user').prop('hidden')], [0, false], 'choosing Host (SSH) drops the server\'s read and shows the user');
+assert.deepEqual([$('#zfsm-send-found').children().length, $('#user-field').prop('hidden')], [0, false], 'choosing Host (SSH) drops the server\'s read and shows the user');
 $('#zfsm-send-user').val('backup');
 window.zfsmSendScan();
 const hostScan = posts.pop();
 assert.equal(hostScan.data.list, 'hosts');
 hostScan.done({key: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:abc'});
-assert.match(text('zfsm-send-found'), /^Host key SHA256:abc  matches the host's own key $/, 'the host\'s key is compared with its own');
+assert.equal(text('zfsm-send-found'), '10.0.20.21 answered with this host keySHA256:abcOn that host, run ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub and compare. The keys are the same', 'the host\'s key is compared with its own');
 $('#zfsm-send-found input[type=checkbox]').prop('checked', true).trigger('change');
 $('#zfsm-send-found input[type=button]').trigger('click');
 const hostAdd = posts.pop();
 assert.deepEqual({...hostAdd.data}, {cmd: 'replicaadd', name: 'box', user: 'backup', server: '', folder_server: '', list: 'hosts', host: '10.0.20.21', port: '2222', key: 'ssh-ed25519 AAAA', fingerprint: 'SHA256:abc'}, 'Add sends the host\'s user');
-hostAdd.done({servers_html: '<span>nas</span>', hosts_html: '<span>box</span>', server_options: '<option value="nas">nas</option>', folder_options: '<option value="box" data-host>box</option>'});
-assert.deepEqual([text('zfsm-send-hosts'), text('zfsm-send-servers'), text('zfsm-send-found')], ['box', 'nas', ''], 'both lists redraw');
+hostAdd.done({servers_html: both, server_options: '<option value="nas">nas</option>', folder_options: '<option value="box" data-host>box</option>'});
+assert.deepEqual([names(), text('zfsm-send-found'), lineOpen('box')[0]], [['nas', 'box'], '', true], 'the list redraws, the host\'s line open');
 assert.deepEqual(folderChoice(), [[':This server', 'box:box'], ''], 'and folder copies\' Server offers the host added');
-$('#zfsm-send-hosts').html('<span id="zfsm-send-626f78"></span>');
-window.zfsmSendTest('box', 'zfsm-send-626f78', 'hosts');
+window.zfsmSendTest(press('box', 'Test'));
 const hostTest = posts.pop();
 assert.deepEqual({...hostTest.data}, {cmd: 'replicatest', name: 'box', list: 'hosts'});
 hostTest.done({said: 'Ready: OpenZFS 2.2.6, as backup through sudo'});
-assert.equal(text('zfsm-send-626f78'), 'Ready: OpenZFS 2.2.6, as backup through sudo', 'a host\'s Test says how zfs runs there');
+assert.equal(testCell('box').textContent, ' ReadyOpenZFS 2.2.6, as backup through sudo', 'a host\'s Test says how zfs runs there');
 window.zfsmSendRemove('box', 'hosts');
 const hostRemove = posts.pop();
 assert.equal(hostRemove.data.list, 'hosts');
 hostRemove.done({error: 'Could not save /boot/config/plugins/zfs.master/ssh/hosts.json'});
-assert.deepEqual([text('zfsm-send-hosts-status'), text('zfsm-send-servers-status')], ['Could not save /boot/config/plugins/zfs.master/ssh/hosts.json', 'Could not save /boot/config/plugins/zfs.master/ssh/remotes.json'], 'a refused Remove of a host says why beside the hosts');
+assert.deepEqual([text('zfsm-send-servers-status'), names()], ['Could not save /boot/config/plugins/zfs.master/ssh/hosts.json', ['nas', 'box']], 'a refused Remove says why under the list');
 $('#zfsm-send-list').val('remotes').trigger('change');
 $('#zfsm-copysched-server').html('<option value="" selected>This server</option><option value="nas">nas</option>');
 
@@ -694,6 +741,28 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
   window.zfsmScheduleRemove('0a1b2c3d');
   posts.pop().done({schedules_html: runRow});
   assert.deepEqual(status(), ['', ''], 'a removal clears it');
+  // A server's Remove asks first too: Cancel sends nothing, Remove names the server and its list.
+  $('#zfsm-send-servers').html(both);
+  assert.equal(press('box', 'Remove').getAttribute('onclick'), 'zfsmSendRemoveDialog(this)');
+  window.zfsmSendRemoveDialog(press('box', 'Remove'));
+  await settle();
+  assert.deepEqual([popup().querySelector('.swal2-title').textContent, posts.length], ['Remove Hostbox', 0], 'Remove asks, and sends nothing yet');
+  window.Swal2.clickCancel();
+  await settle();
+  assert.deepEqual([posts.length, window.document.activeElement === press('box', 'Remove')], [0, true], 'Cancel sends nothing and gives focus back');
+  window.zfsmSendRemoveDialog(press('box', 'Remove'));
+  await settle();
+  window.Swal2.clickConfirm();
+  await settle();
+  const asked = posts.pop();
+  assert.deepEqual([asked.data.cmd, asked.data.name, asked.data.list], ['replicaremove', 'box', 'hosts']);
+  asked.done({servers_html: nasAlone, server_options: '', folder_options: ''});
+  assert.equal(window.document.activeElement === press('nas', 'Remove'), true, 'focus goes to the row now in its place, else the last');
+  window.zfsmSendRemoveDialog(press('nas', 'Remove'));
+  await settle();
+  assert.equal(popup().querySelector('.swal2-title').textContent, 'Remove Servernas');
+  window.Swal2.clickCancel();
+  await settle();
   window.zfsmScheduleRemove('0a1b2c3d');
   posts.pop().done({error: 'No such schedule'});
   assert.deepEqual(status(), ['No such schedule', 'rgb(226, 40, 40)'], 'and a refusal of Remove is red too');

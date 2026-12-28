@@ -22,3 +22,12 @@
 
 	window.Swal2 = window.Swal2.mixin({buttonsStyling: false, customClass: {popup: 'zfsm-dialog'}, willOpen: themeDialog});
 })();
+
+// Copies field's text and says so on button. The clipboard API needs HTTPS or localhost; Unraid often serves plain HTTP, where only the older copy command works.
+function zfsmCopyField(button, field) {
+	field.select();
+	const said = copied => { button.textContent = copied ? 'Copied' : 'Select it and copy'; };
+	const older = () => { try { return document.execCommand('copy'); } catch (error) { return false; } };
+	if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(field.value).then(() => said(true), () => said(older()));
+	else said(older());
+}
