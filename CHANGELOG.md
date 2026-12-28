@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Folder copies: a Mirror's run copies to a folder on a host (#253) (118c1b2)
+- Folder copies: a Dated versions run copies to a folder on a host (#255) (8189891)
+- Folder copies: the same path on another server is another folder in every comparison and note (#256) (547eb81)
+- Folder copies to a host, set up in Folder Copy and Settings (#257) (ae159de)
+
 ## 2026.12.27.1 (beta)
 
 - Fixed: Security: folder names show as plain text in the Actions menu and in notifications; please update
