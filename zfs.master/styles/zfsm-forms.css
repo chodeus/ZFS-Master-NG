@@ -44,7 +44,7 @@
 .zfsm-sched-buttons div:hover .zfsm-sched-icon:hover small{display:block}
 /* Settings' servers and hosts, in the Schedules list's table, and the line to add there in a row of its own. */
 .zfsm-send-block{margin:14px 0 6px}
-#zfsm-send-key-status:not(:empty){display:inline-block;margin-bottom:10px}
+.zfsm-send-block #zfsm-send-key-status:not(:empty){display:inline-block;margin-bottom:10px}
 /* A 64-letter name or an IPv6 address wraps, else it pushes the buttons out of view; min-width keeps short ones whole beside a long answer. */
 .zfsm-send-table td{overflow-wrap:anywhere}
 .zfsm-send-table td+td{min-width:9em}
