@@ -244,19 +244,18 @@ function zfsmReplicaServerNames($selected, $remotes) {
 	return $names;
 }
 
-// What a Server select offers after This server: 'servers', the trusted servers then the hosts (zfsmReplicaServerNames, $selected kept),
-// 'hosts', theirs, and 'servers_error' when either list can't be read.
-function zfsmReplicaServerLists($selected) {
-	$remotes = zfsmReplicaRemotes();
-	$hosts = zfsmReplicaRemotes('hosts');
-	$unread = array_filter(array($remotes === null ? zfsmReplicaRemotesUnreadable() : '', $hosts === null ? zfsmReplicaRemotesUnreadable('hosts') : ''));
-	return array('servers' => zfsmReplicaServerNames($selected, ($remotes ?? array()) + ($hosts ?? array())), 'hosts' => zfsmReplicaServerNames('', $hosts))
+// What a Server select offers after This server: 'servers', the trusted servers then the hosts, or of one of $kinds alone (zfsmReplicaServerNames,
+// $selected kept), 'hosts', theirs, and 'servers_error' when a list can't be read.
+function zfsmReplicaServerLists($selected, $kinds = array('remotes', 'hosts')) {
+	$found = array_map('zfsmReplicaRemotes', array_combine($kinds, $kinds));
+	$unread = array_map('zfsmReplicaRemotesUnreadable', array_keys($found, null, true));
+	return array('servers' => zfsmReplicaServerNames($selected, ($found['remotes'] ?? array()) + ($found['hosts'] ?? array())), 'hosts' => zfsmReplicaServerNames('', $found['hosts'] ?? null))
 		+ ($unread !== array() ? array('servers_error' => implode(' ', $unread)) : array());
 }
 
 // Those (zfsmReplicaServerLists) as options, each host's marked data-host, $selected chosen.
-function zfsmReplicaServerOptions($selected) {
-	$lists = zfsmReplicaServerLists($selected);
+function zfsmReplicaServerOptions($selected, $kinds = array('remotes', 'hosts')) {
+	$lists = zfsmReplicaServerLists($selected, $kinds);
 	return implode('', array_map(function($name) use ($selected, $lists) {
 		return '<option value="'.zfsmHtml($name).'"'.(in_array($name, $lists['hosts'], true) ? ' data-host' : '').($name === $selected ? ' selected' : '').'>'.zfsmHtml($name).'</option>';
 	}, $lists['servers']));

@@ -47,7 +47,7 @@ function zfsmScheduleDialogCopies($zdataset, $jobs, $listed) {
 }
 
 // The dialog's Folder Copies by folder: $zdataset's own that repeat (id, Repeat's fields), and those from above (zfsmScheduleDialogFolderAbove);
-// each with its text and why its runs copy nothing of it now (zfsmFolderNotTaken; $row: zfsmScheduleListed's).
+// each with its text and why its runs copy nothing of it now (zfsmFolderNotTaken; $row: zfsmScheduleListed's). And the hosts a copy can go to.
 function zfsmScheduleDialogFolders($zdataset, $jobs, $row, $cfg, $wait) {
 	$own = array();
 	$folders = array();
@@ -63,7 +63,7 @@ function zfsmScheduleDialogFolders($zdataset, $jobs, $row, $cfg, $wait) {
 	}
 	ksort($own, SORT_STRING);
 	$above = array_map(function($in) use ($zdataset, $jobs, $row, $mounts, $cfg, $wait) { return zfsmScheduleDialogFolderAbove($zdataset, $in, $jobs, $row, $mounts, $cfg, $wait); }, $folders);
-	return array('own' => array_values($own), 'above' => array_values(array_filter($above)));
+	return array('own' => array_values($own), 'above' => array_values(array_filter($above))) + zfsmReplicaServerLists('', array('hosts'));
 }
 
 // The line of the folder copy from above into the folder of $in, a record, that takes $zdataset, or that it is left out of: by its own None (left_out: that one's id, for

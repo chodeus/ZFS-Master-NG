@@ -4,11 +4,15 @@
 const zfsmAdminUrl = '/plugins/zfs.master/backend/ZFSMAdmin.php';
 
 // typed (zfsmScheduleDialogTyped): what was typed there before it was opened again, put back over the fresh read. closed: called
-// after Cancel, or once its Save's result or an error closes. The server checks the dataset again on Save.
+// after Cancel, or once its Save's result or an error closes; a Save refused opens it again. The server checks the dataset again on Save.
 function scheduleDataset(zdataset, typed = [], closed = () => {}) {
 	const title = '<strong>Schedules<br>'+zfsmEscape(zdataset)+'</strong>';
+	let sent = [];
 	zfsmFetchReview(zfsmAdminUrl, {cmd: 'previewschedules', zdataset: zdataset}, function(preview) {
 		if (preview.error) return Swal2.fire({title: title, icon: 'error', html: zfsmEscape(preview.error)}).then(closed);
+		// The Server picked before, listed though it is gone from Settings since: Save refuses it, never sends This server in its place.
+		const picked = typed.find(([selector]) => selector === '#zfsm-copies-server');
+		if (picked) preview.copies.server = picked[2];
 		zfsmFormDialog({
 			title: title,
 			html: zfsmScheduleDialogHtml(preview),
@@ -31,16 +35,26 @@ function scheduleDataset(zdataset, typed = [], closed = () => {}) {
 				folderCopyButtons(popup, zdataset, preview.folders, again);
 				zfsmScheduleDialogSync(popup, preview.copies.hosts);
 			},
-			preConfirm: () => zfsmScheduleDialogChoices(Swal2.getPopup())
+			preConfirm: () => {
+				sent = zfsmScheduleDialogTyped(Swal2.getPopup());
+				return zfsmScheduleDialogChoices(Swal2.getPopup());
+			}
 		}).then((result) => {
 			// No dismiss: one of its dialogs, which goes back to Schedules, or Schedules opened again took its place.
 			if (!result.isConfirmed) return result.dismiss && closed();
 			zfsmFetchReview(zfsmAdminUrl, $.extend({cmd: 'scheduledataset', zdataset: zdataset}, result.value), function(answer) {
 				const text = [answer.said, answer.error].filter(Boolean).join('. ') || 'The answer could not be read.';
-				Swal2.fire({title: 'Schedules Result', icon: answer.error || !answer.said ? 'error' : 'info', html: zfsmEscape(text)}).then(closed);
+				Swal2.fire({title: 'Schedules Result', icon: answer.error || !answer.said ? 'error' : 'info', html: zfsmEscape(text)})
+					.then(shut => zfsmScheduleRefused(answer) && (shut.isConfirmed || shut.dismiss) ? scheduleDataset(zdataset, sent, closed) : closed());
 			}, ' Reload the page and open Schedules to see what was saved.');
 		});
 	}, '');
+}
+
+// Whether a Save's answer (zfsmScheduleSavedJson) says nothing was saved, so its dialog opens again with what was typed. One with no answer
+// to read (zfsmFetchReview's unread) may have saved.
+function zfsmScheduleRefused(answer) {
+	return Boolean(answer.error) && !answer.schedules_html && !answer.unread;
 }
 
 // back opens Schedules again after.
@@ -69,38 +83,49 @@ function takeOverDataset(zdataset, back) {
 // then opens Schedules again with what was typed there (again).
 function folderCopyButtons(popup, zdataset, folders, again) {
 	const on = (selector, act) => popup.querySelectorAll(selector).forEach(button => button.addEventListener('click', () => act(button.dataset.index, again())));
-	on('#zfsm-folder-add', (index, back) => folderCopyDataset(zdataset, null, back));
-	on('.zfsm-folder-edit', (index, back) => folderCopyDataset(zdataset, folders.own[index], back));
-	on('.zfsm-folder-out', (index, back) => folderCopyAct({cmd: 'schedulefolderout', zdataset: zdataset, folder: folders.above[index].folder}, back));
+	on('#zfsm-folder-add', (index, back) => folderCopyDataset(zdataset, null, folders, back));
+	on('.zfsm-folder-edit', (index, back) => folderCopyDataset(zdataset, folders.own[index], folders, back));
+	on('.zfsm-folder-out', (index, back) => folderCopyAct({cmd: 'schedulefolderout', zdataset: zdataset, folder: folders.above[index].folder, server: folders.above[index].server}, back));
 	on('.zfsm-folder-back', (index, back) => folderCopyAct({cmd: 'scheduleremove', id: folders.above[index].left_out}, back));
 }
 
-// Add (own null) or Edit a folder copy, Remove too for Edit; Save's answer, then back to Schedules.
-function folderCopyDataset(zdataset, own, back) {
+// Add (own null) or Edit a folder copy, Remove too for Edit. Open until Save's answer lands, as a host may take long; a refusal shows in it, any
+// other answer after it, then Schedules.
+function folderCopyDataset(zdataset, own, folders, back) {
+	const idle = () => !Swal2.isLoading();
 	zfsmFormDialog({
 		title: '<strong>Folder Copy<br>'+zfsmEscape(zdataset)+'</strong>',
-		html: zfsmFolderCopyHtml(own),
+		html: zfsmFolderCopyHtml(own, folders.servers, folders.servers_error),
 		showCancelButton: true,
 		showDenyButton: own !== null,
 		confirmButtonText: 'Save',
 		denyButtonText: 'Remove',
+		showLoaderOnConfirm: true,
+		allowEscapeKey: idle,
+		allowOutsideClick: idle,
 		didOpen: (popup) => {
-			popup.querySelectorAll('#zfsm-folder-every, #zfsm-folder-copy').forEach(field => field.addEventListener('change', () => zfsmFolderCopySync(popup)));
+			popup.querySelectorAll('#zfsm-folder-server, #zfsm-folder-every, #zfsm-folder-copy').forEach(field => field.addEventListener('change', () => zfsmFolderCopySync(popup)));
 			zfsmFolderCopySync(popup);
 		},
-		preConfirm: () => zfsmFolderCopyChoices(Swal2.getPopup())
+		preConfirm: () => new Promise(resolve => {
+			const sent = $.extend({cmd: 'schedulefolder', zdataset: zdataset, id: own ? own.id : ''}, zfsmFolderCopyChoices(Swal2.getPopup()));
+			zfsmFetchReview(zfsmAdminUrl, sent, function(answer) {
+				if (!zfsmScheduleRefused(answer)) return resolve(answer);
+				Swal2.showValidationMessage(zfsmEscape(answer.error));
+				resolve(false);
+			}, '');
+		})
 	}).then((result) => {
 		if (result.isDenied) return folderCopyAct({cmd: 'scheduleremove', id: own.id}, back);
 		if (!result.isConfirmed) return back();
-		zfsmFetchReview(zfsmAdminUrl, $.extend({cmd: 'schedulefolder', zdataset: zdataset, id: own ? own.id : ''}, result.value), function(answer) {
-			folderCopyResult(answer, back);
-		}, '');
+		folderCopyResult(result.value, back);
 	});
 }
 
+// back runs once it is closed; not when another dialog took its place.
 function folderCopyResult(answer, back) {
 	const text = [answer.said, answer.error].filter(Boolean).join('. ') || 'The answer could not be read.';
-	Swal2.fire({title: 'Folder Copy Result', icon: answer.error || !answer.said ? 'error' : 'info', html: zfsmEscape(text)}).then(back);
+	Swal2.fire({title: 'Folder Copy Result', icon: answer.error || !answer.said ? 'error' : 'info', html: zfsmEscape(text)}).then(shut => (shut.isConfirmed || shut.dismiss) && back());
 }
 
 // Leave Out, Put Back and Remove act at once, then go back to Schedules, once any error or note shown is closed.

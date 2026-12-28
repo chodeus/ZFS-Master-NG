@@ -320,7 +320,7 @@ switch ($check) {
 		// Markdown leaves Keep Replicas' pattern whole.
 		if (!$row_has('Keep Replicas', 'name="replica_keep" maxlength="40" pattern="[ \\t,]*([0-9]+[hdwmyHDWMY]?([ \\t,]+[0-9]+[hdwmyHDWMY]?)*[ \\t,]*)?" value="" placeholder="all">')) { fwrite(STDERR, "settings page lost the Keep Replicas row or its pattern\n"); exit(1); }
 		foreach (array('Snapshot Every Dataset' => '<select id="zfsm-snapsched-every">', 'Snapshots To Keep' => 'id="zfsm-snapsched-keep"', 'Replicate Every Dataset' => '<select id="zfsm-copysched-every">', 'Copy Under' => 'id="zfsm-copysched-under"', 'Copy Keeps' => 'id="zfsm-copysched-copy-keeps"',
-			'Copy Every Dataset to a Folder' => '<select id="zfsm-foldersched-every">', 'Folder' => '<input type="text" id="zfsm-foldersched-folder" maxlength="4095" placeholder="/mnt/disk1/backup" value="">',
+			'Copy Every Dataset to a Folder' => '<select id="zfsm-foldersched-every">', 'Server' => '<select id="zfsm-foldersched-server">', 'Folder' => '<input type="text" id="zfsm-foldersched-folder" maxlength="4095" placeholder="/mnt/disk1/backup" value="">',
 			'Copy' => '<select id="zfsm-foldersched-copy">',
 			'Versions To Keep' => '<input type="text" id="zfsm-foldersched-keep" maxlength="40" placeholder="all" value="">') as $label => $control) {
 			if (!$row_has($label, $control)) { fwrite(STDERR, "settings page lost the $label row\n"); exit(1); }
@@ -447,7 +447,7 @@ switch ($check) {
 		$every = array('server' => '', 'every' => 'hourly', 'hour' => 0, 'days' => range(0, 6), 'keep' => 0);
 		file_put_contents($schedules, json_encode(array(array('id' => '0a1b2c3d', 'dataset' => '', 'dest' => '', 'minute' => 5, 'leave_out' => array('appdata', 'backup_*')) + $every,
 			array('id' => '1a1b2c3d', 'dataset' => '', 'dest' => 'backup/', 'minute' => 10, 'leave_out' => array('media')) + $every,
-			array('id' => '2a1b2c3d', 'dataset' => '', 'dest' => '/mnt/disk1/Cold & "Storage"', 'minute' => 15, 'folder' => 'mirror', 'leave_out' => array('web')) + $every)));
+			array('id' => '2a1b2c3d', 'dataset' => '', 'dest' => '/srv/Cold & "Storage"', 'server' => 'box', 'on' => '/', 'minute' => 15, 'folder' => 'mirror', 'leave_out' => array('web')) + $every)));
 		try {
 			$html = run_page($docroot.'/plugins/zfs.master/ZFSMasterSettings.page', true);
 		} finally {
@@ -456,8 +456,9 @@ switch ($check) {
 		foreach (array('zfsm-snapsched' => 'appdata, backup_*', 'zfsm-copysched' => 'media', 'zfsm-foldersched' => 'web') as $prefix => $value) {
 			if (strpos($html, '<input type="text" id="'.$prefix.'-leave-out" placeholder="none" value="'.$value.'">') === false) { fwrite(STDERR, "settings page does not show $prefix Leave Out as saved\n"); exit(1); }
 		}
-		if (strpos($html, '<input type="text" id="zfsm-foldersched-folder" maxlength="4095" placeholder="/mnt/disk1/backup" value="/mnt/disk1/Cold &amp; &quot;Storage&quot;">') === false) {
-			fwrite(STDERR, "settings page does not show the Folder of Copy Every Dataset to a Folder as saved\n"); exit(1);
+		if (strpos($html, '<input type="text" id="zfsm-foldersched-folder" maxlength="4095" placeholder="/mnt/disk1/backup" value="/srv/Cold &amp; &quot;Storage&quot;">') === false
+			|| preg_match('#<select id="zfsm-foldersched-server">\s*<option value=\'\'>This server</option>\s*<option value="box" selected>box</option>\s*</select>#', $html) !== 1) {
+			fwrite(STDERR, "settings page does not show the Server and Folder of Copy Every Dataset to a Folder as saved\n"); exit(1);
 		}
 		break;
 

@@ -76,7 +76,7 @@ same(array(array('tank' => array('tank/data', 'tank/docker', 'tank/vm'), 'backup
 $pool_own = array('id' => '0a1b2c3e', 'dataset' => 'tank') + $every;
 same(array(array('tank' => array('tank', 'tank/data', 'tank/docker', 'tank/vm')), ''), zfsmScheduleCovered(zfsmScheduleCoverRead(array(), 30), $pool_own, array($every, $pool_own)),
 	'a pool\'s own dataset with a schedule of its own is taken, and those below it');
-same(array('Snapshot Every Dataset, which leaves out a pool\'s own dataset: no scheduled snapshots', 'the snapshot schedule of tank, every hour at :30; it keeps the newest 2 scheduled snapshots of each dataset'),
+same(array('Snapshot Every Dataset, which leaves out a pool\'s own dataset: no scheduled snapshots', 'the snapshot schedule of tank, every hour at :30; it keeps the newest 2 of each dataset\'s scheduled snapshots'),
 	array(zfsmScheduleFollowedText($every, 'tank'), zfsmScheduleFollowedText($pool_own, 'tank')), 'what the Default says on a pool\'s own dataset');
 
 // Off with none saves none; Settings shows Off.
@@ -104,7 +104,7 @@ $reset();
 $saved = zfsmScheduleSnapshotSave('', 'hourly', '', '', 2, $cfg);
 // From the records, not the keys: PHP makes an all-digit id such as 12345678 an int key.
 $id = array_values(array_filter(array_column(zfsmScheduleRead()['valid'], 'id'), function($id) use ($copies) { return !in_array($id, array_column($copies, 'id'), true); }))[0];
-same(array('saved' => true, 'why' => '', 'said' => 'Saved: a snapshot of each of 4 dataset(s) every hour at :30; it keeps the newest 2 scheduled snapshots of each dataset'), $saved, 'saved at the minute left free');
+same(array('saved' => true, 'why' => '', 'said' => 'Saved: a snapshot of each of 4 dataset(s) every hour at :30; it keeps the newest 2 of each dataset\'s scheduled snapshots'), $saved, 'saved at the minute left free');
 same(array_replace($every, array('id' => $id)), zfsmScheduleRead()['valid'][$id], 'as the record');
 same(array(array('id' => 'zz'), array('ran'), array()), array(array_slice($stored(), -1)[0], $read('cron.log'), $takes()), 'a record it can\'t use stays; the crontab is rebuilt; nothing is taken');
 same(1, substr_count((string)file_get_contents(zfsmScheduleCronFile()), "30 * * * * $script run $id &> /dev/null\n"), 'its cron line');
@@ -119,7 +119,7 @@ same('Snapshot Every Dataset (every hour at :30) starts then too; pick another t
 $from = time();
 $said = zfsmScheduleSnapshotSave('', 'cron', ' 30  */6 * * *', '', 2, $cfg)['said'];
 $nextAt = function($at, $now) { return date(date('Y', $at) === date('Y', $now) ? 'D j M H:i' : 'D j M Y H:i', $at); };
-$next = function($now) use ($nextAt) { return 'Saved: a snapshot of each of 4 dataset(s) on the cron line 30 */6 * * *, next at '.$nextAt(zfsmScheduleNext(array('every' => 'cron', 'cron' => '30 */6 * * *'), $now), $now).'; it keeps the newest 2 scheduled snapshots of each dataset'; };
+$next = function($now) use ($nextAt) { return 'Saved: a snapshot of each of 4 dataset(s) on the cron line 30 */6 * * *, next at '.$nextAt(zfsmScheduleNext(array('every' => 'cron', 'cron' => '30 */6 * * *'), $now), $now).'; it keeps the newest 2 of each dataset\'s scheduled snapshots'; };
 same(array(true, array('every' => 'cron', 'minute' => 0, 'hour' => 0, 'cron' => '30 */6 * * *'), 1, array(array('Snapshots', 'Every dataset', '', 'on the cron line 30 */6 * * *', 'Not since the server started', 'the newest 2', '[Run Now] [Edit]'))),
 	array(in_array($said, array($next($from), $next(time())), true), array_intersect_key(zfsmScheduleRead()['valid'][$id], array_flip(array('every', 'minute', 'hour', 'cron'))),
 		substr_count((string)file_get_contents(zfsmScheduleCronFile()), "30 0,6,12,18 * * * $script run $id &> /dev/null\n"),
@@ -132,7 +132,7 @@ same(array(true, 1, 0), array($failed['saved'], preg_match('/^The schedules were
 	'saved while the crontab can\'t be rebuilt: no next run is said: '.$failed['said']);
 
 // When the array starts, in place: no line in the cron file, nor a next run, and a copy of a dataset it takes then is refused.
-same(array('Saved: a snapshot of each of 4 dataset(s) when the array starts; it keeps the newest 2 scheduled snapshots of each dataset', array('every' => 'start', 'minute' => 0, 'hour' => 0), 0,
+same(array('Saved: a snapshot of each of 4 dataset(s) when the array starts; it keeps the newest 2 of each dataset\'s scheduled snapshots', array('every' => 'start', 'minute' => 0, 'hour' => 0), 0,
 	array(array('Snapshots', 'Every dataset', '', 'when the array starts', 'Not since the server started', 'the newest 2', '[Run Now] [Edit]')), 'Snapshot Every Dataset (when the array starts) starts then too; pick another Repeat for one of them', ''),
 	array(zfsmScheduleSnapshotSave('', 'start', '', '', 2, $cfg)['said'], array_intersect_key(zfsmScheduleRead()['valid'][$id], array_flip(array('every', 'minute', 'hour', 'cron'))),
 		substr_count((string)@file_get_contents(zfsmScheduleCronFile()), " run $id "), zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), 'Every dataset'),
@@ -160,7 +160,7 @@ same('Nothing was saved: '.$untaken, zfsmScheduleSnapshotSave('', 'hourly', '', 
 same(array(true, true), array(zfsmScheduleSnapshotSave('tank/data', 'none', '', '', 0, $slashed)['saved'], zfsmScheduleSnapshotSave('tank/data', 'default', '', '', 0, $slashed)['saved']),
 	'but a dataset\'s own None, and Default, save');
 // On days of the week: the days in order, its own time.
-same('Saved: a snapshot of each of 4 dataset(s) every Monday and Saturday at 04:00; it keeps the newest 3 scheduled snapshots of each dataset', zfsmScheduleSnapshotSave('', 'days', '04:00', '6,1', 3, $cfg)['said'], 'on days');
+same('Saved: a snapshot of each of 4 dataset(s) every Monday and Saturday at 04:00; it keeps the newest 3 of each dataset\'s scheduled snapshots', zfsmScheduleSnapshotSave('', 'days', '04:00', '6,1', 3, $cfg)['said'], 'on days');
 same(array_replace($every, array('id' => $id, 'every' => 'days', 'minute' => 0, 'hour' => 4, 'days' => array(1, 6), 'keep' => 3)), zfsmScheduleRead()['valid'][$id], 'saved so');
 same(1, substr_count((string)file_get_contents(zfsmScheduleCronFile()), "0 4 * * 1,6 $script run $id &> /dev/null\n"), 'its cron line');
 $shown = zfsmScheduleShown();
@@ -332,20 +332,20 @@ same(1, zfsmScheduleRun($id, $cfg, $t + 18000), 'a run that can\'t read the data
 putenv('ZFSM_TEST_COVER_FAIL');
 same(array(array(), array('warning: Scheduled snapshots not taken: the datasets could not be read: cannot iterate filesystems: Input/output error. Later problems of this schedule are only logged until a run works again; Run Now still notifies.')),
 	array($takes(), $read('notify-detail.log')), 'takes none, and says why');
-same(array('saved' => true, 'why' => '', 'said' => 'Saved: a snapshot of each dataset every hour at :30; it keeps the newest 2 scheduled snapshots of each dataset; not every dataset could be read: cannot iterate filesystems: Input/output error'),
+same(array('saved' => true, 'why' => '', 'said' => 'Saved: a snapshot of each dataset every hour at :30; it keeps the newest 2 of each dataset\'s scheduled snapshots; not every dataset could be read: cannot iterate filesystems: Input/output error'),
 	(function() use ($cfg) { putenv('ZFSM_TEST_COVER_FAIL=1'); $saved = zfsmScheduleSnapshotSave('', 'hourly', '', '', 2, $cfg); putenv('ZFSM_TEST_COVER_FAIL'); return $saved; })(), 'a save says it could not count them');
 putenv('ZFSM_TEST_COVER_FAIL=hang');
 $began = microtime(true);
 $saved = zfsmScheduleSnapshotSave('', 'hourly', '', '', 2, $cfg, 1);
 putenv('ZFSM_TEST_COVER_FAIL');
-same(array(true, 'Saved: a snapshot of each dataset every hour at :30; it keeps the newest 2 scheduled snapshots of each dataset; not every dataset could be read: zfs timed out', true),
+same(array(true, 'Saved: a snapshot of each dataset every hour at :30; it keeps the newest 2 of each dataset\'s scheduled snapshots; not every dataset could be read: zfs timed out', true),
 	array($saved['saved'], $saved['said'], microtime(true) - $began < 10), 'a count that hangs stops at its limit');
 // One dataset zfs can't read: the rest are taken and counted, and it is named.
 $reset();
 @unlink(zfsmScheduleStateFile($id));
 putenv('ZFSM_TEST_COVER_FAIL=tank/vm');
 same(1, zfsmScheduleRun($id, $cfg, $t + 21600), 'a run that can\'t read one dataset');
-same('Saved: a snapshot of each of 3 dataset(s) every hour at :30; it keeps the newest 2 scheduled snapshots of each dataset; not every dataset could be read: cannot open \'tank/vm\': Input/output error',
+same('Saved: a snapshot of each of 3 dataset(s) every hour at :30; it keeps the newest 2 of each dataset\'s scheduled snapshots; not every dataset could be read: cannot open \'tank/vm\': Input/output error',
 	zfsmScheduleSnapshotSave('', 'hourly', '', '', 2, $cfg)['said'], 'and a save counts the rest and names it');
 putenv('ZFSM_TEST_COVER_FAIL');
 $n = $name($t + 21600);
@@ -377,7 +377,7 @@ same(array(array(), null, false, $kept, 2), array($stored(), is_file(zfsmSchedul
 // A dataset's own (Main, Actions, Schedules): it and the datasets below it with none of their own follow it instead of the default.
 $ran_as = function($id, $text) { return preg_match('/ Schedule '.$id.': '.preg_quote($text, '/').'$/m', (string)file_get_contents(zfsmLogFile())); };
 $cron = function() { return (string)@file_get_contents(zfsmScheduleCronFile()); };
-same(array('saved' => true, 'why' => '', 'said' => 'Saved: a snapshot of each of 1 dataset(s) (tank/data and below) every Monday at 05:00; it keeps the newest 1 scheduled snapshots of each dataset'),
+same(array('saved' => true, 'why' => '', 'said' => 'Saved: a snapshot of each of 1 dataset(s) (tank/data and below) every Monday at 05:00; it keeps the newest 1 of each dataset\'s scheduled snapshots'),
 	zfsmScheduleSnapshotSave('tank/data', 'days', '05:00', '1', 1, $cfg), 'a dataset\'s own, counted');
 $ids = array_column($stored(), 'id', 'dataset');
 same(array_replace($every, array('id' => $ids['tank/data'], 'dataset' => 'tank/data', 'every' => 'days', 'minute' => 0, 'hour' => 5, 'days' => array(1), 'keep' => 1)), zfsmScheduleRead()['valid'][$ids['tank/data']], 'as its record');

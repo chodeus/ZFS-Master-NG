@@ -35,50 +35,62 @@ function zfsmFolderPathValid($path, $server = '') {
 	return is_string($path) && strlen($path) < 4096 && preg_match('#^'.($server === '' ? '/mnt' : '').'(?:/[^/\x00-\x1f\x7f]+)+$#D', $path) === 1 && preg_match('#/\.\.?(?:/|$)#', $path) !== 1;
 }
 
-// The record Save makes of a folder copy of $zdataset into $folder, Leave Out's None too: Copy ($copy, as the page sent it), and for
-// 'versions' Versions to keep ($keep, zfsmKeepParse's); a mirror keeps none.
-function zfsmScheduleFolderRecord($zdataset, $every, $folder, $time, $days, $copy, $keep) {
-	return array_merge(zfsmScheduleSnapshotRecord($zdataset, $every, $time, $days, $copy === 'versions' ? $keep : 0), array('dest' => $folder, 'folder' => $copy));
+// The record Save makes of a folder copy of $zdataset into $folder on $server ('' for this one), Leave Out's None too: Copy ($copy, as the page
+// sent it), and for 'versions' Versions to keep ($keep, zfsmKeepParse's); a mirror keeps none.
+function zfsmScheduleFolderRecord($zdataset, $every, $folder, $time, $days, $copy, $keep, $server = '') {
+	return array_merge(zfsmScheduleSnapshotRecord($zdataset, $every, $time, $days, $copy === 'versions' ? $keep : 0), array('dest' => $folder, 'server' => $server, 'folder' => $copy));
 }
 
 // What the user fixes for Save to make $job, a folder copy that repeats, as zfsmScheduleWrong says it, Versions to keep by its name.
+// Before a host is asked: Save finds the 'on' of a copy there after (zfsmScheduleFolderPlaced).
 function zfsmScheduleFolderWrong($job) {
 	if (!in_array($job['folder'], array('mirror', 'versions'), true)) return 'Copy has no such choice now; reload the page and pick again';
-	if (!zfsmFolderPathValid($job['dest'])) return 'under Folder, name a folder under /mnt, such as /mnt/disk1/backup';
+	if (!zfsmFolderPathValid($job['dest'], $job['server'])) return 'under Folder, '.($job['server'] === '' ? 'name a folder under /mnt, such as /mnt/disk1/backup' : 'give its full path on '.$job['server'].', such as /srv/backup');
 	$keep = zfsmKeepValid($job['keep']) ? '' : 'under Versions to keep, '.zfsmKeepFix();
-	return implode('; ', array_filter(array(zfsmScheduleWrong(array('keep' => 0) + $job), $keep)));
+	return implode('; ', array_filter(array(zfsmScheduleWrong(array('keep' => 0) + $job + array('on' => '/')), $keep)));
 }
 
-// Why Save refuses $job, a folder copy, from $listed (zfsmScheduleCoverRead) and the kernel's $mounts: its dataset gone, unread or one
-// no run takes (zfsmScheduleDialogNot), with no files to copy, or its folder no place for them (zfsmFolderPlace); '' when none.
-function zfsmScheduleFolderNot($job, $listed, $mounts) {
+// Why Save refuses $job, a folder copy, from $listed (zfsmScheduleCoverRead): its dataset gone, unread or one no run takes
+// (zfsmScheduleDialogNot), or with no files to copy; '' when none.
+function zfsmScheduleFolderNot($job, $listed) {
 	$not = zfsmScheduleDialogNot($job['dataset'], $listed);
-	if ($not !== '') return $not;
-	$not = zfsmFolderNoFiles($job['dataset'], zfsmScheduleListed($listed)[0][$job['dataset']][1]);
-	return $not !== '' ? $not : zfsmFolderPlace($job['dest'], $mounts)[1];
+	return $not !== '' ? $not : zfsmFolderNoFiles($job['dataset'], zfsmScheduleListed($listed)[0][$job['dataset']][1]);
 }
 
-// Saves $zdataset's folder copy into $folder that repeats ($copy, $keep: zfsmScheduleFolderRecord's), a new one, or the one with $id, which
+// Save's look at $job's folder, here by the kernel's $mounts (zfsmFolderPlace): array($job to save, what Save says of it, what a mirror there would refuse:
+// zfsmFolderHostHeld's), or array(null, why no copy goes there).
+function zfsmScheduleFolderPlaced($job, $mounts, $listed) {
+	// All a mirror can copy beside any other records, those that clash now too; what it copies beside the saved ones: zfsmFolderPlanRefused.
+	if ($job['server'] !== '') return zfsmFolderHostSaved($job, $job['folder'] === 'mirror' ? zfsmFolderPlanOf($job, array($job), $listed, $mounts)[1] : array(), zfsmScheduleListed($listed)[0]);
+	$why = zfsmFolderPlace($job['dest'], $mounts)[1];
+	return $why === '' ? array($job, '', array()) : array(null, $why);
+}
+
+// Saves $zdataset's folder copy into $folder that repeats ($copy, $keep, $server: zfsmScheduleFolderRecord's), a new one, or the one with $id, which
 // may move to another folder and keeps its id (a script's Script Line names it). Nothing is copied now. As zfsmScheduleChange answers, and 'said'.
-function zfsmScheduleFolderSave($zdataset, $id, $every, $folder, $time, $days, $copy, $keep, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT) {
+function zfsmScheduleFolderSave($zdataset, $id, $every, $folder, $time, $days, $copy, $keep, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT, $server = '') {
 	$no = function($why) { return array('saved' => false, 'why' => 'Nothing was saved: '.$why, 'said' => ''); };
 	if (!zfsmValidDatasetName($zdataset)) return $no('that is no dataset name');
-	$job = zfsmScheduleFolderRecord($zdataset, $every, $folder, $time, $days, $copy, $keep);
+	$job = zfsmScheduleFolderRecord($zdataset, $every, $folder, $time, $days, $copy, $keep, $server);
 	$wrong = zfsmScheduleFolderWrong($job);
 	if ($wrong !== '') return $no($wrong);
 	$listed = zfsmScheduleCoverRead($cfg, $wait);
 	$mounts = zfsmFolderMounts();
-	$not = zfsmScheduleFolderNot($job, $listed, $mounts);
+	$not = zfsmScheduleFolderNot($job, $listed);
 	if ($not !== '') return $no($not);
+	$placed = zfsmScheduleFolderPlaced($job, $mounts, $listed);
 	$after = array();
 	$was = null;
-	$changed = zfsmScheduleSnapshotChange(function($all) use (&$job, &$was, $id, $cfg, $listed, $mounts) {
+	$changed = zfsmScheduleSnapshotChange(function($all) use (&$job, &$placed, &$was, $id, $cfg, $listed, $mounts) {
 		$was = $all[$id] ?? null;
+		$placed = zfsmFolderHostKept($job, $was, $placed);
+		if ($placed[0] === null) return 'Nothing was saved: '.$placed[1];
+		$job = $placed[0];
 		$all = zfsmScheduleFolderEdit($all, $job, $id);
-		return is_string($all) ? 'Nothing was saved: '.$all : zfsmFolderPut($all, $job, $cfg, $listed, $mounts);
+		return is_string($all) ? 'Nothing was saved: '.$all : zfsmFolderPut($all, $job, $cfg, $listed, $mounts, $placed[2]);
 	}, $after);
 	if (!$changed['saved']) return $changed + array('said' => '');
-	$said = array(zfsmScheduleFolderSaid($job, $after, $listed, $mounts, zfsmScheduleSavedNow($changed)), zfsmFolderGivenUpSaid($was, $after, $cfg, $listed));
+	$said = array(zfsmScheduleFolderSaid($job, $after, $listed, $mounts, zfsmScheduleSavedNow($changed)), $placed[1], zfsmFolderGivenUpSaid($was, $after, $cfg, $listed));
 	return $changed + array('said' => implode('. ', array_filter($said, 'strlen')));
 }
 
@@ -96,31 +108,34 @@ function zfsmScheduleFolderEdit($jobs, $job, $id) {
 	return $was === null ? $jobs : zfsmFolderSetInto($jobs, $id, $job);
 }
 
-// Leaves $zdataset and those below out of the folder copies from above into $folder: a None there. As zfsmScheduleChange answers.
-function zfsmScheduleFolderLeaveOut($zdataset, $folder, $cfg) {
-	if (!zfsmValidDatasetName($zdataset) || !zfsmFolderPathValid($folder)) return array('saved' => false, 'why' => 'Nothing was saved: reload the page and try again', 'said' => '');
-	$job = zfsmScheduleFolderRecord($zdataset, 'none', $folder, '', '', 'none', 0);
+// Leaves $zdataset and those below out of the folder copies from above into $folder on $server: a None there. As zfsmScheduleChange answers.
+function zfsmScheduleFolderLeaveOut($zdataset, $folder, $cfg, $server = '') {
+	$job = zfsmScheduleFolderRecord($zdataset, 'none', $folder, '', '', 'none', 0, $server);
+	if (!zfsmScheduleFolderValid($job)) return array('saved' => false, 'why' => 'Nothing was saved: reload the page and try again', 'said' => '');
 	return zfsmScheduleSnapshotChange(function($all) use (&$job, $cfg) { return zfsmScheduleSnapshotPut($all, $job, false, $cfg); }) + array('said' => '');
 }
 
-// Saves Copy Every Dataset to a Folder (Settings) into $folder ($copy, $keep: zfsmScheduleFolderRecord's; $leave_out: zfsmLeaveOutParse's): the
+// Saves Copy Every Dataset to a Folder (Settings) into $folder ($copy, $keep, $server: zfsmScheduleFolderRecord's; $leave_out: zfsmLeaveOutParse's): the
 // one saved before moves there, keeping its id (a Script Line names it); 'off' removes it. Nothing is copied now. As zfsmScheduleChange answers, and 'said'.
-function zfsmScheduleFoldersSave($folder, $every, $time, $days, $copy, $keep, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT, $leave_out = array()) {
+function zfsmScheduleFoldersSave($folder, $every, $time, $days, $copy, $keep, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT, $leave_out = array(), $server = '') {
 	if ($every === 'off') return zfsmScheduleFoldersOff();
-	$job = zfsmScheduleLeaveOutSet(zfsmScheduleFolderRecord('', $every, $folder, $time, $days, $copy, $keep), $leave_out);
+	$job = zfsmScheduleLeaveOutSet(zfsmScheduleFolderRecord('', $every, $folder, $time, $days, $copy, $keep, $server), $leave_out);
 	$mounts = zfsmFolderMounts();
-	$why = zfsmScheduleFolderWrong($job);
-	if ($why === '') $why = zfsmFolderPlace($job['dest'], $mounts)[1];
-	if ($why !== '') return array('saved' => false, 'why' => 'Nothing was saved: '.$why, 'said' => '');
+	$wrong = zfsmScheduleFolderWrong($job);
+	if ($wrong !== '') return array('saved' => false, 'why' => 'Nothing was saved: '.$wrong, 'said' => '');
 	$listed = zfsmScheduleCoverRead($cfg, $wait);
+	$placed = zfsmScheduleFolderPlaced($job, $mounts, $listed);
 	$after = array();
-	$changed = zfsmScheduleSnapshotChange(function($all) use (&$job, $cfg, $listed, $mounts) {
-		// Into $job's folder, where zfsmScheduleSnapshotPlace finds it and its id.
+	$changed = zfsmScheduleSnapshotChange(function($all) use (&$job, &$placed, $cfg, $listed, $mounts) {
 		$was = zfsmScheduleFollowed('', $all, 'zfsmScheduleFolders');
-		return zfsmFolderPut($was === null ? $all : zfsmFolderEveryMove($all, $was, $job), $job, $cfg, $listed, $mounts);
+		$placed = zfsmFolderHostKept($job, $was, $placed);
+		if ($placed[0] === null) return 'Nothing was saved: '.$placed[1];
+		$job = $placed[0];
+		// Into $job's folder, where zfsmScheduleSnapshotPlace finds it and its id.
+		return zfsmFolderPut($was === null ? $all : zfsmFolderEveryMove($all, $was, $job), $job, $cfg, $listed, $mounts, $placed[2]);
 	}, $after);
 	if (!$changed['saved']) return $changed + array('said' => '');
-	return $changed + array('said' => zfsmScheduleFolderSaid($job, $after, $listed, $mounts, zfsmScheduleSavedNow($changed)));
+	return $changed + array('said' => zfsmScheduleFolderSaid($job, $after, $listed, $mounts, zfsmScheduleSavedNow($changed)).($placed[1] === '' ? '' : '. '.$placed[1]));
 }
 
 // Copy Every Dataset to a Folder off: its record gone; the Nones in its folder stay for when it is on again there.
@@ -171,7 +186,7 @@ function zfsmScheduleFolderSaid($job, $jobs, $listed, $mounts, $now) {
 // runs make it match their dataset (zfsmFolderNested); each at any place of its folder (zfsmFolderTopPlaces). '' when none, and for a None.
 function zfsmFolderMeet($job, $jobs) {
 	if (!zfsmScheduleRepeats($job['every'])) return '';
-	// Save has refused already when they can't be read (zfsmScheduleFolderNot).
+	// Read for a folder here: Save has refused it already when they can't be (zfsmScheduleFolderPlaced).
 	$mounts = zfsmFolderMounts() ?? array();
 	$mine = zfsmFolderNamedPlaces($job, $mounts);
 	foreach (zfsmFolderCopying($jobs) as $other) {
@@ -200,26 +215,31 @@ function zfsmFolderNested($outer, $outs, $inner, $ins) {
 	return false;
 }
 
-// zfsmScheduleSnapshotPut of a folder copy, or why not: a Mirror whose runs would refuse a dataset they copy (zfsmFolderMirrorNot).
-function zfsmFolderPut($jobs, &$job, $cfg, $listed, $mounts) {
+// zfsmScheduleSnapshotPut of a folder copy, or why not: a Mirror whose runs would refuse a dataset they copy (zfsmFolderMirrorNot; $held: on a host, zfsmFolderHostHeld's).
+function zfsmFolderPut($jobs, &$job, $cfg, $listed, $mounts, $held) {
 	$jobs = zfsmScheduleSnapshotPut($jobs, $job, false, $cfg);
-	$not = is_array($jobs) ? zfsmFolderMirrorNot($job, $jobs, $listed, $mounts) : '';
+	$not = is_array($jobs) ? zfsmFolderMirrorNot($job, $jobs, $listed, $mounts, $held) : '';
 	return $not === '' ? $jobs : 'Nothing was saved: '.$not;
 }
 
 // Why Save refuses $job, a Mirror placed in $jobs: the place of a dataset its runs copy (zfsmFolderPlan of $listed) holds a dated version
 // that dataset lacks, or may, so each run would copy none of it (zfsmFolderMirrorOf, as a run); '' when none.
-function zfsmFolderMirrorNot($job, $jobs, $listed, $mounts) {
-	foreach (zfsmFolderPlanRefused($job, $jobs, $listed, $mounts) as $zdataset => $held) return zfsmFolderOf($job, $zdataset).' '.zfsmFolderMirrorPick($held);
+function zfsmFolderMirrorNot($job, $jobs, $listed, $mounts, $held) {
+	foreach (zfsmFolderPlanRefused($job, $jobs, $listed, $mounts, $held) as $zdataset => $why) return zfsmFolderOf($job, $zdataset).zfsmReplicaTargetOn($job).' '.zfsmFolderMirrorPick($why);
 	return '';
 }
 
-// Of the datasets a run of $job, placed in $jobs, copies (zfsmFolderPlan of $listed), each it would refuse to mirror: zfsmFolderMirrorRefused's.
-function zfsmFolderPlanRefused($job, $jobs, $listed, $mounts) {
+// Of the datasets a run of $job, placed in $jobs, copies, each it would refuse to mirror: zfsmFolderMirrorRefused's; on a host, those of $held, as Save read them there.
+function zfsmFolderPlanRefused($job, $jobs, $listed, $mounts, $held = array()) {
 	$folder = zfsmFolderMirrorInto($job, $mounts);
-	if ($folder === null) return array();
-	$rows = zfsmScheduleListed($listed)[0];
-	return zfsmFolderMirrorRefused($job, zfsmFolderPlan($job, $jobs, zfsmScheduleCovered($listed, $job, $jobs)[0], $rows, zfsmFolderMounted($mounts))[3], $folder, $rows);
+	if ($folder === null && !$held) return array();
+	$copying = zfsmFolderPlanOf($job, $jobs, $listed, $mounts)[3];
+	return $folder === null ? array_intersect_key($held, array_flip($copying)) : zfsmFolderMirrorRefused($job, $copying, $folder, zfsmScheduleListed($listed)[0]);
+}
+
+// zfsmFolderPlan of a run of $job, placed in $jobs, by $listed and the kernel's $mounts.
+function zfsmFolderPlanOf($job, $jobs, $listed, $mounts) {
+	return zfsmFolderPlan($job, $jobs, zfsmScheduleCovered($listed, $job, $jobs)[0], zfsmScheduleListed($listed)[0], zfsmFolderMounted($mounts));
 }
 
 // Save's and Remove's note once $was is gone from its folder ($jobs as saved): what a Mirror from above that now takes its dataset there would
@@ -267,7 +287,9 @@ function zfsmFolderTops($job, $copying) {
 
 // What $job, a folder copy that repeats, makes, and for Dated versions what Versions to keep keeps, as Save and Schedules say them.
 function zfsmFolderKindWords($job) {
-	return $job['folder'] === 'versions' ? array('dated versions', '; it keeps '.(zfsmKeepWords($job['keep']) ?: 'all').' versions') : array('a mirror', '');
+	if ($job['folder'] !== 'versions') return array('a mirror', '');
+	$kept = zfsmKeepWords($job['keep']);
+	return array('dated versions', '; it keeps '.($kept === '' ? 'all versions' : $kept.' of its versions'));
 }
 
 // Where $job copies $zdataset, as Schedules says it: its place, or for Dated versions the versions in its top's place.

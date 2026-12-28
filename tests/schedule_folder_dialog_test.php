@@ -138,7 +138,7 @@ same(true, $save('tank/web', '/mnt/disk1/other', 'days', '', '0,1,2,3,4,5,6', ar
 $kid = array_values(zfsmScheduleOwn(zfsmScheduleRead()['valid'], 'tank/app/kid', 'zfsmScheduleFolders'))[0];
 same(array('own' => array(array('every' => 'days', 'time' => '03:00', 'days' => range(0, 6), 'date' => 1, 'keep' => '', 'id' => $kid['id'],
 	'folder' => '/mnt/disk1/third', 'server' => '', 'copy' => 'mirror', 'text' => 'Its own: a mirror in /mnt/disk1/third/tank_app/kid every day at 03:00', 'skipped' => '')),
-	'above' => array(array('folder' => '/mnt/disk1/other', 'server' => '', 'left_out' => '', 'settings' => false, 'text' => 'Copied into /mnt/disk1/other/tank_app/kid every hour at :'.sprintf('%02d', $second['minute']).', by the folder copy of tank/app', 'skipped' => ''))),
+	'above' => array(array('folder' => '/mnt/disk1/other', 'server' => '', 'left_out' => '', 'settings' => false, 'text' => 'Copied into /mnt/disk1/other/tank_app/kid every hour at :'.sprintf('%02d', $second['minute']).', by the folder copy of tank/app', 'skipped' => '')), 'servers' => array(), 'hosts' => array()),
 	$folders('tank/app/kid'), 'what the dialog lists');
 // Leave Out: a None into that folder alone; Put Back removes it.
 $out = zfsmScheduleFolderLeaveOut('tank/app/kid', '/mnt/disk1/other', $cfg);
@@ -335,7 +335,7 @@ $pool('datasets', array("tank\tfilesystem", "tank/app\tfilesystem", "tank/app/ki
 foreach (array('ver', 'evm') as $folder) mkdir($root.'/mnt/disk1/'.$folder);
 $dated = function($zdataset, $folder, $keep = 0, $id = '', $copy = 'versions') use ($save) { return $save($zdataset, $folder, 'days', $id, '0,1,2,3,4,5,6', null, $copy, $keep); };
 $ownIn = function($zdataset, $folder) { return array_values(zfsmScheduleOwn(zfsmScheduleRead()['valid'], $zdataset, zfsmFolderInto($folder)))[0] ?? null; };
-same(array(true, 'Saved: dated versions of each of 1 dataset(s) (tank/web and below) in /mnt/disk1/ver/tank_web every day at 03:00; it keeps 7 daily and 4 weekly versions'),
+same(array(true, 'Saved: dated versions of each of 1 dataset(s) (tank/web and below) in /mnt/disk1/ver/tank_web every day at 03:00; it keeps 7 daily and 4 weekly of its versions'),
 	$said($dated('tank/web', '/mnt/disk1/ver', '7d 4w')), 'Dated versions saved, and what it keeps');
 $web = $ownIn('tank/web', '/mnt/disk1/ver');
 same(array('dataset' => 'tank/web', 'dest' => '/mnt/disk1/ver') + array_replace($daily, array('keep' => '7d 4w', 'folder' => 'versions')), array_diff_key($web, array('id' => 0)), 'its record');
@@ -369,7 +369,7 @@ same(array(true, array(true, 'Saved: a mirror of each of 2 dataset(s) in /mnt/di
 // Its top's place of one below whose own copy goes into another folder is what a mirror left there; only tops are named.
 mkdir($root.'/mnt/disk1/evm/tank_app/kid', 0755, true);
 file_put_contents($root.'/mnt/disk1/evm/tank_app/kid/k.txt', 'K');
-same(array(true, 'Saved: dated versions of each of 2 dataset(s) in /mnt/disk1/evm every day at 03:00; it keeps the newest 3 versions; the files already in /mnt/disk1/evm/tank_app '
+same(array(true, 'Saved: dated versions of each of 2 dataset(s) in /mnt/disk1/evm every day at 03:00; it keeps the newest 3 of its versions; the files already in /mnt/disk1/evm/tank_app '
 	.'stay beside the versions until you remove them'), $said($settings('/mnt/disk1/evm', 'days', array(), '0,1,2,3,4,5,6', 'versions', '3')), 'Dated versions in Settings');
 // The place of one below holding a dated version it lacks: refused as a run refuses it; saved once that is gone.
 mkdir($root.'/mnt/disk1/mir/tank_app/kid/2024-01-01_0000', 0755, true);
@@ -384,7 +384,7 @@ rmdir($root.'/mnt/disk1/mir/tank_app/kid/2024-01-01_0000.part');
 chmod($work, 0755);
 chmod($root.'/mnt/disk1/mir/tank_app/kid', 0700);
 $not = 'posix_setgid(65534); posix_setuid(65534); require $argv[1]; list($job, $jobs, $listed, $mounts, $GLOBALS["zfsm_root"]) = json_decode($argv[2], true); '
-	.'echo zfsmFolderMirrorNot($job, $jobs, $listed, $mounts);';
+	.'echo zfsmFolderMirrorNot($job, $jobs, $listed, $mounts, array());';
 $args = json_encode(array($mirror, zfsmScheduleRead()['valid'], zfsmScheduleCoverRead($cfg, ZFSM_SCHEDULE_COVER_WAIT), zfsmFolderMounts(), $root));
 exec(escapeshellarg(PHP_BINARY).' -n -r '.escapeshellarg($not).' '.escapeshellarg(__DIR__.'/../zfs.master/backend/ZFSMOperations.php').' '.escapeshellarg($args), $refused, $code);
 chmod($root.'/mnt/disk1/mir/tank_app/kid', 0755);
@@ -393,7 +393,7 @@ same(array(0, array('/mnt/disk1/mir/tank_app/kid could not be read, so it may ho
 // The dialog: its own of each kind, Copy among Repeat's fields; Dated versions from above.
 $own = $folders('tank/web')['own'];
 same(array(array('/mnt/disk1/evm', 'versions', '', 'Its own: dated versions in /mnt/disk1/evm/tank_web every day at 03:00; it keeps all versions'),
-	array('/mnt/disk1/ver', 'versions', '7d 4w', 'Its own: dated versions in /mnt/disk1/ver/tank_web every day at 03:00; it keeps 7 daily and 4 weekly versions')),
+	array('/mnt/disk1/ver', 'versions', '7d 4w', 'Its own: dated versions in /mnt/disk1/ver/tank_web every day at 03:00; it keeps 7 daily and 4 weekly of its versions')),
 	array_map(null, array_column($own, 'folder'), array_column($own, 'copy'), array_column($own, 'keep'), array_column($own, 'text')), 'its own, with Copy and Versions to keep');
 same(array('Copied into the dated versions in /mnt/disk1/evm/tank_app every day at 03:00, by Copy Every Dataset to a Folder',
 	'Copied into /mnt/disk1/mir/tank_app/kid every day at 03:00, by the folder copy of tank/app'), array_column($folders('tank/app/kid')['above'], 'text'), 'one below, copied into each version or a mirror');
@@ -446,7 +446,7 @@ same(array($quiet, array('/mnt/disk1/up' => '')), array($removed('ab00ab00'), $s
 file_put_contents(zfsmScheduleFile(), json_encode(array($webUp)));
 same($quiet, $removed('ab00ab00'), 'nothing from above');
 $records(array($webUp));
-same(array(true, 'Saved: dated versions of each of 1 dataset(s) (tank/web and below) in /mnt/disk1/up/tank_web every day at 03:00; it keeps the newest 3 versions'),
+same(array(true, 'Saved: dated versions of each of 1 dataset(s) (tank/web and below) in /mnt/disk1/up/tank_web every day at 03:00; it keeps the newest 3 of its versions'),
 	$said($dated('tank/web', '/mnt/disk1/up', 3, 'ab00ab00')), 'an edit that keeps its folder');
 $records(array());
 same(true, zfsmScheduleSnapshotSave('tank/web', 'days', '02:00', '0', 0, $cfg)['saved'], 'a snapshot schedule of it');
