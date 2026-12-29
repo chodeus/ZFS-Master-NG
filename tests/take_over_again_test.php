@@ -226,6 +226,17 @@ foreach (array(array('hourly', '', 'backup'), array('days', '03:00', 'backup'), 
 }
 same(array(array(true, true), array(true, false), array(true, true), array(true, false)), $press, 'Replication saved on one taken over says to press Take Over Again when its copies get a new place alone');
 
+// Default can start it too, by the schedule above: said then, and not when Default changes nothing or nothing above copies.
+$above = array('id' => '0c0c0c0c', 'dataset' => 'tank') + $job;
+$none = array('id' => '0d0d0d0d') + zfsmScheduleCopiesRecord('tank/data', 'none', '', '', '', 0, null, '');
+$press = array();
+foreach (array(array($above, $none), array($above), array($none)) as $before) {
+	$jobs($before);
+	$saved = zfsmScheduleDialogSave('tank/data', $part('default'), $part('default'), $cfg);
+	$press[] = array($saved['saved'], strpos($saved['said'], 'press Take Over Again before the first run') !== false);
+}
+same(array(array(true, true), array(true, false), array(true, false)), $press, 'Default says it too when the schedule above then copies it');
+
 // None of theirs left on the dataset but Take Over's bookmark: the copy still moves, with no word of Keep.
 $jobs(array($job));
 $pool('datasets', array("tank\tfilesystem", "tank/data\tfilesystem", "backup\tfilesystem", "backup/zfs_backups\tfilesystem", $c."\tfilesystem"));

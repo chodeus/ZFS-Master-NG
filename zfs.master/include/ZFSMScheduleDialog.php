@@ -120,10 +120,16 @@ function zfsmScheduleDialogSave($zdataset, $snapshots, $copies, $cfg, $wait = ZF
 	}, $after);
 	if (!$changed['saved']) return $changed + array('said' => '');
 	$now = zfsmScheduleSavedNow($changed);
-	return $changed + array('said' => zfsmScheduleSnapshotSaid($snap, $drop[0], $after, $listed, $now).'. '.zfsmScheduleCopiesOwnSaid($copy, $drop[1], $after, $listed, $now).zfsmScheduleDialogTakeOver($zdataset, $listed, $was, $after));
+	return $changed + array('said' => zfsmScheduleSnapshotSaid($snap, $drop[0], $after, $listed, $now).'. '.zfsmScheduleCopiesOwnSaid($copy, $drop[1], $after, $listed, $now).zfsmScheduleDialogTakeOver($zdataset, $listed ?? zfsmScheduleDialogDefaultRead($zdataset, $was, $after, $cfg, $wait), $was, $after));
 }
 
-// What Save adds of Take Over for $zdataset, from $listed (null: neither part repeats): runs skip it until then, or its copies go somewhere new ($was, $after: the
+// zfsmScheduleCoverRead when a Save with nothing of its own that repeats made $zdataset follow other copies that do ($was, $after), as Default can; else null.
+function zfsmScheduleDialogDefaultRead($zdataset, $was, $after, $cfg, $wait) {
+	$now = zfsmScheduleFollowed($zdataset, $after, 'zfsmScheduleCopiesUnder');
+	return $now !== null && zfsmScheduleRepeats($now['every']) && $now !== zfsmScheduleFollowed($zdataset, $was, 'zfsmScheduleCopiesUnder') ? zfsmScheduleCoverRead($cfg, $wait) : null;
+}
+
+// What Save adds of Take Over for $zdataset, from $listed (null: nothing new repeats): runs skip it until then, or its copies go somewhere new ($was, $after: the
 // schedules before and since) that a copy Syncoid made can still move to; '' for neither.
 function zfsmScheduleDialogTakeOver($zdataset, $listed, $was, $after) {
 	$row = $listed === null ? null : (zfsmScheduleListed($listed)[0][$zdataset] ?? null);
