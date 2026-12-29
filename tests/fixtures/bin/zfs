@@ -951,7 +951,7 @@ if [ "$1" = "list" ] && contains_arg 'name,creation,userrefs' "$@"; then
 	exit 0
 fi
 # zfs rewrite (OpenZFS 2.4+), its lines held back to its end unless stdbuf -oL (_STDBUF_O) runs it: ZFSM_TEST_REWRITE_FAIL files it
-# can't do (or _ERRORS' lines), which end it with 26, a busy file's errno, then _FILES done; _DIES=1 ends it with an exit code of its own instead, _DIES=kill with a signal.
+# can't do (or _ERRORS' lines), which end it with 26, a busy file's errno, then _FILES done, with _LATE one it fails on after the first; _DIES=1 ends it with an exit code of its own instead, _DIES=kill with a signal.
 if [ "$1" = "rewrite" ]; then
 	[ "${ZFSM_TEST_NO_REWRITE:-0}" = 1 ] && { printf "unrecognized command 'rewrite'\n" >&2; exit 2; }
 	[ "$#" -eq 1 ] && [ "${ZFSM_TEST_REWRITE_HANG:-0}" = 1 ] && sleep 30
@@ -960,6 +960,8 @@ if [ "$1" = "rewrite" ]; then
 	bad=0
 	while [ "$bad" -lt "${ZFSM_TEST_REWRITE_FAIL:-0}" ]; do bad=$((bad + 1)); printf 'failed to open %s/busy%s: Text file busy\n' "$last_arg" "$bad" >&2; done
 	[ -n "${ZFSM_TEST_REWRITE_ERRORS:-}" ] && { bad=1; printf '%s' "$ZFSM_TEST_REWRITE_ERRORS" >&2; }
+	reads() { [ -z "${ZFSM_TEST_REWRITE_READS:-}" ] || { mkdir -p "$ZFSM_TEST_PROC/$$"; printf 'rchar: 9\nread_bytes: %s\n' "$1" > "$ZFSM_TEST_PROC/$$/io"; }; }
+	reads "${ZFSM_TEST_REWRITE_READS% *}"
 	i=0
 	held=''
 	trap 'kill $!; trap - TERM; kill $$' TERM
@@ -967,7 +969,7 @@ if [ "$1" = "rewrite" ]; then
 		if [ "${_STDBUF_O:-}" = L ]; then printf '%s/file%s\n' "$last_arg" "$i"; else held="$held$last_arg/file$i
 "; fi
 		i=$((i + 1))
-		[ "$i" = 1 ] && [ -n "${ZFSM_TEST_REWRITE_PAUSE:-}" ] && { sleep "$ZFSM_TEST_REWRITE_PAUSE" & wait $!; }
+		[ "$i" = 1 ] && [ -n "${ZFSM_TEST_REWRITE_PAUSE:-}" ] && { [ -z "${ZFSM_TEST_REWRITE_READS:-}" ] || { sleep 1; reads "${ZFSM_TEST_REWRITE_READS#* }"; [ -z "${ZFSM_TEST_REWRITE_LATE:-}" ] || printf 'failed to rewrite %s/%s: Input/output error\n' "$last_arg" "$ZFSM_TEST_REWRITE_LATE" >&2; }; sleep "$ZFSM_TEST_REWRITE_PAUSE" & wait $!; }
 	done
 	printf '%s' "$held"
 	case "${ZFSM_TEST_REWRITE_DIES:-0}" in 1) exit 9 ;; kill) kill -9 $$ ;; esac

@@ -51,7 +51,7 @@ const ourTable = units => {
   const longDataset = context.generateDatasetRow('flash', {...root, name: longName, mountpoint: '/mnt/'+longName, origin: 'flash@s', keystatus: 'available', 'org.znapzend:enabled': 'on', referenced: 1073636966, child: {[longName+'/c']: {}}}, 'zdataset-flash', true, 0, 30, display);
   // Two jobs' progress at once, as zfsmJobProgress joins them, and an error row as ZFSMFrontEnd.js writes one, its path unbroken
   // and wider than the table: neither may push the columns out of line.
-  const progressRow = longDataset.replace('<span class="zfsm-row-progress"></span>', '<span class="zfsm-row-progress">Rewrite 45% · Replicating 1.2 GiB of 3.4 GiB</span>');
+  const progressRow = longDataset.replace('<span class="zfsm-row-progress"></span>', '<span class="zfsm-row-progress">Rewriting… 1.2 TiB of 13.4 TiB (45%), about 26 h 10 min left · Replicating… 1.2 GiB of 3.4 GiB</span>');
   assert.notEqual(progressRow, longDataset, 'the long dataset row has an empty progress cell to fill');
   const errorRow = '<tr><td colspan="9" style="color:#e22828">ZFS query failed: cannot open \''+longName+'/'+'x'.repeat(400)+'\': I/O error on device nvme1n1p1</td></tr>';
   // The pool's count reads Loading… until it arrives; the second pool has a long name, SUSPENDED (the longest state) and a big count.
