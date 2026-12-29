@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.29
 
 - New: Folder copies can go to another Linux server over SSH, with or without ZFS: add it in Settings as a Host (SSH)
 - New: Schedules can repeat Monthly
