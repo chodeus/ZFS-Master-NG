@@ -128,6 +128,27 @@ check(!empty($result['failed']), 'symlink to outside must be refused');
 check(is_file($outside.'/data'), 'delete followed a symlink out of the dataset');
 unlink($root.'/escape');
 
+// A folder row can be a link to a folder of this dataset or another's: each action refuses it, naming the folder it points to.
+mkdir($root.'/linked');
+file_put_contents($root.'/linked/data', 'keep');
+symlink('linked', $root.'/shortcut');
+check(in_array($root.'/shortcut', listDirectories($root, array(), ''), true), 'a link to a folder has a row, which these cases need');
+$why = 'Only a real folder can be changed here; this one is a link to '.$root.'/linked';
+$refuses = function($action, $result) use ($root, $why) {
+	check(empty($result['succeeded']) && reset($result['failed']) === $why, $action.' must refuse a link: '.json_encode($result));
+	check(is_dir($root.'/linked') && is_link($root.'/shortcut'), $action.' must leave the link and its folder');
+};
+$refuses('a forced delete', deleteDirectory($root.'/shortcut', 1));
+$refuses('a forced delete with a slash at its end', deleteDirectory($root.'/shortcut/', 1));
+$refuses('a convert', convertDirectory($root.'/shortcut', 'tank'));
+$refuses('a move', moveDirectory($root.'/shortcut', $root.'/moved'));
+check(zfsmConvertPreview($root.'/shortcut', 'tank')['error'] === $why, 'the Convert dialog must say it too');
+check(is_file($root.'/linked/data'), 'the folder a link points to must keep its files');
+unlink($root.'/linked/data');
+$refuses('a delete where the folder is empty', deleteDirectory($root.'/shortcut', 0));
+unlink($root.'/shortcut');
+rmdir($root.'/linked');
+
 // rm prints a line for each file it can't remove: 150 MB of them must not exhaust PHP's 128 MB, nor reach the answer.
 mkdir($root.'/stuck');
 shim('yes "rm: cannot remove: Operation not permitted" 2>/dev/null | head -c 150000000; exit 1', 'rm');

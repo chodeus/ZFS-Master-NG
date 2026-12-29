@@ -32,6 +32,14 @@ register_shutdown_function(function() use ($work) { exec('rm -rf '.escapeshellar
 mkdir($work.'/data');
 putenv('ZFSM_TEST_DATASET_MOUNT='.$work.'/data');
 putenv('ZFSM_TEST_JOB_DIR='.$work.'/state');
+// The fakes beside this system's own stdbuf, which the rewrite runs zfs through.
+mkdir($work.'/bin');
+foreach (array('zfs', 'zpool') as $name) {
+	copy(getenv('ZFSM_TEST_BIN_DIR').'/'.$name, $work.'/bin/'.$name);
+	chmod($work.'/bin/'.$name, 0755);
+}
+symlink('/usr/bin/stdbuf', $work.'/bin/stdbuf');
+putenv('ZFSM_TEST_BIN_DIR='.$work.'/bin');
 // zfsnotify runs <docroot>/plugins/dynamix/scripts/notify: point it at the fake.
 mkdir($work.'/docroot/plugins/dynamix/scripts', 0755, true);
 copy(__DIR__.'/fixtures/unraid/notify', $work.'/docroot/plugins/dynamix/scripts/notify');
@@ -73,6 +81,9 @@ same('Only an existing filesystem dataset has files to rewrite', zfsmRewriteTarg
 putenv('ZFSM_TEST_MOUNTED=no');
 same("The dataset is not mounted, so its files can't be reached", zfsmRewriteTarget('tank/data'), 'an unmounted dataset is refused');
 putenv('ZFSM_TEST_MOUNTED');
+putenv('ZFSM_TEST_READONLY=on');
+same(array('can_proceed' => false, 'error' => "The dataset is Read Only, so its files can't be rewritten"), zfsmRewritePreview('tank/data'), 'a Read Only dataset is refused before it starts');
+putenv('ZFSM_TEST_READONLY');
 putenv('ZFSM_TEST_DATASET_MOUNT='.$work.'/gone');
 same('The dataset has no mountpoint to reach its files', zfsmRewriteTarget('tank/data'), 'a mountpoint that is not there is refused');
 putenv('ZFSM_TEST_DATASET_MOUNT='.$work.'/data');
@@ -107,7 +118,7 @@ $reset();
 putenv('ZFSM_TEST_REWRITE_PAUSE=3');
 zfsmRunRewrite('tank/data', false);
 putenv('ZFSM_TEST_REWRITE_PAUSE');
-same(array('rewrite_start', 'rewrite_progress 1', 'rewrite_stop'), $GLOBALS['zfsm_feed'], 'a run longer than 2 seconds reports the files done so far');
+same(array('rewrite_start', 'rewrite_progress 1', 'rewrite_stop'), $GLOBALS['zfsm_feed'], 'a run longer than 2 seconds reports the files done so far, though zfs holds its lines back in a pipe');
 
 // A run that can't start says why, as the start promised a notification.
 $reset();
@@ -126,14 +137,51 @@ same(array('can_proceed' => false, 'error' => "The dataset's guid could not be r
 same(1, zfsmRunRewrite('tank/data', false), 'nor a run');
 putenv('ZFSM_TEST_GUID');
 
-// A failure says how far it got and why, as a warning.
+// zfs goes on past a file it can't rewrite, so the run finished: the warning counts those files and says why.
+$reset();
+putenv('ZFSM_TEST_REWRITE_FAIL=2');
+same(1, zfsmRunRewrite('tank/data', false), 'a rewrite that left files out returns 1');
+same(array('warning: Rewrite of tank/data finished: 5 files rewritten, 2 files or folders not: failed to open '.$work.'/data/busy1: Text file busy; failed to open '.$work.'/data/busy2: Text file busy'), $read('notify-detail.log'), 'the warning counts the files left out and names them');
+same(array('rewrite_start', 'rewrite_stop'), $GLOBALS['zfsm_feed'], 'and the row clears');
+// Every failed file counts, past the errors that are kept.
+$reset();
+putenv('ZFSM_TEST_REWRITE_FAIL=300');
+zfsmRunRewrite('tank/data', false);
+same(1, preg_match('~^warning: Rewrite of tank/data finished: 5 files rewritten, 300 files or folders not: failed to open \S+/busy1: .* \[\.\.\.\]$~', $read('notify-detail.log')[0]), 'more errors than a notification holds are counted in full');
+// A folder it could not read is one line, whatever is in it; after a line that names no path the run is not called finished.
+$reset();
+putenv("ZFSM_TEST_REWRITE_FAIL=0");
+putenv("ZFSM_TEST_REWRITE_ERRORS=failed to opendir $work/data/films: Input/output error\npath too long $work/data/deep\n");
+zfsmRunRewrite('tank/data', false);
+putenv("ZFSM_TEST_REWRITE_ERRORS=failed to stat $work/data/films: Input/output error\nfailed to allocate memory\n");
+zfsmRunRewrite('tank/data', false);
+putenv('ZFSM_TEST_REWRITE_ERRORS');
+same(array("warning: Rewrite of tank/data finished: 5 files rewritten, 2 files or folders not: failed to opendir $work/data/films: Input/output error; path too long $work/data/deep",
+	"warning: Rewrite of tank/data failed after 5 files rewritten, 1 file or folder not: failed to stat $work/data/films: Input/output error; failed to allocate memory"), $read('notify-detail.log'), 'the count says it can be folders, and an error with no path is not a finished run');
+// None rewritten is no finished rewrite.
 $reset();
 putenv('ZFSM_TEST_REWRITE_FAIL=1');
-same(1, zfsmRunRewrite('tank/data', false), 'a failed rewrite returns 1');
+putenv('ZFSM_TEST_REWRITE_FILES=0');
+zfsmRunRewrite('tank/data', false);
 putenv('ZFSM_TEST_REWRITE_FAIL');
-// zfsmSafeText turns quotes into ?, as for every name a notification carries.
-same(array('warning: Rewrite of tank/data failed after 5 files rewritten: failed to rewrite \''.$work.'/data/locked\': Device or resource busy'), $read('notify-detail.log'), 'the warning names the failure');
-same(array('rewrite_start', 'rewrite_stop'), $GLOBALS['zfsm_feed'], 'a failed run still clears the row');
+same(array('warning: Rewrite of tank/data failed: 0 files rewritten, 1 file or folder not: failed to open '.$work.'/data/busy1: Text file busy'), $read('notify-detail.log'), 'a rewrite of no file at all failed');
+// One that ends early, which no file's error explains, says how far it got.
+$reset();
+putenv('ZFSM_TEST_REWRITE_FILES=5');
+putenv('ZFSM_TEST_REWRITE_DIES=1');
+same(1, zfsmRunRewrite('tank/data', false), 'a zfs that ends early returns 1');
+putenv('ZFSM_TEST_REWRITE_DIES');
+same(array('warning: Rewrite of tank/data failed after 5 files rewritten: zfs rewrite exit code 9'), $read('notify-detail.log'), 'the warning says after how many files');
+// Killed after a file it could not rewrite: that file doesn't make it a finished run.
+$reset();
+putenv('ZFSM_TEST_REWRITE_DIES=kill');
+putenv('ZFSM_TEST_REWRITE_FAIL=1');
+zfsmRunRewrite('tank/data', false);
+putenv('ZFSM_TEST_REWRITE_FAIL');
+zfsmRunRewrite('tank/data', false);
+putenv('ZFSM_TEST_REWRITE_DIES');
+same(array('warning: Rewrite of tank/data failed after 5 files rewritten, 1 file or folder not: signal 9 ended zfs rewrite. failed to open '.$work.'/data/busy1: Text file busy',
+	'warning: Rewrite of tank/data failed after 5 files rewritten: signal 9 ended zfs rewrite'), $read('notify-detail.log'), 'a killed rewrite failed, whatever it left out before');
 
 // One an array stop ends (array_checks_test.php ends a real one) is told, as nothing carries it on: a stop that came before zfs started, which it ends too.
 $GLOBALS['zfsm_stop_at'] = 'rewrite_start';
@@ -149,7 +197,7 @@ $GLOBALS['zfsm_stop_at'] = 'rewrite_stop';
 $GLOBALS['zfsm_stopping'] = false;
 $reset();
 putenv('ZFSM_TEST_REWRITE_FAIL=1');
-same(array(1, array($stopped.". Before the stop: failed to rewrite '".$work."/data/locked': Device or resource busy")), array(zfsmRunRewrite('tank/data', false), $read('notify-detail.log')), 'what failed before the stop');
+same(array(1, array($stopped.". Before the stop: failed to open ".$work."/data/busy1: Text file busy")), array(zfsmRunRewrite('tank/data', false), $read('notify-detail.log')), 'what failed before the stop');
 putenv('ZFSM_TEST_REWRITE_FAIL');
 $GLOBALS['zfsm_stopping'] = false;
 $reset();
