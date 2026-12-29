@@ -843,10 +843,11 @@ function zfsmCopyDifferences($rsync_args, $from, $to) {
 }
 
 // Why $path can't be converted while it is used: what has it open stays on the renamed folder, which a convert deletes. '' when nothing uses it.
+// Who uses it comes last, as the log cuts a long line.
 function zfsmConvertUsersWhy($path) {
 	$users = zfsmFolderUsers($path);
 	if ($users === null) return 'What uses this folder could not be read, and what is written to it during a convert can be lost. Try again';
-	return $users ? 'This folder is in use, and what is written to it during a convert can be lost. Using it now: '.zfsmKeepFirst($users, '; ', 10).'. Stop them first, and start them again once the convert is done' : '';
+	return $users ? 'This folder is in use, and what is written to it during a convert can be lost. Stop or disconnect what uses it, and start it again once the convert is done. Using it now: '.zfsmKeepFirst($users, '; ', 10) : '';
 }
 
 // [the directory, the dataset it becomes] when it can be converted within $pool; a string saying why not otherwise.

@@ -252,7 +252,7 @@ async function confirm() {
   let convertDialog = await convertShown({can_proceed: true, clones: true, blocker: '', turns_on: '7.3'});
   assert.deepEqual(posts.at(-1), {cmd: 'previewconvert', directory: '/mnt/tank/new', pool: 'tank'}, 'Convert asks for its review first');
   assert.match(convertDialog.querySelector('#zfsm-convert-turns-on')?.textContent ?? '', /hasn't cloned files before, so this can turn on[\s\S]*Unraid before 7\.3 can import this pool read-only only/, 'a first clone says what it can turn on');
-  assert.match(convertDialog.textContent, /no data is lost\. Keep what uses this folder stopped until it is done\./, 'and that what uses the folder stays stopped');
+  assert.match(convertDialog.textContent, /no data is lost\. Let nothing use this folder until it is done, over the network too\./, 'and that nothing may use the folder meanwhile');
   window.Swal2.clickConfirm();
   await settle();
   assert.deepEqual(posts.at(-1), {cmd: 'convertdirectory', directory: '/mnt/tank/new', pool: 'tank', clone: 1}, 'the convert carries the review\'s answer');

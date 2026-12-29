@@ -260,7 +260,8 @@ $uses = function($script, $own = true) use ($target, $root, $work) {
 $users = array(
 	'a mount of the folder' => array('mount --bind "$1" "$3"', 'process sleep (pid %d) has it or part of it mounted'),
 	'a mount of a folder in it' => array('mount --bind "$1/sub dir" "$3"', 'process sleep (pid %d) has it or part of it mounted'),
-	'a file open below a mount of the folder above it' => array('mount --bind "$2" "$3" && exec 3>>"$3/My Share/sub dir/file"', 'process sleep (pid %d) is using '.$work.'/config/My Share/sub dir/file'),
+	'a mount of the folder above it that shows no later mount' => array('mount --bind "$2" "$3"', 'process sleep (pid %d) has a folder above it mounted, and would find it empty'),
+	'a file open below a mount of the folder above it' => array('mount --bind "$2" "$3" && mount --make-rshared / && exec 3>>"$3/My Share/sub dir/file"', 'process sleep (pid %d) is using '.$work.'/config/My Share/sub dir/file'),
 	'a file open' => array('exec 3<"$1/sub dir/file"', 'process sleep (pid %d) is using '.$target.'/sub dir/file', false),
 	'its working directory' => array('cd "$1/sub dir"', 'process sleep (pid %d) is using '.$target.'/sub dir', false),
 );
@@ -271,7 +272,7 @@ foreach ($users as $how => $user) {
 	$result = convertDirectory($target, 'tank');
 	proc_terminate($process);
 	proc_close($process);
-	$why = 'This folder is in use, and what is written to it during a convert can be lost. Using it now: '.sprintf($user[1], $pid).'. Stop them first, and start them again once the convert is done';
+	$why = 'This folder is in use, and what is written to it during a convert can be lost. Stop or disconnect what uses it, and start it again once the convert is done. Using it now: '.sprintf($user[1], $pid);
 	check($review === array('can_proceed' => false, 'error' => $why), 'the review, with '.$how.': '.json_encode($review));
 	check($result['failed'] === array($target => $why) && empty($result['succeeded']), 'the convert, with '.$how.': '.json_encode($result));
 	check(is_file($target.'/sub dir/file') && glob($root.'/*_zfsm_tmp_*') === array(), 'a refused convert must move nothing, with '.$how);
@@ -283,11 +284,11 @@ foreach ($many as $process) {
 	proc_terminate($process);
 	proc_close($process);
 }
-check(substr_count($why, 'process sleep (pid ') === 10 && strpos($why, '; and 2 more. Stop them first') !== false, 'ten are named, and how many more: '.$why);
-// One that only has the folder above it, with no file open in it, finds the new dataset by its name; one that uses a folder beside it is none of its users.
+check(substr_count($why, 'process sleep (pid ') === 10 && substr($why, -12) === '; and 2 more', 'ten are named, and how many more: '.$why);
+// One that has the folder above it so that later mounts show, with no file open in it, finds the new dataset; one that uses a folder beside it is none of its users.
 reset_tree($target, $mount, $root);
 mkdir($root.'/My Share 2');
-list($above) = $uses('mount --bind "$2" "$3" && cd "$3"');
+list($above) = $uses('mount --bind "$2" "$3" && mount --make-rshared / && cd "$3"');
 list($beside) = $uses('cd "$1 2"', false);
 $result = convertDirectory($target, 'tank');
 foreach (array($above, $beside) as $process) {
