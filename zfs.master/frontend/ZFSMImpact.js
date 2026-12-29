@@ -48,6 +48,16 @@ function zfsmFetchReview(url, data, show, after = ' Nothing was changed.') {
 	}).fail(() => failed('The request failed.'));
 }
 
+// A running rewrite on its row (zfsmRewriteProgress): how many files, where they could not all be counted first.
+function zfsmRewriteRow(run) {
+	if (run.settling) return 'Rewriting files… '+Number(run.files)+' done, waiting for the pool to write them';
+	if (!run.total) return 'Rewriting files… '+Number(run.files)+' done';
+	const minutes = Math.round(run.left / 60);
+	const time = minutes < 60 ? minutes+' min' : Math.floor(minutes / 60)+' h '+(minutes % 60)+' min';
+	const left = run.left === null ? '' : minutes < 1 ? ', less than a minute left' : ', about '+time+' left';
+	return 'Rewriting… '+zfsmSize(run.bytes)+' of '+zfsmSize(run.total)+' ('+Number(run.percent)+'%)'+left;
+}
+
 // How the dataset's last rewrite went (zfsmRewriteLast), with the files and folders it could not do.
 function zfsmRewriteLastHtml(last) {
 	if (!last) return '';
@@ -72,7 +82,7 @@ function zfsmRewriteHtml(preview) {
 		if (preview.physical_feature === 'enabled') html += warn('This turns the pool\'s physical_rewrite feature on for good: Unraid before 7.3 (OpenZFS before 2.4) could then import this pool read-only only.', 'zfsm-rewrite-activate');
 	}
 	html += warn('Without kept birth times, the next incremental send of this dataset carries all of its data again.', 'zfsm-rewrite-resend');
-	return html+say('It runs in the background. The row shows how many files are done, and a notification says when it finishes.');
+	return html+say('It runs in the background. Its row shows how far it is, and a notification says when it finishes.');
 }
 
 // Shows the warning that fits the box: the feature turned on for good when ticked, a full next send when not.

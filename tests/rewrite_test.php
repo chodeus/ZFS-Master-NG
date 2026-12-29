@@ -15,7 +15,7 @@ function publish($channel, $message) {
 	$sent = json_decode($message, true);
 	// An array stop's SIGUSR1, as it lands with this message, when a test arms it.
 	if ($sent['op'] === ($GLOBALS['zfsm_stop_at'] ?? '')) $GLOBALS['zfsm_stopping'] = true;
-	if ($sent['op'] === 'rewrite_progress') $GLOBALS['zfsm_kept_then'] = zfsmRewriteLast(zfsmJobLockFile($sent['data']['dataset'], 'rewrite'));
+	if ($sent['op'] === 'rewrite_progress') list($GLOBALS['zfsm_kept_then'], $GLOBALS['zfsm_told']) = array(zfsmRewriteLast(zfsmJobLockFile($sent['data']['dataset'], 'rewrite')), $sent['data']);
 	$GLOBALS['zfsm_feed'][] = $sent['op'].(isset($sent['data']['files']) ? ' '.$sent['data']['files'] : '');
 }
 
@@ -145,6 +145,90 @@ putenv('ZFSM_TEST_REWRITE_PAUSE');
 same(array('rewrite_start', 'rewrite_progress 1', 'rewrite_stop'), $GLOBALS['zfsm_feed'], 'a run longer than 2 seconds reports the files done so far, though zfs holds its lines back in a pipe');
 same(null, $GLOBALS['zfsm_kept_then'], 'and the run before it is no longer kept, so one that is killed leaves no old list');
 
+// Its files are counted first, as zfs rewrite goes through them: hidden ones and folders' too, no link, .zfs or what is mounted there.
+$put = function($name, $bytes) use ($work) { @mkdir(dirname($work.'/data/'.$name), 0700, true); ftruncate(fopen($work.'/data/'.$name, 'w'), $bytes); };
+foreach (array('file0' => 40 << 20, 'a b/.hidden' => 59 << 20, "file1" => 1 << 20, '.zfs/snapshot/x' => 7 << 20) as $name => $bytes) $put($name, $bytes);
+symlink('file0', $work.'/data/link');
+mkdir($work.'/data/mounted');
+exec('mount -t tmpfs tmpfs '.escapeshellarg($work.'/data/mounted'), $none, $mounted);
+same(0, $mounted, 'a file system mounted in the folder');
+$put('mounted/other', 5 << 20);
+$total = zfsmRewriteTotal($work.'/data', 'tank/data');
+exec('umount '.escapeshellarg($work.'/data/mounted'));
+same(array('bytes' => 100 << 20, 'big' => array()), $total, 'the bytes to rewrite');
+// The row then has the bytes: of each file done its size, and of the one in work what zfs has read since.
+$reset();
+$GLOBALS['zfsm_root'] = $work.'/progress';
+mkdir($work.'/progress/var/log', 0700, true);
+putenv('ZFSM_TEST_PROC='.$work.'/progress/proc');
+putenv('ZFSM_TEST_REWRITE_READS='.(41 << 20).' '.(56 << 20));
+putenv('ZFSM_TEST_REWRITE_PAUSE=2');
+zfsmRunRewrite('tank/data', false);
+same(array('rewrite_start', 'rewrite_progress 1', 'rewrite_stop'), $GLOBALS['zfsm_feed'], 'one report');
+putenv('ZFSM_TEST_REWRITE_READS');
+$row = $GLOBALS['zfsm_told'];
+same(array('dataset' => 'tank/data', 'files' => 1, 'bytes' => 55 << 20, 'total' => 100 << 20, 'percent' => 55, 'left' => null), $row, '40 MiB done and 15 MiB of the next file, too soon to say how long');
+// One that failed halfway is behind it as well: what zfs had read of it is not of the next file.
+$reset();
+putenv('ZFSM_TEST_REWRITE_READS='.(41 << 20).' '.(56 << 20));
+putenv('ZFSM_TEST_REWRITE_LATE=file1');
+zfsmRunRewrite('tank/data', false);
+putenv('ZFSM_TEST_REWRITE_READS');
+putenv('ZFSM_TEST_REWRITE_LATE');
+unset($GLOBALS['zfsm_root']);
+same(41 << 20, $GLOBALS['zfsm_told']['bytes'], '40 MiB done and 1 MiB not');
+// A big file counts with the space it takes, in the total and once it is done, whatever that is by then.
+$put('file0', 3 << 30);
+file_put_contents($work.'/data/file0', str_repeat('x', 8 << 20), FILE_APPEND);
+$total = zfsmRewriteTotal($work.'/data', 'tank/data');
+same(array($work.'/data/file0'), array_keys($total['big']), 'the one file that is big');
+$taken = $total['big'][$work.'/data/file0'];
+same(array(true, $taken + (60 << 20)), array($taken >= 8 << 20 && $taken < 9 << 20, $total['bytes']), 'with the 8 MiB that are in it');
+$reset();
+putenv('ZFSM_TEST_REWRITE_PAUSE=3');
+zfsmRunRewrite('tank/data', false);
+putenv('ZFSM_TEST_REWRITE_PAUSE=2');
+same($taken, $GLOBALS['zfsm_told']['bytes'], 'and that much of the total once it is done');
+$put('file0', 40 << 20);
+// A file it could not do is behind it too.
+$reset();
+rename($work.'/data/file1', $work.'/data/busy1');
+putenv('ZFSM_TEST_REWRITE_FAIL=1');
+zfsmRunRewrite('tank/data', false);
+putenv('ZFSM_TEST_REWRITE_FAIL');
+putenv('ZFSM_TEST_REWRITE_PAUSE');
+same(41 << 20, $GLOBALS['zfsm_told']['bytes'], 'one left out counts as gone through');
+// Its speed so far says how long is left; what grew since the count never makes it more than all, and only the end is 100%.
+$run = array('files' => 9, 'bytes' => 300);
+same(array('files' => 9, 'bytes' => 400, 'total' => 1000, 'percent' => 40, 'left' => 90), zfsmRewriteProgress($run, 100, 1000, 60), '400 of 1000 bytes in a minute: 90 seconds left');
+same(array('files' => 9, 'bytes' => 350, 'total' => 350, 'percent' => 99, 'left' => null), zfsmRewriteProgress($run, 100, 350, 60), 'more than were counted: nobody knows how much is left');
+same(array(null, null), array(zfsmRewriteProgress($run, 0, 1000, 29)['left'], zfsmRewriteProgress(array('files' => 0, 'bytes' => 0), 0, 1000, 60)['left']), 'no time left before 30 seconds, nor with nothing done');
+exec('rm -rf '.escapeshellarg($work.'/data').'/* '.escapeshellarg($work.'/data/.zfs'));
+// A count that did not go well leaves the number of files alone on the row; a long one says how far it is, and an array stop ends it.
+$find = function($script) use ($work) { file_put_contents($work.'/bin/find', "#!/bin/sh\nprintf '5 1 a\\0006 1 b\\000'\n".$script."\n"); chmod($work.'/bin/find', 0755); };
+$find('exit 1');
+same(0, zfsmRewriteTotal($work.'/data', 'tank/data')['bytes'], 'a folder find could not read leaves no total');
+$find("printf 4; sleep 0.3; printf '2 1 c\\000'");
+same(53, zfsmRewriteTotal($work.'/data', 'tank/data')['bytes'], 'a size that came in two parts is one size');
+// The free space before is that of when the rewrite starts, not of when the count did.
+putenv('ZFSM_TEST_AVAILABLE=100 200');
+putenv('ZFSM_TEST_SYNCED='.$work.'/counted');
+$find('touch '.$work.'/counted');
+zfsmRunRewrite('tank/data', false);
+putenv('ZFSM_TEST_AVAILABLE');
+putenv('ZFSM_TEST_SYNCED');
+same(array(200, 200), $last()['free'], 'read after the count');
+$find('exec sleep 30');
+$GLOBALS['zfsm_stop_at'] = 'rewrite_count';
+$reset();
+$began = microtime(true);
+same(array(1, true), array(zfsmRunRewrite('tank/data', false), microtime(true) - $began < 10), 'a stop as it counts ends it');
+same(array('rewrite_start', 'rewrite_count 2', 'rewrite_stop'), $GLOBALS['zfsm_feed'], 'the row said how many files it had counted');
+same(array('warning: Rewrite of tank/data stopped: the array is stopping. Start it again once the array is up: it begins with the first file'), $read('notify-detail.log'), 'and the notification that it stopped');
+$GLOBALS['zfsm_stop_at'] = '';
+$GLOBALS['zfsm_stopping'] = false;
+unlink($work.'/bin/find');
+
 // A run that can't start says why, as the start promised a notification.
 $reset();
 putenv('ZFSM_TEST_PHYSICAL=disabled');
@@ -191,7 +275,7 @@ putenv("ZFSM_TEST_REWRITE_ERRORS=failed to open /mnt/t/gone.tmp: No such file or
 same(array(0, array('normal: Rewrite of tank/data finished: 5 files rewritten')), array(zfsmRunRewrite('tank/data', false), $read('notify-detail.log')), 'only files that are gone: a good rewrite, though zfs exits with an error');
 putenv('ZFSM_TEST_REWRITE_ERRORS');
 // The list ends at ZFSM_REWRITE_LIST bytes, and the count does not.
-$run = array('errors' => '', 'gone' => 0, 'failed' => 0, 'listed' => 0, 'list' => array());
+$run = array('errors' => '', 'gone' => 0, 'bytes' => 0, 'failed' => 0, 'listed' => 0, 'list' => array());
 $line = 'failed to open /'.str_repeat('x', 1009).': Text file busy';
 same('failed to op', zfsmRewriteErrors(str_repeat($line."\n", 1030).'failed to op', $run), 'the part of a line is kept for the next read');
 same(array(1030, 1024), array($run['failed'], count($run['list'])), 'a list of 1 MiB, and a whole count');
@@ -270,6 +354,7 @@ same(array(0, true), array(zfsmRunRewrite('tank/data', false), microtime(true) -
 putenv('ZFSM_TEST_SYNC_HANG');
 putenv('ZFSM_TEST_AVAILABLE');
 same(array(array('rewrite_start', 'rewrite_progress 5', 'rewrite_stop'), array('normal: Rewrite of tank/data finished: 5 files rewritten'), 'finished', null), array($GLOBALS['zfsm_feed'], $read('notify-detail.log'), $last()['ended'], $last()['free']), 'its row reports until then, and the finished rewrite is told');
+same(true, $GLOBALS['zfsm_told']['settling'], 'the report says what it waits for');
 $GLOBALS['zfsm_stop_at'] = '';
 $GLOBALS['zfsm_stopping'] = false;
 // Started as the array stops: it gives its lock back, unused.

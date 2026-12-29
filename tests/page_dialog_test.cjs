@@ -602,6 +602,18 @@ async function confirm() {
   assert.equal(progress(), 'Rewriting files… 42 done', 'the row counts the files done');
   redraw();
   assert.equal(progress(), 'Rewriting files… 42 done', 'a redraw keeps the count');
+  // Counted first, it shows how far it is and how long is left.
+  feed.message(JSON.stringify({op: 'rewrite_count', data: {dataset: 'tank/new', files: 90210}}));
+  assert.equal(progress(), 'Counting files… 90210', 'the count, as it goes');
+  const far = left => {
+    feed.message(JSON.stringify({op: 'rewrite_progress', data: {dataset: 'tank/new', files: 42, bytes: 120 * 2 ** 30, total: 280 * 2 ** 30, percent: 42, left}}));
+    return progress().replace('Rewriting… 120 GiB of 280 GiB (42%)', '');
+  };
+  assert.deepEqual([null, 0, 29, 30, 750, 3570, 3600, 93600].map(far),
+    ['', ', less than a minute left', ', less than a minute left', ', about 1 min left', ', about 13 min left', ', about 1 h 0 min left', ', about 1 h 0 min left', ', about 26 h 0 min left'],
+    'how much of it is done, and the time left once that is known');
+  feed.message(JSON.stringify({op: 'rewrite_progress', data: {dataset: 'tank/new', files: 42, settling: true}}));
+  assert.equal(progress(), 'Rewriting files… 42 done, waiting for the pool to write them', 'and at its end what it waits for');
   send('rewrite_stop');
   assert.equal(progress(), '', 'the row clears when the rewrite stops');
   // A rewrite whose stop message was lost goes quiet: 12 seconds without word clear its row.

@@ -201,8 +201,10 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		zfsmShowCopyProgress(msg.data.dataset, null);
 	} else if (msg.op == 'rewrite_start') {
 		zfsmJobProgress(msg.data.dataset, 'rewrite', 'Rewriting files…');
+	} else if (msg.op == 'rewrite_count') {
+		zfsmJobProgress(msg.data.dataset, 'rewrite', 'Counting files… '+Number(msg.data.files));
 	} else if (msg.op == 'rewrite_progress') {
-		zfsmJobProgress(msg.data.dataset, 'rewrite', 'Rewriting files… '+Number(msg.data.files)+' done');
+		zfsmJobProgress(msg.data.dataset, 'rewrite', zfsmRewriteRow(msg.data));
 	} else if (msg.op == 'rewrite_stop') {
 		zfsmJobProgress(msg.data.dataset, 'rewrite', null);
 	} else if (msg.op == 'replicate_start') {
