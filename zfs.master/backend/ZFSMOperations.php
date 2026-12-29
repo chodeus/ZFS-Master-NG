@@ -11,6 +11,7 @@ require_once __ROOT__."/include/ZFSMSnapshotNotes.php";
 require_once __ROOT__."/include/ZFSMAlerts.php";
 require_once __ROOT__."/include/ZFSMJobs.php";
 require_once __ROOT__."/include/ZFSMRewrite.php";
+require_once __ROOT__."/include/ZFSMContainers.php";
 require_once __ROOT__."/include/ZFSMConvert.php";
 require_once __ROOT__."/include/ZFSMKeys.php";
 require_once __ROOT__."/include/ZFSMReplicaPlan.php";

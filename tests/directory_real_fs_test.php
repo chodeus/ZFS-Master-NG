@@ -23,12 +23,14 @@ $root = $work.'/test-mount';
 $mount = $work.'/convert/files';
 mkdir($work.'/bin');
 mkdir($mount, 0700, true);
-foreach (array('bin/zfs' => 'zfs.base', 'bin/zpool' => 'zpool', 'convert_zfs' => 'zfs') as $fixture => $name) {
+foreach (array('bin/zfs' => 'zfs.base', 'bin/zpool' => 'zpool', 'convert_zfs' => 'zfs', 'docker' => 'docker') as $fixture => $name) {
 	copy(__DIR__.'/fixtures/'.$fixture, $work.'/bin/'.$name);
 	chmod($work.'/bin/'.$name, 0755);
 }
 putenv('ZFSM_TEST_BIN_DIR='.$work.'/bin');
 putenv('ZFSM_TEST_CONVERT='.$work.'/convert');
+mkdir($work.'/docker');
+putenv('ZFSM_TEST_DOCKER='.$work.'/docker');
 
 // The progress feed, each message with the number of entries the new dataset held when it was sent.
 $GLOBALS['zfsm_feed'] = array();
@@ -306,12 +308,12 @@ foreach ($users as $how => $user) {
 }
 $many = array();
 for ($i = 0; $i < 12; $i++) $many[] = $uses('cd "$1"', false)[0];
-$why = zfsmConvertUsersWhy($target);
+list($why, $containers) = zfsmConvertUse($target);
 foreach ($many as $process) {
 	proc_terminate($process);
 	proc_close($process);
 }
-check(substr_count($why, 'process sleep (pid ') === 10 && substr($why, -12) === '; and 2 more', 'ten are named, and how many more: '.$why);
+check($containers === array() && substr_count($why, 'process sleep (pid ') === 10 && substr($why, -12) === '; and 2 more', 'ten are named, and how many more: '.$why);
 // One that has the folder above it so that later mounts show, with no file open in it, finds the new dataset; one that uses a folder beside it is none of its users.
 reset_tree($target, $mount, $root);
 mkdir($root.'/My Share 2');
@@ -323,7 +325,115 @@ foreach (array($above, $beside) as $process) {
 	proc_close($process);
 }
 check(!empty($result['succeeded']) && is_file($mount.'/sub dir/file'), 'neither may refuse a convert: '.json_encode($result));
-check(strpos(zfsmConvertUsersWhy($root.'/no such folder'), 'What uses this folder could not be read') === 0, 'users that could not be read are not none');
+check(strpos(zfsmConvertUse($root.'/no such folder')[0], 'What uses this folder could not be read') === 0, 'users that could not be read are not none');
+
+// Used by containers alone, each a real process in a cgroup named as Docker names it, on fixtures/docker. $containers: letter => [what that holds of it, the script
+// that uses the folder, '' for one that does not].
+$cgroups = '/sys/fs/cgroup/docker/';
+$running = array();
+$contains = function($containers) use ($uses, $target, $mount, $root, $work, $cgroups, &$running) {
+	reset_tree($target, $mount, $root);
+	exec('rm -rf '.escapeshellarg($work.'/docker').'/*');
+	file_put_contents($work.'/docker/sees', $target.'/sub dir/file');
+	foreach ($containers as $letter => list($as, $script)) {
+		$id = str_repeat($letter, 64);
+		file_put_contents($work.'/docker/'.$id, $as."\n");
+		touch($work.'/docker/'.$id.'.up');
+		if ($script === '') continue;
+		list($process, $pid) = $uses($script);
+		if (!is_dir($cgroups.$id)) mkdir($cgroups.$id, 0755, true);
+		check(file_put_contents($cgroups.$id.'/cgroup.procs', $pid) !== false, 'test needs a cgroup of its own');
+		file_put_contents($work.'/docker/'.$id.'.pid', $pid."\n");
+		$running[$id] = $process;
+	}
+	$GLOBALS['zfsm_feed'] = array();
+};
+// Ends them, and gives what fixtures/docker was told to stop and start.
+$told = function() use ($work, $cgroups, &$running) {
+	foreach ($running as $id => $process) {
+		proc_terminate($process);
+		proc_close($process);
+		rmdir($cgroups.$id);
+	}
+	$running = array();
+	return file_exists($work.'/docker/log') ? file($work.'/docker/log', FILE_IGNORE_NEW_LINES) : array();
+};
+$db = str_repeat('a', 64);
+$web = str_repeat('b', 64);
+$app = array('a' => array('false false bridge 2026-12-01T00:00:00Z db', 'mount --bind "$1" "$3"'), 'b' => array('false false container:'.$db.' 2026-12-01T00:00:01Z web', ''));
+$in_use = 'This folder is in use, and what is written to it during a convert can be lost. Stop or disconnect what uses it, and start it again once the convert is done. Using it now: ';
+$its = 'container db has it or part of it mounted';
+$both = array('stop -t 10 web, its folder there', 'stop -t 10 db, its folder there', 'start db, its folder there', 'start web, its folder there');
+$say = 'Containers stopped and started again';
+$contains($app);
+$review = zfsmConvertPreview($target, 'tank');
+$result = convertDirectory($target, 'tank', true, $web.','.$db);
+$log = $told();
+check(array($review['can_proceed'], $review['stop']) === array(true, array($db => 'db', $web => 'web (on the network of db)')), 'the review names each it would stop: '.json_encode($review));
+check(array($result['succeeded'], $result['failed'], $result['said']) === array(array($target => 0), array(), array($say => 'db, web')) && $log === $both, 'they are stopped for the convert and started again after it: '.json_encode(array($result, $log)));
+check(file_get_contents(dirname($mount).'/at') === $target && glob($root.'/*_zfsm_*') === array(), 'and the folder is a dataset by then');
+$feed = $GLOBALS['zfsm_feed'];
+check(array_slice($feed, 0, 2) === array(array('start_directory_copy', 0), array('convert_containers', 0)) && array_slice(array_column($feed, 0), -3) === array('stop_directory_copy', 'convert_containers', 'stop_directory_copy'), 'nothing is copied before they stop, and the row ends once they are back: '.json_encode($feed));
+// Only those its review named: none stops else, nor when something besides containers uses it too.
+foreach (array('', $db, $web) as $reviewed) {
+	$contains($app);
+	$result = convertDirectory($target, 'tank', true, $reviewed);
+	$log = $told();
+	check($result['failed'] === array($target => $in_use.$its) && $log === array() && untouched($target, $mount, $root), 'one the review did not name: '.json_encode(array($reviewed, $result, $log)));
+}
+$contains($app);
+list($process, $pid) = $uses('cd "$1"', false);
+$review = zfsmConvertPreview($target, 'tank');
+$result = convertDirectory($target, 'tank', true, $db.','.$web);
+proc_terminate($process);
+proc_close($process);
+$log = $told();
+check($review === array('can_proceed' => false, 'error' => (string)reset($result['failed'])) && $log === array() && strpos($review['error'], $its) !== false && strpos($review['error'], 'process sleep (pid '.$pid.') is using ') !== false, 'a process of the server too: '.json_encode(array($review, $result, $log)));
+// A file open through /mnt/user is a container's when it is closed once that one stopped, else not.
+copy(trim((string)shell_exec('command -v sleep')), $work.'/bin/shfs');
+chmod($work.'/bin/shfs', 0755);
+$opened = array();
+foreach (array(true, false) as $its_own) {
+	$contains($app);
+	$shfs = proc_open(array('sh', '-c', 'exec 3<"$1"; exec "$2" 60', 'sh', $target.'/sub dir/file', $work.'/bin/shfs'), array(), $pipes);
+	$pid = proc_get_status($shfs)['pid'];
+	for ($i = 0; $i < 100 && trim((string)@file_get_contents('/proc/'.$pid.'/comm')) !== 'shfs'; $i++) usleep(50000);
+	if ($its_own) file_put_contents($work.'/docker/'.$db.'.pid', $pid."\n", FILE_APPEND);
+	$opened[] = array_keys(zfsmConvertPreview($target, 'tank')['stop'] ?? array());
+	$result = convertDirectory($target, 'tank', true, $db.','.$web);
+	proc_terminate($shfs);
+	proc_close($shfs);
+	$opened[] = array(reset($result['failed']), $told() === $both);
+}
+check($opened === array(array($db, $web), array(false, true), array($db, $web), array($undone.$in_use.$target.'/sub dir/file is open through /mnt/user', true)) && untouched($target, $mount, $root), 'a file open through the user shares: '.json_encode($opened));
+// The convert fails: they start again, on the folder as it was. One that can't stop ends it.
+$contains($app);
+file_put_contents($work.'/docker/'.$db.'.stop', 'permission denied');
+$result = convertDirectory($target, 'tank', true, $db.','.$web);
+check($result['failed'] === array($target => $undone.'A container that uses the folder could not be stopped: Error response from daemon: cannot stop container: db: permission denied')
+	&& $result['said'] === array($say => 'db, web') && $told() === $both && untouched($target, $mount, $root), 'one that can\'t be stopped: '.json_encode($result));
+putenv('ZFSM_TEST_FREE=1');
+$contains($app);
+$result = convertDirectory($target, 'tank', false, $db.','.$web);
+putenv('ZFSM_TEST_FREE');
+check(strpos((string)reset($result['failed']), $undone.'Not enough free space: ') === 0 && !isset($result['said']) && $told() === array() && untouched($target, $mount, $root), 'none stops for a copy that does not fit: '.json_encode($result));
+putenv('ZFSM_TEST_SWAP=unmounted');
+$contains($app);
+$result = convertDirectory($target, 'tank', true, $db.','.$web);
+check(count($result['failed']) === 1 && $result['said'] === array($say => 'db, web') && $told() === $both && untouched($target, $mount, $root), 'a swap that fails: '.json_encode($result));
+// The folder's files are elsewhere by the end: started now, they would make an empty folder there.
+putenv('ZFSM_TEST_SWAP=taken');
+$contains($app);
+$result = convertDirectory($target, 'tank', true, $db.','.$web);
+putenv('ZFSM_TEST_SWAP');
+$log = $told();
+$not = 'It was stopped for the convert and is not started again: ';
+check(count($result['failed']) === 3 && array_slice($result['failed'], 1) === array('container db' => $not.'The folder is not in its place', 'container web' => $not.'The folder is not in its place') && !isset($result['said']) && $log === array_slice($both, 0, 2), 'a folder that is not back: '.json_encode(array($result, $log)));
+// One that does not start again is said beside the convert, which stands.
+$contains($app);
+file_put_contents($work.'/docker/'.$web.'.start', 'address already in use');
+$result = convertDirectory($target, 'tank', true, $db.','.$web);
+check(array($result['succeeded'], $result['failed'], $result['said']) === array(array($target => 0), array('container web' => $not.'Error response from daemon: cannot start container: web: address already in use'), array($say => 'db')) && $told() === $both, 'one that does not start: '.json_encode($result));
 drop_dataset($mount);
 exec('umount '.escapeshellarg($root));
 
@@ -369,7 +479,7 @@ putenv('ZFSM_TEST_BCLONE_ENDIAN=enabled');
 putenv('ZFSM_TEST_GET_FAIL=tank/My Share');
 $preview = zfsmConvertPreview($target, 'tank');
 putenv('ZFSM_TEST_GET_FAIL');
-check($preview === array('can_proceed' => true, 'clones' => true, 'blocker' => '', 'turns_on' => '7.3'), 'a pool cloning for the first time says what that turns on: '.json_encode($preview));
+check($preview === array('can_proceed' => true, 'clones' => true, 'blocker' => '', 'turns_on' => '7.3', 'stop' => array()), 'a pool cloning for the first time says what that turns on: '.json_encode($preview));
 // Each reason the files are copied instead: encrypted, switched off, or no block cloning at all.
 $blockers = array();
 putenv('ZFSM_TEST_ENCRYPTION=aes-256-gcm');
@@ -681,6 +791,13 @@ $array('Started');
 shim('case "$*" in *--checksum*) '.$stopping.';; *--dry-run*) : > '.escapeshellarg($ran).';; esac; exec '.escapeshellarg($real_rsync).' "$@"');
 $result = convertDirectory($target, 'tank', false);
 check($result['failed'] === array($target => $said) && untouched($target, $mount, $root) && !file_exists($ran), 'a stop once the copy is checked, and no swap begins: '.json_encode($result));
+// With containers stopped for it: Unraid stops them all then, so none starts again.
+$contains($app);
+$array('Started');
+shim($version.'case "$*" in *--dry-run*) : ;; *) '.$stopping.';; esac; exec '.escapeshellarg($real_rsync).' "$@"');
+$result = convertDirectory($target, 'tank', false, $db.','.$web);
+$log = $told();
+check($result['failed'] === array($target => $said, 'container db' => $not.'The array is stopping', 'container web' => $not.'The array is stopping') && $log === array_slice($both, 0, 2) && untouched($target, $mount, $root), 'a stop while containers are stopped: '.json_encode(array($result, $log)));
 // As the dataset takes its place: what is left of the old folder is named, and its removal does not start.
 $array('Started');
 shim('exec '.escapeshellarg($real_rsync).' "$@"');

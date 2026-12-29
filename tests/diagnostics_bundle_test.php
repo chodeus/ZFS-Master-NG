@@ -206,6 +206,10 @@ $log_lines = array(
 	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'tank/CanaryDs One is Read Only, as each copy is, and only a folder of a writable dataset can be converted'),
 	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'An earlier convert of this folder was cut short; the folder is as it was. Destroy the dataset it left, then convert the folder again: tank/CanaryDs One/Canary Old Folder'),
 	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'The folder is a dataset now, with every file. The old folder could not be removed, or only in part: /mnt/tank/CanaryDs One/Canary Old Folder_zfsm_tmp_20260102030405'),
+	zfsmActionLogLines('ZFS Directory Convert', array('failed' => array('container canarycontainer' => 'It was stopped for the convert and is not started again: Error response from daemon: driver failed programming external connectivity on endpoint canarycontainer: port is already allocated'),
+		'said' => array('Containers stopped and started again' => 'canarystack, canary_web')))[0],
+	zfsmActionLogLines('ZFS Directory Convert', array('said' => array('Containers stopped and started again' => 'canarystack, canary_web')))[0],
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'Nothing was converted, and the folder is as it was. A container that uses the folder could not be stopped: Error response from daemon: cannot stop container: canarycontainer: permission denied'),
 	$action('ZFS Dataset Destroy', 'tank/Canary Old Stuff'),
 	'Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryKept (changes since tank/CanaryOrigin@CanaryMade, as a clone of tank/CanaryOrigCopy@CanaryMade) started: zfs send -i tank/CanaryOrigin@CanaryMade tank/CanaryDs One@CanarySnapA | zfs receive -s -o origin=tank/CanaryOrigCopy@CanaryMade tank/CanaryKept',
 	'Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryCopy (changes since CanaryBase) started: zfs send -i tank/CanaryDs One@CanaryBase tank/CanaryDs One@CanarySnapA | zfs receive -s tank/CanaryCopy',
@@ -693,6 +697,9 @@ foreach (array('; this server has a disk image mounted from /mnt/user/', '; cont
 $name = 'tank/'.$ds.'/'.$token('Canary Old Folder').'?';
 foreach (array('?'.$name.": dataset is busy. rsync failed with exit code 23\n", '?'.$name.": mount failed. The folder could not be put back. Destroy the new dataset, then give the folder that has the files its name back: /mnt/tank/$ds/",
 	' The old folder could not be removed, or only in part: /mnt/tank/'.$ds.'/', ' failed: tank/'.$ds.' is Read Only, as each copy is, and only a folder', ' convert the folder again: tank/'.$ds.'/'.$token('Canary Old Folder')."\n") as $words) has($words, $log, 'a convert that failed says what to do');
+foreach (array('ZFS Directory Convert: container '.$token('canarycontainer').' failed: It was stopped for the convert and is not started again: Error response from daemon: ', ': port is already allocated'."\n",
+	'ZFS Directory Convert: Containers stopped and started again: '.$token('canarystack').', '.$token('canary_web')."\n",
+	' A container that uses the folder could not be stopped: Error response from daemon: cannot stop container: '.$token('canarycontainer').": permission denied\n") as $words) has($words, $log, 'and which containers it stopped, each name a token');
 has(' failed: Only a real folder can be changed here; this one is a link to /mnt/tank/', $log, 'a folder action refused for a link says so');
 has(": started by Run Now in Settings\n", $log, 'the words of Run Now\'s start stay as logged');
 has(": Run Now is done\n", $log, 'and those of its end');

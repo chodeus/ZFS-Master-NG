@@ -1,0 +1,34 @@
+#!/bin/sh
+# Docker's command for the convert's tests. $ZFSM_TEST_DOCKER holds a file for each container, named by its full ID: "<paused> <autoremove> <network> <since> <name>".
+# Beside it <id>.up while it runs, <id>.pid the processes a stop ends, <id>.run a script a start runs, and <id>.stop or <id>.start why that fails. log: each stop and start, with whether the
+# file that the file sees names is there.
+cd "$ZFSM_TEST_DOCKER" || exit 1
+no() { echo "Error response from daemon: $1" >&2; }
+name() { cut -d' ' -f5 "$1"; }
+running() { for up in *.up; do [ ! -e "$up" ] || echo "${up%.up}"; done; }
+case "$1 $2" in
+	'ps -q') [ "$*" = 'ps -q --no-trunc' ] || { no "not a test's: $*"; exit 1; }; [ ! -e down ] || { no 'down'; exit 1; }; running ;;
+	'ps --no-trunc') [ "$*" = 'ps --no-trunc --format {{.ID}} {{.Names}}' ] || { no "not a test's: $*"; exit 1; }; for id in $(running); do echo "$id $(name "$id")"; done ;;
+	'container inspect')
+		[ "$3 $4" = '--format {{.Id}} {{.State.Paused}} {{.HostConfig.AutoRemove}} {{.HostConfig.NetworkMode}} {{.State.StartedAt}} {{.Name}}' ] || { no "not a test's: $*"; exit 1; }
+		shift 4
+		code=0
+		for id; do
+			[ -e "$id" ] || { no "No such container: $id"; code=1; continue; }
+			read -r paused remove network since name < "$id"
+			echo "$id $paused $remove $network $since /$name"
+		done
+		exit $code ;;
+	'stop -t'|start\ *)
+		do=$1; shift
+		if [ "$do" = stop ]; then seconds=" $1 $2"; shift 2; fi
+		code=0
+		for id; do
+			echo "$do${seconds:-} $(name "$id")$([ ! -e sees ] || { [ -e "$(cat sees)" ] && echo ', its folder there' || echo ', no folder'; })" >> log
+			[ ! -e "$id.$do" ] || { no "cannot $do container: $id: $(cat "$id.$do")"; code=1; continue; }
+			if [ "$do" = stop ]; then kill $(cat "$id.pid" 2>/dev/null) 2>/dev/null; rm -f "$id.up" "$id.pid"; else : > "$id.up"; [ ! -e "$id.run" ] || sh "$id.run"; fi
+			echo "$id"
+		done
+		exit $code ;;
+	*) no "not a test's: $*"; exit 1 ;;
+esac

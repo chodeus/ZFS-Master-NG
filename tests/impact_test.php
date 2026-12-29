@@ -403,7 +403,7 @@ foreach (array('db', 'disk.img', 'film.mkv', 'vdisk1.img', 'docker.img', 'late')
 $shares = '63 45 0:51 / /mnt/zfsm-user rw - fuse.shfs shfs rw';
 $docker = "64 1 $device /zfsm-share/app /var/lib/docker rw - zfs tank rw";
 $GLOBALS['zfsm_root'] = $proc.'-root';
-$used = function($processes, $mounts, $images = array()) use ($proc, $folder) {
+$used = function($processes, $mounts, $images = array()) use ($proc, $folder, &$kinds) {
 	exec('rm -rf '.escapeshellarg($proc).' '.escapeshellarg($proc.'-root'));
 	mkdir($proc.'/self', 0777, true);
 	file_put_contents($proc.'/self/mountinfo', implode("\n", $mounts)."\n");
@@ -422,7 +422,8 @@ $used = function($processes, $mounts, $images = array()) use ($proc, $folder) {
 		if (isset($process['mounts'])) file_put_contents($base.'/mountinfo', implode("\n", $process['mounts'])."\n");
 		foreach ($process['open'] ?? array() as $fd => $file) symlink($file, $base.'/fd/'.$fd);
 	}
-	return zfsmFolderUsers($folder, $proc);
+	$kinds = zfsmFolderUsers($folder, $proc);
+	return $kinds === null ? null : array_keys($kinds);
 };
 $container = function($letter, $mounts, $open = array()) { return array('namespace' => 'mnt:['.$letter.']', 'container' => $letter, 'mounts' => $mounts, 'open' => $open); };
 same(array(), $used(array(array()), array($pool, $shares)), 'nobody uses it');
@@ -438,6 +439,7 @@ same(array('container aaaaaaaaaaaa has it or part of it mounted', 'container bbb
 	$container('f', array("77 1 $device /zfsm-share /data rw - zfs tank rw")),
 	array('namespace' => 'mnt:[in f]') + $container('f', array("78 1 $device /zfsm-share /config rw - zfs tank rw")),
 ), array($pool, $shares)), 'a container it is mounted in, through the pool or the user shares, with a file open in it, or that would not see a dataset made there; each once, and no other');
+same(array(str_repeat('a', 64), str_repeat('b', 64), str_repeat('c', 64), str_repeat('f', 64)), array_values($kinds), 'each with the container a convert would stop');
 $private = "52 45 $device / /mnt/user rw - zfs tank rw";
 same(array('container aaaaaaaaaaaa has a folder above it mounted, and would find it empty'), $used(array($container('a', array($private))), array($pool)), 'a container\'s own mount of it at the path the server has it');
 same(array(), $used(array(array('namespace' => 'mnt:[vm]', 'mounts' => array($private))), array($private)), 'a VM\'s copy of a mount the server does not share, as outside /mnt');
@@ -445,6 +447,7 @@ same(array($folder.'/db is open through /mnt/user', 'a computer on the network (
 	array('name' => 'shfs', 'open' => array($folder.'/db')),
 	array('name' => 'smbd[192.0.2.10', 'open' => array('/mnt/zfsm-user/zfsm-share/app')),
 ), array($pool, $shares)), 'a file open through the user shares names no process to stop, and one open over the network says so');
+same(array('shfs', ''), array_values($kinds), 'and neither is a container');
 same(array('process app (pid 4194400) is using /mnt/zfsm-user/zfsm-share/app/disk.img', 'process app (pid 4194401) is using '.$folder.'/film.mkv', 'process app (pid 4194403) is using '.$folder.'/vdisk1.img'), $used(array(
 	array('open' => array('/mnt/zfsm-user/zfsm-share/app/disk.img')),
 	array('open' => array($folder.'/film.mkv')),
@@ -455,6 +458,7 @@ same(array('this server has it or part of it mounted at /var/lib/docker', 'proce
 	array('open' => array('/var/lib/docker/image/db')),
 	array('namespace' => 'mnt:[vm]', 'mounts' => array($copy, $docker)),
 ), array($pool, $docker)), 'the folder Docker keeps its data in: this server has it mounted, a VM\'s copy of that mount does not count');
+same(array('', ''), array_values($kinds), 'which no container is stopped for');
 same(array('this server has a disk image mounted from '.$folder.'/libvirt.img', 'this server has a disk image mounted from /mnt/zfsm-user/zfsm-share/app/docker.img'),
 	$used(array(), array($pool, $shares), array($folder.'/libvirt.img', '/boot/bzmodules', '/mnt/zfsm-user/zfsm-share/app/docker.img', $folder.'lication/docker.img')), 'a mounted disk image, by either path');
 // The folder's file is on each one after the first 4096 as they are listed, whatever that order is.
@@ -464,7 +468,7 @@ foreach (array_slice(glob($proc.'/4194400/fd/*', GLOB_NOSORT), 4096) as $fd) $op
 same(array('process app (pid 4194400) is using '.$folder.'/late'), $used(array(array('open' => $open)), array($pool)), 'each open file is looked at: a process on Unraid can have over 5000');
 same(null, zfsmFolderUsers($folder, $proc, -1), 'not all looked at in time is not nobody');
 $used(array(array()), array($pool, $shares, $docker));
-same(array('this server has it or part of it mounted at /var/lib/docker', '(stopped looking after -1 seconds, there may be more)'), zfsmFolderUsers($folder, $proc, -1), 'and those found by then are named');
+same(array('this server has it or part of it mounted at /var/lib/docker', '(stopped looking after -1 seconds, there may be more)'), array_keys(zfsmFolderUsers($folder, $proc, -1)), 'and those found by then are named');
 same(null, $used(array(), array('30 1 0:99 / / rw - zfs other rw')), 'nor is a folder that is in none of the mounts');
 same(null, zfsmFolderUsers($folder.'/gone', $proc), 'nor one that is gone');
 unset($GLOBALS['zfsm_root']);

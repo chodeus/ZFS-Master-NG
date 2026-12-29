@@ -113,6 +113,8 @@ function zfsmConvertHtml(preview) {
 	if (preview.turns_on) {
 		html += '<p id="zfsm-convert-turns-on">This pool hasn\'t cloned files before, so this can turn on its block cloning. While cloned blocks remain, for example while a snapshot holds the original files, Unraid before '+escapeHtml(preview.turns_on)+' can import this pool read-only only. Copying files within the pool, such as with cp, does the same.</p>';
 	}
+	const stop = Object.values(preview.stop || {});
+	if (stop.length) html += '<p id="zfsm-convert-stop">'+(stop.length > 1 ? 'These containers use' : 'This container uses')+' the folder: <b>'+escapeHtml(stop.join(', '))+'</b></p>';
 	return html;
 }
 

@@ -195,6 +195,8 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		requestRefresh();
 	} else if (msg.op == 'clone_directory') {
 		zfsmShowCopyProgress(msg.data.dataset, 'Cloning files…');
+	} else if (msg.op == 'convert_containers') {
+		zfsmShowCopyProgress(msg.data.dataset, escapeHtml(msg.data.text));
 	} else if (msg.op == 'directory_copy') {
 		zfsmShowCopyProgress(msg.data.dataset, parseDirectoryCopy(msg.data.line));
 	} else if (msg.op == 'stop_directory_copy') {
@@ -1272,10 +1274,14 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		  Swal2.fire({title: title, icon: 'error', html: escapeHtml(preview.error || 'The convert cannot start.')});
 		  return;
 	  }
+	  const stop = Object.keys(preview.stop || {});
 	  Swal2.fire({
 		  title: title,
 		  icon: 'warning',
 		  html: zfsmConvertHtml(preview),
+		  // Its own containers are stopped only once this is ticked.
+		  ...(stop.length ? {input: 'checkbox', inputPlaceholder: stop.length > 1 ? 'Stop them for the convert, then start them again' : 'Stop it for the convert, then start it again',
+			  inputValidator: ticked => ticked ? null : 'Tick this to convert, or cancel.'} : {}),
 		  showConfirmButton: true,
 		  confirmButtonText: 'Convert',
 		  showCancelButton: true
@@ -1283,7 +1289,7 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		  if (result.isConfirmed) {
 			  // The copy is over once this is answered, whether or not its stop message arrived; a connection that drops ends the request sooner.
 			  // A failed copy may have removed the dataset it made, so the rows are read again.
-			  $.post('<?=$urlzmadmin?>',{cmd: 'convertdirectory', directory: directory, pool: pool, clone: preview.clones ? 1 : 0}, function(data) {
+			  $.post('<?=$urlzmadmin?>',{cmd: 'convertdirectory', directory: directory, pool: pool, clone: preview.clones ? 1 : 0, stop: stop.join(',')}, function(data) {
 				Swal2.fire({
 					title: 'Convert Result',
 					icon: 'info',
