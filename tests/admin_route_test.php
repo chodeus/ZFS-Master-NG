@@ -24,6 +24,8 @@ $routes = array(
 	'destroydataset' => array('cmd' => 'destroydataset', 'zdataset' => 'tank/data', 'force' => '1'),
 	'previewrewrite' => array('cmd' => 'previewrewrite', 'zdataset' => 'tank/vol'),
 	'rewritedataset' => array('cmd' => 'rewritedataset', 'zdataset' => 'tank/vol'),
+	'previewrewritefolder' => array('cmd' => 'previewrewrite', 'directory' => '/no/dataset'),
+	'rewritefolder' => array('cmd' => 'rewritedataset', 'directory' => '/no/dataset'),
 	'previewreplicate' => array('cmd' => 'previewreplicate', 'zdataset' => 'tank/data', 'snapshot' => '', 'destination' => 'backup/data'),
 	'previewreplicateopen' => array('cmd' => 'previewreplicate', 'zdataset' => 'tank/data', 'snapshot' => '', 'destination' => '', 'opening' => '1'),
 	'replicatedataset' => array('cmd' => 'replicatedataset', 'zdataset' => 'tank/data', 'snapshot' => 'b', 'destination' => 'nowhere/data'),
@@ -450,10 +452,11 @@ if (isset($_POST['note'])) {
 	echo $route." route passed\n";
 	exit(0);
 }
-// The rewrite routes on the fixture's volume, which has no files: each answers why instead of starting anything.
-if ($route === 'previewrewrite' || $route === 'rewritedataset') {
-	$said = $route === 'previewrewrite' ? ($answer['error'] ?? '') : ($answer['failed']['tank/vol'] ?? '');
-	if ($said !== 'Only an existing filesystem dataset has files to rewrite') {
+// The rewrite routes on the fixture's volume, which has no files, and on a folder in no dataset: each answers why instead of starting anything.
+if (in_array($route, array('previewrewrite', 'rewritedataset', 'previewrewritefolder', 'rewritefolder'), true)) {
+	$folder = substr($route, -6) === 'folder';
+	$said = $answer['error'] ?? $answer['failed'][$folder ? '/no/dataset' : 'tank/vol'] ?? '';
+	if ($said !== ($folder ? 'Directory is outside a mounted ZFS filesystem' : 'Only an existing filesystem dataset has files to rewrite')) {
 		fwrite(STDERR, $route.' answered: '.$output."\n");
 		exit(1);
 	}

@@ -15,7 +15,8 @@ function publish($channel, $message) {
 	$sent = json_decode($message, true);
 	// An array stop's SIGUSR1, as it lands with this message, when a test arms it.
 	if ($sent['op'] === ($GLOBALS['zfsm_stop_at'] ?? '')) $GLOBALS['zfsm_stopping'] = true;
-	if ($sent['op'] === 'rewrite_progress') list($GLOBALS['zfsm_kept_then'], $GLOBALS['zfsm_told']) = array(zfsmRewriteLast(zfsmJobLockFile($sent['data']['dataset'], 'rewrite')), $sent['data']);
+	if ($sent['op'] === 'rewrite_progress') list($GLOBALS['zfsm_kept_then'], $GLOBALS['zfsm_told']) = array(zfsmRewriteLast(zfsmJobLockFile('tank/data', 'rewrite'), 'tank/data'), $sent['data']);
+	if ($sent['op'] === 'rewrite_start' && isset($GLOBALS['zfsm_at_start'])) $GLOBALS['zfsm_at_start']($sent['data']['dataset']);
 	$GLOBALS['zfsm_feed'][] = $sent['op'].(isset($sent['data']['files']) ? ' '.$sent['data']['files'] : '');
 }
 
@@ -76,7 +77,7 @@ same(array('can_proceed' => false, 'error' => 'zfs rewrite needs OpenZFS 2.4 or 
 putenv('ZFSM_TEST_NO_REWRITE');
 
 // Files are reached through the mountpoint: a volume, an unmounted dataset or a missing folder has none to rewrite.
-same(array($work.'/data'), zfsmRewriteTarget('tank/data'), 'a mounted filesystem rewrites its mountpoint');
+same(array('tank/data', $work.'/data'), zfsmRewriteTarget('tank/data'), 'a mounted filesystem rewrites its mountpoint');
 same('Only an existing filesystem dataset has files to rewrite', zfsmRewriteTarget('tank/vol'), 'a volume has no files');
 same('Only an existing filesystem dataset has files to rewrite', zfsmRewriteTarget('../tank'), 'an invalid name is refused');
 putenv('ZFSM_TEST_MOUNTED=no');
@@ -96,7 +97,7 @@ foreach (array('enabled' => 'enabled', 'active' => 'active', 'disabled' => '', '
 }
 putenv('ZFSM_TEST_USEDBYSNAPSHOTS=1073741824');
 putenv('ZFSM_TEST_PHYSICAL=enabled');
-same(array('can_proceed' => true, 'physical_feature' => 'enabled', 'snapshot_space' => 1073741824, 'last' => null), zfsmRewritePreview('tank/data'), 'the dialog gets the snapshot space and the feature\'s state, and no last rewrite before the first');
+same(array('can_proceed' => true, 'dataset' => 'tank/data', 'folder' => false, 'physical_feature' => 'enabled', 'snapshot_space' => 1073741824, 'last' => null), zfsmRewritePreview('tank/data'), 'the dialog gets the snapshot space and the feature\'s state, and no last rewrite before the first');
 putenv('ZFSM_TEST_USEDBYSNAPSHOTS=fail');
 same(null, zfsmRewritePreview('tank/data')['snapshot_space'], 'a snapshot space that could not be read is not shown as 0 B');
 putenv('ZFSM_TEST_USEDBYSNAPSHOTS=1073741824');
@@ -282,7 +283,7 @@ same(array(1030, 1024), array($run['failed'], count($run['list'])), 'a list of 1
 // A list that can't be kept is not promised.
 $reset();
 putenv('ZFSM_TEST_REWRITE_FAIL=1');
-$last_file = zfsmRewriteLastFile(zfsmJobLockFile('tank/data', 'rewrite'));
+$last_file = zfsmRewriteLastFile(zfsmJobLockFile('tank/data', 'rewrite'), 'tank/data');
 @unlink($last_file);
 mkdir($last_file);
 zfsmRunRewrite('tank/data', false);
@@ -373,6 +374,51 @@ $long = 'tank/'.trim(str_repeat('long name ', 24));
 same(0, zfsmRunRewrite($long, false), 'a long dataset name still rewrites');
 same(1, count($read('rewrite.log')), 'and runs zfs rewrite once');
 
+// A folder in a dataset: its files alone, named in all that is said of it, with the dataset's own lock and checks.
+$reset();
+putenv('ZFSM_TEST_FILESYSTEM_MOUNT='.$work.'/data');
+$folder = $work.'/data/Films 2026';
+mkdir($folder);
+mkdir($work.'/data/mounted');
+symlink($folder, $work.'/data/link');
+putenv("ZFSM_TEST_UNMOUNTED=backup/tank\t".$work.'/data');
+same(array('tank', $folder), zfsmRewriteTarget($folder), 'a folder, and the dataset it is in, not a copy of that which has its mountpoint and is not mounted');
+putenv("ZFSM_TEST_UNMOUNTED=tank/box\t".$folder);
+mkdir($folder.'/old');
+same(array('tank', $folder.'/old'), zfsmRewriteTarget($folder.'/old'), 'a folder of a dataset that is not mounted is in the one above it');
+rmdir($folder.'/old');
+putenv("ZFSM_TEST_UNMOUNTED=backup\t".$work);
+same('Directory is outside a mounted ZFS filesystem', zfsmRewriteTarget($work.'/bin'), 'and in none where that is not mounted either');
+putenv('ZFSM_TEST_UNMOUNTED');
+same('Only a real folder can be changed here; this one is a link to '.$folder, zfsmRewriteTarget($work.'/data/link'), 'not a link, which zfs rewrite passes over without a word');
+same('Directory is outside a mounted ZFS filesystem', zfsmRewriteTarget('/etc'), 'nor a folder in no dataset');
+exec('mount -t tmpfs tmpfs '.escapeshellarg($work.'/data/mounted'), $none, $mounted);
+same(array(0, 'Another file system is mounted at this folder, so its files are not the dataset\'s'), array($mounted, zfsmRewriteTarget($work.'/data/mounted')), 'nor one something is mounted at');
+exec('umount '.escapeshellarg($work.'/data/mounted'));
+putenv('ZFSM_TEST_READONLY=on');
+same("The dataset is Read Only, so its files can't be rewritten", zfsmRewriteTarget($folder), 'nor one in a Read Only dataset');
+putenv('ZFSM_TEST_READONLY');
+putenv('ZFSM_TEST_REWRITE_FAIL=1');
+$GLOBALS['zfsm_at_start'] = function($row) { $GLOBALS['zfsm_busy'] = array($row, zfsmRewritePreview('tank')['error'] ?? '', reset(zfsmStartRewrite($GLOBALS['zfsm_folder'], false)['failed'])); };
+$GLOBALS['zfsm_folder'] = $folder;
+zfsmRunRewrite('tank', false);
+$whole = zfsmRewritePreview('tank')['last'];
+$reset();
+// The rewrite before it left a longer name in the lock.
+file_put_contents(zfsmJobLockFile('tank', 'rewrite'), $folder.' and more');
+same(1, zfsmRunRewrite($folder, false), 'a rewrite of a folder with a file left out');
+unset($GLOBALS['zfsm_at_start']);
+putenv('ZFSM_TEST_REWRITE_FAIL');
+same(array('rewrite -r -x -v '.$folder), $read('rewrite.log'), 'zfs gets the folder, not the dataset');
+same(array($folder, 'A rewrite of '.$folder.' is already running', 'A rewrite of '.$folder.' is already running'), $GLOBALS['zfsm_busy'], 'its own row tells of it, and one more in the dataset is refused with its name');
+same(array('warning: Rewrite of '.$folder.' finished: 5 files rewritten, 1 file or folder not. Rewrite Files on its row shows which. First not rewritten (Text file busy): '.$folder.'/busy1'), $read('notify-detail.log'), 'the notification names the folder');
+$shown = zfsmRewritePreview($folder);
+same(array(true, 'tank', true, array(array($folder.'/busy1', 'Text file busy'))), array($shown['can_proceed'], $shown['dataset'], $shown['folder'], $shown['last']['list']), 'and its dialog lists the file');
+same(array($whole, 1, null), array(zfsmRewritePreview('tank')['last'], $whole['failed'], zfsmRewritePreview($work.'/data/other')['last']), 'the dataset\'s own list stays, and another folder has none');
+putenv('ZFSM_TEST_READONLY=on');
+same(array('can_proceed' => false, 'error' => "The dataset is Read Only, so its files can't be rewritten", 'last' => $shown['last']), zfsmRewritePreview($folder), 'and the folder\'s when no rewrite can start now');
+putenv('ZFSM_TEST_READONLY');
+
 // One run per dataset, whatever its name: while another holds the lock, a second neither runs nor starts.
 $reset();
 putenv('ZFSM_TEST_PHYSICAL=enabled');
@@ -412,6 +458,10 @@ if (is_string($docroot) && is_file($docroot.'/plugins/zfs.master/scripts/rewrite
 	putenv('ZFSM_TEST_REWRITE_PAUSE');
 	same(false, zfsmJobRunning($background_lock), 'and finishes, letting go of it');
 	same(array('rewrite -r -x -v -P '.$work.'/data'), $read('rewrite.log'), 'the background script ran the rewrite, with -P as asked');
+	$reset();
+	same(array('succeeded' => array($folder => 'Rewrite started; a notification says when it is done'), 'failed' => array()), zfsmStartRewrite($folder, false), 'a folder\'s start');
+	for ($wait = 0; $wait < 100 && zfsmJobRunning(zfsmJobLockFile('tank', 'rewrite')); $wait++) usleep(50000);
+	same(array('rewrite -r -x -v '.$folder), $read('rewrite.log'), 'and the background script gets the folder');
 	// A start that never got going says so, with what it printed, instead of promising a notification.
 	$reset();
 	$GLOBALS['zfsm_php'] = $work.'/no-such-php';

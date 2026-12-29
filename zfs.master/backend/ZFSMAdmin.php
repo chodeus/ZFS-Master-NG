@@ -257,12 +257,12 @@ try {
 			break;
 
 		case 'previewrewrite':
-			$zdataset = zfsmPostString('zdataset');
-			echo zfsmJson(zfsmWithReadLimit(function() use ($zdataset) { return zfsmRewritePreview($zdataset); }), JSON_UNESCAPED_SLASHES);
+			$what = zfsmPostString('directory') ?: zfsmPostString('zdataset');
+			echo zfsmJson(zfsmWithReadLimit(function() use ($what) { return zfsmRewritePreview($what); }), JSON_UNESCAPED_SLASHES);
 			break;
 
 		case 'rewritedataset':
-			zfsmReturnAnswer(zfsmStartRewrite(zfsmPostString('zdataset'), zfsmPostString('physical') === '1'), 'ZFS Dataset Rewrite', 'Rewrite started', 'Unable to start the rewrite');
+			zfsmReturnAnswer(zfsmStartRewrite(zfsmPostString('directory') ?: zfsmPostString('zdataset'), zfsmPostString('physical') === '1'), 'ZFS Dataset Rewrite', 'Rewrite started', 'Unable to start the rewrite');
 			break;
 
 		case 'previewreplicate':

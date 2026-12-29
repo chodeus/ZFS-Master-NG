@@ -721,30 +721,35 @@ function destroyDataset($zdataset, $force) {
 	return zfsmScheduleOwnFollow($answer, $zdataset, '');
 }
 
+// Each dataset's folder and whether it is mounted, deepest first. A mounted one comes before others with the same folder, as a copy of it can have.
 function zfsmFilesystemMounts() {
-	$result = runProcess('zfs', array('list', '-H', '-o', 'name,mountpoint', '-t', 'filesystem'));
+	$result = runProcess('zfs', array('list', '-H', '-o', 'name,mountpoint,mounted', '-t', 'filesystem'));
 	$mounts = array();
 	if (($result['code'] ?? 1) !== 0) return $mounts;
 	foreach (zfsmLines($result['output'] ?? '') as $line) {
-		$parts = explode("\t", $line, 2);
-		if (count($parts) !== 2 || $parts[1] === 'none' || $parts[1] === 'legacy' || $parts[1] === '/' || !is_dir($parts[1])) continue;
+		$parts = explode("\t", $line, 3);
+		if (count($parts) !== 3 || $parts[1] === 'none' || $parts[1] === 'legacy' || $parts[1] === '/' || !is_dir($parts[1])) continue;
 		$real = realpath($parts[1]);
-		if ($real !== false) $mounts[$parts[0]] = rtrim($real, '/');
+		if ($real !== false) $mounts[$parts[0]] = array(rtrim($real, '/'), $parts[2] === 'yes');
 	}
-	uksort($mounts, function($a, $b) use ($mounts) { return strlen($mounts[$b]) <=> strlen($mounts[$a]); });
+	uasort($mounts, function($a, $b) { return array(strlen($b[0]), $b[1]) <=> array(strlen($a[0]), $a[1]); });
 	return $mounts;
 }
 
 // U+FFFD stands in for a byte that isn't UTF-8 in every name the page shows (zfsmJson), so a path holding one may name another folder.
+// 'holder' is the dataset its files are in, null when none: 'dataset', or one above where that is not mounted.
 function zfsmResolveDirectory($path, $must_exist = true) {
 	if (!is_string($path) || $path === '' || $path[0] !== '/' || preg_match('/[\x00-\x1F\x7F]|\xEF\xBF\xBD/', $path)) return null;
 	$resolved = $must_exist ? realpath($path) : realpath(dirname($path));
 	if ($resolved === false) return null;
 	if (!$must_exist) $resolved = rtrim($resolved, '/').'/'.basename($path);
-	foreach (zfsmFilesystemMounts() as $dataset => $mountpoint) {
-		if ($resolved !== $mountpoint && zfsmStartsWith($resolved, $mountpoint.'/')) return array('path' => $resolved, 'dataset' => $dataset, 'mountpoint' => $mountpoint);
+	$found = null;
+	foreach (zfsmFilesystemMounts() as $dataset => list($mountpoint, $mounted)) {
+		if (!zfsmStartsWith($resolved, $mountpoint.'/')) continue;
+		$found = $found ?? array('path' => $resolved, 'dataset' => $dataset, 'mountpoint' => $mountpoint, 'holder' => null);
+		if ($mounted) return array('holder' => $dataset) + $found;
 	}
-	return null;
+	return $found;
 }
 
 // What a folder row's action works on, as zfsmResolveDirectory gives it, or a string saying why there is none. A row can be a link
@@ -759,6 +764,8 @@ function moveDirectory($directory, $new_name) {
 	if (is_string($source)) return zfsmFailure($new_name, $source);
 	$destination = zfsmResolveDirectory($new_name, false);
 	if (!$destination || $source['dataset'] !== $destination['dataset'] || file_exists($destination['path'])) return zfsmFailure($new_name, 'Directory move is outside its dataset or destination exists');
+	$rewrite = zfsmRewriteHolds($source);
+	if ($rewrite !== '') return zfsmFailure($new_name, $rewrite);
 	if (@rename($source['path'], $destination['path'])) {
 		$ret = buildArrayRet();
 		$ret['succeeded'][$destination['path']] = 0;
@@ -847,6 +854,8 @@ function zfsmConvertTarget($directory, $pool) {
 	if (!zfsmValidDatasetName($dataset_name) || zfsmDatasetExists($dataset_name)) return 'Target dataset name is invalid or already exists';
 	$mounted = zfsmNestedMountProblem($source['path']);
 	if ($mounted !== '') return $mounted;
+	$rewrite = zfsmRewriteHolds($source);
+	if ($rewrite !== '') return $rewrite;
 	if (file_exists($source['path'].'/.zfs')) return 'A top-level .zfs entry cannot exist in a dataset; rename it first';
 	return array($source['path'], $dataset_name);
 }

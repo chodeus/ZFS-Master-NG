@@ -176,7 +176,16 @@ $rp_line = function($id, $named) {
 $log_lines = array(
 	$action('ZFS Snapshot Destroy', 'tank/CanaryGone@CanarySnap', "cannot destroy 'tank/CanaryGone@CanarySnap': dataset is busy"),
 	'Rewrite of tank/CanaryDs One started: zfs rewrite -r tank/CanaryDs One',
+	'Rewrite of /mnt/tank/CanaryDs One/Canary Old Folder started: zfs rewrite -r -x -v /mnt/tank/CanaryDs One/Canary Old Folder',
+	'Rewrite of /mnt/tank/CanaryDs One/Canary Old Folder stopped: the array is stopping. Start it again once the array is up: it begins with the first file',
+	'Rewrite of /mnt/tank/CanaryDs One/Canary Old Folder not started: the array is stopping',
+	'Rewrite of /mnt/tank/CanaryDs One/Canary Old Folder failed after 1 file rewritten: signal 9 ended zfs rewrite',
+	'Rewrite of /mnt/tank/CanaryDs One/Canary Old Folder finished: 5 files rewritten, 1 file or folder not. Rewrite Files on its row shows which. First not rewritten (Text file busy): /mnt/tank/CanaryDs One/Canary Old Folder/CanaryFilm.mkv',
 	'Rewrite of tank/CanaryDs One stopped: the array is stopping. Start it again once the array is up: it begins with the first file',
+	$action('ZFS Dataset Rewrite', 'tank/CanaryDs One', 'A rewrite of tank/CanaryDs One is already running'),
+	$action('ZFS Dataset Rewrite', 'tank/CanaryDs One', 'A rewrite of /mnt/tank/CanaryDs One/Canary Old Folder is already running'),
+	$action('ZFS Directory Move', '/mnt/tank/CanaryDs One/Canary Old Folder', 'A rewrite of tank/CanaryDs One is running and would miss the files in this folder. Try again once it is done'),
+	$action('ZFS Directory Move', '/mnt/tank/CanaryDs One/Canary Old Folder', 'A rewrite of /mnt/tank/CanaryDs One/Canary Old Folder is running and would miss the files in this folder. Try again once it is done'),
 	'Rewrite of tank/CanaryDs One finished: 5 files rewritten, 1 file or folder not. Rewrite Files on its row shows which. Free space: 1.2 TiB before, 1.4 TiB now. First not rewritten (Text file busy): /mnt/tank/CanaryDs One/Canary Old Folder/CanaryFilm.mkv',
 	$action('ZFS Directory Delete', '/mnt/tank/CanaryDs One/Canary Link', 'Only a real folder can be changed here; this one is a link to /mnt/tank/CanaryDs One/Canary Old Folder'),
 	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'The array is stopping, so the copy stopped; original data remains at /mnt/tank/CanaryDs One/Canary Old Folder_zfsm_tmp_20260102030405 and the partial dataset was retained for inspection. To start again, destroy the dataset, rename that directory back and convert it'),
@@ -629,6 +638,15 @@ has("ZFS Snapshot Note: $noted failed: cannot set property for ?$noted?: permiss
 has("Rewrite of tank/$ds started: zfs rewrite -r tank/$ds\n", $log, 'a known name with a space ends where it ends');
 has("Rewrite of tank/$ds stopped: the array is stopping. Start it again", $log, 'and before what an array stop left undone');
 has("Rewrite of tank/$ds finished: 5 files rewritten, 1 file or folder not. Rewrite Files on its row shows which. Free space: 1.2 TiB before, 1.4 TiB now. First not rewritten (Text file busy): /mnt/tank/$ds/", $log, 'and before how many files it left out, and why');
+$films = '/mnt/tank/'.$ds.'/'.$token('Canary Old Folder');
+foreach (array('started: zfs rewrite -r -x -v '.$films, 'stopped: the array is stopping. Start it again once the array is up: it begins with the first file', 'not started: the array is stopping',
+	'failed after 1 file rewritten: signal 9 ended zfs rewrite', 'finished: 5 files rewritten, 1 file or folder not. Rewrite Files on its row shows which. First not rewritten (Text file busy): '.$films.'/') as $words) {
+	has('Rewrite of '.$films.' '.$words, $log, 'a folder\'s rewrite, its path a token and the words after it as logged');
+}
+foreach (array("tank/$ds", $films) as $what) {
+	has("ZFS Dataset Rewrite: tank/$ds failed: A rewrite of $what is already running\n", $log, 'nor starts while one runs');
+	has("ZFS Directory Move: $films failed: A rewrite of $what is running and would miss the files in this folder. Try again once it is done\n", $log, 'nor lets a folder go');
+}
 has(' failed: Only a real folder can be changed here; this one is a link to /mnt/tank/', $log, 'a folder action refused for a link says so');
 has(": started by Run Now in Settings\n", $log, 'the words of Run Now\'s start stay as logged');
 has(": Run Now is done\n", $log, 'and those of its end');

@@ -1617,9 +1617,42 @@ async function confirm() {
   window.document.body.append(outside);
   assert.deepEqual([key(outside, 'Enter'), outsidePressed], [true, 0], 'a button outside the plugin is not ours to press');
 
+  // A folder's own menu has Rewrite Files too, with Destructive Mode off, for that folder alone.
+  window.eval(handlers('function addDirectoryContext(', 'function addDatasetContext('));
+  window.context = {attach: (selector, options) => { menu = options; }};
+  const films = '/mnt/tank/new/Films & "more"';
+  const folderItem = available => {
+    window.zfsm_config.rewrite = available;
+    window.addDirectoryContext(films, 'tank', 'menu', 0);
+    return menu.find(option => option.text === 'Rewrite Files');
+  };
+  assert.equal(folderItem(false), undefined, 'nor on a folder before OpenZFS 2.4');
+  rewritePreview = {can_proceed: true, dataset: 'tank/new', folder: true, physical_feature: '', snapshot_space: 0};
+  folderItem(true).action({preventDefault() {}});
+  await settle();
+  assert.deepEqual(posts.at(-1), {cmd: 'previewrewrite', directory: films}, 'its review is of the folder');
+  assert.equal(window.document.querySelector('.swal2-title').textContent, 'Rewrite Files'+films, 'which the dialog names, as text');
+  const folderReview = window.document.querySelector('.swal2-html-container').textContent;
+  for (const said of ['every file in this folder again', 'Datasets inside the folder are left out.', 'carries all of this folder\'s data again.']) assert.ok(folderReview.includes(said), said);
+  window.Swal2.clickConfirm();
+  await settle();
+  assert.deepEqual(posts.at(-1), {cmd: 'rewritedataset', directory: films, physical: 0}, 'and it starts on the folder');
+  window.Swal2.close();
+  // Its progress is on the folder's own row, which a redraw keeps.
+  window.document.body.insertAdjacentHTML('beforeend', '<table id="folder-rows"><tbody></tbody></table>');
+  const folderRows = window.document.querySelector('#folder-rows tbody');
+  const drawFolder = () => { folderRows.innerHTML = window.generateDatasetDirectoryRows('tank', {name: 'tank/new', directories: [films]}, '', true, 0); };
+  drawFolder();
+  feed.message(JSON.stringify({op: 'rewrite_progress', data: {dataset: films, files: 7}}));
+  assert.equal(folderRows.querySelector('.zfsm-row-progress').textContent, 'Rewriting files… 7 done', 'the folder\'s row has its progress');
+  drawFolder();
+  window.zfsmRestoreCopyProgress();
+  assert.equal(folderRows.querySelector('.zfsm-row-progress').textContent, 'Rewriting files… 7 done', 'after a redraw too');
+  feed.message(JSON.stringify({op: 'rewrite_stop', data: {dataset: films}}));
+  assert.equal(folderRows.querySelector('.zfsm-row-progress').textContent, '', 'until it ends');
+
   // Unraid's own menu puts a header in as HTML, and a folder is named by whatever made it: a name is shown as text.
   window.context = unraidMenu;
-  window.eval(handlers('function addDirectoryContext(', 'function addDatasetContext('));
   const named = '/mnt/cache/<h1>a & "b" <img src=x onerror=menuRan()>';
   for (const [id, open] of [['menu-folder', () => window.addDirectoryContext(named, 'cache', 'menu-folder', 1)],
     ['menu-dataset', () => window.addDatasetContext('cache', named, 0, 'menu-dataset', 1, 'none', '', 'filesystem', 0)]]) {

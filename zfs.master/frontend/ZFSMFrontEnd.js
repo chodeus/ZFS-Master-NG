@@ -19,6 +19,16 @@ function datasetRowId(name) {
 	return 'tr-'+encodeURIComponent(String(name ?? ''));
 }
 
+// The same for a folder's row, by its path.
+function directoryRowId(directory) {
+	return 'tr-dir-'+elementToken(directory);
+}
+
+// The row a job reports on: a folder's by its path, as no dataset's name starts with /.
+function progressRowId(name) {
+	return String(name).startsWith('/') ? directoryRowId(name) : datasetRowId(name);
+}
+
 // No other id holds '/': pool names can't, and dataset ids encode it. So a pool row keeps keyboard focus across a redraw.
 function poolRowId(name) {
 	return 'pool/'+encodeURIComponent(String(name ?? ''));
@@ -291,7 +301,7 @@ function generateDatasetDirectoryRows(zpool, zdataset, parent, show_status, dest
 
 	Object.values(zdataset.directories).forEach((directory) => {
 		const id = elementToken(directory);
-		var tr = '<tr id="tr-dir-'+id+'" class="zdataset-'+escapeHtml(zpool)+' '+escapeHtml(parent)+'" style="display: '+(show_status ? 'table-row' : 'none')+'">';
+		var tr = '<tr id="'+directoryRowId(directory)+'" class="zdataset-'+escapeHtml(zpool)+' '+escapeHtml(parent)+'" style="display: '+(show_status ? 'table-row' : 'none')+'">';
 		tr += rowLeadCell(directory);
 		tr += nameCell('&emsp;&emsp;'.repeat(depth)+'<a><i class="fa fa-folder icon" style="color:'+icon_color+'"></i></a>'+escapeHtml(directory.substring(directory.lastIndexOf("/") + 1)),
 			'<button type="button" id="'+id+'" onclick="addDirectoryContext('+safeJsArg(directory)+', '+safeJsArg(zpool)+', '+safeJsArg(id)+', '+destructive_mode+');" class="zfs_compact">Actions</button>');
