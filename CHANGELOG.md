@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+- New: Schedules can repeat Monthly
+- New: A dataset's own schedule can run a command before and after its snapshots, such as stopping and starting a container
+- New: Skip When Nothing Changed leaves a pool out of scheduled snapshots and copies while nothing changes there, for up to 7 days
+- New: Snapshots Admin's Kept as shows the rules that keep each snapshot
+- New: Settings' schedule list has Edit
+- Improved: A clone's first copy to a ZFS Master NG server sends only its changes when both run this version
+- Improved: Snapshot and folder copy notifications give each problem its own line
+- Improved: Test on a host says which copies it takes; copies to folders there can't be set up yet
+- Fixed: A Mirror keeps the dated versions of a renamed or destroyed dataset
+- Fixed: A Mirror leaves what is mounted inside its folder
+- Fixed: Versions to keep no longer empties a filesystem mounted at a dated version's folder
+- New: Folder copies can go to another Linux server over SSH, with or without ZFS
+- New: Add that server in Settings under Hosts (SSH); Test says when it is ready for folder copies
+- Fixed: A refused Save in Schedules or Folder Copy keeps what you typed
+- Improved: In Settings, the servers and hosts copies can go to are in one table, with a Key Line to copy, Test and Remove
+- Fixed: Folder copies to a host keep each file's owner and group by number
+- Note: if you already have dated versions on a host, the next one copies the files whose owner or group number changes in full once, so it needs that space
+- Fixed: In Settings, an icon's name shows at the icon you point at
+- Fixed: In Settings and Create Dataset, the "?" and the hint show only when you point at a label's text
+- Improved: In Settings, there is a gap below "This server has its key.", and Copy goes back from "Copied" after three seconds
+- Fixed: In Settings on a phone, This Server's Host Key and long server names stay inside their section
+- Fixed: Discard Preview, Destroy, Switch back and an undone Switch leave no empty folders in /mnt/zfsm-preview
+
 ## 2026.12.29.1 (beta)
 
 - Fixed: In Settings on a phone, This Server's Host Key and long server names stay inside their section
