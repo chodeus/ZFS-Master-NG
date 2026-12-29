@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Settings: replication keys wrap on a phone; previews leave no empty folders (#265) (5fdd3d5)
+
 ## 2026.12.28.3 (beta)
 
 - Fixed: In Settings, an icon's name shows at the icon you point at
