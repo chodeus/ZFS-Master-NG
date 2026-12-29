@@ -432,8 +432,15 @@ check(count($result['failed']) === 3 && array_slice($result['failed'], 1) === ar
 // One that does not start again is said beside the convert, which stands.
 $contains($app);
 file_put_contents($work.'/docker/'.$web.'.start', 'address already in use');
-$result = convertDirectory($target, 'tank', true, $db.','.$web);
-check(array($result['succeeded'], $result['failed'], $result['said']) === array(array($target => 0), array('container web' => $not.'Error response from daemon: cannot start container: web: address already in use'), array($say => 'db')) && $told() === $both, 'one that does not start: '.json_encode($result));
+// As the page posts it.
+$result = (function($post) {
+	$docroot = $_SERVER['DOCUMENT_ROOT'] = getenv('ZFSM_TEST_DOCROOT');
+	$_POST = $post;
+	ob_start();
+	require $docroot.'/plugins/zfs.master/backend/ZFSMAdmin.php';
+	return json_decode(ob_get_clean(), true);
+})(array('cmd' => 'convertdirectory', 'directory' => $target, 'pool' => 'tank', 'clone' => '1', 'stop' => $db.','.$web));
+check(array($result['succeeded'], $result['failed'], $result['said']) === array(array($target => 'Success'), array('container web' => $not.'Error response from daemon: cannot start container: web: address already in use'), array($say => 'db')) && $told() === $both, 'one that does not start: '.json_encode($result));
 drop_dataset($mount);
 exec('umount '.escapeshellarg($root));
 
