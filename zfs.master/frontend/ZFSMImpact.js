@@ -58,7 +58,7 @@ function zfsmRewriteRow(run) {
 	return 'Rewriting… '+zfsmSize(run.bytes)+' of '+zfsmSize(run.total)+' ('+Number(run.percent)+'%)'+left;
 }
 
-// How the dataset's last rewrite went (zfsmRewriteLast), with the files and folders it could not do.
+// How the row's last rewrite went (zfsmRewriteLast), with the files and folders it could not do.
 function zfsmRewriteLastHtml(last) {
 	if (!last) return '';
 	const how = {stopped: 'stopped after ', failed: 'failed after '}[last.ended] || '';
@@ -74,14 +74,14 @@ function zfsmRewriteHtml(preview) {
 	const warn = (text, id) => '<p'+(id ? ' id="'+id+'"' : '')+' style="color:#e22828;margin:.5em 0">'+text+'</p>';
 	if (preview.error) return warn(zfsmEscape(preview.error))+zfsmRewriteLastHtml(preview.last);
 	const held = preview.snapshot_space === null || preview.snapshot_space === undefined ? 'an amount that could not be read' : zfsmSize(preview.snapshot_space);
-	let html = zfsmRewriteLastHtml(preview.last)+say('This writes every file in the dataset again, in place, so a changed compression, checksum, dedup or copies setting applies to the data already there. A changed record size is not applied.');
-	html += warn('Snapshots and clones keep the old blocks, so the pool can use up to the size of these files again until those snapshots are deleted. This dataset\'s snapshots hold '+held+' now.');
+	let html = zfsmRewriteLastHtml(preview.last)+say('This writes every file in '+(preview.folder ? 'this folder' : 'the dataset')+' again, in place, so a changed compression, checksum, dedup or copies setting applies to the data already there. A changed record size is not applied.'+(preview.folder ? ' Datasets inside the folder are left out.' : ''));
+	html += warn('Snapshots and clones keep the old blocks, so the pool can use up to the size of these files again until those snapshots are deleted. The dataset\'s snapshots hold '+held+' now.');
 	// -P is the user's choice: its first use turns the pool's feature on for good (zfsmRewriteFeature).
 	if (preview.physical_feature) {
 		html += say(zfsmCheckbox('zfsm-rewrite-physical', 'Keep blocks\' birth times (-P), so the next incremental send stays small', preview.physical_feature === 'active'));
 		if (preview.physical_feature === 'enabled') html += warn('This turns the pool\'s physical_rewrite feature on for good: Unraid before 7.3 (OpenZFS before 2.4) could then import this pool read-only only.', 'zfsm-rewrite-activate');
 	}
-	html += warn('Without kept birth times, the next incremental send of this dataset carries all of its data again.', 'zfsm-rewrite-resend');
+	html += warn('Without kept birth times, the next incremental send of the dataset carries all of '+(preview.folder ? 'this folder\'s' : 'its')+' data again.', 'zfsm-rewrite-resend');
 	return html+say('It runs in the background. Its row shows how far it is, and a notification says when it finishes.');
 }
 

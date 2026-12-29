@@ -149,6 +149,53 @@ $refuses('a delete where the folder is empty', deleteDirectory($root.'/shortcut'
 unlink($root.'/shortcut');
 rmdir($root.'/linked');
 
+// A folder that is being rewritten, or holds or is in one that is, keeps its path; any other can move.
+mkdir($root.'/films/old', 0755, true);
+mkdir($root.'/films 2');
+$lock = zfsmJobLock(zfsmJobLockFile('tank', 'rewrite'));
+foreach (array('tank' => array(true, true, true), $root.'/films' => array(true, true, false), $root.'/films/old' => array(true, true, false)) as $what => $held) {
+	ftruncate($lock, 0);
+	rewind($lock);
+	fwrite($lock, $what);
+	foreach (array('/films', '/films/old', '/films 2') as $number => $name) {
+		$result = moveDirectory($root.$name, $root.$name.' moved');
+		$why = $held[$number] ? 'A rewrite of '.$what.' is running and would miss the files in this folder. Try again once it is done' : '';
+		check((string)reset($result['failed']) === $why && is_dir($root.$name.($why === '' ? ' moved' : '')), 'a move of '.$name.' while '.$what.' is rewritten: '.json_encode($result));
+		if ($why === '') rename($root.$name.' moved', $root.$name);
+	}
+}
+putenv('ZFSM_TEST_MISSING_DATASET=tank/films');
+$why = 'A rewrite of '.$what.' is running and would miss the files in this folder. Try again once it is done';
+check(zfsmConvertPreview($root.'/films', 'tank')['error'] === $why, 'the Convert dialog must say it before the user confirms');
+$result = convertDirectory($root.'/films', 'tank');
+check($result['failed'] === array($root.'/films' => $why) && is_dir($root.'/films/old'), 'Convert must not move it either, and must name the folder picked: '.json_encode($result));
+
+// tank/box below it is not mounted: its folder and what is in it are tank's files, which mounting tank/box would hide.
+mkdir($root.'/box/show', 0755, true);
+putenv("ZFSM_TEST_UNMOUNTED=tank/box\t".$root.'/box');
+putenv('ZFSM_TEST_MISSING_DATASET=tank/box/show');
+ftruncate($lock, 0);
+rewind($lock);
+fwrite($lock, 'tank');
+$result = moveDirectory($root.'/box/show', $root.'/box/shown');
+check(reset($result['failed']) === 'A rewrite of tank is running and would miss the files in this folder. Try again once it is done' && is_dir($root.'/box/show'), 'a rewrite of tank holds a folder of tank/box: '.json_encode($result));
+zfsmJobUnlock($lock);
+$result = moveDirectory($root.'/films', $root.'/box/films');
+check(reset($result['failed']) === 'Directory move is outside its dataset or destination exists' && is_dir($root.'/films/old'), 'a move must not put a folder where tank/box would hide it: '.json_encode($result));
+$result = zfsmConvertPreview($root.'/box/show', 'tank');
+check($result['can_proceed'] === true, 'a folder of tank/box can still be converted: '.json_encode($result));
+check(!empty(moveDirectory($root.'/box/show', $root.'/box/shown')['succeeded']), 'and renamed');
+// A copy of tank with tank's mountpoint, not mounted.
+putenv("ZFSM_TEST_UNMOUNTED=backup/tank\t".$root);
+putenv('ZFSM_TEST_MISSING_DATASET=tank/box');
+$result = zfsmConvertPreview($root.'/box', 'tank');
+check($result['can_proceed'] === true, 'a folder is the mounted dataset\'s, not its copy\'s: '.json_encode($result));
+putenv('ZFSM_TEST_UNMOUNTED');
+putenv('ZFSM_TEST_MISSING_DATASET=tank/My Share');
+exec('rm -r '.escapeshellarg($root.'/box'));
+check(!empty(moveDirectory($root.'/films/old', $root.'/films/new')['succeeded']), 'once the rewrite is done it can move');
+exec('rm -r '.escapeshellarg($root.'/films').' '.escapeshellarg($root.'/films 2'));
+
 // rm prints a line for each file it can't remove: 150 MB of them must not exhaust PHP's 128 MB, nor reach the answer.
 mkdir($root.'/stuck');
 shim('yes "rm: cannot remove: Operation not permitted" 2>/dev/null | head -c 150000000; exit 1', 'rm');

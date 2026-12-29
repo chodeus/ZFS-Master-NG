@@ -1,7 +1,8 @@
 <?php
-// zfs rewrite (OpenZFS 2.4+) writes a dataset's files again in place, so changed compression, checksum, dedup and copies apply to them.
+// zfs rewrite (OpenZFS 2.4+) writes the files of a dataset, or of a folder in one, again in place, so changed compression, checksum, dedup
+// and copies apply to them. $what names either: a folder by its path, as no dataset's name starts with /.
 
-// How many bytes of paths and reasons a rewrite keeps of what it could not do, in RAM until that dataset's next rewrite or a reboot.
+// How many bytes of paths and reasons a rewrite keeps of what it could not do, in RAM until its next rewrite or a reboot.
 define('ZFSM_REWRITE_LIST', 1048576);
 // From this size on a file counts with the space it takes (zfsmRewriteTotal).
 define('ZFSM_REWRITE_BIG', 1 << 30);
@@ -11,15 +12,41 @@ function zfsmRewriteAvailable() {
 	return strpos(runProcess('zfs', array('rewrite'))['output'] ?? '', 'rewrite [') !== false;
 }
 
-// The mountpoint whose files are rewritten, or a string saying why this dataset can't be.
-function zfsmRewriteTarget($zdataset) {
+// The dataset that holds $what and the folder whose files are rewritten, or a string saying why they can't be.
+function zfsmRewriteTarget($what) {
+	$folder = strncmp($what, '/', 1) === 0 ? zfsmDirectoryTarget($what) : null;
+	if (is_string($folder)) return $folder;
+	$zdataset = $folder === null ? $what : $folder['holder'];
+	if ($zdataset === null) return 'Directory is outside a mounted ZFS filesystem';
 	if (!zfsmDatasetExists($zdataset, 'filesystem')) return 'Only an existing filesystem dataset has files to rewrite';
 	$pool = explode('/', $zdataset, 2)[0];
 	if (getDatasetProperty($pool, $zdataset, 'mounted') !== 'yes') return 'The dataset is not mounted, so its files can\'t be reached';
 	if (getDatasetProperty($pool, $zdataset, 'readonly') === 'on') return 'The dataset is Read Only, so its files can\'t be rewritten';
 	$mountpoint = getDatasetProperty($pool, $zdataset, 'mountpoint');
 	if (!is_string($mountpoint) || strncmp($mountpoint, '/', 1) !== 0 || !is_dir($mountpoint)) return 'The dataset has no mountpoint to reach its files';
-	return array($mountpoint);
+	if ($folder === null) return array($zdataset, $mountpoint);
+	// zfsmDirectoryTarget gives a folder something is mounted at to the dataset above it.
+	if (@stat($folder['path'])['dev'] !== @stat($mountpoint)['dev']) return 'Another file system is mounted at this folder, so its files are not the dataset\'s';
+	return array($zdataset, $folder['path']);
+}
+
+// What the rewrite that holds the dataset's lock rewrites (zfsmRunRewrite writes it there); '' when none does.
+function zfsmRewriteRunning($lock_file) {
+	return zfsmJobRunning($lock_file) ? ((string)@file_get_contents($lock_file) ?: 'this dataset') : '';
+}
+
+function zfsmRewriteBusy($lock_file) {
+	$what = zfsmRewriteRunning($lock_file);
+	return $what === '' ? '' : 'A rewrite of '.$what.' is already running';
+}
+
+// Why $source (zfsmDirectoryTarget) can't move to another path now: a rewrite would not find its files there, and leave them out without a word. '' when it can.
+function zfsmRewriteHolds($source) {
+	$lock_file = zfsmJobLockFile($source['holder'] ?? '', 'rewrite');
+	$what = $lock_file === null ? '' : zfsmRewriteRunning($lock_file);
+	$path = $source['path'].'/';
+	if ($what === '' || ($what[0] === '/' && !zfsmStartsWith($what.'/', $path) && !zfsmStartsWith($path, $what.'/'))) return '';
+	return 'A rewrite of '.$what.' is running and would miss the files in this folder. Try again once it is done';
 }
 
 // The pool's physical_rewrite feature, which -P needs: 'active' once a -P rewrite has run, 'enabled' before, '' where -P can't be used.
@@ -29,45 +56,47 @@ function zfsmRewriteFeature($pool) {
 	return in_array($state, array('enabled', 'active'), true) ? $state : '';
 }
 
-// Why no rewrite of the dataset can start now; '' when one can.
-function zfsmRewriteRefusal($zdataset, $lock_file) {
-	$target = zfsmRewriteTarget($zdataset);
+// Why no rewrite of $what can start now; '' when one can.
+function zfsmRewriteRefusal($what, $lock_file) {
+	$target = zfsmRewriteTarget($what);
 	if (!is_array($target)) return $target;
 	if (!zfsmRewriteAvailable()) return 'zfs rewrite needs OpenZFS 2.4 or later';
-	if ($lock_file === null) return 'The dataset\'s guid could not be read';
-	return zfsmJobRunning($lock_file) ? 'A rewrite of this dataset is already running' : '';
+	return $lock_file === null ? 'The dataset\'s guid could not be read' : zfsmRewriteBusy($lock_file);
 }
 
 // What the confirm dialog says before a rewrite starts. The last one is there when none can start too: its notification sends the user here.
-function zfsmRewritePreview($zdataset) {
+function zfsmRewritePreview($what) {
+	$folder = strncmp($what, '/', 1) === 0;
+	$zdataset = $folder ? (zfsmDirectoryTarget($what)['holder'] ?? '') : $what;
 	$lock_file = zfsmJobLockFile($zdataset, 'rewrite');
-	$last = $lock_file === null ? null : zfsmRewriteLast($lock_file);
-	$refused = zfsmRewriteRefusal($zdataset, $lock_file);
+	$last = $lock_file === null ? null : zfsmRewriteLast($lock_file, $what);
+	$refused = zfsmRewriteRefusal($what, $lock_file);
 	if ($refused !== '') return array('can_proceed' => false, 'error' => $refused, 'last' => $last);
 	$pool = explode('/', $zdataset, 2)[0];
 	$held = getDatasetProperty($pool, $zdataset, 'usedbysnapshots');
-	return array('can_proceed' => true, 'physical_feature' => zfsmRewriteFeature($pool), 'snapshot_space' => is_numeric($held) ? (int)$held : null, 'last' => $last);
+	return array('can_proceed' => true, 'dataset' => $zdataset, 'folder' => $folder, 'physical_feature' => zfsmRewriteFeature($pool), 'snapshot_space' => is_numeric($held) ? (int)$held : null, 'last' => $last);
 }
 
-// Where a dataset's last rewrite is kept, beside its lock.
-function zfsmRewriteLastFile($lock_file) {
-	return substr($lock_file, 0, -strlen('.lock')).'.json';
+// Where the last rewrite of $what is kept, beside the lock of its dataset.
+function zfsmRewriteLastFile($lock_file, $what) {
+	return substr($lock_file, 0, -strlen('.lock')).($what[0] === '/' ? '-'.md5($what) : '').'.json';
 }
 
 // The last rewrite as zfsmRewriteRun kept it, its time as Unraid shows one; null when none is kept.
-function zfsmRewriteLast($lock_file) {
-	$last = json_decode((string)@file_get_contents(zfsmRewriteLastFile($lock_file)), true);
+function zfsmRewriteLast($lock_file, $what) {
+	$last = json_decode((string)@file_get_contents(zfsmRewriteLastFile($lock_file, $what)), true);
 	return is_array($last) ? array('at_text' => zfsmTime($last['at'])) + $last : null;
 }
 
 // Starts scripts/rewrite.php in the background (zfsmStartJob); -P only when asked.
-function zfsmStartRewrite($zdataset, $physical) {
-	$preview = zfsmRewritePreview($zdataset);
-	if (!$preview['can_proceed']) return zfsmFailure($zdataset, $preview['error']);
-	if ($physical && $preview['physical_feature'] === '') return zfsmFailure($zdataset, 'The pool\'s physical_rewrite feature is not enabled, so birth times can\'t be kept');
-	list($state, $why) = zfsmStartJob('rewrite.php', array_merge(array($zdataset), $physical ? array('physical') : array()), zfsmJobLockFile($zdataset, 'rewrite'));
-	if ($state === 'started') return array('succeeded' => array($zdataset => 'Rewrite started; a notification says when it is done'), 'failed' => array());
-	return zfsmFailure($zdataset, $state === 'running' ? 'A rewrite of this dataset is already running' : 'The rewrite could not be started'.($why !== '' ? ': '.$why : ''));
+function zfsmStartRewrite($what, $physical) {
+	$preview = zfsmRewritePreview($what);
+	if (!$preview['can_proceed']) return zfsmFailure($what, $preview['error']);
+	if ($physical && $preview['physical_feature'] === '') return zfsmFailure($what, 'The pool\'s physical_rewrite feature is not enabled, so birth times can\'t be kept');
+	$lock_file = zfsmJobLockFile($preview['dataset'], 'rewrite');
+	list($state, $why) = zfsmStartJob('rewrite.php', array_merge(array($what), $physical ? array('physical') : array()), $lock_file);
+	if ($state === 'started') return array('succeeded' => array($what => 'Rewrite started; a notification says when it is done'), 'failed' => array());
+	return zfsmFailure($what, ($state === 'running' ? zfsmRewriteBusy($lock_file) : '') ?: 'The rewrite could not be started'.($why !== '' ? ': '.$why : ''));
 }
 
 // What a line of zfs rewrite's errors says it could not do, as its path and why; null for any other line.
@@ -134,7 +163,7 @@ function zfsmRewriteCommand($command, $take, $tell) {
 
 // What zfs rewrite will go through in $folder, not into what is mounted there: 'bytes', 0 when they can't all be counted, and those of each file
 // in 'big'. Such a file counts with the space it takes, as zfs reads no more of it: a VM's disk is often far bigger than what is in it.
-function zfsmRewriteTotal($folder, $zdataset) {
+function zfsmRewriteTotal($folder, $what) {
 	$total = $none = array('bytes' => 0, 'big' => array());
 	$files = 0;
 	$part = '';
@@ -149,7 +178,7 @@ function zfsmRewriteTotal($folder, $zdataset) {
 				if ($bytes >= ZFSM_REWRITE_BIG) $total['big'][$path] = $bytes = min((int)$bytes, $blocks * 512);
 				$total['bytes'] += (int)$bytes;
 			}
-		}, function() use (&$files, $zdataset) { zfsmCopyProgress('rewrite_count', array('dataset' => $zdataset, 'files' => $files)); });
+		}, function() use (&$files, $what) { zfsmCopyProgress('rewrite_count', array('dataset' => $what, 'files' => $files)); });
 	return ($status['exitcode'] ?? 1) === 0 ? $total : $none;
 }
 
@@ -174,7 +203,7 @@ function zfsmRewriteProgress($run, $reading, $total, $seconds) {
 
 // Runs zfs rewrite -v: each line on stdout is a file done, and zfsmRewriteErrors reads those on stderr. stdbuf (Unraid's coreutils) as zfs
 // never flushes: into a pipe its lines would come 4 KiB at a time, the row's count with them.
-function zfsmRewriteFiles($args, $zdataset, $total) {
+function zfsmRewriteFiles($args, $what, $total) {
 	$run = array('code' => -1, 'signal' => 0, 'files' => 0, 'bytes' => 0, 'big' => $total['big'], 'failed' => 0, 'gone' => 0, 'list' => array(), 'listed' => 0, 'errors' => '');
 	$zfs = zfsmCommandPath('zfs');
 	if ($zfs === null) return array('errors' => 'zfs must come from ZFSM_TEST_BIN_DIR in a test') + $run;
@@ -194,8 +223,8 @@ function zfsmRewriteFiles($args, $zdataset, $total) {
 		}
 		if ($run['files'] + $run['failed'] + $run['gone'] > $behind) $read = zfsmRewriteReads($pid);
 	};
-	$status = zfsmRewriteCommand(array_merge($stdbuf === null ? array() : array($stdbuf, '-oL'), array($zfs), $args), $take, function($pid) use (&$run, &$read, $total, $began, $zdataset) {
-		zfsmCopyProgress('rewrite_progress', array('dataset' => $zdataset) + zfsmRewriteProgress($run, max(zfsmRewriteReads($pid) - $read, 0), $total['bytes'], microtime(true) - $began));
+	$status = zfsmRewriteCommand(array_merge($stdbuf === null ? array() : array($stdbuf, '-oL'), array($zfs), $args), $take, function($pid) use (&$run, &$read, $total, $began, $what) {
+		zfsmCopyProgress('rewrite_progress', array('dataset' => $what) + zfsmRewriteProgress($run, max(zfsmRewriteReads($pid) - $read, 0), $total['bytes'], microtime(true) - $began));
 	});
 	if ($status === null) return array('errors' => 'Unable to start zfs') + $run;
 	if ($part[2] !== '') zfsmRewriteErrors($part[2]."\n", $run);
@@ -233,17 +262,17 @@ function zfsmRewriteSettled($pool, $tell) {
 }
 
 // Runs zfs rewrite and keeps how it went for the dialog (zfsmRewriteLast): 'kept' is whether it could. No free space after a stop, which waits for this.
-function zfsmRewriteRun($args, $zdataset, $lock_file) {
-	$file = zfsmRewriteLastFile($lock_file);
+function zfsmRewriteRun($args, $what, $zdataset, $lock_file) {
+	$file = zfsmRewriteLastFile($lock_file, $what);
 	@unlink($file);
-	$total = zfsmRewriteTotal(end($args), $zdataset);
+	$total = zfsmRewriteTotal(end($args), $what);
 	$before = zfsmRewriteFree($zdataset);
-	$run = zfsmRewriteFiles($args, $zdataset, $total);
+	$run = zfsmRewriteFiles($args, $what, $total);
 	$ended = zfsmRewriteEnded($run);
 	$why = $run['signal'] !== 0 ? 'signal '.$run['signal'].' ended zfs rewrite' : (zfsmNotifyText(trim($run['errors'])) ?: ($run['failed'] > 0 ? '' : 'zfs rewrite exit code '.$run['code']));
 	// ZFS counts the old blocks as free only once the pool has written what is still in memory.
-	$settled = $before !== null && zfsmRewriteSettled(explode('/', $zdataset, 2)[0], function() use ($zdataset, $run) {
-		zfsmCopyProgress('rewrite_progress', array('dataset' => $zdataset, 'files' => $run['files'], 'settling' => true));
+	$settled = $before !== null && zfsmRewriteSettled(explode('/', $zdataset, 2)[0], function() use ($what, $run) {
+		zfsmCopyProgress('rewrite_progress', array('dataset' => $what, 'files' => $run['files'], 'settling' => true));
 	});
 	$after = $settled ? zfsmRewriteFree($zdataset) : null;
 	$last = array('at' => time(), 'ended' => $ended, 'files' => $run['files'], 'failed' => $run['failed'], 'list' => $run['list'],
@@ -252,26 +281,27 @@ function zfsmRewriteRun($args, $zdataset, $lock_file) {
 }
 
 // What the notification and the log say of a rewrite that ran, up to the path of the first file it could not do, which goes last: diagnostics read a path to the line's end.
-function zfsmRewriteSaid($zdataset, $run, $units) {
+function zfsmRewriteSaid($what, $run, $units) {
 	$said = $run['files'].' file'.($run['files'] === 1 ? '' : 's').' rewritten'.($run['failed'] === 0 ? '' : ', '.$run['failed'].($run['failed'] === 1 ? ' file or folder not' : ' files or folders not'));
 	if ($run['ended'] === 'finished') $said = 'finished: '.$said;
 	elseif ($run['ended'] === 'failed') $said = 'failed after '.$said.($run['why'] === '' ? '' : ': '.$run['why']);
 	else $said = 'stopped: '.ZFSM_JOBS_STOP_WHY.'. Start it again once the array is up: it begins with the first file'.($run['failed'] === 0 ? '' : '. Before the stop: '.$said);
 	if ($run['failed'] > 0) $said .= $run['kept'] ? '. Rewrite Files on its row shows which'.($run['ended'] === 'stopped' ? ' until a reboot' : '') : '. The list of them could not be kept';
 	if ($run['free'] !== null) $said .= '. Free space: '.zfsmSize($run['free'][0], $units).' before, '.zfsmSize($run['free'][1], $units).' now';
-	return 'Rewrite of '.$zdataset.' '.$said.($run['failed'] === 0 ? '' : '. First not rewritten ('.$run['list'][0][1].'): ');
+	return 'Rewrite of '.$what.' '.$said.($run['failed'] === 0 ? '' : '. First not rewritten ('.$run['list'][0][1].'): ');
 }
 
 // The background run: one per dataset at a time, its progress on the row, a notification at the end, or saying why it didn't start; one an array
 // stop ends is told too (zfsmNotifySend), as nothing carries it on. $started runs once the lock is held, before zfs rewrite.
-function zfsmRunRewrite($zdataset, $physical, $started = null) {
-	$not_started = function($why) use ($zdataset) {
-		zfsmLog('Rewrite of '.$zdataset.' not started: '.$why);
-		zfsmNotifySend('ZFS Dataset Rewrite', 'Rewrite of '.$zdataset.' not started: '.zfsmNotifyText($why), '', 'warning');
+function zfsmRunRewrite($what, $physical, $started = null) {
+	$not_started = function($why) use ($what) {
+		zfsmLog('Rewrite of '.$what.' not started: '.$why);
+		zfsmNotifySend('ZFS Dataset Rewrite', 'Rewrite of '.$what.' not started: '.zfsmNotifyText($why), '', 'warning');
 		return 1;
 	};
-	$target = zfsmRewriteTarget($zdataset);
+	$target = zfsmRewriteTarget($what);
 	if (!is_array($target)) return $not_started($target);
+	$zdataset = $target[0];
 	$pool = explode('/', $zdataset, 2)[0];
 	if ($physical && zfsmRewriteFeature($pool) === '') return $not_started('the pool\'s physical_rewrite feature is not enabled');
 	$lock_file = zfsmJobLockFile($zdataset, 'rewrite');
@@ -284,18 +314,20 @@ function zfsmRunRewrite($zdataset, $physical, $started = null) {
 		zfsmJobUnlock($lock);
 		return $not_started(ZFSM_JOBS_STOP_WHY);
 	}
-	$args = array_merge(array('rewrite', '-r', '-x', '-v'), $physical ? array('-P') : array(), array($target[0]));
+	ftruncate($lock, 0);
+	fwrite($lock, $what);
+	$args = array_merge(array('rewrite', '-r', '-x', '-v'), $physical ? array('-P') : array(), array($target[1]));
 	if ($started !== null) $started();
-	zfsmLog('Rewrite of '.$zdataset.' started: zfs '.implode(' ', $args), LOG_NOTICE);
-	zfsmCopyProgress('rewrite_start', array('dataset' => $zdataset));
+	zfsmLog('Rewrite of '.$what.' started: zfs '.implode(' ', $args), LOG_NOTICE);
+	zfsmCopyProgress('rewrite_start', array('dataset' => $what));
 	try {
-		$run = zfsmRewriteRun($args, $zdataset, $lock_file);
+		$run = zfsmRewriteRun($args, $what, $zdataset, $lock_file);
 	} finally {
-		zfsmCopyProgress('rewrite_stop', array('dataset' => $zdataset));
+		zfsmCopyProgress('rewrite_stop', array('dataset' => $what));
 		zfsmJobUnlock($lock);
 	}
 	$good = $run['ended'] === 'finished' && $run['failed'] === 0;
-	$said = zfsmRewriteSaid($zdataset, $run, zfsmSavedConfig()['size_units']);
+	$said = zfsmRewriteSaid($what, $run, zfsmSavedConfig()['size_units']);
 	$path = $run['list'][0][0] ?? '';
 	zfsmLog($said.$path, $good || $run['ended'] === 'stopped' ? LOG_NOTICE : LOG_ERR);
 	zfsmNotifySend('ZFS Dataset Rewrite', $said.zfsmNotifyText($path), '', $good ? 'normal' : 'warning');

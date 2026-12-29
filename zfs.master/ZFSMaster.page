@@ -226,7 +226,7 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
   function zfsmShowCopyProgress(dataset, html) {
 	if (html === null) delete zfsm_copy_progress[dataset];
 	else zfsm_copy_progress[dataset] = html;
-	$(document.getElementById(datasetRowId(dataset))).find('.zfsm-row-progress').html(html ?? '');
+	$(document.getElementById(progressRowId(dataset))).find('.zfsm-row-progress').html(html ?? '');
   }
 
   // A running rewrite or replication reports every 2 seconds; one silent for 12 has stopped, even if its stop message was lost.
@@ -248,7 +248,7 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 
   function zfsmRestoreCopyProgress() {
 	Object.keys(zfsm_copy_progress).forEach(function(dataset) {
-		$(document.getElementById(datasetRowId(dataset))).find('.zfsm-row-progress').html(zfsm_copy_progress[dataset]);
+		$(document.getElementById(progressRowId(dataset))).find('.zfsm-row-progress').html(zfsm_copy_progress[dataset]);
 	});
   }
 
@@ -561,6 +561,8 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		},
 	);
 
+	if (zfsm_config['rewrite']) opts.push({text: _('Rewrite Files'), icon: 'fa-refresh', action: function(e) { e.preventDefault(); rewriteFiles({directory: directory}); }});
+
     context.attach('#' + id, opts);
   }
 
@@ -658,7 +660,7 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 			icon: 'fa-refresh',
 			action: function(e) {
 				e.preventDefault();
-				rewriteDataset(zdataset);
+				rewriteFiles({zdataset: zdataset});
 			},
 		});
 	}
@@ -801,10 +803,10 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
   }
 
   // Starts in the background once confirmed; the row shows its progress (rewrite_* in zfsmHandleMessage).
-  function rewriteDataset(zdataset) {
-	zfsmFetchReview('<?=$urlzmadmin?>', {cmd: 'previewrewrite', zdataset: zdataset}, function(preview) {
+  function rewriteFiles(target) {
+	zfsmFetchReview('<?=$urlzmadmin?>', {cmd: 'previewrewrite', ...target}, function(preview) {
 		Swal2.fire({
-			title: '<strong>Rewrite Files<br>'+escapeHtml(zdataset)+'</strong>',
+			title: '<strong>Rewrite Files<br>'+escapeHtml(target.directory || target.zdataset)+'</strong>',
 			icon: preview.can_proceed ? 'warning' : 'error',
 			html: zfsmRewriteHtml(preview),
 			showConfirmButton: preview.can_proceed === true,
@@ -819,7 +821,7 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		}).then((result) => {
 			// A refused review hides Rewrite, and nothing may start one from it anyway.
 			if (!result.isConfirmed || preview.can_proceed !== true) return;
-			$.post('<?=$urlzmadmin?>', {cmd: 'rewritedataset', zdataset: zdataset, physical: result.value.physical ? 1 : 0}, function(data) {
+			$.post('<?=$urlzmadmin?>', {cmd: 'rewritedataset', ...target, physical: result.value.physical ? 1 : 0}, function(data) {
 				Swal2.fire({title: 'Rewrite Result', icon: 'info', html: formatAnswer(parseJSONResponse(data))});
 			});
 		});
