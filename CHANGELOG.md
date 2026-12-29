@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.29.1 (beta)
 
 - Fixed: In Settings on a phone, This Server's Host Key and long server names stay inside their section
 - Fixed: Discard Preview, Destroy, Switch back and an undone Switch leave no empty folders in /mnt/zfsm-preview

@@ -6,13 +6,17 @@
 <!ENTITY launch "Settings/ZFSMasterSettings">
 <!ENTITY plugdir "/usr/local/emhttp/plugins/&name;">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/beta/&name;.plg">
-<!ENTITY version "2026.12.28.3">
-<!ENTITY md5 "42196efd78a89da5f1fd6097aaa06a06">
+<!ENTITY version "2026.12.29.1">
+<!ENTITY md5 "7e4bed87a8ddd4c66b6026aff14bb83b">
 <!ENTITY pkgname "&name;-&version;-x86_64-1">
 ]>
 
 <PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" support="https://forums.unraid.net/topic/122261-plugin-zfs-master/" icon="database" min="6.9.2">
 <CHANGES>
+
+###2026.12.29.1
+- Fixed: In Settings on a phone, This Server's Host Key and long server names stay inside their section
+- Fixed: Discard Preview, Destroy, Switch back and an undone Switch leave no empty folders in /mnt/zfsm-preview
 
 ###2026.12.28.3
 - Fixed: In Settings, an icon's name shows at the icon you point at
