@@ -239,8 +239,11 @@ async function confirm() {
   await settle();
   assert.equal(posts.at(-1).cmd, 'convertdirectory');
   assert.equal(progress(), 'Cloning files…', 'progress must stay while the Convert request runs');
+  const before = requests.length;
   replies.at(-1).reject();
   assert.equal(progress(), '', 'a Convert request that ended, even in failure, must clear the progress');
+  assert.equal(requests.length, before + 1, 'and read the rows again, as they had the dataset that a failed convert removes');
+  answer();
 
   // Convert reviews first: a pool's first clone names the first Unraid that still writes to it; a refused review starts nothing.
   const convertShown = async preview => {
@@ -252,11 +255,12 @@ async function confirm() {
   let convertDialog = await convertShown({can_proceed: true, clones: true, blocker: '', turns_on: '7.3'});
   assert.deepEqual(posts.at(-1), {cmd: 'previewconvert', directory: '/mnt/tank/new', pool: 'tank'}, 'Convert asks for its review first');
   assert.match(convertDialog.querySelector('#zfsm-convert-turns-on')?.textContent ?? '', /hasn't cloned files before, so this can turn on[\s\S]*Unraid before 7\.3 can import this pool read-only only/, 'a first clone says what it can turn on');
-  assert.match(convertDialog.textContent, /no data is lost\. Let nothing use this folder until it is done, over the network too\./, 'and that nothing may use the folder meanwhile');
+  assert.match(convertDialog.textContent, /Until then the folder stays as it is, so no data is lost\. Then the dataset takes its place, and the folder is deleted\. Let nothing use this folder until it is done, over the network too\./, 'and that nothing may use the folder meanwhile');
   window.Swal2.clickConfirm();
   await settle();
   assert.deepEqual(posts.at(-1), {cmd: 'convertdirectory', directory: '/mnt/tank/new', pool: 'tank', clone: 1}, 'the convert carries the review\'s answer');
   replies.at(-1).reject();
+  answer();
   convertDialog = await convertShown({can_proceed: true, clones: true, blocker: '', turns_on: ''});
   assert.deepEqual([convertDialog.querySelector('#zfsm-convert-turns-on'), /The files are cloned/.test(convertDialog.textContent)], [null, true], 'a pool that has cloned before gets no note');
   window.Swal2.close();
@@ -267,6 +271,7 @@ async function confirm() {
     await settle();
     assert.equal(posts.at(-1).clone, 0, 'a convert reviewed as a copy says so: ' + blocker);
     replies.at(-1).reject();
+    answer();
   }
   convertDialog = await convertShown({can_proceed: false, error: 'Whether the files can be cloned could not be read'});
   assert.match(convertDialog.textContent, /could not be read/, 'a refused review says why');

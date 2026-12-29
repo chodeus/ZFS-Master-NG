@@ -832,12 +832,13 @@ function zfsmCopyWithProgress($rsync_args, $from, $to, $dataset_name) {
 	return $status['exitcode'] >= 0 ? $status['exitcode'] : $closed_code;
 }
 
-// Empty only when a checksum comparison of the two trees finds nothing to change.
-function zfsmCopyDifferences($rsync_args, $from, $to) {
-	$args = array_merge($rsync_args, array('--checksum', '--dry-run', '--delete', '--itemize-changes', rtrim($from, '/').'/', rtrim($to, '/').'/'));
+// Empty only when rsync finds nothing to change between the two trees: by size and time, or with --checksum in $rsync_args by content. $read: whether it could tell.
+function zfsmCopyDifferences($rsync_args, $from, $to, &$read = null) {
+	$args = array_merge($rsync_args, array('--dry-run', '--delete', '--itemize-changes', rtrim($from, '/').'/', rtrim($to, '/').'/'));
 	// A copy that went badly wrong differs in every file: count them, keep the first.
 	$result = runProcess('rsync', $args, null, 0, ZFSM_KEEP_OUTPUT);
-	if (($result['code'] ?? 1) !== 0) return 'rsync exit code '.($result['code'] ?? 1);
+	$read = ($result['code'] ?? 1) === 0;
+	if (!$read) return 'rsync exit code '.($result['code'] ?? 1);
 	$first = preg_split('/\r\n|\r|\n/', trim($result['output'] ?? ''), 2)[0];
 	return ($result['lines'] ?? 0) > 0 ? $result['lines'].' differing, first: '.$first : '';
 }
@@ -850,6 +851,17 @@ function zfsmConvertUsersWhy($path) {
 	return $users ? 'This folder is in use, and what is written to it during a convert can be lost. Stop or disconnect what uses it, and start it again once the convert is done. Using it now: '.zfsmKeepFirst($users, '; ', 10) : '';
 }
 
+function zfsmConvertLockFile($path) {
+	return zfsmJobDir('convert').'/'.md5($path).'.lock';
+}
+
+// Why no dataset can be made as $dataset_name for the folder at $path. One mounted beside the folder is what a convert that was killed left.
+function zfsmConvertNameWhy($path, $dataset_name) {
+	$at = (string)getDatasetProperty(explode('/', $dataset_name, 2)[0], $dataset_name, 'mountpoint');
+	if (!zfsmStartsWith($at, $path.'_zfsm_new_')) return 'Target dataset name is invalid or already exists';
+	return 'An earlier convert of this folder was cut short; the folder is as it was. Destroy the dataset it left, then convert the folder again: '.$dataset_name;
+}
+
 // [the directory, the dataset it becomes] when it can be converted within $pool; a string saying why not otherwise.
 function zfsmConvertTarget($directory, $pool) {
 	if (!zfsmValidPoolName($pool)) return 'Invalid pool name';
@@ -859,7 +871,9 @@ function zfsmConvertTarget($directory, $pool) {
 	if (dirname($source['path']) !== $source['mountpoint']) return 'Only a direct child directory of a dataset mountpoint can be converted';
 	$relative = ltrim(substr($source['path'], strlen($source['mountpoint'])), '/');
 	$dataset_name = $source['dataset'].($relative !== '' ? '/'.$relative : '');
-	if (!zfsmValidDatasetName($dataset_name) || zfsmDatasetExists($dataset_name)) return 'Target dataset name is invalid or already exists';
+	if (zfsmJobRunning(zfsmConvertLockFile($source['path']))) return 'This folder is being converted already';
+	if (!zfsmValidDatasetName($dataset_name) || zfsmDatasetExists($dataset_name)) return zfsmConvertNameWhy($source['path'], $dataset_name);
+	if (getDatasetProperty($pool, $source['dataset'], 'readonly') === 'on') return $source['dataset'].' is Read Only, as each copy is, and only a folder of a writable dataset can be converted';
 	$mounted = zfsmNestedMountProblem($source['path']);
 	if ($mounted !== '') return $mounted;
 	$rewrite = zfsmRewriteHolds($source);
@@ -869,18 +883,87 @@ function zfsmConvertTarget($directory, $pool) {
 	return $used !== '' ? $used : array($source['path'], $dataset_name);
 }
 
-// Undoes a conversion whose new dataset has no usable mountpoint, and says whether the directory is back.
-// Removes the dataset Convert made, when it made one, then moves the directory back; false leaves its data at $temp.
-function zfsmConvertPutBack($made, $dataset_name, $temp, $path) {
-	$removed = $made && (runProcess('zfs', array('destroy', $dataset_name))['code'] ?? 1) === 0;
-	// Not while a made dataset remains, wherever it is mounted: the caller would say it was removed.
-	return $made === $removed && !empty(moveDirectory($temp, $path)['succeeded']);
+// Why the files at $path can't be copied into $dataset_name: they take more than it has free, which a refquota above it does not limit. '' when they can.
+function zfsmConvertSpaceWhy($path, $dataset_name) {
+	$free = zfsmFreeBytes($dataset_name);
+	$used = runProcess('du', array('-sx', '--block-size=1', '--', $path), null, 0, ZFSM_KEEP_OUTPUT);
+	if ($free === null || ($used['code'] ?? 1) !== 0 || !preg_match('/^([0-9]+)\t/', $used['output'], $match)) return 'Whether there is room to copy the files could not be read';
+	$size = function($bytes) { return zfsmSize($bytes, zfsmSavedConfig()['size_units']); };
+	return (int)$match[1] < $free ? '' : 'Not enough free space: the files are copied, not cloned, and take '.$size((int)$match[1]).', while '.$size($free).' is free';
 }
 
-// $why the copy into the new dataset did not start, and what was undone.
-function zfsmConvertUndo($why, $dataset_name, $temp, $path) {
-	if (zfsmConvertPutBack(true, $dataset_name, $temp, $path)) return $why.'; the new dataset was removed and the original directory was restored';
-	return $why.'; original data remains at '.$temp.' and manual recovery is required';
+function zfsmConvertMountedAt($dataset_name, $path) {
+	$get = function($property) use ($dataset_name) { return (string)getDatasetProperty(explode('/', $dataset_name, 2)[0], $dataset_name, $property); };
+	return $get('mounted') === 'yes' && realpath($get('mountpoint')) === $path;
+}
+
+// Removes the dataset a convert made at $new, whose files are copies, with the snapshots a schedule took of it since. Says so before $why.
+function zfsmConvertUndo($why, $dataset_name, $new) {
+	runProcess('zfs', array('destroy', $dataset_name.'@%'));
+	$gone = runProcess('zfs', array('destroy', $dataset_name));
+	@rmdir($new);
+	$left = ($gone['code'] ?? 1) === 0 ? '' : 'The new dataset could not be removed, so destroy it before you convert this folder again: '.zfsmCommandError($gone, 'zfs destroy failed').'. ';
+	return 'Nothing was converted, and the folder is as it was. '.$left.$why;
+}
+
+// Runs $try until it returns true, up to 5 times in 4 seconds: a program that lists each folder every few seconds, as Cache Dirs does, is soon gone.
+function zfsmConvertOutwait($try) {
+	for ($left = 4; !$try() && $left-- > 0;) {
+		sleep(1);
+		if (zfsmArrayStopping()) return;
+	}
+}
+
+// A convert's words for $what differs in the folder since it was copied, or for why that can't be read.
+function zfsmConvertChanged($what, $read) {
+	return $read ? 'The folder changed while it was copied ('.$what.')' : 'Whether the folder changed while it was copied could not be read: '.$what;
+}
+
+// Why what is in $folder is not as it was at $since, by change time: a program can set a file's modification time back, never this. '' when it is.
+function zfsmConvertTouched($folder, $since) {
+	$found = runProcess('find', array($folder, '-xdev', '-mindepth', '1', '-newerct', sprintf('@%.3F', $since), '-print', '-quit'));
+	if (($found['code'] ?? 1) !== 0) return zfsmConvertChanged(zfsmCommandError($found, 'find failed'), false);
+	$first = zfsmLines($found['output'])[0] ?? '';
+	return $first === '' ? '' : zfsmConvertChanged(substr($first, strlen($folder) + 1), true);
+}
+
+// Why the dataset mounted at $new can't take the place of the folder, which is $temp now: it changed since $checked, when the copy's check began, as
+// its size, time or change time shows. Nothing writes to the folder by its name any more. '' when it can.
+function zfsmConvertLastLook($temp, $new, $rsync_args, $checked) {
+	$changed = zfsmCopyDifferences($rsync_args, $temp, $new, $read);
+	$why = $changed === '' ? zfsmConvertTouched($temp, $checked) : zfsmConvertChanged($changed, $read);
+	return zfsmArrayStopping() ? ZFSM_CONVERT_STOPPED : $why;
+}
+
+// Mounts the dataset that is at $new at $path, where its parent's mountpoint puts it; '' when that worked.
+function zfsmConvertPlace($path, $new, $dataset_name) {
+	zfsmConvertOutwait(function() use ($path, $dataset_name, &$taken, &$result) {
+		// The dataset would be mounted over it, and hide what is in it.
+		clearstatcache();
+		$taken = file_exists($path);
+		if (!$taken) $result = runProcess('zfs', array('inherit', 'mountpoint', $dataset_name));
+		return $taken || ($result['code'] ?? 1) === 0;
+	});
+	if ($taken) return 'Another folder was made in its place meanwhile';
+	// It exits 0 too when it could not mount the dataset again.
+	if (($result['code'] ?? 1) !== 0 || !zfsmConvertMountedAt($dataset_name, $path)) return 'The new dataset could not take the place of the folder: '.zfsmCommandError($result, 'zfs did not mount it there');
+	@rmdir($new);
+	return '';
+}
+
+// Puts the dataset mounted at $new, filled and checked from $checked on, in the place of the folder at $path, which is $temp then; '' when that worked.
+// If not, the folder is put back, or the answer says where it is.
+function zfsmConvertSwap($path, $temp, $new, $dataset_name, $rsync_args, $checked) {
+	$moved = moveDirectory($path, $temp);
+	if (!$moved['succeeded']) return zfsmConvertUndo(reset($moved['failed']), $dataset_name, $new);
+	$why = zfsmConvertLastLook($temp, $new, $rsync_args, $checked);
+	if ($why === '') $why = zfsmConvertPlace($path, $new, $dataset_name);
+	if ($why === '') return '';
+	// Back at $new, whatever it did, so that it can't be mounted over the folder.
+	if (getDatasetProperty(explode('/', $dataset_name, 2)[0], $dataset_name, 'mountpoint') !== $new) runProcess('zfs', array('set', 'mountpoint='.$new, $dataset_name));
+	@rmdir($path);
+	if (!empty(moveDirectory($temp, $path)['succeeded'])) return zfsmConvertUndo($why, $dataset_name, $new);
+	return $why.'. The folder could not be put back. Destroy the new dataset, then give the folder that has the files its name back: '.$temp;
 }
 
 // Why files can't be cloned into $dataset: '' when they can, null when that can't be read. OpenZFS 2.2+ with cloning
@@ -922,26 +1005,24 @@ function zfsmCloneTree($from, $to, $dataset_name) {
 	if (($result['code'] ?? 1) !== 0 && !zfsmArrayStopping()) zfsmLog('Convert: cloning '.$from.' failed, so rsync copies it: '.zfsmCommandError($result, 'cp failed'), LOG_WARNING);
 }
 
-// Copies the moved-aside directory into the dataset, verifies the copy, then removes the original; '' when all of it worked. $clone is the review's
-// answer: it never clones where its review said copied. An array stop ends the command that runs (zfsmJobHolders), and both copies stay.
-function zfsmConvertCopy($temp, $mountpoint, $dataset_name, $clone = true) {
-	$retained = 'original data remains at '.$temp.' and the partial dataset was retained for inspection';
-	$stopped = 'The array is stopping, so the copy stopped; '.$retained.'. To start again, destroy the dataset, rename that directory back and convert it';
-	$rsync_args = zfsmRsyncArgs();
-	if (zfsmArrayStopping()) return $stopped;
-	if ($rsync_args === null) return 'Unable to run rsync; '.$retained;
+define('ZFSM_CONVERT_STOPPED', 'The array is stopping, so the convert stopped');
+
+// Copies the folder at $path into the dataset mounted at $new and checks the copy; '' when every file is there. $clone is the review's answer:
+// it never clones where its review said copied. $checked: when the check began. An array stop ends the command that runs (zfsmJobHolders), and no other starts.
+function zfsmConvertCopy($path, $new, $dataset_name, $clone, $rsync_args, &$checked) {
 	zfsmCopyProgress('start_directory_copy', array('dataset' => $dataset_name));
-	if ($clone && zfsmBlockCloning($dataset_name) && !zfsmArrayStopping()) zfsmCloneTree($temp, $mountpoint, $dataset_name);
-	$exit_code = zfsmArrayStopping() ? -1 : zfsmCopyWithProgress($rsync_args, $temp, $mountpoint, $dataset_name);
+	$clone = $clone && zfsmBlockCloning($dataset_name);
+	$room = $clone || zfsmArrayStopping() ? '' : zfsmConvertSpaceWhy($path, $dataset_name);
+	if ($room !== '' && !zfsmArrayStopping()) return $room;
+	if ($clone && !zfsmArrayStopping()) zfsmCloneTree($path, $new, $dataset_name);
+	$exit_code = zfsmArrayStopping() ? -1 : zfsmCopyWithProgress($rsync_args, $path, $new, $dataset_name);
 	zfsmCopyProgress('stop_directory_copy', array('dataset' => $dataset_name));
-	if (zfsmArrayStopping()) return $stopped;
-	if ($exit_code !== 0) return 'rsync failed with exit code '.$exit_code.'; '.$retained;
-	$differences = zfsmCopyDifferences($rsync_args, $temp, $mountpoint);
-	if (zfsmArrayStopping()) return $differences !== '' ? $stopped : 'Copy completed: the dataset has every file. The array is stopping, so the temporary source was not removed: '.$temp;
-	if ($differences !== '') return 'The copy did not verify ('.$differences.'); '.$retained;
-	$deleted = deleteDirectory($temp, 1);
-	if (!$deleted['succeeded']) return 'Copy completed: the dataset has every file. The temporary source could not be removed, or only in part: '.$temp;
-	return '';
+	if (zfsmArrayStopping()) return ZFSM_CONVERT_STOPPED;
+	if ($exit_code !== 0) return 'rsync failed with exit code '.$exit_code;
+	// A file's change time comes from a clock up to 10 ms behind this one.
+	$checked = microtime(true) - 0.02;
+	$differences = zfsmCopyDifferences(array_merge($rsync_args, array('--checksum')), $path, $new);
+	return $differences === '' ? '' : 'The copy did not verify ('.$differences.')';
 }
 
 // Gives $to the owner, group and mode of $from. A failure is left to the copy: rsync -a sets them again, and its check compares them.
@@ -953,11 +1034,39 @@ function zfsmKeepFolderAccess($from, $to) {
 	@chmod($to, $stat['mode'] & 07777);
 }
 
-// After createDataset failed; a dataset it made anyway can be mounted where the directory goes back, so it goes first.
-function zfsmConvertCreateFailed($directory, $created, $made, $dataset_name, $temp, $path) {
+// Makes the dataset mounted at $new the folder's copy, its check begun at $checked; '' when it can take its place.
+function zfsmConvertFill($path, $new, $dataset_name, $clone, $rsync_args, &$checked) {
+	if (!zfsmConvertMountedAt($dataset_name, $new)) return 'The new dataset was not mounted';
+	zfsmKeepFolderAccess($path, $new);
+	$why = zfsmConvertCopy($path, $new, $dataset_name, $clone, $rsync_args, $checked);
+	if ($why === '') {
+		zfsmConvertOutwait(function() use ($path, &$why) {
+			$why = zfsmConvertUsersWhy($path);
+			return $why === '';
+		});
+	}
+	// Said for a command that the stop ended too.
+	return zfsmArrayStopping() ? ZFSM_CONVERT_STOPPED : $why;
+}
+
+// Turns the folder at $path into $dataset_name, which is filled and checked beside it; the folder stays as it is until the dataset takes its place.
+// '' when that worked.
+function zfsmConvertFolder($path, $dataset_name, $clone) {
+	$rsync_args = zfsmRsyncArgs();
+	if (zfsmArrayStopping()) return ZFSM_CONVERT_STOPPED;
+	if ($rsync_args === null) return 'Unable to run rsync';
+	$date = date('YmdHis');
+	$new = $path.'_zfsm_new_'.$date;
+	$created = createDataset($dataset_name, array('mountpoint' => $new), $made);
 	$why = implode('; ', $created['failed']);
-	if (!zfsmConvertPutBack($made, $dataset_name, $temp, $path)) return zfsmFailure($directory, $why.'; the directory could not be moved back, so its data remains at '.$temp.' and manual recovery is required');
-	return $made ? zfsmFailure($directory, $why.'; the new dataset was removed and the original directory was restored') : $created;
+	// zfs also fails when it made the dataset but could not mount it; only the one made here has that mountpoint.
+	if ($why !== '' && !$made && getDatasetProperty(explode('/', $dataset_name, 2)[0], $dataset_name, 'mountpoint') !== $new) return $why;
+	if ($why === '') $why = zfsmConvertFill($path, $new, $dataset_name, $clone, $rsync_args, $checked);
+	if ($why !== '') return zfsmConvertUndo($why, $dataset_name, $new);
+	$temp = $path.'_zfsm_tmp_'.$date;
+	$why = zfsmConvertSwap($path, $temp, $new, $dataset_name, $rsync_args, $checked);
+	if ($why !== '') return $why;
+	return !zfsmArrayStopping() && deleteDirectory($temp, 1)['succeeded'] ? '' : 'The folder is a dataset now, with every file. The old folder could not be removed, or only in part: '.$temp;
 }
 
 function convertDirectory($directory, $pool, $clone = true) {
@@ -965,24 +1074,15 @@ function convertDirectory($directory, $pool, $clone = true) {
 	if (is_string($target)) return zfsmFailure($directory, $target);
 	if (zfsmArrayStopping()) return zfsmFailure($directory, 'The array is stopping');
 	list($path, $dataset_name) = $target;
-	$temp = $path.'_zfsm_tmp_'.date('YmdHis');
-	$moved = moveDirectory($path, $temp);
-	if (!$moved['succeeded']) return $moved;
-	$created = createDataset($dataset_name, array(), $made);
-	if (!$created['succeeded']) return zfsmConvertCreateFailed($directory, $created, $made, $dataset_name, $temp, $path);
-	$mountpoint = getDatasetProperty($pool, $dataset_name, 'mountpoint');
-	if (!is_string($mountpoint) || !is_dir($mountpoint)) return zfsmFailure($directory, zfsmConvertUndo('Dataset mountpoint was unavailable', $dataset_name, $temp, $path));
-	// The copy's commands hold it too, so an array stop finds them (zfsmJobHolders).
-	$lock = zfsmJobLock(zfsmJobDir('convert').'/'.md5($path).'.lock');
-	if (!$lock) return zfsmFailure($directory, zfsmConvertUndo('Its lock file could not be opened', $dataset_name, $temp, $path));
-	// Before the copy can stop part-way, so a dataset kept then is as closed as the folder, not createDataset's 777.
-	zfsmKeepFolderAccess($temp, $mountpoint);
+	// The convert's commands hold it too, so an array stop finds them (zfsmJobHolders).
+	$lock = zfsmJobLock(zfsmConvertLockFile($path));
+	if (!$lock) return zfsmFailure($directory, $lock === false ? 'This folder is being converted already' : 'Its lock file could not be opened, so nothing was changed');
 	try {
-		$copy = zfsmConvertCopy($temp, $mountpoint, $dataset_name, $clone);
+		$why = zfsmConvertFolder($path, $dataset_name, $clone);
 	} finally {
 		zfsmJobUnlock($lock);
 	}
-	if ($copy !== '') return zfsmFailure($directory, $copy);
+	if ($why !== '') return zfsmFailure($directory, $why);
 	$ret = buildArrayRet();
 	$ret['succeeded'][$directory] = 0;
 	return $ret;

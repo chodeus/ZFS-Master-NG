@@ -104,7 +104,7 @@ function zfsmImpactSummary(preview, verb) {
 
 // The Convert dialog: what happens to the folder, whether the files are cloned, and what a first clone turns on (zfsmConvertPreview).
 function zfsmConvertHtml(preview) {
-	var html = 'The folder is renamed to &lt;name&gt;_zfsm_tmp_&lt;date&gt;, a dataset is created in its place, and the files are copied into it. <b>The renamed folder is removed only after the copy is checked, so no data is lost.</b> Let nothing use this folder until it is done, over the network too. ';
+	var html = 'The files are copied into a new dataset, and every one is checked. <b>Until then the folder stays as it is, so no data is lost.</b> Then the dataset takes its place, and the folder is deleted. Let nothing use this folder until it is done, over the network too. ';
 	const why = {'encrypted': 'the dataset will be encrypted', 'switched off': 'block cloning is switched off on this server (zfs_bclone_enabled)'};
 	html += preview.clones
 		? 'The files are cloned, which usually needs almost no extra space; a file that can\'t be cloned is copied, and needs free space for its copy.'

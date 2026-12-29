@@ -239,7 +239,7 @@ function zfsmRewriteEnded($run) {
 }
 
 // The bytes free to the dataset, as the Free column has them; null when that can't be read.
-function zfsmRewriteFree($zdataset) {
+function zfsmFreeBytes($zdataset) {
 	$free = getDatasetProperty(explode('/', $zdataset, 2)[0], $zdataset, 'available');
 	return is_numeric($free) ? (int)$free : null;
 }
@@ -266,7 +266,7 @@ function zfsmRewriteRun($args, $what, $zdataset, $lock_file) {
 	$file = zfsmRewriteLastFile($lock_file, $what);
 	@unlink($file);
 	$total = zfsmRewriteTotal(end($args), $what);
-	$before = zfsmRewriteFree($zdataset);
+	$before = zfsmFreeBytes($zdataset);
 	$run = zfsmRewriteFiles($args, $what, $total);
 	$ended = zfsmRewriteEnded($run);
 	$why = $run['signal'] !== 0 ? 'signal '.$run['signal'].' ended zfs rewrite' : (zfsmNotifyText(trim($run['errors'])) ?: ($run['failed'] > 0 ? '' : 'zfs rewrite exit code '.$run['code']));
@@ -274,7 +274,7 @@ function zfsmRewriteRun($args, $what, $zdataset, $lock_file) {
 	$settled = $before !== null && zfsmRewriteSettled(explode('/', $zdataset, 2)[0], function() use ($what, $run) {
 		zfsmCopyProgress('rewrite_progress', array('dataset' => $what, 'files' => $run['files'], 'settling' => true));
 	});
-	$after = $settled ? zfsmRewriteFree($zdataset) : null;
+	$after = $settled ? zfsmFreeBytes($zdataset) : null;
 	$last = array('at' => time(), 'ended' => $ended, 'files' => $run['files'], 'failed' => $run['failed'], 'list' => $run['list'],
 		'why' => $ended === 'failed' ? $why : '', 'free' => $after === null ? null : array($before, $after));
 	return array('kept' => zfsmWriteFileAtomic($file, zfsmJson($last))) + $last;
