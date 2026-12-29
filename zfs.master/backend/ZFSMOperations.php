@@ -850,6 +850,17 @@ function zfsmConvertUsersWhy($path) {
 	return $users ? 'This folder is in use, and what is written to it during a convert can be lost. Stop or disconnect what uses it, and start it again once the convert is done. Using it now: '.zfsmKeepFirst($users, '; ', 10) : '';
 }
 
+function zfsmConvertLockFile($path) {
+	return zfsmJobDir('convert').'/'.md5($path).'.lock';
+}
+
+// Why no dataset can be made as $dataset_name for the folder at $path. One mounted beside the folder is what a convert that was killed left.
+function zfsmConvertNameWhy($path, $dataset_name) {
+	$at = (string)getDatasetProperty(explode('/', $dataset_name, 2)[0], $dataset_name, 'mountpoint');
+	if (!zfsmStartsWith($at, $path.'_zfsm_new_')) return 'Target dataset name is invalid or already exists';
+	return 'An earlier convert of this folder was cut short; the folder is as it was. Destroy the dataset it left, then convert the folder again: '.$dataset_name;
+}
+
 // [the directory, the dataset it becomes] when it can be converted within $pool; a string saying why not otherwise.
 function zfsmConvertTarget($directory, $pool) {
 	if (!zfsmValidPoolName($pool)) return 'Invalid pool name';
@@ -859,7 +870,9 @@ function zfsmConvertTarget($directory, $pool) {
 	if (dirname($source['path']) !== $source['mountpoint']) return 'Only a direct child directory of a dataset mountpoint can be converted';
 	$relative = ltrim(substr($source['path'], strlen($source['mountpoint'])), '/');
 	$dataset_name = $source['dataset'].($relative !== '' ? '/'.$relative : '');
-	if (!zfsmValidDatasetName($dataset_name) || zfsmDatasetExists($dataset_name)) return 'Target dataset name is invalid or already exists';
+	if (zfsmJobRunning(zfsmConvertLockFile($source['path']))) return 'This folder is being converted already';
+	if (!zfsmValidDatasetName($dataset_name) || zfsmDatasetExists($dataset_name)) return zfsmConvertNameWhy($source['path'], $dataset_name);
+	if (getDatasetProperty($pool, $source['dataset'], 'readonly') === 'on') return $source['dataset'].' is Read Only, as each copy is, and only a folder of a writable dataset can be converted';
 	$mounted = zfsmNestedMountProblem($source['path']);
 	if ($mounted !== '') return $mounted;
 	$rewrite = zfsmRewriteHolds($source);
@@ -1010,7 +1023,7 @@ function convertDirectory($directory, $pool, $clone = true) {
 	if (zfsmArrayStopping()) return zfsmFailure($directory, 'The array is stopping');
 	list($path, $dataset_name) = $target;
 	// The convert's commands hold it too, so an array stop finds them (zfsmJobHolders).
-	$lock = zfsmJobLock(zfsmJobDir('convert').'/'.md5($path).'.lock');
+	$lock = zfsmJobLock(zfsmConvertLockFile($path));
 	if (!$lock) return zfsmFailure($directory, $lock === false ? 'This folder is being converted already' : 'Its lock file could not be opened, so nothing was changed');
 	try {
 		$why = zfsmConvertFolder($path, $dataset_name, $clone);

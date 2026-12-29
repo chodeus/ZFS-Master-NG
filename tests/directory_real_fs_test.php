@@ -516,6 +516,21 @@ $result = convertDirectory($target, 'tank');
 putenv('ZFSM_TEST_CREATE_UNMOUNTED');
 check(strpos((string)reset($result['failed']), $undone.'cannot mount ') === 0 && untouched($target, $mount, $root), 'a dataset made but not mounted must go: '.json_encode($result));
 
+// Refused before anything is made: in a Read Only dataset, and where a killed convert left its dataset, but not for any other of that name.
+putenv('ZFSM_TEST_READONLY=on');
+$result = convertDirectory($target, 'tank');
+putenv('ZFSM_TEST_READONLY');
+check($result['failed'] === array($target => 'tank is Read Only, as each copy is, and only a folder of a writable dataset can be converted') && untouched($target, $mount, $root), 'a folder of a Read Only dataset: '.json_encode($result));
+putenv('ZFSM_TEST_MISSING_DATASET');
+$left = array();
+foreach (array('_zfsm_new_20260102030405', '') as $beside) {
+	file_put_contents(dirname($mount).'/at', $target.$beside);
+	$left[] = zfsmConvertPreview($target, 'tank')['error'];
+}
+putenv('ZFSM_TEST_MISSING_DATASET=tank/My Share');
+unlink(dirname($mount).'/at');
+check($left === array('An earlier convert of this folder was cut short; the folder is as it was. Destroy the dataset it left, then convert the folder again: tank/My Share', 'Target dataset name is invalid or already exists'), 'a dataset by that name: '.json_encode($left));
+
 // The dataset can't take the folder's place: refused, or zfs says 0 and mounts nothing.
 putenv('ZFSM_TEST_SWAP=busy');
 $result = convertDirectory($target, 'tank');
@@ -634,6 +649,7 @@ $result = convertDirectory($target, 'tank', false);
 putenv('ZFSM_TEST_JOB_DIR='.$work.'/state');
 check($result['failed'] === array($target => 'Its lock file could not be opened, so nothing was changed') && untouched($target, $mount, $root), 'no lock: '.json_encode($result));
 $lock = zfsmJobLock($work.'/state/convert/'.md5($target).'.lock');
+check(zfsmConvertPreview($target, 'tank')['error'] === 'This folder is being converted already', 'the Convert dialog must say it too');
 $result = convertDirectory($target, 'tank', false);
 zfsmJobUnlock($lock);
 check($result['failed'] === array($target => 'This folder is being converted already') && untouched($target, $mount, $root), 'a second convert of the folder: '.json_encode($result));
