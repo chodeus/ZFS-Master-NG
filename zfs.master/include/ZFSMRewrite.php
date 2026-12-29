@@ -48,7 +48,7 @@ function zfsmStartRewrite($zdataset, $physical) {
 }
 
 // Runs zfs rewrite -v: each line on stdout is a file done; one on stderr that names a path is a file, or a folder with all in it, that it
-// goes on past, and any other what ended it. stdbuf (Unraid's coreutils) as zfs never flushes: its lines would come 4 KiB at a time.
+// goes on past; any other sets 'ended', as it may have ended it. stdbuf (Unraid's coreutils) as zfs never flushes: its lines would come 4 KiB at a time.
 function zfsmRewriteFiles($args, $zdataset) {
 	$zfs = zfsmCommandPath('zfs');
 	if ($zfs === null) return array('code' => 127, 'signal' => 0, 'files' => 0, 'failed' => 0, 'ended' => false, 'errors' => 'zfs must come from ZFSM_TEST_BIN_DIR in a test');
@@ -99,7 +99,7 @@ function zfsmRewriteFiles($args, $zdataset) {
 	return array('code' => $status['exitcode'], 'signal' => $status['signaled'] ? $status['termsig'] : 0, 'files' => $files, 'failed' => $failed, 'ended' => $other > 0, 'errors' => trim($errors));
 }
 
-// How a rewrite that did not go well ended: files and folders that could not be rewritten don't end zfs rewrite, anything else that fails it does.
+// How a rewrite that did not go well ended: 'finished' only when every error names a file or folder, as zfs goes on past those and any other may have ended it.
 function zfsmRewriteFailed($result, $done) {
 	$early = $result['signal'] !== 0 || $result['ended'] || $result['failed'] === 0;
 	$why = array_filter(array($result['signal'] !== 0 ? 'signal '.$result['signal'].' ended zfs rewrite' : '', zfsmNotifyText($result['errors'])), 'strlen');

@@ -951,7 +951,7 @@ if [ "$1" = "list" ] && contains_arg 'name,creation,userrefs' "$@"; then
 	exit 0
 fi
 # zfs rewrite (OpenZFS 2.4+), its lines held back to its end unless stdbuf -oL (_STDBUF_O) runs it: ZFSM_TEST_REWRITE_FILES done, then _FAIL more
-# it can't do (or _ERRORS' lines), which end it with the last one's errno; _DIES=1 ends it with an exit code of its own instead, _DIES=kill with a signal.
+# it can't do (or _ERRORS' lines), which end it with 26, a busy file's errno; _DIES=1 ends it with an exit code of its own instead, _DIES=kill with a signal.
 if [ "$1" = "rewrite" ]; then
 	[ "${ZFSM_TEST_NO_REWRITE:-0}" = 1 ] && { printf "unrecognized command 'rewrite'\n" >&2; exit 2; }
 	[ "$#" -eq 1 ] && [ "${ZFSM_TEST_REWRITE_HANG:-0}" = 1 ] && sleep 30

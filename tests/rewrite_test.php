@@ -148,7 +148,7 @@ $reset();
 putenv('ZFSM_TEST_REWRITE_FAIL=300');
 zfsmRunRewrite('tank/data', false);
 same(1, preg_match('~^warning: Rewrite of tank/data finished: 5 files rewritten, 300 files or folders not: failed to open \S+/busy1: .* \[\.\.\.\]$~', $read('notify-detail.log')[0]), 'more errors than a notification holds are counted in full');
-// A folder it could not read is one line, whatever is in it; a line that names no path is what ended the run.
+// A folder it could not read is one line, whatever is in it; after a line that names no path the run is not called finished.
 $reset();
 putenv("ZFSM_TEST_REWRITE_FAIL=0");
 putenv("ZFSM_TEST_REWRITE_ERRORS=failed to opendir $work/data/films: Input/output error\npath too long $work/data/deep\n");
@@ -157,7 +157,7 @@ putenv("ZFSM_TEST_REWRITE_ERRORS=failed to stat $work/data/films: Input/output e
 zfsmRunRewrite('tank/data', false);
 putenv('ZFSM_TEST_REWRITE_ERRORS');
 same(array("warning: Rewrite of tank/data finished: 5 files rewritten, 2 files or folders not: failed to opendir $work/data/films: Input/output error; path too long $work/data/deep",
-	"warning: Rewrite of tank/data failed after 5 files rewritten, 1 file or folder not: failed to stat $work/data/films: Input/output error; failed to allocate memory"), $read('notify-detail.log'), 'the count says it can be folders, and a run that ended early did not finish');
+	"warning: Rewrite of tank/data failed after 5 files rewritten, 1 file or folder not: failed to stat $work/data/films: Input/output error; failed to allocate memory"), $read('notify-detail.log'), 'the count says it can be folders, and an error with no path is not a finished run');
 // None rewritten is no finished rewrite.
 $reset();
 putenv('ZFSM_TEST_REWRITE_FAIL=1');
