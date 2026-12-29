@@ -194,7 +194,7 @@ $log_lines = array(
 	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'This folder is in use, and what is written to it during a convert can be lost. Stop or disconnect what uses it, and start it again once the convert is done. Using it now: container canarycontainer is using /canarydata/Canary Old Folder/canary.db; '
 		.'process canary_backup.sh (pid 9) is using /mnt/tank/CanaryDs One/Canary Old Folder/Canary Film.mkv; and 12 more'),
 	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'This folder is in use, and what is written to it during a convert can be lost. Stop or disconnect what uses it, and start it again once the convert is done. Using it now: '
-		.'/mnt/tank/CanaryDs One/Canary Old Folder/Canary Open.db is open through /mnt/user; a computer on the network, through process smbd[203.0.113.7 (pid 9) is using /mnt/user/CanaryDs One/Canary Old Folder; (stopped looking after 10 seconds, there may be more)'),
+		.'/mnt/tank/CanaryDs One/Canary Old Folder/Canary Open.db is open through /mnt/user; a computer on the network (process smbd, pid 9) is using /mnt/user/CanaryDs One/Canary Old Folder; (stopped looking after 10 seconds, there may be more)'),
 	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'Copy completed: the dataset has every file. The array is stopping, so the temporary source was not removed: /mnt/tank/CanaryDs One/Canary Old Folder_zfsm_tmp_20260102030405'),
 	$action('ZFS Dataset Destroy', 'tank/Canary Old Stuff'),
 	'Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryKept (changes since tank/CanaryOrigin@CanaryMade, as a clone of tank/CanaryOrigCopy@CanaryMade) started: zfs send -i tank/CanaryOrigin@CanaryMade tank/CanaryDs One@CanarySnapA | zfs receive -s -o origin=tank/CanaryOrigCopy@CanaryMade tank/CanaryKept',
@@ -655,7 +655,7 @@ foreach (array("tank/$ds", $films) as $what) {
 }
 has("ZFS Directory Convert: $films failed: This folder is in use, and what is written to it during a convert can be lost. Stop or disconnect what uses it, and start it again once the convert is done. Using it now: this server has it or part of it mounted at /mnt/tank/$ds/", $log, 'a folder in use: why it was not converted');
 foreach (array('; this server has a disk image mounted from /mnt/user/', '; container '.$token('canarycontainer').' has it or part of it mounted'."\n", ' Using it now: container '.$token('canarycontainer').' is using /',
-	'; process '.$token('canary_backup').".sh (pid 9) is using $films/", "; and 12 more\n", ' is open through /mnt/user; a computer on the network, through process ', '; (stopped looking after 10 seconds, there may be more)'."\n") as $words) has($words, $log, 'and what uses it, each name a token');
+	'; process '.$token('canary_backup').".sh (pid 9) is using $films/", "; and 12 more\n", ' is open through /mnt/user; a computer on the network (process smbd, pid 9) is using ', '; (stopped looking after 10 seconds, there may be more)'."\n") as $words) has($words, $log, 'and what uses it, each name a token');
 has(' failed: Only a real folder can be changed here; this one is a link to /mnt/tank/', $log, 'a folder action refused for a link says so');
 has(": started by Run Now in Settings\n", $log, 'the words of Run Now\'s start stay as logged');
 has(": Run Now is done\n", $log, 'and those of its end');

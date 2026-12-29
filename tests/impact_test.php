@@ -364,7 +364,9 @@ $folder = '/mnt/user/zfsm-share/app';
 mkdir($folder, 0777, true);
 $device = trim((string)shell_exec('mountpoint -d /mnt/user'));
 same(1, preg_match('/^\d+:\d+$/', $device), 'the device of /mnt/user, as mountinfo writes it: '.$device);
-$pool = "52 45 $device / /mnt/user rw - zfs tank rw";
+$pool = "52 45 $device / /mnt/user rw shared:8 - zfs tank rw";
+$copy = "52 45 $device / /mnt/user rw master:8 - zfs tank rw";
+foreach (array('db', 'disk.img', 'film.mkv', 'vdisk1.img', 'docker.img', 'late') as $file) touch($folder.'/'.$file);
 $shares = '63 45 0:51 / /mnt/zfsm-user rw - fuse.shfs shfs rw';
 $docker = "64 1 $device /zfsm-share/app /var/lib/docker rw - zfs tank rw";
 $GLOBALS['zfsm_root'] = $proc.'-root';
@@ -398,27 +400,27 @@ same(array('container aaaaaaaaaaaa has it or part of it mounted', 'container bbb
 	$container('c', array("72 1 $device /zfsm-share /data rw master:8 - zfs tank rw"), array('/data/other/db')),
 	$container('c', array("72 1 $device /zfsm-share /data rw master:8 - zfs tank rw"), array('/dev/null', '/data/app/db')),
 	$container('c', array("72 1 $device /zfsm-share /data rw master:8 - zfs tank rw"), array('/data/app/log')),
-	$container('d', array("73 1 $device /zfsm-share /data rw shared:9 - zfs tank rw", '74 1 0:51 / /shares rw - fuse.shfs shfs rw'), array('/data/application/db', '/app/db')),
+	$container('d', array("73 1 $device /zfsm-share /data rw shared:9 master:8 - zfs tank rw", '74 1 0:51 / /shares rw - fuse.shfs shfs rw'), array('/data/application/db', '/app/db', '/shares/zfsm-share/app/on another disk')),
 	$container('e', array("75 1 $device /zfsm-share/application /config rw - zfs tank rw", '76 1 0:99 /zfsm-share/app /other rw - zfs other rw'), array('/config/db', '/other/db')),
 	$container('f', array("77 1 $device /zfsm-share /data rw - zfs tank rw")),
+	array('namespace' => 'mnt:[in f]') + $container('f', array("78 1 $device /zfsm-share /config rw - zfs tank rw")),
 ), array($pool, $shares)), 'a container it is mounted in, through the pool or the user shares, with a file open in it, or that would not see a dataset made there; each once, and no other');
-same(array('container aaaaaaaaaaaa has a folder above it mounted, and would find it empty'), $used(array(
-	$container('a', array($pool)),
-	array('namespace' => 'mnt:[vm]', 'mounts' => array("52 45 $device / /mnt/user rw master:8 - zfs tank rw")),
-), array("52 45 $device / /mnt/user rw shared:8 - zfs tank rw")), 'a container\'s own mount of it at the path the server has it');
-same(array($folder.'/db is open through /mnt/user', 'a computer on the network, through process smbd[192.0.2.7 (pid 4194401) is using /mnt/zfsm-user/zfsm-share/app'), $used(array(
+$private = "52 45 $device / /mnt/user rw - zfs tank rw";
+same(array('container aaaaaaaaaaaa has a folder above it mounted, and would find it empty'), $used(array($container('a', array($private))), array($pool)), 'a container\'s own mount of it at the path the server has it');
+same(array(), $used(array(array('namespace' => 'mnt:[vm]', 'mounts' => array($private))), array($private)), 'a VM\'s copy of a mount the server does not share, as outside /mnt');
+same(array($folder.'/db is open through /mnt/user', 'a computer on the network (process smbd, pid 4194401) is using /mnt/zfsm-user/zfsm-share/app'), $used(array(
 	array('name' => 'shfs', 'open' => array($folder.'/db')),
-	array('name' => 'smbd[192.0.2.7', 'open' => array('/mnt/zfsm-user/zfsm-share/app')),
+	array('name' => 'smbd[192.0.2.10', 'open' => array('/mnt/zfsm-user/zfsm-share/app')),
 ), array($pool, $shares)), 'a file open through the user shares names no process to stop, and one open over the network says so');
 same(array('process app (pid 4194400) is using /mnt/zfsm-user/zfsm-share/app/disk.img', 'process app (pid 4194401) is using '.$folder.'/film.mkv', 'process app (pid 4194403) is using '.$folder.'/vdisk1.img'), $used(array(
 	array('open' => array('/mnt/zfsm-user/zfsm-share/app/disk.img')),
 	array('open' => array($folder.'/film.mkv')),
 	array('namespace' => 'mnt:[gone]'),
-	array('namespace' => 'mnt:[vm]', 'mounts' => array($pool, $shares), 'open' => array($folder.'/vdisk1.img')),
+	array('namespace' => 'mnt:[vm]', 'mounts' => array($copy, $shares), 'open' => array($folder.'/vdisk1.img')),
 ), array($pool, $shares)), 'each process of this server, through the user shares too, and a VM by its disk; one that just exited is no user');
 same(array('this server has it or part of it mounted at /var/lib/docker', 'process app (pid 4194400) is using /var/lib/docker/image/db'), $used(array(
 	array('open' => array('/var/lib/docker/image/db')),
-	array('namespace' => 'mnt:[vm]', 'mounts' => array($pool, $docker)),
+	array('namespace' => 'mnt:[vm]', 'mounts' => array($copy, $docker)),
 ), array($pool, $docker)), 'the folder Docker keeps its data in: this server has it mounted, a VM\'s copy of that mount does not count');
 same(array('this server has a disk image mounted from '.$folder.'/libvirt.img', 'this server has a disk image mounted from /mnt/zfsm-user/zfsm-share/app/docker.img'),
 	$used(array(), array($pool, $shares), array($folder.'/libvirt.img', '/boot/bzmodules', '/mnt/zfsm-user/zfsm-share/app/docker.img', $folder.'lication/docker.img')), 'a mounted disk image, by either path');
