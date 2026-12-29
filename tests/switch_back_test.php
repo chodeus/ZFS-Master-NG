@@ -426,7 +426,7 @@ $set('tank/data', 'mountpoint', $work.'/mnt2');
 mkdir("$path/kid/deep", 0700, true);
 mkdir($work.'/mnt2/kid', 0700, true);
 same(array(), $back()['failed'], 'switched back, the aside unmounted');
-same(array(false, true), array(is_dir($path), is_dir($work.'/mnt2/kid')), 'its folders gone; the one in a parent not mounted left');
+same(array(array('.', '..'), true), array(scandir(ZFSM_PREVIEW_ROOT), is_dir($work.'/mnt2/kid')), 'its folders gone, and the empty one above them; the one in a parent not mounted left');
 $restore();
 // The aside and a part of it given a mountpoint by hand while switched: their folders there are not the switch's, and stay; the one the
 // switch made for the aside goes.

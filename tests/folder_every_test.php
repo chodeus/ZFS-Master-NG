@@ -71,10 +71,12 @@ $base = array_diff_key($every, array('leave_out' => 0));
 $deep = array('id' => 'd0d0d0d0', 'dataset' => 'cache/appdata/deep') + $base;
 $system = array('id' => 'c0c0c0c0', 'dataset' => 'cache/system', 'dest' => '/mnt/disk2/b') + $base;
 $told = array();
-$runOf = function($records, $id, $now = null) use ($cfg, &$told) {
+// A run's notification (zfsmScheduleRunNotice): its short text, its lines.
+$notice = null;
+$runOf = function($records, $id, $now = null) use ($cfg, &$told, &$notice) {
 	file_put_contents(zfsmScheduleFile(), json_encode($records));
 	$told = array();
-	return zfsmScheduleRun($id, $cfg, $now ?? time(), 0, function($title, $text, $type) use (&$told) { $told[] = $title.' '.$type.': '.$text; });
+	return zfsmScheduleRun($id, $cfg, $now ?? time(), 0, function($title, $text, $type, $news = false, $say = null) use (&$told, &$notice) { $told[] = $title.' '.$type.': '.$text; $notice = $say; });
 };
 $copy = $real.'/mnt/disk1/backup/';
 $read = function($path) { return is_file($path) ? file_get_contents($path) : null; };
@@ -86,9 +88,9 @@ same(false, zfsmScheduleCopyValid($every), 'an older version reads it as a copy 
 $kind = zfsmScheduleKindOf($every);
 same(array(true, false, true), array($kind($deep), $kind($system), zfsmScheduleCovers($every)), 'its kind is the folder copies into its folder');
 same('<tbody><tr><td><span class="zfsm-sched-what">Folder copies</span></td><td>Every dataset<div class="zfsm-sched-note">Leaves out web</div></td><td>/<wbr>mnt/<wbr>disk1/<wbr>backup</td>'
-	.'<td>every hour at :00</td><td><div>Not since the server started</div></td><td><div>Mirror</div></td><td class="zfsm-sched-buttons"><input type="button" value="Run Now" data-id="e0e0e0e0" data-dataset="Every dataset" '
-	.'data-what="Copy Every Dataset to a Folder into /mnt/disk1/backup, every hour at :00" onclick="zfsmScheduleRunDialog(this)"></td></tr></tbody>', zfsmScheduleRowHtml($every, array($every), $cfg, time()),
-	'its row in Settings: no Remove, as Settings turns it off');
+	.'<td>every hour at :00</td><td><div>Not since the server started</div></td><td><div>Mirror</div></td><td class="zfsm-sched-buttons"><div><span class="zfsm-sched-icon"><button type="button" value="Run Now" aria-label="Run Now" data-id="e0e0e0e0" data-dataset="Every dataset" '
+	.'data-what="Copy Every Dataset to a Folder into /mnt/disk1/backup, every hour at :00" onclick="zfsmScheduleRunDialog(this)"><i class="fa fa-play" aria-hidden="true"></i></button><small aria-hidden="true">Run Now</small></span><span class="zfsm-sched-icon"><button type="button" value="Edit" aria-label="Edit" data-fields="zfsm-foldersched" onclick="zfsmScheduleEdit(this)"><i class="fa fa-pencil" aria-hidden="true"></i></button><small aria-hidden="true">Edit</small></span></div></td></tr></tbody>', zfsmScheduleRowHtml($every, array($every), $cfg, time()),
+	'its row in Settings: Edit goes to its fields there; no Remove, as they turn it off');
 
 // A run: each dataset of every pool but each pool's own into <folder>/<pool>_<dataset>, those below inside; Leave Out's left out and counted.
 // Two whose folders get one name are not copied: each mirror would remove the other's files.
@@ -96,6 +98,12 @@ $records = array($every, $deep, $system);
 $clash = 'cache/a_b and cache_a/b were not copied, as their copies would go into one folder: rename one, or leave one out';
 same(array(1, array('ZFS Folder Copies warning: Folder copies of every dataset: 4 of 6 dataset(s) copied, 1 left out by Leave Out. Left out: tank/ro is Read Only; tank/vol is a volume, which holds no files. '.$clash.'.')),
 	array($runOf($records, $every['id']), $told), 'the first run, and what it says');
+same(array('Folder copies of every dataset: 4 of 6 datasets copied, 1 left out by Leave Out. Not copied: cache/a_b and 1 more. Left out: tank/ro and 1 more',
+	array($clash, 'Left out: tank/ro is Read Only; tank/vol is a volume, which holds no files')), $notice, 'and its notification');
+putenv('ZFSM_TEST_COVER_FAIL=tank/vol');
+same(array(1, array('Folder copies of every dataset: 4 of 6 datasets copied, 1 left out by Leave Out. Not every dataset could be read. Not copied: cache/a_b and 1 more. Left out: tank/ro',
+	array($clash, 'Left out: tank/ro is Read Only', 'Not every dataset could be read: cannot open \'tank/vol\': Input/output error'))), array($runOf($records, $every['id']), $notice), 'one it could not read');
+putenv('ZFSM_TEST_COVER_FAIL');
 same(array('tank/app', 'tank/app/kid', 'cache/appdata', 'cache/system', false, false, false, false, false, false),
 	array($read($copy.'tank_app/a.txt'), $read($copy.'tank_app/kid/k.txt'), $read($copy.'cache_appdata/n.txt'), $read($copy.'cache_system/s.txt'), file_exists($copy.'tank_web'),
 	file_exists($copy.'tank'), file_exists($copy.'cache'), file_exists($copy.'cache_a_b'), file_exists($copy.'tank_vol'), file_exists($copy.'cache_appdata/deep')),
@@ -172,7 +180,7 @@ same(array_fill(0, 3, array('/mnt/disk1/backup' => '')), array($readOnly, $unmou
 $roNone = array('id' => 'a2a2a2a2', 'dataset' => 'tank/ro', 'every' => 'none', 'folder' => 'none') + $base;
 same(array(1, array('ZFS Folder Copies warning: Folder copies of every dataset: 4 of 6 dataset(s) copied, 1 left out by Leave Out. Left out: tank/vol is a volume, which holds no files. '.$clash.'.')),
 	array($runOf(array_merge($records, array($roNone)), $every['id']), $told), 'one left out by its None is not named as Read Only');
-same(array(array('folder' => '/mnt/disk1/backup', 'left_out' => $roNone['id'], 'settings' => false, 'text' => 'Left out of Copy Every Dataset to a Folder into /mnt/disk1/backup',
+same(array(array('folder' => '/mnt/disk1/backup', 'server' => '', 'left_out' => $roNone['id'], 'settings' => false, 'text' => 'Left out of Copy Every Dataset to a Folder into /mnt/disk1/backup',
 	'skipped' => 'tank/ro is Read Only')), zfsmScheduleDialogPreview('tank/ro', $cfg)['folders']['above'], 'but its dialog says why Put Back would not copy it');
 
 // A dataset's own into the folder whose copy gets the name of one at the top of a pool: that one is not copied, the own one is.
@@ -248,6 +256,12 @@ $said('cache/a_b', 'cache/ab');
 same(array('Copy Every Dataset to a Folder' => 'its next run copies none of cache/a_b, as cache/a_b and the folder copy of cache_a/b would go into one folder: rename one, or leave cache/a_b out'),
 	$said('cache/ab', 'cache/a_b'), 'and into one with a dataset\'s own');
 file_put_contents(zfsmScheduleFile(), json_encode(array($every, $system)));
+// A new name whose place holds dated versions, as a dataset's own copy once left there: the Mirror copies none of it.
+mkdir($root.'/mnt/disk1/backup/cache_ab/2024-01-01_0000', 0755, true);
+$held = $said('cache/a_b', 'cache/ab');
+exec('rm -rf '.escapeshellarg($root.'/mnt/disk1/backup/cache_ab'));
+$said('cache/ab', 'cache/a_b');
+same(array('Copy Every Dataset to a Folder' => 'its next run copies none of cache/ab, as the folder of cache/ab holds dated versions, which a mirror could remove'), $held, 'a rename into a place that holds dated versions');
 // The mounts unread: none of the others counts as mounted, so no clash is said.
 rename($root.'/proc/self/mounts', $root.'/proc/self/mounts.off');
 $said('cache/a_b', 'cache/ab');
@@ -257,6 +271,37 @@ same(array('Copy Every Dataset to a Folder' => 'copies into /mnt/disk1/backup/ca
 file_put_contents(zfsmScheduleFile(), json_encode(array($every, array('id' => 'a1a1a1a1', 'dataset' => 'tank/app') + $base)));
 same(array('the folder copies of tank/apps and below' => 'copies into /mnt/disk1/backup/tank_apps from its next run; the copy of the old name stays as it was until you remove it: '
 	.'/mnt/disk1/backup/tank_app'), $said('tank/app', 'tank/apps'), 'nor of one at the top with its own into the folder: that one says it');
+// A rename to tank/app9, whose place, or that of tank/app9/kid2 below it, holds dated versions: what a Mirror's run refuses there, and all of what
+// Dated versions copy. A dataset not mounted is left out, those below it copied.
+$renamed = function($record, $at, $mounted = true) use ($root, $every, $said) {
+	$table = file_get_contents($root.'/proc/self/mounts');
+	if (!$mounted) file_put_contents($root.'/proc/self/mounts', preg_replace('/^tank\/apps .*\n/m', '', $table, -1, $gone));
+	same($mounted ? null : 1, $gone ?? null, 'the mount table as the case needs it');
+	file_put_contents(zfsmScheduleFile(), json_encode($record === null ? array($every) : array($every, $record)));
+	mkdir($root.'/mnt/disk1/backup/tank_app9'.$at.'/2024-01-01_0000', 0755, true);
+	$told = $said('tank/apps', 'tank/app9');
+	exec('rm -rf '.escapeshellarg($root.'/mnt/disk1/backup/tank_app9'));
+	$said('tank/app9', 'tank/apps');
+	file_put_contents($root.'/proc/self/mounts', $table);
+	return $told;
+};
+$apps = array('id' => 'a1a1a1a1', 'dataset' => 'tank/apps') + $base;
+$dated = array('folder' => 'versions') + $apps;
+$app9 = 'the folder copies of tank/app9 and below';
+$copies = 'copies into /mnt/disk1/backup/tank_app9 from its next run';
+same(array(array($app9 => 'its next run copies none of tank/app9, as the folder of tank/app9 holds dated versions, which a mirror could remove'), array($app9 => $copies), array($app9 => $copies)),
+	array($renamed($apps, ''), $renamed($dated, ''), $renamed($apps, '', false)), 'its own, renamed into a place that holds dated versions');
+$not = $copies.', but not tank/app9/kid2 and below, as the folder of tank/app9/kid2 holds dated versions, which a mirror could remove';
+same(array(array($app9 => $not), array($app9 => $copies), array($app9 => $not), array('Copy Every Dataset to a Folder' => $not)),
+	array($renamed($apps, '/kid2'), $renamed($dated, '/kid2'), $renamed($apps, '/kid2', false), $renamed(null, '/kid2')), 'and the place of one below it');
+// One renamed to below another: nothing of the place of one beside it there.
+file_put_contents(zfsmScheduleFile(), json_encode(array($every)));
+mkdir($copy.'cache_appdata/deep/2024-01-01_0000', 0755, true);
+$beside = $said('cache/a_b', 'cache/appdata/a_b');
+$there = zfsmFolderPlanRefused($every, zfsmScheduleRead()['valid'], zfsmScheduleCoverRead($cfg, 5), zfsmFolderMounts());
+rmdir($copy.'cache_appdata/deep/2024-01-01_0000');
+$said('cache/appdata/a_b', 'cache/a_b');
+same(array(array('Copy Every Dataset to a Folder' => 'copies into /mnt/disk1/backup/cache_appdata/a_b from its next run'), array('cache/appdata/deep' => ZFSM_FOLDER_MIRROR_NOT)), array($beside, $there), 'a rename to below another');
 // One with its own into the folder, at its place in the copy above: that copy's next run removes the copy of the old name.
 file_put_contents(zfsmScheduleFile(), json_encode(array($every, $deep)));
 same(array('the folder copies of cache/deep and below' => 'copies into /mnt/disk1/backup/cache_deep from its next run'), $said('cache/appdata/deep', 'cache/deep'),
@@ -270,5 +315,42 @@ mkdir($copy.'tank_apps/kid3');
 file_put_contents(zfsmScheduleFile(), json_encode(array(array('leave_out' => array('apps')) + $every, array('id' => 'f2f2f2f2', 'dataset' => 'tank/apps/kid3') + $base)));
 same(array('the folder copies of tank/apps/kid4 and below' => 'copies into /mnt/disk1/backup/tank_apps/kid4 from its next run; the copy of the old name stays as it was until you remove it: '
 	.'/mnt/disk1/backup/tank_apps/kid3'), $said('tank/apps/kid3', 'tank/apps/kid4'), 'and one below Leave Out');
+
+// Its own Dated versions at its place in the copy above: a mirror's runs leave them there, and one above of Dated versions leaves all.
+$kid = array('id' => 'f2f2f2f2', 'folder' => 'versions') + $base;
+$place = '/mnt/disk1/backup/tank_apps/';
+foreach (array('mirror' => array('kid4', 'kid5', 'the dated versions of the old name were kept for you to remove'), 'versions' => array('kid5', 'kid6', 'the copy of the old name stays as it was until you remove it')) as $above => list($old, $new, $stays)) {
+	mkdir($root.$place.$old.'/2026-01-01_0300', 0755, true);
+	file_put_contents(zfsmScheduleFile(), json_encode(array(array('folder' => $above) + $every, array('dataset' => 'tank/apps/'.$old) + $kid)));
+	same(array('the folder copies of tank/apps/'.$new.' and below' => 'copies into '.$place.$new.' from its next run; '.$stays.': '.$place.$old), $said('tank/apps/'.$old, 'tank/apps/'.$new), 'a rename below a copy above of '.$above);
+}
+// Destroyed: where its dated versions, complete or not, stay; nothing of a mirror, or of none made.
+$destroyed = function($folder, $made) use ($root, $place, $every, $kid, $pool, $datasets) {
+	exec('rm -rf '.escapeshellarg($root.$place.'kid7'));
+	if ($made !== '') mkdir($root.$place.'kid7/'.$made, 0755, true);
+	$pool('datasets', array_merge($datasets, array("tank/apps\tfilesystem", "tank/apps/kid7\tfilesystem")));
+	file_put_contents(zfsmScheduleFile(), json_encode(array($every, array('dataset' => 'tank/apps/kid7', 'folder' => $folder) + $kid)));
+	$answer = destroyDataset('tank/apps/kid7', 0);
+	same(array(array(), array($every['id'])), array($answer['failed'], array_column(zfsmScheduleRead()['valid'], 'id')), 'destroyed, and its schedule removed');
+	return $answer['said'] ?? null;
+};
+$stay = array('the folder copies of tank/apps/kid7 and below' => 'the dated versions of tank/apps/kid7 were kept for you to remove: '.$place.'kid7');
+same(array($stay, $stay, null, null), array($destroyed('versions', '2026-01-01_0300'), $destroyed('versions', '2026-01-01_0300.part'), $destroyed('versions', ''), $destroyed('mirror', 'sub')), 'a destroy');
+// Both folders of one with two; and Copy Every Dataset to a Folder's, but not for one below the top of a pool.
+$gone = function($zdataset, $jobs) use ($pool, $datasets) {
+	$pool('datasets', array_merge($datasets, array("tank/apps\tfilesystem", "tank/apps/kid7\tfilesystem", "tank/late\tfilesystem")));
+	file_put_contents(zfsmScheduleFile(), json_encode($jobs));
+	$answer = destroyDataset($zdataset, 0);
+	same(array(), $answer['failed'], 'destroyed '.$zdataset);
+	return $answer['said'] ?? null;
+};
+foreach (array($place.'kid7', '/mnt/disk2/b/tank_apps/kid7', '/mnt/disk2/b/tank_late') as $made) if (!is_dir($root.$made.'/2026-01-01_0300')) mkdir($root.$made.'/2026-01-01_0300', 0755, true);
+$dated = array('dest' => '/mnt/disk2/b', 'folder' => 'versions') + $every;
+$two = array(array('dataset' => 'tank/late') + $kid, array('id' => 'f3f3f3f3', 'dataset' => 'tank/late', 'dest' => '/mnt/disk2/b') + $kid);
+mkdir($root.'/mnt/disk1/backup/tank_late/2026-01-01_0300', 0755, true);
+$late = 'the dated versions of tank/late were kept for you to remove: ';
+same(array(array('the folder copies of tank/late and below' => $late.'/mnt/disk1/backup/tank_late; '.$late.'/mnt/disk2/b/tank_late'), array('Copy Every Dataset to a Folder' => $late.'/mnt/disk2/b/tank_late'),
+	array('the folder copies of tank/late and below' => $late.'/mnt/disk2/b/tank_late'), null),
+	array($gone('tank/late', $two), $gone('tank/late', array($dated)), $gone('tank/late', array($two[1], $dated)), $gone('tank/apps/kid7', array($dated))), 'a destroy of one with two folders, in a copy of every dataset, or with both in one folder');
 
 echo "folder_every_test passed\n";

@@ -52,9 +52,9 @@ $host_tool = function($name, $body) use ($work) {
 	chmod($work.'/hostbin/'.$name, 0755);
 };
 $host_tool('id', "echo \"\${ZFSM_TEST_HOST_UID:-1000}\"\n");
-// sudo warns of itself on each run, as on a host whose name /etc/hosts lacks.
+// sudo warns of itself on each run: of a host whose name /etc/hosts lacks and, as sudo 1.9.13 says it, of a bad file in /etc/sudoers.d.
 $host_tool('sudo', "[ \"\$1\" = -n ] || exit 2\nshift\n[ -n \"\${ZFSM_TEST_HOST_SUDO:-}\" ] || { echo 'sudo: a password is required' >&2; exit 1; }\n"
-	."echo 'sudo: unable to resolve host box: Name or service not known' >&2\nexec \"\$@\"\n");
+	."printf '%s\\n' 'sudo: unable to resolve host box: Name or service not known' '/etc/sudoers.d/zbad:1:9: syntax error' 'this is not a rule' '        ^~~' >&2\nexec \"\$@\"\n");
 // ZFSM_TEST_HOST_LIST_FAIL: each zfs list there fails, as on a pool with an I/O error; ZFSM_TEST_HOST_HOLDER_FAIL: each read of a holder's mark.
 $host_tool('zfs', "[ \"\$*\" = version ] && { printf 'zfs-2.2.6-1\\nzfs-kmod-2.2.6-1\\n'; exit 0; }\n"
 	."[ \"\$1\" = list ] && [ -n \"\${ZFSM_TEST_HOST_LIST_FAIL:-}\" ] && { eval \"d=\\\${\$#}\"; printf \"cannot open '%s': Input/output error\\n\" \"\$d\" >&2; exit 1; }\n"
@@ -95,7 +95,7 @@ same(array(array('nas'), array(), zfsmReplicaRemotesUnreadable('hosts')), array(
 same(zfsmReplicaRemotesUnreadable('hosts'), zfsmReplicatePreview('tank/data', 'b', 'backup/data', $cfg, 'box')['error'], 'and a host is not "no such name" then');
 unlink($work.'/flash/ssh/hosts.json');
 same('', zfsmReplicaHostAdd('box', '10.0.20.12', 22, 'backup', $host_key, zfsmKeyFingerprint($host_key)), 'box added again');
-same('No server or ZFS host here is named gone', zfsmReplicatePreview('tank/data', 'b', 'backup/data', $cfg, 'gone')['error'], 'a name in neither list');
+same('No server or host here is named gone', zfsmReplicatePreview('tank/data', 'b', 'backup/data', $cfg, 'gone')['error'], 'a name in neither list');
 $servers = file_get_contents($work.'/flash/ssh/remotes.json');
 file_put_contents($work.'/flash/ssh/remotes.json', '{');
 same(array('box', 'backup'), array_values(array_intersect_key(zfsmReplicaRemoteNamed('box'), array('name' => 1, 'user' => 1))), 'a remotes.json that is no list still leaves box reachable');
@@ -115,6 +115,18 @@ $preview = zfsmReplicatePreview('tank/data', 'b', 'backup/host copy', $cfg, 'box
 same(array(true, 'full', 'backup/host copy', 'box', null), array($preview['can_proceed'], $preview['mode'] ?? $preview['error'], $preview['dest'] ?? null, $preview['server'], $preview['area']), 'a new copy there is a full send, with no area');
 same(array("'list' '-H' '-o' 'name,type' 'backup'", "'list' '-H' '-o' 'name,type' 'backup/host copy'"), array_map(function($line) { return substr($line, 4); }, $ran($ssh())),
 	'box is asked by zfs itself, as root, each argument quoted whole');
+
+// A host with no zfs, one for folders alone, takes no copy to a dataset, and is told why; it is asked of zfs alone, never rsync.
+rename($work.'/hostbin/zfs', $work.'/zfs-off');
+// A fake answers as sh does with none there: without one, a zfs of this machine's own would run.
+$host_tool('zfs', "echo 'sh: 1: zfs: not found' >&2\nexit 127\n");
+$no_zfs = 'box has no zfs that backup can run (sh: 1: zfs: not found); copies to datasets need OpenZFS 2.0 or later';
+same($no_zfs, zfsmReplicatePreview('tank/data', 'b', 'backup/host copy', $cfg, 'box')['error'], 'the dialog says box has no zfs');
+same(1, zfsmRunReplicate('tank/data', 'b', 'backup/host copy', null, false, 'box'), 'and a run to box fails');
+same(array('warning: Replication of tank/data to backup/host copy on server box not started: '.$no_zfs), $read('notify-detail.log'), 'and says so');
+same(array(), preg_grep('/rsync/', $ssh()), 'rsync is not asked of');
+same(array(), glob(zfsmJobDir('replica-send').'/ssh-*'), 'and no connection or key copy stays');
+rename($work.'/zfs-off', $work.'/hostbin/zfs');
 
 // A first run as root sends in full; the copy is read-only and unmounted, and the bookmark names box.
 $reset();
@@ -229,13 +241,13 @@ same(array(array($sent(1), $sent(2)), true, array()), array($copy(), $has(1), $r
 $pool('holds', array());
 
 // Copy Keeps on box's copy: the dataset keeps by its Keep alone, the copy by its own rules, sparing the one just sent.
-same(array('saved' => true, 'why' => ''), zfsmScheduleKeepChange($job['id'], 1, 1), 'Change Keep gives it Copy Keeps 1');
+same(array('saved' => true, 'why' => ''), zfsmScheduleRepeatChange($job['id'], zfsmScheduleWhen($job), 'hourly', '', '', 1, 1, $cfg), 'Edit gives it Copy Keeps 1');
 same(0, zfsmScheduleRun($job['id'], $cfg, $t + 10800), 'the next run');
 same(array(array($sent(3)), false, false, true), array($copy(), $has(1), $has(2), $has(3)), 'box keeps the one just sent, the dataset its newest');
 same(1, substr_count($log(), 'Removed backup/rep@'.$sent(1).' on server box (not among the newest 1 Copy Keeps keeps)'), 'each removal on box says why');
 
 // A copy on box that can't be read keeps every snapshot of the dataset that may have a twin there.
-same(array('saved' => true, 'why' => ''), zfsmScheduleKeepChange($job['id'], 1, null), 'Copy Keeps emptied');
+same(array('saved' => true, 'why' => ''), zfsmScheduleRepeatChange($job['id'], zfsmScheduleWhen($job), 'hourly', '', '', 1, null, $cfg), 'Copy Keeps emptied');
 $reset();
 putenv('ZFSM_TEST_KEEP_LIST_FAIL=backup/rep');
 same(0, zfsmScheduleRun($job['id'], $cfg, $t + 14400), 'a run whose list of the copy on box fails');
@@ -261,7 +273,7 @@ $saved = $dialog('tank/cu/kid', array('copy_keeps' => 1));
 same(array('dest' => 'backup/cu/', 'server' => 'box', 'copy_keeps' => 1), array_intersect_key($own('tank/cu/kid') ?? array(), array_flip(array('dest', 'server', 'copy_keeps'))), 'saved on box with its Copy Keeps: '.$saved['why']);
 same(array(), $ssh(), 'Save asks box nothing');
 // A server in neither list, or hosts.json unread, is said so, not that Copy Keeps is for no server; a part saved as it was isn't checked again.
-same('Nothing was saved: Replication: No server or ZFS host here is named gone', $dialog('tank/cu/kid', array('server' => 'gone', 'copy_keeps' => 1))['why'], 'a server in neither list is named so');
+same('Nothing was saved: Replication: No server or host here is named gone', $dialog('tank/cu/kid', array('server' => 'gone', 'copy_keeps' => 1))['why'], 'a server in neither list is named so');
 $hosts_json = file_get_contents($work.'/flash/ssh/hosts.json');
 file_put_contents($work.'/flash/ssh/hosts.json', '{');
 same('Nothing was saved: Replication: '.zfsmReplicaRemotesUnreadable('hosts'), $dialog('tank/cu/kid', array('keep' => 2, 'copy_keeps' => 1))['why'], 'a changed part on box says hosts.json is unread');
@@ -311,7 +323,7 @@ $cu = $own('tank/cu')['id'];
 // Many copies below its holder, as Replicate Every Dataset leaves when a pool's own copy comes after its datasets': box lists past 4 KB.
 $pool('datasets', array_merge($read('pool/datasets'), array_map(function($i) { return sprintf("backup/cu/tank/cu/c%03d\tfilesystem", $i); }, range(1, 200))));
 $holderLines = function() use ($ran, $ssh) { return array_values(preg_grep("/'(receive|inherit)' |name,mounted|encryption/", $ran($ssh()))); };
-$read_crypt = "zfs 'get' '-H' '-p' '-o' 'property,value,source' 'encryption,keystatus,zfs.master:raw' 'backup/cu/tank/cu'";
+$read_crypt = "zfs 'get' '-H' '-p' '-o' 'property,value,source' 'encryption,encryptionroot,keystatus,zfs.master:raw' 'backup/cu/tank/cu'";
 $read_mounted = "zfs 'list' '-H' '-o' 'name,mounted' '-t' 'filesystem,volume' '-r' 'backup/cu/tank/cu'";
 $said = 'backup/cu/tank/cu on server box is an empty dataset that holds the copies below it, and ';
 $reset();
@@ -369,7 +381,7 @@ $reset();
 same(array('succeeded' => array('tank/deep9/cu' => 0), 'failed' => array()), renameDataset('tank/cu', 'tank/deep9/cu', 0, $cfg), 'a rename into a dataset whose copy box lacks');
 $exists = function($zdest) { return "zfs 'list' '-H' '-o' 'name,type' '$zdest'"; };
 same(array($exists('backup/cu/tank/cu'), "zfs 'list' '-H' '-p' '-d' '1' '-t' 'snapshot' '-o' 'name,guid,createtxg' '-s' 'createtxg' 'backup/cu/tank/cu'", $exists('backup/cu/tank/deep9/cu'),
-	$exists('backup/cu/tank'), $exists('backup/cu/tank/deep9'), "zfs 'get' '-H' '-p' '-o' 'property,value,source' 'encryption,keystatus,zfs.master:raw' 'backup/cu/tank'",
+	$exists('backup/cu/tank'), $exists('backup/cu/tank/deep9'), "zfs 'get' '-H' '-p' '-o' 'property,value,source' 'encryption,encryptionroot,keystatus,zfs.master:raw' 'backup/cu/tank'",
 	$exists('backup'), $exists('backup/cu'), $exists('backup/cu/tank/deep9'),
 	"zfs 'create' '-o' 'canmount=off' '-o' 'readonly=on' '-o' 'zfs.master:holder=on' 'backup/cu/tank/deep9'", "zfs 'rename' 'backup/cu/tank/cu' 'backup/cu/tank/deep9/cu'"),
 	$ran($ssh()), 'box reads the copy and its new name, makes the level it lacks a holder, and renames the copy, each by zfs there');
@@ -525,7 +537,7 @@ $ssh();
 $rp_plan();
 same(array("zfs 'get' '-H' '-p' '-o' 'value' 'readonly' 'backup/rp'", "zfs 'list' '-H' '-o' 'name,mounted' '-t' 'filesystem,volume' '-r' 'backup/rp'"),
 	array_values(preg_grep("/^zfs '(get' .* 'readonly'|list' '-H' '-o' 'name,mounted')/", $ran($ssh()))), 'box reads whether its copy is read-only, mounted or has datasets below it, by its own zfs');
-same(array('U; only a copy on this server or a ZFS host is replaced', array()), array(zfsmReplicaPlanReplace(array('dest' => 'data'), array('server' => 'nas', 'area' => 'backup/replicas/tower'), 'tank/data', 'U', ''), $ssh()),
+same(array('U; only a copy on this server or a host is replaced', array()), array(zfsmReplicaPlanReplace(array('dest' => 'data'), array('server' => 'nas', 'area' => 'backup/replicas/tower'), 'tank/data', 'U', ''), $ssh()),
 	'one on the trusted server nas is not, and nas is not asked');
 
 $reset();
@@ -630,8 +642,8 @@ runProcess('zfs', array('snapshot', 'tank/kept roll@k'));
 $ssh();
 $plan = zfsmReplicatePreview('tank/kept roll', 'k', 'backup/kept roll', $cfg, 'box');
 same(array('clone', 'tank/roll@c', 'backup/roll@c'), array($plan['mode'] ?? $plan['error'], $plan['base'] ?? null, $plan['origin'] ?? null), 'the preview says so');
-putenv("ZFSM_TEST_HOST_DROP_AT='encryptionroot'");
-same('The encryption root of backup/roll on server box could not be read: The connection to box dropped', zfsmReplicatePreview('tank/kept roll', 'k', 'backup/kept roll', $cfg, 'box')['error'] ?? null, 'the connection lost as its key is read: refused, saying so');
+putenv("ZFSM_TEST_HOST_DROP_AT=zfs.master:raw' 'backup'");
+same('The encryption root of backup on server box could not be read: The connection to box dropped', zfsmReplicatePreview('tank/kept roll', 'k', 'backup/kept roll', $cfg, 'box')['error'] ?? null, 'the connection lost as its key is read: refused, saying so');
 putenv('ZFSM_TEST_HOST_DROP_AT');
 @unlink(zfsmReplicaDownFile('box'));
 $ssh();

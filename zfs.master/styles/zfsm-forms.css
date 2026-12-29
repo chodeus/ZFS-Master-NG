@@ -14,6 +14,8 @@
 /* On a phone a table scrolls sideways on its own, rather than widening the whole popup. */
 .zfsm-table-scroll{overflow-x:auto}
 .zfsm-section>.zfsm-table-scroll{padding:0}
+/* The bubble of a label's hint and of an icon's name, styled like Unraid's tooltips. */
+.zfsm-tip::after,.zfsm-sched-icon small{position:absolute;z-index:20;white-space:nowrap;padding:6px 10px;border-radius:3px;border-bottom:2px solid #ff8c2f;background:#2b2b2b;color:#f2f2f2;font-size:12px;font-weight:normal;line-height:1.35;text-align:left;box-shadow:0 2px 6px rgba(0,0,0,.35);pointer-events:none}
 /* Settings' Schedules list, a tbody per schedule. Unraid's base sets each tbody td on one tall line. */
 .zfsm-sched-block{margin:14px 0 6px}
 .zfsm-sched-table{width:100%;border-collapse:collapse;margin:0;border:1px solid rgba(128,128,128,.3)}
@@ -27,16 +29,74 @@
 .zfsm-sched-table .zfsm-sched-what{display:inline-block;padding:1px 9px;border:1px solid rgba(128,128,128,.3);border-radius:10px;font-size:.85em;white-space:nowrap}
 .zfsm-sched-table .zfsm-sched-note{opacity:.65;font-size:.9em;margin-top:3px}
 .zfsm-sched-table .zfsm-sched-off td:not(.zfsm-sched-buttons){opacity:.55}
-.zfsm-sched-table .zfsm-sched-buttons{text-align:right;white-space:nowrap;width:1%}
-.zfsm-sched-table .zfsm-sched-buttons:empty::before{content:none}
-.zfsm-sched-table .zfsm-sched-buttons input{margin:0 0 0 6px;padding:3px 12px;min-width:0;font-size:.8em;line-height:1.6}
+.zfsm-sched-table .zfsm-sched-buttons{width:1%;padding-top:14px;padding-bottom:14px}
+.zfsm-sched-table .zfsm-sched-buttons div{display:grid;grid-auto-flow:column;grid-auto-columns:30px;gap:4px;justify-content:end}
+.zfsm-sched-table .zfsm-sched-buttons button{margin:0;padding:0;width:30px;min-width:0;height:28px;font-size:14px;line-height:1;letter-spacing:0;cursor:pointer}
+.zfsm-sched-table .zfsm-sched-buttons button[disabled]{cursor:default}
+/* An icon's name, above it; the pointer's wins over the focused one's. One rule each, as for .zfsm-tip below. */
+.zfsm-sched-icon{position:relative;display:grid}
+.zfsm-sched-icon small{display:none;right:0;bottom:calc(100% + 3px);padding:4px 9px}
+/* The first icon's runs to its right, as the cell before it holds text. */
+.zfsm-sched-icon:first-child small{left:0;right:auto}
+.zfsm-sched-icon button:focus-visible+small{display:block}
+@media (hover:none){.zfsm-sched-icon button:focus+small{display:block}}
+.zfsm-sched-buttons div:hover small{display:none}
+.zfsm-sched-buttons div:hover .zfsm-sched-icon:hover small{display:block}
+/* A fingerprint or a sender's name has no space to wrap at: on a phone it would run past the section's edge. */
+.zfsm-section #zfsm-replica-hostkey,.zfsm-section #zfsm-replica-keys{white-space:normal;overflow-wrap:anywhere}
+/* Settings' servers and hosts, in the Schedules list's table, and the line to add there in a row of its own. */
+.zfsm-send-block{margin:14px 0 6px}
+.zfsm-send-block #zfsm-send-key-status:not(:empty){display:inline-block;margin-bottom:10px}
+/* A 64-letter name or an IPv6 address wraps, else it pushes the buttons out of view; min-width keeps short ones whole beside a long answer. */
+.zfsm-send-table td{overflow-wrap:anywhere}
+.zfsm-send-table td+td{min-width:9em}
+.zfsm-sched-table .zfsm-send-line td{padding-top:0}
+.zfsm-send-panel{padding:10px 12px;border-radius:4px;background:rgba(128,128,128,.1)}
+.zfsm-send-label{font-size:.9em;opacity:.75;line-height:1.4}
+.zfsm-send-print{font-family:monospace;overflow-wrap:anywhere}
+.zfsm-send-bar{display:flex;align-items:center;gap:10px;margin:4px 0 8px}
+.zfsm-send-bar button,.zfsm-send-bar input{margin:0}
+.zfsm-send-bar input[type=text]{flex:1;min-width:0;width:auto;max-width:none;font-family:monospace}
+.zfsm-send-good{color:#4f8a10}
+.zfsm-send-bad{color:#e22828}
+.zfsm-send-why{margin-top:3px}
+.zfsm-section>dl.zfsm-send-add{display:block;margin:14px 16px 6px;padding:0;border:1px solid rgba(128,128,128,.3);border-radius:4px}
+.zfsm-send-add>dt{float:none;width:auto;margin:0;padding:9px 14px;text-align:left;font-weight:600;background:rgba(128,128,128,.16)}
+.zfsm-send-add>dd{display:block;float:none;width:auto;margin:0;padding:12px 14px;line-height:1.7;white-space:normal}
+.zfsm-send-fields{display:flex;flex-wrap:wrap;gap:12px 18px}
+.zfsm-send-fields label{display:flex;flex-direction:column;justify-content:space-between;width:150px;margin:0;font-size:.9em}
+.zfsm-send-fields label[hidden]{display:none}
+.zfsm-send-fields .zfsm-send-short{width:70px}
+.zfsm-send-fields input,.zfsm-send-fields select{width:100%;min-width:0;max-width:none;margin:0;box-sizing:border-box}
+.zfsm-send-fields input[type=button]{align-self:flex-end;width:auto}
+.zfsm-send-add #zfsm-send-found:not(:empty){overflow-wrap:anywhere;margin-top:12px;padding-top:12px;border-top:1px solid rgba(128,128,128,.3)}
+/* On a phone each server is a card: its buttons would else be past the table's right edge. */
+@media (max-width:768px){
+.zfsm-send-table,.zfsm-send-table tbody,.zfsm-send-table tr:not([hidden]),.zfsm-send-table td{display:block}
+.zfsm-send-table thead{display:none}
+.zfsm-sched-table.zfsm-send-table td{width:auto;padding:2px 12px;border:0}
+.zfsm-send-table tr:first-child{padding:8px 0}
+.zfsm-sched-table.zfsm-send-table .zfsm-sched-buttons{padding:8px 12px 22px}
+.zfsm-sched-table.zfsm-send-table td:first-child:not([colspan]){float:right}
+.zfsm-send-table td:nth-child(2){font-weight:600}
+.zfsm-send-table .zfsm-sched-buttons div{grid-auto-columns:44px;justify-content:start}
+/* Below the icons here: Test's answer is above them, and a tapped icon keeps its name. */
+.zfsm-send-table .zfsm-sched-icon small{top:calc(100% + 3px);bottom:auto}
+.zfsm-sched-table.zfsm-send-table .zfsm-sched-buttons button{width:44px}
+.zfsm-sched-table.zfsm-send-table .zfsm-send-line td{padding-bottom:12px}
+.zfsm-send-panel .zfsm-send-bar{flex-wrap:wrap}
+.zfsm-send-panel .zfsm-send-bar input[type=text]{flex:1 1 100%}
+}
 /* The help of a Settings row hidden for its schedule's choice: !important, as Unraid's Help button shows every help with an inline display. */
 .inline_help.zfsm-row-off{display:none!important}
 
-/* A label with a hint shows the help cursor; hover or keyboard focus shows the hint, styled like Unraid's tooltips.
+/* A label with a hint shows the help cursor; hover or keyboard focus shows the hint.
    :focus only where nothing hovers, as on a touch screen: a click focuses the label (on Settings, to open Unraid's help) and kept the hint up: tests/tip_focus_render_test.cjs. */
 .zfsm-tip{position:relative;cursor:help}
-.zfsm-tip::after{content:none;position:absolute;left:100%;top:100%;margin-left:-16px;z-index:20;white-space:nowrap;padding:6px 10px;border-radius:3px;border-bottom:2px solid #ff8c2f;background:#2b2b2b;color:#f2f2f2;font-size:12px;font-weight:normal;line-height:1.35;text-align:left;box-shadow:0 2px 6px rgba(0,0,0,.35);pointer-events:none}
+/* Only the text takes the pointer: its cell is far wider, and Unraid puts its help's cursor and click on the whole cell. */
+.zfsm-tip,.zfsm-label{pointer-events:none}
+.zfsm-tip>span,.zfsm-label>span{pointer-events:auto}
+.zfsm-tip::after{content:none;left:100%;top:100%;margin-left:-16px}
 /* One rule each: a browser without :focus-visible drops only its own rule. */
 .zfsm-tip:hover::after{content:attr(data-tip)}
 .zfsm-tip:focus-visible::after{content:attr(data-tip)}

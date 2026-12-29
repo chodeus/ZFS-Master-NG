@@ -56,11 +56,14 @@ done
 "$zfsm_php" -n "$zfsm_repo/tests/dataset_key_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/replicate_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/replicate_clone_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/replica_clone_server_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/replicate_host_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_times_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_downgrade_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_snapshot_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/schedule_commands_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/schedule_unchanged_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_copies_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_leave_out_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_run_now_test.php"
@@ -81,6 +84,7 @@ done
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_notify_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/notify_guide_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/keep_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/keep_shown_test.php"
 # replica-serve.php fixes PATH, so the zfs it runs is the first on that PATH: this fake, only while its test runs.
 mount -t tmpfs tmpfs /usr/local/sbin
 cp "$zfsm_repo/tests/fixtures/fixed_path/zfs" /usr/local/sbin/zfs
@@ -93,6 +97,8 @@ sh "$zfsm_repo/tests/directory_real_fs_test.sh" "$zfsm_php" "$zfsm_repo"
 "$zfsm_php" -n "$zfsm_repo/tests/folder_copy_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/folder_every_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/folder_versions_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/folder_unchanged_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/folder_host_test.php"
 # Every route admin_route_test.php has, so none is left out of a list kept by hand.
 routes=$("$zfsm_php" -n "$zfsm_repo/tests/admin_route_test.php" --list)
 [ -n "$routes" ] || { echo 'FAILED: admin_route_test.php --list names no route' >&2; exit 1; }

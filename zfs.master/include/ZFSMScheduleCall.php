@@ -61,6 +61,7 @@ function zfsmScheduleCallRefused($id, $why) {
 // reads its exit code.
 function zfsmScheduleRunByScript($id, $cfg, $now) {
 	zfsmLog('Schedule '.$id.': started by a script', LOG_NOTICE);
+	zfsmUnchangedForget($id);
 	zfsmJobTold(null);
 	$code = zfsmScheduleRun($id, $cfg, $now);
 	if (zfsmJobStopping()) return ZFSM_SCHEDULE_CALL_STOPPED;

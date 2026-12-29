@@ -262,10 +262,11 @@ function zfsmDiagReplicaSchedules($ctx) {
 		$named = $job['server'] === '' || strpos($job['dest'], '/') !== false ? zfsmDiagNamed($job['dest']) : zfsmDiagToken($job['dest']);
 		$dest = $named.($job['server'] === '' ? '' : ' on server '.$job['server']);
 		$whose = $job['dataset'] === '' ? '(every dataset)' : zfsmDiagNamed($job['dataset']);
-		$under = $job['every'] === 'none' ? '(no copies)' : zfsmDiagNamed(rtrim($job['dest'], '/')).'/ (each dataset under it)'.($job['server'] !== '' ? ' on server '.$job['server'] : '');
-		$what = zfsmScheduleCopiesUnder($job) ? array($whose, $under) : (zfsmScheduleSnapshotsOnly($job) ? array($whose, '(snapshots only)') : array(zfsmDiagNamed($job['dataset']), $dest));
+		$commands = zfsmScheduleCommandsOf($job) ? ', with commands' : '';
+		$under = $job['every'] === 'none' ? '(no copies)' : zfsmDiagNamed(rtrim($job['dest'], '/')).'/ (each dataset under it'.$commands.')'.($job['server'] !== '' ? ' on server '.$job['server'] : '');
+		$what = zfsmScheduleCopiesUnder($job) ? array($whose, $under) : (zfsmScheduleSnapshotsOnly($job) ? array($whose, '(snapshots only'.$commands.')') : array(zfsmDiagNamed($job['dataset']), $dest));
 		// A folder's path alone in its field: the rewrite reads it to the tab.
-		$what = zfsmScheduleFolders($job) ? array($whose.' (folder copies, '.$job['folder'].')', $job['dest']) : $what;
+		$what = zfsmScheduleFolders($job) ? array($whose.' (folder copies, '.$job['folder'].zfsmReplicaTargetOn($job).')', $job['dest']) : $what;
 		$runs = zfsmScheduleTimed($job['every']);
 		$failures = zfsmScheduleProblems($job);
 		$last = zfsmScheduleLast($id);
@@ -388,7 +389,7 @@ function zfsmDiagReplicaReceive($ctx) {
 	return $text.zfsmDiagSection('sender keys in root\'s authorized_keys', $senders !== '' ? $senders : '(none)');
 }
 
-// The sending side: whether this server has its key (only the public half's fingerprint goes in), the servers and ZFS hosts it sends
+// The sending side: whether this server has its key (only the public half's fingerprint goes in), the servers and hosts it sends
 // to and the host key pinned for each.
 function zfsmDiagReplicaSend($ctx) {
 	$dir = zfsmReplicaSshDir();
@@ -401,7 +402,7 @@ function zfsmDiagReplicaSend($ctx) {
 	$hosts = zfsmDiagReplicaList($dir, 'hosts');
 	$wrong = array(
 		'this server\'s sending key has lost its public half; Make This Server\'s Key in Settings restores it' => $private && $public === null,
-		'this server\'s name can\'t be a sender\'s name, so no server or ZFS host can be given its key line' => $name === null && ($private || $servers['rows'] !== '' || $hosts['rows'] !== ''),
+		'this server\'s name can\'t be a sender\'s name, so no server or host can be given its key line' => $name === null && ($private || $servers['rows'] !== '' || $hosts['rows'] !== ''),
 	) + $servers['wrong'] + $hosts['wrong'];
 	array_map('zfsmDiagFinding', array_keys(array_filter($wrong)));
 	return 'this server\'s name as a sender: '.($name ?? (zfsmReadWhole('file_get_contents', zfsmReplicaIdentFile()) === false ? zfsmDiagUnread('(none: ident.cfg could not be read)') : '(none: the name in ident.cfg is not '.ZFSM_REPLICA_NAME_RULE.')'))."\n"
@@ -410,10 +411,10 @@ function zfsmDiagReplicaSend($ctx) {
 		.'key copies in RAM: '.count(glob(zfsmJobDir('replica-send').'/ssh-*') ?: array())."\n"
 		.$servers['unused'].$hosts['unused']."\n"
 		.zfsmDiagSection('servers this one sends to (name, address, port, pinned host key)', $servers['shown'])
-		.zfsmDiagSection('ZFS hosts this one sends to (name, address, port, user, pinned host key)', $hosts['shown']);
+		.zfsmDiagSection('hosts this one sends to (name, address, port, user, pinned host key)', $hosts['shown']);
 }
 
-// $list's records as rows (name, address, port, a ZFS host's user, the host key's fingerprint), each name and user but root a word the
+// $list's records as rows (name, address, port, a host's user, the host key's fingerprint), each name and user but root a word the
 // bundle replaces: array('rows', 'shown' as its section shows them, the 'unused' records' line, and what is 'wrong' with it as findings).
 function zfsmDiagReplicaList($dir, $list) {
 	$read = zfsmReplicaRemotesRead($list);

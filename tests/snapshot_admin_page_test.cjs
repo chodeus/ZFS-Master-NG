@@ -13,17 +13,21 @@ const list = fs.readFileSync(path.join(frontend, 'ZFSMSnapshotList.js'), 'utf8')
 
 const footer = page.match(/<div class="zfsm-footer">[\s\S]*?<\/div>/);
 const thead = page.match(/<thead>[\s\S]*?<\/thead>/);
+const keptHead = /<\?php if \(\$snapshot_kept\): \?>(<th>Kept as<\/th>)<\?php endif; \?>/;
 const tools = page.match(/<div class="zfsm-snap-tools">[\s\S]*?<\/div>/);
 assert.ok(footer && thead && tools, 'header, filter bar and footer found in the page');
+assert.match(thead[0], keptHead, 'the header has Kept as only when a rule counts a listed snapshot');
 const bar = tools[0].replace(/<\?php[\s\S]*?\?>/g, '');
 
-// [name, used bytes, created epoch, used as shown, dataset, note], in the order zfs listed them. With children the page lists whole names.
-function load(snapshots, {children = false} = {}) {
-  const rows = snapshots.map(([name, used, created, usedText = '', dataset = 'tank/data', note = '']) => [children ? dataset+'@'+name : name, name, used, created, usedText, dataset, note]).map(([listed, name, used, created, usedText, dataset, note]) => `<tr data-snapshot="${listed}" data-automatic="${/^(autosnap_|syncoid_)/.test(name) ? 1 : 0}" data-note="${note}">`
+// [name, used bytes, created epoch, used as shown, dataset, note, kept as], in the order zfs listed them. With children the page lists whole
+// names; with kept it has the Kept as column.
+function load(snapshots, {children = false, kept = false} = {}) {
+  const rows = snapshots.map(([name, used, created, usedText = '', dataset = 'tank/data', note = '', keeps = '']) => [children ? dataset+'@'+name : name, name, used, created, usedText, dataset, note, keeps]).map(([listed, name, used, created, usedText, dataset, note, keeps]) => `<tr data-snapshot="${listed}" data-automatic="${/^(autosnap_|syncoid_)/.test(name) ? 1 : 0}" data-note="${note}">`
     + `<td><input class="snapl-check" type="checkbox" value="${dataset}@${name}"></td><td data-text="${listed}">${listed}</td><td class="zfsm-snap-note" data-text="${note}"><span title="${note}">${note}</span></td>`
+    + (kept ? `<td title="" data-text="${keeps}">${keeps}</td>` : '')
     + `<td class="num" data-text="${used}">${usedText}</td><td class="num" data-text="0"></td><td class="num" data-text="0"></td>`
     + `<td data-text="${created}"></td><td></td></tr>`).join('');
-  const {window} = new JSDOM(`<!doctype html><body>${snapshots.length ? bar : ''}<table class="zfsm-snap-table">${thead[0]}<tbody id="zpools">${rows}</tbody></table>${footer[0]}</body>`, {runScripts: 'outside-only'});
+  const {window} = new JSDOM(`<!doctype html><body>${snapshots.length ? bar : ''}<table class="zfsm-snap-table">${thead[0].replace(keptHead, kept ? '$1' : '')}<tbody id="zpools">${rows}</tbody></table>${footer[0]}</body>`, {runScripts: 'outside-only'});
   window.eval(fs.readFileSync(jquery, 'utf8'));
   window.eval(list + '\nzfsmInitSnapshotList();');
   const $ = window.$;
@@ -117,6 +121,16 @@ await noted.sortBy(2);
 const byNote = noted.shown();
 await noted.sortBy(2);
 assert.deepEqual([byNote.join(), noted.shown().join()].sort(), ['a,b,c', 'c,b,a'], 'Note sorts by the note, both ways');
+
+// With the Kept as column, after Note: it sorts by what it says, and Created still starts the list and Actions still doesn't sort.
+const keeps = load([['a', 900, 3, '', 'tank/data', '', 'newest'], ['b', 10, 1, '', 'tank/data', '', 'weekly'], ['c', 2048, 2, '', 'tank/data', '', 'daily']], {kept: true});
+assert.deepEqual(keeps.shown(), ['b', 'c', 'a'], 'with Kept as too it starts oldest first');
+const still = keeps.window.$('.zfsm-snap-table thead th').map(function(index) { return this.classList.contains('sorter-false') ? index : null; }).get();
+assert.deepEqual(Array.from(still), [0, 8], 'and only the tick box and Actions columns do not sort');
+await keeps.sortBy(3);
+const byRule = keeps.shown();
+await keeps.sortBy(3);
+assert.deepEqual([byRule.join(), keeps.shown().join()].sort(), ['b,a,c', 'c,a,b'], 'Kept as sorts by its text, both ways');
 
 // With child datasets: Delete works on one dataset's snapshots, and the filter matches the dataset too.
 const family = [['daily', 5, 1, '', 'tank/a'], ['daily', 6, 2, '', 'tank/b'], ['weekly', 7, 3, '', 'tank/b']];
@@ -393,8 +407,8 @@ assert.deepEqual([failedSwitch.result.body, failedSwitch.result.icon], ['  t
 
 // Copy: the clipboard API where the page is secure, the older copy command where it is plain HTTP or the API fails; the field stays selected.
 const copying = load([]);
-copying.window.eval(pageFunction('function copyPreviewPath('));
-const copyCase = async ({secure, api, older}) => {
+copying.window.eval(fs.readFileSync(path.join(frontend, 'ZFSMDialogs.js'), 'utf8'));
+const copyCase = async ({secure, api, older, then}) => {
   const {window} = copying;
   window.document.body.insertAdjacentHTML('beforeend', '<div id="copy-case"><input id="zfsm-preview-path" readonly value="/mnt/zfsm-preview/tank/data-preview-a"> <button type="button">Copy</button></div>');
   const writes = [];
@@ -402,19 +416,28 @@ const copyCase = async ({secure, api, older}) => {
   Object.defineProperty(window.navigator, 'clipboard', {value: api && {writeText: text => { writes.push(text); return api === 'ok' ? Promise.resolve() : Promise.reject(new Error('denied')); }}, configurable: true});
   window.document.execCommand = command => { if (older === 'throws') throw new Error(command); writes.push(command); return older; };
   const button = window.document.querySelector('#copy-case button');
-  window.copyPreviewPath(button);
-  await new Promise(resolve => window.setTimeout(resolve, 0));
   const field = window.document.getElementById('zfsm-preview-path');
+  const timers = [];
+  window.setTimeout = (run, wait) => timers.push({run, wait});
+  window.clearTimeout = timer => { if (timer) timers[timer - 1] = null; };
+  const click = async () => { window.zfsmCopyField(button, field); await new Promise(resolve => setTimeout(resolve, 0)); };
+  await click();
   const said = [button.textContent, writes, field.selectionStart === 0 && field.selectionEnd === field.value.length];
+  if (then) { window.document.execCommand = () => then === 'copied'; await click(); }
+  const waits = timers.filter(Boolean);
+  waits.forEach(timer => timer.run());
+  said.push([waits.map(timer => timer.wait), button.textContent]);
   window.document.getElementById('copy-case').remove();
   return said;
 };
 const copied = '/mnt/zfsm-preview/tank/data-preview-a';
-assert.deepEqual(await copyCase({secure: true, api: 'ok', older: true}), ['Copied', [copied], true], 'a secure page copies through the clipboard API');
-assert.deepEqual(await copyCase({secure: true, api: 'denied', older: true}), ['Copied', [copied, 'copy'], true], 'a refused API falls back to the copy command');
-assert.deepEqual(await copyCase({secure: false, api: 'ok', older: true}), ['Copied', ['copy'], true], 'plain HTTP uses the copy command');
-assert.deepEqual(await copyCase({secure: false, api: null, older: false}), ['Select it and copy', ['copy'], true], 'a copy command that did nothing says so, the path selected');
-assert.deepEqual(await copyCase({secure: false, api: null, older: 'throws'}), ['Select it and copy', [], true], 'and so does one that throws');
+assert.deepEqual(await copyCase({secure: true, api: 'ok', older: true}), ['Copied', [copied], true, [[3000], 'Copy']], 'a secure page copies through the clipboard API, and the button is Copy again 3 seconds later');
+assert.deepEqual(await copyCase({secure: true, api: 'denied', older: true}), ['Copied', [copied, 'copy'], true, [[3000], 'Copy']], 'a refused API falls back to the copy command');
+assert.deepEqual(await copyCase({secure: false, api: 'ok', older: true}), ['Copied', ['copy'], true, [[3000], 'Copy']], 'plain HTTP uses the copy command');
+assert.deepEqual(await copyCase({secure: false, api: null, older: false}), ['Select it and copy', ['copy'], true, [[], 'Select it and copy']], 'a copy command that did nothing says so, the path selected');
+assert.deepEqual(await copyCase({secure: false, api: null, older: 'throws'}), ['Select it and copy', [], true, [[], 'Select it and copy']], 'and so does one that throws');
+assert.deepEqual((await copyCase({secure: false, api: null, older: true, then: 'failed'})).pop(), [[], 'Select it and copy'], 'a second click that copies nothing keeps its own words past the first one\'s 3 seconds');
+assert.deepEqual((await copyCase({secure: false, api: null, older: true, then: 'copied'})).pop(), [[3000], 'Copy'], 'a second copy starts its own 3 seconds');
 
 // The row's icons act as buttons: Enter and Space press them, other keys pass through.
 const keys = load([['a', 1, 1]]);

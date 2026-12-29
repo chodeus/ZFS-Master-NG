@@ -154,7 +154,8 @@ function zfsmSwitchBackTidy($plan, $mount) {
 		if ($path['error'] === '') $folders[] = $path['value'].'/'.basename($child);
 	}
 	rsort($folders, SORT_STRING);
-	foreach (array_merge($folders, array($root)) as $folder) @rmdir($folder);
+	foreach ($folders as $folder) @rmdir($folder);
+	zfsmPreviewTidy($root);
 }
 
 // zfsmScheduleCopiesHold's replication locks of each of $tops, onto $held, which the caller lets go; '' or why one could not be had.

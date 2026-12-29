@@ -1,5 +1,5 @@
 <?php
-// What a run of copies under a dataset (ZFSMScheduleCopies.php) says: its line in the log, and its notification.
+// What a run of copies under a dataset (ZFSMScheduleCopies.php) says: its line in the log, and its notification's lines.
 
 // A run's line: how many it copied and left out ($left: zfsmScheduleLeaveOutRan's), its $reasons, the first news, the first problems.
 function zfsmScheduleCopiesSaid($under, $made, $left, $reasons, $problems, $news = array()) {
@@ -22,7 +22,7 @@ function zfsmScheduleCopiesReasons($again, $long, $waiting, $awaited, $held, $un
 }
 
 // Of $ran, each array(a dataset, whether it was copied, what zfsmScheduleCopiesOne said, its line): the datasets copied, those of them with a
-// problem, those whose copy was rolled back, the problems, the news (a rollback in a run that worked), a notification's lines, problems first.
+// problem, those whose copy was rolled back, the problems, the news (a rollback in a run that worked), a notification's lines of the problems and of the news.
 function zfsmScheduleCopiesTold($ran) {
 	$copied = $wrong = $rolled = $problems = $news = $lines = $good = array();
 	foreach ($ran as list($zdataset, $made, $said, $line)) {
@@ -38,15 +38,7 @@ function zfsmScheduleCopiesTold($ran) {
 			$good[] = $line;
 		}
 	}
-	return array($copied, $wrong, $rolled, $problems, $news, array_merge($lines, $good));
-}
-
-// A run's notification (zfsmScheduleNotice). Its short text, all that Unraid's page and most agents show: $count, whether some could not be read,
-// how many a check $held, and the first of the datasets $named under each heading. Its lines: five of $lines, then $reasons.
-function zfsmScheduleCopiesNotice($count, $named, $held, $unread, $lines, $reasons) {
-	$count .= ($unread ? '. Not every dataset could be read' : '').($held > 0 ? '. Waiting for a parity operation to end: '.$held : '');
-	foreach (array_map('array_values', array_filter($named)) as $what => $names) $count .= '. '.$what.': '.$names[0].(count($names) > 1 ? ' and '.(count($names) - 1).' more' : '');
-	return array($count, array_merge(array_slice($lines, 0, 5), count($lines) > 5 ? array('and '.(count($lines) - 5).' more') : array(), $reasons));
+	return array($copied, $wrong, $rolled, $problems, $news, array($lines, $good));
 }
 
 // $text, what the run of $zdataset to $zdest on $target said (zfsmRunReplicate), or why it had none, as a line: the dataset, then why it was not

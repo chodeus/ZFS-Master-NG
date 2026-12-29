@@ -93,7 +93,7 @@ same(array(null, 'On nas the copy would be backup/replicas/tower/'.$deep.', whic
 same('', zfsmScheduleShown('zfsmScheduleCopiesUnder')['server'], 'Settings shows This server while it is off');
 $reset();
 $wrong = array(
-	array('copies', null, 'gone', 'Nothing was saved: No server or ZFS host here is named gone'),
+	array('copies', null, 'gone', 'Nothing was saved: No server or host here is named gone'),
 	array('copies', null, 'bad name!', 'Nothing was saved: A server\'s name is '.ZFSM_REPLICA_NAME_RULE),
 	array('', null, 'nas', 'Nothing was saved: under Copy Under, name a dataset to hold them inside the area nas gives this server, such as backup'),
 	array('copies', 0, 'nas', 'Nothing was saved: leave Copy Keeps empty: what a copy on a server with ZFS Master NG keeps, its Keep Replicas decides'),
@@ -108,7 +108,7 @@ same(array('saved' => true, 'why' => '', 'said' => 'Saved: a copy of each of 2 d
 same(array('dataset' => '', 'dest' => 'copies/', 'server' => 'nas', 'every' => 'hourly', 'keep' => 1), array_intersect_key($job, array_flip(array('dataset', 'dest', 'server', 'every', 'keep'))), 'as the record');
 same(array('copies/', 'nas'), array(zfsmScheduleShown('zfsmScheduleCopiesUnder')['dest'], zfsmScheduleShown('zfsmScheduleCopiesUnder')['server']), 'Settings shows it');
 same('', zfsmScheduleCopiesNot(array('dest' => 'tank/') + $job, array(), 'tank/data', array('off', '/mnt/tank/data', false), $name(1800000000)), 'a pool here named as its Copy Under is copied: the copies go on nas');
-same(array(array('Copies', 'Every dataset', 'under copies on server nas', 'every hour at :'.sprintf('%02d', $job['minute']), 'Not since the server started', 'the newest 1', '[Run Now]')), zfsmTestScheduleRows(zfsmSchedulesHtml($cfg)), 'the list names the server');
+same(array(array('Copies', 'Every dataset', 'under copies on server nas', 'every hour at :'.sprintf('%02d', $job['minute']), 'Not since the server started', 'the newest 1', '[Run Now] [Edit]')), zfsmTestScheduleRows(zfsmSchedulesHtml($cfg)), 'the list names the server');
 same(array(array(), array()), array($read('ssh.log'), $calls('(snapshot|send|receive|create)')), 'no ssh, and nothing copied on saving');
 // Inside nas's area Copy Under's first part is no pool: it takes the names a repeat to nas takes (zfsmReplicaTargetDest).
 same(array('', '', ''), array_map(function($under) use ($cfg) { return zfsmScheduleCopiesSave($under, 'hourly', '', '', 1, $cfg, null, 'nas')['why']; }, array('2026', 'my copies', '_copies')), 'Copy Under on nas named as no pool is');
@@ -195,7 +195,7 @@ putenv('ZFSM_TEST_SERVE='.$work.'/lost_serve.php');
 $reset();
 same(1, zfsmScheduleRun($id, $cfg, $t + 12600), 'a run that loses nas');
 same(array('zfsm-replica 1 hello'), $read('lost'), 'asks nas once after');
-same(1, $logged('/ Schedule '.$id.': Scheduled copies under copies on server nas: 1 of 3 dataset\(s\) copied\. .*tank\/san\/kid and the datasets after it were not copied: .*It is tried again in \d+ seconds/'), 'and says the rest wait');
+same(1, $logged('/ Schedule '.$id.': Scheduled copies under copies on server nas: 1 of 3 dataset\(s\) copied\. .*tank\/san\/kid and the datasets after it were not copied: .*It can be tried again in \d+ seconds/'), 'and says the rest wait');
 putenv('ZFSM_TEST_SERVE='.__DIR__.'/fixtures/fake_ssh_serve.php');
 @unlink($work.'/lost');
 $pool('datasets', array_values(preg_grep('~^(backup/replicas/tower/copies/)?tank/da\t~', $read('pool/datasets'), PREG_GREP_INVERT)));
@@ -311,7 +311,7 @@ $dialog = function($copies, $snapshots = 'default') use ($cfg) {
 $solo = function() use ($stored) { return array_values(array_filter($stored(), function($job) { return $job['dataset'] === 'tank/solo' && zfsmScheduleCopiesUnder($job); })); };
 $before = $stored();
 $reset();
-same(array('Nothing was saved: Replication: No server or ZFS host here is named gone', 'Nothing was saved: Replication: leave Copy Keeps empty: what a copy on a server with ZFS Master NG keeps, its Keep Replicas decides',
+same(array('Nothing was saved: Replication: No server or host here is named gone', 'Nothing was saved: Replication: leave Copy Keeps empty: what a copy on a server with ZFS Master NG keeps, its Keep Replicas decides',
 	'Nothing was saved: Replication: under Copy Under, name a dataset to hold them inside the area nas gives this server, such as backup'),
 	array($dialog(array('server' => 'gone'))['why'], $dialog(array('copy_keeps' => 0))['why'], $dialog(array('under' => ''))['why']), 'what is wrong is said');
 same($before, $stored(), 'and nothing is saved');
@@ -353,12 +353,12 @@ putenv('ZFSM_TEST_SERVE='.__DIR__.'/fixtures/fake_ssh_serve.php');
 
 // nas removed since: it stays picked, and Snapshots saves beside the copies as saved; changed copies are refused.
 same('', zfsmReplicaRemoteRemove('nas'), 'nas removed');
-same(array('nas', array('nas'), 'No server or ZFS host here is named nas'), array($shown()['server'], $shown()['servers'], $shown()['skipped']), 'nas stays picked, and the dialog says it is gone');
-same('No server or ZFS host here is named nas', zfsmScheduleDialogCopies('tank', zfsmScheduleRead()['valid'], $listed)['skipped'], 'as for Default, following Replicate Every Dataset on nas');
+same(array('nas', array('nas'), 'No server or host here is named nas'), array($shown()['server'], $shown()['servers'], $shown()['skipped']), 'nas stays picked, and the dialog says it is gone');
+same('No server or host here is named nas', zfsmScheduleDialogCopies('tank', zfsmScheduleRead()['valid'], $listed)['skipped'], 'as for Default, following Replicate Every Dataset on nas');
 $kept = $dialog(array(), 'none');
-same(array(true, array('nas'), 1), array($kept['saved'], array_column($solo(), 'server'), preg_match('/; no run copies while no server or ZFS host here is named nas$/', $kept['said'])),
+same(array(true, array('nas'), 1), array($kept['saved'], array_column($solo(), 'server'), preg_match('/; no run copies while no server or host here is named nas$/', $kept['said'])),
 	'Snapshots None saves beside the copies as saved, and says no run copies them: '.$kept['said']);
-same('Nothing was saved: Replication: No server or ZFS host here is named nas', $dialog(array('keep' => 2), 'none')['why'], 'changed copies are refused');
+same('Nothing was saved: Replication: No server or host here is named nas', $dialog(array('keep' => 2), 'none')['why'], 'changed copies are refused');
 // The list of servers unreadable: said in the dialog, and changed copies refused.
 file_put_contents(zfsmReplicaSshDir().'/remotes.json', 'not a list');
 same(array(array('nas'), zfsmReplicaRemotesUnreadable(), zfsmReplicaRemotesUnreadable()), array($shown()['servers'], $shown()['servers_error'] ?? null, $shown()['skipped']), 'the dialog says the servers can\'t be read, and so the copies as saved stop');

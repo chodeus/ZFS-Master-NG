@@ -34,10 +34,15 @@ same(array('list', '-H', '-o', 'name,type', 'backup/replicas/tower/data'), $chec
 same(array('list', '-H', '-p', '-d', '1', '-t', 'snapshot', '-o', 'name,guid,createtxg', '-s', 'createtxg', 'backup/replicas/tower/data'), $check($req('snapshots', 'backup/replicas/tower/data')), 'snapshots lists a copy\'s snapshots');
 same(array('get', '-H', '-p', '-o', 'value', 'receive_resume_token', 'backup/replicas/tower/data'), $check($req('token', 'backup/replicas/tower/data')), 'token reads a copy\'s resume token');
 same(array('create', '-o', 'canmount=off', '-o', 'readonly=on', '-o', 'zfs.master:holder=on', 'backup/replicas/tower/backup'), $check($req('holder', 'backup/replicas/tower/backup')), 'holder makes one empty dataset, unmounted and read-only, to hold copies');
-same(array(array('get', '-H', '-p', '-o', 'property,value,source', 'encryption,keystatus,zfs.master:raw', 'backup/replicas/tower'), array('get', '-H', '-p', '-o', 'property,value,source', 'encryption,keystatus,zfs.master:raw', 'backup/replicas/tower/data')),
+same(array(array('get', '-H', '-p', '-o', 'property,value,source', 'encryption,encryptionroot,keystatus,zfs.master:raw', 'backup/replicas/tower'), array('get', '-H', '-p', '-o', 'property,value,source', 'encryption,encryptionroot,keystatus,zfs.master:raw', 'backup/replicas/tower/data')),
 	array($check($req('crypt', 'backup/replicas/tower')), $check($req('crypt', 'backup/replicas/tower/data'))), 'crypt reads the encryption and the mark of the area, which a new copy takes, or of a copy');
 same(array('receive', '-s', '-u', '-o', 'readonly=on', '-x', 'mountpoint', '-x', 'volmode', '-x', 'setuid', '-x', 'devices', '-x', 'exec', '-x', 'sharenfs', '-x', 'sharesmb', '-x', 'snapdev', 'backup/replicas/tower/my data'), $check($req('receive', 'backup/replicas/tower/my data')), 'receive takes a stream read-only, never -F, and the stream can\'t set what the area holds off');
 same(array('receive', '-s', '-u', '-o', 'readonly=on', '-x', 'mountpoint', '-x', 'volmode', '-x', 'setuid', '-x', 'devices', '-x', 'exec', '-x', 'sharenfs', '-x', 'sharesmb', '-x', 'snapdev', 'backup/replicas/tower/z'), $check($req('receive-zstd', 'backup/replicas/tower/z')), 'receive-zstd runs the same receive, behind zstd -d');
+// receive's second value names the snapshot in the area a clone's copy becomes a clone of; whole, one that stops part-way starts again (no -s).
+$origin = function($origin, $whole = '', $verb = 'receive') { return 'zfsm-replica 1 '.$verb.' '.bin2hex('backup/replicas/tower/z').' '.bin2hex($origin).$whole; };
+$with_origin = array('-u', '-o', 'readonly=on', '-x', 'mountpoint', '-x', 'volmode', '-x', 'setuid', '-x', 'devices', '-x', 'exec', '-x', 'sharenfs', '-x', 'sharesmb', '-x', 'snapdev', '-o', 'origin=backup/replicas/tower/my data@a b', 'backup/replicas/tower/z');
+same(array(array_merge(array('receive', '-s'), $with_origin), array_merge(array('receive', '-s'), $with_origin), array_merge(array('receive'), $with_origin)),
+	array($check($origin('backup/replicas/tower/my data@a b')), $check($origin('backup/replicas/tower/my data@a b', '', 'receive-zstd')), $check($origin('backup/replicas/tower/my data@a b', ' whole'))), 'a clone\'s receive names its origin');
 // note gives a copy's snapshot the note the sender's zfsmReplicaRequest carries, line breaks kept, up to 255 characters of 4 bytes.
 $note_req = function($snapshot, $note) { return 'zfsm-replica 1 note '.bin2hex($snapshot).' '.bin2hex($note); };
 $widest = str_repeat("\u{1F600}", 255);
@@ -57,6 +62,17 @@ $refused = array(
 	'a tab' => array("zfsm-replica 1\thello", 'Not a replication request'),
 	'two spaces' => array('zfsm-replica 1  hello', 'Not a replication request'),
 	'an extra word' => array('zfsm-replica 1 receive '.$data.' filesystem', 'Not a replication request'),
+	'whole with no origin' => array('zfsm-replica 1 receive '.$data.' whole', 'Not a replication request'),
+	'an extra word after an origin' => array($origin('backup/replicas/tower/data@a', ' force'), 'Not a replication request'),
+	'an origin outside the area' => array($origin('backup/replicas/other/data@a'), 'backup/replicas/other/data@a is not inside backup/replicas/tower'),
+	'an origin in the live pool' => array($origin('backup/private@a'), 'backup/private@a is not inside backup/replicas/tower'),
+	'a snapshot of the area itself' => array($origin('backup/replicas/tower@a'), 'backup/replicas/tower@a is not inside backup/replicas/tower'),
+	'an origin that is no snapshot' => array($origin('backup/replicas/tower/data'), 'Not a snapshot name'),
+	'an origin that climbs out' => array($origin('backup/replicas/tower/../other@a'), 'Not a snapshot name'),
+	'an origin that adds an option' => array($origin("backup/replicas/tower/data@a\n-F"), 'Not a snapshot name'),
+	'an origin of half a byte' => array('zfsm-replica 1 receive '.$data.' '.$data.'a', 'Not a snapshot name'),
+	'a copy outside the area with an origin' => array('zfsm-replica 1 receive '.bin2hex('backup/replicas/other/data').' '.bin2hex('backup/replicas/tower/data@a'), 'backup/replicas/other/data is not inside backup/replicas/tower'),
+	'an origin for another verb' => array('zfsm-replica 1 holder '.$data.' '.bin2hex('backup/replicas/tower/data@a'), 'Not a replication request'),
 	'uppercase hex' => array('zfsm-replica 1 exists '.strtoupper($data), 'Not a replication request'),
 	'a name longer than ZFS allows' => array($req('exists', 'backup/replicas/tower/'.str_repeat('x', 240)), 'Not a replication request'),
 	'hello with a name' => array('zfsm-replica 1 hello '.$data, 'Not a replication request'),
@@ -144,12 +160,12 @@ chmod($work.'/racebin2/zfs', 0755);
 putenv('ZFSM_TEST_BIN_DIR='.$work.'/racebin2');
 same(array(0, "zfsm-replica 1\narea backup/replicas/raced2\n", ''), $serve('zfsm-replica 1 hello', '/dev/null', 'backup/replicas/raced2'), 'and one whose read misses an area made just after it');
 putenv('ZFSM_TEST_BIN_DIR='.dirname($fake_zfs));
-same(array(0, "backup/replicas/tower\tfilesystem\nholder\ncrypt\nnote\n", ''), $serve($req('exists', 'backup/replicas/tower')), 'exists of the area answers with its name and type, and that this server makes holders, reads encryption and takes notes from Replicate');
-same(array(0, "encryption\toff\t-\nkeystatus\t-\t-\nzfs.master:raw\t-\t-\n", ''), $serve($req('crypt', 'backup/replicas/tower')), 'crypt answers with zfs\'s own lines');
+same(array(0, "backup/replicas/tower\tfilesystem\nholder\ncrypt\nnote\nclone\n", ''), $serve($req('exists', 'backup/replicas/tower')), 'exists of the area answers with its name and type, and that this server makes holders, reads encryption and takes notes from Replicate');
+same(array(0, "encryption\toff\t-\nencryptionroot\t-\t-\nkeystatus\t-\t-\nzfs.master:raw\t-\t-\n", ''), $serve($req('crypt', 'backup/replicas/tower')), 'crypt answers with zfs\'s own lines');
 same(1, $serve($req('exists', 'backup/replicas/tower/data'))[0], 'and fails for a copy not there yet');
 same(array(0, '', ''), $serve($req('receive', 'backup/replicas/tower/data'), $work.'/stream'), 'a stream is received');
 same(array('receive -s -u -o readonly=on -x mountpoint -x volmode -x setuid -x devices -x exec -x sharenfs -x sharesmb -x snapdev -o zfs.master:raw=off backup/replicas/tower/data'), $calls('receive'), 'with the fixed receive, marked: its stream isn\'t raw');
-same(array(0, "encryption\toff\t-\nkeystatus\t-\t-\nzfs.master:raw\toff\tlocal\n", ''), $serve($req('crypt', 'backup/replicas/tower/data')), 'crypt reads the mark on the copy');
+same(array(0, "encryption\toff\t-\nencryptionroot\t-\t-\nkeystatus\t-\t-\nzfs.master:raw\toff\tlocal\n", ''), $serve($req('crypt', 'backup/replicas/tower/data')), 'crypt reads the mark on the copy');
 same(array(0, "backup/replicas/tower/data@a\t11\t101\n", ''), $serve($req('snapshots', 'backup/replicas/tower/data')), 'snapshots lists what the copy now holds');
 same(array(0, "-\n", ''), $serve($req('token', 'backup/replicas/tower/data')), 'token reads no stopped run');
 same(array(0, '', ''), $serve(zfsmReplicaRequest('note', 'backup/replicas/tower/data@a', "Before the update\nand after")), 'note gives the copy\'s snapshot its note');
@@ -178,6 +194,8 @@ same(312, strlen($record()), 'a first record is 312 bytes');
 same('', zfsmReplicaStreamCheck($record()), 'a filesystem\'s stream');
 same('', zfsmReplicaStreamCheck($record(0xc, 0x11, 3)), 'a volume\'s, with the flags and feature bits real streams carry');
 same('A clone\'s stream is not accepted', zfsmReplicaStreamCheck($record(0xd, 0x11)), 'a clone\'s stream, which would hold a snapshot outside the area as its origin');
+same(array('', 'Not a clone\'s stream'), array(zfsmReplicaStreamCheck($record(0xd, 0x11), true), zfsmReplicaStreamCheck($record(0xc, 0x11), true)), 'taken when the request names its origin, as any other stream then is not');
+same(array('', 'Not a clone\'s stream'), array(zfsmReplicaStreamCheck($record(0xd, 0x11 | 1 << 22)), zfsmReplicaStreamCheck($record(0xc, 0x11 | 1 << 22), true)), 'nor needed by one carried on, which zfs takes only into the part-received copy');
 same('A stream of several datasets (zfs send -R or -p) is not accepted', zfsmReplicaStreamCheck($record(0, 2)), 'a package of streams');
 same('Not a send stream', zfsmReplicaStreamCheck(substr($record(), 0, 311)), 'a short one');
 same('Not a send stream', zfsmReplicaStreamCheck($record(0, 1, 2, 0x2F5BACBAD)), 'a wrong magic');
@@ -224,10 +242,10 @@ foreach (array('stream', 'clone') as $name) exec(escapeshellarg($zstd).' -q -c <
 @unlink($work.'/calls.log');
 same(array(1, '', "This server needs zstd and prlimit to read a compressed stream\n"), $serve($req('receive-zstd', 'backup/replicas/tower/z'), $work.'/stream.zst'), 'without zstd here, receive-zstd is refused');
 putenv('ZFSM_TEST_BIN_DIR='.$work.'/zbin');
-same(array(0, "backup/replicas/tower\tfilesystem\nholder\ncrypt\nnote\n", ''), $serve($req('exists', 'backup/replicas/tower')), 'with zstd but no prlimit to cap it, exists of the area says nothing of zstd');
+same(array(0, "backup/replicas/tower\tfilesystem\nholder\ncrypt\nnote\nclone\n", ''), $serve($req('exists', 'backup/replicas/tower')), 'with zstd but no prlimit to cap it, exists of the area says nothing of zstd');
 same(array(1, '', "This server needs zstd and prlimit to read a compressed stream\n"), $serve($req('receive-zstd', 'backup/replicas/tower/z'), $work.'/stream.zst'), 'and receive-zstd is refused');
 symlink($prlimit, $work.'/zbin/prlimit');
-same(array(0, "backup/replicas/tower\tfilesystem\nzstd\nholder\ncrypt\nnote\n", ''), $serve($req('exists', 'backup/replicas/tower')), 'with it, exists of the area says so');
+same(array(0, "backup/replicas/tower\tfilesystem\nzstd\nholder\ncrypt\nnote\nclone\n", ''), $serve($req('exists', 'backup/replicas/tower')), 'with it, exists of the area says so');
 same(array(0, "backup/replicas/tower/data\tfilesystem\n", ''), $serve($req('exists', 'backup/replicas/tower/data')), 'and exists of a copy says nothing more');
 same(array(1, '', "A clone's stream is not accepted\n"), $serve($req('receive-zstd', 'backup/replicas/tower/evil'), $work.'/clone.zst'), 'a clone\'s stream is refused compressed too');
 $plain = $serve($req('receive-zstd', 'backup/replicas/tower/evil'), $work.'/stream');

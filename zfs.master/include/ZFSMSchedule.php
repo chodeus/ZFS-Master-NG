@@ -6,12 +6,14 @@ require_once __DIR__.'/ZFSMReplicaTarget.php';
 require_once __DIR__.'/ZFSMKeep.php';
 require_once __DIR__.'/ZFSMSnapshotNotes.php';
 require_once __DIR__.'/ZFSMScheduleSnapshot.php';
+require_once __DIR__.'/ZFSMScheduleCommands.php';
 require_once __DIR__.'/ZFSMPreview.php';
 require_once __DIR__.'/ZFSMSwitch.php';
 require_once __DIR__.'/ZFSMSwitchSteps.php';
 require_once __DIR__.'/ZFSMSwitchBack.php';
 require_once __DIR__.'/ZFSMSwitchPermanent.php';
 require_once __DIR__.'/ZFSMScheduleCover.php';
+require_once __DIR__.'/ZFSMScheduleUnchanged.php';
 require_once __DIR__.'/ZFSMScheduleCopies.php';
 require_once __DIR__.'/ZFSMScheduleCopiesSaid.php';
 require_once __DIR__.'/ZFSMScheduleCopiesLevels.php';
@@ -21,6 +23,7 @@ require_once __DIR__.'/ZFSMFolder.php';
 require_once __DIR__.'/ZFSMFolderPlace.php';
 require_once __DIR__.'/ZFSMFolderRsync.php';
 require_once __DIR__.'/ZFSMFolderVersions.php';
+require_once __DIR__.'/ZFSMFolderHost.php';
 require_once __DIR__.'/ZFSMScheduleDialog.php';
 require_once __DIR__.'/ZFSMScheduleTakeOver.php';
 require_once __DIR__.'/ZFSMScheduleTakeOverCopies.php';
@@ -30,6 +33,8 @@ require_once __DIR__.'/ZFSMScheduleTakeOverHosts.php';
 require_once __DIR__.'/ZFSMScheduleTakeOverSettle.php';
 require_once __DIR__.'/ZFSMScheduleTakeOverKeep.php';
 require_once __DIR__.'/ZFSMScheduleKeep.php';
+require_once __DIR__.'/ZFSMKeepShown.php';
+require_once __DIR__.'/ZFSMScheduleRepeat.php';
 require_once __DIR__.'/ZFSMScheduleHtml.php';
 require_once __DIR__.'/ZFSMScheduleTimes.php';
 require_once __DIR__.'/ZFSMArray.php';
@@ -77,8 +82,12 @@ function zfsmScheduleValid($job) {
 	if (!is_array($job) || !zfsmScheduleId($job['id'] ?? null)) return false;
 	if (zfsmScheduleFolders($job)) $what = zfsmScheduleFolderValid($job);
 	else $what = ($job['dest'] ?? null) === '' ? zfsmScheduleSnapshotValid($job) : (zfsmScheduleCopiesUnder($job) ? zfsmScheduleCopiesValid($job) : zfsmScheduleCopyValid($job) && zfsmScheduleRepeats($job['every'] ?? null));
-	return $what && zfsmScheduleTimeValid($job) && zfsmKeepValid($job['keep'] ?? 0) && zfsmScheduleCopyKeepsValid($job) && zfsmScheduleTickValid($job, 'decrypted')
-		&& zfsmScheduleTickValid($job, 'remake') && zfsmScheduleTickValid($job, 'replace', true) && zfsmScheduleLeaveOutValid($job) && zfsmScheduleNoteValid($job);
+	return $what && zfsmScheduleTimeValid($job) && zfsmKeepValid($job['keep'] ?? 0) && zfsmScheduleCopyKeepsValid($job) && zfsmScheduleTicksValid($job)
+		&& zfsmScheduleLeaveOutValid($job) && zfsmScheduleNoteValid($job) && zfsmScheduleCommandsValid($job);
+}
+
+function zfsmScheduleTicksValid($job) {
+	return zfsmScheduleTickValid($job, 'decrypted') && zfsmScheduleTickValid($job, 'remake') && zfsmScheduleTickValid($job, 'replace', true);
 }
 
 // A copy's choice saved as $key (Send's Decrypted; remake, If the copy is gone; replace, Replace a copy): only on a copy's schedule,
@@ -250,19 +259,26 @@ function zfsmScheduleRuns($job, $from, $until) {
 	return $runs;
 }
 
-// How far Save and Run Now look ahead for runs whose snapshot names clash.
+// How far Save and Run Now look ahead for runs whose snapshot names clash: two weeks, or two months for set days of the month.
 define('ZFSM_SCHEDULE_CLASH_AHEAD', 14 * 86400 + 3600);
+define('ZFSM_SCHEDULE_CLASH_MONTHS', 62 * 86400 + 3600);
 
-// Why Snapshots Pattern gives one of $job's runs in the next two weeks the name of another snapshot it or a schedule in $jobs
+// The one of the two that fits $jobs, whose runs are compared.
+function zfsmScheduleClashAhead($jobs) {
+	foreach ($jobs as $job) if (zfsmScheduleTimed($job['every']) && count(zfsmScheduleSets($job)[2]) < 31) return ZFSM_SCHEDULE_CLASH_MONTHS;
+	return ZFSM_SCHEDULE_CLASH_AHEAD;
+}
+
+// Why Snapshots Pattern gives one of $job's next runs (zfsmScheduleClashAhead) the name of another snapshot it or a schedule in $jobs
 // sharing a dataset with it takes (or zfsmScheduleStartClash, zfsmScheduleCalledClash), so one of those runs can't take its own; $first: Repeat's run at $now is one. '' when none.
 function zfsmScheduleClash($job, $jobs, $cfg, $now, $first) {
 	if (!zfsmSchedulePatterned($job)) return '';
 	$called = zfsmScheduleCalledClash($job, $cfg, $now);
 	if ($called !== '') return $called;
-	$until = $now + ZFSM_SCHEDULE_CLASH_AHEAD;
+	$others = array_filter($jobs, function($other) use ($job, $jobs) { return $other['id'] !== $job['id'] && zfsmScheduleShare($job, $other, $jobs); });
+	$until = $now + zfsmScheduleClashAhead(array_merge(array($job), $others));
 	$named = $first ? array(zfsmNewSnapshotName($cfg, $now) => 'this run') : array();
-	foreach ($jobs as $other) {
-		if ($other['id'] === $job['id'] || !zfsmScheduleShare($job, $other, $jobs)) continue;
+	foreach ($others as $other) {
 		$start = zfsmScheduleStartClash($job, $other, $cfg, $now);
 		if ($start !== '') return $start;
 		foreach (zfsmScheduleRuns($other, $now, $until) as $at) {
@@ -319,6 +335,8 @@ function zfsmScheduleWhen($job) {
 	if (!zfsmScheduleRepeats($job['every'])) return 'never';
 	if ($job['every'] === 'start') return 'when the array starts';
 	if ($job['every'] === 'called') return 'when a script starts it';
+	$monthly = zfsmScheduleMonthly($job);
+	if ($monthly) return sprintf('on day %d of each month at %02d:%02d', $monthly['date'], $monthly['hour'], $monthly['minute']);
 	if ($job['every'] === 'cron') return 'on the cron line '.$job['cron'];
 	$minute = sprintf('%02d', $job['minute']);
 	if ($job['every'] === 'hourly') return 'every hour at :'.$minute;
@@ -333,7 +351,7 @@ function zfsmScheduleWhen($job) {
 
 function zfsmScheduleKeepText($job) {
 	$kept = zfsmKeepWords($job['keep']);
-	if (zfsmScheduleSnapshotsOnly($job)) return $kept !== '' ? 'keeps '.$kept.' scheduled snapshots of each dataset' : 'keeps all it takes';
+	if (zfsmScheduleSnapshotsOnly($job)) return $kept !== '' ? 'keeps '.$kept.' of each dataset\'s scheduled snapshots' : 'keeps all it takes';
 	$of = zfsmScheduleCopiesUnder($job) ? ' of the snapshots of each dataset it copies' : ' of its snapshots';
 	return ($kept !== '' ? 'keeps '.$kept.$of : 'keeps all its snapshots').zfsmScheduleCopyKeepsText($job);
 }
@@ -350,7 +368,7 @@ function zfsmScheduleAt($every, $time, $days) {
 }
 
 // What the user fixes for $job to make a schedule: a Repeat the page no longer offers, else each wrong time, days, Keep, Copy Keeps,
-// Leave Out or Note, else the copy's name; '' when it makes one.
+// Leave Out, Note or command, else the copy's name; '' when it makes one.
 function zfsmScheduleWrong($job) {
 	if (!zfsmScheduleRepeats($job['every'])) return 'Repeat has no such choice now; reload the page and pick again';
 	$fix = array();
@@ -359,13 +377,9 @@ function zfsmScheduleWrong($job) {
 	if ($job['minute'] < 0) $fix[] = 'set the time it starts at';
 	if ($job['days'] === array()) $fix[] = 'tick at least one day';
 	if (!zfsmKeepValid($job['keep'])) $fix[] = 'under Snapshots to keep, '.zfsmKeepFix();
-	$copy = zfsmScheduleCopyKeepsWrong($job);
-	if ($copy !== '') $fix[] = $copy;
-	$leave = zfsmScheduleLeaveOutWrong($job);
-	if ($leave !== '') $fix[] = $leave;
-	$note = zfsmScheduleNoteWrong($job);
-	if ($note !== '') $fix[] = $note;
-	if (isset($job['replace']) && !zfsmScheduleCopyKept($job)) $fix[] = 'Replace a copy that no longer matches is only for a copy on this server or a ZFS host';
+	$parts = array(zfsmScheduleCopyKeepsWrong($job), zfsmScheduleLeaveOutWrong($job), zfsmScheduleNoteWrong($job), zfsmScheduleCommandsWrong($job));
+	$fix = array_merge($fix, array_values(array_filter($parts, 'strlen')));
+	if (isset($job['replace']) && !zfsmScheduleCopyKept($job)) $fix[] = 'Replace a copy that no longer matches is only for a copy on this server or a host';
 	if ($fix === array() && !zfsmScheduleValid($job)) $fix[] = 'give the copy a name as Replicate does';
 	return implode('; ', $fix);
 }
@@ -414,7 +428,7 @@ function zfsmScheduleAddTo($jobs, &$job) {
 // a dataset with it starts in the same minute (two at once can get one snapshot name). '' when none does.
 function zfsmScheduleSame($jobs, $job) {
 	foreach ($jobs as $other) {
-		if ($other['dataset'] === $job['dataset'] && $other['dest'] === $job['dest'] && $other['server'] === $job['server']) return 'this copy already has a schedule ('.zfsmScheduleWhen($other).'); remove it in Settings first';
+		if ($other['dataset'] === $job['dataset'] && $other['dest'] === $job['dest'] && $other['server'] === $job['server']) return 'this copy already has a schedule ('.zfsmScheduleWhen($other).'); change it with Edit in Settings, or remove it there first';
 	}
 	$named = zfsmScheduleSameName($jobs, $job);
 	if ($named !== '') return $named;
@@ -462,17 +476,21 @@ function zfsmScheduleCopyAt($other, $jobs, $zdest) {
 	return zfsmScheduleCopiesUnder($other) ? zfsmScheduleCopiesOf($other, $jobs, $zdest) : ($other['dest'] === $zdest ? $other['dataset'] : null);
 }
 
-// As zfsmScheduleChange answers: removed once 'saved', even if the crontab could not be rebuilt; not when the schedule its datasets then
-// follow clashes with one saved (zfsmScheduleNewClash, Snapshots Pattern from $cfg), unless its dataset is gone (zfsmDatasetGone).
+// As zfsmScheduleChange answers, and 'said' (zfsmFolderGivenUpSaid): removed once 'saved', whatever the crontab; not when the schedule its datasets
+// then follow clashes with one saved (zfsmScheduleNewClash, Snapshots Pattern from $cfg), unless its dataset is gone (zfsmDatasetGone).
 function zfsmScheduleRemove($id, $cfg) {
-	if (!zfsmScheduleId($id)) return array('saved' => false, 'why' => 'No such schedule');
-	$changed = zfsmScheduleChange(function($jobs) use ($id, $cfg) {
+	if (!zfsmScheduleId($id)) return array('saved' => false, 'why' => 'No such schedule', 'said' => '');
+	$was = null;
+	$after = array();
+	$changed = zfsmScheduleChange(function($jobs) use ($id, $cfg, &$was, &$after) {
 		if (!isset($jobs[$id])) return 'No such schedule; it may have been removed already';
+		$was = $jobs[$id];
 		$after = array_diff_key($jobs, array($id => 0));
 		$clash = zfsmScheduleNewClash($jobs, $after, $cfg);
 		if ($clash !== '' && $jobs[$id]['dataset'] !== '' && zfsmDatasetGone($jobs[$id]['dataset'])) $clash = '';
 		return $clash === '' ? $after : 'Not removed: '.$clash;
 	});
-	if ($changed['saved']) @unlink(zfsmScheduleStateFile($id));
-	return $changed;
+	if (!$changed['saved']) return $changed + array('said' => '');
+	@unlink(zfsmScheduleStateFile($id));
+	return $changed + array('said' => zfsmFolderGivenUpSaid($was, $after, $cfg));
 }

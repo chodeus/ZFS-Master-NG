@@ -362,7 +362,8 @@ same("cannot. Undoing it stopped at tank/data/kid (zfs unmount: cannot unmount '
 	$why, 'an unmount after an undo that fails, named');
 // The undo removes the folder zfs's mount made for the aside (one stands in for it), so its name is free again.
 mkdir($path, 0700, true);
-same(array('cannot. Nothing was switched', false), array(zfsmSwitchUndo(array(), 'cannot', array('folders' => array($path), 'mounted' => array(), 'back' => '')), is_dir($path)), 'the aside\'s folder removed');
+same(array('cannot. Nothing was switched', array('.', '..')), array(zfsmSwitchUndo(array(), 'cannot', array('folders' => array($path), 'mounted' => array(), 'back' => '')), scandir(ZFSM_PREVIEW_ROOT)),
+	'the aside\'s folder removed, and the empty one above it');
 // zfs's busy names who uses the dataset of the step that failed, which need not be the one switched (a move across renames one in the aside).
 $fresh();
 mkdir($work.'/nobplace');

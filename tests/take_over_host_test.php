@@ -193,7 +193,7 @@ file_put_contents($work.'/flash/ssh/hosts.json', '{');
 same('Whether Syncoid made copies on server box could not be read: '.zfsmReplicaRemotesUnreadable('hosts'), zfsmTakeOverPreview('tank/data', $cfg)['error'] ?? null, 'a hosts.json that is no list says so');
 file_put_contents($work.'/flash/ssh/hosts.json', $hosts);
 $jobs(array(array('server' => 'gone') + $job));
-same('Whether Syncoid made copies on server gone could not be read: No server or ZFS host here is named gone', zfsmTakeOverPreview('tank/data', $cfg)['error'] ?? null, 'a server named in neither list says so');
+same('Whether Syncoid made copies on server gone could not be read: No server or host here is named gone', zfsmTakeOverPreview('tank/data', $cfg)['error'] ?? null, 'a server named in neither list says so');
 same(array('backup', 'backup/cu', 'backup/zfs_backups', $c, $c.'/kid'), $box_names(), 'and nothing on box changed');
 
 // A copy here whose scheduled copies go to box stays (D3); to the trusted server nas, nas is not asked.

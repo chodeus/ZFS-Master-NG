@@ -1,6 +1,6 @@
 <?php
-// Sending copies: this server's own key, the servers and ZFS hosts it trusts (ZFSMReplicaLists.php, host keys pinned when added), and
-// ssh to a server's checker (scripts/replica-serve.php, ZFSMReplicaServe.php) or to a ZFS host's shell (ZFSMReplicaHost.php).
+// Sending copies: this server's own key, the servers and hosts it trusts (ZFSMReplicaLists.php, host keys pinned when added), and
+// ssh to a server's checker (scripts/replica-serve.php, ZFSMReplicaServe.php) or to a host's shell (ZFSMReplicaHost.php).
 require_once __DIR__.'/ZFSMJobs.php';
 require_once __DIR__.'/ZFSMReplicaLists.php';
 
@@ -156,7 +156,7 @@ function zfsmReplicaSourceAddress($host) {
 	return preg_match('/\bsrc (\S+)/', (string)($route['output'] ?? ''), $match) === 1 && filter_var($match[1], FILTER_VALIDATE_IP) !== false ? $match[1] : null;
 }
 
-// The one line the other server's root adds to authorized_keys, which Settings there shows as held (zfsmReplicaKeys), or a ZFS host's
+// The one line the other server's root adds to authorized_keys, which Settings there shows as held (zfsmReplicaKeys), or a host's
 // user does: it has no checker to run, so no command=. null without a from= address.
 function zfsmReplicaKeyLine($remote, $sender) {
 	$from = $sender === null ? null : zfsmReplicaSourceAddress($remote['host']);
@@ -206,6 +206,9 @@ function zfsmReplicaSshArgs($remote, $files, $request) {
 	return array_merge($args, array('-p', (string)$remote['port'], '-l', zfsmReplicaIsHost($remote) ? $remote['user'] : 'root', '--', $remote['host'], $request));
 }
 
+// After a server's name, what zfsmReplicaSshAdvice says when ssh there refuses this server's key.
+define('ZFSM_REPLICA_KEY_REFUSED', ' does not accept this server\'s key: ');
+
 // What to do about one of ssh's own failures, with ssh's last line; null for any other answer, such as the checker's refusal.
 // The patterns are OpenSSH's own lines; the timeouts are glibc's and musl's wording.
 function zfsmReplicaSshAdvice($remote, $result) {
@@ -215,8 +218,8 @@ function zfsmReplicaSshAdvice($remote, $result) {
 	$where = $remote['host'].' port '.$remote['port'];
 	$host = zfsmReplicaIsHost($remote);
 	$advice = array(
-		'/: Permission denied \(/' => $name.' does not accept this server\'s key: '.($host ? 'add the line shown under '.$name.' here to the SSH authorized keys of '.$remote['user'].' there. '
-			: 'copy the line shown under '.$name.' here into its root user\'s SSH authorized keys, and Apply there. ').'If the line is there already, '.$name.' sees this server at another address than the line\'s from=',
+		'/: Permission denied \(/' => $name.ZFSM_REPLICA_KEY_REFUSED.($host ? 'add its Key Line, in Settings here, to the SSH authorized keys of '.$remote['user'].' there. '
+			: 'copy its Key Line, in Settings here, into its root user\'s SSH authorized keys, and Apply there. ').'If the line is there already, '.$name.' sees this server at another address than the line\'s from=',
 		'/^Host key for .+ has changed and you have requested strict checking\.$/m' => $name.'\'s host key is not the one read when it was added. '
 			.'If '.$name.' was reinstalled or its SSH keys renewed, remove it here and add it again; otherwise something else answers at '.$remote['host'].', so don\'t trust it',
 		'/: Connection refused$/m' => 'Nothing answers SSH at '.$where.': turn SSH on there'.($host ? '' : ' (Settings, Management Access, Use SSH)').', or check the port',
@@ -244,59 +247,68 @@ function zfsmReplicaServerNames($selected, $remotes) {
 	return $names;
 }
 
-// What a Server select offers after This server: 'servers', the trusted servers then the ZFS hosts (zfsmReplicaServerNames, $selected kept),
-// 'hosts', theirs, and 'servers_error' when either list can't be read.
-function zfsmReplicaServerLists($selected) {
-	$remotes = zfsmReplicaRemotes();
-	$hosts = zfsmReplicaRemotes('hosts');
-	$unread = array_filter(array($remotes === null ? zfsmReplicaRemotesUnreadable() : '', $hosts === null ? zfsmReplicaRemotesUnreadable('hosts') : ''));
-	return array('servers' => zfsmReplicaServerNames($selected, ($remotes ?? array()) + ($hosts ?? array())), 'hosts' => zfsmReplicaServerNames('', $hosts))
+// What a Server select offers after This server: 'servers', the trusted servers then the hosts, or of one of $kinds alone (zfsmReplicaServerNames,
+// $selected kept), 'hosts', theirs, and 'servers_error' when a list can't be read.
+function zfsmReplicaServerLists($selected, $kinds = array('remotes', 'hosts')) {
+	$found = array_map('zfsmReplicaRemotes', array_combine($kinds, $kinds));
+	$unread = array_map('zfsmReplicaRemotesUnreadable', array_keys($found, null, true));
+	return array('servers' => zfsmReplicaServerNames($selected, ($found['remotes'] ?? array()) + ($found['hosts'] ?? array())), 'hosts' => zfsmReplicaServerNames('', $found['hosts'] ?? null))
 		+ ($unread !== array() ? array('servers_error' => implode(' ', $unread)) : array());
 }
 
-// Those (zfsmReplicaServerLists) as options, each ZFS host's marked data-host, $selected chosen.
-function zfsmReplicaServerOptions($selected) {
-	$lists = zfsmReplicaServerLists($selected);
+// Those (zfsmReplicaServerLists) as options, each host's marked data-host, $selected chosen.
+function zfsmReplicaServerOptions($selected, $kinds = array('remotes', 'hosts')) {
+	$lists = zfsmReplicaServerLists($selected, $kinds);
 	return implode('', array_map(function($name) use ($selected, $lists) {
 		return '<option value="'.zfsmHtml($name).'"'.(in_array($name, $lists['hosts'], true) ? ' data-host' : '').($name === $selected ? ' selected' : '').'>'.zfsmHtml($name).'</option>';
 	}, $lists['servers']));
 }
 
-// The key, and why no copy can be sent when its private half is damaged (zfsmReplicaKeyMake sets it aside) or can't be read.
+// Make This Server's Key while there is none, or why the key can't be used: a damaged private half (zfsmReplicaKeyMake sets it aside) or one that can't
+// be read; '' for a key that works, as each row below shows it in the line to add there.
 function zfsmReplicaKeyHtml() {
-	$public = zfsmReplicaPublicKey();
-	if ($public === null) return '<input type="button" value="Make This Server\'s Key" onclick="zfsmSendKey()">';
-	$html = '<input type="text" readonly style="width:100%" aria-label="This server\'s public key" value="'.zfsmHtml($public).'">';
+	if (zfsmReplicaPublicKey() === null) return 'This server needs its own key to send copies. <input type="button" value="Make This Server\'s Key" onclick="zfsmSendKey()">';
 	$read = zfsmReplicaKeyReadBack();
-	if (isset($read['public'])) return $html;
-	if (isset($read['error'])) return $html.'<span style="display:block;color:#e22828">'.zfsmHtml($read['error']).'</span>';
-	return $html.'<span style="display:block;color:#e22828">Its private half is damaged, so no copy can be sent. Make a new key, then give each server and ZFS host its new line.</span>'
-		.'<input type="button" value="Make A New Key" onclick="zfsmSendKey()">';
+	if (isset($read['public'])) return '';
+	if (isset($read['error'])) return '<span class="zfsm-send-bad">'.zfsmHtml($read['error']).'</span>';
+	return '<span class="zfsm-send-bad">This server\'s private key is damaged, so no copy can be sent. Make a new key, then give each server and host its new line.</span>'
+		.' <input type="button" value="Make A New Key" onclick="zfsmSendKey()">';
 }
 
-// $list's records (zfsmReplicaRemotes), each with Test, Remove and the line to add there.
-function zfsmReplicaRemotesHtml($remotes, $list = 'remotes') {
-	if ($remotes === null) return '<span style="color:#e22828">'.zfsmHtml(zfsmReplicaRemotesUnreadable($list)).'</span>';
-	if (!$remotes) return 'None yet';
+// Settings' list of the servers and hosts copies can go to, and each of the two lists that can't be read.
+function zfsmReplicaServersHtml() {
+	$rows = $unread = '';
 	$sender = zfsmReplicaSender();
-	$no_line = 'The address this server sends from to it could not be read.';
-	if ($sender === null) $no_line = zfsmReplicaPublicKey() === null ? 'Make this server\'s key to see the line to add there.' : 'This server\'s name must be '.ZFSM_REPLICA_NAME_RULE.'; rename it under Settings, Identification to see the line to add there.';
-	$html = '';
-	foreach ($remotes as $remote) {
-		$id = 'zfsm-send-'.bin2hex($remote['name']);
-		$name = zfsmHtml(zfsmJson($remote['name']));
-		$user = zfsmReplicaIsHost($remote) ? $remote['user'].'@' : '';
-		$html .= '<span style="display:block">'.zfsmHtml($remote['name'].' ('.$user.$remote['host'].' port '.$remote['port'].'), host key '.zfsmKeyFingerprint($remote['key']))
-			.' <input type="button" value="Test" onclick="zfsmSendTest('.$name.', \''.$id.'\', \''.$list.'\')">'
-			.' <input type="button" value="Remove" onclick="zfsmSendRemove('.$name.', \''.$list.'\')">'
-			.' <span id="'.$id.'"></span></span>';
-		$line = zfsmReplicaKeyLine($remote, $sender);
-		if ($line !== null) {
-			$label = $user !== '' ? 'The line to add to the SSH authorized keys of '.$remote['user'].' on ' : 'The line to add on ';
-			$html .= '<input type="text" readonly style="width:100%" aria-label="'.zfsmHtml($label.$remote['name']).'" value="'.zfsmHtml($line).'">';
-		} else {
-			$html .= '<span style="display:block">'.$no_line.'</span>';
-		}
+	foreach (array_keys(ZFSM_REPLICA_LISTS) as $list) {
+		$remotes = zfsmReplicaRemotes($list);
+		if ($remotes === null) $unread .= '<div class="zfsm-send-bad">'.zfsmHtml(zfsmReplicaRemotesUnreadable($list)).'</div>';
+		foreach ($remotes ?? array() as $remote) $rows .= zfsmReplicaRowHtml($remote, $list, $sender);
 	}
-	return $html;
+	if ($rows === '') return $unread !== '' ? $unread : 'No servers or hosts yet';
+	return '<div class="zfsm-table-scroll"><table class="zfsm-sched-table zfsm-send-table"><thead><tr><th>Kind</th><th>Name</th><th>Address</th><th>Test</th><th></th></tr></thead>'.$rows.'</table></div>'.$unread;
+}
+
+// $remote's tbody: its row, and one below with the line to add there ($sender: zfsmReplicaSender's), which Key Line opens; open from the start when
+// there is no line, to say why.
+function zfsmReplicaRowHtml($remote, $list, $sender) {
+	$host = zfsmReplicaIsHost($remote);
+	$line = zfsmReplicaKeyLine($remote, $sender);
+	$data = array('name' => $remote['name'], 'list' => $list);
+	$buttons = zfsmScheduleIconButton('Key Line', 'key', $data, 'zfsmSendLine', ' aria-expanded="'.($line === null ? 'true' : 'false').'"')
+		.zfsmScheduleIconButton('Test', 'plug', $data, 'zfsmSendTest').zfsmScheduleIconButton('Remove', 'trash', $data, 'zfsmSendRemoveDialog');
+	$where = $host ? 'Add this line to the SSH authorized keys of '.$remote['user'].' on '.$remote['name'] : 'Paste this line on '.$remote['name'].' under Users, root, SSH authorized keys';
+	return '<tbody><tr><td><span class="zfsm-sched-what">'.($host ? 'Host (SSH)' : 'ZFS Master NG').'</span></td><td>'.zfsmHtml($remote['name']).'</td>'
+		.'<td>'.($host ? zfsmHtml($remote['user']).'@<wbr>' : '').zfsmHtml($remote['host']).'<div class="zfsm-sched-note">port '.$remote['port'].'</div></td>'
+		.'<td class="zfsm-send-test" aria-live="polite"></td><td class="zfsm-sched-buttons"><div>'.$buttons.'</div></td></tr>'
+		.'<tr class="zfsm-send-line"'.($line === null ? '' : ' hidden').'><td colspan="5"><div class="zfsm-send-panel">'
+		.($line === null ? zfsmReplicaNoLine($sender) : '<div class="zfsm-send-label">'.zfsmHtml($where).'</div><div class="zfsm-send-bar"><input type="text" readonly aria-label="'.zfsmHtml($where).'" value="'.zfsmHtml($line).'">'
+			.'<button type="button" onclick="zfsmCopyField(this, this.previousElementSibling)">Copy</button></div>')
+		.'<div class="zfsm-send-label">Host key: <span class="zfsm-send-print">'.zfsmHtml(zfsmKeyFingerprint($remote['key'])).'</span></div></div></td></tr></tbody>';
+}
+
+// Why a row has no line to add there, as zfsmReplicaKeyLine finds none.
+function zfsmReplicaNoLine($sender) {
+	if ($sender !== null) return 'The address this server sends from to it could not be read.';
+	return zfsmReplicaPublicKey() === null ? 'Make this server\'s key to see the line to add there.'
+		: 'This server\'s name must be '.ZFSM_REPLICA_NAME_RULE.'; rename it under Settings, Identification to see the line to add there.';
 }

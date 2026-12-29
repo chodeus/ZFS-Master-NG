@@ -7,11 +7,11 @@ function zfsmReplicaAreaProps() {
 	return array('mountpoint' => 'none', 'volmode' => 'none', 'setuid' => 'off', 'devices' => 'off', 'exec' => 'off');
 }
 
-// A request is "zfsm-replica 1 <verb> [<dataset as lowercase hex>]", note's "<snapshot> <note>": hex, so a name never meets a shell or a split.
-// receive: -x keeps the stream from setting the area's properties or shares; holder: no -p, so only where its parent exists.
-function zfsmReplicaVerbArgs($verb, $name, $note = '') {
+// A request is "zfsm-replica 1 <verb> [<dataset as lowercase hex>]", note's and a clone's receive with a second value: hex, so a name never meets
+// a shell or a split. receive: -x keeps the stream from setting the area's properties or shares; holder: no -p, so only where its parent exists.
+function zfsmReplicaVerbArgs($verb, $name, $value = '', $whole = false) {
 	switch ($verb) {
-		case 'note': return zfsmReplicaNoteArgs($name, $note);
+		case 'note': return zfsmReplicaNoteArgs($name, $value);
 		case 'exists': return array('list', '-H', '-o', 'name,type', $name);
 		case 'snapshots': return array('list', '-H', '-p', '-d', '1', '-t', 'snapshot', '-o', 'name,guid,createtxg', '-s', 'createtxg', $name);
 		case 'token': return array('get', '-H', '-p', '-o', 'value', 'receive_resume_token', $name);
@@ -19,8 +19,9 @@ function zfsmReplicaVerbArgs($verb, $name, $note = '') {
 		case 'crypt': return zfsmReplicaCryptArgs($name);
 		case 'receive':
 		case 'receive-zstd':
-			$args = array('receive', '-s', '-u', '-o', 'readonly=on');
+			$args = array_merge(array('receive'), $whole ? array() : array('-s'), array('-u', '-o', 'readonly=on'));
 			foreach (array_merge(array_keys(zfsmReplicaAreaProps()), array('sharenfs', 'sharesmb', 'snapdev')) as $property) array_push($args, '-x', $property);
+			if ($value !== '') array_push($args, '-o', 'origin='.$value);
 			$args[] = $name;
 			return $args;
 	}
@@ -32,13 +33,16 @@ function zfsmReplicaStreamBegin($record) {
 	return strlen($record) === 312 ? unpack('Vrecord/Vpayload/Pmagic/Pversion/Pcreated/Vobjset/Vflags', $record) : null;
 }
 
-// '' when a stream's first record may go to zfs receive, else why not.
-// One dataset's stream only: never a clone of another's snapshot, nor a -R or -p package, which this plugin's sender never makes.
-function zfsmReplicaStreamCheck($record) {
+// '' when a stream's first record may go to zfs receive, else why not. One dataset's stream only: never a -R or -p package, which this
+// plugin's sender never makes, nor a clone's when the request names no origin ($cloned), as zfs would look for one in the whole pool.
+function zfsmReplicaStreamCheck($record, $cloned = false) {
 	$begin = zfsmReplicaStreamBegin($record);
 	if ($begin === null || $begin['record'] !== 0 || $begin['magic'] !== 0x2F5BACBAC) return 'Not a send stream';
 	if (($begin['version'] & 3) !== 1) return 'A stream of several datasets (zfs send -R or -p) is not accepted';
-	if (($begin['flags'] & 1) !== 0) return 'A clone\'s stream is not accepted';
+	$clone = ($begin['flags'] & 1) !== 0;
+	if ($cloned && !$clone) return 'Not a clone\'s stream';
+	// One carried on (the resuming feature, featureflags bit 20) needs none: zfs takes it only into the part-received copy it began.
+	if ($clone && !$cloned && ($begin['version'] & (1 << 22)) === 0) return 'A clone\'s stream is not accepted';
 	return in_array($begin['objset'], array(2, 3), true) ? '' : 'Only a filesystem or volume stream is accepted';
 }
 
@@ -84,6 +88,8 @@ function zfsmReplicaServeCheck($request, $area) {
 	if (!is_string($request)) return array('error' => 'Not a replication request');
 	// note's second value is the note's text: 255 characters of up to 4 bytes each (zfsmSnapshotNoteWhy).
 	if (preg_match('/^zfsm-replica 1 note ([0-9a-f]{2,510}) ([0-9a-f]{2,2040})$/D', $request, $match)) return zfsmReplicaServeNote(zfsmReplicaHex($match[1]), zfsmReplicaHex($match[2]), $area);
+	// receive's second value is a clone's origin.
+	if (preg_match('/^(zfsm-replica 1 receive(?:-zstd)? [0-9a-f]{2,510}) ([0-9a-f]{2,510})( whole)?$/D', $request, $match)) return zfsmReplicaServeClone(zfsmReplicaServeCheck($match[1], $area), zfsmReplicaHex($match[2]), isset($match[3]), $area);
 	if (!preg_match('/^zfsm-replica 1 (hello|exists|snapshots|token|holder|crypt|receive|receive-zstd)(?: ([0-9a-f]{2,510}))?$/D', $request, $match)) return array('error' => 'Not a replication request');
 	$verb = $match[1];
 	$hex = $match[2] ?? '';
@@ -100,10 +106,23 @@ function zfsmReplicaHex($hex) {
 	return strlen($hex) % 2 === 0 ? hex2bin($hex) : false;
 }
 
+// Why a request can't name the snapshot $name, decoded: only one of a copy inside $area; '' when it can.
+function zfsmReplicaServeSnapshotWhy($name, $area) {
+	if (!is_string($name) || !zfsmValidSnapshotName($name)) return 'Not a snapshot name';
+	return zfsmStartsWith($name, $area.'/') ? '' : $name.' is not inside '.$area;
+}
+
+// $checked, a receive's zfsmReplicaServeCheck, into a clone of the snapshot $origin; $whole: one that stops starts again.
+function zfsmReplicaServeClone($checked, $origin, $whole, $area) {
+	if (isset($checked['error'])) return $checked;
+	$why = zfsmReplicaServeSnapshotWhy($origin, $area);
+	return $why === '' ? array('args' => zfsmReplicaVerbArgs($checked['verb'], $checked['name'], $origin, $whole), 'origin' => $origin, 'whole' => $whole) + $checked : array('error' => $why);
+}
+
 // zfsmReplicaServeCheck of a note request, its values decoded: a copy's snapshot inside $area, and a note zfsmSnapshotNoteWhy takes, trimmed.
 function zfsmReplicaServeNote($name, $note, $area) {
-	if (!is_string($name) || !zfsmValidSnapshotName($name)) return array('error' => 'Not a snapshot name');
-	if (!zfsmStartsWith($name, $area.'/')) return array('error' => $name.' is not inside '.$area);
+	$wrong = zfsmReplicaServeSnapshotWhy($name, $area);
+	if ($wrong !== '') return array('error' => $wrong);
 	$why = !is_string($note) || $note !== trim($note) ? 'Not a note' : zfsmSnapshotNoteWhy($note);
 	return $why === '' ? array('verb' => 'note', 'name' => $name, 'args' => zfsmReplicaVerbArgs('note', $name, $note)) : array('error' => $why);
 }
@@ -211,11 +230,11 @@ function zfsmReplicaUnzip($io) {
 }
 
 // exists, snapshots, token, holder, crypt or note. A sender asks exists of the area itself, as no version before zstd does (zfsmReplicaTargetCan):
-// the answer adds whether this one reads zstd, and that it makes holders, reads encryption and takes notes from Replicate.
+// the answer adds whether this one reads zstd, and that it makes holders, reads encryption and takes notes and a clone's stream from Replicate.
 function zfsmReplicaServeAsk($checked, $area, $io) {
 	$code = zfsmReplicaRun($checked['args'], $io);
 	if ($code !== 0 || $checked['verb'] !== 'exists' || $checked['name'] !== $area) return $code;
-	fwrite($io[1], (zfsmReplicaUnzipCommand() !== null ? "zstd\n" : '')."holder\ncrypt\nnote\n");
+	fwrite($io[1], (zfsmReplicaUnzipCommand() !== null ? "zstd\n" : '')."holder\ncrypt\nnote\nclone\n");
 	return $code;
 }
 
@@ -283,12 +302,12 @@ function zfsmServeReplica($request, $area, $io = null, $keep = 0) {
 			$io[0] = $unzip[1];
 		}
 		$record = zfsmReplicaFirstRecord($io[0]);
-		$why = zfsmReplicaStreamCheck($record);
+		$why = zfsmReplicaStreamCheck($record, isset($checked['origin']));
 		if ($why !== '') return zfsmReplicaRefuse($why, $request, $from, $io);
 		$code = zfsmReplicaRun(zfsmReplicaReceiveMarked($checked['args'], $record), $io, $record);
-		// A receive that ends during an array stop here (zfsmJobsStop) is no problem: zfs receive -s kept what it got.
+		// A receive that ends during an array stop here (zfsmJobsStop) is no problem: zfs receive -s kept what it got, and without -s nothing.
 		$stopped = $code !== 0 && zfsmJobStopping();
-		$said = $code === 0 ? ' received' : ($stopped ? ' stopped: the array here is stopping. The next run of the sender carries on.' : ' failed with exit code '.$code);
+		$said = $code === 0 ? ' received' : ($stopped ? ' stopped: the array here is stopping. The next run of the sender '.(($checked['whole'] ?? false) ? 'starts again.' : 'carries on.') : ' failed with exit code '.$code);
 		zfsmLog('Replication from '.$from.' into '.$checked['name'].$said, $code === 0 || $stopped ? LOG_NOTICE : LOG_ERR);
 		// Under the slot, so an array stop (zfsmJobsStop) waits for Keep Replicas' destroys as for the receive.
 		if ($code === 0) zfsmKeepReplica($from, $checked['name'], $keep);

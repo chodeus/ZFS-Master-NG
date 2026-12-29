@@ -149,8 +149,10 @@ same(array_replace($every, array('id' => $job['id'], 'minute' => $job['minute'])
 same(true, $job['minute'] !== $taken, 'at a minute of its own');
 same(array(), preg_grep('/^(snapshot|send|receive|create) /', $read('calls.log')), 'nothing copied on saving');
 same(array('hourly', 'backup/'), array(zfsmScheduleShown('zfsmScheduleCopiesUnder')['every'], zfsmScheduleShown('zfsmScheduleCopiesUnder')['dest']), 'Settings shows it');
-same(array(array('Snapshots', 'Every dataset', '', 'every hour at :'.sprintf('%02d', $taken), 'Not since the server started', 'all', '[Run Now]'), array('Copies', 'Every dataset', 'under backup', 'every hour at :'.sprintf('%02d', $job['minute']), 'Not since the server started', 'all', '[Run Now]')),
+same(array(array('Snapshots', 'Every dataset', '', 'every hour at :'.sprintf('%02d', $taken), 'Not since the server started', 'all', '[Run Now] [Edit]'), array('Copies', 'Every dataset', 'under backup', 'every hour at :'.sprintf('%02d', $job['minute']), 'Not since the server started', 'all', '[Run Now] [Edit]')),
 	zfsmTestScheduleRows(zfsmSchedulesHtml($cfg)), 'the list names it, after Snapshot Every Dataset');
+preg_match_all('/aria-label="Edit" data-fields="([^"]+)"/', zfsmSchedulesHtml($cfg), $fields);
+same(array('zfsm-snapsched', 'zfsm-copysched'), $fields[1], 'and Edit in each goes to its own fields');
 // On days at the time Snapshot Every Dataset runs then: refused; saved again it keeps its id.
 $at = sprintf('04:%02d', ($job['minute'] + 1) % 60);
 same(true, zfsmScheduleSnapshotSave('', 'days', $at, '1', 0, $cfg)['saved'], 'Snapshot Every Dataset moved');
@@ -174,7 +176,7 @@ same(array('saved' => true, 'why' => '', 'said' => 'Replicate Every Dataset is o
 same(array(''), array_column($stored(), 'dest'), 'only the snapshot schedule stays');
 // A dataset's copies set to None: its row says so, with no time or Keep, and its Remove.
 file_put_contents(zfsmScheduleFile(), json_encode(array($every, array('id' => 'eeee0000', 'dataset' => 'tank/data', 'dest' => '/', 'every' => 'none') + $every)));
-same(array(array('No copies', 'tank/data and below', '', '', '', '', '[Remove]')), zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), 'tank/data and below'), 'a dataset\'s copies set to None');
+same(array(array('No copies', 'tank/data and below', '', '', '', '', '[Edit] [Remove]')), zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), 'tank/data and below'), 'a dataset\'s copies set to None');
 
 // Runs: Replicate Every Dataset alone, keeping the newest 1.
 $id = '0a1b2c3d';
@@ -236,10 +238,10 @@ same(array(array('Not copied while part of a switch to an older snapshot, until 
 	array('Not copied while part of a switch to an older snapshot, until each is switched back or made permanent (a)', 'Not copied yet, because the copy of the dataset above each is missing (d/e); waiting for Take Over: a/b, d')),
 	array(zfsmScheduleCopiesReasons(array(), array(), array(), array('a/b'), array(), '', array('a', 'a/b/c')), zfsmScheduleCopiesReasons(array(), array(), array('d/e'), array('a/b', 'd'), array(), '', array('a'))),
 	'a Take Over waited for is named once, also when each that waits is part of a switch');
-// The short text says each part a run can have, naming one dataset of each; seven lines are five and how many more, before the reasons.
+// The short text says each part a run can have, naming one dataset of each; seven lines are five and how many more, before the news and the reasons.
 same(array('1 of 9 datasets copied to backup. Not every dataset could be read. Waiting for a parity operation to end: 2. Not copied: a/b and 2 more. Copied, but with a problem: a/c. Copy rolled back first: a/h. Skipped: a/f and 1 more',
-	array('1', '2', '3', '4', '5', 'and 2 more', 'why')), zfsmScheduleCopiesNotice('1 of 9 datasets copied to backup',
-		array('Not copied' => array(3 => 'a/b', 5 => 'a/d', 6 => 'a/e'), 'Copied, but with a problem' => array('a/c'), 'Copy rolled back first' => array('a/h'), 'Skipped' => array('a/f', 'a/g'), 'None' => array()), 2, true, array('1', '2', '3', '4', '5', '6', '7'), array('why')), 'each part');
+	array('1', '2', '3', '4', '5', 'and 2 more', 'news', 'why')), zfsmScheduleRunNotice('1 of 9 datasets copied to backup',
+		array('Not copied' => array(3 => 'a/b', 5 => 'a/d', 6 => 'a/e'), 'Copied, but with a problem' => array('a/c'), 'Copy rolled back first' => array('a/h'), 'Skipped' => array('a/f', 'a/g'), 'None' => array()), 2, true, array(array('1', '2', '3', '4', '5', '6', '7'), array('news')), array('why')), 'each part');
 $nas = array('server' => 'nas', 'area' => 'pool/area');
 same(array('a: sent in full. The mark', 'a: failed: a@x is gone', 'a b: changes since x. The copy was first rolled back, destroying y', 'a: its copy holds x y, which this dataset doesn\'t, so it can\'t be updated without destroying it',
 	'a: its copy holds x, which this dataset doesn\'t, so it can\'t be updated without destroying it', 'a: ssh to nas failed', 'a: is gone, so it was not copied', 'a: The dataset to hold the copies below b could not be made: no space'),
@@ -259,7 +261,7 @@ $left = 2;
 list($code, $said) = zfsmScheduleCopiesOne(array('keep' => 1) + $every, 'tank/data', 'backup/tank/data', $name($t + 8400), $left);
 putenv('ZFSM_TEST_RECV_FAIL');
 same(array(1, 'warning', true), array($code, $said[1], $said[2]), 'a rollback, then a failed send: a problem, and told as rolled back');
-same(array(array('a', 'c', 'd'), array('c'), array('a', 'b', 'c'), array('b fails', 'c warns'), array('a is back'), array('b:', 'c:', 'a:')), zfsmScheduleCopiesTold(array(array('a', true, array('a is back', 'normal', true), 'a:'),
+same(array(array('a', 'c', 'd'), array('c'), array('a', 'b', 'c'), array('b fails', 'c warns'), array('a is back'), array(array('b:', 'c:'), array('a:'))), zfsmScheduleCopiesTold(array(array('a', true, array('a is back', 'normal', true), 'a:'),
 	array('b', false, array('b fails', 'warning', true), 'b:'), array('c', true, array('c warns', 'warning', true), 'c:'), array('d', true, array('d', 'normal', false), 'd:'))),
 	'each rolled back is named, whether its copy worked or not; it is news only when it did');
 runProcess('zfs', array('destroy', zfsmReplicaRollName('tank/data', 'backup/tank/data')));

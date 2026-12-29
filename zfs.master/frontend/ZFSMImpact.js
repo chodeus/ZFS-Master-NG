@@ -31,10 +31,10 @@ function zfsmImpactHtml(preview, heading) {
 	return html;
 }
 
-// Every way a review can fail ends in show({error}), so a dialog always says why it can't go ahead.
+// A request that fails, an answer that can't be read and one with failed each end in show({unread, error}); an answer's own error goes to show as it is.
 // A read-only caller passes '' for after: "Nothing was changed" would read as its answer.
 function zfsmFetchReview(url, data, show, after = ' Nothing was changed.') {
-	const failed = reason => show({error: after === '' || /[.!?]$/.test(reason) ? reason+after : reason+'.'+after});
+	const failed = reason => show({unread: true, error: after === '' || /[.!?]$/.test(reason) ? reason+after : reason+'.'+after});
 	$.post(url, data, function(answer) {
 		let preview;
 		try {

@@ -192,7 +192,7 @@ try {
 
 		case 'replicakey':
 			$made = zfsmReplicaKeyMake();
-			echo zfsmJson(isset($made['error']) ? $made : array('key_html' => zfsmReplicaKeyHtml()) + zfsmReplicaListsHtml());
+			echo zfsmJson(isset($made['error']) ? $made : array('key_html' => zfsmReplicaKeyHtml(), 'servers_html' => zfsmReplicaServersHtml()));
 			break;
 
 		case 'replicascan':
@@ -209,8 +209,9 @@ try {
 			elseif ($command === 'replicaremove') $why = zfsmReplicaRemoteRemove($name, $list);
 			elseif ($list === 'hosts') $why = zfsmReplicaHostAdd($name, zfsmPostString('host'), zfsmPostDigits('port', 5, 0), zfsmPostString('user'), zfsmPostString('key'), zfsmPostString('fingerprint'));
 			else $why = zfsmReplicaRemoteAdd($name, zfsmPostString('host'), zfsmPostDigits('port', 5, 0), zfsmPostString('key'), zfsmPostString('fingerprint'));
-			// Server's options keep what the page has chosen.
-			echo zfsmJson($why !== '' ? array('error' => $why) : zfsmReplicaListsHtml() + array('server_options' => zfsmReplicaServerOptions(zfsmPostString('server'))));
+			// Each Server's options keep what the page has chosen there; folder copies go to hosts only.
+			echo zfsmJson($why !== '' ? array('error' => $why) : array('servers_html' => zfsmReplicaServersHtml(), 'server_options' => zfsmReplicaServerOptions(zfsmPostString('server')),
+				'folder_options' => zfsmReplicaServerOptions(zfsmPostString('folder_server'), array('hosts'))));
 			break;
 
 		case 'replicatest':
@@ -308,27 +309,28 @@ try {
 			break;
 
 		case 'scheduledataset':
-			// Main's Schedules dialog: a dataset's own snapshot schedule and its own copies (copy_*, under, server) at once.
+			// The Schedules dialog: a dataset's own snapshot schedule and its own copies (copy_*, under, server) at once.
 			echo zfsmScheduleSavedJson(zfsmScheduleDialogSave(zfsmPostString('zdataset'),
-				array('every' => zfsmPostString('every'), 'time' => zfsmPostString('time'), 'days' => zfsmPostString('days'), 'keep' => zfsmPostKeep(), 'note' => zfsmPostString('note')),
+				array('every' => zfsmPostString('every'), 'time' => zfsmPostString('time'), 'days' => zfsmPostString('days'), 'keep' => zfsmPostKeep(), 'note' => zfsmPostString('note'),
+					'before' => zfsmPostString('before'), 'after' => zfsmPostString('after')),
 				array('every' => zfsmPostString('copy_every'), 'time' => zfsmPostString('copy_time'), 'days' => zfsmPostString('copy_days'), 'keep' => zfsmPostKeep('copy_keep'), 'copy_keeps' => zfsmPostCopyKeeps(), 'under' => zfsmPostString('under'), 'server' => zfsmPostString('server')), $zfsm_cfg), $zfsm_cfg);
 			break;
 
 		case 'schedulefolder':
-			// Main's Schedules, Folder Copy: a dataset's folder copy, a new one or the one id names; copy: 'mirror' or 'versions', with keep.
+			// The Schedules dialog's Folder Copy: a dataset's folder copy, a new one or the one id names; copy: 'mirror' or 'versions', with keep.
 			echo zfsmScheduleSavedJson(zfsmScheduleFolderSave(zfsmPostString('zdataset'), zfsmPostString('id'), zfsmPostString('every'), zfsmPostString('folder'), zfsmPostString('time'),
-				zfsmPostString('days'), zfsmPostString('copy'), zfsmPostKeep(), $zfsm_cfg), $zfsm_cfg);
+				zfsmPostString('days'), zfsmPostString('copy'), zfsmPostKeep(), $zfsm_cfg, ZFSM_SCHEDULE_COUNT_WAIT, zfsmPostString('server')), $zfsm_cfg);
 			break;
 
 		case 'schedulefolderout':
-			// Main's Schedules, Leave Out: a dataset and those below out of the folder copies from above into one folder. Put Back is scheduleremove.
-			echo zfsmScheduleSavedJson(zfsmScheduleFolderLeaveOut(zfsmPostString('zdataset'), zfsmPostString('folder'), $zfsm_cfg), $zfsm_cfg);
+			// The Schedules dialog's Leave Out: a dataset and those below out of the folder copies from above into one folder. Put Back is scheduleremove.
+			echo zfsmScheduleSavedJson(zfsmScheduleFolderLeaveOut(zfsmPostString('zdataset'), zfsmPostString('folder'), $zfsm_cfg, zfsmPostString('server')), $zfsm_cfg);
 			break;
 
 		case 'schedulefolders':
 			// Settings' Copy Every Dataset to a Folder.
 			echo zfsmScheduleSavedJson(zfsmScheduleFoldersSave(zfsmPostString('folder'), zfsmPostString('every'), zfsmPostString('time'), zfsmPostString('days'), zfsmPostString('copy'),
-				zfsmPostKeep(), $zfsm_cfg, ZFSM_SCHEDULE_COUNT_WAIT, zfsmPostLeaveOut()), $zfsm_cfg);
+				zfsmPostKeep(), $zfsm_cfg, ZFSM_SCHEDULE_COUNT_WAIT, zfsmPostLeaveOut(), zfsmPostString('server')), $zfsm_cfg);
 			break;
 
 		case 'schedulecopies':
@@ -339,8 +341,12 @@ try {
 
 		case 'scheduleremove':
 			// Saved with only its cron step failed, the list changed all the same: the answer has both.
-			$removed = zfsmScheduleRemove(zfsmPostString('id'), $zfsm_cfg);
-			echo zfsmJson(($removed['why'] !== '' ? array('error' => $removed['why']) : array()) + ($removed['saved'] ? array('schedules_html' => zfsmSchedulesHtml($zfsm_cfg)) : array()));
+			echo zfsmScheduleSavedJson(zfsmScheduleRemove(zfsmPostString('id'), $zfsm_cfg), $zfsm_cfg);
+			break;
+
+		case 'schedulelist':
+			// Settings' list as it is now, once the Schedules dialog its Edit opened has closed.
+			echo zfsmJson(array('schedules_html' => zfsmSchedulesHtml($zfsm_cfg)));
 			break;
 
 		case 'schedulerun':
@@ -348,8 +354,10 @@ try {
 			echo zfsmJson(array_filter(array('said' => $ran['said'], 'error' => $ran['why'])));
 			break;
 
-		case 'schedulekeepchange':
-			echo zfsmScheduleSavedJson(zfsmScheduleKeepChange(zfsmPostString('id'), zfsmPostKeep(), zfsmPostCopyKeeps()) + array('said' => ''), $zfsm_cfg);
+		case 'schedulerepeat':
+			// Settings' Edit of a repeat set in Replicate.
+			echo zfsmScheduleSavedJson(zfsmScheduleRepeatChange(zfsmPostString('id'), zfsmPostString('when'), zfsmPostString('every'), zfsmPostString('time'), zfsmPostString('days'), zfsmPostKeep(),
+				zfsmPostCopyKeeps(), $zfsm_cfg) + array('said' => ''), $zfsm_cfg);
 			break;
 
 		case 'convertdirectory':

@@ -43,9 +43,11 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 	# A dataset's guid: the one it kept through a rename, else one from its name that no other dataset keeps.
 	guid_of() { g=$(prop "$1" guid ''); [ -n "$g" ] && { echo "$g"; return; }; s=$1
 		while g=$(printf '%s' "$s" | cksum | cut -d' ' -f1); awk -F'\t' -v n="$1" -v g="$g" '$1 != n && $2 == "guid" && $3 == g { f = 1 } END { exit !f }' "$R/props"; do s="$s+"; done; echo "$g"; }
-	# A real stream's 312-byte first record (DRR_BEGIN, include/sys/zfs_ioctl.h): one filesystem, no flags but raw's ($1 = 1); receive skips it.
-	begin() { printf '\000\000\000\000\000\000\000\000\254\313\272\365\002\000\000\000\001\000\000'; if [ "$1" = 1 ]; then printf '\004'; else printf '\000'; fi
-		printf '\000\000\000\000\000\000\000\000\000\000\000\000\002\000\000\000\000\000\000\000'; head -c 272 /dev/zero; }
+	# A real stream's 312-byte first record (DRR_BEGIN, include/sys/zfs_ioctl.h): one filesystem, with raw's flag ($1 = 1), a clone's when $3, the base of
+	# $2, is another dataset's, and a carried on one's ($4 = 1); receive skips it.
+	begin() { printf '\000\000\000\000\000\000\000\000\254\313\272\365\002\000\000\000\001\000'; if [ "${4:-0}" = 1 ]; then printf '\100'; else printf '\000'; fi; if [ "$1" = 1 ]; then printf '\004'; else printf '\000'; fi
+		printf '\000\000\000\000\000\000\000\000\000\000\000\000\002\000\000\000'
+		c=${3%%[@#]*}; if [ -n "$c" ] && [ "$c" != - ] && [ "$c" != "${2%@*}" ]; then printf '\001'; else printf '\000'; fi; printf '\000\000\000'; head -c 272 /dev/zero; }
 	newest() { awk -F'\t' -v d="$1@" 'index($1, d) == 1 { g = $2 } END { print g }' "$R/marks"; }
 	held() { awk -F'\t' -v n="$1" -v t="$2" '$1 == n && (t == "" || $2 == t) { f = 1 } END { exit !f }' "$R/holds"; }
 	# The nearest of $1 and those above it that sets property $2, or nothing.
@@ -84,19 +86,20 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1 { print $1 }' "$R/datasets" | while IFS= read -r n; do printf '%s\t%s\n' "$n" "$(prop "$n" origin -)"; done
 			exit 0
 		fi
-		# Schedules' dataset read (ZFSMScheduleCover.php; -r goes on past one gone, as zfs does). ZFSM_TEST_COVER_FAIL: 1 fails it, hang waits 30 s, a dataset's
+		# Schedules' dataset read (ZFSMScheduleCover.php; -r and -d <depth>, each of the names given, going on past one gone, as zfs does). ZFSM_TEST_COVER_FAIL: 1 fails it, silent with no line, hang waits 30 s, a dataset's
 		# name fails that one and exits 1; ZFSM_TEST_COVER_PARTIAL=<dataset> leaves it out and exits 0, as zfs does past one it can't list.
 		if contains_arg 'name,readonly,zfs.master:takeover,zfs.master:preview,zfs.master:switch,mountpoint' "$@"; then
 			[ "${ZFSM_TEST_COVER_FAIL:-0}" = 1 ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; exit 1; }
 			[ "${ZFSM_TEST_COVER_FAIL:-0}" = hang ] && { sleep 30; exit 1; }
-			code=0; deep=0
-			if contains_arg '-r' "$@"; then deep=1; while [ "$1" != -r ]; do shift; done; shift
-			elif contains_arg '-d' "$@"; then set -- "$last_arg"
+			[ "${ZFSM_TEST_COVER_FAIL:-0}" = silent ] && exit 1
+			code=0; deep=all
+			if contains_arg '-r' "$@"; then while [ "$1" != -r ]; do shift; done; shift
+			elif contains_arg '-d' "$@"; then while [ "$1" != -d ]; do shift; done; deep=$2; shift 2
 			else set -- ''; fi
 			for under in "$@"; do
 			if [ -n "$under" ] && ! exists "$under"; then printf "cannot open '%s': dataset does not exist\n" "$under" >&2; code=1; continue; fi
 			while IFS="$(printf '\t')" read -r n ty; do
-				if [ -n "$under" ]; then case "$n" in "$under") ;; "$under"/*/*) [ "$deep" = 1 ] || continue ;; "$under"/*) ;; *) continue ;; esac; fi
+				if [ -n "$under" ]; then case "$n" in "$under") ;; "$under"/*/*) [ "$deep" = all ] || continue ;; "$under"/*) [ "$deep" != 0 ] || continue ;; *) continue ;; esac; fi
 				[ "$n" = "${ZFSM_TEST_COVER_FAIL:-}" ] && { printf "cannot open '%s': Input/output error\n" "$n" >&2; code=1; continue; }
 				[ "$n" = "${ZFSM_TEST_COVER_PARTIAL:-}" ] && { printf 'cannot iterate filesystems: Input/output error\n' >&2; continue; }
 				if [ "$ty" = volume ]; then mp=-; else mp=$(inherited "$n" mountpoint "/mnt/$n"); fi
@@ -120,7 +123,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			done
 			exit $code
 		fi
-		# And its read of snapshot names alone, sorted, bookmark names too when -t names them; with -d 1 <name> only that one's, with -r each
+		# And its read of snapshot names alone, sorted, bookmark names too when -t names them; with -d 1 each named one's alone, with -r each
 		# named one's and below, as zfs goes on past one that is gone. ZFSM_TEST_NAMES_FAIL=1 fails it, and ZFSM_TEST_COVER_FAIL's dataset fails here too, as zfs does.
 		# ZFSM_TEST_NAMES_PARTIAL=<start> leaves out the names that start so and exits 0, as zfs does past snapshots it can't list.
 		if [ "$4" = name ] && [ "$5" = -s ] && { [ "$8" = snapshot ] || [ "$8" = snapshot,bookmark ]; }; then
@@ -128,7 +131,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			b=0; [ "$8" = snapshot ] || b=1
 			code=0; deep=0
 			if contains_arg '-r' "$@"; then deep=1; while [ "$1" != -r ]; do shift; done; shift
-			elif contains_arg '-d' "$@"; then set -- "$last_arg"
+			elif contains_arg '-d' "$@"; then while [ "$1" != -d ]; do shift; done; shift 2
 			else set -- ''; fi
 			for under in "$@"; do
 			[ "$deep" = 0 ] || exists "$under" || { printf "cannot open '%s': dataset does not exist\n" "$under" >&2; code=1; continue; }
@@ -371,6 +374,17 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1
 		fi ;;
 	get)
+		# What was written to each named since its snapshot or bookmark of that name, from the fake zpool sync's written: - without one. ZFSM_TEST_WRITTEN_FAIL=1 fails it.
+		case "$5" in value) case "$6" in written[@#]*)
+			[ "${ZFSM_TEST_WRITTEN_FAIL:-0}" = 1 ] && { printf 'cannot get property: Input/output error\n' >&2; exit 1; }
+			s=${6#written}; shift 6; touch "$R/written"
+			for n in "$@"; do
+				exists "$n" || { printf "cannot open '%s': dataset does not exist\n" "$n" >&2; exit 1; }
+				t=$(mark "$n$s" 3)
+				if [ -z "$t" ]; then echo -; else awk -F'\t' -v n="$n" -v t="$t" '$1 == n && $2 > t { w += 4096 } END { print w + 0 }' "$R/written"; fi
+			done
+			exit 0 ;;
+		esac ;; esac
 		# One property of each named, encryptionroot or a snapshot's clones; ZFSM_TEST_EACH_FAIL names a property whose read fails.
 		if [ "$5" = name,value ]; then
 			[ "${ZFSM_TEST_EACH_FAIL:-}" = "$6" ] && { printf "cannot get property for '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
@@ -472,6 +486,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
 			for p in $(printf '%s' "$6" | tr , ' '); do case "$p" in
 				encryption|keystatus) printf '%s\t%s\t-\n' "$p" "$(cprop "$last_arg" "$p")" ;;
+				encryptionroot) printf '%s\t%s\t-\n' "$p" "$(root_of "$last_arg")" ;;
 				*) s=$(source_of "$last_arg" "$p"); [ "$s" = default ] && s=-; printf '%s\t%s\t%s\n' "$p" "$(inherited "$last_arg" "$p" -)" "$s" ;;
 			esac; done; exit 0
 		fi
@@ -499,8 +514,9 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			[ "$prev" = -t ] && token=$a
 			prev=$a
 		done
-		snap=$last_arg
+		snap=$last_arg; from=$base; carried=0
 		if [ -n "$token" ]; then
+			carried=1
 			toname=${token#tok:}; snap=$toname; base=RESUME
 			# As zfs: by its guid, in its pool, under the name it has now (after a rename too); by name for a token a test wrote.
 			g=$(awk -F'\t' -v t="$token" '$1 == t { g = $2 } END { print g }' "$R/tokens" 2>/dev/null)
@@ -510,6 +526,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			[ -n "$snap" ] || { printf "cannot resume send: '%s' used in the initial send no longer exists\n" "$toname" >&2; exit 255; }
 			# A clone's base is found by its guid in the pool, where another dataset's snapshot or bookmark may come first (zfs 2.4.4): here it always does.
 			b=$(awk -F'\t' -v t="$token" '$1 == t { b = $4 } END { print b }' "$R/tokens" 2>/dev/null)
+			from=$b
 			case "$b" in *@*) [ "${b%@*}" = "${toname%@*}" ] || awk -F'\t' -v b="$b" -v g="$(mark "$b" 2)" -v p="${b%%[/@]*}" '{ n = $1; sub(/[@#].*/, "", n) } n "@" != substr(b, 1, index(b, "@")) && $2 == g && $1 ~ ("^" p "[/@#]") { f = 1 } END { exit f }' "$R/marks" \
 				|| { printf 'cannot resume send: Invalid cross-device link\n' >&2; exit 255; } ;; esac
 		fi
@@ -524,9 +541,9 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		[ "$raw" = 0 ] && [ "$(cprop "${snap%@*}" keystatus)" = unavailable ] && { printf "warning: cannot send '%s': dataset key must be loaded\n" "$snap" >&2; exit 1; }
 		[ "${ZFSM_TEST_SEND_FAIL:-0}" = 1 ] && { printf "warning: cannot send '%s': Input/output error\n" "$snap" >&2; exit 1; }
 		# Part of the stream, then a read error, as a failing disk under the source gives.
-		[ "${ZFSM_TEST_SEND_FAIL_PART:-0}" = 1 ] && { begin "$raw"; printf 'ZFSMSTREAM\t%s\t%s\t%s\t%s\n' "$snap" "$base" "$guid" "$raw"; printf "warning: cannot send '%s': Input/output error\n" "$snap" >&2; exit 1; }
+		[ "${ZFSM_TEST_SEND_FAIL_PART:-0}" = 1 ] && { begin "$raw" "$snap" "$from" "$carried"; printf 'ZFSMSTREAM\t%s\t%s\t%s\t%s\n' "$snap" "$base" "$guid" "$raw"; printf "warning: cannot send '%s': Input/output error\n" "$snap" >&2; exit 1; }
 		printf '00:00:01\t500\t%s\n' "$snap" >&2
-		begin "$raw"
+		begin "$raw" "$snap" "$from" "$carried"
 		# With the source's type and the base's guid, so a receive into another pool (a ZFS host's, ZFSM_TEST_REPL_DIR there) has them; a raw one still reads the source's encryption from its own.
 		printf 'ZFSMSTREAM\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$snap" "$base" "$guid" "$raw" "$(prop "$snap" creation "$(mark "$snap" 3)")" \
 			"$(awk -F'\t' -v n="${snap%@*}" '$1 == n { print $2 }' "$R/datasets")" "$(case "$base" in -|RESUME) ;; *) mark "$base" 2 ;; esac)"

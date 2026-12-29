@@ -715,7 +715,10 @@ function destroyDataset($zdataset, $force) {
 	$args = array('destroy');
 	if ((string)$force === '1') array_push($args, '-r', '-f');
 	$args[] = $zdataset;
-	return zfsmScheduleOwnFollow(commandAnswer($zdataset, runProcess('zfs', $args)), $zdataset, '');
+	$folder = zfsmPreviewOwnFolder($zdataset);
+	$answer = commandAnswer($zdataset, runProcess('zfs', $args));
+	if (!$answer['failed']) zfsmPreviewTidy($folder);
+	return zfsmScheduleOwnFollow($answer, $zdataset, '');
 }
 
 function zfsmFilesystemMounts() {
@@ -974,6 +977,7 @@ function createDatasetSnapshot($zdataset, $snapshot_name, $recursive, $props = a
 
 function rollbackDatasetSnapshot($snapshot, $destroy_newer = 0) {
 	if (!zfsmSnapshotExists($snapshot)) return zfsmFailure($snapshot, 'Snapshot does not exist');
+	zfsmFolderMarksDrop(explode('@', $snapshot, 2)[0]);
 	$args = array('rollback');
 	if ((string)$destroy_newer === '1') $args[] = '-r';
 	$args[] = $snapshot;

@@ -58,6 +58,7 @@ assert.match(review({answer: '{"succeeded":[],"failed":{"request":"timed out"}}'
 assert.match(review({answer: 'not json'}).error, /could not be read/);
 assert.match(review({answer: 'null'}).error, /could not be read/);
 assert.match(review({network: true}).error, /The request failed/);
+assert.deepEqual([{network: true}, {answer: 'null'}, {answer: '{"error":"no"}'}].map(setup => review(setup).unread), [true, true, undefined], 'marked as no answer, unlike a refusal');
 assert.match(html(review({network: true}), 'h'), /Nothing was changed/, 'and the dialog shows it');
 assert.equal(review({network: true, after: ''}).error, 'The request failed.', 'a read-only caller drops "Nothing was changed"');
 assert.equal(review({answer: '{"failed":{"request":"zfs timed out"}}', after: ''}).error, 'zfs timed out');
@@ -132,6 +133,7 @@ assert.doesNotMatch(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'ful
 assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'incremental', since: 'a<b', size: null, raw: true, how: 'copy'}), /changes since a&lt;b\.<\/p>[\s\S]*Sent raw/, 'a size not yet known is left out; an encrypted dataset\'s copy goes raw');
 assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'clone', base: 'tank/a<1@k', origin: 'backup/a&1@k', size: 2048, type: 'volume'}),
   /^<p[^>]*>Sends only the changes since tank\/a&lt;1@k, which this dataset was made from, about 2 KiB\. The copy is a clone of backup\/a&amp;1@k, which can't be removed while this copy is there\.<\/p>[\s\S]*has no \/dev\/zvol device, so nothing/, 'a clone\'s first copy names both, and has no device to remove');
+assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'clone', base: 'tank/a@k', origin: 'backup/a@k', size: null, server: 'n<s'}), /The copy is a clone of backup\/a@k on n&lt;s, which can't be removed/, 'on another server it says where that snapshot is');
 // How an encrypted dataset goes, and why: as picked (only Raw needs saying), as its copy was made, as the stopped run went, or as picked
 // on a server that can't say how its copy was made. An unencrypted one says nothing.
 const sent = how => (context.zfsmReplicatePlanHtml(Object.assign({can_proceed: true, mode: 'incremental', since: 'a', size: null, server: 'n<s'}, how)).match(/<p[^>]*>((?:Sent|n&lt;s runs)[^<]*)<\/p>/) || [])[1] || '';
@@ -150,23 +152,26 @@ assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'incrementa
 assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'resume', size: 1, raw: false, type: 'volume'}), /has no \/dev\/zvol device \(one it has now is removed\), so/, 'so does a resumed run');
 
 // The Schedules and Replicate forms: a hint in each row it explains, linked to that section of the wiki's guide, in place of help paragraphs.
-const schedules = context.zfsmScheduleDialogHtml({every: 'default', time: '', days: [], keep: '', note: 'n"<b>\'', inherited: 'x', skipped: '',
+const schedules = context.zfsmScheduleDialogHtml({every: 'default', time: '', days: [], keep: '', note: 'n"<b>\'', before: 'b"<b>\'', after: '', inherited: 'x', skipped: '',
   copies: {every: 'default', time: '', days: [], keep: '', under: '', server: '', servers: ['a"<b>'], servers_error: '<i>unread</i>', inherited: 'y', skipped: ''}, folders: {own: [], above: []}});
-const folderCopy = context.zfsmFolderCopyHtml({every: 'days', time: '03:00', days: [1], keep: '"<b>', id: 'a1b2c3d4', folder: '/mnt/"<b>\'', copy: 'versions', text: '', skipped: ''});
+const folderCopy = context.zfsmFolderCopyHtml({every: 'days', time: '03:00', days: [1], keep: '"<b>', id: 'a1b2c3d4', folder: '/mnt/"<b>\'', server: 'b"<b>', copy: 'versions', text: '', skipped: ''}, ['box'], '<i>unread</i>');
 const words = html => html.replace(/<select[\s\S]*?<\/select>/g, '').replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
-// Folder Copy: Folder, Copy, Repeat and Versions to keep, each with its one-line hint.
-assert.ok(words(schedules) < 360 && words(encrypted) < 200 && words(folderCopy) < 120, `the forms read in a glance, hidden lines too: ${words(schedules)}, ${words(encrypted)} and ${words(folderCopy)} words`);
+// Folder Copy: Server, Folder with a hint for here and one for a host, Copy, Repeat and Versions to keep, each with its one-line hint.
+assert.ok(words(schedules) < 380 && words(encrypted) < 205 && words(folderCopy) < 150, `the forms read in a glance, hidden lines too: ${words(schedules)}, ${words(encrypted)} and ${words(folderCopy)} words`);
 // A copy of the wiki headings these link to, as GitHub names them: change the wiki's Schedules page and this together.
-const sections = ['replication', 'snapshots-to-keep', 'copy-keeps', 'custom-times', 'datasets-left-out', 'replicate-repeats', 'copies-on-another-server', 'encrypted-datasets', 'snapshot-notes', 'folder-copies', 'dated-versions'];
+const sections = ['replication', 'snapshots-to-keep', 'copy-keeps', 'custom-times', 'datasets-left-out', 'replicate-repeats', 'copies-on-another-server', 'encrypted-datasets', 'snapshot-notes', 'snapshots', 'folder-copies', 'folder-copies-to-a-host', 'dated-versions'];
 const guides = (schedules + encrypted + folderCopy).match(/<a [^>]*>Guide<\/a>/g);
 for (const guide of guides) {
   const [, section] = guide.match(/^<a href="https:\/\/github\.com\/chodeus\/ZFS-Master-NG\/wiki\/Schedules#([a-z-]+)" target="_blank" rel="noopener noreferrer">Guide<\/a>$/) || [];
   assert.ok(sections.includes(section), `${guide}: opens a section of the guide in a new tab, which can't reach back to this page`);
 }
-assert.equal(guides.length, 19, 'Snapshots to keep three times, Cron line four times, Copy Keeps twice, Copy Under for this server and another, Note, Folder Copies, Folder, Copy, '
+assert.equal(guides.length, 21, 'Snapshots to keep three times, Cron line four times, Copy Keeps twice, Copy Under for this server and another, Note, the commands, Folder Copies, Folder for this server and a host, Copy, '
   + 'Versions to keep and the footer; Replicate\'s repeat line and Send');
 assert.ok(schedules.includes(' placeholder="No note" value="n&quot;&lt;b&gt;&#039;"'), 'a note is text in its field');
+assert.ok(schedules.includes(' placeholder="such as docker stop nextcloud" value="b&quot;&lt;b&gt;&#039;"'), 'so is a command');
 assert.ok(folderCopy.includes(' placeholder="/mnt/disk1/backup" value="/mnt/&quot;&lt;b&gt;&#039;"') && folderCopy.includes(' placeholder="all" value="&quot;&lt;b&gt;"'), 'and a Folder and Versions to keep in theirs');
+assert.match(folderCopy, /Server:<select id="zfsm-folder-server" aria-describedby="zfsm-folder-server-error"[^>]*><option value="">This server<\/option><option value="box">box<\/option><option value="b&quot;&lt;b&gt;" selected>b&quot;&lt;b&gt;<\/option><\/select><\/label><span id="zfsm-folder-server-error"[^>]*>&lt;i&gt;unread&lt;\/i&gt;<\/span>/,
+  'its Server, the saved one kept though no longer listed, and why the hosts can\'t be read, as text it names');
 // A warning opens each dialog: amber, its fact and what that does as text, and Guide to its section of the wiki's Warnings page.
 const warning = {fact: 'tank/<i>x</i> is Read Only', impact: 'Scheduled snapshots and copies skip it', guide: 'read-only'};
 const box = id => '<div id="' + id + '" style="border-left:4px solid #f0a30a;padding:.2em .6em;margin:.5em 0"><b><i class="fa fa-exclamation-triangle" style="color:#f0a30a" aria-hidden="true"></i> tank/&lt;i&gt;x&lt;/i&gt; is Read Only</b>'

@@ -20,9 +20,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          # The lock guard needs the pull request's commits.
+          fetch-depth: 0
+
+      - name: Lock guard
+        uses: chodeus/chodeus-ops/.github/actions/lock-guard@cda93fcf8fbeb3ec3e4afce368ee31c6e857cd2f # main
 
       - name: Install tools
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libxml2-utils
@@ -31,7 +36,7 @@ jobs:
         run: xmllint --noout zfs.master.plg
 
       - name: Checkout release scripts
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           repository: chodeus/chodeus-ops
@@ -97,7 +102,7 @@ jobs:
         php: ['7.4', '8.2', '8.4']
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -123,12 +128,12 @@ jobs:
           - {unraid: '7.4.1', php: '8.4'}
     steps:
       - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
       - name: Checkout the Unraid webGUI at this version
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           repository: unraid/webgui
@@ -150,13 +155,16 @@ jobs:
       - name: Settings sections keep a gap under their last control in a real browser
         run: node tests/settings_render_test.cjs .webgui
 
-      - name: Settings' Schedules list and its Change Keep and Run Now dialogs fit in a real browser
+      - name: Settings' Schedules list and its Edit and Run Now dialogs fit in a real browser
         run: node tests/schedules_render_test.cjs .webgui
+
+      - name: Settings' servers list, its key lines and Add A Server fit in a real browser
+        run: node tests/servers_render_test.cjs .webgui
 
       - name: Dialogs and popups read and fit at phone width in a real browser
         run: node tests/phone_render_test.cjs .webgui
 
-      - name: Label hints show on hover and Tab, and a click does not keep them up, in a real browser
+      - name: Label hints and the schedule list's icon names show on hover and Tab, and a click does not keep them up, in a real browser
         run: node tests/tip_focus_render_test.cjs .webgui
 
       - name: The Main tab's diagnostics record holds the table's header cells on this version's jQuery
@@ -169,6 +177,7 @@ jobs:
           node page_dialog_test.cjs ../.webgui
           node snapshot_admin_page_test.cjs ../.webgui
           node settings_send_test.cjs ../.webgui
+          node settings_edit_test.cjs ../.webgui
 
       - name: Pull PHP ${{ matrix.php }}
         env:
@@ -177,7 +186,7 @@ jobs:
           image=$(bash .github/scripts/php_image.sh "$PHP_VERSION")
           echo "PHP_IMAGE=$image" >> "$GITHUB_ENV"
 
-      - name: Settings helps open from their own labels, the Schedules help from none, on this version's Markdown and help code
+      - name: Settings helps open from their own labels, the two lists' helps from none, on this version's Markdown and help code
         working-directory: tests
         run: node settings_help_test.cjs ../.webgui
 
