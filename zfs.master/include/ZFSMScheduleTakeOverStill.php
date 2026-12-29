@@ -59,6 +59,8 @@ function zfsmTakeOverGuidsLines($on, $names) {
 
 // Why $name, in $copy's tree, is not as the review saw it (zfsmTakeOverStill's $state, $newest, $seen, $wrote); '' when it is.
 function zfsmTakeOverStillWhy($name, $copy, $state, $newest, $seen, $wrote) {
+	// A schedule's own copy, below one there already (zfsmTakeOverMoveWhy): a run may add to it meanwhile.
+	if (array_key_exists($name, $newest) && $newest[$name] === null) return '';
 	$now = $seen[$name]['newest'] ?? null;
 	$differs = isset($state[$name]) && $state[$name]['written'] !== ($wrote[$name] ?? 0);
 	if (isset($state[$name], $newest[$name], $now) && !$differs && $now === $newest[$name]) return '';

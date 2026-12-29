@@ -70,7 +70,7 @@ function takeOverDataset(zdataset, back) {
 			confirmButtonText: unset ? 'Set Replication First' : 'Take Over',
 			showDenyButton: unset,
 			denyButtonText: 'Take Over Without It',
-			showCancelButton: !unset
+			showCancelButton: true
 		}).then((result) => {
 			if (!(unset ? result.isDenied : result.isConfirmed)) return back();
 			zfsmFetchReview(zfsmAdminUrl, {cmd: 'takeover', zdataset: zdataset, plan: preview.plan}, function(answer) {

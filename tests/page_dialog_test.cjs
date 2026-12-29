@@ -1160,7 +1160,7 @@ async function confirm() {
     const unset = () => window.document.getElementById('zfsm-take-over-unset');
     const shown = button => button.style.display !== 'none' ? button.textContent : null;
     assert.deepEqual([unset().textContent.includes('These backups Syncoid made would stay behind: backup/tank_data'), shown(window.Swal2.getConfirmButton()), shown(window.Swal2.getDenyButton()), shown(window.Swal2.getCancelButton())],
-      [true, 'Set Replication First', 'Take Over Without It', null], 'a copy that would stay behind is named first, with Replication as the first button');
+      [true, 'Set Replication First', 'Take Over Without It', 'Cancel'], 'a copy that would stay behind is named first, with Replication as the first button');
     posts.length = 0;
     await confirm();
     assert.deepEqual([posts.map(post => post.cmd), visible('zfsm-copies-default')], [['previewschedules'], true], 'Set Replication First opens Schedules again and takes nothing over');

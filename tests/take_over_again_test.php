@@ -68,10 +68,14 @@ $jobs(array(array('server' => 'nas') + $job));
 $offered[] = $dialog('tank/data');
 $jobs(array(array('dest' => 'tank/copies/') + $job));
 $offered[] = $dialog('tank/data');
+$jobs(array(array('dataset' => '', 'leave_out' => array('data')) + $job));
+$offered[] = $dialog('tank/data');
+$jobs(array(array('dataset' => '') + $job));
+$offered[] = $dialog('tank/data');
 $jobs(array(array('server' => 'box') + $job));
 $offered[] = $dialog('tank/data');
-same(array(true, true, false, false, false, false, true), $offered,
-	'Take Over Again is offered on one taken over and on one below it, not on one never taken over, nor with Replication None, to a server with this plugin or into its own pool; to a ZFS host it is');
+same(array(true, true, false, false, false, false, false, true, true), $offered,
+	'Take Over Again is offered on one taken over and on one below it, not on one never taken over, nor with Replication None, to a server with this plugin, into its own pool or left out of Replicate Every Dataset; with that taking it, or to a ZFS host, it is');
 
 // Again once Replication is set: the copy moves with the one below it, and the next scheduled copy sends only the changes.
 $jobs(array($job));
@@ -88,6 +92,15 @@ $sends = array_values(preg_grep('/^send (?!.*-n )/', $read('calls.log')));
 same(array(false, 3, 2), array($run[1], count($sends), count(preg_grep('~ -i tank/data(/kid)?'.preg_quote($sync, '~').' ~', $sends))), 'the next run sends both only the changes, and in full only the one that had no copy ('.$run[0].')');
 same($none, $review()['error'] ?? '', 'a third time there is nothing to move');
 
+// The schedules of those below ran before the one above: its copy is where it goes, and none of theirs below it is said to be in the way.
+$setup();
+$pool('props', array_merge(array("tank/data\tzfs.master:takeover\t1750000000"), array($c."\tcreation\t1700000000", $c."/kid\tcreation\t1700000000")));
+$own = array($job, array('id' => '0c0c0c0c', 'dataset' => 'tank/data/kid') + $job, array('id' => '0d0d0d0d', 'dataset' => 'tank/data/plain') + $job);
+$jobs($own);
+same('', $take()['error'], 'moved, each with a schedule of its own');
+foreach (array('0c0c0c0c', '0d0d0d0d') as $id) $ran[] = zfsmScheduleCopiesMade(zfsmScheduleRead()['valid'][$id], zfsmScheduleRead()['valid'], $cfg, time() + 60, 30)[1];
+same(array(array(false, false), $none), array($ran, $review()['error'] ?? ''), 'with only those below copied since, there is still nothing to move');
+
 // A scheduled copy ran first: the place is taken, so the copy stays, and it says why.
 $setup(array('backup/tank', 'backup/tank/data'), array('tank/data@auto-20261204000000'."\t104\t40", 'backup/tank/data@auto-20261204000000'."\t104\t9"), array("tank/data\tzfs.master:takeover\t1750000000", "backup/tank/data\treadonly\ton"));
 same($none.'. These stay where they are: '.$c.': backup/tank/data already exists; '.$c.'/kid: below '.$c.', which stays', $review()['error'] ?? '', 'one whose place a scheduled copy took is refused, saying so');
@@ -100,6 +113,41 @@ $changed = $only($review(), 'again', 'moves', 'rollbacks');
 $setup($at, $there, array("tank/data\tzfs.master:takeover\t1750000000", "backup/tank/data\tcreation\t1700000100"));
 same(array(array(true, 'backup/tank/data (there already)', 'backup/tank/data (4 KiB)'), 0), array($changed, strpos($review()['error'] ?? '', $none.'. These stay where they are: '.$c.': backup/tank/data already exists')),
 	'one there already is taken again to roll back what changed in it, and refused when nothing did');
+
+// Read Only already, as after a rollback that failed, or with a snapshot taken by hand as its newest: what changed in it is still rolled back.
+$setup($at, $there, array("tank/data\tzfs.master:takeover\t1750000000", "backup/tank/data\tcreation\t1700000100", "backup/tank/data\twritten\t4096", "backup/tank/data\treadonly\ton"));
+$changed = array($only($review(), 'again', 'rollbacks'));
+$setup($at, array_merge($there, array("tank/data@before-upgrade\t105\t50", "backup/tank/data@before-upgrade\t105\t10")), array("tank/data\tzfs.master:takeover\t1750000000", "backup/tank/data\tcreation\t1700000100", "backup/tank/data\twritten\t4096"));
+$changed[] = $only($review(), 'again', 'rollbacks');
+same(array_fill(0, 2, array(true, 'backup/tank/data (4 KiB)')), $changed, 'one Read Only already, or whose newest snapshot is no script\'s, is still rolled back');
+
+// A schedule's own copy below one there already is left as it is while that one is rolled back.
+$setup(array_merge($at, array('backup/tank/data/plain')), array_merge($there, array("tank/data/plain@auto-20261204000000\t305\t60", "backup/tank/data/plain@auto-20261204000000\t305\t11")),
+	array("tank/data\tzfs.master:takeover\t1750000000", "backup/tank/data\tcreation\t1700000100", "backup/tank/data\twritten\t4096", "backup/tank/data/plain\twritten\t512"));
+@unlink($work.'/calls.log');
+same(array('', array('rollback backup/tank/data'.$sync)), array($take()['error'], array_values(preg_grep('/^(rollback|rename|destroy) /', $read('calls.log')))), 'one there already is rolled back with a schedule\'s own copy below it, which stays');
+
+// So with one a Replication of its own puts there, and the first time, below one the schedules' place holds already, with that one taken over before.
+$plain = array(array_merge($at, array('backup/tank/data/plain')), array_merge($there, array("tank/data/plain@auto-20261204000000\t305\t60", "backup/tank/data/plain@auto-20261204000000\t305\t11")));
+$setup($plain[0], $plain[1], array("tank/data\tzfs.master:takeover\t1750000000", "backup/tank/data\tcreation\t1700000100", "backup/tank/data\twritten\t4096"));
+$jobs(array($job, array('id' => '0b0b0b0b', 'dataset' => 'tank/data/plain') + $job));
+$changed = array($only($review(), 'rollbacks'));
+$setup($plain[0], $plain[1], array("tank/data/plain\tzfs.master:takeover\t1750000000", "backup/tank/data\tcreation\t1700000100", "backup/tank/data\twritten\t4096"));
+$jobs(array($job));
+$changed[] = $only($review(), 'rollbacks');
+same(array_fill(0, 2, array('backup/tank/data (4 KiB)')), $changed, 'a schedule\'s own copy below does not hold back the rollback, whoever its Replication is from or when it was taken over');
+
+// A rename would take a schedule's own copy below it along, away from where that schedule goes.
+$setup(array('backup/old', 'backup/old/tank', 'backup/old/tank/data', 'backup/old/tank/data/plain'), array('backup/old/tank/data'.$sync."\t103\t14", "tank/data/plain@auto-20261204000000\t305\t60", "backup/old/tank/data/plain@auto-20261204000000\t305\t11"),
+	array("tank/data\tzfs.master:takeover\t1750000000", "backup/old/tank/data\tcreation\t1700000100"));
+$jobs(array($job, array('id' => '0b0b0b0b', 'dataset' => 'tank/data/plain', 'dest' => 'backup/old/') + $job));
+same(true, strpos($only($review(), 'stays')[0], 'backup/old/tank/data: the scheduled copies of tank/data/plain go to backup/old/tank/data/plain, below it') !== false, 'one with another schedule\'s own copy below it stays');
+
+// One below a copy that stays for want of Replication, with Replication of its own: it is said to stay.
+$setup();
+$jobs(array(array('dataset' => 'tank/data/kid') + $job));
+same(array($c.' (a copy of tank/data)', $c.'/kid: below '.$c.', which stays'), $only($review(), 'unset', 'stays'), 'one below with Replication of its own is said to stay');
+$jobs(array($job));
 
 // None of theirs left on the dataset but Take Over's bookmark: the copy still moves, with no word of Keep.
 $pool('datasets', array("tank\tfilesystem", "tank/data\tfilesystem", "backup\tfilesystem", "backup/zfs_backups\tfilesystem", $c."\tfilesystem"));
