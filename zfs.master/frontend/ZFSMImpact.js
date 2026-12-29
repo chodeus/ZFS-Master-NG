@@ -8,10 +8,11 @@ function zfsmCheckbox(id, text, checked = false) {
 	return '<label class="swal2-checkbox"><input type="checkbox" id="'+id+'"'+(checked ? ' checked' : '')+'><span class="swal2-label">'+text+'</span></label>';
 }
 
-// A review's list of names, the first 50 shown.
-function zfsmImpactList(items) {
-	const shown = items.slice(0, 50).map(item => '<li style="overflow-wrap:anywhere">'+zfsmEscape(item)+'</li>').join('');
-	const more = items.length > 50 ? '<li>…and '+(items.length - 50)+' more</li>' : '';
+// A review's list of names, the first 50 shown unless most says otherwise; total counts any that items leaves out.
+function zfsmImpactList(items, most = 50, total = items.length) {
+	const names = items.slice(0, most);
+	const shown = names.map(item => '<li style="overflow-wrap:anywhere">'+zfsmEscape(item)+'</li>').join('');
+	const more = total > names.length ? '<li>…and '+(total - names.length)+' more</li>' : '';
 	return '<ul style="text-align:left;max-height:12em;overflow:auto;margin:.5em 0;padding-left:1.5em">'+shown+more+'</ul>';
 }
 
@@ -47,13 +48,23 @@ function zfsmFetchReview(url, data, show, after = ' Nothing was changed.') {
 	}).fail(() => failed('The request failed.'));
 }
 
+// How the dataset's last rewrite went (zfsmRewriteLast), with the files and folders it could not do.
+function zfsmRewriteLastHtml(last) {
+	if (!last) return '';
+	const how = {stopped: 'stopped after ', failed: 'failed after '}[last.ended] || '';
+	let said = 'Last rewrite, '+last.at_text+': '+how+last.files+(last.files === 1 ? ' file' : ' files')+' rewritten'+(last.failed > 0 ? ', '+last.failed+(last.failed === 1 ? ' file or folder not' : ' files or folders not') : '')+(last.why ? ': '+last.why : '')+'.';
+	if (last.free) said += ' Free space: '+zfsmSize(last.free[0])+' before, '+zfsmSize(last.free[1])+' after.';
+	const missed = last.failed > 0 ? zfsmImpactList(last.list.map(([path, why]) => path+': '+why), last.list.length, last.failed) : '';
+	return '<p style="margin:.5em 0">'+zfsmEscape(said)+'</p>'+missed;
+}
+
 // The review shown before a rewrite, from zfsmRewritePreview in include/ZFSMRewrite.php.
 function zfsmRewriteHtml(preview) {
 	const say = text => '<p style="margin:.5em 0">'+text+'</p>';
 	const warn = (text, id) => '<p'+(id ? ' id="'+id+'"' : '')+' style="color:#e22828;margin:.5em 0">'+text+'</p>';
-	if (preview.error) return warn(zfsmEscape(preview.error));
+	if (preview.error) return warn(zfsmEscape(preview.error))+zfsmRewriteLastHtml(preview.last);
 	const held = preview.snapshot_space === null || preview.snapshot_space === undefined ? 'an amount that could not be read' : zfsmSize(preview.snapshot_space);
-	let html = say('This writes every file in the dataset again, in place, so a changed compression, checksum, dedup or copies setting applies to the data already there. A changed record size is not applied.');
+	let html = zfsmRewriteLastHtml(preview.last)+say('This writes every file in the dataset again, in place, so a changed compression, checksum, dedup or copies setting applies to the data already there. A changed record size is not applied.');
 	html += warn('Snapshots and clones keep the old blocks, so the pool can use up to the size of these files again until those snapshots are deleted. This dataset\'s snapshots hold '+held+' now.');
 	// -P is the user's choice: its first use turns the pool's feature on for good (zfsmRewriteFeature).
 	if (preview.physical_feature) {

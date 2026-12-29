@@ -1486,12 +1486,36 @@ async function confirm() {
   window.Swal2.clickConfirm();
   await settle();
   assert.deepEqual(posts.at(-1), {cmd: 'rewritedataset', zdataset: 'tank/new', physical: 0}, 'unticked, no -P');
+  // The last rewrite, with every file it could not do, however many, and the count of those past what was kept.
+  const missed = Array.from({length: 120}, (_, number) => ['/mnt/tank/new/<b>'+number+'</b>', 'Text file busy']);
+  rewritePreview = {can_proceed: true, physical_feature: '', snapshot_space: 0,
+    last: {at: 1, at_text: '29 Dec 2026 10:20', ended: 'finished', files: 1229, failed: 125, list: missed, why: '', free: [1319413953331, 1539316278886]}};
+  rewriteItem('filesystem', true).action({preventDefault() {}});
+  await settle();
+  const lastRun = () => window.document.querySelector('.swal2-html-container p').textContent;
+  const lastItems = () => [...window.document.querySelectorAll('.swal2-html-container li')].map(item => item.textContent);
+  assert.equal(lastRun(), 'Last rewrite, 29 Dec 2026 10:20: 1229 files rewritten, 125 files or folders not. Free space: 1.2 TiB before, 1.4 TiB after.', 'the dialog says how the last rewrite went');
+  assert.deepEqual([lastItems().length, lastItems()[0], lastItems()[119], lastItems()[120]], [121, '/mnt/tank/new/<b>0</b>: Text file busy', '/mnt/tank/new/<b>119</b>: Text file busy', '…and 5 more'], 'and lists each file, as text');
+  window.Swal2.close();
+  for (const [ended, why, said] of [['stopped', '', 'stopped after 1 file rewritten.'], ['failed', 'cannot open <b>x</b>', 'failed after 1 file rewritten: cannot open <b>x</b>.']]) {
+    rewritePreview.last = {at: 1, at_text: '29 Dec 2026 10:20', ended, files: 1, failed: 0, list: [], why, free: null};
+    rewriteItem('filesystem', true).action({preventDefault() {}});
+    await settle();
+    assert.deepEqual([lastRun(), lastItems()], ['Last rewrite, 29 Dec 2026 10:20: '+said, []], 'one that '+ended);
+    window.Swal2.close();
+  }
   // No feature: no box, and the full-send warning; a snapshot space that could not be read says so.
   rewritePreview = {can_proceed: true, physical_feature: '', snapshot_space: null};
   rewriteItem('filesystem', true).action({preventDefault() {}});
   await settle();
   assert.deepEqual([box(), shown('zfsm-rewrite-resend')], [null, true], 'without the feature there is no -P to choose');
   assert.match(window.document.querySelector('.swal2-html-container').textContent, /hold an amount that could not be read now/, 'an unread snapshot space is not shown as 0 B');
+  window.Swal2.close();
+  rewritePreview = {can_proceed: false, error: 'The dataset is <b>Read Only</b>', last: {at: 1, at_text: '29 Dec 2026 10:20', ended: 'finished', files: 5, failed: 1, list: [['/mnt/tank/new/a', 'Text file busy']], why: '', free: null}};
+  rewriteItem('filesystem', true).action({preventDefault() {}});
+  await settle();
+  assert.deepEqual([[...window.document.querySelectorAll('.swal2-html-container p')].map(line => line.textContent), lastItems()],
+    [['The dataset is <b>Read Only</b>', 'Last rewrite, 29 Dec 2026 10:20: 5 files rewritten, 1 file or folder not.'], ['/mnt/tank/new/a: Text file busy']], 'a refusal shows the last rewrite too, where its notification sends the user');
   window.Swal2.close();
   rewritePreview = {can_proceed: false, error: 'A rewrite of this dataset is already running'};
   rewriteItem('filesystem', true).action({preventDefault() {}});

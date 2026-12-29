@@ -25,6 +25,8 @@ $notices = array(
 	array('Snapshots are out of date', '1 dataset(s) have no snapshot in the last 30 days: tank/a. Changes made since their newest snapshot can\'t be rolled back.', 'snapshots-are-out-of-date'),
 	array('ZFS Master NG could not read pool health', 'zpool timed out. New pool problems are not reported until a check can read them again.', 'pool-health-could-not-be-read'),
 	array('ZFS Master NG could not read snapshots', 'zfs timed out. New out-of-date snapshots are not reported until a check can read them again.', 'pool-health-could-not-be-read'),
+	array('ZFS Dataset Rewrite', 'Rewrite of tank/data finished: 1229 files rewritten, 5 files or folders not. Rewrite Files on its row shows which. First not rewritten (Text file busy): /mnt/tank/data/x', 'files-not-rewritten'),
+	array('ZFS Dataset Rewrite', 'Rewrite of tank/data failed after 5 files rewritten, 1 file or folder not: signal 9 ended zfs rewrite. Rewrite Files on its row shows which. First not rewritten (Text file busy): /mnt/tank/data/x', 'files-not-rewritten'),
 	array('ZFS Replication', 'Replication of tank/data to backup/data not started: another replication of this dataset was still running after this run waited 55 minute(s) for it. Nothing was sent. The next run tries again', 'another-replication-was-still-running'),
 	array('ZFS Snapshot', 'Scheduled snapshots not taken: the run before is still going, 2 hour(s) after it started. This run was skipped.', 'the-run-before-is-still-going'),
 	array('ZFS Replication', 'Replication of tank/data@a to backup/data finished (in full). The bookmark for the next run could not be made: I/O error. The next run needs the snapshot of this run to send only the changes.', 'no-bookmark-for-the-next-run'),
@@ -78,6 +80,8 @@ foreach (array(
 	array('ZFS Snapshot', 'Scheduled snapshots not taken: the run before is still going'),
 	array('ZFS Replication', 'Replication of tank/data to backup/data not started: the run before is still going'),
 	array('ZFS Snapshot', 'Scheduled snapshots of 4 of 4 dataset(s) taken'),
+	array('ZFS Dataset Rewrite', 'Rewrite of tank/data finished: 5 files rewritten. Free space: 1.2 TiB before, 1.4 TiB now'),
+	array('ZFS Dataset Rewrite', 'Rewrite of tank/data failed after 5 files rewritten: zfs rewrite exit code 9'),
 	array('ZFS Replication', 'Scheduled copies under backup: 6 of 6 dataset(s) copied'),
 	array('ZFS Replication', 'Scheduled copies under backup: 4 of 4 dataset(s) copied, 2 left out by Leave Out'),
 ) as list($subject, $description)) same('', zfsmNotifyGuide($subject, $description), 'no link: '.$subject.': '.$description);
