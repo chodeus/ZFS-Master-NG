@@ -30,7 +30,8 @@ function zfsmTakeOverSettings($state) {
 function zfsmTakeOverRollBack($copy, $source, $changed, $cfg, $on) {
 	$rolled = array();
 	foreach ($changed as $name => list($written, $snapshot)) {
-		// No -r: zfs then refuses one with a newer snapshot or bookmark, so nothing else goes.
+		// No -r: zfs then refuses one with a newer snapshot or bookmark, so nothing else goes but a folder copy's own.
+		if ($on['server'] === '') zfsmFolderMarksDrop($name);
 		$ran = zfsmReplicaTargetZfs($on, array('rollback', $name.'@'.$snapshot));
 		if (($ran['code'] ?? 1) !== 0) {
 			return array('why' => zfsmTakeOverWho($name, $copy).' could not be rolled back to its newest snapshot, '.$snapshot.': '.zfsmKeepError($ran, 'zfs rollback failed'), 'rolled' => $rolled);

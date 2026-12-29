@@ -31,10 +31,12 @@ $_SERVER['DOCUMENT_ROOT'] = $docroot;
 $_SERVER['SCRIPT_NAME'] = '/plugins/zfs.master/backend/ZFSMAdmin.php';
 $_SERVER['HTTP_HOST'] = 'tower';
 
-function run_page($path, $strip_header) {
+// $markdown: through Unraid's Markdown, which it runs before the page's PHP (generateContent).
+function run_page($path, $strip_header, $markdown = false) {
 	global $docroot, $var, $display;
 	$source = file_get_contents($path);
 	if ($strip_header) $source = substr($source, strpos($source, "\n---\n") + 5);
+	if ($markdown) $source = Markdown($source);
 	if (!function_exists('_')) { function _($text) { return $text; } }
 	$file = tempnam(sys_get_temp_dir(), 'zfsm-page');
 	$GLOBALS['zfsm_page_files'][] = $file;
@@ -199,7 +201,7 @@ switch ($check) {
 		require_once $docroot.'/webGui/include/Helpers.php';
 		require_once $docroot.'/plugins/zfs.master/backend/ZFSMOperations.php';
 		$saved = loadConfig(parse_plugin_cfg('zfs.master', true));
-		$expected = array('refresh_interval' => 300, 'lazy_load' => 0, 'destructive_mode' => 1, 'snap_max_days_alert' => 7, 'snap_prefix' => 'auto-', 'snap_pattern' => 'Y-m-d', 'snap_utc' => 1, 'alert_interval' => 60, 'alert_stale' => 1, 'schedule_notify' => 'problems', 'size_units' => 'binary',
+		$expected = array('refresh_interval' => 300, 'lazy_load' => 0, 'destructive_mode' => 1, 'snap_max_days_alert' => 7, 'snap_prefix' => 'auto-', 'snap_pattern' => 'Y-m-d', 'snap_utc' => 1, 'skip_unchanged' => 0, 'alert_interval' => 60, 'alert_stale' => 1, 'schedule_notify' => 'problems', 'size_units' => 'binary',
 			'replica_keep' => '24 7d 4w', 'dataset_exclusion' => '/docker%-old/.*', 'directory_listing' => array('cache/appdata', 'cache/My Share'));
 		foreach ($expected as $key => $value) if ($saved[$key] !== $value) { fwrite(STDERR, "saved $key read as ".json_encode($saved[$key])."\n"); exit(1); }
 		if (!zfsmMatchesExclusion('cache/docker-old/abc', $saved['dataset_exclusion']) || zfsmMatchesExclusion('cache/data', $saved['dataset_exclusion'])) { fwrite(STDERR, "saved exclusion no longer matches\n"); exit(1); }
@@ -301,7 +303,7 @@ switch ($check) {
 		if ($installed === '' || strpos($html, '<p class="zfsm-version">Version '.$installed.'</p>') === false) { fwrite(STDERR, "settings page does not show the installed version ($installed)\n"); exit(1); }
 		// Unraid runs Markdown() over the page; the fields must still become form rows inside each section.
 		require_once is_file($docroot.'/webGui/include/MarkdownExtra.inc.php') ? $docroot.'/webGui/include/MarkdownExtra.inc.php' : $docroot.'/webGui/include/Markdown.php';
-		$rendered = Markdown($html);
+		$rendered = run_page($docroot.'/plugins/zfs.master/ZFSMasterSettings.page', true, true);
 		// Each section and each row is cut out first: a pattern run across the whole page runs PCRE's JIT out of stack, and reads as a miss.
 		$rows = array();
 		for ($at = 0; ($from = strpos($rendered, '<dl>', $at)) !== false && ($to = strpos($rendered, '</dl>', $from)) !== false; $at = $to) $rows[] = substr($rendered, $from, $to - $from);
@@ -318,7 +320,7 @@ switch ($check) {
 		// Markdown leaves Keep Replicas' pattern whole.
 		if (!$row_has('Keep Replicas', 'name="replica_keep" maxlength="40" pattern="[ \\t,]*([0-9]+[hdwmyHDWMY]?([ \\t,]+[0-9]+[hdwmyHDWMY]?)*[ \\t,]*)?" value="" placeholder="all">')) { fwrite(STDERR, "settings page lost the Keep Replicas row or its pattern\n"); exit(1); }
 		foreach (array('Snapshot Every Dataset' => '<select id="zfsm-snapsched-every">', 'Snapshots To Keep' => 'id="zfsm-snapsched-keep"', 'Replicate Every Dataset' => '<select id="zfsm-copysched-every">', 'Copy Under' => 'id="zfsm-copysched-under"', 'Copy Keeps' => 'id="zfsm-copysched-copy-keeps"',
-			'Copy Every Dataset to a Folder' => '<select id="zfsm-foldersched-every">', 'Folder' => '<input type="text" id="zfsm-foldersched-folder" maxlength="4095" placeholder="/mnt/disk1/backup" value="">',
+			'Copy Every Dataset to a Folder' => '<select id="zfsm-foldersched-every">', 'Server' => '<select id="zfsm-foldersched-server">', 'Folder' => '<input type="text" id="zfsm-foldersched-folder" maxlength="4095" placeholder="/mnt/disk1/backup" value="">',
 			'Copy' => '<select id="zfsm-foldersched-copy">',
 			'Versions To Keep' => '<input type="text" id="zfsm-foldersched-keep" maxlength="40" placeholder="all" value="">') as $label => $control) {
 			if (!$row_has($label, $control)) { fwrite(STDERR, "settings page lost the $label row\n"); exit(1); }
@@ -327,14 +329,16 @@ switch ($check) {
 		if (preg_match('#<select id="zfsm-foldersched-copy">\s*<option value=\'mirror\' selected>Mirror</option>\s*<option value=\'versions\'>Dated versions</option>\s*</select>#', $rendered) !== 1) {
 			fwrite(STDERR, "settings page lost Copy's Mirror and Dated versions, or Mirror is not picked\n"); exit(1);
 		}
-		// Each Every Dataset row's Days, all seven ticked while it is Off (zfsmScheduleShown), and an empty Cron Line.
+		// Each Every Dataset row's Days, all seven ticked while it is Off (zfsmScheduleShown), its Day at 1 of 28, and an empty Cron Line.
 		foreach (array('zfsm-snapsched', 'zfsm-copysched', 'zfsm-foldersched') as $prefix) {
 			if (!$row_has('Cron Line', '<input type="text" id="'.$prefix.'-cron" maxlength="255" placeholder="*/15 * * * *" value="">')) { fwrite(STDERR, "settings page lost the Cron Line of $prefix\n"); exit(1); }
 			if (!$row_has('Days', '<span id="'.$prefix.'-days" role="group" aria-label="Days">') || preg_match_all('#<input type="checkbox" class="'.$prefix.'-day" value="[0-6]" checked> (?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)</label>#', $rendered) !== 7) {
 				fwrite(STDERR, "settings page lost the Days of $prefix, or a day is not ticked\n"); exit(1);
 			}
+			$dates = '<select id="'.$prefix.'-date"><option value="1" selected>1</option>'.implode('', array_map(function($day) { return "<option value=\"$day\">$day</option>"; }, range(2, 28))).'</select>';
+			if (!$row_has('(Day)', $dates)) { fwrite(STDERR, "settings page lost the Day of $prefix\n"); exit(1); }
 		}
-		foreach (array('Pool Health Alerts' => 'alert_interval', 'Stale Snapshot Alerts' => 'alert_stale', 'Schedule Notifications' => 'schedule_notify', 'Size Units' => 'size_units') as $label => $name) {
+		foreach (array('Pool Health Alerts' => 'alert_interval', 'Stale Snapshot Alerts' => 'alert_stale', 'Schedule Notifications' => 'schedule_notify', 'Skip When Nothing Changed' => 'skip_unchanged', 'Size Units' => 'size_units') as $label => $name) {
 			if (!$row_has($label, '<select name="'.$name.'">')) { fwrite(STDERR, "settings page lost the $label row\n"); exit(1); }
 		}
 		// The Diagnostics section is after the form, so its tick box never arms Apply; its button and link are there for the script.
@@ -380,7 +384,7 @@ switch ($check) {
 		$schedules = '/boot/config/plugins/zfs.master/schedules.json';
 		$every = array('server' => '', 'every' => 'cron', 'minute' => 0, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0);
 		file_put_contents($schedules, json_encode(array(array('id' => '0a1b2c3d', 'dataset' => '', 'dest' => '', 'cron' => '*/15 * * * *') + $every,
-			array('id' => '1a1b2c3d', 'dataset' => '', 'dest' => 'backup/', 'cron' => '5 3 1 * *') + $every, array('id' => '2a1b2c3d', 'dataset' => '', 'dest' => '/mnt/disk1/backup', 'cron' => '0 4 * * *', 'folder' => 'versions',
+			array('id' => '1a1b2c3d', 'dataset' => '', 'dest' => 'backup/', 'cron' => '5 3 1,15 * *') + $every, array('id' => '2a1b2c3d', 'dataset' => '', 'dest' => '/mnt/disk1/backup', 'cron' => '0 4 * * *', 'folder' => 'versions',
 			'keep' => '7d 4w') + $every)));
 		try {
 			$html = run_page($docroot.'/plugins/zfs.master/ZFSMasterSettings.page', true);
@@ -390,10 +394,30 @@ switch ($check) {
 		if (strpos($html, "<option value='versions' selected>Dated versions</option>") === false || strpos($html, '<input type="text" id="zfsm-foldersched-keep" maxlength="40" placeholder="all" value="7d 4w">') === false) {
 			fwrite(STDERR, "settings page does not show Copy Every Dataset to a Folder's Dated versions and Versions To Keep as saved\n"); exit(1);
 		}
-		foreach (array('zfsm-snapsched' => '*/15 * * * *', 'zfsm-copysched' => '5 3 1 * *', 'zfsm-foldersched' => '0 4 * * *') as $prefix => $line) {
+		foreach (array('zfsm-snapsched' => '*/15 * * * *', 'zfsm-copysched' => '5 3 1,15 * *', 'zfsm-foldersched' => '0 4 * * *') as $prefix => $line) {
 			$select = preg_match('#<select id="'.$prefix.'-every">.*?</select>#s', $html, $found) === 1 ? $found[0] : '';
 			if (strpos($select, "<option value='cron' selected>Custom (cron)</option>") === false || strpos($html, '<input type="text" id="'.$prefix.'-cron" maxlength="255" placeholder="*/15 * * * *" value="'.$line.'">') === false) {
 				fwrite(STDERR, "settings page does not show $prefix Custom (cron) as saved\n"); exit(1);
+			}
+		}
+		break;
+	case 'settings_monthly':
+		// Each Every Dataset's cron line on one day of the month shows as Monthly with its Day and Starts At, so its Save sends it back.
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		require_once $docroot.'/webGui/include/Helpers.php';
+		$schedules = '/boot/config/plugins/zfs.master/schedules.json';
+		$every = array('server' => '', 'every' => 'cron', 'minute' => 0, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0, 'cron' => '5 13 28 * *');
+		file_put_contents($schedules, json_encode(array(array('id' => '0a1b2c3d', 'dataset' => '', 'dest' => '') + $every, array('id' => '1a1b2c3d', 'dataset' => '', 'dest' => 'backup/') + $every,
+			array('id' => '2a1b2c3d', 'dataset' => '', 'dest' => '/mnt/disk1/backup', 'folder' => 'mirror') + $every)));
+		try {
+			$html = run_page($docroot.'/plugins/zfs.master/ZFSMasterSettings.page', true);
+		} finally {
+			unlink($schedules);
+		}
+		foreach (array('zfsm-snapsched', 'zfsm-copysched', 'zfsm-foldersched') as $prefix) {
+			$select = function($id) use ($html, $prefix) { return preg_match('#<select id="'.$prefix.$id.'">.*?</select>#s', $html, $found) === 1 ? $found[0] : ''; };
+			if (strpos($select('-every'), "<option value='monthly' selected>Monthly</option>") === false || strpos($select('-date'), '<option value="28" selected>28</option>') === false || strpos($html, '<input type="time" id="'.$prefix.'-time" value="13:05">') === false) {
+				fwrite(STDERR, "settings page does not show $prefix Monthly as saved\n"); exit(1);
 			}
 		}
 		break;
@@ -423,7 +447,7 @@ switch ($check) {
 		$every = array('server' => '', 'every' => 'hourly', 'hour' => 0, 'days' => range(0, 6), 'keep' => 0);
 		file_put_contents($schedules, json_encode(array(array('id' => '0a1b2c3d', 'dataset' => '', 'dest' => '', 'minute' => 5, 'leave_out' => array('appdata', 'backup_*')) + $every,
 			array('id' => '1a1b2c3d', 'dataset' => '', 'dest' => 'backup/', 'minute' => 10, 'leave_out' => array('media')) + $every,
-			array('id' => '2a1b2c3d', 'dataset' => '', 'dest' => '/mnt/disk1/Cold & "Storage"', 'minute' => 15, 'folder' => 'mirror', 'leave_out' => array('web')) + $every)));
+			array('id' => '2a1b2c3d', 'dataset' => '', 'dest' => '/srv/Cold & "Storage"', 'server' => 'box', 'on' => '/', 'minute' => 15, 'folder' => 'mirror', 'leave_out' => array('web')) + $every)));
 		try {
 			$html = run_page($docroot.'/plugins/zfs.master/ZFSMasterSettings.page', true);
 		} finally {
@@ -432,8 +456,9 @@ switch ($check) {
 		foreach (array('zfsm-snapsched' => 'appdata, backup_*', 'zfsm-copysched' => 'media', 'zfsm-foldersched' => 'web') as $prefix => $value) {
 			if (strpos($html, '<input type="text" id="'.$prefix.'-leave-out" placeholder="none" value="'.$value.'">') === false) { fwrite(STDERR, "settings page does not show $prefix Leave Out as saved\n"); exit(1); }
 		}
-		if (strpos($html, '<input type="text" id="zfsm-foldersched-folder" maxlength="4095" placeholder="/mnt/disk1/backup" value="/mnt/disk1/Cold &amp; &quot;Storage&quot;">') === false) {
-			fwrite(STDERR, "settings page does not show the Folder of Copy Every Dataset to a Folder as saved\n"); exit(1);
+		if (strpos($html, '<input type="text" id="zfsm-foldersched-folder" maxlength="4095" placeholder="/mnt/disk1/backup" value="/srv/Cold &amp; &quot;Storage&quot;">') === false
+			|| preg_match('#<select id="zfsm-foldersched-server">\s*<option value=\'\'>This server</option>\s*<option value="box" selected>box</option>\s*</select>#', $html) !== 1) {
+			fwrite(STDERR, "settings page does not show the Server and Folder of Copy Every Dataset to a Folder as saved\n"); exit(1);
 		}
 		break;
 
@@ -467,8 +492,8 @@ switch ($check) {
 			unlink($dir.'/remotes.json');
 			unlink($dir.'/hosts.json');
 		}
-		if (!preg_match('#<span id="zfsm-send-servers"><span style="display:block">nas \(10\.0\.20\.11 port 22\), host key SHA256:#', $html)) { fwrite(STDERR, "settings page does not list the saved server\n"); exit(1); }
-		if (!preg_match('#<span id="zfsm-send-hosts"><span style="display:block">box \(backup@10\.0\.20\.21 port 22\), host key SHA256:#', $html)) { fwrite(STDERR, "settings page does not list the saved ZFS host\n"); exit(1); }
+		if (!preg_match('#<div id="zfsm-send-servers"><div class="zfsm-table-scroll"><table [^\n]*<td>nas</td><td>10\.0\.20\.11<div class="zfsm-sched-note">port 22</div>[^\n]*SHA256:#', $html)) { fwrite(STDERR, "settings page does not list the saved server\n"); exit(1); }
+		if (!preg_match('#<div id="zfsm-send-servers"><div class="zfsm-table-scroll"><table [^\n]*<td>box</td><td>backup@<wbr>10\.0\.20\.21<div class="zfsm-sched-note">port 22</div>[^\n]*SHA256:#', $html)) { fwrite(STDERR, "settings page does not list the saved ZFS host\n"); exit(1); }
 		break;
 
 	case 'create_popup':
@@ -479,7 +504,7 @@ switch ($check) {
 		$html = ob_get_clean();
 		if (strpos($html, 'zfsm_csrf_token') === false) { fwrite(STDERR, "create popup did not render\n"); exit(1); }
 		foreach (array('name', 'mount', 'mountpoint', 'quota', 'encryption', 'passphrase', 'sync') as $field) {
-			if (!preg_match('#<dl><dt class="zfsm-tip" tabindex="0" data-tip="[^"]+">[^<]+</dt><dd>[^\n]*name="'.$field.'"#', $html)) { fwrite(STDERR, "create popup lost the $field row or its tooltip\n"); exit(1); }
+			if (!preg_match('#<dl><dt class="zfsm-tip" tabindex="0" data-tip="[^"]+"><span>[^<]+</span></dt><dd>[^\n]*name="'.$field.'"#', $html)) { fwrite(STDERR, "create popup lost the $field row or its tooltip\n"); exit(1); }
 		}
 		popup_styles($html, $docroot);
 		break;
@@ -510,6 +535,7 @@ switch ($check) {
 		if (count($icons[0]) !== 8) { fwrite(STDERR, 'the snapshot row has '.count($icons[0])." click-only icons, not the fixture's 8\n"); exit(1); }
 		if (count(preg_grep('#role="button" tabindex="0"#', $icons[0])) !== 8) { fwrite(STDERR, "a snapshot row icon cannot take keyboard focus\n"); exit(1); }
 		if (strpos($html, 'id="zfsm-children"') !== false) { fwrite(STDERR, "snapshot popup offers child datasets the dataset does not have\n"); exit(1); }
+		if (strpos($html, 'Kept as') !== false) { fwrite(STDERR, "snapshot popup has a Kept as column, or says it is off, with no schedule\n"); exit(1); }
 		popup_styles($html, $docroot);
 		break;
 
@@ -562,6 +588,36 @@ switch ($check) {
 		if (strpos($html, '<b>Canary') !== false || strpos($html, 'id="zfsm-notes-unread"') !== false) { fwrite(STDERR, "the note is printed as HTML, or notes are said to be off\n"); exit(1); }
 		if (strpos($html, 'placeholder="Filter by name or note"') === false) { fwrite(STDERR, "the filter does not say it finds notes\n"); exit(1); }
 		if (strpos($html, 'data-text="daily">daily<span class="zfsm-badge" title="1 hold">held</span></td>') === false || strpos($html, 'onclick="releaseSnapshot(&quot;tank\\/data@daily&quot;)"') === false) { fwrite(STDERR, "a held snapshot is not tagged with its one hold, or offers no Release\n"); exit(1); }
+		break;
+
+	// The Kept as column, from the schedule of the dataset whose snapshot is listed (include/ZFSMKeepShown.php); schedules.json that can't
+	// be read turns it off and says so.
+	case 'snapshot_popup_kept':
+	case 'snapshot_popup_kept_unread':
+		$unread = $check === 'snapshot_popup_kept_unread';
+		$pool = '/tmp/zfsm-kept';
+		@mkdir($pool);
+		file_put_contents($pool.'/datasets', "tank\tfilesystem\ntank/data\tfilesystem\n");
+		file_put_contents($pool.'/marks', "tank/data@daily\t7\t100\n");
+		file_put_contents($pool.'/props', "tank/data@daily\tcreation\t1700000400\ntank/data@daily\tzfs.master:schedule\tsnapshots\n");
+		putenv('ZFSM_TEST_REPL_DIR='.$pool);
+		$schedules = '/boot/config/plugins/zfs.master/schedules.json';
+		file_put_contents($schedules, $unread ? '{' : json_encode(array(array('id' => '0a1b2c3d', 'dataset' => 'tank/data', 'dest' => '', 'server' => '', 'every' => 'days', 'minute' => 0, 'hour' => 3, 'days' => range(0, 6), 'keep' => '10 7d'))));
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		$_GET = array('zpool' => 'tank', 'zdataset' => 'tank/data');
+		ob_start();
+		try {
+			require $docroot.'/plugins/zfs.master/frontend/ZFSMAdminDatasetSnaps.php';
+		} finally {
+			$html = ob_get_clean();
+			unlink($schedules);
+		}
+		$column = strpos($html, '<th>Kept as</th>') !== false;
+		$said = strpos($html, '<span id="zfsm-kept-unread" class="zfsm-status zfsm-error">The Kept as column is off: what keeps each snapshot could not be read.</span>') !== false;
+		if (strpos($html, 'data-snapshot="daily"') === false) { fwrite(STDERR, "snapshot popup did not list the snapshot\n"); exit(1); }
+		if ($column === $unread || $said !== $unread) { fwrite(STDERR, $unread ? "rules that could not be read are not said to be, or leave the column\n" : "the Kept as column is missing, or said to be off\n"); exit(1); }
+		$cell = '<span title=""></span></td><td class="zfsm-snap-kept" title="Snapshots to keep of the snapshot schedule of tank/data: the newest 10 and 7 daily" data-text="newest, daily">newest, daily</td><td class="num" data-text="2">';
+		if (!$unread && strpos($html, $cell) === false) { fwrite(STDERR, "the row does not say, after its note, which rules keep the snapshot and whose they are\n"); exit(1); }
 		break;
 
 	// A parent dataset offers its children's snapshots; with them, each row browses its own dataset.

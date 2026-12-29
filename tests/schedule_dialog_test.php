@@ -1,5 +1,5 @@
 <?php
-// Main's Schedules dialog (include/ZFSMScheduleDialog.php): a dataset's own snapshots and copies under a dataset, saved together, and
+// The Schedules dialog (include/ZFSMScheduleDialog.php): a dataset's own snapshots and copies under a dataset, saved together, and
 // a rename that takes its copies along; through the real store, runs and the fake zfs's small pool (ZFSM_TEST_REPL_DIR).
 
 error_reporting(E_ALL);
@@ -56,7 +56,7 @@ $pool('marks', array());
 $pool('props', array("tank/docker/0a1b\tmountpoint\tlegacy"));
 $pool('holds', array());
 $copies = function($zdataset) use ($cfg) { return zfsmScheduleDialogPreview($zdataset, $cfg)['copies']; };
-$fields = function($every, $time = '00:00', $days = null, $keep = '', $copy_keeps = '') { return array('every' => $every, 'time' => $time, 'days' => $days ?? range(0, 6), 'keep' => $keep, 'copy_keeps' => $copy_keeps); };
+$fields = function($every, $time = '00:00', $days = null, $keep = '', $copy_keeps = '') { return array('every' => $every, 'time' => $time, 'days' => $days ?? range(0, 6), 'date' => 1, 'keep' => $keep, 'copy_keeps' => $copy_keeps); };
 
 // The dialog's start: Replication follows Replicate Every Dataset, off at first.
 same($fields('default') + array('under' => '', 'server' => '', 'servers' => array(), 'hosts' => array(), 'inherited' => 'Replicate Every Dataset, which is off: no scheduled copies', 'skipped' => ''), $copies('tank/data'), 'nothing to follow');
@@ -93,13 +93,13 @@ $saved = $save('tank/data', $part('days', $free, '1', 1), $part('hourly', '', ''
 $own = array_values(array_filter($stored(), function($job) { return $job['dataset'] === 'tank/data'; }));
 same(array('', 'usb/'), array_column($own, 'dest'), 'two records of tank/data');
 $at = sprintf(':%02d', $own[1]['minute']);
-same(array('saved' => true, 'why' => '', 'said' => 'Saved: a snapshot of each of 2 dataset(s) (tank/data and below) every Monday at '.$free.'; it keeps the newest 1 scheduled snapshots of each dataset. '
+same(array('saved' => true, 'why' => '', 'said' => 'Saved: a snapshot of each of 2 dataset(s) (tank/data and below) every Monday at '.$free.'; it keeps the newest 1 of each dataset\'s scheduled snapshots. '
 	.'Saved: a copy of each of 2 dataset(s) (tank/data and below) under usb every hour at '.$at.'; it keeps the newest 2 of the snapshots of each dataset it copies'), $saved, 'each part said');
 same(array(1, array()), array(count($read('cron.log')), preg_grep('/^(snapshot|send|receive|create) /', $read('calls.log'))), 'one crontab rebuild, nothing taken or copied');
 same($fields('hourly', '00:00', null, '2') + array('under' => 'usb', 'server' => '', 'servers' => array(), 'hosts' => array(), 'inherited' => $every, 'skipped' => ''), $copies('tank/data'), 'the dialog starts at its own');
 same(array('default', 'usb', 'the copies of tank/data and below, under usb every hour at '.$at.'; it keeps the newest 2 of the snapshots of each dataset it copies'),
 	array($copies('tank/data/sub')['every'], $copies('tank/data/sub')['under'], $copies('tank/data/sub')['inherited']), 'the one below follows it');
-same(array(array('Snapshots', 'tank/data and below', '', 'every Monday at '.$free, 'Not since the server started', 'the newest 1', '[Run Now] [Remove]'), array('Copies', 'tank/data and below', 'under usb', 'every hour at '.$at, 'Not since the server started', 'the newest 2', '[Run Now] [Remove]')),
+same(array(array('Snapshots', 'tank/data and below', '', 'every Monday at '.$free, 'Not since the server started', 'the newest 1', '[Run Now] [Edit] [Remove]'), array('Copies', 'tank/data and below', 'under usb', 'every hour at '.$at, 'Not since the server started', 'the newest 2', '[Run Now] [Edit] [Remove]')),
 	zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), 'tank/data and below'), 'Settings lists both, snapshots first');
 // Snapshots' note goes on its record alone, trimmed, and the dialog starts at it; a save with none, or None, leaves none.
 $noteOf = function() use ($stored) { return array_column(array_filter($stored(), function($job) { return $job['dataset'] === 'tank/data'; }), 'note', 'dest'); };
@@ -112,7 +112,7 @@ same('Nothing was saved: Snapshots: under Cron line, in the minute, 50-10 goes f
 $from = time();
 $cronned = $save('tank/data', $part('cron', $line, '', 1), $part('hourly', '', '', 2, 'usb'));
 $nextAt = function($at, $now) { return date(date('Y', $at) === date('Y', $now) ? 'D j M H:i' : 'D j M Y H:i', $at); };
-$next = function($now) use ($line, $nextAt) { return 'Saved: a snapshot of each of 2 dataset(s) (tank/data and below) on the cron line '.$line.', next at '.$nextAt(zfsmScheduleNext(array('every' => 'cron', 'cron' => $line), $now), $now).'; it keeps the newest 1 scheduled snapshots of each dataset. '; };
+$next = function($now) use ($line, $nextAt) { return 'Saved: a snapshot of each of 2 dataset(s) (tank/data and below) on the cron line '.$line.', next at '.$nextAt(zfsmScheduleNext(array('every' => 'cron', 'cron' => $line), $now), $now).'; it keeps the newest 1 of each dataset\'s scheduled snapshots. '; };
 same(array(true, true, array('every' => 'cron', 'time' => $line, 'days' => range(0, 6), 'keep' => '1')),
 	array($cronned['saved'], strpos($cronned['said'], $next($from)) === 0 || strpos($cronned['said'], $next(time())) === 0, array_intersect_key(zfsmScheduleDialogPreview('tank/data', $cfg), array_flip(array('every', 'time', 'days', 'keep')))),
 	'Snapshots on a cron line: '.$cronned['said']);
@@ -143,12 +143,14 @@ $changed = $save('tank/data', $part('days', $free, '1', 2), $part('none', '', ''
 $late_props = $read('pool/props');
 $pool('props', array_merge($late_props, array("tank/data\treadonly\ton")));
 $late[] = $save('tank/data', $part('days', $free, '1', 3), $part('none', '', '', 0, 'usb'))['why'];
+$late[] = $save('tank/data', $part('days', $free, '1', 2) + array('note' => 'Before an upgrade'), $part('none', '', '', 0, 'usb'))['saved'];
+$late[] = $noteOf();
 $pool('props', $late_props);
 $pool('marks', $marks);
 $waits = '. Runs skip tank/data until you take it over. Open its Schedules again and press Take Over';
-same(array(true, true, array('none'), true, '', $waits, 'Nothing was saved: Snapshots: tank/data is Read Only. Scheduled snapshots and copies skip it'),
-	array_merge(array_slice($late, 0, 3), array($changed['saved'], $changed['why'], substr($changed['said'], -strlen($waits)), $late[3])),
-	'with Sanoid snapshots on it since, Replication None saves; changed snapshots save too, saying runs skip it until Take Over; also Read Only, they are refused');
+same(array(true, true, array('none'), true, '', $waits, 'Nothing was saved: Snapshots: tank/data is Read Only. Scheduled snapshots and copies skip it', true, array('' => 'Before an upgrade')),
+	array_merge(array_slice($late, 0, 3), array($changed['saved'], $changed['why'], substr($changed['said'], -strlen($waits))), array_slice($late, 3)),
+	'with Sanoid snapshots on it since, Replication None saves; changed snapshots save too, saying runs skip it until Take Over; also Read Only, they are refused, but a new note is saved');
 // Copy Keeps goes with the copies: saved, said and shown when the dialog opens again; None saves none.
 $own = function() use ($stored) { return array_values(array_filter($stored(), function($job) { return $job['dataset'] === 'tank/data' && $job['dest'] !== ''; })); };
 $kept = $save('tank/data', $part('days', $free, '1', 1), $part('hourly', '', '', 2, 'usb', '30d'));
@@ -236,7 +238,7 @@ same(1, preg_match('/^Not removed: for .*, Snapshots Pattern would give the run 
 $removed = array(zfsmScheduleRemove($own, array('snap_pattern' => 'Ymd') + $cfg));
 $removed[] = in_array($own, array_column($stored(), 'id'), true);
 $removed[] = zfsmScheduleRemove($own, array('snap_pattern' => 'Y/m/d-His') + $cfg)['saved'];
-same(array(array('why' => 1, 'saved' => false), true, true), array(array('why' => preg_match('/^Not removed: for (the copies of tank\/apps\/db and below|the snapshot schedule of tank\/apps), Snapshots Pattern would give the run at .* the same snapshot name as .*; add the time to Snapshots Pattern$/',
+same(array(array('why' => 1, 'saved' => false, 'said' => ''), true, true), array(array('why' => preg_match('/^Not removed: for (the copies of tank\/apps\/db and below|the snapshot schedule of tank\/apps), Snapshots Pattern would give the run at .* the same snapshot name as .*; add the time to Snapshots Pattern$/',
 	$removed[0]['why'])) + $removed[0], $removed[1], $removed[2]), 'Remove in Settings is refused where Default would clash, and allowed where not, though ZFS refuses the names');
 // Three repeats set in Replicate of one dataset on Mondays, a pattern of days naming them alike: Remove of one clashes nothing new.
 $repeats = array();

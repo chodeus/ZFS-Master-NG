@@ -383,23 +383,23 @@ same(array(), $findings, 'nor a server that sends nothing, whatever its name');
 has("this server's name as a sender: (none: ident.cfg could not be read)\nprivate key: not there\npublic key: not there\n", $text, 'which says it has no key');
 has("== servers this one sends to (name, address, port, pinned host key)\n(none)\n", $text, 'and no servers');
 same(array('this server\'s sending key has lost its public half; Make This Server\'s Key in Settings restores it'), $send(function($root) use ($ssh) { file_put_contents($root.$ssh.'/id_ed25519.pub', "ssh-ed25519 AAAA\n"); }), 'a key whose public half is not a key');
-same(array('this server\'s name can\'t be a sender\'s name, so no server or ZFS host can be given its key line'), $send(function($root) { file_put_contents($root.'/boot/config/ident.cfg', "NAME=\"my tower\"\n"); }), 'a server name that can\'t be a sender\'s');
+same(array('this server\'s name can\'t be a sender\'s name, so no server or host can be given its key line'), $send(function($root) { file_put_contents($root.'/boot/config/ident.cfg', "NAME=\"my tower\"\n"); }), 'a server name that can\'t be a sender\'s');
 list($findings, $text) = $found('zfsmDiagReplicaSend', function($root) use ($ssh) { file_put_contents($root.$ssh.'/remotes.json', '{"name":"nas3"}'); });
 same(array('remotes.json is not a list of servers, so this server sends to none: '.$root.$ssh.'/remotes.json'), $findings, 'a server list that is not a list');
 has("== servers this one sends to (name, address, port, pinned host key)\n(remotes.json is not a list of servers)\n", $text, 'is not "no servers"');
 list($findings, $text) = $found('zfsmDiagReplicaSend', function($root) use ($ssh, $ed25519) { file_put_contents($root.$ssh.'/remotes.json', json_encode(array(array('name' => 'nas3', 'host' => 'nas3.lan', 'port' => 22, 'key' => $ed25519('h')), array('name' => 'nas4', 'host' => '10.0.0.10', 'port' => 22, 'key' => $ed25519('i'))))); });
 same(array('1 record(s) in remotes.json are not servers the plugin can use'), $findings, 'a record the plugin does not use');
 has("records in remotes.json the plugin does not use: 1\nrecords in hosts.json the plugin does not use: 0\n\n== servers this one sends to (name, address, port, pinned host key)\nnas4\t10.0.0.10\t22\t", $text, 'beside the servers it does');
-// ZFS hosts, as servers: each with its user; a host's name and any user but root are words the bundle replaces, a record in another shape a finding.
+// Hosts, as servers: each with its user; a host's name and any user but root are words the bundle replaces, a record in another shape a finding.
 list($findings, $text) = $found('zfsmDiagReplicaSend', function($root) use ($ssh, $ed25519) { file_put_contents($root.$ssh.'/hosts.json', json_encode(array(array('name' => 'box', 'host' => '10.0.0.12', 'port' => 22, 'user' => 'backupuser', 'key' => $ed25519('j')),
 	array('name' => 'rooted', 'host' => '10.0.0.13', 'port' => 2200, 'user' => 'root', 'key' => $ed25519('k')), array('name' => 'nouser', 'host' => '10.0.0.14', 'port' => 22, 'key' => $ed25519('l'))))); });
-same(array('1 record(s) in hosts.json are not ZFS hosts the plugin can use'), $findings, 'a host record with no user is one the plugin does not use');
-has("records in hosts.json the plugin does not use: 1\n\n== servers this one sends to (name, address, port, pinned host key)\nnas3\t10.0.0.9\t2222\t".zfsmKeyFingerprint($ed25519('h'))."\n\n== ZFS hosts this one sends to (name, address, port, user, pinned host key)\n"
+same(array('1 record(s) in hosts.json are not hosts the plugin can use'), $findings, 'a host record with no user is one the plugin does not use');
+has("records in hosts.json the plugin does not use: 1\n\n== servers this one sends to (name, address, port, pinned host key)\nnas3\t10.0.0.9\t2222\t".zfsmKeyFingerprint($ed25519('h'))."\n\n== hosts this one sends to (name, address, port, user, pinned host key)\n"
 	."box\t10.0.0.12\t22\tbackupuser\t".zfsmKeyFingerprint($ed25519('j'))."\nrooted\t10.0.0.13\t2200\troot\t".zfsmKeyFingerprint($ed25519('k'))."\n", $text, 'each host after the servers, with its user');
 same(array(true, true, true, false), array_map(function($word) { return isset($GLOBALS['zfsm_diag_names']['words'][$word]); }, array('box', 'rooted', 'backupuser', 'root')), 'its names and user are replaced, root stays');
 list($findings, $text) = $found('zfsmDiagReplicaSend', function($root) use ($ssh) { file_put_contents($root.$ssh.'/hosts.json', '{"name":"box"}'); });
-same(array('hosts.json is not a list of ZFS hosts, so this server sends to none: '.$root.$ssh.'/hosts.json'), $findings, 'a host list that is not a list');
-has("== ZFS hosts this one sends to (name, address, port, user, pinned host key)\n(hosts.json is not a list of ZFS hosts)\n", $text, 'is not "no hosts"');
+same(array('hosts.json is not a list of hosts, so this server sends to none: '.$root.$ssh.'/hosts.json'), $findings, 'a host list that is not a list');
+has("== hosts this one sends to (name, address, port, user, pinned host key)\n(hosts.json is not a list of hosts)\n", $text, 'is not "no hosts"');
 has("key copies in RAM: 1\n", $found('zfsmDiagReplicaSend', function() use ($work) { mkdir($work.'/jobs/replica-send/ssh-0123456789ab', 0700, true); })[1], 'a copy of the key left in RAM is counted');
 
 // Replication schedules: each by its id, its names as tokens, and its lines in schedules.cron and the live crontab.
@@ -487,7 +487,7 @@ file_put_contents($work.'/pool/marks', "tank/data@autosnap_2026-11-17_00:00:01_h
 has("datasets each schedule of snapshots or of copies under a dataset covers now: 0b0b0b0b 1\n", $found('zfsmDiagReplicaSchedules', $snapped)[1], 'one with Sanoid\'s snapshots left out');
 file_put_contents($work.'/pool/marks', '');
 // A dataset's own (Main, Schedules) and a None: each row named, each count apart; None has no cron line to miss, and is not counted.
-$own = array('id' => '0c0c0c0c', 'dataset' => 'tank/data', 'minute' => 45) + $every;
+$own = array('id' => '0c0c0c0c', 'dataset' => 'tank/data', 'minute' => 45, 'before' => 'docker stop CanaryApp', 'after' => 'docker start CanaryApp') + $every;
 $none = array('id' => '0d0d0d0d', 'dataset' => 'tank', 'every' => 'none', 'minute' => 0, 'keep' => 0) + $every;
 list($findings, $text) = $found('zfsmDiagReplicaSchedules', function($root) use ($every, $own, $none) {
 	file_put_contents($root.'/boot/config/plugins/zfs.master/schedules.json', json_encode(array($every, $own, $none)));
@@ -496,7 +496,8 @@ list($findings, $text) = $found('zfsmDiagReplicaSchedules', function($root) use 
 });
 same(array(), $findings, 'own schedules and a None with their lines have no findings');
 has("datasets each schedule of snapshots or of copies under a dataset covers now: 0b0b0b0b 0, 0c0c0c0c 1\n", $text, 'each counts only the datasets that follow it');
-same(1, preg_match('~^0c0c0c0c\t(name-[0-9a-f]{8})/name-[0-9a-f]{8}\t\(snapshots only\)\tevery hour at :45\t2\t0\t\(none since the server started\)\n0d0d0d0d\t\1\t\(snapshots only\)\tnever\t0\t0\t\(none since the server started\)$~m', $text), 'their rows, the datasets as tokens');
+same(1, preg_match('~^0c0c0c0c\t(name-[0-9a-f]{8})/name-[0-9a-f]{8}\t\(snapshots only, with commands\)\tevery hour at :45\t2\t0\t\(none since the server started\)\n0d0d0d0d\t\1\t\(snapshots only\)\tnever\t0\t0\t\(none since the server started\)$~m', $text), 'their rows, the datasets as tokens');
+same(false, strpos($text, 'Canary'), 'and no command\'s text');
 // Replicate Every Dataset and a dataset's None of copies: rows named, where the copies go; counted apart from the snapshot schedule's.
 $copies = array('id' => '0e0e0e0e', 'dest' => 'backup/', 'minute' => 50, 'keep' => 0) + $every;
 $nocopy = array('id' => '0f0f0f0f', 'dataset' => 'tank/data', 'dest' => '/', 'every' => 'none', 'minute' => 0, 'keep' => 0) + $every;
@@ -511,6 +512,10 @@ same(1, preg_match('~^0e0e0e0e\t\(every dataset\)\tname-[0-9a-f]{8}/ \(each data
 same(1, preg_match('~^0e0e0e0e\t.*\tevery hour at :50\t0, copy 30d\t0\t\(none since the server started\)$~m', $found('zfsmDiagReplicaSchedules', function($root) use ($copies) {
 	file_put_contents($root.'/boot/config/plugins/zfs.master/schedules.json', json_encode(array(array('copy_keeps' => '30d') + $copies)));
 })[1]), 'and copies with their own Copy Keeps say it after their keep');
+$text = $found('zfsmDiagReplicaSchedules', function($root) use ($own) {
+	file_put_contents($root.'/boot/config/plugins/zfs.master/schedules.json', json_encode(array(array('id' => '0e0e0e0e', 'dest' => 'backup/') + $own)));
+})[1];
+same(array(1, false), array(preg_match('~^0e0e0e0e\t\S+\tname-[0-9a-f]{8}/ \(each dataset under it, with commands\)\tevery hour at :45\t~m', $text), strpos($text, 'Canary')), 'and a dataset\'s own copies that have commands, without their text');
 same(1, preg_match('~^0e0e0e0e\t\(every dataset\)\tname-[0-9a-f]{8}/ \(each dataset under it\) on server nas4\tevery hour at :50\t0\t0\t\(none since the server started\)$~m', $found('zfsmDiagReplicaSchedules', function($root) use ($copies) {
 	file_put_contents($root.'/boot/config/plugins/zfs.master/schedules.json', json_encode(array(array('server' => 'nas4') + $copies)));
 })[1]), 'and copies on a server name it, as a word the bundle replaces');

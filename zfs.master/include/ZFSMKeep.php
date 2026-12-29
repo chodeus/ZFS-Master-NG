@@ -16,6 +16,13 @@ define('ZFSM_KEEP_TWIN', ', so its source stays too: ');
 // one removes more.
 define('ZFSM_KEEP_PER_RUN', 50);
 
+// Whether a Keep or Versions to keep left more for the next run to remove since this was last asked: that run isn't left out (zfsmUnchangedDid).
+function zfsmKeepMore($more = false) {
+	$had = $GLOBALS['zfsm_keep_more'] ?? false;
+	$GLOBALS['zfsm_keep_more'] = $more;
+	return $had;
+}
+
 // Why Keep removed a snapshot, as its log line says: $who keeps the others ("its schedule").
 function zfsmKeepWhy($keep, $who) {
 	return 'not among '.zfsmKeepWords($keep).' '.$who.' keeps';
@@ -84,22 +91,28 @@ function zfsmKeepSurplus($zdataset, $keep, $tag, $target = array('server' => '')
 function zfsmKeepPast($snapshots, $keep, $tag) {
 	$rules = zfsmKeepRules($keep);
 	if (!$rules) return array();
-	$counted = array_values(array_filter($snapshots, function($snapshot) use ($tag) { return $tag === null || $snapshot['tag'] === $tag; }));
+	$counted = zfsmKeepCounted($snapshots, $tag);
 	$kept = zfsmKeepKept(array_reverse($counted), $rules);
 	return array_values(array_filter($counted, function($snapshot) use ($kept) { return !isset($kept[$snapshot['name']]) && !$snapshot['held'] && !$snapshot['cloned']; }));
 }
 
-// The names (keys) of $newest, snapshots newest first (by txg), that $rules keep: any one rule keeps it. Each period, named by when
-// a snapshot was taken, keeps the first of it met.
+// Those of $snapshots a Keep counts: $tag's, every one when it is null.
+function zfsmKeepCounted($snapshots, $tag) {
+	return array_values(array_filter($snapshots, function($snapshot) use ($tag) { return $tag === null || $snapshot['tag'] === $tag; }));
+}
+
+// The names (keys) of $newest, snapshots newest first (by txg), that $rules keep, each with those that do ('' or a ZFSM_KEEP_PERIODS
+// letter): any one keeps it. Each period, named by when a snapshot was taken, keeps the first of it met.
 function zfsmKeepKept($newest, $rules) {
-	$kept = array_fill_keys(array_column(array_slice($newest, 0, $rules[''] ?? 0), 'name'), true);
+	$kept = array_fill_keys(array_column(array_slice($newest, 0, $rules[''] ?? 0), 'name'), array(''));
 	foreach (array_diff_key($rules, array('' => 0)) as $unit => $count) {
 		$periods = array();
 		foreach ($newest as $snapshot) {
 			$period = date(ZFSM_KEEP_PERIODS[$unit][0], $snapshot['creation']);
 			if (isset($periods[$period])) continue;
 			if (count($periods) === $count) break;
-			$periods[$period] = $kept[$snapshot['name']] = true;
+			$periods[$period] = true;
+			$kept[$snapshot['name']][] = $unit;
 		}
 	}
 	return $kept;
@@ -169,6 +182,7 @@ function zfsmKeepEvery($zdataset, $keep, $who, $then, $spare = '', $target = arr
 // does. Each that stayed, and why.
 function zfsmKeepRemove($removable, $copies, $why) {
 	$stayed = array();
+	if (count($removable) > ZFSM_KEEP_PER_RUN) zfsmKeepMore(true);
 	foreach (array_slice($removable, 0, ZFSM_KEEP_PER_RUN) as $snapshot) {
 		$copy = $copies[$snapshot['guid']] ?? null;
 		$failed = $copy === null ? '' : zfsmKeepDestroy($copy['name'], $copy['guid'], $why, $copy['on']);

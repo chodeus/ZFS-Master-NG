@@ -1,5 +1,5 @@
 <?php
-// Run times (ZFSMScheduleTimes.php): what a cron line parses to and the line the cron file gets, each refusal, the next run in three
+// Run times (ZFSMScheduleTimes.php): what a cron line parses to and the line the cron file gets, each refusal, which lines are Monthly, the next run in three
 // time zones, and when two schedules start in the same minute.
 
 error_reporting(E_ALL);
@@ -25,6 +25,11 @@ $fields = function($line) use ($cron) {
 same('*/15 * * * *', zfsmScheduleCronLine("  */15\t*  * *\n* "), 'a typed line keeps one space between its fields');
 same('', zfsmScheduleCronLine(null), 'no line is an empty one');
 same(array('0 3 * * *', ''), array(zfsmScheduleCronLine("0\u{a0}3\u{202f}* * *"), zfsmScheduleCronLine("0 3 * * \xff")), 'no-break spaces part fields too; text not UTF-8 is no line');
+// Monthly: one time on one day every month has. Any other line, and any other Repeat, is none.
+$monthly = function($minute, $hour, $date) { return array('every' => 'monthly', 'minute' => $minute, 'hour' => $hour, 'date' => $date); };
+foreach (array('0 3 1 * *' => $monthly(0, 3, 1), '59 23 28 * *' => $monthly(59, 23, 28), '05 03 09 * *' => $monthly(5, 3, 9)) as $line => $is) same($is, zfsmScheduleMonthly($cron($line)), "$line is Monthly");
+foreach (array('0 3 29 * *', '0 3 31 * *', '0 3 1,15 * *', '0 3 1-5 * *', '0 3 */2 * *', '*/5 3 1 * *', '0 * 1 * *', '0 3 1 1 *', '0 3 * * 1', '0 3 * * *') as $line) same(array(), zfsmScheduleMonthly($cron($line)), "$line is not Monthly");
+same(array(array(), array()), array(zfsmScheduleMonthly(array('every' => 'days', 'minute' => 0, 'hour' => 3, 'days' => array(1))), zfsmScheduleMonthly(array('every' => 'hourly', 'minute' => 5))), 'nor is another Repeat');
 $evens = implode(',', range(2, 30, 2));
 foreach (array(
 	'*/15 * * * *' => '0,15,30,45 * * * *',

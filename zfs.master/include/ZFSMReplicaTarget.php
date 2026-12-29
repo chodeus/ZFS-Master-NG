@@ -194,13 +194,13 @@ function zfsmReplicaTargetSnapshots($target, $zdest) {
 	return $answer['code'] === 0 ? array(zfsmReplicaMarksIn($zdest, $answer['output']), '') : array(null, $answer['error']);
 }
 
-// zfs's arguments to read $zdest's encryption, keystatus and ZFSM_REPLICA_RAW, here or by a trusted server's checker (zfsmReplicaVerbArgs).
+// zfs's arguments to read $zdest's encryption, its root, keystatus and ZFSM_REPLICA_RAW, here or by a trusted server's checker (zfsmReplicaVerbArgs).
 function zfsmReplicaCryptArgs($zdest) {
-	return array('get', '-H', '-p', '-o', 'property,value,source', 'encryption,keystatus,'.ZFSM_REPLICA_RAW, $zdest);
+	return array('get', '-H', '-p', '-o', 'property,value,source', 'encryption,encryptionroot,keystatus,'.ZFSM_REPLICA_RAW, $zdest);
 }
 
-// $zdest's encryption and keystatus (- when it is off), and 'decrypted' when it carries its own ZFSM_REPLICA_RAW=off: array(them, ''),
-// array(null, why) when unread, or array(false, '') on a server whose older checker can't read them.
+// $zdest's encryption, its 'root' (encryptionroot; '' from an older checker) and keystatus (both - when it is off), and 'decrypted' when it carries
+// its own ZFSM_REPLICA_RAW=off: array(them, ''), array(null, why) when unread, or array(false, '') on a server whose older checker can't read them.
 function zfsmReplicaTargetCrypt($target, $zdest) {
 	$here = $target['server'] === '';
 	if (!$here) {
@@ -217,16 +217,16 @@ function zfsmReplicaTargetCrypt($target, $zdest) {
 	}
 	if (!isset($read['encryption'], $read['keystatus'], $read[ZFSM_REPLICA_RAW])) return array(null, 'the answer left part out');
 	$mark = $read[ZFSM_REPLICA_RAW];
-	return array(array('encryption' => $read['encryption'][1], 'keystatus' => $read['keystatus'][1], 'decrypted' => $mark[1] === 'off' && $mark[2] === 'local'), '');
+	return array(array('encryption' => $read['encryption'][1], 'root' => $read['encryptionroot'][1] ?? '', 'keystatus' => $read['keystatus'][1], 'decrypted' => $mark[1] === 'off' && $mark[2] === 'local'), '');
 }
 
 // zstd's options for a stream to a server: its default level, on every core.
 define('ZFSM_REPLICA_ZSTD', array('-q', '-c', '-3', '-T0'));
 
 // What a trusted server's checker does besides receiving: the lines of its answer to exists on its area (zfsmReplicaServeAsk), kept
-// on $target once zfsmReplicaTargetZstd has it, or why it could not be asked. A ZFS host's own zfs reads encryption, takes notes and makes holders.
+// on $target once zfsmReplicaTargetZstd has it, or why it could not be asked. A ZFS host's own zfs reads encryption, takes notes and clones' streams, and makes holders.
 function zfsmReplicaTargetCan($target) {
-	if (zfsmReplicaTargetIsHost($target)) return array('crypt', 'note', 'holder');
+	if (zfsmReplicaTargetIsHost($target)) return array('crypt', 'note', 'holder', 'clone');
 	if (isset($target['can'])) return $target['can'];
 	$answer = zfsmReplicaAsk($target, zfsmReplicaRequest('exists', $target['area']));
 	return $answer['code'] === 0 ? zfsmLines($answer['output']) : $answer['error'];
@@ -259,9 +259,10 @@ function zfsmReplicaTargetZstdStep($target, $plan) {
 	return ($target['zstd'] ?? null) === null || $plan['raw'] ? null : array_merge(array($target['zstd']), ZFSM_REPLICA_ZSTD);
 }
 
-// The checker's receive for $target's stream: receive-zstd when it goes through zstd.
+// The checker's receive for $target's stream: receive-zstd when it goes through zstd, a clone's with its origin there (zfsmReplicaServeClone).
 function zfsmReplicaTargetReceiveRequest($target, $plan) {
-	return zfsmReplicaRequest(zfsmReplicaTargetZstdStep($target, $plan) !== null ? 'receive-zstd' : 'receive', $plan['dest']);
+	$verb = zfsmReplicaTargetZstdStep($target, $plan) !== null ? 'receive-zstd' : 'receive';
+	return zfsmReplicaRequest($verb, $plan['dest'], (string)$plan['origin']).($plan['restart'] ? ' whole' : '');
 }
 
 // After a receive: '' here and on a trusted server, where root receives with each -o; on a ZFS host, what zfsmReplicaHostHeld finds.
@@ -297,7 +298,7 @@ function zfsmReplicaTargetReceiveText($target, $plan) {
 	return ($zstd !== null ? 'zstd '.implode(' ', array_slice($zstd, 1)).' | ' : '').'ssh '.$target['remote']['host'].' '.$there;
 }
 
-// A request to the checker: its verb, the dataset as hex, and a note's text as hex (zfsmReplicaTargetNote).
+// A request to the checker: its verb, the dataset as hex, and as hex a note's text (zfsmReplicaTargetNote) or a clone's origin.
 function zfsmReplicaRequest($verb, $zdataset = '', $value = '') {
 	return 'zfsm-replica 1 '.$verb.($zdataset !== '' ? ' '.bin2hex($zdataset) : '').($value !== '' ? ' '.bin2hex($value) : '');
 }
@@ -330,7 +331,7 @@ function zfsmReplicaDownFile($name) {
 	return zfsmJobDir('replica-send').'/down-'.bin2hex($name);
 }
 
-// Why ssh to $name failed less than ZFSM_REPLICA_RETRY seconds ago, and when it is tried again; null when it may be tried now.
+// Why ssh to $name failed less than ZFSM_REPLICA_RETRY seconds ago, and when it can be tried again; null when it may be tried now.
 function zfsmReplicaDown($name) {
 	$file = zfsmReplicaDownFile($name);
 	// Read fresh: PHP's stat cache can hold an mtime from before a touch() or another process's write.
@@ -338,7 +339,7 @@ function zfsmReplicaDown($name) {
 	$left = (int)@filemtime($file) + ZFSM_REPLICA_RETRY - time();
 	$why = $left > 0 ? @file_get_contents($file) : false;
 	// ssh's own line may end its sentence already (Permission denied (publickey).).
-	return is_string($why) && $why !== '' ? rtrim($why, '.').'. It is tried again in '.$left.' seconds' : null;
+	return is_string($why) && $why !== '' ? rtrim($why, '.').'. It can be tried again in '.$left.' seconds' : null;
 }
 
 // One request on a connection, keeping no more than $keep_bytes of the answer, which the other server decides the size of.
@@ -347,7 +348,7 @@ function zfsmReplicaAsk($link, $request, $keep_bytes = ZFSM_KEEP_OUTPUT) {
 	$answer = runProcess('ssh', zfsmReplicaSshArgs($link['remote'], $link['files'], $request), null, 0, $keep_bytes);
 	$name = $link['remote']['name'];
 	// runProcess trims the answer: a whole one has as many lines as were read.
-	if (($answer['code'] ?? 1) === 0 && ($answer['lines'] ?? 0) > substr_count((string)$answer['output'], "\n") + 1) return array('code' => 1, 'output' => '', 'error' => 'The answer from '.$name.' is longer than any it gives');
+	if (($answer['code'] ?? 1) === 0 && ($answer['lines'] ?? 0) > substr_count((string)$answer['output'], "\n") + 1) return array('code' => 1, 'output' => '', 'long' => true, 'error' => 'The answer from '.$name.' is longer than any it gives');
 	if (($answer['code'] ?? 1) === 0) return zfsmReplicaHostQuiet($link, $answer);
 	$answer['error'] = zfsmCommandError($answer, 'No answer from '.$name);
 	if ($answer['code'] === 255) {

@@ -197,7 +197,8 @@ function zfsmRollbackPreview($snapshot) {
 		$preview['error'] = 'Snapshot no longer exists';
 		return $preview;
 	}
-	foreach ($rows as $name => $txg) if (zfsmTxgIsNewer($txg, $rows[$snapshot])) $preview['newer'][] = $name;
+	// A folder copy's own bookmark goes unasked (zfsmFolderMarksDrop).
+	foreach ($rows as $name => $txg) if (zfsmTxgIsNewer($txg, $rows[$snapshot]) && !zfsmFolderIsMark($name)) $preview['newer'][] = $name;
 	return zfsmPreviewFinish($preview, $snapshot, 'rollback', $preview['newer'], $dataset);
 }
 

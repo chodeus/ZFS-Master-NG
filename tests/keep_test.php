@@ -92,7 +92,7 @@ $reset();
 $add('tank/data', '', 'backup/data', '', 'hourly', '', '', 2, $cfg);
 $jobs = $stored();
 $id = $jobs[0]['id'];
-same(array(2, array(array('Copy', 'tank/data', 'backup/data', 'every hour at :'.sprintf('%02d', $jobs[0]['minute']), 'Not since the server started', 'the newest 2', '[Run Now] [Change Keep] [Remove]'))),
+same(array(2, array(array('Copy', 'tank/data', 'backup/data', 'every hour at :'.sprintf('%02d', $jobs[0]['minute']), 'Not since the server started', 'the newest 2', '[Run Now] [Edit] [Remove]'))),
 	array($jobs[0]['keep'], zfsmTestScheduleRows(zfsmSchedulesHtml($cfg))), 'Keep is saved, and Settings says it');
 $first = array_slice($short('tank/data'), -1)[0];
 same(array(array('snapshot -o zfs.master:schedule='.$tag.' tank/data@'.$first), array($first)), array(array_values(preg_grep('/^snapshot /', $read('calls.log'))), $short('backup/data')), 'the first run tags its snapshot and makes the copy');

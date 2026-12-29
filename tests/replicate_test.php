@@ -561,7 +561,7 @@ putenv('ZFSM_TEST_TOKEN_FAIL');
 $reset();
 same(0, zfsmRunReplicate('tank/enc', 'e', 'backup/enc'), 'an encrypted dataset runs');
 same(array('send -P -v -w tank/enc@e'), $calls('send'), 'sent raw (-w), without -L');
-same(array(array('encryption' => 'aes-256-gcm', 'keystatus' => 'unavailable', 'decrypted' => false), ''), zfsmReplicaTargetCrypt(array('server' => ''), 'backup/enc'),
+same(array(array('encryption' => 'aes-256-gcm', 'root' => 'backup/enc', 'keystatus' => 'unavailable', 'decrypted' => false), ''), zfsmReplicaTargetCrypt(array('server' => ''), 'backup/enc'),
 	'read here, the copy is encrypted, its key not loaded, and unmarked');
 putenv('ZFSM_TEST_CRYPT_FAIL=backup/enc');
 same(array(null, "cannot get property for 'backup/enc': permission denied"), zfsmReplicaTargetCrypt(array('server' => ''), 'backup/enc'), 'a read that fails says why');
@@ -575,7 +575,7 @@ $reset();
 same(array(array(false, 'choice'), 0), array($enc('e', 'backup/dec', true), $decrypted('e', 'backup/dec')), 'Decrypted picked for a new copy plans it so, and runs');
 same(array(array('send -P -v -L tank/enc@e'), array('receive -s -u -o readonly=on -o canmount=noauto -o zfs.master:raw=off backup/dec')), array($calls('send'), $calls('receive')),
 	'sent with -L, without -w, and received marked');
-same(array('encryption' => 'off', 'keystatus' => '-', 'decrypted' => true), $crypt('backup/dec'), 'that copy is plain and marked');
+same(array('encryption' => 'off', 'root' => '-', 'keystatus' => '-', 'decrypted' => true), $crypt('backup/dec'), 'that copy is plain and marked');
 runProcess('zfs', array('snapshot', 'tank/enc@f'));
 same(array(array(true, 'copy'), array(false, 'copy')), array($enc('f', 'backup/enc', true), $enc('f', 'backup/dec', false)), 'each existing copy goes as it was made, whatever is picked');
 $reset();
@@ -594,7 +594,7 @@ same(array(0, array('send -P -v -w -i tank/enc@f tank/enc@g')), array(zfsmRunRep
 file_put_contents($work.'/pool/datasets', "backup/locked\tfilesystem\n", FILE_APPEND);
 file_put_contents($work.'/pool/props', "tank/enc\tkeystatus\tavailable\nbackup/locked\tencryption\taes-256-gcm\n", FILE_APPEND);
 same(array(0, 0), array($decrypted('g', 'backup/locked/dec'), zfsmRunReplicate('tank/enc', 'g', 'backup/locked/raw')), 'a decrypted copy and a raw one into an encrypted dataset');
-same(array('encryption' => 'aes-256-gcm', 'keystatus' => 'available', 'decrypted' => true), $crypt('backup/locked/dec'), 'the decrypted one takes its key');
+same(array('encryption' => 'aes-256-gcm', 'root' => 'backup/locked', 'keystatus' => 'available', 'decrypted' => true), $crypt('backup/locked/dec'), 'the decrypted one takes its key');
 // One another tool made decrypted has no mark, so it goes raw, which zfs refuses; zfs set zfs.master:raw=off adopts it.
 runProcess('zfs', array('inherit', 'zfs.master:raw', 'backup/locked/dec'));
 runProcess('zfs', array('snapshot', 'tank/enc@h'));
@@ -630,7 +630,7 @@ file_put_contents($work.'/pool/props', "tank/enc\tkeystatus\tavailable\nbackup/h
 same('backup/hold is an empty dataset that holds the copies below it. zfs cannot receive the raw copy of an encrypted dataset over it. Pick Decrypted under Send in Replicate', $enc('h', 'backup/hold', false), 'Raw onto a holder is refused');
 $reset();
 same(0, $decrypted('h', 'backup/hold'), 'Decrypted onto it runs');
-same(array(array('receive -s -u -o readonly=on -F -o canmount=noauto -o zfs.master:raw=off backup/hold'), array('backup/hold@h'), array('encryption' => 'off', 'keystatus' => '-', 'decrypted' => true)),
+same(array(array('receive -s -u -o readonly=on -F -o canmount=noauto -o zfs.master:raw=off backup/hold'), array('backup/hold@h'), array('encryption' => 'off', 'root' => '-', 'keystatus' => '-', 'decrypted' => true)),
 	array($calls('receive'), $names('backup/hold', 'snapshot'), $crypt('backup/hold')), 'over it with -F, plain and marked');
 $reset();
 same(0, zfsmRunReplicate('tank/vol', 'v', 'backup/vol'), 'a volume runs');
@@ -843,7 +843,7 @@ same(array('backup/replicas/tower', '', false), array($preview['area'], $preview
 $preview = zfsmReplicatePreview('tank/data', 'b', 'copies/data', $cfg, 'nas');
 same('On nas the copy goes inside backup/replicas/tower, so give it one name with no slash, such as data', $preview['error'] ?? 'proceeds', 'a name with a / is refused there');
 same(array(2, 0, 2), $logins($ssh()), 'one login each preview, ended after it');
-same('No server or ZFS host here is named gone', zfsmReplicatePreview('tank/data', 'b', 'data', $cfg, 'gone')['error'], 'a server no longer trusted is refused');
+same('No server or host here is named gone', zfsmReplicatePreview('tank/data', 'b', 'data', $cfg, 'gone')['error'], 'a server no longer trusted is refused');
 
 // A first run sends in full into the area; later runs send the changes; the bookmark names the server, so a copy here keeps its own.
 $target = zfsmReplicaTargetOpen('nas');
@@ -866,7 +866,7 @@ same(array('send -P -v -L -i tank/data@b tank/data@c'), $calls('send'), 'sends t
 same(array($remote_mark('c')), $names('tank/data', 'bookmark'), 'and the bookmark moves to c');
 same(array(1, 4, 1), $logins($ssh()), 'still one login: exists, token, snapshots and the stream ride it');
 same(array('backup/replicas/tower/data on server nas already holds tank/data@c'), array(zfsmReplicatePreview('tank/data', 'c', 'data', $cfg, 'nas')['error']), 'the copy there is read back through the checker');
-same('backup/replicas/tower/data on server nas already holds tank/data@c, which is newer than tank/data@b; only a copy on this server or a ZFS host is replaced',
+same('backup/replicas/tower/data on server nas already holds tank/data@c, which is newer than tank/data@b; only a copy on this server or a host is replaced',
 	zfsmReplicatePreview('tank/data', 'b', 'data', $cfg, 'nas', false, array('replace' => true))['error'], 'and one there is never replaced');
 same($warning('backup/replicas/tower/data on server nas already holds c, which is newer than b', 'Replicate can\'t send an older snapshot to it', 'the-copy-holds-a-newer-snapshot'),
 	$guide(zfsmReplicatePreview('tank/data', 'b', 'data', $cfg, 'nas')), 'a copy there ahead of the snapshot is a warning');
@@ -969,8 +969,8 @@ same(1, zfsmRunReplicate('tank/data', 'e', 'data', null, false, 'nas'), 'a serve
 $refused = 'Nothing answers SSH at 10.0.20.11 port 22: turn SSH on there (Settings, Management Access, Use SSH), or check the port. ssh said: ssh: connect to host 10.0.20.11 port 22: Connection refused';
 same(array('warning: Replication of tank/data to data on server nas not started: '.$refused), $read('notify-detail.log'), 'says what to do');
 same(array(1, 0, 0), $logins(array_map(function($line) { return strpos($line, 'known ') === 0 ? 'login' : $line; }, $ssh())), 'after one try');
-same(1, preg_match('/^'.preg_quote($refused, '/').'\. It is tried again in (?:29|30) seconds$/D', zfsmReplicatePreview('tank/data', 'e', 'data', $cfg, 'nas')['error']), 'the dialog says when it is tried again');
-same(1, preg_match('/^'.preg_quote($refused, '/').'\. It is tried again in (?:29|30) seconds$/D', zfsmReplicaHello(zfsmReplicaRemote('nas'))['error'] ?? ''), 'and so does Settings\' Test');
+same(1, preg_match('/^'.preg_quote($refused, '/').'\. It can be tried again in (?:29|30) seconds$/D', zfsmReplicatePreview('tank/data', 'e', 'data', $cfg, 'nas')['error']), 'the dialog says when it is tried again');
+same(1, preg_match('/^'.preg_quote($refused, '/').'\. It can be tried again in (?:29|30) seconds$/D', zfsmReplicaHello(zfsmReplicaRemote('nas'))['error'] ?? ''), 'and so does Settings\' Test');
 same(array(), $ssh(), 'without trying');
 putenv('ZFSM_TEST_SSH_FAIL');
 touch(zfsmReplicaDownFile('nas'), time() - ZFSM_REPLICA_RETRY);
@@ -985,13 +985,13 @@ same(array('area' => 'backup/replicas/tower'), zfsmReplicaHello(zfsmReplicaRemot
 putenv('ZFSM_TEST_SSH_LOST=hello');
 same(array('error' => 'The connection to nas dropped'), zfsmReplicaHello(zfsmReplicaRemote('nas')), 'a hello whose end there is lost after its answer is no answer');
 putenv('ZFSM_TEST_SSH_LOST');
-same(1, preg_match('/^The connection to nas dropped\. It is tried again in (?:29|30) seconds$/D', zfsmReplicaHello(zfsmReplicaRemote('nas'))['error'] ?? ''), 'and the wait says so');
+same(1, preg_match('/^The connection to nas dropped\. It can be tried again in (?:29|30) seconds$/D', zfsmReplicaHello(zfsmReplicaRemote('nas'))['error'] ?? ''), 'and the wait says so');
 touch(zfsmReplicaDownFile('nas'), time() - ZFSM_REPLICA_RETRY);
 putenv('ZFSM_TEST_SSH_FAIL=root@10.0.20.11: Permission denied (publickey,password,keyboard-interactive).');
 zfsmReplicaHello(zfsmReplicaRemote('nas'));
 putenv('ZFSM_TEST_SSH_FAIL');
 $waited = zfsmReplicaHello(zfsmReplicaRemote('nas'))['error'] ?? '';
-same(1, preg_match('/ssh said: root@10\.0\.20\.11: Permission denied \(publickey,password,keyboard-interactive\)\. It is tried again in (?:29|30) seconds$/D', $waited), 'a wait after ssh\'s own sentence ends it once: '.$waited);
+same(1, preg_match('/ssh said: root@10\.0\.20\.11: Permission denied \(publickey,password,keyboard-interactive\)\. It can be tried again in (?:29|30) seconds$/D', $waited), 'a wait after ssh\'s own sentence ends it once: '.$waited);
 touch(zfsmReplicaDownFile('nas'), time() - ZFSM_REPLICA_RETRY);
 // Past the dialog's read limit: a connection being made or ended leaves no key file behind, and ending one doesn't throw.
 $timed_out = function($read) { try { zfsmWithDeadline(0, $read); return 'no throw'; } catch (ZFSMTimeout $timeout) { return $timeout->getMessage(); } };
@@ -1002,8 +1002,8 @@ $target = zfsmReplicaTargetOpen('nas');
 same(array('no throw', array()), array($timed_out(function() use ($target) { zfsmReplicaDisconnect($target); }), $left()), 'ending one past the limit keeps what was read, and its key files go');
 same(true, in_array('connection ends', $ssh(), true), 'and the connection ends all the same, as one whose command hangs there would outlive ControlPersist');
 same(array(), $left(), 'every connection\'s key files are gone');
-same(array('tank/data' => 'Replication to data on server gone not started: No server or ZFS host here is named gone'), zfsmStartReplicate('tank/data', 'e', 'data', $cfg, 'gone')['failed'], 'a start that fails names its server as a run does');
-same(array('tank/data' => 'Replication on server gone not started: No server or ZFS host here is named gone'), zfsmStartReplicate('tank/data', 'e', "<b>\n", $cfg, 'gone')['failed'], 'with only the names that are valid');
+same(array('tank/data' => 'Replication to data on server gone not started: No server or host here is named gone'), zfsmStartReplicate('tank/data', 'e', 'data', $cfg, 'gone')['failed'], 'a start that fails names its server as a run does');
+same(array('tank/data' => 'Replication on server gone not started: No server or host here is named gone'), zfsmStartReplicate('tank/data', 'e', "<b>\n", $cfg, 'gone')['failed'], 'with only the names that are valid');
 same(array('tank/data' => 'A server\'s name is '.ZFSM_REPLICA_NAME_RULE), zfsmStartReplicate('tank/data', 'e', 'data', $cfg, "x\ny")['failed'], 'and none it was given that is not');
 
 // A connection lost just as the receive ends there: the copy may hold the snapshot the run took, so the run keeps it as the next one's base.
@@ -1068,8 +1068,8 @@ file_put_contents($work.'/pool/datasets', $z."/enc\tfilesystem\n", FILE_APPEND);
 file_put_contents($work.'/pool/props', $z."/enc\tencryption\taes-256-gcm\n".$z."/enc\tkeystatus\tunavailable\n", FILE_APPEND);
 same(array("zfs.master:raw\toff\tinherited from ".$z), array_values(preg_grep('/^zfs\.master:raw\t/', zfsmLines(runProcess('zfs', zfsmReplicaCryptArgs($z.'/enc'))['output']))), 'a raw copy inside the plain one on nas inherits its mark');
 $target = zfsmReplicaTargetOpen('nas');
-$raw = array(array('encryption' => 'aes-256-gcm', 'keystatus' => 'unavailable', 'decrypted' => false), '');
-same(array($raw, array(array('encryption' => 'off', 'keystatus' => '-', 'decrypted' => true), ''), $raw),
+$raw = function($root) { return array(array('encryption' => 'aes-256-gcm', 'root' => $root, 'keystatus' => 'unavailable', 'decrypted' => false), ''); };
+same(array($raw('backup/replicas/tower/enc'), array(array('encryption' => 'off', 'root' => '-', 'keystatus' => '-', 'decrypted' => true), ''), $raw($z.'/enc')),
 	array(zfsmReplicaTargetCrypt($target, 'backup/replicas/tower/enc'), zfsmReplicaTargetCrypt($target, $z), zfsmReplicaTargetCrypt($target, $z.'/enc')), 'there the raw copies read unmarked, the plain one marked');
 same(array(null, "cannot open 'backup/replicas/tower/none': dataset does not exist"), zfsmReplicaTargetCrypt($target, 'backup/replicas/tower/none'), 'a read there that fails says why');
 zfsmReplicaDisconnect($target);
@@ -1101,7 +1101,7 @@ $target = zfsmReplicaTargetOpen('nas');
 putenv('ZFSM_TEST_SSH_LOST=exists');
 $target = zfsmReplicaTargetZstd($target);
 putenv('ZFSM_TEST_SSH_LOST');
-same(array(null, false, array(array('encryption' => 'off', 'keystatus' => '-', 'decrypted' => true), ''), array('hello', 'exists backup/replicas/tower', 'exists backup/replicas/tower', 'crypt '.$z)),
+same(array(null, false, array(array('encryption' => 'off', 'root' => '-', 'keystatus' => '-', 'decrypted' => true), ''), array('hello', 'exists backup/replicas/tower', 'exists backup/replicas/tower', 'crypt '.$z)),
 	array($target['zstd'], isset($target['can']), zfsmReplicaTargetCrypt($target, $z), $asked()), 'after a lost answer, the next read asks the area again');
 zfsmReplicaDisconnect($target);
 @unlink(zfsmReplicaDownFile('nas'));

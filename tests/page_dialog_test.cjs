@@ -47,6 +47,7 @@ let scheduleAnswer = null;
 let takeOverPreview = {};
 let takeOverAnswer = {};
 let folderAnswer = null;
+let folderDone = null;
 let discardAnswer = null;
 let keepAnswer = null;
 let promoteAnswer = null;
@@ -68,7 +69,7 @@ window.$.post = (url, data, done) => {
   if (data.cmd === 'scheduledataset' && scheduleAnswer !== null) done(scheduleAnswer);
   if (data.cmd === 'previewtakeover') done(JSON.stringify(takeOverPreview));
   if (data.cmd === 'takeover') done(JSON.stringify(takeOverAnswer));
-  if (['schedulefolder', 'schedulefolderout', 'scheduleremove'].includes(data.cmd) && folderAnswer !== null) done(folderAnswer);
+  if (['schedulefolder', 'schedulefolderout', 'scheduleremove'].includes(data.cmd)) { folderDone = done; if (folderAnswer !== null) done(folderAnswer); }
   if (data.cmd === 'discardpreview' && discardAnswer !== null) done(discardAnswer);
   if (data.cmd === 'keeppreview' && keepAnswer !== null) done(keepAnswer);
   if (data.cmd === 'promotedataset' && promoteAnswer !== null) done(promoteAnswer);
@@ -736,7 +737,11 @@ async function confirm() {
     await repeat('cron');
     assert.deepEqual([rows(), shown('zfsm-replicate-cron-row'), shown('zfsm-replicate-copy-keeps-row'), shown('zfsm-replicate-remake-row'), cronLine().labels[0].textContent.startsWith('Cron line:'), cronLine().placeholder, cronLine().value],
       [[false, false, true, true, '', true], true, true, true, true, '*/15 * * * *', ''], 'Custom (cron): an empty Cron line, Keep, Copy Keeps and If the copy is gone, with no days or time');
+    await repeat('monthly');
+    assert.deepEqual([rows(), shown('zfsm-replicate-date-row'), shown('zfsm-replicate-cron-row'), window.document.getElementById('zfsm-replicate-date').labels[0].firstChild.textContent],
+      [[false, true, true, true, '', true], true, false, 'Day:'], 'Monthly: Day and a start time, with Keep and no days or Cron line');
     await repeat('start');
+    assert.equal(shown('zfsm-replicate-date-row'), false, 'no other choice has a Day');
     assert.deepEqual([rows(), shown('zfsm-replicate-cron-row'), shown('zfsm-replicate-copy-keeps-row'), shown('zfsm-replicate-remake-row')], [[false, false, true, true, '', true], false, true, true],
       'When the array starts: Keep, Copy Keeps and If the copy is gone, with no days, time or Cron line');
     remake().checked = true;
@@ -776,6 +781,16 @@ async function confirm() {
     window.addDatasetContext('tank', 'tank/new', 0, 'menu', 0, 'none', '', 'volume');
     menu.find(option => option.text === 'Replicate').action({preventDefault() {}});
     await settle();
+    await repeat('monthly');
+    window.document.getElementById('zfsm-replicate-date').value = '15';
+    time().value = '03:05';
+    window.Swal2.clickConfirm();
+    await settle();
+    assert.deepEqual([posts.at(-1).cmd, posts.at(-1).every, posts.at(-1).time], ['replicatedataset', 'cron', '5 3 15 * *'], 'Monthly sends the cron line of its day and time');
+    window.Swal2.close();
+    window.addDatasetContext('tank', 'tank/new', 0, 'menu', 0, 'none', '', 'volume');
+    menu.find(option => option.text === 'Replicate').action({preventDefault() {}});
+    await settle();
     await repeat('start');
     keep().value = ' 5 ';
     window.Swal2.clickConfirm();
@@ -798,7 +813,7 @@ async function confirm() {
   }
   // Schedules: starts at the dataset's own, shows the rows that fit its choice, and Save sends what is on screen and says the answer.
   {
-    schedulePreview = {every: 'days', time: '05:00', days: [1], keep: '1', note: 'Hourly <auto>', inherited: 'the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes',
+    schedulePreview = {every: 'days', time: '05:00', days: [1], keep: '1', note: 'Hourly <auto>', before: '', after: 'docker start "<app>"', inherited: 'the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes',
       copies: {every: 'hourly', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '3', copy_keeps: '30d', under: 'usb', server: '', servers: ['nas', 'box'], hosts: ['box'],
         inherited: 'Replicate Every Dataset, under backup every hour at :30; it keeps all its snapshots', skipped: ''}, folders: {own: [], above: []}};
     const schedules = async () => {
@@ -816,18 +831,26 @@ async function confirm() {
     assert.deepEqual(posts.at(-1), {cmd: 'previewschedules', zdataset: 'tank/data'}, 'it asks what the dataset has');
     assert.equal(window.Swal2.getPopup().style.width, '44em', 'Schedules opens as a form, wider than a message');
     assert.deepEqual([Array.from(every().options, option => option.textContent), every().value, every().labels[0].textContent.startsWith('Snapshots:'), rows()],
-      [['Default', 'None', 'Every hour', 'On days of the week', 'Custom (cron)', 'When the array starts', 'When a script starts it'], 'days', true, [true, true, true, true, false, false]], 'its own schedule is picked, with its rows');
+      [['Default', 'None', 'Every hour', 'On days of the week', 'Monthly', 'Custom (cron)', 'When the array starts', 'When a script starts it'], 'days', true, [true, true, true, true, false, false]], 'its own schedule is picked, with its rows');
     assert.deepEqual([days().filter(box => box.checked).map(box => box.value), field('time').value, field('keep').value], [['1'], '05:00', '1'], 'and its days, time and Keep');
     assert.deepEqual([field('note').value, field('note').labels[0].textContent, field('note-hint').textContent, field('note-hint').querySelector('a').href],
       ['Hourly <auto>', 'Note:', 'Each snapshot this schedule takes gets this note, shown in Snapshots Admin. Guide', 'https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#snapshot-notes'],
       'and its note as text, with its hint and Guide');
+    const commands = () => [visible('zfsm-schedules-commands-row'), field('commands-row').open];
+    assert.deepEqual([commands(), field('before').value, field('after').value, field('commands-row').querySelector('summary').textContent, Array.from(field('commands-row').querySelectorAll('label'), label => label.textContent)],
+      [[true, true], '', 'docker start "<app>"', 'Commands before and after the snapshots above', ['Before:', 'After:']], 'and its command as text, unfolded as it has one');
+    assert.deepEqual([field('commands-hint').textContent, field('commands-hint').querySelector('a').href], ['Each runs as root, 5 minutes at most. Guide',
+      'https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#snapshots'], 'with their hint and Guide');
     assert.equal(field('skipped'), null, 'one a run can take says nothing of it');
     await pick('default');
+    assert.equal(commands()[0], true, 'Default keeps the commands shown, as Replication repeats');
     assert.deepEqual([rows(), field('default').textContent], [[false, false, false, false, true, false], 'Default follows the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes.'], 'Default says what it follows');
     await pick('none');
     assert.deepEqual([rows(), field('none').textContent], [[false, false, false, false, false, true], 'None: no scheduled snapshots of this dataset, or of those below it that follow it. A repeat set in Replicate still runs.'], 'None has no rows, and says what it stops');
+    field('commands-row').open = false;
     await pick('hourly');
     assert.deepEqual([rows(), visible('zfsm-schedules-cron-row')], [[false, false, true, true, false, false], false], 'Every hour has Keep and Note');
+    assert.deepEqual(commands(), [true, false], 'and the commands, which stay as they were folded');
     await pick('cron');
     assert.deepEqual([rows(), visible('zfsm-schedules-cron-row'), field('cron').value], [[false, false, true, true, false, false], true, ''], 'Custom (cron) has an empty Cron line, Keep and Note');
     await pick('start');
@@ -842,7 +865,7 @@ async function confirm() {
     const copyRows = () => ['days', 'time', 'keep', 'server', 'under'].map(row => visible('zfsm-copies-'+row+'-row')).concat(visible('zfsm-copies-default'), visible('zfsm-copies-none'));
     const pickCopies = async value => { copy('every').value = value; copy('every').dispatchEvent(new window.Event('change')); await settle(); };
     assert.deepEqual([Array.from(copy('every').options, option => option.textContent), copy('every').value, copy('every').labels[0].textContent.startsWith('Replication:'), copyRows(), copy('under').value, copy('keep').value],
-      [['Default', 'None', 'Every hour', 'On days of the week', 'Custom (cron)', 'When the array starts', 'When a script starts it'], 'hourly', true, [false, false, true, true, true, false, false], 'usb', '3'], 'its own copies are picked, with Server, Copy Under and Keep');
+      [['Default', 'None', 'Every hour', 'On days of the week', 'Monthly', 'Custom (cron)', 'When the array starts', 'When a script starts it'], 'hourly', true, [false, false, true, true, true, false, false], 'usb', '3'], 'its own copies are picked, with Server, Copy Under and Keep');
     const hints = () => [visible('zfsm-copies-under-here'), visible('zfsm-copies-under-there')];
     const server = async value => { copy('server').value = value; copy('server').dispatchEvent(new window.Event('change')); await settle(); };
     assert.deepEqual([Array.from(copy('server').options, option => option.textContent), copy('server').value, copy('server').labels[0].textContent, hints()],
@@ -863,6 +886,10 @@ async function confirm() {
     assert.deepEqual([copyRows(), copy('default').textContent], [[false, false, false, false, false, true, false], 'Default follows Replicate Every Dataset, under backup every hour at :30; it keeps all its snapshots.'], 'Default says what it follows');
     await pickCopies('none');
     assert.deepEqual([copyRows(), copy('none').textContent], [[false, false, false, false, false, false, true], 'None: no scheduled copies of this dataset, or of those below it that follow it. A repeat set in Replicate still runs.'], 'None has no rows, and says what it stops');
+    assert.equal(commands()[0], true, 'the commands stay with Snapshots\' repeat');
+    await pick('default');
+    assert.equal(commands()[0], false, 'and go when neither repeats');
+    await pick('days');
     await pickCopies('days');
     window.document.querySelectorAll('.zfsm-copies-day').forEach(box => { box.checked = box.value === '6'; });
     copy('time').value = '02:15';
@@ -870,9 +897,10 @@ async function confirm() {
     copy('copy-keeps').value = ' all ';
     copy('under').value = 'backup/Cold Storage ';
     field('note').value = ' Before the update ';
+    field('before').value = 'docker stop app';
     scheduleAnswer = JSON.stringify({said: 'Saved: <b>tank/data</b>', schedules_html: '<span>x</span>'});
     await confirm();
-    assert.deepEqual(posts.at(-1), {cmd: 'scheduledataset', zdataset: 'tank/data', every: 'days', time: '13:30', days: '1,3', keep: '2', note: ' Before the update ', copy_every: 'days', copy_time: '02:15', copy_days: '6', copy_keep: '7d', copy_keeps: 'all', under: 'backup/Cold Storage ',
+    assert.deepEqual(posts.at(-1), {cmd: 'scheduledataset', zdataset: 'tank/data', every: 'days', time: '13:30', days: '1,3', keep: '2', note: ' Before the update ', before: 'docker stop app', after: 'docker start "<app>"', copy_every: 'days', copy_time: '02:15', copy_days: '6', copy_keep: '7d', copy_keeps: 'all', under: 'backup/Cold Storage ',
       server: ''}, 'Save sends both parts as on screen, Copy Under and Note as typed: a name may end in a space');
     const text = () => window.Swal2.getHtmlContainer().textContent;
     const result = () => [window.Swal2.getTitle().textContent, window.Swal2.getIcon().classList.contains('swal2-error'), text()];
@@ -897,10 +925,17 @@ async function confirm() {
     copy('cron').value = '0 3 1 * *';
     await confirm();
     assert.deepEqual([posts.at(-1).every, posts.at(-1).time, posts.at(-1).copy_every, posts.at(-1).copy_time], ['cron', '*/15 * * * *', 'cron', '0 3 1 * *'], 'Save sends each part\'s Cron line as its time');
-    schedulePreview = Object.assign({}, schedulePreview, {every: 'cron', time: '*/15 * * * *', copies: Object.assign({}, schedulePreview.copies, {every: 'cron', time: '0 3 1 * *'})});
+    schedulePreview = Object.assign({}, schedulePreview, {every: 'cron', time: '*/15 * * * *', copies: Object.assign({}, schedulePreview.copies, {every: 'cron', time: '0 3 1,15 * *'})});
     await schedules();
     assert.deepEqual([every().value, visible('zfsm-schedules-cron-row'), field('cron').value, copy('every').value, visible('zfsm-copies-cron-row'), copy('cron').value],
-      ['cron', true, '*/15 * * * *', 'cron', true, '0 3 1 * *'], 'a saved Custom (cron) opens with its Cron line in each part');
+      ['cron', true, '*/15 * * * *', 'cron', true, '0 3 1,15 * *'], 'a saved Custom (cron) opens with its Cron line in each part');
+    schedulePreview = Object.assign({}, schedulePreview, {every: 'monthly', time: '03:05', date: 15, copies: Object.assign({}, schedulePreview.copies, {every: 'monthly', time: '23:00', date: 28})});
+    await schedules();
+    assert.deepEqual([every().value, rows(), visible('zfsm-schedules-date-row'), field('date').value, field('time').value, copy('every').value, copyRows(), visible('zfsm-copies-date-row'), copy('date').value, copy('time').value],
+      ['monthly', [false, true, true, true, false, false], true, '15', '03:05', 'monthly', [false, true, true, true, true, false, false], true, '28', '23:00'], 'a saved Monthly opens with its Day and start time in each part');
+    await confirm();
+    assert.deepEqual([posts.at(-1).every, posts.at(-1).time, posts.at(-1).copy_every, posts.at(-1).copy_time], ['cron', '5 3 15 * *', 'cron', '0 23 28 * *'], 'Save sends each part\'s as its cron line');
+    await schedules();
     await pick('start');
     await pickCopies('start');
     assert.deepEqual([rows(), copyRows(), visible('zfsm-schedules-cron-row'), visible('zfsm-copies-cron-row'), visible('zfsm-copies-copy-keeps-row')],
@@ -928,6 +963,44 @@ async function confirm() {
       return result();
     };
     assert.deepEqual(await saved(JSON.stringify({said: '', error: 'Nothing was saved: tank/data is gone'})), ['Schedules Result', true, 'Nothing was saved: tank/data is gone'], 'a refusal says why');
+    // Closed, it opens Schedules again with what was typed, shown or not; one that may have saved, or replaced by another dialog, does not.
+    schedulePreview = Object.assign({}, schedulePreview, {keep: '3'});
+    await schedules();
+    field('keep').value = '7x';
+    field('note').value = 'Typed';
+    field('time').value = '06:00';
+    scheduleAnswer = JSON.stringify({said: '', error: 'Nothing was saved: under Snapshots to keep'});
+    await confirm();
+    posts.length = 0;
+    window.Swal2.clickConfirm();
+    await settle();
+    assert.deepEqual([posts, field('keep').value, field('note').value, field('time').value], [[{cmd: 'previewschedules', zdataset: 'tank/data'}], '7x', 'Typed', '06:00'], 'a refusal closed: Schedules again, as typed');
+    // Its server gone from Settings since: still the one picked, so the next Save names it too, not this server.
+    const listed = schedulePreview;
+    window.document.getElementById('zfsm-copies-server').value = 'box';
+    await confirm();
+    schedulePreview = Object.assign({}, listed, {copies: Object.assign({}, listed.copies, {servers: ['nas']})});
+    window.Swal2.clickConfirm();
+    await settle();
+    posts.length = 0;
+    await confirm();
+    assert.deepEqual([posts[0].cmd, posts[0].server], ['scheduledataset', 'box'], 'a server gone since a refused Save');
+    schedulePreview = listed;
+    window.Swal2.clickConfirm();
+    await settle();
+    await confirm();
+    posts.length = 0;
+    window.Swal2.fire({title: 'Another'});
+    await settle();
+    assert.deepEqual([window.Swal2.getTitle().textContent, posts], ['Another', []], 'a refusal whose place another dialog took leaves that one open');
+    window.Swal2.close();
+    for (const answer of ['<br>', JSON.stringify({said: 'Saved', error: 'The schedules were saved, but', schedules_html: '<span>x</span>'})]) {
+      await saved(answer);
+      posts.length = 0;
+      window.Swal2.clickConfirm();
+      await settle();
+      assert.deepEqual([window.Swal2.isVisible(), posts], [false, []], 'one that may have saved, or did, stays closed: ' + answer);
+    }
     assert.deepEqual(await saved('<br>'), ['Schedules Result', true, 'The answer could not be read. Reload the page and open Schedules to see what was saved.'], 'an answer that is no JSON says so');
     assert.deepEqual(await saved(JSON.stringify({succeeded: [], failed: {request: 'Could not save: no entropy'}})), ['Schedules Result', true, 'Could not save: no entropy. Reload the page and open Schedules to see what was saved.'],
       'a failure the backend names says it');
@@ -972,7 +1045,7 @@ async function confirm() {
     assert.deepEqual([window.Swal2.getIcon().classList.contains('swal2-error'), text(), posts.at(-1).cmd], [true, 'Invalid dataset name', 'previewschedules'], 'a dataset it can\'t read says why, with nothing to save');
     window.Swal2.close();
     // Take Over: shown under a warning it lifts; its review says what runs then no longer skip, a refusal offers no Take Over, and one that worked reopens Schedules.
-    const warned = take => Object.assign({}, schedulePreview, {failed: undefined, every: 'default', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', note: '', inherited: 'Snapshot Every Dataset, which is off: no scheduled snapshots',
+    const warned = take => Object.assign({}, schedulePreview, {failed: undefined, every: 'default', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', note: '', before: '', after: '', inherited: 'Snapshot Every Dataset, which is off: no scheduled snapshots',
       warning: {fact: 'tank/data has Sanoid or Syncoid snapshots', impact: 'Scheduled snapshots and copies skip it', guide: 'sanoid-or-syncoid-snapshots'}, skipped: '', take_over: take,
       copies: {every: 'default', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', copy_keeps: '', under: '', server: '', servers: [], inherited: 'Replicate Every Dataset, which is off: no scheduled copies', skipped: ''},
       folders: {own: [], above: []}});
@@ -987,13 +1060,15 @@ async function confirm() {
     takeOverPreview = {can_proceed: true, below: 'tank/data/kid', datasets: ['tank/data', 'tank/data/kid'], read_only: 'tank/data/copy (a copy of tank/src)', copies: ['tank/data/copy'],
       keep: 'Their 3 Sanoid and Syncoid snapshots join the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes them as they age past its rules: the copies of tank/data and below (tank/data, tank/data/kid).', allow: [], plan: plan};
     field('note').value = 'Typed before Take Over';
+    assert.equal(field('commands-row').open, false, 'one with no commands has them folded away');
+    field('before').value = 'docker stop app';
     takeOverButton().click();
     await settle();
     assert.deepEqual([posts.at(-1), window.Swal2.getTitle().textContent, text(), window.Swal2.getConfirmButton().textContent, window.Swal2.getConfirmButton().style.display !== 'none'],
       [{cmd: 'previewtakeover', zdataset: 'tank/data'}, 'Take over tank/data?', 'Scheduled snapshots and copies no longer skip tank/data, or these below it with Sanoid or Syncoid snapshots: tank/data/kid.'
         + 'These below it are copies Syncoid made of other datasets here, so they are set Read Only and the schedules leave them out: tank/data/copy (a copy of tank/src).'
         + 'Their 3 Sanoid and Syncoid snapshots join the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes them as they age past its rules: the copies of tank/data and below (tank/data, tank/data/kid). Stop whatever takes them first: one taken after this has the schedules skip it again.'
-        + 'Copies on ZFS Master NG servers, and on ZFS hosts this dataset\'s scheduled copies don\'t go to, stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and may send everything where there is none.', 'Take Over', true], 'Take Over asks first, naming those below it that runs then no longer skip, the copies it sets Read Only, and whose Keep their snapshots join');
+        + 'Copies on ZFS Master NG servers, and on hosts this dataset\'s scheduled copies don\'t go to, stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and may send everything where there is none.', 'Take Over', true], 'Take Over asks first, naming those below it that runs then no longer skip, the copies it sets Read Only, and whose Keep their snapshots join');
     const plain = window.document.createElement('div');
     plain.innerHTML = window.zfsmTakeOverHtml('tank/data', {can_proceed: true, below: '', datasets: ['tank/data'], read_only: '', copies: [], keep: 'Their 1 Sanoid or Syncoid snapshot joins the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes it as it ages past its rules: snapshot schedules (tank/data).', allow: []});
     assert.equal(plain.textContent.includes('These below it'), false, 'with no copies below it, no line for them');
@@ -1006,19 +1081,19 @@ async function confirm() {
       allow: ['On server box, backup runs zfs without sudo, so zfs refuses each step of Take Over that backup has no zfs allow for, and that copy stays where it is. If you have not yet, Cancel and run this there as root: zfs allow backup mount,canmount,volmode,readonly,userprop,rollback,rename backup/zfs_backups',
         'On server box2, backup runs zfs without sudo, so zfs refuses each step of Take Over that backup has no zfs allow for, and that copy stays where it is. If you have not yet, Cancel and run this there as root: zfs allow backup mount,canmount,volmode,readonly,userprop,rollback,rename tank/zfs_backups']});
     assert.deepEqual(Array.from(plain.querySelectorAll('p'), p => p.textContent).slice(2), [
-      'Copies Syncoid made here or on a ZFS host move to where this dataset\'s scheduled copies go, unmounted and Read Only as copies made here are, so the scheduled copies can add to them: backup/tank_data to backup/tank/data.',
+      'Copies Syncoid made here or on a host move to where this dataset\'s scheduled copies go, unmounted and Read Only as copies made here are, so the scheduled copies can add to them: backup/tank_data to backup/tank/data.',
       'These changed after their newest snapshot: backup/tank_data (85.3 KiB). Take Over rolls each back to that snapshot first, as Syncoid\'s next run would. Those changes are lost.',
       'These stay where they are: usb/tank_data: tank/data\'s copies go into pool backup, and a copy can\'t move to another pool.',
       'These move with the copy above them: backup/tank_data/kid: the scheduled copies of tank/data/kid go to backup/elsewhere/tank/data/kid.',
       'On server box, backup runs zfs without sudo, so zfs refuses each step of Take Over that backup has no zfs allow for, and that copy stays where it is. If you have not yet, Cancel and run this there as root: zfs allow backup mount,canmount,volmode,readonly,userprop,rollback,rename backup/zfs_backups',
       'On server box2, backup runs zfs without sudo, so zfs refuses each step of Take Over that backup has no zfs allow for, and that copy stays where it is. If you have not yet, Cancel and run this there as root: zfs allow backup mount,canmount,volmode,readonly,userprop,rollback,rename tank/zfs_backups',
-      'Copies on ZFS Master NG servers, and on ZFS hosts this dataset\'s scheduled copies don\'t go to, stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and may send everything where there is none.'], 'copies Syncoid made here or on a ZFS host that move, those rolled back first with how much changed, those that stay, those that go along but send in full, with why, and the zfs allow line of each host in a paragraph of its own');
+      'Copies on ZFS Master NG servers, and on hosts this dataset\'s scheduled copies don\'t go to, stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and may send everything where there is none.'], 'copies Syncoid made here or on a ZFS host that move, those rolled back first with how much changed, those that stay, those that go along but send in full, with why, and the zfs allow line of each host in a paragraph of its own');
     takeOverAnswer = {said: 'tank/data taken over from Sanoid and Syncoid, with 1 dataset(s) below it', error: ''};
     schedulePreview = Object.assign(warned(false), {warning: null});
     posts.length = 0;
     await confirm();
-    assert.deepEqual([posts.map(post => post.cmd), posts[0], takeOverButton(), visible('zfsm-schedules-default'), field('note').value], [['takeover', 'previewschedules'], {cmd: 'takeover', zdataset: 'tank/data', plan: plan}, null, true,
-      'Typed before Take Over'], 'Take Over sends it with the plan its review showed, then Schedules opens again, its warning gone and what was typed there kept');
+    assert.deepEqual([posts.map(post => post.cmd), posts[0], takeOverButton(), visible('zfsm-schedules-default'), field('note').value, field('before').value, field('commands-row').open], [['takeover', 'previewschedules'], {cmd: 'takeover', zdataset: 'tank/data', plan: plan}, null, true,
+      'Typed before Take Over', 'docker stop app', true], 'Take Over sends it with the plan its review showed, then Schedules opens again, its warning gone and what was typed there kept');
     window.Swal2.close();
     schedulePreview = warned(true);
     await schedules();
@@ -1066,16 +1141,16 @@ async function confirm() {
     await schedules();
     assert.deepEqual(lines().slice(1), [['No folder copies.', ''], ['Add Folder Copy', '']], 'none: it says so, with Add');
     window.Swal2.close();
-    const own = {every: 'cron', time: '0 3 * * *', days: [0, 1, 2, 3, 4, 5, 6], keep: '3', id: 'a1b2c3d4', folder: '/mnt/usb/<b>', copy: 'versions',
-      text: 'Its own: dated versions in /mnt/usb/<b>/tank_data on 0 3 * * *; it keeps the newest 3 versions',
+    const own = {every: 'cron', time: '0 3 * * *', days: [0, 1, 2, 3, 4, 5, 6], keep: '3', id: 'a1b2c3d4', folder: '/mnt/usb/<b>', server: '', copy: 'versions',
+      text: 'Its own: dated versions in /mnt/usb/<b>/tank_data on 0 3 * * *; it keeps the newest 3 of its versions',
       skipped: 'the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/usb/<b>'};
-    schedulePreview = Object.assign(warned(false), {warning: null, folders: {own: [own], above: [
-      {folder: '/mnt/disk1/backup', left_out: '', settings: false, text: 'Copied into /mnt/disk1/backup/tank/data every day at 03:00, by the folder copy of tank', skipped: ''},
+    schedulePreview = Object.assign(warned(false), {warning: null, folders: {servers: [], own: [own], above: [
+      {folder: '/mnt/disk1/backup', server: '', left_out: '', settings: false, text: 'Copied into /mnt/disk1/backup/tank/data every day at 03:00, by the folder copy of tank', skipped: ''},
       {folder: '/mnt/disk2/backup', left_out: 'e5f6a7b8', settings: false, text: 'Left out of the folder copy of tank into /mnt/disk2/backup', skipped: ''},
       {folder: '/mnt/disk3/every', left_out: '', settings: true, text: 'Copy Every Dataset to a Folder, which leaves this dataset out (Leave Out: data): not copied into /mnt/disk3/every', skipped: ''}]}});
     await schedules();
     assert.deepEqual(lines(), [['Folder Copies:Each copies this dataset and those below into a folder, as a mirror or dated versions. Guide', ''],
-      ['Its own: dated versions in /mnt/usb/<b>/tank_data on 0 3 * * *; it keeps the newest 3 versions. No run copies while the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/usb/<b> Edit', 'rgb(226, 40, 40)'],
+      ['Its own: dated versions in /mnt/usb/<b>/tank_data on 0 3 * * *; it keeps the newest 3 of its versions. No run copies while the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/usb/<b> Edit', 'rgb(226, 40, 40)'],
       ['Copied into /mnt/disk1/backup/tank/data every day at 03:00, by the folder copy of tank Leave Out', ''], ['Left out of the folder copy of tank into /mnt/disk2/backup Put Back', ''],
       ['Copy Every Dataset to a Folder, which leaves this dataset out (Leave Out: data): not copied into /mnt/disk3/every', ''], ['Add Folder Copy', '']],
       'each as text, the reason its runs copy nothing in red');
@@ -1093,18 +1168,21 @@ async function confirm() {
     const folderEvery = () => window.document.getElementById('zfsm-folder-every');
     const pickFolder = async value => { folderEvery().value = value; folderEvery().dispatchEvent(new window.Event('change')); await settle(); };
     const deny = () => window.Swal2.getDenyButton();
-    assert.deepEqual([window.Swal2.getTitle().textContent, dest().value, dest().placeholder, dest().labels[0].textContent, window.document.getElementById('zfsm-folder-dest-hint').textContent,
+    const refusal = () => window.Swal2.getValidationMessage().style.display !== 'none' ? window.Swal2.getValidationMessage().textContent : null;
+    const folderServer = () => window.document.getElementById('zfsm-folder-server');
+    const folderHint = () => Array.from(window.document.getElementById(dest().getAttribute('aria-describedby')).children).filter(hint => hint.style.display !== 'none').map(hint => hint.textContent).join('|');
+    assert.deepEqual([window.Swal2.getTitle().textContent, dest().value, dest().placeholder, dest().labels[0].textContent, folderHint(), folderServer(),
       Array.from(folderEvery().options, option => option.textContent), folderEvery().value, visible('zfsm-folder-days-row'), window.document.getElementById('zfsm-folder-time').value,
       window.document.querySelectorAll('.zfsm-folder-day:checked').length, visible('zfsm-folder-keep-row'), deny().style.display !== 'none', posts],
-      ['Folder Copytank/data', '', '/mnt/disk1/backup', 'Folder:', 'A folder already there under /mnt, on a disk or pool: tank/data goes into <folder>/tank_data. Guide',
-        ['Every hour', 'On days of the week', 'Custom (cron)', 'When the array starts', 'When a script starts it'], 'days', true, '00:00', 7, false, false, []],
-      'Add Folder Copy: an empty Folder with its hint, every day at 00:00, no Versions to keep and no Remove; nothing sent yet');
+      ['Folder Copytank/data', '', '/mnt/disk1/backup', 'Folder:', 'A folder already there under /mnt, on a disk or pool: tank/data goes into <folder>/tank_data. Guide', null,
+        ['Every hour', 'On days of the week', 'Monthly', 'Custom (cron)', 'When the array starts', 'When a script starts it'], 'days', true, '00:00', 7, false, false, []],
+      'Add Folder Copy: an empty Folder with its hint, no Server with none to pick, every day at 00:00, no Versions to keep and no Remove; nothing sent yet');
     const kind = () => window.document.getElementById('zfsm-folder-copy');
     const keep = () => window.document.getElementById('zfsm-folder-keep');
     const pickCopy = async value => { kind().value = value; kind().dispatchEvent(new window.Event('change')); await settle(); };
     assert.deepEqual([Array.from(kind().options, option => option.textContent), kind().value, kind().labels[0].firstChild.textContent, window.document.getElementById(kind().getAttribute('aria-describedby')).textContent],
-      [['Mirror', 'Dated versions'], 'mirror', 'Copy:', 'Mirror: the folder matches the dataset. Dated versions: each run adds a folder named by this server\'s date and time, which shares unchanged files '
-        + 'with the one before. Guide'], 'Copy: a Mirror at first, with its hint');
+      [['Mirror', 'Dated versions'], 'mirror', 'Copy:', 'Mirror: matches the dataset, but dated versions and anything mounted stay where it has none. Dated versions: each run adds a folder named by server date and time, '
+        + 'sharing unchanged files with the last. Guide'], 'Copy: a Mirror at first, with its hint');
     await pickCopy('versions');
     assert.deepEqual([visible('zfsm-folder-keep-row'), keep().value, keep().placeholder, keep().labels[0].textContent, window.document.getElementById(keep().getAttribute('aria-describedby')).textContent],
       [true, '', 'all', 'Versions to keep:', 'As Snapshots to keep, counted by the date in each version\'s name. Empty keeps all. The newest always stays. Guide'], 'Dated versions shows Versions to keep');
@@ -1117,7 +1195,7 @@ async function confirm() {
     window.document.getElementById('zfsm-folder-cron').value = '0 4 * * *';
     folderAnswer = JSON.stringify({said: 'Saved: a mirror of each of 1 dataset(s) (tank/data and below) in /mnt/disk1/Cold Storage /tank_data on <b>', schedules_html: '<span>x</span>'});
     await confirm();
-    assert.deepEqual([posts.at(-1), result()], [{cmd: 'schedulefolder', zdataset: 'tank/data', id: '', folder: '/mnt/disk1/Cold Storage ', copy: 'mirror', every: 'cron', time: '0 4 * * *',
+    assert.deepEqual([posts.at(-1), result()], [{cmd: 'schedulefolder', zdataset: 'tank/data', id: '', server: '', folder: '/mnt/disk1/Cold Storage ', copy: 'mirror', every: 'cron', time: '0 4 * * *',
       days: '1,2,3,4,5,6,0', keep: ''},
       ['Folder Copy Result', false, 'Saved: a mirror of each of 1 dataset(s) (tank/data and below) in /mnt/disk1/Cold Storage /tank_data on <b>']],
       'Save sends a new one, Folder as typed, a Mirror with no Versions to keep, and shows what was saved, as text');
@@ -1126,7 +1204,7 @@ async function confirm() {
     await settle();
     assert.deepEqual([posts, every().value, field('keep').value, Array.from(window.document.querySelectorAll('.zfsm-copies-day:checked'), box => box.value), visible('zfsm-schedules-keep-row')],
       [[{cmd: 'previewschedules', zdataset: 'tank/data'}], 'hourly', '5', ['2'], true], 'then Schedules opens again from a fresh read, with what was typed there, shown or not');
-    // Edit: its own Folder and Repeat, Save sends its id; a refusal says why, then Schedules again.
+    // Edit: its own Folder and Repeat, Save sends its id; a refusal says why in it, with what was typed, and its Cancel goes to Schedules.
     group().querySelector('.zfsm-folder-edit').click();
     await settle();
     assert.deepEqual([dest().value, kind().value, folderEvery().value, window.document.getElementById('zfsm-folder-cron').value, visible('zfsm-folder-cron-row'), keep().value,
@@ -1135,17 +1213,27 @@ async function confirm() {
     dest().value = 'backup';
     folderAnswer = JSON.stringify({error: 'Nothing was saved: under Folder, name a folder under /mnt, such as /mnt/disk1/backup'});
     await confirm();
-    assert.deepEqual([posts.at(-1).id, posts.at(-1).folder, posts.at(-1).copy, posts.at(-1).keep, result()], ['a1b2c3d4', 'backup', 'versions', '3',
-      ['Folder Copy Result', true, 'Nothing was saved: under Folder, name a folder under /mnt, such as /mnt/disk1/backup']], 'Save sends its id and Versions to keep; a refusal says why');
-    window.Swal2.clickConfirm();
+    assert.deepEqual([posts.at(-1).id, posts.at(-1).folder, posts.at(-1).copy, posts.at(-1).keep, refusal()], ['a1b2c3d4', 'backup', 'versions', '3',
+      'Nothing was saved: under Folder, name a folder under /mnt, such as /mnt/disk1/backup'], 'Save sends its id and Versions to keep; a refusal says why');
+    assert.deepEqual([window.Swal2.getTitle().textContent, dest().value, folderEvery().value, visible('zfsm-folder-cron-row'), deny().style.display !== 'none', window.Swal2.isLoading()], ['Folder Copytank/data', 'backup', 'cron', true, true, false],
+      'in Edit, still open as typed');
+    window.Swal2.clickCancel();
     await settle();
-    assert.deepEqual([posts.at(-1).cmd, field('keep').value], ['previewschedules', '5'], 'then Schedules again, as typed');
+    assert.deepEqual([posts.at(-1).cmd, field('keep').value], ['previewschedules', '5'], 'its Cancel, then Schedules again, as typed');
     // Remove, Leave Out and Put Back act at once, then Schedules opens again; a refusal or a failed request says why first.
     const acted = async (button, act) => { posts.length = 0; group().querySelector(button).click(); await settle(); if (act) { await act(); await settle(); } return posts; };
     folderAnswer = JSON.stringify({schedules_html: '<span>x</span>'});
     assert.deepEqual(await acted('.zfsm-folder-edit', () => window.Swal2.clickDeny()), [{cmd: 'scheduleremove', id: 'a1b2c3d4'}, {cmd: 'previewschedules', zdataset: 'tank/data'}], 'Remove');
-    assert.deepEqual(await acted('.zfsm-folder-out'), [{cmd: 'schedulefolderout', zdataset: 'tank/data', folder: '/mnt/disk1/backup'}, {cmd: 'previewschedules', zdataset: 'tank/data'}], 'Leave Out, from that folder');
+    assert.deepEqual(await acted('.zfsm-folder-out'), [{cmd: 'schedulefolderout', zdataset: 'tank/data', folder: '/mnt/disk1/backup', server: ''}, {cmd: 'previewschedules', zdataset: 'tank/data'}], 'Leave Out, from that folder');
     assert.deepEqual([await acted('.zfsm-folder-back'), field('keep').value], [[{cmd: 'scheduleremove', id: 'e5f6a7b8'}, {cmd: 'previewschedules', zdataset: 'tank/data'}], '5'], 'Put Back, its None removed; each keeping what was typed');
+    // A note on what the copies from above can't copy now is shown first, then Schedules.
+    for (const [button, id, act] of [['.zfsm-folder-edit', 'a1b2c3d4', () => window.Swal2.clickDeny()], ['.zfsm-folder-back', 'e5f6a7b8']]) {
+      folderAnswer = JSON.stringify({said: 'Copy Every Dataset to a Folder can\'t copy tank/<b>', schedules_html: '<span>x</span>'});
+      assert.deepEqual([await acted(button, act), result()], [[{cmd: 'scheduleremove', id: id}], ['Folder Copy Result', false, 'Copy Every Dataset to a Folder can\'t copy tank/<b>']], button+': a note');
+      window.Swal2.clickConfirm();
+      await settle();
+      assert.deepEqual([posts.at(-1), field('keep').value], [{cmd: 'previewschedules', zdataset: 'tank/data'}, '5'], button+': then Schedules, with what was typed');
+    }
     folderAnswer = JSON.stringify({error: 'No such schedule; it may have been removed already'});
     assert.deepEqual([await acted('.zfsm-folder-back'), result()], [[{cmd: 'scheduleremove', id: 'e5f6a7b8'}], ['Folder Copy Result', true, 'No such schedule; it may have been removed already']], 'a refusal says why');
     window.Swal2.clickConfirm();
@@ -1173,6 +1261,69 @@ async function confirm() {
     window.Swal2.clickCancel();
     await settle();
     assert.deepEqual([copy('server'), field('keep').value, thrown.slice(before)], [null, '6', []], 'a field the fresh read no longer has, Server with none left to pick, is passed over; the rest are kept');
+    window.Swal2.close();
+    // Hosts to pick: a Server row above Folder, whose hint is the picked one's; a copy there opens with it, one no longer listed too, and Leave Out names it.
+    const there = 'A folder already on that host, by its full path. Give each server that copies there its own. Guide';
+    const withHosts = more => { schedulePreview = Object.assign({}, schedulePreview, {folders: {servers: ['box'], own: [Object.assign({}, own, {server: 'gone', folder: '/srv/b'})],
+      above: [{folder: '/srv/a', server: 'box', left_out: '', settings: false, text: 'Copied', skipped: ''}], ...more}}); };
+    withHosts({});
+    await schedules();
+    window.document.getElementById('zfsm-folder-add').click();
+    await settle();
+    assert.deepEqual([Array.from(folderServer().options, option => option.value), folderServer().value, folderServer().labels[0].firstChild.textContent, folderHint().startsWith('A folder already there under /mnt')],
+      [['', 'box'], '', 'Server:', true], 'Server offers This server, picked, and the hosts');
+    folderServer().value = 'box';
+    folderServer().dispatchEvent(new window.Event('change'));
+    assert.equal(folderHint(), there, 'a host picked: its hint');
+    dest().value = '/srv/b';
+    folderAnswer = JSON.stringify({error: 'Nothing was saved: the folder is not there'});
+    await confirm();
+    assert.deepEqual([posts.at(-1).server, posts.at(-1).folder, refusal(), folderServer().value, dest().value, folderHint()], ['box', '/srv/b', 'Nothing was saved: the folder is not there', 'box', '/srv/b', there],
+      'Save sends it; refused, it stays as it was with why');
+    // Its host slow to answer: the dialog waits, busy, and neither Escape nor a click beside it closes it.
+    folderAnswer = null;
+    posts.length = 0;
+    await confirm();
+    window.Swal2.getPopup().dispatchEvent(new window.KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+    window.Swal2.getContainer().click();
+    await settle();
+    // jsdom ends no animation: a popup on its way out has swal2-hide.
+    assert.deepEqual([posts.map(post => post.cmd), window.Swal2.getTitle().textContent, window.Swal2.getPopup().classList.contains('swal2-hide'), window.Swal2.isLoading(), window.Swal2.getCancelButton().disabled, refusal()],
+      [['schedulefolder'], 'Folder Copytank/data', false, true, true, null], 'waiting for the host');
+    folderDone(JSON.stringify({said: 'Saved: on box', schedules_html: '<span>x</span>'}));
+    await settle();
+    assert.deepEqual(result(), ['Folder Copy Result', false, 'Saved: on box'], 'its answer');
+    posts.length = 0;
+    window.Swal2.fire({title: 'Another'});
+    await settle();
+    assert.deepEqual([window.Swal2.getTitle().textContent, posts], ['Another', []], 'another dialog in the place of the answer stays');
+    window.Swal2.close();
+    await schedules();
+    // No answer to read: it may have been saved, so it says so and goes to Schedules, read again.
+    window.document.getElementById('zfsm-folder-add').click();
+    await settle();
+    await confirm();
+    replies.at(-1).reject();
+    await settle();
+    assert.deepEqual(result(), ['Folder Copy Result', true, 'The request failed.'], 'a Save with no answer');
+    window.Swal2.clickConfirm();
+    await settle();
+    assert.equal(posts.at(-1).cmd, 'previewschedules', 'then Schedules again');
+    folderAnswer = JSON.stringify({schedules_html: '<span>x</span>'});
+    assert.deepEqual((await acted('.zfsm-folder-out'))[0], {cmd: 'schedulefolderout', zdataset: 'tank/data', folder: '/srv/a', server: 'box'}, 'Leave Out, from that folder there');
+    group().querySelector('.zfsm-folder-edit').click();
+    await settle();
+    assert.deepEqual([Array.from(folderServer().options, option => option.value), folderServer().value, folderHint()], [['', 'box', 'gone'], 'gone', there], 'one on a host no longer listed keeps it');
+    window.Swal2.clickCancel();
+    await settle();
+    withHosts({servers: [], own: [], servers_error: 'hosts.json could not <be> read'});
+    window.Swal2.close();
+    await schedules();
+    window.document.getElementById('zfsm-folder-add').click();
+    await settle();
+    assert.deepEqual([folderServer(), window.document.getElementById('zfsm-folder-server-error').textContent], [null, 'hosts.json could not <be> read'], 'hosts that can\'t be read: why, in Server\'s place');
+    window.Swal2.clickCancel();
+    await settle();
     window.Swal2.close();
     const asked = ['previewschedules', 'scheduledataset', 'previewtakeover', 'takeover', 'schedulefolder', 'schedulefolderout', 'scheduleremove'];
     assert.deepEqual(asked.map(cmd => [cmd, [...new Set(urls.filter(post => post[1] === cmd).map(post => post[0]))]]), asked.map(cmd => [cmd, [adminUrl]]),

@@ -75,11 +75,13 @@ $cfg = array('snap_prefix' => '', 'snap_pattern' => 'YmdHi', 'snap_utc' => 1);
 $job = array('id' => '0f0f0f0f', 'dataset' => 'tank/app', 'dest' => '/mnt/disk1/backup', 'server' => '', 'every' => 'hourly', 'minute' => 0, 'hour' => 0,
 	'days' => range(0, 6), 'keep' => 0, 'folder' => 'mirror');
 $told = array();
-$run = function($dest = '/mnt/disk1/backup') use ($job, $cfg, &$told) {
+// A run's notification (zfsmScheduleRunNotice): its short text, its lines.
+$notice = null;
+$run = function($dest = '/mnt/disk1/backup') use ($job, $cfg, &$told, &$notice) {
 	file_put_contents(zfsmScheduleFile(), json_encode(array(array('dest' => $dest) + $job)));
 	$told = array();
 	$GLOBALS['zfsm_feed'] = array();
-	return zfsmScheduleRun($job['id'], $cfg, time(), 0, function($title, $text, $type) use (&$told) { $told[] = $title.' '.$type.': '.$text; });
+	return zfsmScheduleRun($job['id'], $cfg, time(), 0, function($title, $text, $type, $news = false, $say = null) use (&$told, &$notice) { $told[] = $title.' '.$type.': '.$text; $notice = $say; });
 };
 $copy = $root.'/mnt/disk1/backup/tank_app';
 $read = function($path) { return is_file($path) ? file_get_contents($path) : null; };
@@ -104,16 +106,20 @@ unset($snapshots['folder']);
 same(array(false, false, '', array()), array(zfsmScheduleShare($job, $snapshots, array()), zfsmScheduleShare($snapshots, $job, array()), zfsmScheduleClash($job, array($snapshots), $cfg, time(), true),
 	array_keys(zfsmScheduleTaking(array($job['id'] => $job), 'tank/app', true, 'x'))), 'it shares no snapshot name');
 same('<tbody><tr><td><span class="zfsm-sched-what">Folder copies</span></td><td>tank/<wbr>app and below</td><td>/<wbr>mnt/<wbr>disk1/<wbr>backup/<wbr>tank_app</td>'
-	.'<td>every hour at :00</td><td><div>Not since the server started</div></td><td><div>Mirror</div></td><td class="zfsm-sched-buttons"><input type="button" value="Run Now" data-id="0f0f0f0f" data-dataset="tank/app and below" '
-	.'data-what="The folder copies of tank/app and below into /mnt/disk1/backup/tank_app, every hour at :00" onclick="zfsmScheduleRunDialog(this)"> <input type="button" value="Remove" onclick="zfsmScheduleRemove(\'0f0f0f0f\')"></td></tr></tbody>',
-	zfsmScheduleRowHtml($job, array($job), $cfg, time()), 'its row in Settings, with no Change Keep');
+	.'<td>every hour at :00</td><td><div>Not since the server started</div></td><td><div>Mirror</div></td><td class="zfsm-sched-buttons"><div><span class="zfsm-sched-icon"><button type="button" value="Run Now" aria-label="Run Now" data-id="0f0f0f0f" data-dataset="tank/app and below" '
+	.'data-what="The folder copies of tank/app and below into /mnt/disk1/backup/tank_app, every hour at :00" onclick="zfsmScheduleRunDialog(this)"><i class="fa fa-play" aria-hidden="true"></i></button><small aria-hidden="true">Run Now</small></span>'
+	.'<span class="zfsm-sched-icon"><button type="button" value="Edit" aria-label="Edit" data-id="0f0f0f0f" data-dataset="tank/app" onclick="zfsmScheduleEdit(this)"><i class="fa fa-pencil" aria-hidden="true"></i></button><small aria-hidden="true">Edit</small></span>'
+	.'<span class="zfsm-sched-icon"><button type="button" value="Remove" aria-label="Remove" data-id="0f0f0f0f" data-dataset="tank/app and below" data-what="The folder copies of tank/app and below into /mnt/disk1/backup/tank_app, every hour at :00" data-then="Only the schedule is removed, not the snapshots or copies it made." onclick="zfsmScheduleRemoveDialog(this)"><i class="fa fa-trash" aria-hidden="true"></i></button><small aria-hidden="true">Remove</small></span></div></td></tr></tbody>',
+	zfsmScheduleRowHtml($job, array($job['id'] => $job), $cfg, time()), 'its row in Settings');
 // Dated versions have a Keep, which Run Now says it runs.
 $dated = array('folder' => 'versions', 'keep' => 3) + $job;
-same(1, substr_count(zfsmScheduleRowHtml($dated, array($dated), $cfg, time()), ' data-what="The folder copies of tank/app and below into /mnt/disk1/backup/tank_app, every hour at :00"'
+same(1, substr_count(zfsmScheduleRowHtml($dated, array($dated['id'] => $dated), $cfg, time()), ' data-what="The folder copies of tank/app and below into /mnt/disk1/backup/tank_app, every hour at :00"'
 	.' data-with-keep="1" onclick="zfsmScheduleRunDialog(this)">'), 'Run Now of dated versions runs Keep too');
 same('<tbody class="zfsm-sched-off"><tr><td><span class="zfsm-sched-what">No folder copies</span></td><td>tank/<wbr>app and below</td><td>/<wbr>mnt/<wbr>disk1/<wbr>backup</td>'
-	.'<td></td><td></td><td></td><td class="zfsm-sched-buttons"><input type="button" value="Remove" onclick="zfsmScheduleRemove(\'0f0f0f0f\')"></td></tr></tbody>',
-	zfsmScheduleRowHtml($out, array($out), $cfg, time()), 'and of its None there');
+	.'<td></td><td></td><td></td><td class="zfsm-sched-buttons"><div>'
+	.'<span class="zfsm-sched-icon"><button type="button" value="Edit" aria-label="Edit" data-id="0f0f0f0f" data-dataset="tank/app" onclick="zfsmScheduleEdit(this)"><i class="fa fa-pencil" aria-hidden="true"></i></button><small aria-hidden="true">Edit</small></span>'
+	.'<span class="zfsm-sched-icon"><button type="button" value="Remove" aria-label="Remove" data-id="0f0f0f0f" data-dataset="tank/app and below" data-what="No folder copies into /mnt/disk1/backup" data-then="No other schedule takes the datasets it covers, so nothing changes." onclick="zfsmScheduleRemoveDialog(this)"><i class="fa fa-trash" aria-hidden="true"></i></button><small aria-hidden="true">Remove</small></span></div></td></tr></tbody>',
+	zfsmScheduleRowHtml($out, array($out['id'] => $out), $cfg, time()), 'and of its None there');
 // Folder copies of two datasets share a folder, each in its own; a copy's schedule beside them meets neither.
 $other = array('id' => '0e0e0e0e', 'dataset' => 'tank/web') + $job;
 $under = array('id' => '0d0d0d0d', 'dataset' => 'tank', 'dest' => 'backup/', 'folder' => null) + $job;
@@ -169,6 +175,9 @@ $GLOBALS['zfsm_on'] = array('replicate_stop tank/app' => function() use ($root, 
 });
 same(array(1, 'ZFS Folder Copies warning: Folder copies of tank/app and below: 1 of 2 dataset(s) copied. Left out: '.$away.'; tank/app/vol is a volume, which holds no files. '
 	.'tank/app/kid was not copied: the folder is no longer on a disk or pool.', array()), array($run(), implode('', $told), $ours()), 'a disk unmounted during a run');
+$left = 'Left out: '.$away.'; tank/app/vol is a volume, which holds no files';
+same(array('Folder copies of tank/app and below: 1 of 2 datasets copied. Not copied: tank/app/kid. Left out: tank/app/away and 1 more',
+	array('tank/app/kid was not copied: the folder is no longer on a disk or pool', $left)), $notice, 'and its notification: what was not copied, then why on a line of its own');
 file_put_contents($root.'/proc/self/mounts', $mounts);
 $GLOBALS['zfsm_on'] = array('replicate_stop tank/app' => function() use ($root) { rename($root.'/proc/self/mounts', $root.'/proc/self/mounts.x'); });
 same(array(1, 'tank/app/kid was not copied: what the folder is on could not be read.'), array($run(), preg_replace('/^.*holds no files\. /', '', implode('', $told))),
@@ -336,6 +345,7 @@ $parity = 'Not copied while a Parity-Check runs, as each reads or writes an arra
 $heldRun = 'ZFS Folder Copies skipped: Folder copies of tank/app and below: 0 of 2 dataset(s) copied. Left out: '.$away.'; tank/app/vol is a volume, which holds no files. '.$parity.'tank/app, tank/app/kid.';
 zfsmJobTold(null);
 same(array(0, array($heldRun), array(), array('skipped', 'skipped')), array($run(), $told, $ours(), zfsmJobToldTypes()), 'a parity check holds copies into a folder on an array disk, left undone for a call that waits');
+same(array('Folder copies of tank/app and below: 0 of 2 datasets copied. Waiting for a Parity-Check to end: 2. Left out: tank/app/away and 1 more', array($left, $parity.'tank/app, tank/app/kid')), $notice, 'and its notification');
 zfsmJobTold(null);
 same(array(0, array($head.'.'), array()), array($run('/mnt/disk1/app/backup'), $told, zfsmJobToldTypes()), 'not those into a folder on a pool');
 // A user share's: held when its folder is on an array disk now (a ZFS one mounts each share's dataset below /mnt/diskN), or when its
@@ -455,6 +465,20 @@ $rsync = function($body) use ($work) { file_put_contents($work.'/shim/rsync', "#
 $rsync("echo 'rsync: [sender] send_files failed to open \"x\": Permission denied (13)' >&2; echo 'rsync error: some files/attrs were not transferred (code 23)' >&2; exit 23");
 same(array(1, 'ZFS Folder Copies warning: Folder copies of tank/app and below: 2 of 2 dataset(s) copied', 'tank/app was copied, but not every file: rsync: [sender] send_files failed to open ?x?: Permission denied (13); '
 	.'tank/app/kid was copied, but not every file: rsync: [sender] send_files failed to open ?x?: Permission denied (13).'), array($run(), strstr($told[0], '. Left', true), $cut()), 'rsync that copied what it could');
+$part = ' was copied, but not every file: rsync: [sender] send_files failed to open "x": Permission denied (13)';
+same(array('Folder copies of tank/app and below: 2 of 2 datasets copied. Copied, but with a problem: tank/app and 1 more. Left out: tank/app/away and 1 more', array('tank/app'.$part, 'tank/app/kid'.$part, $left)),
+	$notice, 'its notification: a line for each');
+// The same through cron's own notifier and Unraid's notify script.
+mkdir($work.'/docroot/plugins/dynamix/scripts', 0755, true);
+copy(__DIR__.'/fixtures/unraid/notify', $work.'/docroot/plugins/dynamix/scripts/notify');
+chmod($work.'/docroot/plugins/dynamix/scripts/notify', 0755);
+$GLOBALS['docroot'] = $work.'/docroot';
+foreach (array('LOG' => 'subject', 'DETAIL_LOG' => 'detail', 'MESSAGE_LOG' => 'message') as $var => $file) putenv('ZFSM_TEST_NOTIFY_'.$var.'='.$work.'/'.$file.'.log');
+$part = str_replace('"', '?', $part);
+same(array(1, "warning: ZFS Folder Copies\n", "warning: Folder copies of tank/app and below: 2 of 2 datasets copied. Copied, but with a problem: tank/app and 1 more. Left out: tank/app/away and 1 more."
+	." Later problems of this schedule are only logged until a run works again; Run Now still notifies.\n", '- tank/app'.$part.'\n- tank/app/kid'.$part.'\n- '.$left."\n"),
+	array(zfsmScheduleRun($job['id'], $cfg, time(), 0), $read($work.'/subject.log'), $read($work.'/detail.log'), $read($work.'/message.log')), 'as Unraid gets it');
+putenv('ZFSM_TEST_NOTIFY_LOG');
 $rsync("echo 'rsync error: error in file IO (code 11)' >&2; exit 11");
 same(array(1, 'tank/app was not copied all through: rsync error: error in file IO (code 11); tank/app/kid was not copied all through: rsync error: error in file IO (code 11).'),
 	array($run(), $cut()), 'rsync that failed, which may have changed the copy');
