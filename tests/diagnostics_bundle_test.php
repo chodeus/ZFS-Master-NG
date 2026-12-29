@@ -177,6 +177,8 @@ $log_lines = array(
 	$action('ZFS Snapshot Destroy', 'tank/CanaryGone@CanarySnap', "cannot destroy 'tank/CanaryGone@CanarySnap': dataset is busy"),
 	'Rewrite of tank/CanaryDs One started: zfs rewrite -r tank/CanaryDs One',
 	'Rewrite of tank/CanaryDs One stopped: the array is stopping. Start it again once the array is up: it begins with the first file',
+	'Rewrite of tank/CanaryDs One finished: 5 files rewritten, 1 not: failed to open /mnt/tank/CanaryDs One/Canary Old Folder/CanaryFilm.mkv: Text file busy',
+	$action('ZFS Directory Delete', '/mnt/tank/CanaryDs One/Canary Link', 'Only a real folder can be changed here; this one is a link to /mnt/tank/CanaryDs One/Canary Old Folder'),
 	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'The array is stopping, so the copy stopped; original data remains at /mnt/tank/CanaryDs One/Canary Old Folder_zfsm_tmp_20260102030405 and the partial dataset was retained for inspection. To start again, destroy the dataset, rename that directory back and convert it'),
 	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'Copy completed: the dataset has every file. The array is stopping, so the temporary source was not removed: /mnt/tank/CanaryDs One/Canary Old Folder_zfsm_tmp_20260102030405'),
 	$action('ZFS Dataset Destroy', 'tank/Canary Old Stuff'),
@@ -626,6 +628,8 @@ $noted = "tank/$ds@".$token('CanaryNoted');
 has("ZFS Snapshot Note: $noted failed: cannot set property for ?$noted?: permission denied\n", $log, 'a note zfs refused names its snapshot by tokens, as any other action');
 has("Rewrite of tank/$ds started: zfs rewrite -r tank/$ds\n", $log, 'a known name with a space ends where it ends');
 has("Rewrite of tank/$ds stopped: the array is stopping. Start it again", $log, 'and before what an array stop left undone');
+has("Rewrite of tank/$ds finished: 5 files rewritten, 1 not: failed to open /mnt/tank/$ds/", $log, 'and before how many files it left out');
+has(' failed: Only a real folder can be changed here; this one is a link to /mnt/tank/', $log, 'a folder action refused for a link says so');
 has(": started by Run Now in Settings\n", $log, 'the words of Run Now\'s start stay as logged');
 has(": Run Now is done\n", $log, 'and those of its end');
 has(": started by a script\n", $log, 'and of a script\'s');
@@ -1097,9 +1101,10 @@ $said = $at."ZFS Snapshot: gonepool/a@b succeeded\n"
 	.$at."Replication of gonepool/a@b to otherpool/a finished (in full). The bookmark for the next run could not be made: I/O error on read/write. The next run needs the snapshot of this run to send only the changes.\n"
 	.$at."Replication of gonepool/Jobs finished 2024 to typedpool/a not started: The copy goes inside typedpool/a, which doesn?t exist\n"
 	.$at."Replication of gonepool/Jobs finished.2024 to dottedpool/a not started: The copy goes inside dottedpool/a, which doesn?t exist\n"
-	."Jan  2 10:00:01 Tower zfs.master[41]: Replication request from 203.0.113.7 refused: askedpool/x is not inside otherpool/area (zfsm-replica 1 exists 616263)\n";
+	."Jan  2 10:00:01 Tower zfs.master[41]: Replication request from 203.0.113.7 refused: askedpool/x is not inside otherpool/area (zfsm-replica 1 exists 616263)\n"
+	.$at."Rewrite of gonepool/a finished: 5 files rewritten, 1 not: failed to open /mnt/gonepool/a/Lord of folderword/x.mkv: Text file busy\n";
 zfsmDiagLearnPools($said, "2026-01-02 10:00:03 debug [41] exit 1 in 0.100 s: zfs rename gonepool/a debugpool/b\n");
-same(array(array('gonepool' => true, 'otherpool' => true), array('typedpool' => true, 'dottedpool' => true, 'askedpool' => true), 'zfs list gonepool/'.zfsmDiagToken('a').' otherpool/'.zfsmDiagToken('a')),
+same(array(array('gonepool' => true, 'otherpool' => true), array('typedpool' => true, 'dottedpool' => true, 'askedpool' => true, 'folderword' => true), 'zfs list gonepool/'.zfsmDiagToken('a').' otherpool/'.zfsmDiagToken('a')),
 	array(zfsmDiagKnownPools(), array_diff_key($GLOBALS['zfsm_diag_names']['roots'], zfsmDiagKnownPools()), zfsmDiagAnonText('zfs list gonepool/a otherpool/a')),
 	'a pool is learned only from a line with a success and no failure, then found anywhere; another line\'s names only end names');
 // A host's user, by each line that names it, once the host is gone from hosts.json; root stays.

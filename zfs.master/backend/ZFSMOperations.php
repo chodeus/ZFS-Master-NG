@@ -747,10 +747,18 @@ function zfsmResolveDirectory($path, $must_exist = true) {
 	return null;
 }
 
+// What a folder row's action works on, as zfsmResolveDirectory gives it, or a string saying why there is none. A row can be a link
+// (listDirectories), and resolving one gives the folder it points to, which can be another dataset's.
+function zfsmDirectoryTarget($path) {
+	if (is_string($path) && is_link(rtrim($path, '/'))) return 'Only a real folder can be changed here; this one is a link to '.(realpath($path) ?: readlink(rtrim($path, '/')));
+	return zfsmResolveDirectory($path, true) ?? 'Directory is outside a mounted ZFS filesystem';
+}
+
 function moveDirectory($directory, $new_name) {
-	$source = zfsmResolveDirectory($directory, true);
+	$source = zfsmDirectoryTarget($directory);
+	if (is_string($source)) return zfsmFailure($new_name, $source);
 	$destination = zfsmResolveDirectory($new_name, false);
-	if (!$source || !$destination || $source['dataset'] !== $destination['dataset'] || file_exists($destination['path'])) return zfsmFailure($new_name, 'Directory move is outside its dataset or destination exists');
+	if (!$destination || $source['dataset'] !== $destination['dataset'] || file_exists($destination['path'])) return zfsmFailure($new_name, 'Directory move is outside its dataset or destination exists');
 	if (@rename($source['path'], $destination['path'])) {
 		$ret = buildArrayRet();
 		$ret['succeeded'][$destination['path']] = 0;
@@ -774,8 +782,8 @@ function zfsmNestedMountProblem($path) {
 }
 
 function deleteDirectory($directory, $force) {
-	$resolved = zfsmResolveDirectory($directory, true);
-	if (!$resolved) return zfsmFailure($directory, 'Directory is outside a mounted ZFS filesystem');
+	$resolved = zfsmDirectoryTarget($directory);
+	if (is_string($resolved)) return zfsmFailure($directory, $resolved);
 	$mounted = (string)$force === '1' ? zfsmNestedMountProblem($resolved['path']) : '';
 	if ($mounted !== '') return zfsmFailure($directory, $mounted);
 	if ((string)$force === '1') return commandAnswer($resolved['path'], runProcess('rm', array('-rf', '--one-file-system', '--', $resolved['path']), null, 0, ZFSM_KEEP_OUTPUT));
@@ -830,8 +838,9 @@ function zfsmCopyDifferences($rsync_args, $from, $to) {
 // [the directory, the dataset it becomes] when it can be converted within $pool; a string saying why not otherwise.
 function zfsmConvertTarget($directory, $pool) {
 	if (!zfsmValidPoolName($pool)) return 'Invalid pool name';
-	$source = zfsmResolveDirectory($directory, true);
-	if (!$source || explode('/', $source['dataset'], 2)[0] !== $pool) return 'Directory is not inside the selected pool';
+	$source = zfsmDirectoryTarget($directory);
+	if (is_string($source)) return $source;
+	if (explode('/', $source['dataset'], 2)[0] !== $pool) return 'Directory is not inside the selected pool';
 	if (dirname($source['path']) !== $source['mountpoint']) return 'Only a direct child directory of a dataset mountpoint can be converted';
 	$relative = ltrim(substr($source['path'], strlen($source['mountpoint'])), '/');
 	$dataset_name = $source['dataset'].($relative !== '' ? '/'.$relative : '');
