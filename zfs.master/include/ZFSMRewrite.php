@@ -47,20 +47,21 @@ function zfsmStartRewrite($zdataset, $physical) {
 	return zfsmFailure($zdataset, $state === 'running' ? 'A rewrite of this dataset is already running' : 'The rewrite could not be started'.($why !== '' ? ': '.$why : ''));
 }
 
-// Runs zfs rewrite -v: each line on stdout is a file done and each on stderr one that failed, which it goes on past. Keeps the first
-// errors. stdbuf (Unraid's coreutils) as zfs never flushes: into a pipe its lines would come 4 KiB at a time, the row's count with them.
+// Runs zfs rewrite -v: each line on stdout is a file done; one on stderr that names a path is a file, or a folder with all in it, that it
+// goes on past, and any other what ended it. stdbuf (Unraid's coreutils) as zfs never flushes: its lines would come 4 KiB at a time.
 function zfsmRewriteFiles($args, $zdataset) {
 	$zfs = zfsmCommandPath('zfs');
-	if ($zfs === null) return array('code' => 127, 'signal' => 0, 'files' => 0, 'failed' => 0, 'errors' => 'zfs must come from ZFSM_TEST_BIN_DIR in a test');
+	if ($zfs === null) return array('code' => 127, 'signal' => 0, 'files' => 0, 'failed' => 0, 'ended' => false, 'errors' => 'zfs must come from ZFSM_TEST_BIN_DIR in a test');
 	$stdbuf = zfsmToolPath('stdbuf');
 	$pipes = array();
 	$process = @proc_open(array_merge($stdbuf === null ? array() : array($stdbuf, '-oL'), array($zfs), $args), array(0 => array('pipe', 'r'), 1 => array('pipe', 'w'), 2 => array('pipe', 'w')), $pipes, null, null, array('bypass_shell' => true));
-	if (!is_resource($process)) return array('code' => -1, 'signal' => 0, 'files' => 0, 'failed' => 0, 'errors' => 'Unable to start zfs');
+	if (!is_resource($process)) return array('code' => -1, 'signal' => 0, 'files' => 0, 'failed' => 0, 'ended' => false, 'errors' => 'Unable to start zfs');
 	fclose($pipes[0]);
 	stream_set_blocking($pipes[1], false);
 	stream_set_blocking($pipes[2], false);
 	$files = $failed = 0;
-	$errors = '';
+	$errors = $part = '';
+	$other = 0;
 	$reported = microtime(true);
 	$ended = false;
 	while (true) {
@@ -80,7 +81,11 @@ function zfsmRewriteFiles($args, $zdataset) {
 				$files += substr_count($chunk, "\n");
 				continue;
 			}
-			$failed += substr_count($chunk, "\n");
+			$lines = explode("\n", $part.$chunk);
+			$part = array_pop($lines);
+			$past = count(preg_grep('~^(?:failed to (?:open|rewrite|opendir|stat)|path too long) /~', $lines));
+			$failed += $past;
+			$other += count($lines) - $past;
 			if (strlen($errors) < ZFSM_KEEP_OUTPUT) $errors .= substr($chunk, 0, ZFSM_KEEP_OUTPUT - strlen($errors));
 		}
 		if (microtime(true) - $reported >= 2) {
@@ -91,15 +96,15 @@ function zfsmRewriteFiles($args, $zdataset) {
 	fclose($pipes[1]);
 	fclose($pipes[2]);
 	$status = zfsmProcessEnd($process);
-	return array('code' => $status['exitcode'], 'signal' => $status['signaled'] ? $status['termsig'] : 0, 'files' => $files, 'failed' => $failed, 'errors' => trim($errors));
+	return array('code' => $status['exitcode'], 'signal' => $status['signaled'] ? $status['termsig'] : 0, 'files' => $files, 'failed' => $failed, 'ended' => $other > 0, 'errors' => trim($errors));
 }
 
-// How a rewrite that did not go well ended: files that could not be rewritten don't end zfs rewrite, anything else that fails it does.
+// How a rewrite that did not go well ended: files and folders that could not be rewritten don't end zfs rewrite, anything else that fails it does.
 function zfsmRewriteFailed($result, $done) {
-	$early = $result['signal'] !== 0 || $result['failed'] === 0;
+	$early = $result['signal'] !== 0 || $result['ended'] || $result['failed'] === 0;
 	$why = array_filter(array($result['signal'] !== 0 ? 'signal '.$result['signal'].' ended zfs rewrite' : '', zfsmNotifyText($result['errors'])), 'strlen');
 	return ($early ? ' failed after ' : ($result['files'] === 0 ? ' failed: ' : ' finished: ')).$done
-		.($result['failed'] === 0 ? '' : ', '.$result['failed'].' not').': '.(implode('. ', $why) ?: 'zfs rewrite exit code '.$result['code']);
+		.($result['failed'] === 0 ? '' : ', '.$result['failed'].($result['failed'] === 1 ? ' file or folder not' : ' files or folders not')).': '.(implode('. ', $why) ?: 'zfs rewrite exit code '.$result['code']);
 }
 
 // The background run: one per dataset at a time, its progress on the row, a notification at the end, or saying why it didn't start; one an array

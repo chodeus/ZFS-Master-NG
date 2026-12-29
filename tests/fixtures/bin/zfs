@@ -951,7 +951,7 @@ if [ "$1" = "list" ] && contains_arg 'name,creation,userrefs' "$@"; then
 	exit 0
 fi
 # zfs rewrite (OpenZFS 2.4+), its lines held back to its end unless stdbuf -oL (_STDBUF_O) runs it: ZFSM_TEST_REWRITE_FILES done, then _FAIL more
-# it can't do, which end it with the last one's errno; _DIES=1 ends it with an exit code of its own instead, _DIES=kill with a signal.
+# it can't do (or _ERRORS' lines), which end it with the last one's errno; _DIES=1 ends it with an exit code of its own instead, _DIES=kill with a signal.
 if [ "$1" = "rewrite" ]; then
 	[ "${ZFSM_TEST_NO_REWRITE:-0}" = 1 ] && { printf "unrecognized command 'rewrite'\n" >&2; exit 2; }
 	[ "$#" -eq 1 ] && [ "${ZFSM_TEST_REWRITE_HANG:-0}" = 1 ] && sleep 30
@@ -969,6 +969,7 @@ if [ "$1" = "rewrite" ]; then
 	printf '%s' "$held"
 	i=0
 	while [ "$i" -lt "${ZFSM_TEST_REWRITE_FAIL:-0}" ]; do i=$((i + 1)); printf 'failed to open %s/busy%s: Text file busy\n' "$last_arg" "$i" >&2; done
+	[ -n "${ZFSM_TEST_REWRITE_ERRORS:-}" ] && { i=1; printf '%s' "$ZFSM_TEST_REWRITE_ERRORS" >&2; }
 	case "${ZFSM_TEST_REWRITE_DIES:-0}" in 1) exit 9 ;; kill) kill -9 $$ ;; esac
 	[ "$i" = 0 ] || exit 26
 	exit 0

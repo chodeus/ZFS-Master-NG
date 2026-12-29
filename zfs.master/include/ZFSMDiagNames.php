@@ -86,7 +86,7 @@ function zfsmDiagKnow($name) {
 function zfsmDiagLearnPools($log, $debug) {
 	foreach (explode("\n", $log) as $line) {
 		preg_match_all('~(?<=: |of |to |into )(?!I/O\b|Input/output\b)[A-Za-z][A-Za-z0-9_.:-]*(?=/[A-Za-z0-9])~', $line, $found);
-		$proves = preg_match('~ (?:'.ZFSM_DIAG_DONE.')~', $line) === 1 && preg_match('~ (?:'.ZFSM_DIAG_FAILED.'|refused: |\d+ not: )~', $line) === 0;
+		$proves = preg_match('~ (?:'.ZFSM_DIAG_DONE.')~', $line) === 1 && preg_match('~ (?:'.ZFSM_DIAG_FAILED.'|refused: |\d+ files? or folders? not: )~', $line) === 0;
 		array_map($proves ? 'zfsmDiagKnowPool' : 'zfsmDiagKnowRoot', $found[0]);
 		// A copy on another server names it so (zfsmReplicaTargetWhere): one removed from remotes.json since is known by that.
 		preg_match_all('~ on server \K[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}?(?=[.:,;]?(?:\s|$))~', $line, $servers);
