@@ -189,6 +189,10 @@ $log_lines = array(
 	'Rewrite of tank/CanaryDs One finished: 5 files rewritten, 1 file or folder not. Rewrite Files on its row shows which. Free space: 1.2 TiB before, 1.4 TiB now. First not rewritten (Text file busy): /mnt/tank/CanaryDs One/Canary Old Folder/CanaryFilm.mkv',
 	$action('ZFS Directory Delete', '/mnt/tank/CanaryDs One/Canary Link', 'Only a real folder can be changed here; this one is a link to /mnt/tank/CanaryDs One/Canary Old Folder'),
 	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'The array is stopping, so the copy stopped; original data remains at /mnt/tank/CanaryDs One/Canary Old Folder_zfsm_tmp_20260102030405 and the partial dataset was retained for inspection. To start again, destroy the dataset, rename that directory back and convert it'),
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'This folder is in use, and what is written to it during a convert can be lost. Using it now: this server has it or part of it mounted at /mnt/tank/CanaryDs One/Canary Bound; '
+		.'this server has a disk image mounted from /mnt/user/CanaryDs One/Canary Old Folder/canary_libvirt.img; container canarycontainer has it or part of it mounted'),
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'This folder is in use, and what is written to it during a convert can be lost. Using it now: container canarycontainer is using /canarydata/Canary Old Folder/canary.db; '
+		.'process canary_backup.sh (pid 9) is using /mnt/tank/CanaryDs One/Canary Old Folder/Canary Film.mkv. Stop them first, and start them again once the convert is done'),
 	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'Copy completed: the dataset has every file. The array is stopping, so the temporary source was not removed: /mnt/tank/CanaryDs One/Canary Old Folder_zfsm_tmp_20260102030405'),
 	$action('ZFS Dataset Destroy', 'tank/Canary Old Stuff'),
 	'Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryKept (changes since tank/CanaryOrigin@CanaryMade, as a clone of tank/CanaryOrigCopy@CanaryMade) started: zfs send -i tank/CanaryOrigin@CanaryMade tank/CanaryDs One@CanarySnapA | zfs receive -s -o origin=tank/CanaryOrigCopy@CanaryMade tank/CanaryKept',
@@ -647,6 +651,9 @@ foreach (array("tank/$ds", $films) as $what) {
 	has("ZFS Dataset Rewrite: tank/$ds failed: A rewrite of $what is already running\n", $log, 'nor starts while one runs');
 	has("ZFS Directory Move: $films failed: A rewrite of $what is running and would miss the files in this folder. Try again once it is done\n", $log, 'nor lets a folder go');
 }
+has("ZFS Directory Convert: $films failed: This folder is in use, and what is written to it during a convert can be lost. Using it now: this server has it or part of it mounted at /mnt/tank/$ds/", $log, 'a folder in use: why it was not converted');
+foreach (array('; this server has a disk image mounted from /mnt/user/', '; container '.$token('canarycontainer').' has it or part of it mounted'."\n", ' Using it now: container '.$token('canarycontainer').' is using /',
+	'; process '.$token('canary_backup').".sh (pid 9) is using $films/", '. Stop them first, and start them again once the convert is done'."\n") as $words) has($words, $log, 'and what uses it, each name a token');
 has(' failed: Only a real folder can be changed here; this one is a link to /mnt/tank/', $log, 'a folder action refused for a link says so');
 has(": started by Run Now in Settings\n", $log, 'the words of Run Now\'s start stay as logged');
 has(": Run Now is done\n", $log, 'and those of its end');

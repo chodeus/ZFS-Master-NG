@@ -842,6 +842,13 @@ function zfsmCopyDifferences($rsync_args, $from, $to) {
 	return ($result['lines'] ?? 0) > 0 ? $result['lines'].' differing, first: '.$first : '';
 }
 
+// Why $path can't be converted while it is used: what has it open stays on the renamed folder, which a convert deletes. '' when nothing uses it.
+function zfsmConvertUsersWhy($path) {
+	$users = zfsmFolderUsers($path);
+	if ($users === null) return 'What uses this folder could not be read, and what is written to it during a convert can be lost. Try again';
+	return $users ? 'This folder is in use, and what is written to it during a convert can be lost. Using it now: '.implode('; ', array_slice($users, 0, 10)).'. Stop them first, and start them again once the convert is done' : '';
+}
+
 // [the directory, the dataset it becomes] when it can be converted within $pool; a string saying why not otherwise.
 function zfsmConvertTarget($directory, $pool) {
 	if (!zfsmValidPoolName($pool)) return 'Invalid pool name';
@@ -857,7 +864,8 @@ function zfsmConvertTarget($directory, $pool) {
 	$rewrite = zfsmRewriteHolds($source);
 	if ($rewrite !== '') return $rewrite;
 	if (file_exists($source['path'].'/.zfs')) return 'A top-level .zfs entry cannot exist in a dataset; rename it first';
-	return array($source['path'], $dataset_name);
+	$used = zfsmConvertUsersWhy($source['path']);
+	return $used !== '' ? $used : array($source['path'], $dataset_name);
 }
 
 // Undoes a conversion whose new dataset has no usable mountpoint, and says whether the directory is back.

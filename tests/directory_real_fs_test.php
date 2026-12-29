@@ -246,6 +246,49 @@ check(is_file($target.'/inner/data') && is_file($target.'/sub dir/file'), 'refus
 check(glob($root.'/*_zfsm_tmp_*') === array(), 'refused conversion moved the source');
 exec('umount '.escapeshellarg($target.'/inner'));
 
+// In use: refused before anything moves, by the review and the convert, naming who. Each user is a real process, those with mounts of their own in
+// a mount namespace of their own, as a container's; $1 is the folder, $2 the folder above it and $3 where it mounts one.
+mkdir($work.'/config');
+$uses = function($script, $own = true) use ($target, $root, $work) {
+	$pipes = array();
+	$process = proc_open(array_merge($own ? array('unshare', '--mount', '--propagation', 'private') : array(), array('sh', '-c', $script.' && exec sleep 60', 'sh', $target, $root, $work.'/config')), array(), $pipes);
+	$pid = proc_get_status($process)['pid'];
+	for ($i = 0; $i < 100 && trim((string)@file_get_contents('/proc/'.$pid.'/comm')) !== 'sleep'; $i++) usleep(50000);
+	check($i < 100, 'the process that uses the folder must start: '.$script);
+	return array($process, $pid);
+};
+$users = array(
+	'a mount of the folder' => array('mount --bind "$1" "$3"', 'process sleep (pid %d) has it or part of it mounted'),
+	'a mount of a folder in it' => array('mount --bind "$1/sub dir" "$3"', 'process sleep (pid %d) has it or part of it mounted'),
+	'a file open below a mount of the folder above it' => array('mount --bind "$2" "$3" && exec 3>>"$3/My Share/sub dir/file"', 'process sleep (pid %d) is using '.$work.'/config/My Share/sub dir/file'),
+	'a file open' => array('exec 3<"$1/sub dir/file"', 'process sleep (pid %d) is using '.$target.'/sub dir/file', false),
+	'its working directory' => array('cd "$1/sub dir"', 'process sleep (pid %d) is using '.$target.'/sub dir', false),
+);
+foreach ($users as $how => $user) {
+	reset_tree($target, $mount, $root);
+	list($process, $pid) = $uses($user[0], $user[2] ?? true);
+	$review = zfsmConvertPreview($target, 'tank');
+	$result = convertDirectory($target, 'tank');
+	proc_terminate($process);
+	proc_close($process);
+	$why = 'This folder is in use, and what is written to it during a convert can be lost. Using it now: '.sprintf($user[1], $pid).'. Stop them first, and start them again once the convert is done';
+	check($review === array('can_proceed' => false, 'error' => $why), 'the review, with '.$how.': '.json_encode($review));
+	check($result['failed'] === array($target => $why) && empty($result['succeeded']), 'the convert, with '.$how.': '.json_encode($result));
+	check(is_file($target.'/sub dir/file') && glob($root.'/*_zfsm_tmp_*') === array(), 'a refused convert must move nothing, with '.$how);
+}
+// One that only has the folder above it, with no file open in it, finds the new dataset by its name; one that uses a folder beside it is none of its users.
+reset_tree($target, $mount, $root);
+mkdir($root.'/My Share 2');
+list($above) = $uses('mount --bind "$2" "$3" && cd "$3"');
+list($beside) = $uses('cd "$1 2"', false);
+$result = convertDirectory($target, 'tank');
+foreach (array($above, $beside) as $process) {
+	proc_terminate($process);
+	proc_close($process);
+}
+check(!empty($result['succeeded']) && is_file($mount.'/sub dir/file'), 'neither may refuse a convert: '.json_encode($result));
+check(strpos(zfsmConvertUsersWhy($root.'/no such folder'), 'What uses this folder could not be read') === 0, 'users that could not be read are not none');
+
 // Cloning only where the pool can: OpenZFS 2.2+ with zfs_bclone_enabled=1 and the feature enabled on that pool.
 $bclone = $work.'/bclone';
 file_put_contents($bclone, "1\n");

@@ -358,4 +358,70 @@ same(false, strpos(reset($unlisted['failed']), 'No process'), 'a failed list mus
 env(array('ZFSM_TEST_USERS_LIST_FAIL' => '0', 'ZFSM_TEST_DESTROY_BUSY' => '0'));
 exec('rm -rf '.escapeshellarg($proc));
 
+// Who would stay on a renamed folder (zfsmFolderUsers): /proc as it is on Unraid 7.4.1 with a container of each kind and a VM, whose namespace is a
+// copy of the server's. /mnt/user, a tmpfs here, stands for the pool the folder is in.
+$folder = '/mnt/user/zfsm-share/app';
+mkdir($folder, 0777, true);
+$device = trim((string)shell_exec('mountpoint -d /mnt/user'));
+same(1, preg_match('/^\d+:\d+$/', $device), 'the device of /mnt/user, as mountinfo writes it: '.$device);
+$pool = "52 45 $device / /mnt/user rw - zfs tank rw";
+$shares = '63 45 0:51 / /mnt/zfsm-user rw - fuse.shfs shfs rw';
+$docker = "64 1 $device /zfsm-share/app /var/lib/docker rw - zfs tank rw";
+$GLOBALS['zfsm_root'] = $proc.'-root';
+$used = function($processes, $mounts, $images = array()) use ($proc, $folder) {
+	exec('rm -rf '.escapeshellarg($proc).' '.escapeshellarg($proc.'-root'));
+	mkdir($proc.'/self', 0777, true);
+	file_put_contents($proc.'/self/mountinfo', implode("\n", $mounts)."\n");
+	foreach ($images as $number => $image) {
+		mkdir($proc.'-root/sys/class/block/loop'.$number.'/loop', 0777, true);
+		file_put_contents($proc.'-root/sys/class/block/loop'.$number.'/loop/backing_file', $image."\n");
+	}
+	foreach ($processes as $number => $process) {
+		$base = $proc.'/'.(4194400 + $number);
+		mkdir($base.'/ns', 0777, true);
+		mkdir($base.'/fd');
+		symlink($process['namespace'] ?? readlink('/proc/self/ns/mnt'), $base.'/ns/mnt');
+		symlink('/', $base.'/cwd');
+		file_put_contents($base.'/comm', "app\n");
+		file_put_contents($base.'/cgroup', '0::'.(isset($process['container']) ? '/docker/'.str_repeat($process['container'], 64) : '/')."\n");
+		if (isset($process['mounts'])) file_put_contents($base.'/mountinfo', implode("\n", $process['mounts'])."\n");
+		foreach ($process['open'] ?? array() as $fd => $file) symlink($file, $base.'/fd/'.$fd);
+	}
+	return zfsmFolderUsers($folder, $proc);
+};
+$container = function($letter, $mounts, $open = array()) { return array('namespace' => 'mnt:['.$letter.']', 'container' => $letter, 'mounts' => $mounts, 'open' => $open); };
+same(array(), $used(array(array()), array($pool, $shares)), 'nobody uses it');
+same(array('container aaaaaaaaaaaa has it or part of it mounted', 'container bbbbbbbbbbbb may be using it through /mnt/user', 'container cccccccccccc is using /data/app/db'), $used(array(
+	$container('a', array("70 1 $device /zfsm-share/app /config rw - zfs tank rw"), array('/config/log')),
+	$container('a', array("70 1 $device /zfsm-share/app /config rw - zfs tank rw"), array('/config/log')),
+	$container('b', array('71 1 0:51 /zfsm-share/app/sub /config rw - fuse.shfs shfs rw')),
+	$container('c', array("72 1 $device /zfsm-share /data rw - zfs tank rw"), array('/data/other/db')),
+	$container('c', array("72 1 $device /zfsm-share /data rw - zfs tank rw"), array('/dev/null', '/data/app/db')),
+	$container('c', array("72 1 $device /zfsm-share /data rw - zfs tank rw"), array('/data/app/log')),
+	$container('d', array("73 1 $device /zfsm-share /data rw - zfs tank rw", '74 1 0:51 / /shares rw - fuse.shfs shfs rw'), array('/data/application/db', '/app/db')),
+	$container('e', array("75 1 $device /zfsm-share/application /config rw - zfs tank rw", '76 1 0:99 /zfsm-share/app /other rw - zfs other rw'), array('/config/db', '/other/db')),
+), array($pool, $shares)), 'a container it is mounted in, through the pool or the user shares, or with a file open in it; each once, and no other');
+same(array('process app (pid 4194400) is using /mnt/zfsm-user/zfsm-share/app/disk.img', 'process app (pid 4194401) is using '.$folder.'/film.mkv', 'process app (pid 4194403) is using '.$folder.'/vdisk1.img'), $used(array(
+	array('open' => array('/mnt/zfsm-user/zfsm-share/app/disk.img')),
+	array('open' => array($folder.'/film.mkv')),
+	array('namespace' => 'mnt:[gone]'),
+	array('namespace' => 'mnt:[vm]', 'mounts' => array($pool, $shares), 'open' => array($folder.'/vdisk1.img')),
+), array($pool, $shares)), 'each process of this server, through the user shares too, and a VM by its disk; one that just exited is no user');
+same(array('this server has it or part of it mounted at /var/lib/docker', 'process app (pid 4194400) is using /var/lib/docker/image/db'), $used(array(
+	array('open' => array('/var/lib/docker/image/db')),
+	array('namespace' => 'mnt:[vm]', 'mounts' => array($pool, $docker)),
+), array($pool, $docker)), 'the folder Docker keeps its data in: this server has it mounted, a VM\'s copy of that mount does not count');
+same(array('this server has a disk image mounted from '.$folder.'/libvirt.img', 'this server has a disk image mounted from /mnt/zfsm-user/zfsm-share/app/docker.img'),
+	$used(array(), array($pool, $shares), array($folder.'/libvirt.img', '/boot/bzmodules', '/mnt/zfsm-user/zfsm-share/app/docker.img', $folder.'lication/docker.img')), 'a mounted disk image, by either path');
+// The folder's file is on each one after the first 4096 as they are listed, whatever that order is.
+$open = array_fill(0, 4200, '/dev/null');
+same(array(), $used(array(array('open' => $open)), array($pool)), 'a process with many files open elsewhere');
+foreach (array_slice(glob($proc.'/4194400/fd/*', GLOB_NOSORT), 4096) as $fd) $open[(int)basename($fd)] = $folder.'/late';
+same(array('process app (pid 4194400) is using '.$folder.'/late'), $used(array(array('open' => $open)), array($pool)), 'each open file is looked at: a process on Unraid can have over 5000');
+same(null, zfsmFolderUsers($folder, $proc, -1), 'not all looked at in time is not nobody');
+same(null, $used(array(), array('30 1 0:99 / / rw - zfs other rw')), 'nor is a folder that is in none of the mounts');
+same(null, zfsmFolderUsers($folder.'/gone', $proc), 'nor one that is gone');
+unset($GLOBALS['zfsm_root']);
+exec('rm -rf '.escapeshellarg($proc).' '.escapeshellarg($proc.'-root').' /mnt/user/zfsm-share');
+
 echo "destroy and rollback review tests passed\n";
