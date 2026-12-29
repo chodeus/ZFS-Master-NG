@@ -494,8 +494,11 @@ $result = convertDirectory($target, 'tank');
 unlink($work.'/shim/find');
 check($result['failed'] === array($target => $undone.'Whether the folder changed while it was copied could not be read: find failed (exit 3)') && untouched($target, $mount, $root), 'change times that can\'t be read: '.json_encode($result));
 reset_tree($target, $mount, $root);
-// Compared again only once nothing can write to it by its name.
+// Compared again only once nothing can write to it by its name; a comparison that fails does not say the folder changed.
 $last = 'case "$*" in *--checksum*) ;; *--dry-run*) ';
+shim($last.'exit 23;; esac; exec '.escapeshellarg($real_rsync).' "$@"');
+$result = convertDirectory($target, 'tank');
+check($result['failed'] === array($target => $undone.'Whether the folder changed while it was copied could not be read: rsync exit code 23') && untouched($target, $mount, $root), 'a last comparison that fails: '.json_encode($result));
 shim($last.'[ ! -e '.escapeshellarg($target).' ] || echo "still there";; esac; exec '.escapeshellarg($real_rsync).' "$@"');
 $result = convertDirectory($target, 'tank');
 check($result['failed'] === array() && is_file($target.'/sub dir/file'), 'the last look comes once the folder is renamed: '.json_encode($result));

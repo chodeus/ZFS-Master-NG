@@ -832,12 +832,13 @@ function zfsmCopyWithProgress($rsync_args, $from, $to, $dataset_name) {
 	return $status['exitcode'] >= 0 ? $status['exitcode'] : $closed_code;
 }
 
-// Empty only when rsync finds nothing to change between the two trees: by size and time, or with --checksum in $rsync_args by content.
-function zfsmCopyDifferences($rsync_args, $from, $to) {
+// Empty only when rsync finds nothing to change between the two trees: by size and time, or with --checksum in $rsync_args by content. $read: whether it could tell.
+function zfsmCopyDifferences($rsync_args, $from, $to, &$read = null) {
 	$args = array_merge($rsync_args, array('--dry-run', '--delete', '--itemize-changes', rtrim($from, '/').'/', rtrim($to, '/').'/'));
 	// A copy that went badly wrong differs in every file: count them, keep the first.
 	$result = runProcess('rsync', $args, null, 0, ZFSM_KEEP_OUTPUT);
-	if (($result['code'] ?? 1) !== 0) return 'rsync exit code '.($result['code'] ?? 1);
+	$read = ($result['code'] ?? 1) === 0;
+	if (!$read) return 'rsync exit code '.($result['code'] ?? 1);
 	$first = preg_split('/\r\n|\r|\n/', trim($result['output'] ?? ''), 2)[0];
 	return ($result['lines'] ?? 0) > 0 ? $result['lines'].' differing, first: '.$first : '';
 }
@@ -913,19 +914,24 @@ function zfsmConvertOutwait($try) {
 	}
 }
 
+// A convert's words for $what differs in the folder since it was copied, or for why that can't be read.
+function zfsmConvertChanged($what, $read) {
+	return $read ? 'The folder changed while it was copied ('.$what.')' : 'Whether the folder changed while it was copied could not be read: '.$what;
+}
+
 // Why what is in $folder is not as it was at $since, by change time: a program can set a file's modification time back, never this. '' when it is.
 function zfsmConvertTouched($folder, $since) {
 	$found = runProcess('find', array($folder, '-xdev', '-mindepth', '1', '-newerct', sprintf('@%.3F', $since), '-print', '-quit'));
-	if (($found['code'] ?? 1) !== 0) return 'Whether the folder changed while it was copied could not be read: '.zfsmCommandError($found, 'find failed');
+	if (($found['code'] ?? 1) !== 0) return zfsmConvertChanged(zfsmCommandError($found, 'find failed'), false);
 	$first = zfsmLines($found['output'])[0] ?? '';
-	return $first === '' ? '' : 'The folder changed while it was copied ('.substr($first, strlen($folder) + 1).')';
+	return $first === '' ? '' : zfsmConvertChanged(substr($first, strlen($folder) + 1), true);
 }
 
 // Why the dataset mounted at $new can't take the place of the folder, which is $temp now: it changed since $checked, when the copy's check began, as
 // its size, time or change time shows. Nothing writes to the folder by its name any more. '' when it can.
 function zfsmConvertLastLook($temp, $new, $rsync_args, $checked) {
-	$changed = zfsmCopyDifferences($rsync_args, $temp, $new);
-	$why = $changed === '' ? zfsmConvertTouched($temp, $checked) : 'The folder changed while it was copied ('.$changed.')';
+	$changed = zfsmCopyDifferences($rsync_args, $temp, $new, $read);
+	$why = $changed === '' ? zfsmConvertTouched($temp, $checked) : zfsmConvertChanged($changed, $read);
 	return zfsmArrayStopping() ? ZFSM_CONVERT_STOPPED : $why;
 }
 
