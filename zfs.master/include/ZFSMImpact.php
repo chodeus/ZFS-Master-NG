@@ -314,7 +314,7 @@ function zfsmDatasetPaths($dataset) {
 	return array($paths, $shares);
 }
 
-// Whether $at is under one of $names. A name through /mnt/user comes with the folder it stands for, as a file of that name can be on another disk; any other with ''.
+// Whether $at is under one of $names, and in the folder that name comes with, '' for none: through /mnt/user, a file of that name can be on another disk.
 function zfsmUnderName($at, $names) {
 	foreach ($names as $name => $folder) {
 		$real = zfsmPathMoved($at, $name, $folder);
