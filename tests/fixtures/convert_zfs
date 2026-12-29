@@ -33,7 +33,11 @@ filesystem successfully created, but not mounted"; }
 		case "${ZFSM_TEST_SWAP:-}" in
 			unmounted) mkdir -p "$ZFSM_TEST_FILESYSTEM_MOUNT/My Share" ;;
 			taken) mkdir -p "$ZFSM_TEST_FILESYSTEM_MOUNT/My Share/another" ;;
-			*) up "$ZFSM_TEST_FILESYSTEM_MOUNT/My Share"; exit $? ;;
+			*)
+				up "$ZFSM_TEST_FILESYSTEM_MOUNT/My Share" || exit $?
+				# The var.ini that says from then on that the array is stopping.
+				[ -z "${ZFSM_TEST_STOPPING:-}" ] || echo 'fsState="Stopping"' > "$ZFSM_TEST_STOPPING"
+				exit 0 ;;
 		esac
 		state "$ZFSM_TEST_FILESYSTEM_MOUNT/My Share" no
 		echo "cannot mount '$last': mount failed" >&2 ;;

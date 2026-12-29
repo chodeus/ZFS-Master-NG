@@ -468,7 +468,8 @@ $fails('The copy did not verify (1 differing, first: >f..T...... sub dir/file)',
 shim($version.'case "$*" in *--dry-run*) yes ">f..T...... sub dir/file" 2>/dev/null | head -n 3000000; exit 0;; esac; exit 0');
 $fails('The copy did not verify (3000000 differing, first: >f..T...... sub dir/file)', 'a copy that differs in every file');
 shim('exit 127');
-$fails('Unable to run rsync', 'a missing rsync');
+$result = convertDirectory($target, 'tank');
+check($result['failed'] === array($target => 'Unable to run rsync') && untouched($target, $mount, $root), 'a missing rsync: '.json_encode($result));
 
 // Written to once the check had read it: found before the dataset takes its place, and what was written stays.
 $real = $version.escapeshellarg($real_rsync).' "$@"; code=$?; case "$*" in *--checksum*) ';
@@ -476,6 +477,19 @@ shim($real.'echo more >> '.escapeshellarg($target.'/sub dir/new').';; esac; exit
 $result = convertDirectory($target, 'tank');
 check(preg_match('~^'.preg_quote($undone).'The folder changed while it was copied \([12] differing, first: \S+ sub dir/(new)?\)$~D', (string)reset($result['failed'])) === 1, 'a file written during the check: '.json_encode($result));
 check(untouched($target, $mount, $root) && file_get_contents($target.'/sub dir/new') === "more\n", 'what was written during the check must stay');
+// Compared again only once nothing can write to it by its name.
+$last = 'case "$*" in *--checksum*) ;; *--dry-run*) ';
+shim($last.'[ ! -e '.escapeshellarg($target).' ] || echo "still there";; esac; exec '.escapeshellarg($real_rsync).' "$@"');
+$result = convertDirectory($target, 'tank');
+check($result['failed'] === array() && is_file($target.'/sub dir/file'), 'the last look comes once the folder is renamed: '.json_encode($result));
+reset_tree($target, $mount, $root);
+// Another folder made there meanwhile must not end up under the dataset.
+shim($last.'mkdir -p '.escapeshellarg($target.'/another').';; esac; exec '.escapeshellarg($real_rsync).' "$@"');
+$result = convertDirectory($target, 'tank');
+$kept = glob($root.'/*_zfsm_tmp_*');
+check(count($kept) === 1 && is_file($kept[0].'/sub dir/file') && is_dir($target.'/another')
+	&& $result['failed'] === array($target => 'Another folder was made in its place meanwhile. The folder could not be put back. Destroy the new dataset, then give the folder that has the files its name back: '.$kept[0]), 'a folder made in its place: '.json_encode($result));
+reset_tree($target, $mount, $root);
 // In use by the time the copy is checked.
 shim($real.'cd '.escapeshellarg($target).'; sleep 30 > /dev/null 2>&1 & echo $! > '.escapeshellarg($work.'/user').';; esac; exit $code');
 $result = convertDirectory($target, 'tank');
@@ -594,6 +608,10 @@ check($end === $clean, 'a stop during the copy: '.json_encode($end));
 shim($version.'case "$*" in *--dry-run*) '.$hang.';; esac; exec '.escapeshellarg($real_rsync).' "$@"');
 $end = $stopped(false);
 check($end === $clean, 'a stop during the check: '.json_encode($end));
+// During the last look, with the folder renamed: it goes back.
+shim($version.$last.$hang.';; esac; exec '.escapeshellarg($real_rsync).' "$@"');
+$end = $stopped(false);
+check($end === $clean, 'a stop during the last look: '.json_encode($end));
 // During the clone: rsync, which carries on what cp missed, does not start.
 file_put_contents($bclone, "1\n");
 putenv('ZFSM_TEST_BCLONE=active');
@@ -602,20 +620,36 @@ shim($hang, 'cp');
 $end = $stopped(true);
 check($end === $clean, 'a stop during the clone: '.json_encode($end));
 check(!is_file($work.'/root/var/log/zfs.master.log'), 'the log does not say that rsync copies what a stopped clone missed');
-// The array stopping as the checked copy ends. And as rsync is asked for its version: nothing is cloned or copied.
+// The array stopping as the copy ends, and as the checked one does. And as rsync is asked for its version: nothing is cloned or copied.
 $stopping = 'printf \'fsState="Stopping"\\n\' > '.escapeshellarg($work.'/root/var/local/emhttp/var.ini');
 reset_tree($target, $mount, $root);
 $array('Started');
-shim('case "$*" in *--dry-run*) '.$stopping.';; esac; exec '.escapeshellarg($real_rsync).' "$@"');
+@unlink($ran);
+shim($version.'case "$*" in *--dry-run*) : > '.escapeshellarg($ran).';; *) '.$stopping.';; esac; exec '.escapeshellarg($real_rsync).' "$@"');
 $result = convertDirectory($target, 'tank', false);
-check($result['failed'] === array($target => $said) && untouched($target, $mount, $root), 'a stop once the copy is checked: '.json_encode($result));
+check($result['failed'] === array($target => $said) && untouched($target, $mount, $root) && !file_exists($ran), 'a stop as the copy ends, and no check of it begins: '.json_encode($result));
+reset_tree($target, $mount, $root);
+$array('Started');
+@unlink($ran);
+shim('case "$*" in *--checksum*) '.$stopping.';; *--dry-run*) : > '.escapeshellarg($ran).';; esac; exec '.escapeshellarg($real_rsync).' "$@"');
+$result = convertDirectory($target, 'tank', false);
+check($result['failed'] === array($target => $said) && untouched($target, $mount, $root) && !file_exists($ran), 'a stop once the copy is checked, and no swap begins: '.json_encode($result));
+// As the dataset takes its place: what is left of the old folder is named, and its removal does not start.
+$array('Started');
+shim('exec '.escapeshellarg($real_rsync).' "$@"');
+putenv('ZFSM_TEST_STOPPING='.$work.'/root/var/local/emhttp/var.ini');
+$result = convertDirectory($target, 'tank', false);
+putenv('ZFSM_TEST_STOPPING');
+$kept = glob($root.'/*_zfsm_tmp_*');
+check(count($kept) === 1 && is_file($kept[0].'/sub dir/file') && is_file($target.'/sub dir/file')
+	&& $result['failed'] === array($target => 'The folder is a dataset now, with every file. The old folder could not be removed, or only in part: '.$kept[0]), 'a stop as the two swap: '.json_encode($result));
 reset_tree($target, $mount, $root);
 $array('Started');
 shim($stopping.'; kill -USR1 $$');
 shim(': > '.escapeshellarg($ran), 'cp');
 @unlink($ran);
 $result = convertDirectory($target, 'tank', true);
-check($result['failed'] === array($target => $said) && untouched($target, $mount, $root) && !file_exists($ran), 'a stop as rsync is asked for its version: '.json_encode($result));
+check($result['failed'] === array($target => 'The array is stopping, so the convert stopped') && untouched($target, $mount, $root) && !file_exists($ran), 'a stop as rsync is asked for its version: '.json_encode($result));
 // As the pool is asked whether it can clone: no command holds the lock for the stop to end, so cp must not start.
 reset_tree($target, $mount, $root);
 $array('Started');
