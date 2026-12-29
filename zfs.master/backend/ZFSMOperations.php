@@ -846,7 +846,7 @@ function zfsmCopyDifferences($rsync_args, $from, $to) {
 function zfsmConvertUsersWhy($path) {
 	$users = zfsmFolderUsers($path);
 	if ($users === null) return 'What uses this folder could not be read, and what is written to it during a convert can be lost. Try again';
-	return $users ? 'This folder is in use, and what is written to it during a convert can be lost. Using it now: '.implode('; ', array_slice($users, 0, 10)).'. Stop them first, and start them again once the convert is done' : '';
+	return $users ? 'This folder is in use, and what is written to it during a convert can be lost. Using it now: '.zfsmKeepFirst($users, '; ', 10).'. Stop them first, and start them again once the convert is done' : '';
 }
 
 // [the directory, the dataset it becomes] when it can be converted within $pool; a string saying why not otherwise.

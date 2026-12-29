@@ -276,6 +276,14 @@ foreach ($users as $how => $user) {
 	check($result['failed'] === array($target => $why) && empty($result['succeeded']), 'the convert, with '.$how.': '.json_encode($result));
 	check(is_file($target.'/sub dir/file') && glob($root.'/*_zfsm_tmp_*') === array(), 'a refused convert must move nothing, with '.$how);
 }
+$many = array();
+for ($i = 0; $i < 12; $i++) $many[] = $uses('cd "$1"', false)[0];
+$why = zfsmConvertUsersWhy($target);
+foreach ($many as $process) {
+	proc_terminate($process);
+	proc_close($process);
+}
+check(substr_count($why, 'process sleep (pid ') === 10 && strpos($why, '; and 2 more. Stop them first') !== false, 'ten are named, and how many more: '.$why);
 // One that only has the folder above it, with no file open in it, finds the new dataset by its name; one that uses a folder beside it is none of its users.
 reset_tree($target, $mount, $root);
 mkdir($root.'/My Share 2');
