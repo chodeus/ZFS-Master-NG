@@ -1281,14 +1281,14 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		  showCancelButton: true
 	  }).then((result) => {
 		  if (result.isConfirmed) {
-			  // The copy is over once this request returns, whether or not its stop message arrived.
+			  // The copy is over once this request returns, whether or not its stop message arrived. A failed one removed the dataset it made, so the rows are read again.
 			  $.post('<?=$urlzmadmin?>',{cmd: 'convertdirectory', directory: directory, pool: pool, clone: preview.clones ? 1 : 0}, function(data) {
 				Swal2.fire({
 					title: 'Convert Result',
 					icon: 'info',
 					html: formatAnswer(parseJSONResponse(data))
 				});
-			  }).always(zfsmClearCopyProgress);
+			  }).always(zfsmClearCopyProgress, requestRefresh);
 		  }
 	  });
 	});

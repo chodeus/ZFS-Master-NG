@@ -19,25 +19,26 @@ said=$("$Z" "$@" 2>&1) || fail "$said"
 case "$1:$last" in
 	create:*)
 		for o; do case $o in mountpoint=*) new=${o#mountpoint=} ;; esac; done
-		# ZFSM_TEST_CREATE_UNMOUNTED=1: made, and not mounted, as zfs says and exits for it.
+		# ZFSM_TEST_CREATE_UNMOUNTED=1: made, and not mounted, as zfs says and exits for it; quiet, exit 0 all the same.
+		[ "${ZFSM_TEST_CREATE_UNMOUNTED:-0}" = quiet ] && { mkdir -p "$new"; state "$new" no; exit 0; }
 		[ "${ZFSM_TEST_CREATE_UNMOUNTED:-0}" = 1 ] && { state "$new" no; fail "cannot mount '$new': failed to create mountpoint: Read-only file system
 filesystem successfully created, but not mounted"; }
 		up "$new" ;;
 	get:*)
 		[ -n "$at" ] || fail "cannot open '$last': dataset does not exist"
 		case $6 in mountpoint) echo "$at" ;; mounted) cat "$D/mounted" ;; *) echo "$said" ;; esac ;;
-	# ZFSM_TEST_SWAP: busy, its unmount refused; unmounted, exit 0 with nothing mounted, as zfs does; taken, that with another's folder there.
+	# ZFSM_TEST_SWAP: busy, its unmount refused; passing, the first time only; busytaken, that with another's folder made meanwhile; unmounted, exit 0
+	# with nothing mounted, as zfs does; taken, that with another's folder there. ZFSM_TEST_STOPPING: the var.ini that says from then on that the array is stopping.
 	inherit:*)
-		[ "${ZFSM_TEST_SWAP:-}" = busy ] && fail "cannot unmount '$at': pool or dataset is busy"
+		[ -z "${ZFSM_TEST_STOPPING:-}" ] || echo 'fsState="Stopping"' > "$ZFSM_TEST_STOPPING"
+		[ "${ZFSM_TEST_SWAP:-}" = busytaken ] && mkdir -p "$ZFSM_TEST_FILESYSTEM_MOUNT/My Share/another"
+		case "${ZFSM_TEST_SWAP:-}" in busy) busy=1 ;; passing|busytaken) [ -e "$D/tried" ] || { busy=1; : > "$D/tried"; } ;; esac
+		[ -z "${busy:-}" ] || fail "cannot unmount '$at': pool or dataset is busy"
 		down
 		case "${ZFSM_TEST_SWAP:-}" in
 			unmounted) mkdir -p "$ZFSM_TEST_FILESYSTEM_MOUNT/My Share" ;;
 			taken) mkdir -p "$ZFSM_TEST_FILESYSTEM_MOUNT/My Share/another" ;;
-			*)
-				up "$ZFSM_TEST_FILESYSTEM_MOUNT/My Share" || exit $?
-				# The var.ini that says from then on that the array is stopping.
-				[ -z "${ZFSM_TEST_STOPPING:-}" ] || echo 'fsState="Stopping"' > "$ZFSM_TEST_STOPPING"
-				exit 0 ;;
+			*) up "$ZFSM_TEST_FILESYSTEM_MOUNT/My Share"; exit $? ;;
 		esac
 		state "$ZFSM_TEST_FILESYSTEM_MOUNT/My Share" no
 		echo "cannot mount '$last': mount failed" >&2 ;;

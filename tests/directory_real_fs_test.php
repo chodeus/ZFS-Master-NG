@@ -495,6 +495,20 @@ shim($real.'cd '.escapeshellarg($target).'; sleep 30 > /dev/null 2>&1 & echo $! 
 $result = convertDirectory($target, 'tank');
 posix_kill((int)file_get_contents($work.'/user'), 9);
 check(strpos((string)reset($result['failed']), $undone.'This folder is in use, and what is written to it during a convert can be lost.') === 0 && untouched($target, $mount, $root), 'used by the time it is copied: '.json_encode($result));
+// By one that is gone a moment later, as Cache Dirs' find is: waited for.
+shim($real.'cd '.escapeshellarg($target).'; sleep 1.5 > /dev/null 2>&1 &;; esac; exit $code');
+$result = convertDirectory($target, 'tank');
+check($result['failed'] === array() && is_file($target.'/sub dir/file'), 'one that only passes by does not end it: '.json_encode($result));
+reset_tree($target, $mount, $root);
+// A rewrite of the parent that starts as the copy is checked.
+$rewrite = zfsmJobLockFile('tank', 'rewrite');
+file_put_contents($work.'/rewrite.php', '<?php $lock = fopen($argv[1], "c+"); flock($lock, LOCK_EX); fwrite($lock, "tank"); fflush($lock); touch($argv[2]); sleep(30);');
+shim($real.escapeshellarg(PHP_BINARY).' -n '.escapeshellarg($work.'/rewrite.php').' '.escapeshellarg($rewrite).' '.escapeshellarg($work.'/rewriting').' > /dev/null 2>&1 & echo $! > '.escapeshellarg($work.'/user')
+	.'; while [ ! -e '.escapeshellarg($work.'/rewriting').' ]; do sleep 0.05; done;; esac; exit $code');
+$result = convertDirectory($target, 'tank');
+posix_kill((int)file_get_contents($work.'/user'), 9);
+unlink($rewrite);
+check($result['failed'] === array($target => $undone.'A rewrite of tank is running and would miss the files in this folder. Try again once it is done') && untouched($target, $mount, $root), 'a rewrite that started meanwhile: '.json_encode($result));
 shim('exec '.escapeshellarg($real_rsync).' "$@"');
 
 // Free space, only when files are copied: the folder takes what du counts, and the dataset has what zfs says.
@@ -529,6 +543,9 @@ putenv('ZFSM_TEST_CREATE_UNMOUNTED=1');
 $result = convertDirectory($target, 'tank');
 putenv('ZFSM_TEST_CREATE_UNMOUNTED');
 check(strpos((string)reset($result['failed']), $undone.'cannot mount ') === 0 && untouched($target, $mount, $root), 'a dataset made but not mounted must go: '.json_encode($result));
+putenv('ZFSM_TEST_CREATE_UNMOUNTED=quiet');
+$fails('The new dataset was not mounted', 'a dataset that zfs made and left unmounted without a word');
+putenv('ZFSM_TEST_CREATE_UNMOUNTED');
 
 // Refused before anything is made: in a Read Only dataset, and where a killed convert left its dataset, but not for any other of that name.
 putenv('ZFSM_TEST_READONLY=on');
@@ -549,6 +566,16 @@ check($left === array('An earlier convert of this folder was cut short; the fold
 putenv('ZFSM_TEST_SWAP=busy');
 $result = convertDirectory($target, 'tank');
 check(preg_match('~^'.preg_quote($undone.'The new dataset could not take the place of the folder: cannot unmount \''.$target, '~').'_zfsm_new_[0-9]{14}\': pool or dataset is busy$~', (string)reset($result['failed'])) === 1 && untouched($target, $mount, $root), 'a swap refused: '.json_encode($result));
+// Busy for a moment only; and with another folder made there in that moment.
+putenv('ZFSM_TEST_SWAP=passing');
+$result = convertDirectory($target, 'tank');
+check($result['failed'] === array() && is_file($target.'/sub dir/file') && glob($root.'/*_zfsm_*') === array(), 'a dataset that is busy for a moment is swapped: '.json_encode($result));
+reset_tree($target, $mount, $root);
+putenv('ZFSM_TEST_SWAP=busytaken');
+$result = convertDirectory($target, 'tank');
+$kept = glob($root.'/*_zfsm_tmp_*');
+check(count($kept) === 1 && is_file($kept[0].'/sub dir/file') && is_dir($target.'/another') && strpos((string)reset($result['failed']), 'Another folder was made in its place meanwhile. ') === 0, 'a folder made in its place while it was busy: '.json_encode($result));
+reset_tree($target, $mount, $root);
 putenv('ZFSM_TEST_SWAP=unmounted');
 $fails('The new dataset could not take the place of the folder: cannot mount \'tank/My Share\': mount failed', 'a swap that mounted nothing');
 // Can't be removed either: it must not be left with the folder's own path, where it would be mounted over the files.
@@ -643,7 +670,15 @@ putenv('ZFSM_TEST_STOPPING');
 $kept = glob($root.'/*_zfsm_tmp_*');
 check(count($kept) === 1 && is_file($kept[0].'/sub dir/file') && is_file($target.'/sub dir/file')
 	&& $result['failed'] === array($target => 'The folder is a dataset now, with every file. The old folder could not be removed, or only in part: '.$kept[0]), 'a stop as the two swap: '.json_encode($result));
+// While the swap waits for one that keeps the dataset busy: not tried again.
 reset_tree($target, $mount, $root);
+$array('Started');
+putenv('ZFSM_TEST_STOPPING='.$work.'/root/var/local/emhttp/var.ini');
+putenv('ZFSM_TEST_SWAP=passing');
+$result = convertDirectory($target, 'tank', false);
+putenv('ZFSM_TEST_STOPPING');
+putenv('ZFSM_TEST_SWAP');
+check(strpos((string)reset($result['failed']), $undone.'The new dataset could not take the place of the folder: cannot unmount ') === 0 && untouched($target, $mount, $root), 'a stop while the dataset is busy: '.json_encode($result));
 $array('Started');
 shim($stopping.'; kill -USR1 $$');
 shim(': > '.escapeshellarg($ran), 'cp');
@@ -655,10 +690,10 @@ reset_tree($target, $mount, $root);
 $array('Started');
 shim($version.': > '.escapeshellarg($ran).'; exit 0');
 $GLOBALS['zfsm_stop_at'] = 'start_directory_copy';
-putenv('ZFSM_TEST_FREE=1');
+shim(': > '.escapeshellarg($ran), 'du');
 $result = convertDirectory($target, 'tank', false);
-putenv('ZFSM_TEST_FREE');
-check($result['failed'] === array($target => $said), 'a stop as the free space is read: '.json_encode($result));
+unlink($work.'/shim/du');
+check($result['failed'] === array($target => $said) && untouched($target, $mount, $root) && !file_exists($ran), 'a stop before the folder is measured: '.json_encode($result));
 $array('Started');
 $result = convertDirectory($target, 'tank', true);
 unset($GLOBALS['zfsm_stop_at']);
