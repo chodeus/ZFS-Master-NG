@@ -5,6 +5,24 @@
 - Fixed: In Settings on a phone, This Server's Host Key and long server names stay inside their section
 - Fixed: Discard Preview, Destroy, Switch back and an undone Switch leave no empty folders in /mnt/zfsm-preview
 
+## 2026.12.29
+
+- New: Folder copies can go to another Linux server over SSH, with or without ZFS: add it in Settings as a Host (SSH)
+- New: Schedules can repeat Monthly
+- New: A dataset's own schedule can run a command before and after its snapshots, such as stopping and starting a container
+- New: Skip When Nothing Changed leaves a pool out of scheduled runs while nothing changes there, for up to 7 days
+- New: Snapshots Admin's Kept as shows the rules that keep each snapshot
+- New: Settings' schedule list has Edit
+- Improved: In Settings, servers and hosts are in one table; Test says which copies a host takes
+- Improved: A clone's first copy to a ZFS Master NG server sends only its changes when both run this version
+- Improved: Snapshot and folder copy notifications give each problem its own line
+- Fixed: A Mirror keeps the dated versions of a renamed or destroyed dataset, and leaves what is mounted inside its folder
+- Fixed: Versions to keep no longer empties a filesystem mounted at a dated version's folder
+- Fixed: A refused Save in Schedules or Folder Copy keeps what you typed
+- Fixed: In Settings and Create Dataset, hints show only when you point at a label's text
+- Fixed: On a phone, This Server's Host Key stays inside its section
+- Fixed: Discard Preview, Destroy, Switch back and an undone Switch leave no empty folders in /mnt/zfsm-preview
+
 ## 2026.12.28.3 (beta)
 
 - Fixed: In Settings, an icon's name shows at the icon you point at
