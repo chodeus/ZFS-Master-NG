@@ -715,9 +715,9 @@ function destroyDataset($zdataset, $force) {
 	$args = array('destroy');
 	if ((string)$force === '1') array_push($args, '-r', '-f');
 	$args[] = $zdataset;
+	$folder = zfsmPreviewOwnFolder($zdataset);
 	$answer = commandAnswer($zdataset, runProcess('zfs', $args));
-	// One that was a preview, or what a switch keeps: zfs leaves its folder.
-	if (!$answer['failed']) zfsmPreviewTidy(zfsmPreviewMountpoint($zdataset));
+	if (!$answer['failed']) zfsmPreviewTidy($folder);
 	return zfsmScheduleOwnFollow($answer, $zdataset, '');
 }
 

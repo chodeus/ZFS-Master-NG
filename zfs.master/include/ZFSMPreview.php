@@ -189,8 +189,15 @@ function zfsmPreviewRemove($names) {
 // above it, ZFSM_PREVIEW_ROOT the last, go too once empty: File Manager would offer them as a place to copy to.
 function zfsmPreviewTidy($folder) {
 	for (; zfsmUnderAny($folder, array(ZFSM_PREVIEW_ROOT)); $folder = dirname($folder)) {
-		if (is_dir($folder) && !@rmdir($folder)) return;
+		if (is_dir($folder) && (realpath($folder) !== $folder || !@rmdir($folder))) return;
 	}
+}
+
+// The mountpoint set on $zdataset itself, read before a Destroy for zfsmPreviewTidy; '' when it has none of its own or it can't be read. Its name
+// won't do: one mounted elsewhere, or nowhere, can share its name with a folder in the files of the dataset above it.
+function zfsmPreviewOwnFolder($zdataset) {
+	$read = zfsmPreviewMarkOf($zdataset, 'mountpoint');
+	return $read['error'] === '' && $read['source'] === 'local' ? $read['value'] : '';
 }
 
 // 'props': $zdataset and each dataset below it, name => property => array(value, source), of $properties (origin, mountpoint and the mark

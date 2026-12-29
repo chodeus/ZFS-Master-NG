@@ -178,6 +178,22 @@ same(array(1, true), array(count(destroyDataset('tank/data-preview-b-2', 1)['fai
 putenv('ZFSM_TEST_DESTROY_FAIL');
 same(array(array(), array('.', '..')), array(destroyDataset('tank/data-preview-b-2', 1)['failed'], scandir(ZFSM_PREVIEW_ROOT)), 'one that works takes it, and the empty one above it');
 
+// A folder in the files of a kept preview stays when a dataset of its name below it goes: one mounted nowhere, or one only inheriting its path.
+$folder = ZFSM_PREVIEW_ROOT.'/tank/data-preview-b/cache';
+foreach (array('mountpoint=none', 'canmount=off') as $set) {
+	@mkdir($folder, 0700, true);
+	runProcess('zfs', array('create', 'tank/data-preview-b/cache'));
+	runProcess('zfs', array('set', $set, 'tank/data-preview-b/cache'));
+	same(array(array(), true), array(destroyDataset('tank/data-preview-b/cache', 0)['failed'], is_dir($folder)), 'the folder stays, the dataset with '.$set.' gone');
+}
+exec('rm -r '.escapeshellarg(ZFSM_PREVIEW_ROOT.'/tank'));
+// A link on the way is not followed out of the root.
+mkdir($work.'/elsewhere/empty', 0700, true);
+symlink($work.'/elsewhere', ZFSM_PREVIEW_ROOT.'/link');
+zfsmPreviewTidy(ZFSM_PREVIEW_ROOT.'/link/empty');
+same(true, is_dir($work.'/elsewhere/empty'), 'a folder reached over a link stays');
+unlink(ZFSM_PREVIEW_ROOT.'/link');
+
 // The root goes too where it is a plain folder, as on a server (here it is a mount): in a process of its own, with the root in $work.
 $tidied = function($folders) use ($work) {
 	foreach ($folders as $folder) mkdir($work.'/mnt/root/'.$folder, 0700, true);
