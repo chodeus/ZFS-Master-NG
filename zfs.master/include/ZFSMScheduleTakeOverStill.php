@@ -7,7 +7,7 @@ function zfsmTakeOverReady($copy, $move, $bases, $on) {
 	list($source, $target, $dest, , $newest, $changed) = $move;
 	$why = $copy === $target ? '' : zfsmTakeOverUnderWhy($dest, $source, $on);
 	if ($why !== '') return $why;
-	$state = zfsmTakeOverStill($copy, $newest, $bases, zfsmTakeOverWrote($changed), $on);
+	$state = zfsmTakeOverStill($copy, $newest, $bases, zfsmTakeOverWrote($changed), $on, $copy === $target);
 	if (is_string($state) || $copy === $target) return $state;
 	$why = zfsmTakeOverKeyWhy($copy, $target, $state[$copy]['root'], array(), $on);
 	return $why === '' ? $state : $why;
@@ -24,9 +24,9 @@ function zfsmTakeOverRead($read, $unread = 'whether it can move could not be rea
 }
 
 // $copy on $on and each below it (zfsmTakeOverCopyState's) when all are as the review saw them ($newest, each one's newest snapshot; written to as $wrote says, name => bytes, else 0),
-// and each of $bases' (=> its source here) newest still on its source as a snapshot or bookmark; else why not: one changed or gone since, or that can't be read.
-function zfsmTakeOverStill($copy, $newest, $bases, $wrote = array(), $on = array('server' => '')) {
-	$state = zfsmTakeOverCopyState($copy, $on);
+// and each of $bases' (=> its source here) newest still on its source as a snapshot or bookmark; else why not: one changed or gone since, or that can't be read. $there: it is where it goes already.
+function zfsmTakeOverStill($copy, $newest, $bases, $wrote = array(), $on = array('server' => ''), $there = false) {
+	$state = zfsmTakeOverCopyState($copy, $on, $there ? $newest : null);
 	if (is_string($state)) return $state;
 	$sources = zfsmTakeOverGuidsOn(array('server' => ''), array_values($bases));
 	if (is_string($sources)) return $sources;
@@ -59,8 +59,6 @@ function zfsmTakeOverGuidsLines($on, $names) {
 
 // Why $name, in $copy's tree, is not as the review saw it (zfsmTakeOverStill's $state, $newest, $seen, $wrote); '' when it is.
 function zfsmTakeOverStillWhy($name, $copy, $state, $newest, $seen, $wrote) {
-	// A schedule's own copy, below one there already (zfsmTakeOverMoveWhy): a run may add to it meanwhile.
-	if (array_key_exists($name, $newest) && $newest[$name] === null) return '';
 	$now = $seen[$name]['newest'] ?? null;
 	$differs = isset($state[$name]) && $state[$name]['written'] !== ($wrote[$name] ?? 0);
 	if (isset($state[$name], $newest[$name], $now) && !$differs && $now === $newest[$name]) return '';

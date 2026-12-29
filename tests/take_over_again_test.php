@@ -55,8 +55,9 @@ $setup();
 $jobs(array());
 same(array(true, false, '', '', $c.' (a copy of tank/data)', array()), $only($review(), 'can_proceed', 'again', 'moves', 'stays', 'unset', 'moving'), 'the first review names the copy that stays for want of Replication');
 same(array('said' => 'tank/data taken over from Sanoid and Syncoid, with 1 dataset(s) below it; 3 of their snapshots join Keep', 'error' => ''), $take(), 'taken over without it, the copy stays');
-$none = 'No backup Syncoid made of tank/data or those below it can move to where the scheduled copies go, so there is nothing to take over again';
-same(array(array(false, false, false), $none.'. These stay until Replication copies their datasets: '.$c.' (a copy of tank/data)', true),
+$none = 'No backup Syncoid made of tank/data or those below it is left to move, so there is nothing to take over again';
+$unmoved = 'Taking tank/data over again would change nothing now';
+same(array(array(false, false, false), $unmoved.'. These stay until Replication copies their datasets: '.$c.' (a copy of tank/data)', true),
 	array(array($dialog('tank/data'), $dialog('tank/data/kid'), $dialog('tank/off')), $review()['error'] ?? '', in_array($c, $names(), true)), 'with none set yet Schedules has no Take Over Again, and a page left open is told what the copy waits for');
 
 // Where it is offered: taken over, with copies that repeat and go to this server; never one not taken over.
@@ -103,15 +104,15 @@ same(array(array(false, false), $none), array($ran, $review()['error'] ?? ''), '
 
 // A scheduled copy ran first: the place is taken, so the copy stays, and it says why.
 $setup(array('backup/tank', 'backup/tank/data'), array('tank/data@auto-20261204000000'."\t104\t40", 'backup/tank/data@auto-20261204000000'."\t104\t9"), array("tank/data\tzfs.master:takeover\t1750000000", "backup/tank/data\treadonly\ton"));
-same($none.'. These stay where they are: '.$c.': backup/tank/data already exists; '.$c.'/kid: below '.$c.', which stays', $review()['error'] ?? '', 'one whose place a scheduled copy took is refused, saying so');
+same($unmoved.'. These stay where they are: '.$c.': backup/tank/data already exists; '.$c.'/kid: below '.$c.', which stays', $review()['error'] ?? '', 'one whose place a scheduled copy took is refused, saying so');
 
 // The copy is there already, changed since its newest snapshot: rolling it back is something to do; unchanged, nothing is.
 $at = array('backup/tank', 'backup/tank/data');
 $there = array('backup/tank/data'.$sync."\t103\t9");
 $setup($at, $there, array("tank/data\tzfs.master:takeover\t1750000000", "backup/tank/data\tcreation\t1700000100", "backup/tank/data\twritten\t4096"));
 $changed = $only($review(), 'again', 'moves', 'rollbacks');
-$setup($at, $there, array("tank/data\tzfs.master:takeover\t1750000000", "backup/tank/data\tcreation\t1700000100"));
-same(array(array(true, 'backup/tank/data (there already)', 'backup/tank/data (4 KiB)'), 0), array($changed, strpos($review()['error'] ?? '', $none.'. These stay where they are: '.$c.': backup/tank/data already exists')),
+$setup($at, $there, array("tank/data\tzfs.master:takeover\t1750000000", "backup/tank/data\tcreation\t1700000100", "backup/tank/data\treadonly\ton"));
+same(array(array(true, 'backup/tank/data (there already)', 'backup/tank/data (4 KiB)'), 0), array($changed, strpos($review()['error'] ?? '', $unmoved.'. These stay where they are: '.$c.': backup/tank/data already exists')),
 	'one there already is taken again to roll back what changed in it, and refused when nothing did');
 
 // Read Only already, as after a rollback that failed, or with a snapshot taken by hand as its newest: what changed in it is still rolled back.
@@ -123,25 +124,52 @@ same(array_fill(0, 2, array(true, 'backup/tank/data (4 KiB)')), $changed, 'one R
 
 // A schedule's own copy below one there already is left as it is while that one is rolled back.
 $setup(array_merge($at, array('backup/tank/data/plain')), array_merge($there, array("tank/data/plain@auto-20261204000000\t305\t60", "backup/tank/data/plain@auto-20261204000000\t305\t11")),
-	array("tank/data\tzfs.master:takeover\t1750000000", "backup/tank/data\tcreation\t1700000100", "backup/tank/data\twritten\t4096", "backup/tank/data/plain\twritten\t512"));
+	array("tank/data\tzfs.master:takeover\t1750000000", "backup/tank/data\tcreation\t1700000100", "backup/tank/data\twritten\t4096", "backup/tank/data/plain\twritten\t512", "backup/tank/data/plain\treadonly\ton"));
 @unlink($work.'/calls.log');
-same(array('', array('rollback backup/tank/data'.$sync)), array($take()['error'], array_values(preg_grep('/^(rollback|rename|destroy) /', $read('calls.log')))), 'one there already is rolled back with a schedule\'s own copy below it, which stays');
+same(array(array('said' => 'tank/data taken over from Sanoid and Syncoid; 3 of their snapshots join Keep; rolled back backup/tank/data (4 KiB)', 'error' => ''), array('rollback backup/tank/data'.$sync), array()),
+	array($take(), array_values(preg_grep('/^(rollback|rename|destroy) /', $read('calls.log'))), preg_grep('~^(set|unmount) .*backup/tank/data/plain$~', $read('calls.log'))),
+	'one there already is rolled back, which the answer says, and a schedule\'s own copy below it is left as it is');
 
-// So with one a Replication of its own puts there, and the first time, below one the schedules' place holds already, with that one taken over before.
+// So with one a Replication of its own puts there, the first time with that one taken over before, and one whose Replication is None since.
 $plain = array(array_merge($at, array('backup/tank/data/plain')), array_merge($there, array("tank/data/plain@auto-20261204000000\t305\t60", "backup/tank/data/plain@auto-20261204000000\t305\t11")));
-$setup($plain[0], $plain[1], array("tank/data\tzfs.master:takeover\t1750000000", "backup/tank/data\tcreation\t1700000100", "backup/tank/data\twritten\t4096"));
-$jobs(array($job, array('id' => '0b0b0b0b', 'dataset' => 'tank/data/plain') + $job));
-$changed = array($only($review(), 'rollbacks'));
-$setup($plain[0], $plain[1], array("tank/data/plain\tzfs.master:takeover\t1750000000", "backup/tank/data\tcreation\t1700000100", "backup/tank/data\twritten\t4096"));
+$places = array("backup/tank/data\tcreation\t1700000100", "backup/tank/data\twritten\t4096", "backup/tank/data/plain\treadonly\ton");
+$its_own = array('id' => '0b0b0b0b', 'dataset' => 'tank/data/plain') + $job;
+$changed = array();
+foreach (array(array('tank/data', array($job, $its_own)), array('tank/data/plain', array($job)), array('tank/data', array($job, array('every' => 'none', 'dest' => '/') + $its_own))) as list($before, $set)) {
+	$setup($plain[0], $plain[1], array_merge($places, array($before."\tzfs.master:takeover\t1750000000")));
+	$jobs($set);
+	$changed[] = $only($review(), 'rollbacks');
+}
+same(array_fill(0, 3, array('backup/tank/data (4 KiB)')), $changed, 'a schedule\'s own copy below does not hold back the rollback, whoever its Replication is from or was, or when it was taken over');
+
+// A dataset of the owner's own there, no copy, would go Read Only and unmounted with the one above it: the review names it, and it is left alone.
 $jobs(array($job));
-$changed[] = $only($review(), 'rollbacks');
-same(array_fill(0, 2, array('backup/tank/data (4 KiB)')), $changed, 'a schedule\'s own copy below does not hold back the rollback, whoever its Replication is from or when it was taken over');
+$own_there = array();
+foreach (array("mounted\tyes", "readonly\toff") as $as) {
+	$setup($plain[0], $there, array("backup/tank/data\tcreation\t1700000100", "backup/tank/data/plain\treadonly\ton", 'backup/tank/data/plain'."\t".$as));
+	@unlink($work.'/calls.log');
+	$own_there[] = array(strpos($review()['stays'], 'backup/tank/data: backup/tank/data/plain is below it but is no copy Syncoid made of tank/data/plain: move it out first') !== false,
+		$take()['error'], preg_grep('~^(set readonly|set canmount|unmount) .*backup/tank/data~', $read('calls.log')));
+}
+same(array_fill(0, 2, array(true, '', array())), $own_there, 'one that is no copy, mounted or not Read Only, is named by the first review, and nothing there is set or unmounted');
+
+// One there already that was busy the first time: pressed again, it is made as copies made here are; then nothing is left.
+$pool('datasets', array("tank\tfilesystem", "tank/data\tfilesystem", "backup\tfilesystem", "backup/tank\tfilesystem", "backup/tank/data\tfilesystem"));
+$pool('marks', array('tank/data'.$sync."\t103\t30", $there[0]));
+$pool('props', array("backup/tank/data\tcreation\t1700000100", "backup/tank/data\tmounted\tyes"));
+putenv('ZFSM_TEST_UNMOUNT_FAIL=backup/tank/data');
+$busy = $take()['error'];
+putenv('ZFSM_TEST_UNMOUNT_FAIL');
+$left = array($prop('tank/data', ZFSM_TAKE_OVER_MARK) !== null, $prop('backup/tank/data', 'readonly'));
+same(array(1, array(true, null), array(true, 'backup/tank/data (there already)'), '', array('no', 'on'), $none),
+	array(preg_match('/was not set as copies made here are: cannot unmount/', $busy), $left, $only($review(), 'again', 'moves'), $take()['error'], array($prop('backup/tank/data', 'mounted'), $prop('backup/tank/data', 'readonly')), $review()['error'] ?? ''),
+	'one there already that was busy is taken again: unmounted and Read Only, then nothing is left ('.$busy.')');
 
 // A rename would take a schedule's own copy below it along, away from where that schedule goes.
 $setup(array('backup/old', 'backup/old/tank', 'backup/old/tank/data', 'backup/old/tank/data/plain'), array('backup/old/tank/data'.$sync."\t103\t14", "tank/data/plain@auto-20261204000000\t305\t60", "backup/old/tank/data/plain@auto-20261204000000\t305\t11"),
-	array("tank/data\tzfs.master:takeover\t1750000000", "backup/old/tank/data\tcreation\t1700000100"));
-$jobs(array($job, array('id' => '0b0b0b0b', 'dataset' => 'tank/data/plain', 'dest' => 'backup/old/') + $job));
-same(true, strpos($only($review(), 'stays')[0], 'backup/old/tank/data: the scheduled copies of tank/data/plain go to backup/old/tank/data/plain, below it') !== false, 'one with another schedule\'s own copy below it stays');
+	array("tank/data\tzfs.master:takeover\t1750000000", "backup/old/tank/data\tcreation\t1700000100", "backup/old/tank/data/plain\treadonly\ton"));
+$jobs(array($job, array('dest' => 'backup/old/') + $its_own));
+same(true, strpos($only($review(), 'stays')[0], 'backup/old/tank/data: backup/old/tank/data/plain is below it but is no copy Syncoid made of tank/data/plain: move it out first') !== false, 'one with another schedule\'s own copy below it stays');
 
 // One below a copy that stays for want of Replication, with Replication of its own: it is said to stay.
 $setup();
@@ -149,7 +177,57 @@ $jobs(array(array('dataset' => 'tank/data/kid') + $job));
 same(array($c.' (a copy of tank/data)', $c.'/kid: below '.$c.', which stays'), $only($review(), 'unset', 'stays'), 'one below with Replication of its own is said to stay');
 $jobs(array($job));
 
+// One a repeat set in Replicate goes on into needs no Replication: it is said to stay, as that schedule's.
+$setup();
+$jobs(array(array('dest' => $c) + $job));
+same(array('', $c.': a schedule sends copies into it (the copy to '.$c.'); '.$c.'/kid: below '.$c.', which stays'), $only($review(), 'unset', 'stays'), 'one a repeat goes on into is not said to want Replication');
+
+// With Destructive Mode off, as installed, or a copy that can't go where the one below it could: what stays and why, not that nothing is left.
+$setup(array(), array(), array("tank/data\tzfs.master:takeover\t1750000000"));
+$jobs(array($job));
+$told = array(zfsmTakeOverPreview('tank/data', array('destructive_mode' => 0) + $cfg)['error'] ?? '');
+$jobs(array(array('dest' => 'usb/') + $job, array('id' => '0b0b0b0b', 'dataset' => 'tank/data/kid') + $job));
+$told[] = $review()['error'] ?? '';
+same(array(array($unmoved.'. These stay where they are: '.$c.': moving it renames it, and renames need Destructive Mode: Cancel, turn it on in Settings, ZFS Master NG, then Take Over; '.$c.'/kid: below '.$c.', which stays',
+	$unmoved.'. These stay where they are: '.$c.': tank/data\'s copies go into pool usb, and a copy can\'t move to another pool; '.$c.'/kid: below '.$c.', which stays'), $c.'/kid to backup/tank/data/kid'),
+	array($told, $review('tank/data/kid')['moves'] ?? ''), 'what holds each back is said, and the one below can still go by itself');
+
+// A copy sent with --no-sync-snap holds Sanoid's snapshots alone: its newest gets a bookmark, so once Keep has removed them it is still found, and added to.
+$nosync = array("autosnap_2026-12-01_00:00:01_daily\t101\t10", "autosnap_2026-12-02_00:00:01_daily\t102\t20");
+$pool('datasets', array("tank\tfilesystem", "tank/data\tfilesystem", "backup\tfilesystem", "backup/zfs_backups\tfilesystem", $c."\tfilesystem"));
+$pool('marks', array_merge(preg_replace('~^~', 'tank/data@', $nosync), array("tank/data@autosnap_2026-12-03_00:00:01_daily\t103\t30"), preg_replace('~^~', $c.'@', $nosync)));
+$pool('props', array($c."\tcreation\t1700000000"));
+$snapshots = array('id' => '0e0e0e0e') + zfsmScheduleSnapshotRecord('tank/data', 'hourly', '', '', 1);
+$jobs(array($snapshots));
+same(array($c.' (a copy of tank/data)', 1), array($review()['unset'], preg_match('/ The newest of them on each copy here, and Syncoid\'s newest .* get a bookmark first,/', $review()['keep'])), 'it is named as one that would stay, its newest snapshot to get a bookmark');
+$take();
+$kept = zfsmScheduleRead()['valid'];
+zfsmScheduleSnapshotsTaken($kept['0e0e0e0e'], $kept, $cfg, time() + 60, 30);
+same(array(array(), array("tank/data#autosnap_2026-12-02_00:00:01_daily\t102\t20")), array(preg_grep('~^tank/data@autosnap~', $read('pool/marks')), array_values(preg_grep('~^tank/data#~', $read('pool/marks')))),
+	'Keep removes Sanoid\'s, and the bookmark of the one the copy holds stays');
+$jobs(array($snapshots, $job));
+same(array($c.' to backup/tank/data', ''), array($review()['moves'] ?? $review()['error'], $take()['error']), 'Replication set later, Take Over Again moves it');
+@unlink($work.'/calls.log');
+$kept = zfsmScheduleRead()['valid'];
+$run = zfsmScheduleCopiesMade($kept['0a0a0a0a'], $kept, $cfg, time() + 120, 30);
+same(array(false, 1, array()), array($run[1], count(preg_grep('/^send (?!.*-n ).* -i /', $read('calls.log'))), preg_grep('/^send (?!.*(-n | -i ))/', $read('calls.log'))), 'and the first run sends only the changes ('.$run[0].')');
+
+// Save says to press it when Replication gives one taken over a new place, not when it only changes the time.
+$setup(array(), array(), array("tank/data\tzfs.master:takeover\t1750000000"));
+$jobs(array());
+mkdir($root.'/usr/local/sbin', 0700, true);
+file_put_contents($root.'/usr/local/sbin/update_cron', "#/bin/bash\n");
+$part = function($every, $time = '', $under = '') { return array('every' => $every, 'time' => $time, 'days' => '0,1,2,3,4,5,6', 'keep' => 0, 'note' => '', 'copy_keeps' => null, 'under' => $under, 'server' => ''); };
+$press = array();
+foreach (array(array('hourly', '', 'backup'), array('days', '03:00', 'backup'), array('days', '03:00', 'backup/zfs_backups'), array('none', '', '')) as list($every, $time, $under)) {
+	$saved = zfsmScheduleDialogSave('tank/data', $part('default'), $part($every, $time, $under), $cfg);
+	$press[] = array($saved['saved'], substr($saved['said'], -strlen('. If Syncoid made a backup of tank/data, open its Schedules again and press Take Over Again before the first run, or that run sends everything again'))
+		=== '. If Syncoid made a backup of tank/data, open its Schedules again and press Take Over Again before the first run, or that run sends everything again');
+}
+same(array(array(true, true), array(true, false), array(true, true), array(true, false)), $press, 'Replication saved on one taken over says to press Take Over Again when its copies get a new place alone');
+
 // None of theirs left on the dataset but Take Over's bookmark: the copy still moves, with no word of Keep.
+$jobs(array($job));
 $pool('datasets', array("tank\tfilesystem", "tank/data\tfilesystem", "backup\tfilesystem", "backup/zfs_backups\tfilesystem", $c."\tfilesystem"));
 $pool('marks', array('tank/data#'.substr($sync, 1)."\t103\t30", "tank/data@auto-20261204000000\t104\t40", $c.$sync."\t103\t6"));
 $pool('props', array("tank/data\tzfs.master:takeover\t1750000000", $c."\tcreation\t1700000000"));
