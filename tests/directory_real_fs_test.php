@@ -477,6 +477,23 @@ shim($real.'echo more >> '.escapeshellarg($target.'/sub dir/new').';; esac; exit
 $result = convertDirectory($target, 'tank');
 check(preg_match('~^'.preg_quote($undone).'The folder changed while it was copied \([12] differing, first: \S+ sub dir/(new)?\)$~D', (string)reset($result['failed'])) === 1, 'a file written during the check: '.json_encode($result));
 check(untouched($target, $mount, $root) && file_get_contents($target.'/sub dir/new') === "more\n", 'what was written during the check must stay');
+// An edit that keeps the file's size and time, as a music tagger can, shows in its change time alone.
+reset_tree($target, $mount, $root);
+$file = $target.'/sub dir/file';
+clearstatcache();
+$was = array(filesize($file), filemtime($file));
+$kept_time = 'touch -r "$f" '.escapeshellarg($work.'/time').'; printf X | dd of="$f" conv=notrunc 2>/dev/null; touch -r '.escapeshellarg($work.'/time').' "$f"';
+shim($real.'f='.escapeshellarg($file).'; '.$kept_time.';; esac; exit $code');
+$result = convertDirectory($target, 'tank');
+clearstatcache();
+check(preg_match('~^'.preg_quote($undone).'The folder changed while it was copied \((sub dir/file|hardlink)\)$~D', (string)reset($result['failed'])) === 1 && untouched($target, $mount, $root)
+	&& array(filesize($file), filemtime($file)) === $was && file_get_contents($file)[0] === 'X', 'an edit that keeps size and time: '.json_encode($result));
+shim('exit 3', 'find');
+shim('exec '.escapeshellarg($real_rsync).' "$@"');
+$result = convertDirectory($target, 'tank');
+unlink($work.'/shim/find');
+check($result['failed'] === array($target => $undone.'Whether the folder changed while it was copied could not be read: find failed (exit 3)') && untouched($target, $mount, $root), 'change times that can\'t be read: '.json_encode($result));
+reset_tree($target, $mount, $root);
 // Compared again only once nothing can write to it by its name.
 $last = 'case "$*" in *--checksum*) ;; *--dry-run*) ';
 shim($last.'[ ! -e '.escapeshellarg($target).' ] || echo "still there";; esac; exec '.escapeshellarg($real_rsync).' "$@"');
