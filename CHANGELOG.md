@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Settings: replication keys wrap on a phone; previews leave no empty folders (#265) (5fdd3d5)
+- Fixed: In Settings on a phone, This Server's Host Key and long server names stay inside their section
+- Fixed: Discard Preview, Destroy, Switch back and an undone Switch leave no empty folders in /mnt/zfsm-preview
 
 ## 2026.12.28.3 (beta)
 
