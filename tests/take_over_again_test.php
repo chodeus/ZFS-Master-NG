@@ -221,8 +221,8 @@ $part = function($every, $time = '', $under = '') { return array('every' => $eve
 $press = array();
 foreach (array(array('hourly', '', 'backup'), array('days', '03:00', 'backup'), array('days', '03:00', 'backup/zfs_backups'), array('none', '', '')) as list($every, $time, $under)) {
 	$saved = zfsmScheduleDialogSave('tank/data', $part('default'), $part($every, $time, $under), $cfg);
-	$press[] = array($saved['saved'], substr($saved['said'], -strlen('. If Syncoid made a backup of tank/data, open its Schedules again and press Take Over Again before the first run, or that run sends everything again'))
-		=== '. If Syncoid made a backup of tank/data, open its Schedules again and press Take Over Again before the first run, or that run sends everything again');
+	$press[] = array($saved['saved'], substr($saved['said'], -strlen('. If Syncoid made a backup of tank/data, open its Schedules again and press Take Over Again before the first run, or that run may send everything again'))
+		=== '. If Syncoid made a backup of tank/data, open its Schedules again and press Take Over Again before the first run, or that run may send everything again');
 }
 same(array(array(true, true), array(true, false), array(true, true), array(true, false)), $press, 'Replication saved on one taken over says to press Take Over Again when its copies get a new place alone');
 

@@ -61,7 +61,7 @@ function zfsmTakeOverHtml(zdataset, preview) {
 	}
 	const below = preview.below ? 'these below it with Sanoid or Syncoid snapshots: '+preview.below : '';
 	return '<div style="text-align:left">'+(preview.unset ? zfsmAmberHtml('zfsm-take-over-unset', 'These backups Syncoid made would stay behind: '+preview.unset, '<br>Replication does not copy their datasets yet. Set it first, and Take Over moves each one it can to where the scheduled copies go. '
-			+'If you set it later, press Take Over Again before its first run, or that run sends everything again. '+zfsmGuideLink('copies-on-this-server', 'Move-from-a-replication-script')) : '')
+			+'If you set it later, press Take Over Again before its first run, or that run may send everything again. '+zfsmGuideLink('copies-on-this-server', 'Move-from-a-replication-script')) : '')
 		+(preview.again ? say(zdataset+' was taken over before.'+(below ? ' Scheduled snapshots and copies no longer skip '+below+'.' : ''))
 			: say('Scheduled snapshots and copies no longer skip '+zdataset+(below ? ', or '+below : '')+'.'))
 		+(preview.read_only ? say('These below it are copies Syncoid made of other datasets here, so they are set Read Only and the schedules leave them out: '+preview.read_only+'.') : '')

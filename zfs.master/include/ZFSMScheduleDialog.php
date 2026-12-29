@@ -137,7 +137,7 @@ function zfsmScheduleDialogTakeOver($zdataset, $listed, $was, $after) {
 	if (zfsmTakeOverLifts($zdataset, $row)) return '. Runs skip '.$zdataset.' until you take it over. Open its Schedules again and press Take Over';
 	$to = zfsmTakeOverAgain($zdataset, $row, $after, $listed['name']);
 	return $to === null || $to === zfsmTakeOverAgain($zdataset, $row, $was, $listed['name']) ? ''
-		: '. If Syncoid made a backup of '.$zdataset.', open its Schedules again and press Take Over Again before the first run, or that run sends everything again';
+		: '. If Syncoid made a backup of '.$zdataset.', open its Schedules again and press Take Over Again before the first run, or that run may send everything again';
 }
 
 // Why Save refuses a schedule of $zdataset's own, from $listed: zfsmScheduleSnapshotNot's, but none when Take Over lifts all that leaves it out
