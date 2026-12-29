@@ -92,8 +92,25 @@ putenv('ZFSM_TEST_UNMOUNT_FAIL');
 proc_terminate($holder);
 proc_close($holder);
 same(array(array('tank/restore'), 1), array(array_keys($busy['failed']), preg_match("/^cannot unmount '\\/mnt\\/tank\\/restore': pool or dataset is busy\\. Using it now: process sleep \\(pid \\d+\\) is using "
-	.preg_quote($work.'/restore', '/').'$/', $busy['failed']['tank/restore'] ?? '')), 'Lock says which clone made elsewhere is busy, and what is using it');
+	.preg_quote($work.'/restore. Stop what uses it, then try again', '/').'$/', $busy['failed']['tank/restore'] ?? '')), 'Lock says which clone made elsewhere is busy, and what is using it');
 runProcess('zfs', array('set', 'mountpoint=/mnt/tank/restore', 'tank/restore'));
+// A Lock that fails leaves each mounted as it was: those it unmounted before the busy one, and all of them when a container still uses the key.
+$was = array_fill_keys($vault, 'yes');
+same(array(true, $was, false), array(in_array('unmount -f tank/box/vclone', $ran('unmount'), true), $state('mounted', $vault), isset($busy['said'])), 'Lock mounts again those it unmounted before the busy one');
+putenv('ZFSM_TEST_KEY_FAIL=unload');
+same(array(array('succeeded' => array(), 'failed' => array('tank/vault' => "Key unload error: 'tank/vault' is busy.")), $was, 'available'), array(lockDataset('tank/vault'), $state('mounted', $vault), $state('keystatus', array('tank/vault'))['tank/vault']),
+	'and all of them when the key is in use');
+putenv('ZFSM_TEST_MOUNT_FAIL=tank/vault');
+$said = lockDataset('tank/vault')['said'];
+same(array("not locked, but not mounted: cannot mount '/mnt/tank/vault': directory is not empty", "not mounted, as 'tank/vault' could not be mounted"), array($said['tank/vault'], $said['tank/vault/a']), 'one that can\'t be mounted again is said, with those in its folder');
+putenv('ZFSM_TEST_MOUNT_FAIL');
+// Its own key unloaded, one below it in use: that one waits for it, as with Unlock.
+$fresh();
+putenv('ZFSM_TEST_KEY_FAIL=unload:tank/vault/raw');
+same(array('succeeded' => array(), 'failed' => array('tank/vault' => "Key unload error: 'tank/vault/raw' is busy."), 'said' => array('tank/vault/raw' => "not mounted while 'tank/vault' is locked", 'tank/vault/raw/inner' => "not mounted while 'tank/vault' is locked")),
+	lockDataset('tank/vault'), 'one below with its own key in use');
+putenv('ZFSM_TEST_KEY_FAIL');
+$fresh();
 same(array('succeeded' => array('tank/vault' => 0), 'failed' => array()), lockDataset('tank/vault'), 'Lock of a key\'s dataset works');
 same(array_fill_keys($vault, 'no'), $state('mounted', $vault), 'Lock unmounts each dataset using its key or one below');
 same(array_fill_keys($vault, 'unavailable'), $state('keystatus', $vault), 'Lock unloads its key and the keys below it');
@@ -136,7 +153,7 @@ same(array('succeeded' => array('tank/vault' => 0, 'tank/vault/raw/out' => 0, 't
 	'tank/box/vclone' => 0), 'failed' => array()), unlockDataset('tank/vault', 'secret-pass'), 'Unlock mounts again each already mounted in its folder, after it');
 same(array(array_fill_keys($again, 'yes'), array()), array($state('mounted', $again), $hidden()), 'Unlock leaves each already mounted in its folder mounted, none hidden');
 
-// One there busy: the one above stays unmounted, so none is hidden, and says which, with who uses it as the admin route explains it; another
+// One there busy: the one above stays unmounted, so none is hidden, and says which, with who uses it; another
 // it unmounted there is mounted again.
 $fresh();
 runProcess('zfs', array('set', 'mountpoint='.$work.'/vault', 'tank/vault'));
@@ -146,7 +163,7 @@ mkdir($work.'/vault/raw', 0700, true);
 $holder = proc_open(array('sleep', '30'), array(), $pipes, $work.'/vault/raw');
 usleep(200000);
 putenv('ZFSM_TEST_UNMOUNT_FAIL=tank/vault/raw');
-$busy = zfsmExplainBusy(unlockDataset('tank/vault', 'secret-pass'), 'tank/vault');
+$busy = unlockDataset('tank/vault', 'secret-pass');
 putenv('ZFSM_TEST_UNMOUNT_FAIL');
 proc_terminate($holder);
 proc_close($holder);
@@ -319,10 +336,18 @@ same(array('unmount '.$back.'/kid'), $ran('unmount'), 'having unmounted it first
 $inside();
 putenv('ZFSM_TEST_UNMOUNT_FAIL='.$back.'/kid');
 list($done, $failed, $value, $mounted_now, $mounts) = $can('on');
-putenv('ZFSM_TEST_UNMOUNT_FAIL');
 same(array(array(), array($back.'/kid', $back), 'on', 'no', array(), 'Can Mount is on, but not mounted, as a dataset mounted in its folder could not be unmounted',
 	"cannot unmount '/mnt/$back/kid': pool or dataset is busy. No process using it could be found; a reboot may clear a stale mount."),
 	array($done, array_keys($failed), $value, $mounted_now, $mounts, $failed[$back], $failed[$back.'/kid']), 'one there that is busy is not hidden, and is told');
+$inside();
+mkdir($work.'/inside/kid', 0700, true);
+runProcess('zfs', array('set', 'mountpoint='.$work.'/inside', $back));
+$holder = proc_open(array('sleep', '30'), array(), $pipes, $work.'/inside/kid');
+$said = $can('on')[1][$back.'/kid'];
+putenv('ZFSM_TEST_UNMOUNT_FAIL');
+proc_terminate($holder);
+proc_close($holder);
+same(1, preg_match('/ is busy\. Using it now: process sleep \(pid \d+\) is using '.preg_quote($work.'/inside/kid', '/').'$/', $said), 'and who uses it: '.$said);
 $comes();
 putenv('ZFSM_TEST_MOUNT_FAIL='.$back);
 same(array(array(), array($back => "Can Mount is on, but not mounted: cannot mount '/mnt/$back': directory is not empty"), 'on', 'no', array('mount '.$back)), $can('on'), 'a mount that fails is told, with what was set');
@@ -340,6 +365,67 @@ $comes(array("$back\tmounted\tyes"));
 putenv('ZFSM_TEST_UNMOUNT_FAIL='.$back);
 same(array('canmount' => "cannot unmount '/mnt/$back': pool or dataset is busy. No process using it could be found; a reboot may clear a stale mount."), setDatasetProperty($back, 'canmount', 'off')['failed'], 'Off of a busy one says what uses it');
 putenv('ZFSM_TEST_UNMOUNT_FAIL');
+// Destroy with Force. $env: knobs, 'ZFSM_TEST_...' => value; $props: more of the pool's.
+$destroy = function($env = array(), $props = array(), $force = 1, $target = 'tank/data') use ($pool, $work) {
+	$pool('datasets', array("tank\tfilesystem", "tank/data\tfilesystem", "tank/data/child\tfilesystem", "tank/data/kept\tfilesystem", "tank/other\tfilesystem"));
+	$pool('props', array_merge(array("tank/data\tmounted\tyes", "tank/data/child\tmounted\tyes", "tank/other\tmounted\tyes"), $props ?: array("tank/data/kept\tmounted\tyes")));
+	$pool('marks', array("tank/data@daily\t100\t1000\t1"));
+	@unlink($work.'/calls.log');
+	foreach ($env as $knob => $value) putenv("$knob=$value");
+	$answer = zfsmDestroyReviewed($target, $force, zfsmDestroyPreview($target, $force)['token']);
+	foreach ($env as $knob => $value) putenv($knob);
+	return $answer;
+};
+$destroyed = function() use ($ran) { return array_values(preg_grep('/^destroy -n/', $ran('destroy'), PREG_GREP_INVERT)); };
+$left = array('tank/data', 'tank/data/child', 'tank/data/kept', 'tank/other');
+$as_was = array_combine($left, array('yes', 'yes', 'yes', 'yes'));
+// A process with mounts of its own, as a container's, that the server's unmount does not reach.
+$proc = $work.'/root/proc';
+@mkdir($proc.'/self', 0700, true);
+file_put_contents($proc.'/self/mountinfo', '');
+mkdir($proc.'/4100077/ns', 0700, true);
+symlink('mnt:[4026999999]', $proc.'/4100077/ns/mnt');
+file_put_contents($proc.'/4100077/comm', "db\n");
+file_put_contents($proc.'/4100077/mountinfo', "90 1 0:50 / /x rw - zfs tank/data/kept rw\n");
+$GLOBALS['zfsm_root'] = $work.'/root';
+$answer = $destroy(array('ZFSM_TEST_DESTROY_HELD' => 'tank/data/kept'));
+same(array(array('succeeded' => array(), 'failed' => array('tank/data' => 'Nothing was destroyed: it is in use. Using it now: process db (pid 4100077) has it mounted. Stop what uses it, then try again')), $as_was, array()),
+	array($answer, $state('mounted', $left), $destroyed()), 'one a container holds stops the destroy before a snapshot goes, and each is mounted again');
+$legacy = array("tank/data/kept\tmounted\tyes", "tank/data/kept\tmountpoint\tlegacy");
+$answer = $destroy(array(), $legacy);
+same(array(true, array(), array()), array(strpos($answer['failed']['tank/data'], 'Nothing was destroyed: it is in use. ') === 0, $ran('unmount'), $destroyed()), 'a legacy one held stops it too, with none unmounted: it could not be mounted again');
+file_put_contents($proc.'/4100077/mountinfo', "90 1 0:50 / /x rw - zfs tank/other rw\n");
+$answer = $destroy();
+same(array(array('tank/data' => 0), array('destroy -r -f tank/data'), 'yes'), array($answer['succeeded'], $destroyed(), $state('mounted', array('tank/other'))['tank/other']), 'one that holds another dataset does not, and that one stays mounted');
+$answer = $destroy(array('ZFSM_TEST_UNMOUNT_FAIL' => 'tank/data'));
+same(array(array('succeeded' => array(), 'failed' => array('tank/data' => "Nothing was destroyed: cannot unmount '/mnt/tank/data': pool or dataset is busy. No process using it could be found; a reboot may clear a stale mount.")), $as_was, array()),
+	array($answer, $state('mounted', $left), $destroyed()), 'nor is one destroyed when one can\'t be unmounted');
+unset($GLOBALS['zfsm_root']);
+// Held by what was not seen: ZFS destroys every snapshot and each dataset it can. What is left is mounted again, and what is gone is said.
+$held = array('ZFSM_TEST_DESTROY_HELD' => 'tank/data/kept');
+$gone = 'tank/data/child, tank/data@daily';
+$left = array('tank/data', 'tank/data/kept', 'tank/other');
+$answer = $destroy($held);
+same(array(array('tank/data'), array('Destroyed before it failed' => $gone), array('tank/data' => 'yes', 'tank/data/kept' => 'yes', 'tank/other' => 'yes')),
+	array(array_keys($answer['failed']), $answer['said'], $state('mounted', $left)), 'a destroy that fails leaves what is left mounted as it was, and says what is gone');
+$destroy($held, array("tank/data/kept\tmounted\tno"));
+same(array('yes', 'no'), array_values($state('mounted', array('tank/data', 'tank/data/kept'))), 'one that was not mounted stays so');
+$answer = $destroy($held + array('ZFSM_TEST_MOUNT_FAIL' => 'tank/data/kept'));
+same(array('Destroyed before it failed' => $gone, 'tank/data/kept' => "cannot mount '/mnt/tank/data/kept': directory is not empty"), $answer['said'], 'one that can\'t be mounted again is said');
+same(array(array('tank/data' => 'Nothing was destroyed: what is mounted could not be read: zfs list failed (exit 1)'), array()), array($destroy(array('ZFSM_TEST_BELOW_FAIL' => 'quiet'))['failed'], $destroyed()),
+	'nothing is destroyed when what is mounted could not be read');
+$answer = $destroy($held + array('ZFSM_TEST_BELOW_FAIL' => 'quiet'), array(), 0, 'tank/data/kept');
+same(array(array('tank/data/kept' => 'not destroyed, but whether it is still mounted could not be read: zfs list failed (exit 1)'), array()), array($answer['said'], $ran('unmount')), 'and mounts that could not be read');
+same(array('yes', 'no'), array_values($state('mounted', array('tank/data', 'tank/data/kept'))), 'the test zfs unmounts each, as ZFS does');
+putenv('ZFSM_TEST_LIST_FAIL=tank/data');
+same(array('Whether anything was destroyed could not be read' => "cannot open 'tank/data': Input/output error"), zfsmDestroyGone('tank/data', array('tank/data')), 'nor what is gone');
+putenv('ZFSM_TEST_LIST_FAIL');
+$answer = $destroy($held, $legacy);
+same(array(array('Destroyed before it failed' => $gone, 'Unmounted, and not mounted again, as their mountpoint is legacy' => 'tank/data/kept'), array(), 'yes'), array($answer['said'], $ran('unmount'), $state('mounted', array('tank/data'))['tank/data']),
+	'a legacy one can\'t be mounted again, so it is not unmounted first, and is said');
+// tank/data was locked with kept, which has no encryption, mounted in it.
+$answer = $destroy($held, array("tank/data/kept\tmounted\tyes", "tank/data\tencryption\taes-256-gcm", "tank/data\tkeystatus\tunavailable"), 0, 'tank/data/kept');
+same(array(false, 'yes', array()), array(isset($answer['said']), $state('mounted', array('tank/data/kept'))['tank/data/kept'], $ran('unmount')), 'without Force ZFS decides; one below a dataset that was locked before is mounted again');
 // Unraid's zfs mount <pool> would fail at the next start.
 same(array(array('canmount' => "Unraid mounts a pool's own dataset itself, so its Can Mount stays as it is"), array()), array(setDatasetProperty('tank', 'canmount', 'off')['failed'], $ran('set canmount=off tank')), "a pool's own dataset is refused");
 

@@ -284,10 +284,15 @@ proc_close($through);
 exec('rm -rf /mnt/user/zfsm-share');
 env(array('ZFSM_TEST_USERS_MOUNT' => $mount));
 
+// Destroy's review says so before it starts; a snapshot's does not look.
+$review = zfsmDestroyReview('tank/data', 0);
+same(array(true, true), array($review['can_proceed'], strpos(implode(' ', $review['users']), 'sleep (pid '.$status['pid'].') is using ') !== false), 'the review of a dataset in use: '.json_encode($review['users']));
+same(array(), zfsmDestroyReview('tank/data@daily', 0)['users'], 'a snapshot\'s review');
+
 env(array('ZFSM_TEST_DESTROY_BUSY' => '1'));
 $busy = zfsmExplainBusy(destroyDataset('tank/data', 0), 'tank/data');
 same(true, strpos(reset($busy['failed']), 'Using it now') !== false && strpos(reset($busy['failed']), 'sleep') !== false, 'a busy failure says who: '.json_encode($busy));
-same(1, preg_match("/^cannot unmount '[^']+': pool or dataset is busy; cannot destroy 'tank\\/data': dataset is busy\\. Using it now: /", reset($busy['failed'])), 'a busy failure is one sentence, without the dry-run list: '.json_encode($busy));
+same(1, preg_match("/^cannot unmount '[^']+': pool or dataset is busy; cannot destroy 'tank\\/data': dataset is busy\\. Using it now: [^.]*\\. Stop what uses it, then try again$/", reset($busy['failed'])), 'a busy failure says what to do, without the dry-run list: '.json_encode($busy));
 proc_terminate($sleeper);
 proc_close($sleeper);
 usleep(100000);

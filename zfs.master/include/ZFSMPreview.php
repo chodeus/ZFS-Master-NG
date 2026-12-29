@@ -295,11 +295,13 @@ function zfsmSnapshotPreview($snapshot, $children, $now) {
 function zfsmDiscardPreview($zdataset) {
 	$set = zfsmPreviewOwnSet($zdataset);
 	if ($set['error'] !== '') return zfsmFailure($zdataset, 'Nothing was discarded: '.$set['error']);
+	$before = zfsmKeyRows($zdataset);
 	$removed = zfsmPreviewRemove($set['names']);
 	if ($removed['stopped'] === null) return zfsmScheduleOwnFollow(array('succeeded' => array($zdataset => 0), 'failed' => array()), $zdataset, '');
 	$answer = zfsmExplainBusy(zfsmFailure($removed['stopped'], $removed['why']), $removed['stopped']);
-	$answer['failed'][$removed['stopped']] .= '. Discard Preview again removes what is left';
-	return $answer;
+	$answer['failed'][$removed['stopped']] = rtrim($answer['failed'][$removed['stopped']], '. ').'. Discard Preview again removes what is left';
+	$said = zfsmMountBack($zdataset, is_array($before) ? array_intersect_key($before, array_flip($set['names'])) : $before, 'not discarded');
+	return $said ? $answer + array('said' => $said) : $answer;
 }
 
 // Keep as Dataset: the mark off $zdataset, a preview, and each below it that has its own, deepest first, so runs take them; mounts, origins

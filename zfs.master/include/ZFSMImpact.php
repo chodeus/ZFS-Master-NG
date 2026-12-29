@@ -171,6 +171,14 @@ function zfsmDestroyPreview($target, $recursive) {
 	return strpos($target, '@') === false ? $preview : zfsmPreviewCopyBase($preview, explode('@', $target, 2)[0]);
 }
 
+// zfsmDestroyPreview, and in 'users' who uses the dataset or one below it now: ZFS can refuse the destroy for them, and has no force that gets past one.
+function zfsmDestroyReview($target, $recursive) {
+	$preview = zfsmDestroyPreview($target, $recursive);
+	$users = $preview['can_proceed'] && strpos($target, '@') === false ? zfsmDatasetUsers($target) : array();
+	// In brackets is what the look could not see, which names nobody.
+	return $preview + array('users' => preg_grep('/^[^(]/', $users) ? array_slice($users, 0, 10) : array());
+}
+
 // createtxg is 64-bit, so compare it as a decimal string.
 function zfsmTxgIsNewer($txg, $than) {
 	return strlen($txg) === strlen($than) ? strcmp($txg, $than) > 0 : strlen($txg) > strlen($than);
@@ -210,9 +218,43 @@ function zfsmReviewRefusal($preview, $token, $changed) {
 }
 
 function zfsmDestroyReviewed($dataset, $force, $token) {
-	$refusal = zfsmReviewRefusal(zfsmDestroyPreview($dataset, $force), $token, 'What this would destroy has changed since you reviewed it. Nothing was destroyed; please review it again.');
+	$preview = zfsmDestroyPreview($dataset, $force);
+	$refusal = zfsmReviewRefusal($preview, $token, 'What this would destroy has changed since you reviewed it. Nothing was destroyed; please review it again.');
 	if ($refusal !== '') return zfsmFailure($dataset, $refusal);
-	return zfsmExplainBusy(destroyDataset($dataset, $force), $dataset);
+	$before = zfsmKeyRows($dataset);
+	if (is_array($before)) $before = array_filter($before, function($row) use ($dataset) { return zfsmUnderAny($row['name'], array($dataset)); });
+	elseif ($force) return zfsmFailure($dataset, 'Nothing was destroyed: what is mounted could not be read: '.$before);
+	$held = $force ? zfsmDestroyHeld($dataset, $before) : '';
+	$answer = $held === '' ? zfsmExplainBusy(destroyDataset($dataset, $force), $dataset) : zfsmFailure($dataset, 'Nothing was destroyed: '.$held);
+	if (!$answer['failed']) return $answer;
+	$said = ($held === '' ? zfsmDestroyGone($dataset, $preview['objects']) : array()) + zfsmMountBack($dataset, $before, 'not destroyed');
+	return $said ? $answer + array('said' => $said) : $answer;
+}
+
+// Unmounts $rows (zfsmKeyRows), $dataset and those below it, and gives what still holds one of them, '' when nothing does: zfs destroy -r destroys every
+// snapshot of them all before it finds one in use.
+function zfsmDestroyHeld($dataset, $rows) {
+	$mounted = array_filter($rows, function($row) { return $row['mounted'] === 'yes'; });
+	// With a legacy one mounted, none is unmounted here: that one could not be mounted again.
+	if (in_array('legacy', array_column($mounted, 'mountpoint'), true)) $mounted = array();
+	uasort($mounted, function($a, $b) { return strcmp($b['mountpoint'], $a['mountpoint']); });
+	foreach (array_keys($mounted) as $name) {
+		$unmount = runProcess('zfs', array('unmount', '-f', $name));
+		if (($unmount['code'] ?? 1) !== 0) return zfsmBusyExplained(zfsmCommandError($unmount, 'zfs unmount failed'), $name);
+	}
+	// Those that see the server's own mount lost it with that.
+	$holders = preg_grep('/ has it mounted$/', zfsmDatasetUsers($dataset, zfsmStatePath('/proc')));
+	return $holders ? 'it is in use. '.zfsmUsingNow($holders) : '';
+}
+
+// Which of $objects, all that a destroy of $dataset was to destroy, are gone since it failed, as an answer's said; none when nothing is.
+function zfsmDestroyGone($dataset, $objects) {
+	$left = runProcess('zfs', array('list', '-H', '-o', 'name', '-t', 'filesystem,volume,snapshot', '-r', $dataset));
+	if (($left['code'] ?? 1) !== 0) return array('Whether anything was destroyed could not be read' => zfsmCommandError($left, 'zfs list failed'));
+	$gone = array_diff($objects, zfsmLines($left['output']));
+	// Its datasets first, as a snapshot's name has an @.
+	usort($gone, function($a, $b) { return array(strpos($a, '@') !== false, $a) <=> array(strpos($b, '@') !== false, $b); });
+	return $gone ? array('Destroyed before it failed' => zfsmKeepFirst($gone, ', ', 10)) : array();
 }
 
 // Snapshots only (ds@a or ds@a,b): the route's gate assumes no dataset can be destroyed through it.
@@ -457,18 +499,22 @@ function zfsmActionLogLines($title, $answer) {
 }
 
 // Who uses each busy subject (zfsmBusyExplained): the subject when it names a dataset (Lock names the one that was busy), else $dataset.
-function zfsmExplainBusy($answer, $dataset) {
-	foreach ($answer['failed'] ?? array() as $subject => $message) $answer['failed'][$subject] = zfsmBusyExplained($message, zfsmValidDatasetName($subject) ? $subject : $dataset);
+function zfsmExplainBusy($answer, $dataset, $again = true) {
+	foreach ($answer['failed'] ?? array() as $subject => $message) $answer['failed'][$subject] = zfsmBusyExplained($message, zfsmValidDatasetName($subject) ? $subject : $dataset, $again);
 	return $answer;
 }
 
+function zfsmUsingNow($users, $again = true) {
+	return 'Using it now: '.implode('; ', array_slice($users, 0, 10)).($again ? '. Stop what uses it, then try again' : '');
+}
+
 // $message, with who uses $dataset when zfs says 'dataset is busy' (libzfs_util.c, libzfs_mount.c) or a name it quotes 'is busy' (libzfs_crypto.c), else
-// what may hold it. Give it zfs's words only: a dataset named in the plugin's may hold them.
-function zfsmBusyExplained($message, $dataset) {
+// what may hold it. Give it zfs's words only: a dataset named in the plugin's may hold them. $again: whether the user can do the same again.
+function zfsmBusyExplained($message, $dataset, $again = true) {
 	$plain = is_string($message) ? preg_replace("/'[^']*'/", "''", $message) : '';
 	if (preg_match("/\\bdataset is busy\\b|'' is busy\\b/", $plain) !== 1) return $message;
 	$users = zfsmDatasetUsers($dataset);
-	if ($users) return rtrim($message, '. ').'. Using it now: '.implode('; ', array_slice($users, 0, 10));
+	if ($users) return rtrim($message, '. ').'. '.zfsmUsingNow($users, $again);
 	// Lock and a switch unmount each dataset using the key before zfs unload-key: what still holds it is likely an open volume.
 	if (strpos($plain, "Key unload error: '' is busy") === 0) return rtrim($message, '. ').'. No process using its files could be found: a volume that uses its key may be open, such as a running VM\'s disk.';
 	// Only an unmount: a held snapshot's destroy is busy too (dsl_destroy.c).

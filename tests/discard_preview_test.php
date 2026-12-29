@@ -92,10 +92,20 @@ mkdir($kid, 0700, true);
 $sleeper = proc_open(array('sleep', '30'), array(), $pipes, $kid);
 $pid = proc_get_status($sleeper)['pid'];
 putenv('ZFSM_TEST_DESTROY_INUSE=tank/data-preview-b/kid');
-same("cannot unmount '$kid': pool or dataset is busy. Using it now: process sleep (pid $pid) is using $kid. Discard Preview again removes what is left", $refused('tank/data-preview-b'), 'a process in the preview keeps it');
+same("cannot unmount '$kid': pool or dataset is busy. Using it now: process sleep (pid $pid) is using $kid. Stop what uses it, then try again. Discard Preview again removes what is left", $refused('tank/data-preview-b'), 'a process in the preview keeps it');
 putenv('ZFSM_TEST_DESTROY_INUSE');
 proc_terminate($sleeper);
 proc_close($sleeper);
+// Held by what the server can't see: zfs unmounts it first, so it is mounted again.
+mkdir($work.'/root/proc/self', 0700, true);
+file_put_contents($work.'/root/proc/self/mountinfo', '');
+putenv('ZFSM_TEST_DESTROY_HELD=tank/data-preview-b/kid');
+same(array("cannot destroy 'tank/data-preview-b/kid': dataset is busy. No process using it could be found; a reboot may clear a stale mount. Discard Preview again removes what is left", 'yes'),
+	array($refused('tank/data-preview-b'), zfsmTestProp($work, 'tank/data-preview-b/kid', 'mounted')), 'one zfs unmounted and could not destroy is mounted again');
+putenv('ZFSM_TEST_MOUNT_FAIL=tank/data-preview-b/kid');
+same(array('tank/data-preview-b/kid' => "cannot mount '/mnt/tank/data-preview-b/kid': directory is not empty"), zfsmDiscardPreview('tank/data-preview-b')['said'] ?? null, 'or is said');
+putenv('ZFSM_TEST_MOUNT_FAIL');
+putenv('ZFSM_TEST_DESTROY_HELD');
 // The child's folder, which zfs removes with it as its mountpoint is inherited; the top's is Discard's to remove.
 rmdir($kid);
 same(array('tank/data-preview-b', 'tank/data-preview-b/kid'), $previews(), 'its snapshot went first; the rest stays a preview');

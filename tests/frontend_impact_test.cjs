@@ -16,6 +16,9 @@ assert.doesNotMatch(html({error: 'nope', objects: ['tank/data']}, 'h'), /tank\/d
 assert.match(html({newer: ['tank/a@b'], clones: []}, 'h'), /tank\/a@b/, 'rollback lists newer items');
 assert.match(html({objects: ['a'], clones: ['c'], held: []}, 'h'), /clones depend/);
 assert.match(html({objects: ['a'], clones: [], held: ['b']}, 'h'), /have a hold/);
+assert.match(html({objects: ['a'], clones: [], held: [], users: ['container db has it mounted', 'process <b> (pid 9) is using /mnt/a']}, 'h'),
+  /In use now: container db has it mounted; process &lt;b&gt; \(pid 9\) is using \/mnt\/a\. ZFS can refuse to destroy it while it is in use, so stop what uses it first\.<\/p>/, 'who uses it, escaped');
+assert.doesNotMatch(html({objects: ['a'], clones: [], held: [], users: []}, 'h'), /In use/, 'nobody, no line');
 
 assert.match(html({objects: ['flash/boot@a'], clones: [], held: [], boot_pool: '<b>flash'}, 'h'), /^<p[^>]*>This is on &lt;b&gt;flash, the pool Unraid boots from\./, 'the boot pool leads the review, escaped');
 assert.doesNotMatch(html({objects: ['tank/a'], clones: [], held: [], boot_pool: ''}, 'h'), /boots from/, 'another pool gets no boot warning');
