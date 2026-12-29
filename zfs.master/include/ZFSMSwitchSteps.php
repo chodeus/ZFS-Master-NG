@@ -60,7 +60,7 @@ function zfsmSwitchUndo($done, $why, $undo) {
 		else return $why.'. Undoing it stopped at '.zfsmSwitchStepDataset($command).' (zfs '.$command[0].': '.$failed.'), and what the switch'.$undo['back'].' did before that is not undone';
 	}
 	// zfs leaves the folder of a mountpoint it set: left, the next aside's or preview's name would move on to -2. Empty ones only.
-	foreach ($undo['folders'] as $folder) @rmdir($folder);
+	foreach ($undo['folders'] as $folder) zfsmPreviewTidy($folder);
 	$left = zfsmSwitchMount($undo['mounted']);
 	return $why.'. Nothing was switched'.$undo['back'].($left !== '' ? ', but '.$left : '').($notes ? '. '.implode(' ', $notes) : '');
 }

@@ -109,7 +109,7 @@ same(array('destroy tank/data-preview-b@two', 'destroy tank/data-preview-b/kid',
 	'each alone, a dataset\'s snapshots and the deepest first, no -r');
 file_put_contents(zfsmScheduleFile(), json_encode(array($schedule('0a0a0a0a', 'tank/data-preview-b'), $schedule('0b0b0b0b', 'tank/data-preview-b/kid'), $schedule('0c0c0c0c', 'tank/plain'))));
 same('discarded', $refused('tank/data-preview-b'), 'Discard again finishes it');
-same(false, is_dir(dirname($kid)), 'with the folder zfs keeps of the mountpoint set on it, so the next preview takes this name again');
+same(array('.', '..'), scandir(ZFSM_PREVIEW_ROOT), 'with the folder zfs keeps of the mountpoint set on it, so the next preview takes this name again, and the empty ones above it');
 same(array('tank/plain'), array_column(zfsmTestStored(), 'dataset'), 'and the schedules of the set go with it');
 same(array(), $previews(), 'nothing of the set left');
 
@@ -169,6 +169,42 @@ same(array('1700000000', '1700000000'), array(zfsmTestProp($work, 'tank/data-pre
 	'and nothing after it lost its mark');
 same(true, strpos($kept('tank/data-preview-b-2'), 'Kept as a regular dataset') === 0, 'Keep again finishes it');
 same(array('-', '-'), array(zfsmTestProp($work, 'tank/data-preview-b-2', 'zfs.master:preview'), zfsmTestProp($work, 'tank/data-preview-b-2/kid', 'zfs.master:preview')), 'no mark left');
+
+// Destroy, as Discard's refusal says to: a folder stands in for the one zfs keeps of the mountpoint set on it.
+$folder = ZFSM_PREVIEW_ROOT.'/tank/data-preview-b-2';
+mkdir($folder, 0700, true);
+putenv('ZFSM_TEST_DESTROY_FAIL=tank/data-preview-b-2');
+same(array(1, true), array(count(destroyDataset('tank/data-preview-b-2', 1)['failed']), is_dir($folder)), 'a Destroy that fails leaves its folder');
+putenv('ZFSM_TEST_DESTROY_FAIL');
+same(array(array(), array('.', '..')), array(destroyDataset('tank/data-preview-b-2', 1)['failed'], scandir(ZFSM_PREVIEW_ROOT)), 'one that works takes it, and the empty one above it');
+
+// A folder in the files of a kept preview stays when a dataset of its name below it goes: one mounted nowhere, or one only inheriting its path.
+$folder = ZFSM_PREVIEW_ROOT.'/tank/data-preview-b/cache';
+foreach (array('mountpoint=none', 'canmount=off') as $set) {
+	@mkdir($folder, 0700, true);
+	runProcess('zfs', array('create', 'tank/data-preview-b/cache'));
+	runProcess('zfs', array('set', $set, 'tank/data-preview-b/cache'));
+	same(array(array(), true), array(destroyDataset('tank/data-preview-b/cache', 0)['failed'], is_dir($folder)), 'the folder stays, the dataset with '.$set.' gone');
+}
+exec('rm -r '.escapeshellarg(ZFSM_PREVIEW_ROOT.'/tank'));
+// A link on the way is not followed out of the root.
+mkdir($work.'/elsewhere/empty', 0700, true);
+symlink($work.'/elsewhere', ZFSM_PREVIEW_ROOT.'/link');
+zfsmPreviewTidy(ZFSM_PREVIEW_ROOT.'/link/empty');
+same(true, is_dir($work.'/elsewhere/empty'), 'a folder reached over a link stays');
+unlink(ZFSM_PREVIEW_ROOT.'/link');
+
+// The root goes too where it is a plain folder, as on a server (here it is a mount): in a process of its own, with the root in $work.
+$tidied = function($folders) use ($work) {
+	foreach ($folders as $folder) mkdir($work.'/mnt/root/'.$folder, 0700, true);
+	exec(escapeshellarg(PHP_BINARY).' -d display_errors=0 -r '.escapeshellarg('define("ZFSM_PREVIEW_ROOT", $argv[1]); require $argv[2]; zfsmPreviewTidy(zfsmPreviewMountpoint("tank/a"));')
+		.' '.escapeshellarg($work.'/mnt/root').' '.escapeshellarg(realpath(__DIR__.'/../zfs.master/backend/ZFSMOperations.php')).' 2>/dev/null');
+	exec('cd '.escapeshellarg($work).' && find mnt | sort', $left);
+	return $left;
+};
+same(array('mnt', 'mnt/root', 'mnt/root/tank', 'mnt/root/tank/b'), $tidied(array('tank/a', 'tank/b')), 'another preview\'s folder stays, with those above it');
+rmdir($work.'/mnt/root/tank/b');
+same(array('mnt'), $tidied(array('tank/a')), 'the last one\'s takes the pool\'s and the root, and nothing above the root');
 
 echo "discard preview tests passed\n";
 

@@ -1,4 +1,4 @@
-// Real browser: a Settings section's last control keeps a gap above the section's bottom border, on a phone and a desktop, in every theme.
+// Real browser: a Settings section's last control keeps a gap above the section's bottom border, and the replication keys wrap inside theirs, on a phone and a desktop, in every theme.
 // Usage: settings_render_test.cjs <webgui-tree>. Set CHROME to override the browser path. The section is what Unraid's Markdown makes of the page.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -19,6 +19,12 @@ const themes = ['black', 'white', 'azure', 'gray'].map(theme => [`themes/${theme
 assert.ok(themes.length > 0, 'no Unraid theme found under ' + styles);
 // Unraid's Markdown output for two rows of the General Settings section (MarkdownExtra on the page's definition lists),
 // and for the Diagnostics section, which is after the form and ends in a button.
+const page = fs.readFileSync(path.join(plugin, 'ZFSMasterSettings.page'), 'utf8');
+const value = (id, text) => {
+  const line = page.match(new RegExp(`^: (<span id="${id}">)<\\?=.*\\?>(</span>)$`, 'm'));
+  assert.ok(line, `${id} is not in the page`);
+  return line[1] + text + line[2];
+};
 const section = `<form><details class="zfsm-section" open><summary>General Settings</summary>
 <dl>
 <dt>Refresh Interval:</dt>
@@ -34,6 +40,14 @@ const section = `<form><details class="zfsm-section" open><summary>General Setti
 <dt>Diagnostics Zip:</dt>
 <dd><input type="button" value="Generate"> <span>Collecting. This can take a few minutes.</span></dd>
 </dl>
+</details>
+<details class="zfsm-section" id="keys" open><summary>Replication</summary>
+<dl>
+<dt>This Server's Host Key:</dt>
+<dd>${value('zfsm-replica-hostkey', 'SHA256:4tWkPm8qLzV1c9eXyR0bGh7sJd2uNf5oTa3iKw6ZxQE')}</dd>
+<dt>Sender Keys:</dt>
+<dd>${value('zfsm-replica-keys', `<span style="display:block">${'h'.repeat(64)} (zfs.master@${'h'.repeat(64)}): limited to replication</span>`)}</dd>
+</dl>
 </details>`;
 
 const work = fs.mkdtempSync(path.join(os.tmpdir(), 'zfsm-settings-'));
@@ -47,11 +61,21 @@ ${[...base, theme].map(sheet => `<link rel="stylesheet" href="file://${sheet}">`
 <link rel="stylesheet" href="file://${path.join(plugin, 'styles/zfsm-forms.css')}"></head><body>${section}
 <script>
 window.addEventListener('load', () => {
-  const gaps = [...document.querySelectorAll('.zfsm-section')].map(box => {
+  const keys = document.getElementById('keys');
+  if (innerWidth < 768) keys.style.width = '360px';
+  // The text's own boxes: a block's stays inside while its text runs out of it.
+  const measured = () => [...keys.querySelectorAll('dd')].map(dd => {
+    const text = document.createRange(); text.selectNodeContents(dd);
+    return Math.round(Math.max(...[...text.getClientRects()].map(rect => rect.right)) - keys.getBoundingClientRect().right);
+  });
+  const past = measured();
+  document.getElementById('zfsm-replica-keys').style.cssText = 'white-space:nowrap;overflow-wrap:normal';
+  const unwrapped = measured()[1];
+  const gaps = [...document.querySelectorAll('.zfsm-section:not(#keys)')].map(box => {
     const last = [...box.querySelectorAll('select, input[type=button]')].pop();
     return box.getBoundingClientRect().bottom - parseFloat(getComputedStyle(box).borderBottomWidth) - last.getBoundingClientRect().bottom;
   });
-  const out = document.createElement('pre'); out.id = 'zfsm-result'; out.textContent = JSON.stringify({gaps});
+  const out = document.createElement('pre'); out.id = 'zfsm-result'; out.textContent = JSON.stringify({gaps, past, unwrapped});
   document.documentElement.appendChild(out);
 });
 </script></body></html>`);
@@ -59,12 +83,14 @@ window.addEventListener('load', () => {
       `--window-size=${width},800`, '--virtual-time-budget=3000', '--dump-dom', `file://${file}`], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 50 * 1024 * 1024});
     const match = dom.match(/<pre id="zfsm-result">([^<]+)<\/pre>/);
     assert.ok(match, `${path.basename(theme)} at ${width}: the section did not render`);
-    const {gaps} = JSON.parse(match[1].replace(/&quot;/g, '"'));
+    const {gaps, past, unwrapped} = JSON.parse(match[1].replace(/&quot;/g, '"'));
     assert.equal(gaps.length, 2, `${path.basename(theme)} at ${width}: both sections rendered`);
     for (const gap of gaps) assert.ok(gap >= 8, `${path.basename(theme)} at ${width}: the last control sits ${gap.toFixed(1)}px above the section's bottom border, under 8`);
+    assert.ok(past.length === 2 && past.every(edge => edge <= 0), `${path.basename(theme)} at ${width}: the host key and a sender's name end ${past} px past the section's edge`);
+    if (width < 768) assert.ok(unwrapped > 0, `${path.basename(theme)} at ${width}: a sender's name that doesn't wrap reads as inside the section`);
     checked++;
   }
 } finally {
   fs.rmSync(work, {recursive: true, force: true});
 }
-console.log(`settings sections keep a gap under their last control: ${checked} renders in ${themes.length} themes, phone and desktop`);
+console.log(`settings sections keep a gap under their last control, and the replication keys wrap: ${checked} renders in ${themes.length} themes, phone and desktop`);
