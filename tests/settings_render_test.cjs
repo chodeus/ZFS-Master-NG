@@ -64,15 +64,18 @@ window.addEventListener('load', () => {
   const keys = document.getElementById('keys');
   if (innerWidth < 768) keys.style.width = '360px';
   // The text's own boxes: a block's stays inside while its text runs out of it.
-  const past = [...keys.querySelectorAll('dd')].map(dd => {
+  const measured = () => [...keys.querySelectorAll('dd')].map(dd => {
     const text = document.createRange(); text.selectNodeContents(dd);
     return Math.round(Math.max(...[...text.getClientRects()].map(rect => rect.right)) - keys.getBoundingClientRect().right);
   });
+  const past = measured();
+  document.getElementById('zfsm-replica-keys').style.cssText = 'white-space:nowrap;overflow-wrap:normal';
+  const unwrapped = measured()[1];
   const gaps = [...document.querySelectorAll('.zfsm-section:not(#keys)')].map(box => {
     const last = [...box.querySelectorAll('select, input[type=button]')].pop();
     return box.getBoundingClientRect().bottom - parseFloat(getComputedStyle(box).borderBottomWidth) - last.getBoundingClientRect().bottom;
   });
-  const out = document.createElement('pre'); out.id = 'zfsm-result'; out.textContent = JSON.stringify({gaps, past});
+  const out = document.createElement('pre'); out.id = 'zfsm-result'; out.textContent = JSON.stringify({gaps, past, unwrapped});
   document.documentElement.appendChild(out);
 });
 </script></body></html>`);
@@ -80,10 +83,11 @@ window.addEventListener('load', () => {
       `--window-size=${width},800`, '--virtual-time-budget=3000', '--dump-dom', `file://${file}`], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 50 * 1024 * 1024});
     const match = dom.match(/<pre id="zfsm-result">([^<]+)<\/pre>/);
     assert.ok(match, `${path.basename(theme)} at ${width}: the section did not render`);
-    const {gaps, past} = JSON.parse(match[1].replace(/&quot;/g, '"'));
+    const {gaps, past, unwrapped} = JSON.parse(match[1].replace(/&quot;/g, '"'));
     assert.equal(gaps.length, 2, `${path.basename(theme)} at ${width}: both sections rendered`);
     for (const gap of gaps) assert.ok(gap >= 8, `${path.basename(theme)} at ${width}: the last control sits ${gap.toFixed(1)}px above the section's bottom border, under 8`);
     assert.ok(past.length === 2 && past.every(edge => edge <= 0), `${path.basename(theme)} at ${width}: the host key and a sender's name end ${past} px past the section's edge`);
+    if (width < 768) assert.ok(unwrapped > 0, `${path.basename(theme)} at ${width}: a sender's name that doesn't wrap reads as inside the section`);
     checked++;
   }
 } finally {
