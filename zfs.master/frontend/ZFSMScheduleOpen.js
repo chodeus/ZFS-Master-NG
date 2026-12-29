@@ -57,23 +57,28 @@ function zfsmScheduleRefused(answer) {
 	return Boolean(answer.error) && !answer.schedules_html && !answer.unread;
 }
 
-// back opens Schedules again after.
+// back opens Schedules again after. A copy Syncoid made that would stay for want of Replication (preview.unset): setting that is the first button.
 function takeOverDataset(zdataset, back) {
 	const title = '<strong>Take over '+zfsmEscape(zdataset)+'?</strong>';
 	zfsmFetchReview(zfsmAdminUrl, {cmd: 'previewtakeover', zdataset: zdataset}, function(preview) {
+		const unset = preview.can_proceed === true && Boolean(preview.unset);
 		Swal2.fire({
 			title: title,
 			icon: preview.can_proceed === true ? 'warning' : 'error',
 			html: zfsmTakeOverHtml(zdataset, preview),
 			showConfirmButton: preview.can_proceed === true,
-			confirmButtonText: 'Take Over',
+			confirmButtonText: unset ? 'Set Replication First' : 'Take Over',
+			showDenyButton: unset,
+			denyButtonText: 'Take Over Without It',
 			showCancelButton: true
 		}).then((result) => {
-			if (!result.isConfirmed) return back();
+			if (!(unset ? result.isDenied : result.isConfirmed)) return back();
 			zfsmFetchReview(zfsmAdminUrl, {cmd: 'takeover', zdataset: zdataset, plan: preview.plan}, function(answer) {
-				if (answer.said && !answer.error) return back();
+				// The first time, Schedules' warning goes; again, nothing there changes, so what moved is said.
+				if (answer.said && !answer.error && !preview.again) return back();
 				// Taken over, but a copy did not move: said as a warning.
-				Swal2.fire({title: title, icon: answer.said ? 'warning' : 'error', html: zfsmTakeOverHtml(zdataset, {error: answer.error, said: answer.said})}).then(back);
+				const icon = !answer.said ? 'error' : answer.error ? 'warning' : 'success';
+				Swal2.fire({title: title, icon: icon, html: zfsmTakeOverHtml(zdataset, {error: answer.error || answer.said, said: answer.said})}).then(back);
 			}, '');
 		});
 	});

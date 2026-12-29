@@ -11,6 +11,9 @@ function zfsmScheduleDialogHtml(preview) {
 		+(preview.take_over ? '<p style="margin:.5em 0"><button type="button" id="zfsm-schedules-take-over">Take Over</button></p>' : '')
 		: preview.skipped ? '<p id="zfsm-schedules-skipped" style="margin:.5em 0"><b>'+esc(preview.skipped)+'.</b></p>' : '';
 	const unsent = copies.skipped ? '<p id="zfsm-copies-skipped" style="margin:.5em 0"><b>Replication as saved: '+esc(copies.skipped)+'.</b></p>' : '';
+	// One taken over has no warning: its Take Over is here, for a copy that stayed behind.
+	const again = preview.take_over_again ? '<p style="margin:.5em 0"><button type="button" id="zfsm-schedules-take-over" aria-describedby="zfsm-schedules-again-hint">Take Over Again</button>'
+		+zfsmHint('zfsm-schedules-again-hint', 'If a backup Syncoid made of this dataset or those below it stayed behind, moves it to where the scheduled copies go.', 'copies-on-this-server', 'Move-from-a-replication-script')+'</p>' : '';
 	// Each part's line for None, then for Default: what it follows now (zfsmScheduleDialogSync shows the one picked).
 	const choice = (part, none, inherited) => '<p id="zfsm-'+part+'-none" style="margin:.5em 0;display:none">None: '+none+' A repeat set in Replicate still runs.</p>'
 		+'<p id="zfsm-'+part+'-default" style="margin:.5em 0;display:none">Default follows '+esc(inherited)+'.</p>';
@@ -40,7 +43,7 @@ function zfsmScheduleDialogHtml(preview) {
 	return '<div style="text-align:left">'+skipped
 		+section('Snapshots', zfsmRepeatHtml('zfsm-schedules', '<b>Snapshots:</b>', choices, preview)+zfsmKeepRowsHtml('zfsm-schedules', preview.keep, '', false)+note+choice('schedules', 'no scheduled snapshots of this dataset, or of those below it that follow it.', preview.inherited))
 		+section('Replication', zfsmRepeatHtml('zfsm-copies', '<b>Replication:</b>', choices, copies, where)+zfsmKeepRowsHtml('zfsm-copies', copies.keep, copies.copy_keeps, true)
-			+choice('copies', 'no scheduled copies of this dataset, or of those below it that follow it.', copies.inherited)+unsent)
+			+choice('copies', 'no scheduled copies of this dataset, or of those below it that follow it.', copies.inherited)+unsent+again)
 		+commands
 		+section('Folder Copies', '<p style="margin:.5em 0"><b>Folder Copies:</b>'+zfsmHint('zfsm-folders-hint', 'Each copies this dataset and those below into a folder, as a mirror or dated versions.', 'folder-copies')+'</p>'
 			+(folders.join('') || say('No folder copies.'))+'<p style="margin:.5em 0"><button type="button" id="zfsm-folder-add">Add Folder Copy</button></p>')
@@ -48,7 +51,7 @@ function zfsmScheduleDialogHtml(preview) {
 }
 
 // Take Over's review of zdataset, from zfsmTakeOverPreview in include/ZFSMScheduleTakeOver.php: what runs then no longer skip, the copies it sets Read Only,
-// whose Keep their snapshots join, the copies Syncoid made here or on a ZFS host that move (those it rolls back too), stay or go along, and the zfs allow a
+// whose Keep their snapshots join, the copies Syncoid made here or on a ZFS host that stay for want of Replication (first), move (those it rolls back too), stay or go along, and the zfs allow a
 // host's user without sudo needs; or why it can't, in red unless it was taken over (said).
 function zfsmTakeOverHtml(zdataset, preview) {
 	const say = text => '<p style="margin:.5em 0">'+zfsmEscape(text)+'</p>';
@@ -56,9 +59,13 @@ function zfsmTakeOverHtml(zdataset, preview) {
 		const why = preview.error || 'The answer could not be read.';
 		return '<p style="'+(preview.said ? '' : 'color:#e22828;')+'margin:.5em 0">'+zfsmEscape(/[.!?]$/.test(why) ? why : why+'.')+'</p>';
 	}
-	return '<div style="text-align:left">'+say('Scheduled snapshots and copies no longer skip '+zdataset+(preview.below ? ', or these below it with Sanoid or Syncoid snapshots: '+preview.below : '')+'.')
+	const below = preview.below ? 'these below it with Sanoid or Syncoid snapshots: '+preview.below : '';
+	return '<div style="text-align:left">'+(preview.unset ? zfsmAmberHtml('zfsm-take-over-unset', 'These backups Syncoid made would stay behind: '+preview.unset, '<br>Replication does not copy their datasets yet. Set it first, and Take Over moves each one it can to where the scheduled copies go. '
+			+'If you set it later, press Take Over Again before its first run, or that run may send everything again. '+zfsmGuideLink('copies-on-this-server', 'Move-from-a-replication-script')) : '')
+		+(preview.again ? say(zdataset+' was taken over before.'+(below ? ' Scheduled snapshots and copies no longer skip '+below+'.' : ''))
+			: say('Scheduled snapshots and copies no longer skip '+zdataset+(below ? ', or '+below : '')+'.'))
 		+(preview.read_only ? say('These below it are copies Syncoid made of other datasets here, so they are set Read Only and the schedules leave them out: '+preview.read_only+'.') : '')
-		+say(preview.keep+' Stop whatever takes them first: one taken after this has the schedules skip it again.')
+		+(preview.keep ? say(preview.keep+' Stop whatever takes them first: one taken after this has the schedules skip it again.') : '')
 		+(preview.moves ? say('Copies Syncoid made here or on a host move to where this dataset\'s scheduled copies go, unmounted and Read Only as copies made here are, so the scheduled copies can add to them: '+preview.moves+'.') : '')
 		+(preview.rollbacks ? say('These changed after their newest snapshot: '+preview.rollbacks+'. Take Over rolls each back to that snapshot first, as Syncoid\'s next run would. Those changes are lost.') : '')
 		+(preview.stays ? say('These stay where they are: '+preview.stays+'.') : '')

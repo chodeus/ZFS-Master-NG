@@ -1,14 +1,14 @@
 <?php
 // Take Over's moves of the copies Syncoid made here (include/ZFSMScheduleTakeOver.php) to where the scheduled copies of their sources go.
 
-// A copy and those below it: whether each is mounted and where, what it wrote since its newest snapshot, and whose key it uses.
-define('ZFSM_TAKE_OVER_STATE', array('list', '-H', '-p', '-o', 'name,type,written,encryption,encryptionroot,mounted,mountpoint', '-t', 'filesystem,volume', '-r'));
+// A copy and those below it: whether each is mounted and where, what it wrote since its newest snapshot, whose key it uses, and whether it is Read Only.
+define('ZFSM_TAKE_OVER_STATE', array('list', '-H', '-p', '-o', 'name,type,written,encryption,encryptionroot,mounted,mountpoint,readonly', '-t', 'filesystem,volume', '-r'));
 
 // zfsmTakeOverMove's answer before it changes anything.
 define('ZFSM_TAKE_OVER_UNDONE', array('why' => '', 'settled' => false, 'unmounted' => array(), 'set' => array(), 'rolled' => array(), 'moved' => false));
 
 // $copies (copy => source; zfsmTakeOverSeen's: $seen of copies, $sources of sources, apart as a host may name one as here) on $on, of $datasets listed as $rows, by where $jobs put
-// copies, but $held (=> why): array(each that moves => array(its source, where, Copy Under, sources below it scheduled copies add to, its newest snapshots, zfsmTakeOverChanged's), each that stays => why, each taken along => why its source's scheduled copies there go elsewhere or can't add to it, or '').
+// copies, but $held (=> why): array(each that moves => array(its source, where, Copy Under, sources below it scheduled copies add to, its newest snapshots, zfsmTakeOverChanged's, whether one there already is mounted or not Read Only), each that stays => why, or array(its source) when no scheduled copies of that go anywhere, each taken along => why its source's scheduled copies there go elsewhere or can't add to it, or '').
 function zfsmTakeOverMovesPlan($copies, $seen, $sources, $rows, $datasets, $jobs, $cfg, $on = array('server' => ''), $held = array()) {
 	$tops = array_filter($copies, function($source) use ($datasets) { return in_array($source, $datasets, true); });
 	$name = zfsmNewSnapshotName($cfg, time());
@@ -19,9 +19,9 @@ function zfsmTakeOverMovesPlan($copies, $seen, $sources, $rows, $datasets, $jobs
 			$below[$copy] = $place;
 			continue;
 		}
-		$changed = array();
-		$why = $held[$copy] ?? (is_string($place) ? $place : zfsmTakeOverMoveWhy($copy, $source, $place, $copies, $seen, $sources, $jobs, $cfg, $on, $changed));
-		if ($why === '') $moves[$copy] = array($source, $place[0], $place[1], array(), zfsmTakeOverNewestOf($copy, $copies, $seen), $changed);
+		$as = array(array(), array(), false);
+		$why = $held[$copy] ?? (is_string($place) ? $place : ($place === null ? zfsmTakeOverUnset($copy, $source, $jobs, $on) : zfsmTakeOverMoveWhy($copy, $source, $place, $copies, $seen, $sources, $jobs, $cfg, $on, $as)));
+		if ($why === '') $moves[$copy] = array_merge(array($source, $place[0], $place[1], array()), $as);
 		else $stays[$copy] = $why;
 	}
 	list($moves, $stays) = zfsmTakeOverNewest($moves, $stays, $seen, $sources);
@@ -39,16 +39,20 @@ function zfsmTakeOverNewestOf($copy, $copies, $seen) {
 }
 
 // Where the scheduled copies of $source, listed as $row, go on $server ('' here) once taken over: the copies job it follows, whose run then takes
-// it with a snapshot named $name (zfsmScheduleTakes), or a repeat of its own sends there. Why a copy of it there can't move when none go there.
+// it with a snapshot named $name (zfsmScheduleTakes), or a repeat of its own sends there. Null when none go anywhere yet; why a copy of it there can't move when they go to another server.
 function zfsmTakeOverMovePlace($source, $row, $jobs, $name, $server = '') {
 	$job = zfsmScheduleFollowed($source, $jobs, 'zfsmScheduleCopiesUnder');
 	$own = function($other) use ($job, $source) { return zfsmScheduleCopiesOwnRepeat($job, $other, $source); };
 	$takes = $job !== null && (zfsmScheduleTakes($job, $jobs, $source, zfsmTakeOverRow($row), $name) || array_filter($jobs, $own));
-	if (!$takes || !zfsmScheduleRepeats($job['every'])) {
-		return 'no scheduled copies of '.$source.' go under a dataset on '.($server === '' ? 'this server' : 'server '.$server).' yet: Cancel, set Replication first, then Take Over';
-	}
+	if (!$takes || !zfsmScheduleRepeats($job['every'])) return null;
 	if ($job['server'] !== $server) return 'the scheduled copies of '.$source.' go to '.($job['server'] === '' ? 'this server' : 'server '.$job['server']).', and a copy can\'t move to another server';
 	return array(zfsmScheduleCopiesDest($job, $source), $job['dest']);
+}
+
+// Why $copy on $on, of $source whose scheduled copies go nowhere, stays: a repeat set in Replicate goes on into it, else array($source), as it waits for Replication.
+function zfsmTakeOverUnset($copy, $source, $jobs, $on) {
+	$into = zfsmScheduleCopiesInto('', $copy, $jobs, $on['server']);
+	return $into === '' ? array($source) : 'a schedule sends copies into it ('.$into.')';
 }
 
 // Why the scheduled copies of $source can't go under $dest, its Copy Under on $on, as zfs rename needs it and Take Over makes only the levels
@@ -65,8 +69,8 @@ function zfsmTakeOverUnderWhy($dest, $source, $on = array('server' => '')) {
 }
 
 // Why $copy on $on, of $source, can't move to $target under Copy Under $dest ($place): it is in another pool, zfsmTakeOverUnderWhy's, zfsmTakeOverTargetWhy's,
-// zfsmTakeOverNotOn's, zfsmTakeOverStateWhy's or zfsmScheduleCopiesScheduledWhy's reasons, or the rename needs Destructive Mode; '' when it can, with $changed (zfsmTakeOverChanged's).
-function zfsmTakeOverMoveWhy($copy, $source, $place, $copies, $seen, $sources, $jobs, $cfg, $on, &$changed = array()) {
+// zfsmTakeOverNotOn's, zfsmTakeOverStateWhy's or zfsmScheduleCopiesScheduledWhy's reasons, or the rename needs Destructive Mode; '' when it can, with $as: its newest snapshots, zfsmTakeOverChanged's, and whether it is there already but mounted or not Read Only.
+function zfsmTakeOverMoveWhy($copy, $source, $place, $copies, $seen, $sources, $jobs, $cfg, $on, &$as = array()) {
 	list($target, $dest) = $place;
 	$pool = explode('/', $target)[0];
 	if ($pool !== explode('/', $copy)[0]) return $source.'\'s copies go into pool '.$pool.', and a copy can\'t move to another pool';
@@ -76,10 +80,10 @@ function zfsmTakeOverMoveWhy($copy, $source, $place, $copies, $seen, $sources, $
 	if ($why !== '') return $why;
 	$why = zfsmTakeOverNotOn($copy, $source, $seen, $sources);
 	if ($why !== '') return $why;
-	$state = zfsmTakeOverCopyState($copy, $on);
+	$state = zfsmTakeOverCopyState($copy, $on, $copy === $target ? $copies : null);
 	$why = is_string($state) ? $state : zfsmTakeOverStateWhy($copy, $source, $target, $state, $copies, $on);
 	if ($why !== '') return $why;
-	$changed = zfsmTakeOverChanged($state, $seen);
+	$as = array(zfsmTakeOverNewestOf($copy, $copies, $seen), zfsmTakeOverChanged($state, $seen), $copy === $target && zfsmTakeOverOpen($state));
 	if ($copy === $target) return '';
 	// To '': a repeat set in Replicate that sends into it stops it too, as nothing here makes that repeat follow it.
 	$why = zfsmScheduleCopiesScheduledWhy($on, '', $copy, $jobs);
@@ -153,12 +157,12 @@ function zfsmTakeOverNotOn($copy, $source, $seen, $sources) {
 	return $back === null ? $why : $why.': Cancel, roll it back to '.$back.', its newest snapshot that is on '.$source.' too, then Take Over';
 }
 
-// Why $copy on $on, of $source, can't move to $target, by $state (zfsmTakeOverCopyState): one below it is no copy of the same dataset below $source, it or one
+// Why $copy on $on, of $source, can't move to $target, by $state (zfsmTakeOverCopyState): one below it is no copy Syncoid made of the same dataset below $source, it or one
 // below is mounted where zfs won't unmount it or a host's user without sudo can't, or zfs won't rename it from the key it uses (zfsmTakeOverKeyAbove).
 function zfsmTakeOverStateWhy($copy, $source, $target, $state, $copies, $on = array('server' => '')) {
 	foreach ($state as $name => $row) {
 		$of = $source.substr($name, strlen($copy));
-		if (($copies[$name] ?? '') !== $of) return $name.' is below it but is no copy of '.$of.': move it out first';
+		if (($copies[$name] ?? '') !== $of) return $name.' is below it but is no copy Syncoid made of '.$of.': move it out first';
 	}
 	foreach ($state as $name => $row) {
 		// zfs unmount refuses a legacy mountpoint (use umount), in 2.0 and since.
@@ -204,23 +208,30 @@ function zfsmTakeOverKeySame($root, $above, $key) {
 }
 
 // $copy on $on and those below it, by name (ZFSM_TAKE_OVER_STATE): type, written, whose key it uses (- for none), whether it was received decrypted
-// (a key above $copy), whether it is mounted, and whether at a legacy mountpoint; else why not read.
-function zfsmTakeOverCopyState($copy, $on = array('server' => '')) {
+// (a key above $copy), whether it is mounted, whether at a legacy mountpoint, and whether Read Only; else why not read. $theirs: Syncoid's by name, for a copy that is where it goes already.
+function zfsmTakeOverCopyState($copy, $on = array('server' => ''), $theirs = null) {
 	$listed = zfsmReplicaTargetZfs($on, array_merge(ZFSM_TAKE_OVER_STATE, array($copy)), ZFSM_REPLICA_LIST_BYTES);
 	$why = zfsmListUnread($listed, 'zfsmTakeOverStateLine');
 	if ($why !== '') return 'whether it can move could not be read: '.$why;
 	$state = array();
 	foreach (zfsmLines($listed['output']) as $line) {
-		list($name, $type, $written, $crypt, $root, $mounted, $mountpoint) = explode("\t", $line);
+		list($name, $type, $written, $crypt, $root, $mounted, $mountpoint, $readonly) = explode("\t", $line);
+		// A copy that isn't renamed changes none below it that is Read Only and unmounted, as a schedule's own copy is.
+		if ($theirs !== null && !isset($theirs[$name]) && $mounted !== 'yes' && $readonly === 'on') continue;
 		$state[$name] = array('type' => $type, 'written' => (int)$written, 'root' => $root, 'decrypted' => $crypt !== 'off' && !zfsmUnderAny($root, array($copy)),
-			'mounted' => $mounted === 'yes', 'legacy' => $mountpoint === 'legacy');
+			'mounted' => $mounted === 'yes', 'legacy' => $mountpoint === 'legacy', 'readonly' => $readonly === 'on');
 	}
 	return $state;
 }
 
+// Whether any of $state (zfsmTakeOverCopyState's) is mounted or not Read Only.
+function zfsmTakeOverOpen($state) {
+	return array_filter($state, function($row) { return $row['mounted'] || !$row['readonly']; }) !== array();
+}
+
 // Whether $line is one of ZFSM_TAKE_OVER_STATE's.
 function zfsmTakeOverStateLine($line) {
-	return preg_match("/^([^\t]+)\t(?:filesystem|volume)\t[0-9]+\t[^\t]+\t([^\t]+)\t(?:yes|no|-)\t[^\t]+$/D", $line, $name) === 1 && zfsmValidDatasetName($name[1]) && ($name[2] === '-' || zfsmValidDatasetName($name[2]));
+	return preg_match("/^([^\t]+)\t(?:filesystem|volume)\t[0-9]+\t[^\t]+\t([^\t]+)\t(?:yes|no|-)\t[^\t]+\t(?:on|off)$/D", $line, $name) === 1 && zfsmValidDatasetName($name[1]) && ($name[2] === '-' || zfsmValidDatasetName($name[2]));
 }
 
 // Of $moves (zfsmTakeOverMovesPlan's), the newest of each source's moves: its newest snapshot ($seen) is the latest on the source ($sources), the
@@ -252,13 +263,13 @@ function zfsmTakeOverBelow($moves, $stays, $below, $tops, $seen, $sources) {
 	foreach ($below as $copy => $place) {
 		$at = $top($copy);
 		if (!isset($moves[$at])) {
-			$stays[$copy] = 'below '.$at.', which stays';
+			$stays[$copy] = $place === null && is_array($stays[$at]) ? array($tops[$copy]) : 'below '.$at.', which stays';
 			continue;
 		}
 		$landing = $moves[$at][1].substr($copy, strlen($at));
-		$why = is_string($place) ? '' : ($place[0] !== $landing ? 'the scheduled copies of '.$tops[$copy].' go to '.$place[0] : zfsmTakeOverNotOn($copy, $tops[$copy], $seen, $sources));
+		$why = !is_array($place) ? '' : ($place[0] !== $landing ? 'the scheduled copies of '.$tops[$copy].' go to '.$place[0] : zfsmTakeOverNotOn($copy, $tops[$copy], $seen, $sources));
 		if ($why === '') {
-			if (!is_string($place)) $moves[$at][3][] = $tops[$copy];
+			if (is_array($place)) $moves[$at][3][] = $tops[$copy];
 			continue;
 		}
 		// Below a copy there already, it stays where it is too.
@@ -301,7 +312,7 @@ function zfsmTakeOverMove($copy, $move, $jobs, $taken, $cfg, $on) {
 	$done = zfsmTakeOverSettle($state, $on) + $done;
 	if ($done['why'] !== '') return $done;
 	// One there already too: a write, or one unmount flushed, may have come before Read Only. Nothing writes now: each rolled back after drops what the review showed.
-	$still = zfsmTakeOverRead(function() use ($copy, $newest, $bases, $changed, $on) { return zfsmTakeOverStill($copy, $newest, $bases, zfsmTakeOverWrote($changed), $on); });
+	$still = zfsmTakeOverRead(function() use ($copy, $target, $newest, $bases, $changed, $on) { return zfsmTakeOverStill($copy, $newest, $bases, zfsmTakeOverWrote($changed), $on, $copy === $target); });
 	$done = (is_string($still) ? array('why' => $still) : zfsmTakeOverRollBack($copy, $source, $changed, $cfg, $on)) + $done;
 	if ($done['why'] !== '' || $copy === $target) return $done;
 	$done['why'] = zfsmScheduleCopiesRename($dest, $copy, $target, $jobs, $cfg, $taken, $on);

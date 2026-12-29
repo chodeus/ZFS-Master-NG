@@ -24,9 +24,9 @@ function zfsmWarningHtml(warning, id) {
 	return zfsmAmberHtml(id, warning.fact, '<br>'+zfsmEscape(warning.impact)+'. '+zfsmGuideLink(zfsmEscape(warning.guide), 'Warnings'));
 }
 
-// A field's one-line hint, with the guide's section on it; the field names it in aria-describedby.
-function zfsmHint(id, text, section) {
-	return '<span id="'+id+'" style="display:block;font-size:.9em;opacity:.8;margin-top:.2em">'+text+' '+zfsmGuideLink(section)+'</span>';
+// A field's one-line hint, with the guide's section on it (on page, Schedules without one); the field names it in aria-describedby.
+function zfsmHint(id, text, section, page) {
+	return '<span id="'+id+'" style="display:block;font-size:.9em;opacity:.8;margin-top:.2em">'+text+' '+zfsmGuideLink(section, page)+'</span>';
 }
 
 // The Schedules, Folder Copy and Replicate forms: wider than a message, for their fields and hints; a phone's screen still caps it.

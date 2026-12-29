@@ -1151,6 +1151,46 @@ async function confirm() {
     await settle();
     assert.equal(visible('zfsm-schedules-default'), true, 'and Schedules opens again once it is closed');
     window.Swal2.close();
+    // Take Over with a copy that would stay for want of Replication: setting that first is the first button and sends nothing; Take Over Without It still takes over.
+    takeOverPreview = {can_proceed: true, again: false, below: '', datasets: ['tank/data'], read_only: '', copies: [], keep: '', unset: 'backup/tank_data (a copy of tank/data)', allow: [], plan: plan};
+    schedulePreview = warned(true);
+    await schedules();
+    takeOverButton().click();
+    await settle();
+    const unset = () => window.document.getElementById('zfsm-take-over-unset');
+    const shown = button => button.style.display !== 'none' ? button.textContent : null;
+    assert.deepEqual([unset().textContent.includes('These backups Syncoid made would stay behind: backup/tank_data (a copy of tank/data)'), shown(window.Swal2.getConfirmButton()), shown(window.Swal2.getDenyButton()), shown(window.Swal2.getCancelButton())],
+      [true, 'Set Replication First', 'Take Over Without It', 'Cancel'], 'a copy that would stay behind is named first, with Replication as the first button');
+    posts.length = 0;
+    await confirm();
+    assert.deepEqual([posts.map(post => post.cmd), visible('zfsm-copies-default')], [['previewschedules'], true], 'Set Replication First opens Schedules again and takes nothing over');
+    takeOverButton().click();
+    await settle();
+    takeOverAnswer = {said: 'tank/data taken over from Sanoid and Syncoid', error: ''};
+    posts.length = 0;
+    window.Swal2.clickDeny();
+    await settle();
+    assert.deepEqual(posts.map(post => post.cmd), ['takeover', 'previewschedules'], 'Take Over Without It takes it over, then Schedules opens again');
+    window.Swal2.close();
+    // One taken over before: no warning, Take Over Again under Replication, and what it did is shown before Schedules opens again.
+    schedulePreview = Object.assign(warned(false), {warning: null, take_over_again: true});
+    await schedules();
+    assert.deepEqual([takeOverButton().textContent, takeOverButton().closest('[role=group]').getAttribute('aria-label'), window.document.getElementById(takeOverButton().getAttribute('aria-describedby')).textContent.startsWith('If a backup Syncoid made')],
+      ['Take Over Again', 'Replication', true], 'one taken over before offers it again under Replication, saying what for');
+    takeOverPreview = {can_proceed: true, again: true, below: '', datasets: ['tank/data'], read_only: '', copies: [], keep: '', unset: '', moves: 'backup/tank_data to backup/tank/data', allow: [], plan: plan};
+    takeOverButton().click();
+    await settle();
+    assert.deepEqual([text().startsWith('tank/data was taken over before.Copies Syncoid made here or on a host move to'), text().includes('no longer skip'), text().includes('Stop whatever takes them'), unset(), shown(window.Swal2.getConfirmButton()), shown(window.Swal2.getDenyButton()), shown(window.Swal2.getCancelButton())],
+      [true, false, false, null, 'Take Over', null, 'Cancel'], 'its review says only what is new: the copy that moves');
+    takeOverAnswer = {said: "tank/data taken over from Sanoid and Syncoid; moved 'backup/tank_data' to 'backup/tank/data'", error: ''};
+    posts.length = 0;
+    await confirm();
+    assert.deepEqual([posts.map(post => post.cmd), window.Swal2.getIcon().classList.contains('swal2-success'), text(), window.Swal2.getHtmlContainer().querySelector('p').style.color],
+      [['takeover'], true, "tank/data taken over from Sanoid and Syncoid; moved 'backup/tank_data' to 'backup/tank/data'.", ''], 'and what it moved is said, not in red');
+    window.Swal2.close();
+    await settle();
+    assert.equal(visible('zfsm-schedules-default'), true, 'then Schedules opens again');
+    window.Swal2.close();
     // Folder Copies: none says so; its own with Edit, red past it while its runs copy nothing; one from above with Leave Out, one left out with Put Back,
     // one left out in Settings with no button.
     const group = () => window.document.querySelector('[role=group][aria-label="Folder Copies"]');

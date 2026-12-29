@@ -71,7 +71,7 @@ function zfsmTakeOverHostPlan($server, $sources, $rows, $datasets, $jobs, $cfg, 
 		if (is_string($found)) return $unread.': '.$found;
 		list($copies, $unclear, $seen) = $found;
 		list($moves, $stays, $along) = zfsmTakeOverMovesPlan($copies, $seen, $sources[0], $rows, $datasets, $jobs, $cfg, $target, $unclear);
-		$stays += $unclear;
+		$stays = $unclear + $stays;
 		ksort($stays, SORT_STRING);
 		return array($moves, $stays, $along, zfsmTakeOverAllow($target, $moves));
 	} finally {
@@ -92,21 +92,24 @@ function zfsmTakeOverAllow($target, $moves) {
 		.'stays where it is. If you have not yet, Cancel and run '.(count($lines) === 1 ? 'this' : 'these').' there as root: '.implode('; ', $lines);
 }
 
-// The review's words of $plans (zfsmTakeOverMoving's): moves, rollbacks, stays, along, and allow (one per host), each copy on a ZFS host named with its server.
+// The review's words of $plans (zfsmTakeOverMoving's): moves, rollbacks, stays, unset (those that stay as no scheduled copies of their source go anywhere,
+// the outermost of them), along, and allow (one per host), each copy on a ZFS host named with its server.
 function zfsmTakeOverPlansSaid($plans, $cfg) {
-	$said = array_fill_keys(array('moves', 'rollbacks', 'stays', 'along', 'allow'), array());
+	$said = array_fill_keys(array('moves', 'rollbacks', 'stays', 'unset', 'along', 'allow'), array());
 	$why = function($items, $on) { return array_map(function($copy, $why) use ($on) { return $copy.$on.($why === '' ? '' : ': '.$why); }, array_keys($items), $items); };
 	foreach ($plans as $server => list($moves, $stays, $along, $allow)) {
 		$on = zfsmReplicaTargetOn(array('server' => (string)$server));
 		foreach ($moves as $copy => $move) $said['moves'][] = $copy === $move[1] ? $copy.$on.' (there already)' : $copy.' to '.$move[1].$on;
 		$said['rollbacks'] = array_merge($said['rollbacks'], zfsmTakeOverChangedSaid($moves, $cfg, $on));
-		$said['stays'] = array_merge($said['stays'], $why($stays, $on));
+		$unset = array_filter($stays, 'is_array');
+		foreach ($unset as $copy => list($source)) if (zfsmTakeOverCopyAbove($copy, $unset) === null) $said['unset'][] = $copy.$on.' (a copy of '.$source.')';
+		$said['stays'] = array_merge($said['stays'], $why(array_filter($stays, 'is_string'), $on));
 		$said['along'] = array_merge($said['along'], $why($along, $on));
 		if ($allow !== '') $said['allow'][] = $allow;
 	}
 	// Moves, stays and those taken along in full, not zfsmKeepFirst: the owner confirms each move, and each other carries its own why.
 	return array('moves' => implode(', ', $said['moves']), 'rollbacks' => implode(', ', $said['rollbacks']), 'stays' => implode('; ', $said['stays']),
-		'along' => implode('; ', $said['along']), 'allow' => $said['allow']);
+		'unset' => implode(', ', $said['unset']), 'along' => implode('; ', $said['along']), 'allow' => $said['allow']);
 }
 
 // zfsmTakeOverMoves of $moving (zfsmTakeOverPreview's, by server), each ZFS host on one connection: array(those moved, server => those not). A host
