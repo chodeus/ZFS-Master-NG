@@ -402,6 +402,10 @@ same(array('container aaaaaaaaaaaa has it or part of it mounted', 'container bbb
 	$container('e', array("75 1 $device /zfsm-share/application /config rw - zfs tank rw", '76 1 0:99 /zfsm-share/app /other rw - zfs other rw'), array('/config/db', '/other/db')),
 	$container('f', array("77 1 $device /zfsm-share /data rw - zfs tank rw")),
 ), array($pool, $shares)), 'a container it is mounted in, through the pool or the user shares, with a file open in it, or that would not see a dataset made there; each once, and no other');
+same(array('container aaaaaaaaaaaa has a folder above it mounted, and would find it empty'), $used(array(
+	$container('a', array($pool)),
+	array('namespace' => 'mnt:[vm]', 'mounts' => array("52 45 $device / /mnt/user rw master:8 - zfs tank rw")),
+), array("52 45 $device / /mnt/user rw shared:8 - zfs tank rw")), 'a container\'s own mount of it at the path the server has it');
 same(array($folder.'/db is open through /mnt/user', 'a computer on the network, through process smbd[192.0.2.7 (pid 4194401) is using /mnt/zfsm-user/zfsm-share/app'), $used(array(
 	array('name' => 'shfs', 'open' => array($folder.'/db')),
 	array('name' => 'smbd[192.0.2.7', 'open' => array('/mnt/zfsm-user/zfsm-share/app')),
@@ -410,11 +414,11 @@ same(array('process app (pid 4194400) is using /mnt/zfsm-user/zfsm-share/app/dis
 	array('open' => array('/mnt/zfsm-user/zfsm-share/app/disk.img')),
 	array('open' => array($folder.'/film.mkv')),
 	array('namespace' => 'mnt:[gone]'),
-	array('namespace' => 'mnt:[vm]', 'mounts' => array("52 45 $device / /mnt/user rw master:8 - zfs tank rw", $shares), 'open' => array($folder.'/vdisk1.img')),
+	array('namespace' => 'mnt:[vm]', 'mounts' => array($pool, $shares), 'open' => array($folder.'/vdisk1.img')),
 ), array($pool, $shares)), 'each process of this server, through the user shares too, and a VM by its disk; one that just exited is no user');
 same(array('this server has it or part of it mounted at /var/lib/docker', 'process app (pid 4194400) is using /var/lib/docker/image/db'), $used(array(
 	array('open' => array('/var/lib/docker/image/db')),
-	array('namespace' => 'mnt:[vm]', 'mounts' => array("52 45 $device / /mnt/user rw master:8 - zfs tank rw", $docker)),
+	array('namespace' => 'mnt:[vm]', 'mounts' => array($pool, $docker)),
 ), array($pool, $docker)), 'the folder Docker keeps its data in: this server has it mounted, a VM\'s copy of that mount does not count');
 same(array('this server has a disk image mounted from '.$folder.'/libvirt.img', 'this server has a disk image mounted from /mnt/zfsm-user/zfsm-share/app/docker.img'),
 	$used(array(), array($pool, $shares), array($folder.'/libvirt.img', '/boot/bzmodules', '/mnt/zfsm-user/zfsm-share/app/docker.img', $folder.'lication/docker.img')), 'a mounted disk image, by either path');

@@ -383,9 +383,12 @@ function zfsmPlaceSeen($mounts, $place) {
 	foreach ($mounts as $row) {
 		$inside = $place[$row[4]] ?? $place[$row[0]] ?? null;
 		if ($inside === null) continue;
-		if (zfsmUnderAny($row[2], array($inside))) $mounted[$row[3]] = $row[0] === 'fuse.shfs' ? 'may be using it through /mnt/user' : 'has it or part of it mounted';
+		if (zfsmUnderAny($row[2], array($inside))) {
+			$mounted[$row[3]] = $row[0] === 'fuse.shfs' ? 'may be using it through /mnt/user' : 'has it or part of it mounted';
+			continue;
+		}
 		$below = zfsmPathMoved($inside, $row[2], $row[3]);
-		if ($below === null || isset($mounted[$row[3]])) continue;
+		if ($below === null) continue;
 		$paths[] = $below;
 		if ($row[0] !== 'fuse.shfs' && !$row[5]) $closed[$row[3]] = 'has a folder above it mounted, and would find it empty';
 	}
@@ -398,7 +401,7 @@ function zfsmFolderUsers($path, $proc = '/proc', $seconds = 10) {
 	$mounts = zfsmMountinfoRows((string)@file_get_contents($proc.'/self/mountinfo'));
 	$place = zfsmMountPlace($path, $mounts);
 	if ($place === null) return null;
-	list($here, $paths) = zfsmPlaceSeen($mounts, $place);
+	list($here, $paths, $apart) = zfsmPlaceSeen($mounts, $place);
 	$paths = array_merge($paths, array_keys($here));
 	$users = array_map(function($at) { return 'this server has it or part of it mounted at '.zfsmSafeText($at); }, array_keys($here));
 	// No process has an image's file open: Unraid mounts docker.img and libvirt.img so.
@@ -414,8 +417,8 @@ function zfsmFolderUsers($path, $proc = '/proc', $seconds = 10) {
 			$mountinfo = @file_get_contents($base.'/mountinfo');
 			if ($mountinfo === false) continue;
 			list($mounted, $seen[$namespace], $closed) = zfsmPlaceSeen(zfsmMountinfoRows($mountinfo), $place);
-			// A VM's namespace starts as a copy of the server's, so what is mounted in both is not its own.
-			$mounted = array_diff_key($mounted, $here) + $closed;
+			// A VM's namespace, and the Docker service's, starts as a copy of the server's, so what is mounted alike in both is not its own.
+			$mounted = array_diff_key($mounted + $closed, $here + $apart);
 			if ($mounted) $users[$namespace] = zfsmProcessName($base).' '.reset($mounted);
 		}
 		// A container is named once.
