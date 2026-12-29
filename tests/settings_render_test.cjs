@@ -63,7 +63,11 @@ ${[...base, theme].map(sheet => `<link rel="stylesheet" href="file://${sheet}">`
 window.addEventListener('load', () => {
   const keys = document.getElementById('keys');
   if (innerWidth < 768) keys.style.width = '360px';
-  const past = [...keys.querySelectorAll('dd span')].map(span => Math.round(span.getBoundingClientRect().right - keys.getBoundingClientRect().right));
+  // The text's own boxes: a block's stays inside while its text runs out of it.
+  const past = [...keys.querySelectorAll('dd')].map(dd => {
+    const text = document.createRange(); text.selectNodeContents(dd);
+    return Math.round(Math.max(...[...text.getClientRects()].map(rect => rect.right)) - keys.getBoundingClientRect().right);
+  });
   const gaps = [...document.querySelectorAll('.zfsm-section:not(#keys)')].map(box => {
     const last = [...box.querySelectorAll('select, input[type=button]')].pop();
     return box.getBoundingClientRect().bottom - parseFloat(getComputedStyle(box).borderBottomWidth) - last.getBoundingClientRect().bottom;
@@ -79,7 +83,7 @@ window.addEventListener('load', () => {
     const {gaps, past} = JSON.parse(match[1].replace(/&quot;/g, '"'));
     assert.equal(gaps.length, 2, `${path.basename(theme)} at ${width}: both sections rendered`);
     for (const gap of gaps) assert.ok(gap >= 8, `${path.basename(theme)} at ${width}: the last control sits ${gap.toFixed(1)}px above the section's bottom border, under 8`);
-    assert.ok(past.length === 3 && past.every(edge => edge <= 0), `${path.basename(theme)} at ${width}: the host key and a sender's name end ${past} px past the section's edge`);
+    assert.ok(past.length === 2 && past.every(edge => edge <= 0), `${path.basename(theme)} at ${width}: the host key and a sender's name end ${past} px past the section's edge`);
     checked++;
   }
 } finally {
