@@ -1,6 +1,9 @@
 <?php
 // zfs rewrite (OpenZFS 2.4+) writes a dataset's files again in place, so changed compression, checksum, dedup and copies apply to them.
 
+// How many bytes of paths and reasons a rewrite keeps of what it could not do, in RAM until that dataset's next rewrite or a reboot.
+define('ZFSM_REWRITE_LIST', 1048576);
+
 // Older OpenZFS answers "unrecognized command" instead of the usage line.
 function zfsmRewriteAvailable() {
 	return strpos(runProcess('zfs', array('rewrite'))['output'] ?? '', 'rewrite [') !== false;
@@ -24,17 +27,35 @@ function zfsmRewriteFeature($pool) {
 	return in_array($state, array('enabled', 'active'), true) ? $state : '';
 }
 
-// What the confirm dialog says before a rewrite starts.
-function zfsmRewritePreview($zdataset) {
+// Why no rewrite of the dataset can start now; '' when one can.
+function zfsmRewriteRefusal($zdataset, $lock_file) {
 	$target = zfsmRewriteTarget($zdataset);
-	if (!is_array($target)) return array('can_proceed' => false, 'error' => $target);
-	if (!zfsmRewriteAvailable()) return array('can_proceed' => false, 'error' => 'zfs rewrite needs OpenZFS 2.4 or later');
+	if (!is_array($target)) return $target;
+	if (!zfsmRewriteAvailable()) return 'zfs rewrite needs OpenZFS 2.4 or later';
+	if ($lock_file === null) return 'The dataset\'s guid could not be read';
+	return zfsmJobRunning($lock_file) ? 'A rewrite of this dataset is already running' : '';
+}
+
+// What the confirm dialog says before a rewrite starts. The last one is there when none can start too: its notification sends the user here.
+function zfsmRewritePreview($zdataset) {
 	$lock_file = zfsmJobLockFile($zdataset, 'rewrite');
-	if ($lock_file === null) return array('can_proceed' => false, 'error' => 'The dataset\'s guid could not be read');
-	if (zfsmJobRunning($lock_file)) return array('can_proceed' => false, 'error' => 'A rewrite of this dataset is already running');
+	$last = $lock_file === null ? null : zfsmRewriteLast($lock_file);
+	$refused = zfsmRewriteRefusal($zdataset, $lock_file);
+	if ($refused !== '') return array('can_proceed' => false, 'error' => $refused, 'last' => $last);
 	$pool = explode('/', $zdataset, 2)[0];
 	$held = getDatasetProperty($pool, $zdataset, 'usedbysnapshots');
-	return array('can_proceed' => true, 'physical_feature' => zfsmRewriteFeature($pool), 'snapshot_space' => is_numeric($held) ? (int)$held : null);
+	return array('can_proceed' => true, 'physical_feature' => zfsmRewriteFeature($pool), 'snapshot_space' => is_numeric($held) ? (int)$held : null, 'last' => $last);
+}
+
+// Where a dataset's last rewrite is kept, beside its lock.
+function zfsmRewriteLastFile($lock_file) {
+	return substr($lock_file, 0, -strlen('.lock')).'.json';
+}
+
+// The last rewrite as zfsmRewriteRun kept it, its time as Unraid shows one; null when none is kept.
+function zfsmRewriteLast($lock_file) {
+	$last = json_decode((string)@file_get_contents(zfsmRewriteLastFile($lock_file)), true);
+	return is_array($last) ? array('at_text' => zfsmTime($last['at'])) + $last : null;
 }
 
 // Starts scripts/rewrite.php in the background (zfsmStartJob); -P only when asked.
@@ -47,21 +68,47 @@ function zfsmStartRewrite($zdataset, $physical) {
 	return zfsmFailure($zdataset, $state === 'running' ? 'A rewrite of this dataset is already running' : 'The rewrite could not be started'.($why !== '' ? ': '.$why : ''));
 }
 
-// Runs zfs rewrite -v: each line on stdout is a file done; one on stderr that names a path is a file, or a folder with all in it, that it
-// goes on past; any other sets 'ended', as it may have ended it. stdbuf (Unraid's coreutils) as zfs never flushes: its lines would come 4 KiB at a time.
+// What a line of zfs rewrite's errors says it could not do, as its path and why; null for any other line.
+function zfsmRewriteMiss($line) {
+	if (preg_match('~^path too long (/.*)$~D', $line, $found) === 1) return array($found[1], 'The path is too long');
+	if (preg_match('~^failed to (open|rewrite|opendir|stat) (/.*): ([^:]+)$~D', $line, $found) !== 1) return null;
+	return array($found[2], $found[3].($found[1] === 'opendir' ? ', so nothing in this folder was rewritten' : ''));
+}
+
+// Adds each whole line of $text to $run, and returns the part of one at its end. A line that names a path is a file, or a folder with all in
+// it, that zfs went on past (one gone since it read the folder was not left out); any other may have ended it.
+function zfsmRewriteErrors($text, &$run) {
+	$lines = explode("\n", $text);
+	$part = array_pop($lines);
+	foreach ($lines as $line) {
+		$miss = zfsmRewriteMiss($line);
+		if ($miss === null) {
+			if (strlen($run['errors']) < ZFSM_KEEP_OUTPUT) $run['errors'] .= substr($line, 0, ZFSM_KEEP_OUTPUT)."\n";
+		} elseif ($miss[1] === 'No such file or directory') {
+			$run['gone']++;
+		} else {
+			$run['failed']++;
+			$run['listed'] += strlen($miss[0].$miss[1]);
+			if ($run['listed'] <= ZFSM_REWRITE_LIST) $run['list'][] = $miss;
+		}
+	}
+	return $part;
+}
+
+// Runs zfs rewrite -v: each line on stdout is a file done, and zfsmRewriteErrors reads those on stderr. stdbuf (Unraid's coreutils) as zfs
+// never flushes: into a pipe its lines would come 4 KiB at a time, the row's count with them.
 function zfsmRewriteFiles($args, $zdataset) {
+	$run = array('code' => -1, 'signal' => 0, 'files' => 0, 'failed' => 0, 'gone' => 0, 'list' => array(), 'listed' => 0, 'errors' => '');
 	$zfs = zfsmCommandPath('zfs');
-	if ($zfs === null) return array('code' => 127, 'signal' => 0, 'files' => 0, 'failed' => 0, 'ended' => false, 'errors' => 'zfs must come from ZFSM_TEST_BIN_DIR in a test');
+	if ($zfs === null) return array('errors' => 'zfs must come from ZFSM_TEST_BIN_DIR in a test') + $run;
 	$stdbuf = zfsmToolPath('stdbuf');
 	$pipes = array();
 	$process = @proc_open(array_merge($stdbuf === null ? array() : array($stdbuf, '-oL'), array($zfs), $args), array(0 => array('pipe', 'r'), 1 => array('pipe', 'w'), 2 => array('pipe', 'w')), $pipes, null, null, array('bypass_shell' => true));
-	if (!is_resource($process)) return array('code' => -1, 'signal' => 0, 'files' => 0, 'failed' => 0, 'ended' => false, 'errors' => 'Unable to start zfs');
+	if (!is_resource($process)) return array('errors' => 'Unable to start zfs') + $run;
 	fclose($pipes[0]);
 	stream_set_blocking($pipes[1], false);
 	stream_set_blocking($pipes[2], false);
-	$files = $failed = 0;
-	$errors = $part = '';
-	$other = 0;
+	$part = '';
 	$reported = microtime(true);
 	$ended = false;
 	while (true) {
@@ -77,34 +124,78 @@ function zfsmRewriteFiles($args, $zdataset) {
 		}
 		foreach ($open as $pipe) {
 			$chunk = (string)fread($pipe, 65536);
-			if ($pipe === $pipes[1]) {
-				$files += substr_count($chunk, "\n");
-				continue;
-			}
-			$lines = explode("\n", $part.$chunk);
-			$part = array_pop($lines);
-			$past = count(preg_grep('~^(?:failed to (?:open|rewrite|opendir|stat)|path too long) /~', $lines));
-			$failed += $past;
-			$other += count($lines) - $past;
-			if (strlen($errors) < ZFSM_KEEP_OUTPUT) $errors .= substr($chunk, 0, ZFSM_KEEP_OUTPUT - strlen($errors));
+			if ($pipe === $pipes[1]) $run['files'] += substr_count($chunk, "\n");
+			else $part = zfsmRewriteErrors($part.$chunk, $run);
 		}
 		if (microtime(true) - $reported >= 2) {
-			zfsmCopyProgress('rewrite_progress', array('dataset' => $zdataset, 'files' => $files));
+			zfsmCopyProgress('rewrite_progress', array('dataset' => $zdataset, 'files' => $run['files']));
 			$reported = microtime(true);
 		}
 	}
 	fclose($pipes[1]);
 	fclose($pipes[2]);
+	if ($part !== '') zfsmRewriteErrors($part."\n", $run);
 	$status = zfsmProcessEnd($process);
-	return array('code' => $status['exitcode'], 'signal' => $status['signaled'] ? $status['termsig'] : 0, 'files' => $files, 'failed' => $failed, 'ended' => $other > 0, 'errors' => trim($errors));
+	return array('code' => $status['exitcode'], 'signal' => $status['signaled'] ? $status['termsig'] : 0) + $run;
 }
 
-// How a rewrite that did not go well ended: 'finished' only when every error names a file or folder, as zfs goes on past those and any other may have ended it.
-function zfsmRewriteFailed($result, $done) {
-	$early = $result['signal'] !== 0 || $result['ended'] || $result['failed'] === 0;
-	$why = array_filter(array($result['signal'] !== 0 ? 'signal '.$result['signal'].' ended zfs rewrite' : '', zfsmNotifyText($result['errors'])), 'strlen');
-	return ($early ? ' failed after ' : ($result['files'] === 0 ? ' failed: ' : ' finished: ')).$done
-		.($result['failed'] === 0 ? '' : ', '.$result['failed'].($result['failed'] === 1 ? ' file or folder not' : ' files or folders not')).': '.(implode('. ', $why) ?: 'zfs rewrite exit code '.$result['code']);
+// How it ended: finished, stopped with the array, or failed. Files zfs could not do don't end it, though it exits with the last one's errno;
+// when it could do none, it failed.
+function zfsmRewriteEnded($run) {
+	if ($run['signal'] === 0 && ($run['code'] === 0 || ($run['files'] > 0 && $run['errors'] === '' && $run['failed'] + $run['gone'] > 0))) return 'finished';
+	return zfsmJobStopping() ? 'stopped' : 'failed';
+}
+
+// The bytes free to the dataset, as the Free column has them; null when that can't be read.
+function zfsmRewriteFree($zdataset) {
+	$free = getDatasetProperty(explode('/', $zdataset, 2)[0], $zdataset, 'available');
+	return is_numeric($free) ? (int)$free : null;
+}
+
+// Whether the pool wrote what is still in memory, within 60 seconds and before an array stop, which kills this run after 20. $tell runs every
+// 2 seconds. A sync stuck in the kernel ignores even KILL, so this does not wait for its end.
+function zfsmRewriteSettled($pool, $tell) {
+	$null = array('file', '/dev/null', 'r+');
+	$pipes = array();
+	$process = @proc_open(array(zfsmCommandPath('zpool'), 'sync', $pool), array($null, $null, $null), $pipes, null, null, array('bypass_shell' => true));
+	if (!is_resource($process)) return false;
+	for ($tick = 1; $tick <= 300 && !zfsmJobStopping(); $tick++) {
+		usleep(200000);
+		$status = proc_get_status($process);
+		if (!$status['running']) return $status['exitcode'] === 0;
+		if ($tick % 10 === 0) $tell();
+	}
+	proc_terminate($process, 9);
+	return false;
+}
+
+// Runs zfs rewrite and keeps how it went for the dialog (zfsmRewriteLast): 'kept' is whether it could. No free space after a stop, which waits for this.
+function zfsmRewriteRun($args, $zdataset, $lock_file) {
+	$file = zfsmRewriteLastFile($lock_file);
+	@unlink($file);
+	$before = zfsmRewriteFree($zdataset);
+	$run = zfsmRewriteFiles($args, $zdataset);
+	$ended = zfsmRewriteEnded($run);
+	$why = $run['signal'] !== 0 ? 'signal '.$run['signal'].' ended zfs rewrite' : (zfsmNotifyText(trim($run['errors'])) ?: ($run['failed'] > 0 ? '' : 'zfs rewrite exit code '.$run['code']));
+	// ZFS counts the old blocks as free only once the pool has written what is still in memory.
+	$settled = $before !== null && zfsmRewriteSettled(explode('/', $zdataset, 2)[0], function() use ($zdataset, $run) {
+		zfsmCopyProgress('rewrite_progress', array('dataset' => $zdataset, 'files' => $run['files']));
+	});
+	$after = $settled ? zfsmRewriteFree($zdataset) : null;
+	$last = array('at' => time(), 'ended' => $ended, 'files' => $run['files'], 'failed' => $run['failed'], 'list' => $run['list'],
+		'why' => $ended === 'failed' ? $why : '', 'free' => $after === null ? null : array($before, $after));
+	return array('kept' => zfsmWriteFileAtomic($file, zfsmJson($last))) + $last;
+}
+
+// What the notification and the log say of a rewrite that ran, up to the path of the first file it could not do, which goes last: diagnostics read a path to the line's end.
+function zfsmRewriteSaid($zdataset, $run, $units) {
+	$said = $run['files'].' file'.($run['files'] === 1 ? '' : 's').' rewritten'.($run['failed'] === 0 ? '' : ', '.$run['failed'].($run['failed'] === 1 ? ' file or folder not' : ' files or folders not'));
+	if ($run['ended'] === 'finished') $said = 'finished: '.$said;
+	elseif ($run['ended'] === 'failed') $said = 'failed after '.$said.($run['why'] === '' ? '' : ': '.$run['why']);
+	else $said = 'stopped: '.ZFSM_JOBS_STOP_WHY.'. Start it again once the array is up: it begins with the first file'.($run['failed'] === 0 ? '' : '. Before the stop: '.$said);
+	if ($run['failed'] > 0) $said .= $run['kept'] ? '. Rewrite Files on its row shows which'.($run['ended'] === 'stopped' ? ' until a reboot' : '') : '. The list of them could not be kept';
+	if ($run['free'] !== null) $said .= '. Free space: '.zfsmSize($run['free'][0], $units).' before, '.zfsmSize($run['free'][1], $units).' now';
+	return 'Rewrite of '.$zdataset.' '.$said.($run['failed'] === 0 ? '' : '. First not rewritten ('.$run['list'][0][1].'): ');
 }
 
 // The background run: one per dataset at a time, its progress on the row, a notification at the end, or saying why it didn't start; one an array
@@ -134,27 +225,15 @@ function zfsmRunRewrite($zdataset, $physical, $started = null) {
 	zfsmLog('Rewrite of '.$zdataset.' started: zfs '.implode(' ', $args), LOG_NOTICE);
 	zfsmCopyProgress('rewrite_start', array('dataset' => $zdataset));
 	try {
-		$result = zfsmRewriteFiles($args, $zdataset);
+		$run = zfsmRewriteRun($args, $zdataset, $lock_file);
 	} finally {
 		zfsmCopyProgress('rewrite_stop', array('dataset' => $zdataset));
 		zfsmJobUnlock($lock);
 	}
-	$done = $result['files'].' file'.($result['files'] === 1 ? '' : 's').' rewritten';
-	if ($result['code'] === 0 && $result['signal'] === 0) {
-		zfsmLog('Rewrite of '.$zdataset.' finished: '.$done, LOG_NOTICE);
-		zfsmNotifySend('ZFS Dataset Rewrite', 'Rewrite of '.$zdataset.' finished: '.$done, '', 'normal');
-		return 0;
-	}
-	// A signal ends zfs rewrite between two transactions (OpenZFS zfs_rewrite): every file keeps its data.
-	if (zfsmJobStopping()) {
-		$said = 'Rewrite of '.$zdataset.' stopped: '.ZFSM_JOBS_STOP_WHY.'. Start it again once the array is up: it begins with the first file'
-			.($result['errors'] !== '' ? '. Before the stop: '.zfsmNotifyText($result['errors']) : '');
-		zfsmLog($said, LOG_NOTICE);
-		zfsmNotifySend('ZFS Dataset Rewrite', $said, '', 'warning');
-		return 1;
-	}
-	$said = 'Rewrite of '.$zdataset.zfsmRewriteFailed($result, $done);
-	zfsmLog($said);
-	zfsmNotifySend('ZFS Dataset Rewrite', $said, '', 'warning');
-	return 1;
+	$good = $run['ended'] === 'finished' && $run['failed'] === 0;
+	$said = zfsmRewriteSaid($zdataset, $run, zfsmSavedConfig()['size_units']);
+	$path = $run['list'][0][0] ?? '';
+	zfsmLog($said.$path, $good || $run['ended'] === 'stopped' ? LOG_NOTICE : LOG_ERR);
+	zfsmNotifySend('ZFS Dataset Rewrite', $said.zfsmNotifyText($path), '', $good ? 'normal' : 'warning');
+	return $good ? 0 : 1;
 }

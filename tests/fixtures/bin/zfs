@@ -950,16 +950,19 @@ if [ "$1" = "list" ] && contains_arg 'name,creation,userrefs' "$@"; then
 	if [ -n "${ZFSM_TEST_SNAPSHOT_COUNTS:-}" ]; then cat "$ZFSM_TEST_SNAPSHOT_COUNTS"; else printf '%s@root\t1700000300\t0\n%s/data@daily\t1700000400\t1\n%s/data@hourly\t1700000500\t0\n' "$last_arg" "$last_arg" "$last_arg"; fi
 	exit 0
 fi
-# zfs rewrite (OpenZFS 2.4+), its lines held back to its end unless stdbuf -oL (_STDBUF_O) runs it: ZFSM_TEST_REWRITE_FILES done, then _FAIL more
-# it can't do (or _ERRORS' lines), which end it with 26, a busy file's errno; _DIES=1 ends it with an exit code of its own instead, _DIES=kill with a signal.
+# zfs rewrite (OpenZFS 2.4+), its lines held back to its end unless stdbuf -oL (_STDBUF_O) runs it: ZFSM_TEST_REWRITE_FAIL files it
+# can't do (or _ERRORS' lines), which end it with 26, a busy file's errno, then _FILES done; _DIES=1 ends it with an exit code of its own instead, _DIES=kill with a signal.
 if [ "$1" = "rewrite" ]; then
 	[ "${ZFSM_TEST_NO_REWRITE:-0}" = 1 ] && { printf "unrecognized command 'rewrite'\n" >&2; exit 2; }
 	[ "$#" -eq 1 ] && [ "${ZFSM_TEST_REWRITE_HANG:-0}" = 1 ] && sleep 30
 	[ "$#" -eq 1 ] && { printf 'usage:\n\trewrite [-Prvx] [-o <offset>] [-l <length>] <directory|file ...>\n' >&2; exit 2; }
 	[ -n "${ZFSM_TEST_REWRITE_LOG:-}" ] && printf '%s\n' "$*" >> "$ZFSM_TEST_REWRITE_LOG"
+	bad=0
+	while [ "$bad" -lt "${ZFSM_TEST_REWRITE_FAIL:-0}" ]; do bad=$((bad + 1)); printf 'failed to open %s/busy%s: Text file busy\n' "$last_arg" "$bad" >&2; done
+	[ -n "${ZFSM_TEST_REWRITE_ERRORS:-}" ] && { bad=1; printf '%s' "$ZFSM_TEST_REWRITE_ERRORS" >&2; }
 	i=0
 	held=''
-	trap 'kill $!; exit 143' TERM
+	trap 'kill $!; trap - TERM; kill $$' TERM
 	while [ "$i" -lt "${ZFSM_TEST_REWRITE_FILES:-3}" ]; do
 		if [ "${_STDBUF_O:-}" = L ]; then printf '%s/file%s\n' "$last_arg" "$i"; else held="$held$last_arg/file$i
 "; fi
@@ -967,11 +970,8 @@ if [ "$1" = "rewrite" ]; then
 		[ "$i" = 1 ] && [ -n "${ZFSM_TEST_REWRITE_PAUSE:-}" ] && { sleep "$ZFSM_TEST_REWRITE_PAUSE" & wait $!; }
 	done
 	printf '%s' "$held"
-	i=0
-	while [ "$i" -lt "${ZFSM_TEST_REWRITE_FAIL:-0}" ]; do i=$((i + 1)); printf 'failed to open %s/busy%s: Text file busy\n' "$last_arg" "$i" >&2; done
-	[ -n "${ZFSM_TEST_REWRITE_ERRORS:-}" ] && { i=1; printf '%s' "$ZFSM_TEST_REWRITE_ERRORS" >&2; }
 	case "${ZFSM_TEST_REWRITE_DIES:-0}" in 1) exit 9 ;; kill) kill -9 $$ ;; esac
-	[ "$i" = 0 ] || exit 26
+	[ "$bad" = 0 ] || exit 26
 	exit 0
 fi
 
@@ -1193,6 +1193,13 @@ fi
 if [ "$1" = "get" ] && contains_arg 'usedbysnapshots' "$@"; then
 	[ "${ZFSM_TEST_USEDBYSNAPSHOTS:-0}" = fail ] && { printf "cannot open '%s': permission denied\n" "$last_arg" >&2; exit 1; }
 	printf '%s\n' "${ZFSM_TEST_USEDBYSNAPSHOTS:-0}"
+	exit 0
+fi
+
+# ZFSM_TEST_AVAILABLE='<before> <after>': the free space, the second once zpool sync has made ZFSM_TEST_SYNCED.
+if [ "$1" = "get" ] && contains_arg 'available' "$@"; then
+	[ -n "${ZFSM_TEST_AVAILABLE:-}" ] || { printf "cannot open '%s': permission denied\n" "$last_arg" >&2; exit 1; }
+	if [ -e "${ZFSM_TEST_SYNCED:-/nowhere}" ]; then printf '%s\n' "${ZFSM_TEST_AVAILABLE#* }"; else printf '%s\n' "${ZFSM_TEST_AVAILABLE% *}"; fi
 	exit 0
 fi
 
