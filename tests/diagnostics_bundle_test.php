@@ -342,6 +342,8 @@ $log_lines = array(
 	"tank/CanaryTk Fail could not all be taken over: cannot set property for 'tank/CanaryTk Fail/kid': permission denied",
 	'tank/CanaryTk Ro taken over from Sanoid and Syncoid; 1 copy below it set Read Only',
 	'tank/CanaryTk Kp taken over from Sanoid and Syncoid, with 2 dataset(s) below it; 3 copies below it set Read Only; 14 of their snapshots join Keep',
+	// Again: what it moved, then what it rolled back, those names not quoted.
+	"tank/CanaryTk Ag taken over from Sanoid and Syncoid; moved 'tank/CanaryMv Ag' to 'tank/CanaryMv Under/CanaryTk Ag'; rolled back tank/CanaryMv Ah (4 KiB), hostpool/CanaryHostDir/CanaryHm Ai on server canaryhostbox (12.5 MiB)",
 	"tank/CanaryTk Nt was not taken over: the Sanoid and Syncoid snapshots of tank/CanaryTk Nt/a b could not join Keep: cannot set property for 'tank/CanaryTk Nt/a b@autosnap_2026-12-01_00:00:01_daily': permission denied",
 	"tank/CanaryDs One was not taken over: a bookmark of tank/CanaryDs One@syncoid_CanaryHost_2026-12-01:00:00:01-GMT00:00 could not be made: cannot create bookmark 'tank/CanaryDs One#syncoid_CanaryHost_2026-12-01:00:00:01-GMT00:00': permission denied",
 	"tank/CanaryTk Rf could not be taken over: tank/CanaryTk Rf/copy could not be set Read Only: cannot set property for 'tank/CanaryTk Rf/copy': permission denied",
@@ -842,6 +844,8 @@ has('Rolled back ?'.$hm('Rb').'? to ?'.$hm('Rb').'@'.$token('CanaryHmSnap').'?'.
 	'and one it rolled back there');
 has('tank/'.$token('CanaryHm Src').' taken over, but ?'.$hm('Busy').'?'.$box.' did not move: cannot rename ?'.$hm('Busy').'?: permission denied. It is unmounted and Read Only where it was. '
 	.'The first scheduled copy of ?tank/'.$token('CanaryHm Src')."? may send everything\n", $log, 'and one that did not move there, with why');
+has('tank/'.$token('CanaryTk Ag').' taken over from Sanoid and Syncoid; moved ?'.$mv('Ag').'? to ?tank/'.$token('CanaryMv Under').'/'.$token('CanaryTk Ag').'?; rolled back '.$mv('Ah').' (4 KiB), '.$hm('Ai').$box." (12.5 MiB)\n", $log,
+	'and what Take Over Again moved and rolled back, here and there, with how much each had changed');
 $rp = 'hostpool/'.$token('CanaryHostDir').'/'.$token('CanaryRp Copy');
 has('Replication of tank/'.$ds.' to '.$rp.$box.' replaces the copy, which no longer matched; the old copy is now hostpool/'.$token('CanaryHostDir').'/'.$token('CanaryRp Copy_replaced_20261216_2015')."\n", $log,
 	'a copy renamed aside on a ZFS host: each name is a token, spaces and all, and its server too');
