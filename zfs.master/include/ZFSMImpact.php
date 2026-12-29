@@ -232,14 +232,15 @@ function zfsmUnescapeMount($field) {
 	return preg_replace_callback('/\\\\([0-7]{3})/', function($match) { return chr(octdec($match[1])); }, $field);
 }
 
-// [filesystem type, source, root inside that filesystem, mount point] for each mountinfo line.
+// [filesystem type, source, root inside that filesystem, mount point, device, the peer groups it shares mounts with or takes them from] for each mountinfo line.
 function zfsmMountinfoRows($mountinfo) {
 	$rows = array();
 	foreach (zfsmLines($mountinfo) as $line) {
 		$sides = explode(' - ', $line, 2);
 		$after = explode(' ', $sides[1] ?? '');
 		$before = explode(' ', $sides[0]);
-		if (isset($after[1])) $rows[] = array($after[0], zfsmUnescapeMount($after[1]), zfsmUnescapeMount($before[3] ?? ''), zfsmUnescapeMount($before[4] ?? ''));
+		preg_match_all('/ (?:shared|master):(\d+)/', $sides[0], $groups);
+		if (isset($after[1])) $rows[] = array($after[0], zfsmUnescapeMount($after[1]), zfsmUnescapeMount($before[3] ?? ''), zfsmUnescapeMount($before[4] ?? ''), $before[2] ?? '', $groups[1]);
 	}
 	return $rows;
 }
@@ -278,16 +279,25 @@ function zfsmReadContainerNames() {
 	return $result['code'] === 0 ? zfsmContainerNames($result['output'] ?? '') : array();
 }
 
-// '' when the namespace does not use the dataset; null when its mountinfo can't be read, as when the process just exited.
-function zfsmNamespaceUser($base, $pid, $command, $dataset, $shares) {
+// How a process that uses something is named: by its container when it has one. smbd names itself smbd[<address>, which Linux cuts to 15 characters: what is
+// left can be another computer's address.
+function zfsmProcessName($base) {
 	static $containers = null;
+	if (preg_match('~(?:/docker/|docker-)([a-f0-9]{64})~', (string)@file_get_contents($base.'/cgroup'), $match) !== 1) {
+		$command = zfsmSafeText(trim((string)@file_get_contents($base.'/comm')));
+		$pid = (int)basename($base);
+		return zfsmStartsWith($command, 'smbd[') ? 'a computer on the network (process smbd, pid '.$pid.')' : 'process '.$command.' (pid '.$pid.')';
+	}
+	if ($containers === null) $containers = zfsmReadContainerNames();
+	return 'container '.($containers[$match[1]] ?? substr($match[1], 0, 12));
+}
+
+// '' when the namespace does not use the dataset; null when its mountinfo can't be read, as when the process just exited.
+function zfsmNamespaceUser($base, $dataset, $shares) {
 	$mountinfo = @file_get_contents($base.'/mountinfo');
 	if ($mountinfo === false) return null;
 	$how = zfsmMountinfoHasDataset($mountinfo, $dataset) ? 'has it mounted' : (zfsmMountinfoHasShare($mountinfo, $shares) ? 'may be using it through /mnt/user' : '');
-	if ($how === '') return '';
-	if (preg_match('~(?:/docker/|docker-)([a-f0-9]{64})~', (string)@file_get_contents($base.'/cgroup'), $match) !== 1) return 'process '.$command.' (pid '.$pid.') '.$how;
-	if ($containers === null) $containers = zfsmReadContainerNames();
-	return 'container '.($containers[$match[1]] ?? substr($match[1], 0, 12)).' '.$how;
+	return $how === '' ? '' : zfsmProcessName($base).' '.$how;
 }
 
 // The mountpoints under a dataset plus their /mnt/user views, and the share views alone: [paths, shares]; null when zfs can't list them.
@@ -304,14 +314,38 @@ function zfsmDatasetPaths($dataset) {
 	return array($paths, $shares);
 }
 
-// A host process whose working directory or an open file is under $paths; '' when it has none.
-function zfsmProcessUser($base, $pid, $command, $paths) {
+// Whether $at is under one of $names, and in the folder that name comes with, '' for none: through /mnt/user, a file of that name can be on another disk.
+function zfsmUnderName($at, $names) {
+	foreach ($names as $name => $folder) {
+		$real = zfsmPathMoved($at, $name, $folder);
+		if ($real !== null && ($folder === '' || file_exists($real))) return true;
+	}
+	return false;
+}
+
+// A process whose working directory or an open file is under $names (zfsmUnderName), as its namespace has them; '' when it has none.
+function zfsmProcessUser($base, $names) {
 	$links = array(@readlink($base.'/cwd'));
-	foreach (array_slice(glob($base.'/fd/*', GLOB_NOSORT) ?: array(), 0, 4096) as $fd) $links[] = @readlink($fd);
+	foreach (glob($base.'/fd/*', GLOB_NOSORT) ?: array() as $fd) $links[] = @readlink($fd);
 	foreach ($links as $link) {
-		if (is_string($link) && zfsmUnderAny($link, $paths)) return 'process '.$command.' (pid '.$pid.') is using '.zfsmSafeText($link);
+		if (!is_string($link) || !zfsmUnderName($link, $names)) continue;
+		// Unraid's own process for /mnt/user opens each file there for the program that asked for it: never one to stop.
+		return trim((string)@file_get_contents($base.'/comm')) === 'shfs' ? zfsmSafeText($link).' is open through /mnt/user' : zfsmProcessName($base).' is using '.zfsmSafeText($link);
 	}
 	return '';
+}
+
+// Each process but this one, its /proc folder => its mount namespace; a null when $seconds ran out before the last.
+function zfsmProcesses($seconds, $proc) {
+	$deadline = microtime(true) + $seconds;
+	foreach (glob($proc.'/[0-9]*', GLOB_ONLYDIR) ?: array() as $base) {
+		if (microtime(true) > $deadline) {
+			yield $base => null;
+			return;
+		}
+		$namespace = @readlink($base.'/ns/mnt');
+		if ((int)basename($base) !== getmypid() && $namespace !== false) yield $base => $namespace;
+	}
 }
 
 // Who is using a dataset: containers holding it, and host processes with files open under it. Best effort.
@@ -319,29 +353,99 @@ function zfsmDatasetUsers($dataset, $proc = '/proc') {
 	$listed = zfsmDatasetPaths($dataset);
 	list($paths, $shares) = $listed ?? array(array(), array());
 	$self = @readlink('/proc/self/ns/mnt');
-	$deadline = microtime(true) + 3;
 	$seen_namespaces = array();
 	$users = $listed === null ? array('(zfs could not list its mountpoints, so open files were not checked)') : array();
-	foreach (glob($proc.'/[0-9]*', GLOB_ONLYDIR) ?: array() as $base) {
-		if (microtime(true) > $deadline) {
-			$users[] = '(stopped looking after 3 seconds, there may be more)';
-			break;
-		}
-		$pid = (int)basename($base);
-		$namespace = @readlink($base.'/ns/mnt');
-		if ($pid === getmypid() || $namespace === false || isset($seen_namespaces[$namespace])) continue;
-		$command = zfsmSafeText(trim((string)@file_get_contents($base.'/comm')));
-		if ($namespace === $self) {
-			$users[] = zfsmProcessUser($base, $pid, $command, $paths);
-			continue;
-		}
-		$user = zfsmNamespaceUser($base, $pid, $command, $dataset, $shares);
+	foreach (zfsmProcesses(3, $proc) as $base => $namespace) {
+		if ($namespace === null) $users[] = '(stopped looking after 3 seconds, there may be more)';
+		if ($namespace === $self) $users[] = zfsmProcessUser($base, array_fill_keys($paths, ''));
+		if ($namespace === null || $namespace === $self || isset($seen_namespaces[$namespace])) continue;
+		$user = zfsmNamespaceUser($base, $dataset, $shares);
 		// Marked seen only once read, so a process that just exited leaves its namespace to the next one in it.
 		if ($user === null) continue;
 		$seen_namespaces[$namespace] = true;
 		$users[] = $user;
 	}
 	return array_values(array_unique(array_filter($users, function($user) { return $user !== ''; })));
+}
+
+// $path as it is named where $from is $to; null when it is not at or below $from.
+function zfsmPathMoved($path, $from, $to) {
+	$from = rtrim($from, '/');
+	return zfsmUnderAny($path, array($from)) ? rtrim($to, '/').substr($path, strlen($from)) : null;
+}
+
+// Where the folder $path is, as each mount table names it: its device => its path in that filesystem, and in the user shares when it can be in
+// one; null when it could not be read. $mounts: this process's rows.
+function zfsmMountPlace($path, $mounts) {
+	$device = @stat($path)['dev'] ?? null;
+	if ($device === null) return null;
+	// Linux's own packing of major and minor (gnu_dev_major).
+	$device = ((($device >> 8) & 0xfff) | (($device >> 32) & ~0xfff)).':'.(($device & 0xff) | (($device >> 12) & ~0xff));
+	foreach ($mounts as $row) {
+		$inside = $row[4] === $device ? zfsmPathMoved($path, $row[3], $row[2]) : null;
+		if ($inside !== null) return array($device => $inside) + array_filter(array('fuse.shfs' => zfsmShareViews(array($path))[0] ?? ''));
+	}
+	return null;
+}
+
+// How the folder $path, which is at $place (zfsmMountPlace), shows among a namespace's $mounts: [each mount point that is it or part of it => how,
+// its names below the others (zfsmUnderName), each of those others but the user shares => its peer groups].
+function zfsmPlaceSeen($mounts, $place, $path) {
+	$mounted = $names = $above = array();
+	foreach ($mounts as $row) {
+		$inside = $place[$row[4]] ?? $place[$row[0]] ?? null;
+		if ($inside === null) continue;
+		if (zfsmUnderAny($row[2], array($inside))) {
+			$mounted[$row[3]] = $row[0] === 'fuse.shfs' ? 'may be using it through /mnt/user' : 'has it or part of it mounted';
+			continue;
+		}
+		$below = zfsmPathMoved($inside, $row[2], $row[3]);
+		if ($below === null) continue;
+		$names[$below] = $row[0] === 'fuse.shfs' ? $path : '';
+		if ($row[0] !== 'fuse.shfs') $above[$row[3]] = $row[5];
+	}
+	return array($mounted, $names, $above);
+}
+
+// Which of a namespace's mounts $above the folder (zfsmPlaceSeen) would not show a dataset made in its place, as Docker mounts a folder by default => how. They
+// are in none of the peer groups of the server's own, $here; one just like the server's at the same place is a copy of it.
+function zfsmPlaceApart($above, $here) {
+	$groups = array_merge(array(), ...array_values($here));
+	$apart = array_filter($above, function($its, $at) use ($here, $groups) { return $its !== ($here[$at] ?? null) && !array_intersect($its, $groups); }, ARRAY_FILTER_USE_BOTH);
+	return array_fill_keys(array_keys($apart), 'has a folder above it mounted, and would find it empty');
+}
+
+// Who would lose the folder $path if a dataset took its place: what has it or part of it mounted, or a folder above it that would not show the dataset; a
+// disk image mounted from it; each process with a file open or its working directory in it. null when none was found and not all could be read in $seconds.
+function zfsmFolderUsers($path, $proc = '/proc', $seconds = 10) {
+	$mounts = zfsmMountinfoRows((string)@file_get_contents($proc.'/self/mountinfo'));
+	$place = zfsmMountPlace($path, $mounts);
+	if ($place === null) return null;
+	list($here, $names, $above) = zfsmPlaceSeen($mounts, $place, $path);
+	$names += array_fill_keys(array_keys($here), '');
+	$users = array_map(function($at) { return 'this server has it or part of it mounted at '.zfsmSafeText($at); }, array_keys($here));
+	// No process has an image's file open: Unraid mounts docker.img and libvirt.img so.
+	foreach (glob(zfsmStatePath('/sys/class/block').'/loop*/loop/backing_file') ?: array() as $loop) {
+		$image = rtrim((string)@file_get_contents($loop), "\n");
+		if (zfsmUnderName($image, $names)) $users[] = 'this server has a disk image mounted from '.zfsmSafeText($image);
+	}
+	$self = @readlink('/proc/self/ns/mnt');
+	$seen = array($self => $names);
+	foreach (zfsmProcesses($seconds, $proc) as $base => $namespace) {
+		if ($namespace === null) return $users ? array_merge(array_values($users), array('(stopped looking after '.$seconds.' seconds, there may be more)')) : null;
+		if (!isset($seen[$namespace])) {
+			$mountinfo = @file_get_contents($base.'/mountinfo');
+			if ($mountinfo === false) continue;
+			list($mounted, $seen[$namespace], $its) = zfsmPlaceSeen(zfsmMountinfoRows($mountinfo), $place, $path);
+			// A VM's namespace, and the Docker service's, starts as a copy of the server's, so what is mounted in both is not its own.
+			$mounted = array_diff_key($mounted, $here) + zfsmPlaceApart($its, $above);
+			if ($mounted) $users[$namespace] = zfsmProcessName($base).' '.reset($mounted);
+		}
+		$user = isset($users[$namespace]) ? '' : zfsmProcessUser($base, $seen[$namespace]);
+		if ($user !== '') $users[$namespace === $self ? $base : $namespace] = $user;
+	}
+	// A container that runs containers has a namespace for each.
+	return array_values(array_unique($users));
 }
 
 function zfsmActionLogLines($title, $answer) {
