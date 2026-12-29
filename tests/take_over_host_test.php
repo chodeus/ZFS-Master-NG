@@ -120,6 +120,12 @@ $sends = array_values(preg_grep('/^send (?!.*-n )/', $read('calls.log')));
 same(array(1, 1, 2), array(count(preg_grep('/ -i '.preg_quote('tank/data'.$sync('03'), '/').' tank\/data@auto-/', $sends)), count(preg_grep('/ -i '.preg_quote('tank/data/kid'.$sync('03'), '/').' tank\/data\/kid@auto-/', $sends)),
 	count(preg_grep('~^backup/cu/tank/data(/kid)?@auto-~', $read('box/marks')))), 'the next run sends each copy on box only the changes ('.$made[0].')');
 
+// Taken over again once the runs also made a copy on box of one Syncoid never copied: nothing is left to move, and none of the scheduled copies is named.
+file_put_contents($work.'/pool/datasets', "tank/data/plain\tfilesystem\n", FILE_APPEND);
+$made = zfsmScheduleCopiesMade($saved['0a0a0a0a'], $saved, $cfg, time() + 60, 30);
+same(array(true, 'No backup Syncoid made of tank/data or those below it can move to where the scheduled copies go, so there is nothing to take over again'),
+	array(in_array('backup/cu/tank/data/plain', $box_names(), true), $review()['error'] ?? ''), 'again, it names none of the scheduled copies on box ('.$made[0].')');
+
 // What the review says of copies on box that stay, each named with its server; nothing changes on box.
 $says = function($box_extra, $box_marks, $box_props = array()) use ($setup, $jobs, $job, $review) {
 	$setup($box_extra, $box_marks, $box_props);
@@ -138,8 +144,10 @@ same(array($c.' to backup/cu/tank/data on server box', 'tank/data on server box:
 $review_of = $says(array(), array($c.$sync('04')."\t104\t8"));
 same(array('', $c.' on server box: which of '.$c.' on server box and tank/data is a copy Syncoid made of the other is not clear: set the copy Read Only first; '.$c.'/kid on server box: below '.$c.', which stays'),
 	array($review_of['moves'], $review_of['stays']), 'one whose newest snapshot tank/data lacks is not told apart from it, as two here are not, and stays saying what to do');
-same('no scheduled copies of tank/data/kid go under a dataset on server box yet: Cancel, set Replication first, then Take Over', zfsmTakeOverMovePlace('tank/data/kid', array(), array(), 'x', 'box'),
-	'one on box whose dataset has no scheduled copies there names box');
+same(array(null, 'backup/b on server box: why', 'backup/a on server box (a copy of tank/data/kid)'),
+	array_merge(array(zfsmTakeOverMovePlace('tank/data/kid', array(), array(), 'x', 'box')),
+		array_values(array_intersect_key(zfsmTakeOverPlansSaid(array('box' => array(array(), array('backup/a' => array('tank/data/kid'), 'backup/a/x' => 'below backup/a, which stays', 'backup/b' => 'why'), array(), '')), $cfg), array('stays' => 0, 'unset' => 0)))),
+	'one on box whose dataset has no scheduled copies is named with box and its source, apart from those that stay for another reason');
 
 // Without sudo (zfs allow): a mounted copy stays, as backup can't unmount what root mounted; an unmounted one moves, the review naming the zfs allow line.
 putenv('ZFSM_TEST_HOST_UID=99');

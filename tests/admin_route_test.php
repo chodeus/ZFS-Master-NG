@@ -107,7 +107,7 @@ $routes = array(
 	'switchsnapshotwrong' => array('cmd' => 'switchsnapshot', 'snapshot' => 'tank/data@b', 'token' => 'stale'),
 	'switchsnapshotmarked' => array('cmd' => 'switchsnapshot', 'snapshot' => 'tank/data@b', 'token' => 'stale'),
 	'switchsnapshotkey' => array('cmd' => 'switchsnapshot', 'snapshot' => 'tank/data@b', 'passphrase' => 'secret'),
-	'takeover' => array('cmd' => 'takeover', 'zdataset' => 'tank/data', 'plan' => '3237e8a6cb2bbccb56e347a59d0cb0753497ea484361495586b74fa75823282d'),
+	'takeover' => array('cmd' => 'takeover', 'zdataset' => 'tank/data', 'plan' => '08a2b4f9d5d97e8e5c6805090b86fc671cd442437a6fba7b28620fc1a3aa3f55'),
 	'replicaremove' => array('cmd' => 'replicaremove', 'name' => 'old', 'list' => 'remotes', 'server' => 'old', 'folder_server' => ''),
 	'replicaremovehost' => array('cmd' => 'replicaremove', 'name' => 'box', 'list' => 'hosts', 'server' => '', 'folder_server' => 'box'),
 	'replicaremovewrong' => array('cmd' => 'replicaremove', 'name' => 'box', 'list' => 'keys', 'server' => ''),
@@ -332,7 +332,7 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 		'scheduledatasetwrong' => $answer === array('error' => 'Nothing was saved: Snapshots: set the time it starts at; tick at least one day. Replication: under Snapshots to keep, give a number up to 9999, periods such as 7d 4w 12m (h, d, w, m or y, each once), both, or nothing to keep all')
 			&& !is_file('/boot/config/plugins/zfs.master/schedules.json'),
 		'scheduledatasetserver' => $answer === array('error' => 'Nothing was saved: Replication: No server or host here is named gone') && !is_file('/boot/config/plugins/zfs.master/schedules.json'),
-		'previewschedules' => $answer === array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'date' => 1, 'keep' => '', 'note' => '', 'before' => '', 'after' => '', 'inherited' => 'Snapshot Every Dataset, which is off: no scheduled snapshots', 'warning' => null, 'skipped' => '', 'take_over' => false,
+		'previewschedules' => $answer === array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'date' => 1, 'keep' => '', 'note' => '', 'before' => '', 'after' => '', 'inherited' => 'Snapshot Every Dataset, which is off: no scheduled snapshots', 'warning' => null, 'skipped' => '', 'take_over' => false, 'take_over_again' => false,
 			'copies' => array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'date' => 1, 'keep' => '', 'copy_keeps' => '', 'under' => '', 'server' => '', 'servers' => array(), 'hosts' => array(), 'inherited' => 'Replicate Every Dataset, which is off: no scheduled copies', 'skipped' => ''),
 			'folders' => array('own' => array(), 'above' => array(), 'servers' => array(), 'hosts' => array())),
 		'schedulefolder' => $answer === array('error' => 'Nothing was saved: the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/nowhere')
@@ -355,8 +355,8 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 		'schedulefoldersoff' => ($answer['said'] ?? '') === 'Copy Every Dataset to a Folder is off; the copies it made stay'
 			&& strpos($answer['error'] ?? '', 'The schedules were saved, but Unraid\'s crontab could not be rebuilt (') === 0 && ($answer['schedules_html'] ?? null) === 'None yet',
 		'previewschedulesbad' => ($answer['failed'] ?? null) === array('request' => 'Invalid dataset name'),
-		'previewtakeover' => $answer === array('can_proceed' => true, 'below' => '', 'datasets' => array('tank/data'), 'read_only' => '', 'copies' => array(),
-			'keep' => 'Their 1 Sanoid or Syncoid snapshot joins the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes it as it ages past its rules: snapshot schedules (tank/data). None takes tank/data yet, so it stays until one does.', 'moves' => '', 'rollbacks' => '', 'stays' => '', 'along' => '', 'allow' => array(), 'moving' => array(), 'plan' => $routes['takeover']['plan']),
+		'previewtakeover' => $answer === array('can_proceed' => true, 'again' => false, 'below' => '', 'datasets' => array('tank/data'), 'marks' => array('tank/data'), 'read_only' => '', 'copies' => array(),
+			'keep' => 'Their 1 Sanoid or Syncoid snapshot joins the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes it as it ages past its rules: snapshot schedules (tank/data). None takes tank/data yet, so it stays until one does.', 'moves' => '', 'rollbacks' => '', 'stays' => '', 'unset' => '', 'along' => '', 'allow' => array(), 'moving' => array(), 'plan' => $routes['takeover']['plan']),
 		'takeover' => $answer === array('said' => 'tank/data taken over from Sanoid and Syncoid; 1 of their snapshots joins Keep', 'error' => '')
 			&& preg_match("/^tank\\/data\tzfs\\.master:takeover\t[0-9]+$/m", file_get_contents(getenv('ZFSM_TEST_REPL_DIR').'/props')) === 1
 			&& preg_match("/^tank\\/data@[^\t]+\tzfs\\.master:schedule\tsnapshots$/m", file_get_contents(getenv('ZFSM_TEST_REPL_DIR').'/props')) === 1,

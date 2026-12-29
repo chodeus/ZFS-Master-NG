@@ -36,7 +36,7 @@ function zfsmScheduleCoverRead($cfg, $wait, $more = array(), $read = 'zfsmReadWi
 }
 
 // $listed (zfsmScheduleCoverRead) by dataset as array(readonly, mountpoint, theirs: null unread, 'again' after Take Over, 'unread' then, a preview,
-// its ZFSM_SWITCH_MARK); lines that don't parse; those taken over with theirs, before that read. Under a Snapshots Prefix that starts as theirs, ours.
+// its ZFSM_SWITCH_MARK, whether taken over); lines that don't parse; those taken over with theirs, before that read. Under a Snapshots Prefix that starts as theirs, ours.
 function zfsmScheduleListed($listed) {
 	$rows = $errors = $automatic = $marks = $newest = $previews = $switches = array();
 	$own = zfsmScheduleOwnPrefix($listed);
@@ -55,6 +55,7 @@ function zfsmScheduleListed($listed) {
 	list($rows, $marked) = zfsmScheduleListedTheirs($rows, $marks, $automatic, $newest, $listed);
 	foreach ($previews as $zdataset => $preview) $rows[$zdataset][3] = $preview;
 	foreach ($switches as $zdataset => $switch) $rows[$zdataset][4] = $switch;
+	foreach ($marks as $zdataset => $mark) $rows[$zdataset][5] = ctype_digit($mark);
 	// Both reads fail a dataset they can't open: say so once.
 	return array($rows, array_values(array_unique($errors)), $marked);
 }

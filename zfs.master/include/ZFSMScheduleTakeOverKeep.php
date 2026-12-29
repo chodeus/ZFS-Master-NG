@@ -10,12 +10,14 @@ function zfsmTakeOverKeep($listed, $rows, $datasets) {
 	$theirs = zfsmTakeOverLeftovers($listed, $datasets);
 	$by = $owners = $runs = array();
 	foreach ($datasets as $zdataset) {
+		// One taken over before may have none left.
+		if (!$theirs[$zdataset]) continue;
 		$owner = $owners[$zdataset] = zfsmTakeOverKeepOwner($zdataset, $rows[$zdataset], $read['valid'], $listed['name']);
 		$runs[$zdataset] = $owner ?? zfsmTakeOverKeepSnapshots($zdataset, $rows[$zdataset], $read['valid'], $listed['name']);
 		$by[$zdataset] = array($owner === null ? ZFSM_KEEP_SNAPSHOTS : zfsmKeepTag($owner['server'], $owner['dest']), $theirs[$zdataset]);
 	}
 	$synced = array_merge(...array_map('zfsmTakeOverSyncoidNewest', array_values($theirs)));
-	return array($by, zfsmTakeOverKeepSaid(count(array_merge(...array_column($by, 1))), $owners, $runs, $synced !== array()));
+	return array($by, !$by ? '' : zfsmTakeOverKeepSaid(count(array_merge(...array_column($by, 1))), $owners, $runs, $synced !== array()));
 }
 
 // The Sanoid and Syncoid snapshots of each of $datasets in $listed's names (zfsmScheduleTheirs), by dataset.

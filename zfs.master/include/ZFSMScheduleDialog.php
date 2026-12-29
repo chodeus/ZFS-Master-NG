@@ -12,7 +12,7 @@ function zfsmScheduleDialogFields($job) {
 }
 
 // The dialog's start: $zdataset's own snapshot schedule with its note, both parts' commands, what Default follows, its warning or why no run takes it
-// ('' when one can), whether Take Over lifts the warning, its copies and its folder copies.
+// ('' when one can), whether Take Over lifts the warning or is offered again, its copies and its folder copies.
 function zfsmScheduleDialogPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT) {
 	if (!zfsmValidDatasetName($zdataset)) return zfsmFailure('request', 'Invalid dataset name');
 	$read = zfsmScheduleRead();
@@ -26,7 +26,7 @@ function zfsmScheduleDialogPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_
 	$commands = zfsmScheduleCommandsOf($job ?? array()) ?: zfsmScheduleCommandsOf(reset($copies) ?: array());
 	return zfsmScheduleDialogFields($job) + array('note' => $job['note'] ?? '', 'before' => $commands['before'] ?? '', 'after' => $commands['after'] ?? '', 'inherited' => zfsmScheduleFollowedText(zfsmScheduleFollowed($zdataset, array_diff_key($read['valid'], $own)), $zdataset),
 		'warning' => $row === null ? null : zfsmScheduleSkippedWarning($zdataset, $row), 'skipped' => $row === null ? zfsmScheduleSnapshotNot($zdataset, $listed) : '',
-		'take_over' => $row !== null && zfsmTakeOverLifts($zdataset, $row),
+		'take_over' => $row !== null && zfsmTakeOverLifts($zdataset, $row), 'take_over_again' => $row !== null && zfsmTakeOverAgain($zdataset, $row, $read['valid']),
 		'copies' => zfsmScheduleDialogCopies($zdataset, $read['valid'], $listed), 'folders' => zfsmScheduleDialogFolders($zdataset, $read['valid'], $row, $cfg, $wait));
 }
 

@@ -8,7 +8,7 @@ define('ZFSM_TAKE_OVER_STATE', array('list', '-H', '-p', '-o', 'name,type,writte
 define('ZFSM_TAKE_OVER_UNDONE', array('why' => '', 'settled' => false, 'unmounted' => array(), 'set' => array(), 'rolled' => array(), 'moved' => false));
 
 // $copies (copy => source; zfsmTakeOverSeen's: $seen of copies, $sources of sources, apart as a host may name one as here) on $on, of $datasets listed as $rows, by where $jobs put
-// copies, but $held (=> why): array(each that moves => array(its source, where, Copy Under, sources below it scheduled copies add to, its newest snapshots, zfsmTakeOverChanged's), each that stays => why, each taken along => why its source's scheduled copies there go elsewhere or can't add to it, or '').
+// copies, but $held (=> why): array(each that moves => array(its source, where, Copy Under, sources below it scheduled copies add to, its newest snapshots, zfsmTakeOverChanged's), each that stays => why, or array(its source) when no scheduled copies of that go anywhere, each taken along => why its source's scheduled copies there go elsewhere or can't add to it, or '').
 function zfsmTakeOverMovesPlan($copies, $seen, $sources, $rows, $datasets, $jobs, $cfg, $on = array('server' => ''), $held = array()) {
 	$tops = array_filter($copies, function($source) use ($datasets) { return in_array($source, $datasets, true); });
 	$name = zfsmNewSnapshotName($cfg, time());
@@ -20,7 +20,7 @@ function zfsmTakeOverMovesPlan($copies, $seen, $sources, $rows, $datasets, $jobs
 			continue;
 		}
 		$changed = array();
-		$why = $held[$copy] ?? (is_string($place) ? $place : zfsmTakeOverMoveWhy($copy, $source, $place, $copies, $seen, $sources, $jobs, $cfg, $on, $changed));
+		$why = $held[$copy] ?? (is_string($place) ? $place : ($place === null ? array($source) : zfsmTakeOverMoveWhy($copy, $source, $place, $copies, $seen, $sources, $jobs, $cfg, $on, $changed)));
 		if ($why === '') $moves[$copy] = array($source, $place[0], $place[1], array(), zfsmTakeOverNewestOf($copy, $copies, $seen), $changed);
 		else $stays[$copy] = $why;
 	}
@@ -39,14 +39,12 @@ function zfsmTakeOverNewestOf($copy, $copies, $seen) {
 }
 
 // Where the scheduled copies of $source, listed as $row, go on $server ('' here) once taken over: the copies job it follows, whose run then takes
-// it with a snapshot named $name (zfsmScheduleTakes), or a repeat of its own sends there. Why a copy of it there can't move when none go there.
+// it with a snapshot named $name (zfsmScheduleTakes), or a repeat of its own sends there. Null when none go anywhere yet; why a copy of it there can't move when they go to another server.
 function zfsmTakeOverMovePlace($source, $row, $jobs, $name, $server = '') {
 	$job = zfsmScheduleFollowed($source, $jobs, 'zfsmScheduleCopiesUnder');
 	$own = function($other) use ($job, $source) { return zfsmScheduleCopiesOwnRepeat($job, $other, $source); };
 	$takes = $job !== null && (zfsmScheduleTakes($job, $jobs, $source, zfsmTakeOverRow($row), $name) || array_filter($jobs, $own));
-	if (!$takes || !zfsmScheduleRepeats($job['every'])) {
-		return 'no scheduled copies of '.$source.' go under a dataset on '.($server === '' ? 'this server' : 'server '.$server).' yet: Cancel, set Replication first, then Take Over';
-	}
+	if (!$takes || !zfsmScheduleRepeats($job['every'])) return null;
 	if ($job['server'] !== $server) return 'the scheduled copies of '.$source.' go to '.($job['server'] === '' ? 'this server' : 'server '.$job['server']).', and a copy can\'t move to another server';
 	return array(zfsmScheduleCopiesDest($job, $source), $job['dest']);
 }
@@ -256,9 +254,9 @@ function zfsmTakeOverBelow($moves, $stays, $below, $tops, $seen, $sources) {
 			continue;
 		}
 		$landing = $moves[$at][1].substr($copy, strlen($at));
-		$why = is_string($place) ? '' : ($place[0] !== $landing ? 'the scheduled copies of '.$tops[$copy].' go to '.$place[0] : zfsmTakeOverNotOn($copy, $tops[$copy], $seen, $sources));
+		$why = !is_array($place) ? '' : ($place[0] !== $landing ? 'the scheduled copies of '.$tops[$copy].' go to '.$place[0] : zfsmTakeOverNotOn($copy, $tops[$copy], $seen, $sources));
 		if ($why === '') {
-			if (!is_string($place)) $moves[$at][3][] = $tops[$copy];
+			if (is_array($place)) $moves[$at][3][] = $tops[$copy];
 			continue;
 		}
 		// Below a copy there already, it stays where it is too.
