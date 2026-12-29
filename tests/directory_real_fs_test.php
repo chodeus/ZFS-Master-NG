@@ -400,12 +400,14 @@ foreach (array(true, false) as $its_own) {
 	for ($i = 0; $i < 100 && trim((string)@file_get_contents('/proc/'.$pid.'/comm')) !== 'shfs'; $i++) usleep(50000);
 	if ($its_own) file_put_contents($work.'/docker/'.$db.'.pid', $pid."\n", FILE_APPEND);
 	$opened[] = array_keys(zfsmConvertPreview($target, 'tank')['stop'] ?? array());
+	$GLOBALS['zfsm_feed'] = array();
 	$result = convertDirectory($target, 'tank', true, $db.','.$web);
 	proc_terminate($shfs);
 	proc_close($shfs);
-	$opened[] = array(reset($result['failed']), $told() === $both);
+	$opened[] = array(reset($result['failed']), $told() === $both, in_array('directory_copy', array_column($GLOBALS['zfsm_feed'], 0), true));
 }
-check($opened === array(array($db, $web), array(false, true), array($db, $web), array($undone.$in_use.$target.'/sub dir/file is open through /mnt/user', true)) && untouched($target, $mount, $root), 'a file open through the user shares: '.json_encode($opened));
+// The second stops before the copy.
+check($opened === array(array($db, $web), array(false, true, true), array($db, $web), array($undone.$in_use.$target.'/sub dir/file is open through /mnt/user', true, false)) && untouched($target, $mount, $root), 'a file open through the user shares: '.json_encode($opened));
 // The convert fails: they start again, on the folder as it was. One that can't stop ends it.
 $contains($app);
 file_put_contents($work.'/docker/'.$db.'.stop', 'permission denied');
