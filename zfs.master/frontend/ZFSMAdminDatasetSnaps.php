@@ -285,17 +285,21 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
 		const blocked = preview.error || !preview.can_proceed || (newer.length > 0 && !destructive);
 		let heading = 'This discards every change made after the snapshot and cannot be undone.';
 		if (newer.length) heading += destructive ? ' Rolling back also destroys these newer items:' : ' These newer items block it. Turn on Destructive Mode in ZFS Master NG settings to destroy them as part of the rollback:';
+		const use = blocked ? {html: '', options: {}, send: {}} : zfsmRollbackUse(preview);
 		const options = {
 			title: '<strong>Rollback Snapshot<br>'+escapeHtml(snapshot)+'</strong>',
 			icon: blocked ? 'error' : 'warning',
-			html: zfsmImpactHtml(preview, heading),
+			html: zfsmImpactHtml(preview, heading)+use.html,
+			...use.options,
 			showConfirmButton: !blocked,
 			confirmButtonText: "Rollback",
 			showCancelButton: true
 		};
 		Swal2.fire(options).then((result) => {
 			if (!result.isConfirmed) return;
-			showResult('Rollback Result', $.post('<?=$urlzmadmin?>',{cmd: 'rollbacksnapshot', 'snapshot': snapshot, 'destroy_newer': newer.length ? 1 : 0, 'token': preview.token, 'csrf_token': zfsm_csrf_token}));
+			showResult('Rollback Result', $.post('<?=$urlzmadmin?>',{cmd: 'rollbacksnapshot', 'snapshot': snapshot, 'destroy_newer': newer.length ? 1 : 0, 'token': preview.token, ...use.send, 'csrf_token': zfsm_csrf_token}));
+			// Its result takes this one's place.
+			if (use.send.stop) Swal2.fire({title: 'Rolling back', html: 'What uses the dataset stops first. This can take a few minutes, and a notification says when it is done.', showConfirmButton: false, allowOutsideClick: false, allowEscapeKey: false, didOpen: () => Swal2.showLoading()});
 		});
 	});
   }

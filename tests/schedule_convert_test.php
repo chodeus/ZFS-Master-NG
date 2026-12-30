@@ -240,19 +240,19 @@ same(array(true, 'VMs forced off, as they did not shut down in time: Debian, Win
 // Containers a convert that was killed left stopped start as the next run of any schedule begins, but one that runs by now; not while a convert goes on, nor before Docker does.
 $id = function($letter) { return str_repeat($letter, 64); };
 $there = array('level' => 0, 'place' => PHP_INT_MAX, 'wait' => 0, 'on' => '', 'keeps' => true, 'since' => '2026-12-01T00:00:00Z');
-$kept = zfsmConvertKept($app.'/films');
+$kept = zfsmStopsKept($app.'/films');
 $leave = function() use ($work, $id, $kept, $there, $app) {
 	exec('rm -rf '.escapeshellarg($work.'/docker').'/*');
 	foreach (array('a' => 'db', 'b' => 'web') as $letter => $name) file_put_contents($work.'/docker/'.$id($letter), 'false false bridge 2026-12-01T00:00:00Z '.$name."\n");
 	touch($work.'/docker/'.$id('b').'.up');
-	file_put_contents($kept, zfsmJson(array($app.'/films', $app.'/films_zfsm_tmp_20261230010203', 'tank/app/films', array($id('a') => array('name' => 'db') + $there, $id('b') => array('name' => 'web') + $there))));
+	file_put_contents($kept, zfsmJson(array($app.'/films', $app.'/films_zfsm_tmp_20261230010203', 'tank/app/films', array($id('a') => array('name' => 'db') + $there, $id('b') => array('name' => 'web') + $there), 'convert')));
 };
 $log = function() use ($work, $read) { return $read('docker/log'); };
 $leave();
 touch($work.'/docker/down');
 $run($job);
 same(array(array(), true), array($log(), is_file($kept)), 'not before Docker answers');
-$lock = zfsmJobLock(zfsmConvertTurnFile(), true, LOCK_SH);
+$lock = zfsmJobLock(zfsmStopsLockFile(), true, LOCK_SH);
 unlink($work.'/docker/down');
 $run($job);
 same(array(array(), true), array($log(), is_file($kept)), 'nor while any convert goes on');
@@ -272,7 +272,7 @@ $leave();
 $run($job);
 same(array(array('start db'), false), array($log(), is_file($kept)), 'one that stopped no VM');
 exec('rm -rf '.escapeshellarg($work.'/docker').'/*');
-file_put_contents($kept, zfsmJson(array($app.'/films', $app.'/films_zfsm_tmp_20261230010203', 'tank/app/films', $its)));
+file_put_contents($kept, zfsmJson(array($app.'/films', $app.'/films_zfsm_tmp_20261230010203', 'tank/app/films', $its, 'convert')));
 $run($job);
 same(array(array(), true), array($log(), is_file($kept)), 'VMs, not before libvirt answers');
 unlink($work.'/vms/down');

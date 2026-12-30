@@ -319,11 +319,16 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			exit 0
 		fi
 		# The busy explainer's read of a dataset's mountpoints (include/ZFSMImpact.php zfsmDatasetPaths), when no ZFSM_TEST_USERS_* knob answers it.
-		if [ "$7" = name,mountpoint ] && [ "$3" = -r ] && [ -z "${ZFSM_TEST_USERS_MOUNT:-}" ] && [ "${ZFSM_TEST_USERS_LIST_FAIL:-0}" != 1 ]; then
-			awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1 { print }' "$R/datasets" | while IFS="$(printf '\t')" read -r n type _; do
+		if { [ "$3 $7" = '-r name,mountpoint' ] || [ "$3 $6" = '-t name,mountpoint' ]; } && [ -z "${ZFSM_TEST_USERS_MOUNT:-}" ] && [ "${ZFSM_TEST_USERS_LIST_FAIL:-0}" != 1 ]; then
+			awk -F'\t' -v d="$last_arg" -v below="$3" '$1 == d || below == "-r" && index($1, d "/") == 1 { print }' "$R/datasets" | while IFS="$(printf '\t')" read -r n type _; do
 				[ "$type" = volume ] && { [ "$5" = filesystem ] || printf '%s\t-\n' "$n"; continue; }
 				printf '%s\t%s\n' "$n" "$(inherited "$n" mountpoint "/mnt/$n")"
 			done
+			exit 0
+		fi
+		# Rollback's read of a dataset's own snapshots and bookmarks (include/ZFSMImpact.php zfsmRollbackPreview).
+		if [ "$4 $5 $9" = '-d 1 name,createtxg' ]; then
+			awk -F'\t' -v d="$last_arg" 'index($1, d "@") == 1 || index($1, d "#") == 1 { print $1 "\t" $3 }' "$R/marks"
 			exit 0
 		fi
 		# Each filesystem's folder and whether it is mounted (zfsmFilesystemMounts), when no ZFSM_TEST_FILESYSTEM_MOUNT answers it.
@@ -1067,7 +1072,7 @@ if [ "$1" = "list" ] && contains_arg 'name,createtxg' "$@"; then
 	exit 0
 fi
 
-if [ "$1" = "list" ] && contains_arg 'name,mountpoint' "$@" && contains_arg '-r' "$@" && [ "${ZFSM_TEST_USERS_LIST_FAIL:-0}" = 1 ]; then
+if [ "$1" = "list" ] && contains_arg 'name,mountpoint' "$@" && [ "${ZFSM_TEST_USERS_LIST_FAIL:-0}" = 1 ]; then
 	printf "cannot open '%s': simulated failure\n" "$last_arg" >&2
 	exit 1
 fi
