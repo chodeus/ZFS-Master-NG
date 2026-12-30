@@ -365,9 +365,9 @@ $comes(array("$back\tmounted\tyes"));
 putenv('ZFSM_TEST_UNMOUNT_FAIL='.$back);
 same(array('canmount' => "cannot unmount '/mnt/$back': pool or dataset is busy. No process using it could be found; a reboot may clear a stale mount."), setDatasetProperty($back, 'canmount', 'off')['failed'], 'Off of a busy one says what uses it');
 putenv('ZFSM_TEST_UNMOUNT_FAIL');
-// Destroy with Force. $env: knobs, 'ZFSM_TEST_...' => value; $props: more of the pool's.
-$destroy = function($env = array(), $props = array(), $force = 1, $target = 'tank/data') use ($pool, $work) {
-	$pool('datasets', array("tank\tfilesystem", "tank/data\tfilesystem", "tank/data/child\tfilesystem", "tank/data/kept\tfilesystem", "tank/other\tfilesystem"));
+// Destroy with Force. $env: knobs, 'ZFSM_TEST_...' => value; $props: more of the pool's; $datasets: other ones.
+$destroy = function($env = array(), $props = array(), $force = 1, $target = 'tank/data', $datasets = array()) use ($pool, $work) {
+	$pool('datasets', $datasets ?: array("tank\tfilesystem", "tank/data\tfilesystem", "tank/data/child\tfilesystem", "tank/data/kept\tfilesystem", "tank/other\tfilesystem"));
 	$pool('props', array_merge(array("tank/data\tmounted\tyes", "tank/data/child\tmounted\tyes", "tank/other\tmounted\tyes"), $props ?: array("tank/data/kept\tmounted\tyes")));
 	$pool('marks', array("tank/data@daily\t100\t1000\t1"));
 	@unlink($work.'/calls.log');
@@ -394,12 +394,48 @@ same(array(array('succeeded' => array(), 'failed' => array('tank/data' => 'Nothi
 $legacy = array("tank/data/kept\tmounted\tyes", "tank/data/kept\tmountpoint\tlegacy");
 $answer = $destroy(array(), $legacy);
 same(array(true, array(), array()), array(strpos($answer['failed']['tank/data'], 'Nothing was destroyed: it is in use. ') === 0, $ran('unmount'), $destroyed()), 'a legacy one held stops it too, with none unmounted: it could not be mounted again');
+// A VM's mounts are a copy of the server's that follows them.
+file_put_contents($proc.'/self/mountinfo', "45 1 0:2 /mnt /mnt rw shared:1 - rootfs rootfs rw\n60 45 0:50 / /mnt/kept rw shared:9 - zfs tank/data/kept rw\n");
+file_put_contents($proc.'/4100077/mountinfo', "70 1 0:2 /mnt /mnt rw master:1 - rootfs rootfs rw\n71 70 0:50 / /mnt/kept rw master:9 - zfs tank/data/kept rw\n");
+same(array(array('tank/data' => 0), array()), array($destroy(array(), $legacy)['succeeded'], $ran('unmount')), 'one with a copy of the server\'s mounts holds none');
+file_put_contents($proc.'/self/mountinfo', '');
 file_put_contents($proc.'/4100077/mountinfo', "90 1 0:50 / /x rw - zfs tank/other rw\n");
 $answer = $destroy();
 same(array(array('tank/data' => 0), array('destroy -r -f tank/data'), 'yes'), array($answer['succeeded'], $destroyed(), $state('mounted', array('tank/other'))['tank/other']), 'one that holds another dataset does not, and that one stays mounted');
 $answer = $destroy(array('ZFSM_TEST_UNMOUNT_FAIL' => 'tank/data'));
 same(array(array('succeeded' => array(), 'failed' => array('tank/data' => "Nothing was destroyed: cannot unmount '/mnt/tank/data': pool or dataset is busy. No process using it could be found; a reboot may clear a stale mount.")), $as_was, array()),
 	array($answer, $state('mounted', $left), $destroyed()), 'nor is one destroyed when one can\'t be unmounted');
+// zfs unmount of tank/data takes the child mounted elsewhere too.
+same(array(array('tank/data' => 0), array('unmount -f tank/data')), array($destroy(array(), array("tank/data/child\tmountpoint\t/mnt/a"))['succeeded'], $ran('unmount')), 'a child mounted in a folder that sorts first');
+// A volume, as a VM's disk is, that a process has open.
+mkdir($work.'/root/dev/zvol/tank/data', 0700, true);
+symlink('../../../../zd16', $work.'/root/dev/zvol/tank/data/kept');
+mkdir($proc.'/4100077/fd', 0700);
+symlink('/dev/zd16', $proc.'/4100077/fd/9');
+$volume = array("tank\tfilesystem", "tank/data\tfilesystem", "tank/data/child\tfilesystem", "tank/data/kept\tvolume", "tank/other\tfilesystem");
+$answer = $destroy(array(), array(), 1, 'tank/data', $volume);
+same(array('Nothing was destroyed: it is in use. Using it now: process db (pid 4100077) is using /dev/zd16. Stop what uses it, then try again', 'yes', array()),
+	array($answer['failed']['tank/data'], $state('mounted', array('tank/data'))['tank/data'], $destroyed()), 'a volume in use stops it before a snapshot goes');
+symlink('/dev/zd160', $proc.'/4100077/fd/10');
+unlink($proc.'/4100077/fd/9');
+same(array('tank/data' => 0), $destroy(array(), array(), 1, 'tank/data', $volume)['succeeded'], 'another volume does not');
+$answers = array();
+foreach (array('/dev/zd16p1', '/dev/zd16', '/dev/zd160p1') as $device) {
+	file_put_contents($proc.'/self/mountinfo', "60 45 230:1 / /mnt/disks/My\\040Disk rw - ext4 $device rw\n");
+	$answer = $destroy(array(), array(), 1, 'tank/data', $volume);
+	$answers[$device] = array($answer['failed']['tank/data'] ?? '', $destroyed() === array());
+}
+file_put_contents($proc.'/self/mountinfo', '');
+same(array('/dev/zd16p1' => array('Nothing was destroyed: it is in use. Using it now: /dev/zd16p1 is mounted at /mnt/disks/My Disk. Stop what uses it, then try again', true),
+	'/dev/zd16' => array('Nothing was destroyed: it is in use. Using it now: /dev/zd16 is mounted at /mnt/disks/My Disk. Stop what uses it, then try again', true), '/dev/zd160p1' => array('', false)),
+	$answers, 'nor is one destroyed whose volume holds a mounted file system');
+same(array(array('tank/data' => 'Nothing was destroyed: whether something holds it could not be read (zfs could not list its mountpoints, so open files were not checked)'), array()),
+	array($destroy(array('ZFSM_TEST_USERS_LIST_FAIL' => 1))['failed'], $destroyed()), 'nothing is destroyed when who uses it could not be read');
+// Destroyed, but its schedules could not be removed.
+mkdir($work.'/root/boot/config/plugins/zfs.master', 0700, true);
+file_put_contents(zfsmScheduleFile(), 'cut short');
+$answer = $destroy();
+same(array(array('tank/data' => 0), array('Schedules of tank/data'), false), array($answer['succeeded'], array_keys($answer['failed']), isset($answer['said'])), 'schedules that stay do not make it a destroy that failed');
 unset($GLOBALS['zfsm_root']);
 // Held by what was not seen: ZFS destroys every snapshot and each dataset it can. What is left is mounted again, and what is gone is said.
 $held = array('ZFSM_TEST_DESTROY_HELD' => 'tank/data/kept');

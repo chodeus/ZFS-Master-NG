@@ -375,10 +375,13 @@ $why = zfsmSwitchSteps(array(array('run' => array('rename', 'tank/data/nob', 'ta
 putenv('ZFSM_TEST_RENAME_FAIL');
 putenv('ZFSM_TEST_UNMOUNT_FAIL=tank/data/nob');
 $note = zfsmSwitchUndo(array(array('run' => array('unmount', 'tank/data/nob'), 'input' => null, 'left' => 'Left')), 'Why', array('folders' => array(), 'mounted' => array(), 'back' => ''));
+$over = array();
+$went = zfsmSwitchSteps(array(array('run' => array('unmount', 'tank/data/nob'), 'left' => 'Left')), array(), array('folders' => array(), 'mounted' => array(), 'back' => ''), $over);
 putenv('ZFSM_TEST_UNMOUNT_FAIL');
 proc_terminate($sleeper);
 proc_close($sleeper);
 same("Why. Nothing was switched. Left: cannot unmount '/mnt/tank/data/nob': pool or dataset is busy. Using it now: process sleep (pid $pid) is using $work/nobplace.", $note, 'what an undo leaves: who uses it');
+same(array('', array("Left: cannot unmount '/mnt/tank/data/nob': pool or dataset is busy. Using it now: process sleep (pid $pid) is using $work/nobplace.")), array($went, $over), 'and what a switch that goes on leaves: nothing to try again');
 same("cannot rename 'tank/data/nob': dataset is busy. Using it now: process sleep (pid $pid) is using $work/nobplace. Stop what uses it, then try again. Nothing was switched", $why, 'busy: who uses the step\'s dataset');
 // An undo that fails stops the rest, and is named: a rename's by the dataset it would move.
 foreach (array('ZFSM_TEST_DESTROY_FAIL=tank/data' => "tank/data (zfs destroy: cannot destroy 'tank/data': Input/output error)",

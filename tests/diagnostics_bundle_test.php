@@ -534,6 +534,12 @@ $log_lines = array(
 	zfsmActionLogLines('ZFS Discard Preview', array('said' => array('tank/CanaryMb One' => "not discarded, but not mounted: cannot mount '/mnt/tank/CanaryMb One': directory is not empty")))[0],
 	$action('ZFS Dataset Destroy', 'tank/CanaryMb One', 'Nothing was destroyed: it is in use. Using it now: container canarycontainer has it mounted. Stop what uses it, then try again'),
 	$action('ZFS Dataset Destroy', 'tank/CanaryMb One', "Nothing was destroyed: cannot unmount '/mnt/tank/CanaryMb One': pool or dataset is busy. Using it now: process canary_backup.sh (pid 9) is using /mnt/tank/CanaryMb One. Stop what uses it, then try again"),
+	$action('ZFS Dataset Destroy', 'tank/CanaryMb One', 'Nothing was destroyed: it is in use. Using it now: process canary_backup.sh (pid 9) is using /dev/zd16. Stop what uses it, then try again'),
+	$action('ZFS Dataset Destroy', 'tank/CanaryMb One', "Nothing was destroyed: cannot unmount '/mnt/tank/CanaryMb One': pool or dataset is busy. Using it now: container canarycontainer is using /up/CanaryMb One/CanaryMb Kid. Stop what uses it, then try again"),
+	$action('ZFS Dataset Destroy', 'tank/CanaryMb One', 'Nothing was destroyed: it is in use. Using it now: /dev/zd16p1 is mounted at /mnt/disks/CanaryMb Two; container canarycontainer has it mounted. Stop what uses it, then try again'),
+	$action('ZFS Dataset Destroy', 'tank/CanaryMb One', 'Nothing was destroyed: it is in use. Using it now: /dev/zd16p1 is mounted at /mnt/disks/CanaryMb Two. Stop what uses it, then try again'),
+	$action('ZFS Dataset Destroy', 'tank/CanaryMb One', 'Nothing was destroyed: whether something holds it could not be read (stopped looking after 30 seconds, there may be more)'),
+	$action('ZFS Dataset Destroy', 'tank/CanaryMb One', 'Nothing was destroyed: whether something holds it could not be read (zfs could not list its mountpoints, so open files were not checked)'),
 	zfsmActionLogLines('ZFS Dataset Destroy', array('said' => array('tank/CanaryMb One' => "not destroyed, but not mounted: cannot mount '/mnt/tank/CanaryMb One': directory is not empty")))[0],
 	zfsmActionLogLines('ZFS Dataset Destroy', array('said' => array('tank/CanaryMb One/CanaryMb Kid' => "not mounted, as 'tank/CanaryMb One' could not be mounted")))[0],
 	zfsmActionLogLines('ZFS Dataset Destroy', array('said' => array('tank/CanaryMb One' => 'not destroyed, but whether it is still mounted could not be read: zfs list failed (exit 1)')))[0],
@@ -1100,6 +1106,10 @@ foreach (array('Destroyed before it failed: tank/'.$token('CanaryMb Gone').', ta
 	$mb." failed: Nothing was destroyed: cannot unmount ?/mnt/$mb?: pool or dataset is busy. Using it now: process ".$token('canary_backup').".sh (pid 9) is using /mnt/$mb. Stop what uses it, then try again", $mb.": not destroyed, but not mounted: cannot mount ?/mnt/$mb?: directory is not empty",
 	'tank/'.$token('CanaryMb Two').': cannot mount ?/mnt/tank/'.$token('CanaryMb Two').'?: directory is not empty',
 	$mb.'/'.$token('CanaryMb Kid').": not mounted, as ?$mb? could not be mounted", $mb.': not destroyed, but whether it is still mounted could not be read: zfs list failed (exit 1)') as $said) has("ZFS Dataset Destroy: $said\n", $log, 'a failed destroy\'s notes keep their words');
+has("ZFS Dataset Destroy: $mb failed: Nothing was destroyed: it is in use. Using it now: process ".$token('canary_backup').".sh (pid 9) is using /dev/".$token('zd16').". Stop what uses it, then try again\n", $log, 'a volume\'s device ends before the full stop');
+has('Using it now: container '.$token('canarycontainer').' is using /'.$token('up').'/'.$token('CanaryMb One').'/'.$token('CanaryMb Kid').". Stop what uses it, then try again\n", $log, 'a path as a container has it is a folder\'s, names and all');
+foreach (array('; container '.$token('canarycontainer').' has it mounted', '') as $more) has('Using it now: /dev/'.$token('zd16p1').' is mounted at /mnt/disks/'.$token('CanaryMb Two')."$more. Stop what uses it, then try again\n", $log, 'a volume\'s file system');
+foreach (array('stopped looking after 30 seconds, there may be more', 'zfs could not list its mountpoints, so open files were not checked') as $why) has("$mb failed: Nothing was destroyed: whether something holds it could not be read ($why)\n", $log, 'who uses it could not be read');
 has("ZFS Discard Preview: $mb: not discarded, but not mounted: cannot mount ?/mnt/$mb?: directory is not empty\n", $log, 'and a failed discard\'s');
 has("ZFS Dataset Lock: $mb/".$token('CanaryMb Kid').": not mounted while ?$mb? is locked\n", $log, 'one below a locked one too');
 has("ZFS Dataset Lock: $mb: not locked, but whether it is still mounted could not be read: zfs list failed (exit 1)\n", $log, 'and a failed lock\'s');

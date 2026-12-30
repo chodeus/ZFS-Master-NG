@@ -8,7 +8,8 @@ function zfsmSwitchSteps($steps, $mount, $undo, &$said = array()) {
 	foreach ($steps as $step) {
 		$why = zfsmSwitchStep($step, $done);
 		if ($why === '') continue;
-		$why = zfsmBusyExplained($why, zfsmSwitchStepDataset($step['run']));
+		// The switch goes on past one with a 'left', so it is not done again.
+		$why = zfsmBusyExplained($why, zfsmSwitchStepDataset($step['run']), !isset($step['left']));
 		if (!isset($step['left'])) return zfsmSwitchUndo($done, $why, $undo);
 		$said[] = $step['left'].': '.rtrim($why, '. ').'.';
 	}

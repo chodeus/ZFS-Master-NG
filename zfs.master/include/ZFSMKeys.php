@@ -40,22 +40,24 @@ function lockDataset($zdataset) {
 	if (is_string($rows)) return zfsmFailure($zdataset, 'which datasets use its key could not be read: '.$rows);
 	$refusal = zfsmKeyRootRefusal($zdataset, 'lock', $rows);
 	if ($refusal !== '') return zfsmFailure($zdataset, $refusal);
-	// zfs unmount refuses one not mounted and takes those mounted below the one it names, legacy ones aside: each one not below one unmounted here.
-	$unmounted = array();
-	foreach (zfsmKeyUsers($rows, $zdataset) as $name => $row) {
-		if ($row['mounted'] !== 'yes' || zfsmUnderAny($name, $unmounted)) continue;
-		$unmount = runProcess('zfs', array('unmount', '-f', $name));
-		if (($unmount['code'] ?? 1) !== 0) return zfsmLockFailed(commandAnswer($name, $unmount), $zdataset, $rows);
-		$unmounted[] = $name;
-	}
-	$answer = commandAnswer($zdataset, runProcess('zfs', array('unload-key', '-r', $zdataset)));
-	return $answer['failed'] ? zfsmLockFailed($answer, $zdataset, $rows) : $answer;
+	$rows = zfsmKeyUsers($rows, $zdataset);
+	$answer = zfsmUnmountEach($rows);
+	if (!$answer['failed']) $answer = commandAnswer($zdataset, runProcess('zfs', array('unload-key', '-r', $zdataset)));
+	$said = $answer['failed'] ? zfsmMountBack($zdataset, $rows, 'not locked') : array();
+	return $said ? $answer + array('said' => $said) : $answer;
 }
 
-// $answer, a Lock of $zdataset that failed, once each it unmounted and did not lock is mounted again as it was in $rows (zfsmKeyRows).
-function zfsmLockFailed($answer, $zdataset, $rows) {
-	$said = zfsmMountBack($zdataset, zfsmKeyUsers($rows, $zdataset), 'not locked');
-	return $said ? $answer + array('said' => $said) : $answer;
+// Unmounts each mounted one of $rows (zfsmKeyRows, parent first), up to one that fails. zfs unmount refuses one not mounted and takes those mounted below the
+// one it names, legacy ones aside: each one not below one unmounted here.
+function zfsmUnmountEach($rows) {
+	$unmounted = array();
+	foreach ($rows as $name => $row) {
+		if ($row['mounted'] !== 'yes' || zfsmUnderAny($name, $unmounted)) continue;
+		$unmount = runProcess('zfs', array('unmount', '-f', $name));
+		if (($unmount['code'] ?? 1) !== 0) return zfsmFailure($name, zfsmCommandError($unmount, 'zfs unmount failed'));
+		$unmounted[] = $name;
+	}
+	return buildArrayRet();
 }
 
 // Mounts again those of $before (zfsmKeyRows, or why it could not be read) that an action on $zdataset unmounted before it failed. $done: what $zdataset

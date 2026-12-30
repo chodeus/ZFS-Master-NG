@@ -226,10 +226,10 @@ same(true, zfsmTxgIsNewer('18446744073709551615', '18446744073709551614'), 'near
 
 // Mount table parsing
 $mountinfo = "36 35 0:30 / /mnt/x rw - zfs tank/data2 rw\n37 35 0:31 / /mnt/y rw - tmpfs tank/data rw\n";
-same(false, zfsmMountinfoHasDataset($mountinfo, 'tank/data'), 'a similar name and another filesystem type do not match');
-same(true, zfsmMountinfoHasDataset("36 35 0:30 / /x rw shared:1 - zfs tank/data/child rw\n", 'tank/data'), 'a child counts');
-same(true, zfsmMountinfoHasDataset("36 35 0:30 / /x rw - zfs tank/data@snap rw\n", 'tank/data'), 'a mounted snapshot counts');
-same(true, zfsmMountinfoHasDataset("36 35 0:30 / /x rw - zfs tank/My\\040Share rw\n", 'tank/My Share'), 'a space in the name is decoded');
+same(array(), zfsmDatasetMounts($mountinfo, 'tank/data'), 'a similar name and another filesystem type do not match');
+same(array(array('tank/data/child', '/x', array())), zfsmDatasetMounts("36 35 0:30 / /x rw shared:1 - zfs tank/data/child rw\n", 'tank/data'), 'a child counts');
+same(array(array('tank/data@snap', '/x', array())), zfsmDatasetMounts("36 35 0:30 / /x rw - zfs tank/data@snap rw\n", 'tank/data'), 'a mounted snapshot counts');
+same(array(array('tank/My Share', '/x', array())), zfsmDatasetMounts("36 35 0:30 / /x rw - zfs tank/My\\040Share rw\n", 'tank/My Share'), 'a space in the name is decoded');
 $shfs = "97 80 0:44 /data /media rw,relatime - fuse.shfs shfs rw,user_id=0\n";
 same(true, zfsmMountinfoHasShare($shfs, array('/data')), 'a bind of the share');
 same(true, zfsmMountinfoHasShare("97 80 0:44 /data/tv /tv rw - fuse.shfs shfs rw\n", array('/data')), 'a bind inside the share');
@@ -239,7 +239,7 @@ same(false, zfsmMountinfoHasShare("36 35 0:30 /data /x rw - zfs tank/data rw\n",
 // A carriage return is no line end: a mountpoint, a bind's root or a property's value may hold one.
 same(true, zfsmMountinfoHasShare("97 80 0:44 /da\rta /tv rw - fuse.shfs shfs rw\n", array("/da\rta")), 'a bind whose root holds a carriage return');
 env(array('ZFSM_TEST_USERS_MOUNT' => "/mnt/cache/da\rta"));
-same(array(array("/mnt/cache/da\rta", "/mnt/user/da\rta"), array("/da\rta")), zfsmDatasetPaths('tank/data'), 'a mountpoint holding a carriage return is one path');
+same(array(array("/mnt/cache/da\rta", "/mnt/user/da\rta"), array("/da\rta"), array()), zfsmDatasetPaths('tank/data'), 'a mountpoint holding a carriage return is one path');
 env(array('ZFSM_TEST_USERS_MOUNT' => ''));
 same(array(array('name' => 'tank/a', 'mountpoint' => "/mnt/a\rb"), array('name' => 'tank/c', 'mountpoint' => "/mnt/c\r")), zfsmParseTable("tank/a\t/mnt/a\rb\ntank/c\t/mnt/c\r\n", array('name', 'mountpoint')), 'a carriage return stays in its row, as a value\'s last byte too');
 same(array('/data', '/data/tv'), zfsmShareViews(array('/mnt/cache/data', '/mnt/cache/data/tv', '/mnt/cache', '/elsewhere/data')), 'share views: a pool root is no share');
@@ -361,6 +361,29 @@ env(array('ZFSM_TEST_DESTROY_BUSY' => '1'));
 $unlisted = zfsmExplainBusy(destroyDataset('tank/data', 0), 'tank/data');
 same(false, strpos(reset($unlisted['failed']), 'No process'), 'a failed list must not report that nobody uses it: '.json_encode($unlisted));
 env(array('ZFSM_TEST_USERS_LIST_FAIL' => '0', 'ZFSM_TEST_DESTROY_BUSY' => '0'));
+// The mounts of a server and of containers on it, as Unraid 7.4.1 has them: which of them an unmount on the server leaves in use.
+mkdir($proc.'/self', 0777, true);
+$server = "45 1 0:2 /mnt /mnt rw shared:1 - rootfs rootfs rw\n60 45 0:48 / /mnt/tank rw shared:16 - zfs tank rw\n61 60 0:102 / /mnt/tank/data rw shared:54 - zfs tank/data rw\n";
+file_put_contents($proc.'/self/mountinfo', $server);
+mkdir($proc.'/4194401/fd', 0777, true);
+$used = function($mountinfo, $open = '') use ($proc) {
+	file_put_contents($proc.'/4194401/mountinfo', $mountinfo);
+	@unlink($proc.'/4194401/fd/3');
+	if ($open !== '') symlink($open, $proc.'/4194401/fd/3');
+	return zfsmDatasetUsers('tank/data', $proc);
+};
+$root = "90 80 0:94 / / rw master:27 - overlay overlay rw\n";
+$slave = $root."91 90 0:48 / /up ro master:16 - zfs tank rw\n92 91 0:102 / /up/data ro master:54 - zfs tank/data rw\n";
+same(array(), $used($slave), 'a container that maps a folder above with Slave lets go of it with the server');
+same(array('process app (pid 4194401) is using /up/data/file'), $used($slave, '/up/data/file'), 'but not while it has a file open there');
+same(array(), $used($slave, '/up/other/file'), 'one open elsewhere does not count');
+same(array('process app (pid 4194401) has it mounted'), $used($root."92 90 0:102 / /data ro master:54 - zfs tank/data rw\n"), 'one that maps the dataset itself with Slave keeps it');
+same(array('process app (pid 4194401) has it mounted'), $used(str_replace(array(' master:16', ' master:54'), '', $slave)), 'so does one that maps a folder above without Slave');
+same(array('process app (pid 4194401) has it mounted'), $used($slave."93 90 0:102 / /data ro - zfs tank/data rw\n"), 'and one that maps it both ways');
+file_put_contents($proc.'/self/mountinfo', strstr($server, '61 60', true));
+same(array('process app (pid 4194401) has it mounted'), $used($slave), 'and one that still has it when the server does not');
+file_put_contents($proc.'/self/mountinfo', $server);
+same(array('process app (pid 4194401) has it mounted'), $used(str_replace('tank/data rw', 'tank/data/kid rw', $slave)), 'or has another one of those below it');
 exec('rm -rf '.escapeshellarg($proc));
 
 // Who would stay on a renamed folder (zfsmFolderUsers): /proc as it is on Unraid 7.4.1 with a container of each kind and a VM, whose namespace is a

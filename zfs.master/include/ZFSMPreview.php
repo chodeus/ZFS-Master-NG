@@ -185,6 +185,18 @@ function zfsmPreviewRemove($names) {
 	return array('stopped' => null, 'why' => '');
 }
 
+// zfsmPreviewRemove of $names, $zdataset and those below it: null when all went, else the answer: who uses the one that stopped it, then $again, and each
+// zfs unmounted first is mounted again ($done: as zfsmMountBack's).
+function zfsmPreviewRemoveWhy($zdataset, $names, $again, $done) {
+	$before = zfsmKeyRows($zdataset);
+	list('stopped' => $stopped, 'why' => $why) = zfsmPreviewRemove($names);
+	if ($stopped === null) return null;
+	// zfs's words only, for who uses it (zfsmBusyExplained).
+	$answer = zfsmFailure($stopped, rtrim(zfsmBusyExplained($why, explode('@', $stopped, 2)[0]), '. ').$again);
+	$said = zfsmMountBack($zdataset, is_array($before) ? array_intersect_key($before, array_flip($names)) : $before, $done);
+	return $said ? $answer + array('said' => $said) : $answer;
+}
+
 // zfs keeps the folder of a mountpoint set on the dataset itself (the top's): left, the next preview's name would move on to -2. The folders
 // above it, ZFSM_PREVIEW_ROOT the last, go too once empty: File Manager would offer them as a place to copy to.
 function zfsmPreviewTidy($folder) {
@@ -295,13 +307,8 @@ function zfsmSnapshotPreview($snapshot, $children, $now) {
 function zfsmDiscardPreview($zdataset) {
 	$set = zfsmPreviewOwnSet($zdataset);
 	if ($set['error'] !== '') return zfsmFailure($zdataset, 'Nothing was discarded: '.$set['error']);
-	$before = zfsmKeyRows($zdataset);
-	$removed = zfsmPreviewRemove($set['names']);
-	if ($removed['stopped'] === null) return zfsmScheduleOwnFollow(array('succeeded' => array($zdataset => 0), 'failed' => array()), $zdataset, '');
-	$answer = zfsmExplainBusy(zfsmFailure($removed['stopped'], $removed['why']), $removed['stopped']);
-	$answer['failed'][$removed['stopped']] = rtrim($answer['failed'][$removed['stopped']], '. ').'. Discard Preview again removes what is left';
-	$said = zfsmMountBack($zdataset, is_array($before) ? array_intersect_key($before, array_flip($set['names'])) : $before, 'not discarded');
-	return $said ? $answer + array('said' => $said) : $answer;
+	$stopped = zfsmPreviewRemoveWhy($zdataset, $set['names'], '. Discard Preview again removes what is left', 'not discarded');
+	return $stopped ?? zfsmScheduleOwnFollow(array('succeeded' => array($zdataset => 0), 'failed' => array()), $zdataset, '');
 }
 
 // Keep as Dataset: the mark off $zdataset, a preview, and each below it that has its own, deepest first, so runs take them; mounts, origins

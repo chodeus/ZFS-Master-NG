@@ -224,8 +224,8 @@ function zfsmDiagAnonPath($text, $at, $ends = "\t\n") {
 	// (zfsmDiagAnonRunning's second net takes the words after it).
 	$whole = rtrim($field ? $run : substr($run, 0, strcspn($run, ' ')), ':,;');
 	if (preg_match('~^/(?:'.ZFSM_DIAG_SYSTEM.')(?=[/\s]|$)~', $run, $system) === 1) {
-		// In running text a system path ends with its plain names; in a field, before a page's query (the query rule's).
-		$path = $field ? preg_replace('~\?[\w%.-]+=.*~s', '', $whole) : substr($run, 0, strspn($run, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.+-/'));
+		// In running text a system path ends with its plain names, before a full stop; in a field, before a page's query (the query rule's).
+		$path = $field ? preg_replace('~\?[\w%.-]+=.*~s', '', $whole) : rtrim(substr($run, 0, strspn($run, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.+-/')), '.');
 		return array(zfsmDiagSystemPath($system[0], substr($path, strlen($system[0]))), $at + strlen($path));
 	}
 	// One of the plugin's own paths stays whole. Any other path under a shared top folder is a folder's, names and all.
