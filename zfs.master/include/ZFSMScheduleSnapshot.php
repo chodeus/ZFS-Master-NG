@@ -48,7 +48,7 @@ function zfsmScheduleOwn($jobs, $zdataset, $kind = 'zfsmScheduleSnapshotsOnly') 
 // Whether $job, a dataset's own schedule, is the one of its kind $jobs hold, but for what Save sets (the id, an hourly one's minute) and what
 // changes nothing a run can take: its note, commands and Convert New Folders.
 function zfsmScheduleAsSaved($job, $jobs) {
-	$set = array('id' => 0, 'note' => 0, 'before' => 0, 'after' => 0, 'convert' => 0, 'convert_out' => 0) + ($job['every'] === 'hourly' ? array('minute' => 0) : array());
+	$set = array('id' => 0, 'note' => 0, 'before' => 0, 'after' => 0) + ZFSM_SCHEDULE_CONVERT + ($job['every'] === 'hourly' ? array('minute' => 0) : array());
 	foreach (zfsmScheduleOwn($jobs, $job['dataset'], zfsmScheduleKindOf($job)) as $was) return array_diff_key($was, $set) == array_diff_key($job, $set);
 	return false;
 }

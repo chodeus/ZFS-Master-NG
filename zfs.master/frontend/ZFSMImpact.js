@@ -122,9 +122,9 @@ function zfsmConvertHtml(preview) {
 	return vms.length ? html+zfsmVmRiskHtml((vms.length > 1 ? 'These VMs use the folder: ' : 'This VM uses the folder: ')+vms.join(', '), preview.vm_seconds) : html;
 }
 
-// What a convert does to a VM that uses the folder, and what that can cost: forced off after seconds.
-function zfsmVmRiskHtml(heading, seconds) {
-	return zfsmAmberHtml('zfsm-convert-vms', heading, '<br>A VM is asked to shut down. One that still runs after '+Number(seconds)+' seconds is forced off, as if its power was cut: it loses what it has not saved, and its disk can be damaged. It starts again after the convert.');
+// What a convert does to a VM that uses the folder, and what that can cost: forced off after seconds. more: its last words.
+function zfsmVmRiskHtml(heading, seconds, more = '') {
+	return zfsmAmberHtml('zfsm-convert-vms', heading, '<br>A VM is asked to shut down. One that still runs after '+Number(seconds)+' seconds is forced off, as if its power was cut: it loses what it has not saved, and its disk can be damaged. It starts again after the convert.'+more);
 }
 
 // The Convert dialog's tick when something has to stop for it, which is stopped only once that is ticked.
@@ -132,8 +132,17 @@ function zfsmConvertStopOptions(preview) {
 	const vms = Object.keys(preview.vms || {}).length, all = vms+Object.keys(preview.stop || {}).length;
 	if (!all) return {};
 	const them = all > 1 ? 'them' : 'it';
-	return {input: 'checkbox', inputPlaceholder: (vms ? 'I accept this risk. ' : '')+'Stop '+them+' for the convert, then start '+them+' again',
-		inputValidator: ticked => ticked ? null : 'Tick this to convert, or cancel.'};
+	return zfsmTickFirst((vms ? 'I accept this risk. ' : '')+'Stop '+them+' for the convert, then start '+them+' again');
+}
+
+// For a Swal2 dialog whose button stays greyed out until the tick text is set.
+function zfsmTickFirst(text) {
+	return {input: 'checkbox', inputPlaceholder: text, didOpen: popup => {
+		const tick = popup.querySelector('.swal2-checkbox input'), button = popup.querySelector('.swal2-confirm');
+		const sync = () => { button.disabled = !tick.checked; };
+		tick.addEventListener('change', sync);
+		sync();
+	}};
 }
 
 // An amber box, as only errors are red: its bold first line, then rest (HTML, escaped by the caller).

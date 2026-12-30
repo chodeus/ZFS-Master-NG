@@ -25,7 +25,7 @@ function zfsmScheduleDialogPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_
 	// Both parts have the same: a part that doesn't repeat has none.
 	$commands = zfsmScheduleCommandsOf($job ?? array()) ?: zfsmScheduleCommandsOf(reset($copies) ?: array());
 	$convert = zfsmScheduleConvertSaved($zdataset, $read['valid']);
-	return zfsmScheduleDialogFields($job) + array('note' => $job['note'] ?? '', 'before' => $commands['before'] ?? '', 'after' => $commands['after'] ?? '', 'convert' => $convert !== null, 'convert_out' => zfsmLeaveOutField($convert ?? array(), 'convert_out'), 'inherited' => zfsmScheduleFollowedText(zfsmScheduleFollowed($zdataset, array_diff_key($read['valid'], $own)), $zdataset),
+	return zfsmScheduleDialogFields($job) + array('note' => $job['note'] ?? '', 'before' => $commands['before'] ?? '', 'after' => $commands['after'] ?? '', 'convert' => $convert !== null, 'convert_vms' => isset($convert['convert_vms']), 'convert_out' => zfsmLeaveOutField($convert ?? array(), 'convert_out'), 'inherited' => zfsmScheduleFollowedText(zfsmScheduleFollowed($zdataset, array_diff_key($read['valid'], $own)), $zdataset),
 		'warning' => $row === null ? null : zfsmScheduleSkippedWarning($zdataset, $row), 'skipped' => $row === null ? zfsmScheduleSnapshotNot($zdataset, $listed) : '',
 		'take_over' => $row !== null && zfsmTakeOverLifts($zdataset, $row), 'take_over_again' => $row !== null && zfsmTakeOverAgain($zdataset, $row, $read['valid'], $listed['name']) !== null,
 		'copies' => zfsmScheduleDialogCopies($zdataset, $read['valid'], $listed), 'folders' => zfsmScheduleDialogFolders($zdataset, $read['valid'], $row, $cfg, $wait));
@@ -87,7 +87,7 @@ function zfsmScheduleDialogFolderAbove($zdataset, $in, $jobs, $row, $mounts, $cf
 	return $line($out ? 'Left out of '.$by.' into '.$dest : 'Copied into '.zfsmFolderInWords($from, $zdataset).' '.zfsmScheduleWhen($from).', by '.$by, zfsmFolderNotTaken($from, $others, $zdataset, $row, $mounts, $cfg, $wait));
 }
 
-// Saves $zdataset's own snapshots ($snapshots: every, time, days, keep, note; before, after, convert, convert_out and turns_on, for both) and copies
+// Saves $zdataset's own snapshots ($snapshots: every, time, days, keep, note; before, after, and zfsmScheduleConvertPosted's, for both) and copies
 // ($copies: those, copy_keeps, under, server) in one change, 'default' removing either; nothing runs now. As zfsmScheduleChange answers, and 'said' of both.
 function zfsmScheduleDialogSave($zdataset, $snapshots, $copies, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT) {
 	if (!zfsmValidDatasetName($zdataset)) return array('saved' => false, 'why' => 'Nothing was saved: that is no dataset name', 'said' => '');
@@ -125,7 +125,7 @@ function zfsmScheduleDialogSave($zdataset, $snapshots, $copies, $cfg, $wait = ZF
 	}, $after);
 	if (!$changed['saved']) return $changed + array('said' => '');
 	// Its review promised every folder.
-	if (zfsmScheduleConvertAsks(zfsmScheduleConvertSaved($zdataset, $was), $convert['convert_out'] ?? array())) zfsmScheduleConvertForget($zdataset);
+	if (zfsmScheduleConvertAsks(zfsmScheduleConvertSaved($zdataset, $was), $convert)) zfsmScheduleConvertForget($zdataset);
 	$now = zfsmScheduleSavedNow($changed);
 	return $changed + array('said' => zfsmScheduleSnapshotSaid($snap, $drop[0], $after, $listed, $now).'. '.zfsmScheduleCopiesOwnSaid($copy, $drop[1], $after, $listed, $now).zfsmScheduleConvertOutSaid($zdataset, zfsmScheduleConvertSaved($zdataset, $after)).zfsmScheduleDialogTakeOver($zdataset, $listed ?? zfsmScheduleDialogDefaultRead($zdataset, $was, $after, $cfg, $wait), $was, $after));
 }

@@ -503,9 +503,9 @@ $each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', '
 $waited = microtime(true) - $began;
 zfsmJobUnlock($lock);
 $waits = 'Schedule 0a1b2c3d: ZFS Directory Convert: another folder is being converted now, so the next run converts the new folders';
-check($each === array(array(), array(), false) && untouched($target, $mount, $root) && substr_count((string)@file_get_contents(zfsmLogFile()), $waits) === 1 && $waited >= 1 && $waited < 10, 'beside another convert, after a wait: '.json_encode(array($each, $waited)));
+check($each === array(array(), array(), false, array()) && untouched($target, $mount, $root) && substr_count((string)@file_get_contents(zfsmLogFile()), $waits) === 1 && $waited >= 1 && $waited < 10, 'beside another convert, after a wait: '.json_encode(array($each, $waited)));
 $each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''));
-check($told() === $both && $each === array(array('My Share'), array(), true), 'and then does: '.json_encode($each));
+check($told() === $both && $each === array(array('My Share'), array(), true, array()), 'and then does: '.json_encode($each));
 // One that ends within the wait is waited for.
 $contains($app);
 $pipes = array();
@@ -516,7 +516,7 @@ for ($i = 0; $i < 100 && ($lock = zfsmJobLock($beside, false)); $i++) {
 }
 $each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''));
 proc_close($other);
-check($lock === false && $told() === $both && $each === array(array('My Share'), array(), true), 'or does once that one is done: '.json_encode($each));
+check($lock === false && $told() === $both && $each === array(array('My Share'), array(), true, array()), 'or does once that one is done: '.json_encode($each));
 // What it waited for may have changed what uses a folder, or have converted it: neither is told as the folder's fault.
 file_put_contents($work.'/each.php', '<?php require '.var_export(realpath(__DIR__.'/../zfs.master/backend/ZFSMOperations.php'), true).'; echo json_encode(zfsmScheduleConvertEach(array("id" => "0a1b2c3d", "dataset" => "tank", "convert" => "")));');
 $meanwhile = function($does) use ($work) {
@@ -535,10 +535,10 @@ $meanwhile = function($does) use ($work) {
 };
 $contains(array());
 $each = $meanwhile(function() use ($adds, $app) { foreach ($app as $letter => $container) $adds($letter, $container); });
-check($told() === $both && $each === array(array('My Share'), array(), true), 'containers that started during the wait are stopped: '.json_encode($each));
+check($told() === $both && $each === array(array('My Share'), array(), true, array()), 'containers that started during the wait are stopped: '.json_encode($each));
 $contains(array());
 $each = $meanwhile(function($turn) use ($target) { check(convertDirectory($target, 'tank', false, '', $turn)['failed'] === array(), 'the convert it waits for'); });
-check($each === array(array(), array(), false) && !preg_grep('/ Schedule 0a1b2c3d: /', @file(zfsmLogFile()) ?: array()) && is_file($target.'/sub dir/file'), 'a folder converted during the wait is none of its own: '.json_encode($each));
+check($each === array(array(), array(), false, array()) && !preg_grep('/ Schedule 0a1b2c3d: /', @file(zfsmLogFile()) ?: array()) && is_file($target.'/sub dir/file'), 'a folder converted during the wait is none of its own: '.json_encode($each));
 // Folders in a row that need the same container have it stopped once; one that no folder to come needs starts in between.
 $above = 'mount --bind "$2" "$3" && mount --make-private "$3"';
 $row = array('a' => array($app['a'][0], $above), 'b' => $app['b'], 'c' => array('false false bridge 2026-12-01T00:00:02Z cache', 'mount --bind "$1" "$3"'));
@@ -551,7 +551,7 @@ $adds('d', array('false false bridge 2026-11-01T00:00:00Z old', 'mount --bind "$
 foreach (array('c', 'a') as $letter) file_put_contents($work.'/docker/'.str_repeat($letter, 64).'.run', 'cat '.escapeshellarg($work.'/state/convert').'/*.stopped > '.escapeshellarg($work.'/kept-'.$letter)."\n");
 $each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''));
 $log = array_map(function($line) { return explode(',', $line)[0]; }, $told());
-check($each === array(array('My Share', 'My Share 2'), array(), true) && $log === array('stop -t 10 web', 'stop -t 10 db', 'stop -t 10 cache', 'start cache', 'stop -t 10 old', 'start old', 'start db', 'start web') && is_file($two[1].'/sub dir/file'), 'two folders in a row: '.json_encode(array($each, $log)));
+check($each === array(array('My Share', 'My Share 2'), array(), true, array()) && $log === array('stop -t 10 web', 'stop -t 10 db', 'stop -t 10 cache', 'start cache', 'stop -t 10 old', 'start old', 'start db', 'start web') && is_file($two[1].'/sub dir/file'), 'two folders in a row: '.json_encode(array($each, $log)));
 $left = array_map(function($letter) use ($work) {
 	$kept = json_decode((string)@file_get_contents($work.'/kept-'.$letter), true);
 	return array($kept[0] ?? '', array_column($kept[3] ?? array(), 'name'));
@@ -563,7 +563,7 @@ check($again === array('cache', 'old, db, web'), 'the log says which run again, 
 $movies = $target.' (4K)';
 $contains($app, $movies);
 $adds('d', array('false false bridge 2026-11-01T00:00:00Z old', 'mount --bind "$1 (4K)" "$3"'));
-$needs = zfsmConvertNeeds(array($movies, $target), 'tank');
+$needs = zfsmConvertNeeds(array($movies, $target), 'tank', false);
 $stops = zfsmConvertUse($movies)[1];
 check($told() === array() && $stops !== array() && $needs === array($movies => array(), $target => array($db, $web)), 'which containers each needs stopped: '.json_encode($needs));
 // The first left away from its place: all that are stopped stay so, as Docker would make an empty folder there.
@@ -605,7 +605,7 @@ $contains(array());
 $lock = zfsmJobLock($beside, false, LOCK_SH);
 $each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''), 0);
 zfsmJobUnlock($lock);
-check($each === array(array('My Share'), array(), true), 'beside another convert: '.json_encode($each));
+check($each === array(array('My Share'), array(), true, array()), 'beside another convert: '.json_encode($each));
 $turn = zfsmConvertTurn(false, array($target => array()));
 $contains($app);
 $result = convertDirectory($target, 'tank', true, '', $turn);
@@ -1054,19 +1054,19 @@ file_put_contents($work.'/docker/'.str_repeat('c', 64).'.run', $stopping."\n");
 $each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''));
 putenv('ZFSM_TEST_MISSING_DATASET=tank/My Share');
 $log = array_map(function($line) { return explode(',', $line)[0]; }, $told());
-check($each === array(array('My Share'), array('container db' => $not.'The array is stopping', 'container web' => $not.'The array is stopping'), true) && $log === array('stop -t 10 web', 'stop -t 10 db', 'stop -t 10 cache', 'start cache')
+check($each === array(array('My Share'), array('container db' => $not.'The array is stopping', 'container web' => $not.'The array is stopping'), true, array()) && $log === array('stop -t 10 web', 'stop -t 10 db', 'stop -t 10 cache', 'start cache')
 	&& glob($work.'/state/convert/*.stopped') === array() && is_file($two[1].'/sub dir/file'), 'a stop between two folders: '.json_encode(array($each, $log)));
 // Used by VMs: each a process with the command line libvirt gives one, its disk the folder's file, on fixtures/virsh.
-// $in: the folder its disk is in.
+// $in: the folder its disk is in, or each of them.
 $vm = function($letter, $holds, $beside = array(), $in = null) use ($target, $work, &$running) {
-	$disk = ($in ?? $target).'/sub dir/file';
+	$disks = array_map(function($folder) { return $folder.'/sub dir/file'; }, (array)($in ?? $target));
 	$uuid = preg_replace('/^(.{8})(.{4})(.{4})(.{4})/', '$1-$2-$3-$4-', str_repeat($letter, 32));
 	$qemu = $work.'/bin/qemu-system-x86_64';
 	if (!is_link($qemu)) symlink(PHP_BINARY, $qemu);
 	$pipes = array();
-	$process = proc_open(array($qemu, '-n', '-r', '$disk = fopen($argv[1], "r"); sleep(60);', '--', $disk, '-name', 'guest='.explode(' ', $holds, 3)[2].',debug-threads=on', '-uuid', $uuid), array(), $pipes);
+	$process = proc_open(array($qemu, '-n', '-r', 'for ($i = 1; $argv[$i] !== "-name"; $i++) $disks[] = fopen($argv[$i], "r"); sleep(60);', '--', ...array_merge($disks, array('-name', 'guest='.explode(' ', $holds, 3)[2].',debug-threads=on', '-uuid', $uuid))), array(), $pipes);
 	$pid = proc_get_status($process)['pid'];
-	for ($i = 0; $i < 100 && !in_array($disk, array_map(function($fd) { return (string)@readlink($fd); }, glob('/proc/'.$pid.'/fd/*')), true); $i++) usleep(50000);
+	for ($i = 0; $i < 100 && array_diff($disks, array_map(function($fd) { return (string)@readlink($fd); }, glob('/proc/'.$pid.'/fd/*'))); $i++) usleep(50000);
 	check($i < 100, 'the VM must start');
 	foreach (array('' => $holds, '.pid' => $pid) + $beside as $what => $text) file_put_contents($work.'/vms/'.$uuid.$what, $text."\n");
 	$running[$uuid] = $process;
@@ -1142,19 +1142,60 @@ $result = convertDirectory($target, 'tank', false, $db.','.$web.','.$win);
 $log = $told();
 check($result['failed'] === array($target => $undone.'VM Windows 11 could not be forced off: error: Failed to destroy domain \'Windows 11\': Device or resource busy', 'VM Windows 11' => $not.'It is still shutting down, so start it once it is off')
 	&& !isset($result['said']) && $log === array('shutdown Windows 11, its folder there', 'destroy Windows 11, its folder there') && untouched($target, $mount, $root), 'one that can\'t be forced off: '.json_encode(array($result, $log)));
-// A schedule leaves a VM's folder alone and names the VM, also in a run that stops containers for another folder.
+// A schedule without Shut Down VMs leaves a VM's folder alone and names the VM, also in a run that stops containers for another folder.
 putenv('ZFSM_TEST_MISSING_DATASET=tank/My Share,tank/My Share 2');
 $contains($app, $two[1]);
 $vm('c', 'yes running Windows 11', array(), $two[1]);
-$review = zfsmScheduleConvertReview('tank', array());
+$review = zfsmScheduleConvertReview('tank', array(), false);
 $each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''));
 $log = $told();
 putenv('ZFSM_TEST_MISSING_DATASET=tank/My Share');
 $its_vm = 'VM Windows 11 is using '.$two[1].'/sub dir/file';
 $left = (array)$review['left'];
-check(array_keys($left) === array('My Share 2') && strpos($left['My Share 2'], $its_vm) !== false && $each[0] === array('My Share') && array_keys($each[1]) === array($two[1]) && strpos($each[1][$two[1]], $its_vm) !== false
+check(array($review['vms'], $review['vm_seconds']) === array(array(), null) && array_keys($left) === array('My Share 2') && strpos($left['My Share 2'], $its_vm) !== false && $each[0] === array('My Share') && array_keys($each[1]) === array($two[1]) && strpos($each[1][$two[1]], $its_vm) !== false
 	&& $log === $both && is_file($two[1].'/sub dir/file'), 'a schedule stops no VM: '.json_encode(array($review, $each, $log)));
 zfsmScheduleConvertForget('tank');
+// With it, the review names the VM, and the run shuts it down for its own folder only, also when no container stops; one forced off makes the notification a warning.
+$run = array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => '', 'convert_vms' => true);
+foreach (array(false, true) as $slow) {
+	putenv('ZFSM_TEST_MISSING_DATASET=tank/My Share,tank/My Share 2');
+	$contains($slow ? array() : $app, $two[1]);
+	$vm('c', 'yes running Windows 11', $slow ? array('.slow' => '60') : array(), $two[1]);
+	$review = zfsmScheduleConvertReview('tank', array(), true);
+	$notified = array();
+	zfsmScheduleConvertRun($run, function($title, $text, $when, $good, $notice) use (&$notified) { $notified[] = array($notice[0], $good); });
+	$log = $told();
+	check(array($review['folders'], $review['vms'], $review['vm_seconds'], (array)$review['left']) === array(array('My Share', 'My Share 2'), array('Windows 11'), 2, array()), 'the review of Shut Down VMs: '.json_encode($review));
+	check($notified === array(array('New folders of tank converted to datasets: My Share, My Share 2'.($slow ? '. '.$forced.': Windows 11' : ''), !$slow))
+		&& $log === array_merge($slow ? array() : $both, array('shutdown Windows 11, its folder there'), $slow ? array('destroy Windows 11, its folder there') : array(), array('start Windows 11, its folder there')), 'a schedule that shuts down VMs: '.json_encode(array($notified, $log)));
+}
+// One whose convert fails with its containers stopped says that it waits, and the next run leaves both alone.
+putenv('ZFSM_TEST_MISSING_DATASET=tank/My Share');
+shim($version.'exit 23');
+$contains($app);
+$notified = array();
+for ($i = 0; $i < 2; $i++) zfsmScheduleConvertRun($run, function($title, $text, $when, $good, $notice) use (&$notified) { $notified[] = $notice[1]; });
+$log = $told();
+check($notified === array(array($target.': '.$undone.'rsync failed with exit code 23. What uses it was asked to stop for that, so the folder waits for Run Now or a restart')) && $log === $both, 'a failed convert that stopped containers: '.json_encode(array($notified, $log)));
+zfsmScheduleConvertForget('tank');
+shim('exec '.escapeshellarg($real_rsync).' "$@"');
+putenv('ZFSM_TEST_MISSING_DATASET=tank/My Share,tank/My Share 2');
+// The array stops during the first of a VM's two folders: the VM stays off, and that it was forced off is told all the same.
+$contains(array(), $two[1]);
+$vm('c', 'yes running Windows 11', array('.slow' => '60'), array($target, $two[1]));
+file_put_contents($work.'/notified', '');
+foreach (array('LOG' => 'titles', 'DETAIL_LOG' => 'notified', 'MESSAGE_LOG' => 'lines') as $log => $file) putenv('ZFSM_TEST_NOTIFY_'.$log.'='.$work.'/'.$file);
+$GLOBALS['zfsm_stop_at'] = 'stop_directory_copy';
+zfsmScheduleConvertRun($run, zfsmScheduleNotifier('0a1b2c3d'));
+foreach (array('LOG', 'DETAIL_LOG', 'MESSAGE_LOG') as $log) putenv('ZFSM_TEST_NOTIFY_'.$log);
+$notified = array(file_get_contents($work.'/notified'), @file_get_contents($work.'/lines'));
+unset($GLOBALS['zfsm_stop_at'], $GLOBALS['zfsm_stopping']);
+$array('Started');
+$log = $told();
+check($notified === array('warning: No new folder of tank was converted to a dataset. '.$forced.": Windows 11. Not converted: My Share. Not started again: VM Windows 11.\n", '- '.$forced.': Windows 11\n- '.$target.': '.$said.'\n- VM Windows 11: '.$not."The array is stopping\n")
+	&& $log === array('shutdown Windows 11, its folder there', 'destroy Windows 11, its folder there'), 'a stop after a VM was forced off: '.json_encode(array($notified, $log)));
+zfsmScheduleConvertForget('tank');
+putenv('ZFSM_TEST_MISSING_DATASET=tank/My Share');
 // The array stops while it shuts down: Unraid goes on with that, so none is forced off, no container stops, and none starts again.
 $contains($app);
 $vm('c', 'yes running Windows 11', array('.slow' => '60'));

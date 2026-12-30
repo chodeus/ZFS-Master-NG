@@ -413,6 +413,15 @@ same(array(array('tank/data' => 'Nothing was destroyed: it is in use. Using it n
 same(array('tank/data' => "Nothing was destroyed: cannot unmount '/mnt/tank/data': pool or dataset is busy. Using it now: this server has a disk image mounted from /mnt/tank/data/child/docker.img. Stop what uses it, then try again"),
 	$destroy(array('ZFSM_TEST_UNMOUNT_FAIL' => 'tank/data'))['failed'], 'which is named when an unmount finds it busy');
 exec('rm -r '.escapeshellarg($work.'/root/sys/class/block/loop2'));
+$target = $work.'/root/sys/kernel/config/target/core/fileio_0/games';
+mkdir($target, 0700, true);
+file_put_contents($target.'/info', "Status: DEACTIVATED  Max Queue Depth: 0  SectorSize: 512  HwMaxSectors: 16384\n        TCM FILEIO ID: 0        File: /mnt/tank/data/child/games.img  Size: 16777216  Mode: O_DSYNC Async: 0\n");
+$using = 'Using it now: this server has a disk image open for iSCSI from /mnt/tank/data/child/games.img. Stop what uses it, then try again';
+same(array(array('tank/data' => 'Nothing was destroyed: it is in use. '.$using), array()), array($destroy(array(), $legacy)['failed'], $destroyed()), 'nor with one open for iSCSI');
+same(array('tank/data' => "Nothing was destroyed: cannot unmount '/mnt/tank/data': pool or dataset is busy. ".$using), $destroy(array('ZFSM_TEST_UNMOUNT_FAIL' => 'tank/data'))['failed'], 'which is named then too');
+file_put_contents($target.'/info', str_replace('/mnt/tank/data/child/', '/mnt/kept/', file_get_contents($target.'/info')));
+same(array(array('tank/data' => 'Nothing was destroyed: it is in use. '.str_replace('/mnt/tank/data/child/', '/mnt/kept/', $using)), array()), array($destroy(array(), $legacy)['failed'], $destroyed()), 'nor with one on the legacy one itself, whose mountpoint zfs does not list');
+exec('rm -r '.escapeshellarg($work.'/root/sys/kernel'));
 file_put_contents($proc.'/self/mountinfo', '');
 file_put_contents($proc.'/4100077/mountinfo', "90 1 0:50 / /x rw - zfs tank/other rw\n");
 $answer = $destroy();
@@ -466,6 +475,19 @@ symlink('../../../../zd16', $work.'/root/dev/zvol/tank/My+VMs/disk+1');
 same(array(array('tank/My VMs' => 'Nothing was destroyed: it is in use. Using it now: /dev/zd16p1 is open as /dev/mapper/backup. Stop what uses it, then try again'), array()),
 	array($destroy(array(), array(), 1, 'tank/My VMs', array("tank\tfilesystem", "tank/data\tfilesystem", "tank/data/child\tfilesystem", "tank/other\tfilesystem", "tank/My VMs\tfilesystem", "tank/My VMs/disk 1\tvolume"))['failed'], $destroyed()), 'or a device made on it');
 exec('rm -r '.escapeshellarg($work.'/root/sys/class/block/zd16p1'));
+// A volume open for iSCSI, by its device or as a file by its link: nothing but the target's own info shows it.
+$target = $work.'/root/sys/kernel/config/target/core/';
+foreach (array('iblock_0', 'fileio_0', 'iblock_1') as $kind) mkdir($target.$kind.'/games', 0700, true);
+$volumes = array(array(), array(), 1, 'tank/My VMs', array("tank\tfilesystem", "tank/data\tfilesystem", "tank/data/child\tfilesystem", "tank/other\tfilesystem", "tank/My VMs\tfilesystem", "tank/My VMs/disk 1\tvolume"));
+$answers = array();
+foreach (array('iblock_0' => 'iBlock device: zd16  UDEV PATH: /dev/zd16  readonly: 0', 'fileio_0' => 'TCM FILEIO ID: 0        File: /dev/zvol/tank/My+VMs/disk+1  Size: 16777216  Mode: O_DSYNC Async: 0',
+	'iblock_1' => 'iBlock device: zd160  UDEV PATH: /dev/zd160  readonly: 0') as $kind => $info) {
+	file_put_contents($target.$kind.'/games/info', "Status: DEACTIVATED  Max Queue Depth: 0  SectorSize: 512  HwMaxSectors: 32768\n        ".$info."\n");
+	$answers[$kind] = array($destroy(...$volumes)['failed'] ?? array(), $destroyed() === array());
+	unlink($target.$kind.'/games/info');
+}
+$held = array(array('tank/My VMs' => 'Nothing was destroyed: it is in use. Using it now: /dev/zd16 is open for iSCSI as games. Stop what uses it, then try again'), true);
+same(array('iblock_0' => $held, 'fileio_0' => $held, 'iblock_1' => array(array(), false)), $answers, 'nor is one destroyed whose volume is open for iSCSI');
 same(array(array('tank/data' => 'Nothing was destroyed: whether something holds it could not be read (zfs could not list its mountpoints, so open files were not checked)'), array()),
 	array($destroy(array('ZFSM_TEST_USERS_LIST_FAIL' => 1))['failed'], $destroyed()), 'nothing is destroyed when who uses it could not be read');
 // Destroyed, but its schedules could not be removed.

@@ -8,22 +8,22 @@ function zfsmConvertTurnFile() {
 	return zfsmJobDir('convert').'/containers.lock';
 }
 
-// Each of the folders $paths of $pool => the IDs of the containers to stop for it: none for one that can't be converted.
-function zfsmConvertNeeds($paths, $pool) {
+// Each of the folders $paths of $pool => the IDs of what to stop for it, a VM only with $vms: none for one that can't be converted.
+function zfsmConvertNeeds($paths, $pool, $vms) {
 	$needs = array();
-	foreach ($paths as $path) $needs[$path] = is_array(zfsmConvertTarget($path, $pool)) ? array_keys(zfsmConvertUse($path, false)[1]) : array();
+	foreach ($paths as $path) $needs[$path] = is_array(zfsmConvertTarget($path, $pool)) ? array_keys(zfsmConvertUse($path, $vms)[1]) : array();
 	return $needs;
 }
 
-// A turn for the folders of $needs (zfsmConvertNeeds), or why there is none. One that stops something is $alone: what starts again would find the folder
-// of another convert away from its place, and Docker makes an empty one there. 'held': what is stopped now; 'stopped_for': for which folders.
-function zfsmConvertTurn($alone, $needs = array()) {
+// A turn for the folders of $needs (zfsmConvertNeeds), which stops VMs only with $vms, or why there is none. One that stops something is $alone: what starts
+// again would find another convert's folder away, and Docker makes an empty one there. 'held': what is stopped now; 'stopped_for': for which folders.
+function zfsmConvertTurn($alone, $needs = array(), $vms = true) {
 	$lock = zfsmJobLock(zfsmConvertTurnFile(), true, $alone ? LOCK_EX : LOCK_SH);
 	if (!$lock) return $lock === false ? ZFSM_CONVERT_TURN : ZFSM_CONVERT_NO_LOCK;
-	return (object)array('lock' => $lock, 'alone' => $alone, 'needs' => $needs, 'held' => array(), 'stopped_for' => array(), 'place' => array('', '', ''), 'kept' => '');
+	return (object)array('lock' => $lock, 'alone' => $alone, 'vms' => $vms, 'needs' => $needs, 'held' => array(), 'stopped_for' => array(), 'place' => array('', '', ''), 'kept' => '');
 }
 
-// The folder $turn comes to next, null when none is left: first one that needs a container stopped already, so that each starts again soon.
+// The folder $turn comes to next, null when none is left: first one that needs what is stopped already, so that each starts again soon.
 function zfsmConvertNext($turn) {
 	foreach ($turn->needs as $path => $ids) if (array_intersect_key($turn->held, array_flip($ids))) return $path;
 	return array_key_first($turn->needs);

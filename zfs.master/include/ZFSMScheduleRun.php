@@ -48,7 +48,8 @@ function zfsmScheduleNotifier($id, $hand = false, $now = null) {
 	$told = count(zfsmJobToldTypes());
 	return function($title, $text, $type, $news = false, $notice = null) use ($id, $level, $hand, $every, $quiet, $started, $told) {
 		// Told while its run goes on, a problem unless $news (zfsmScheduleCommandsTellNow, zfsmScheduleConvertRun), so no result: whether it needs no more telling.
-		if ($type === 'now') return $quiet || zfsmScheduleNotice($title, $text, $news ? 'normal' : 'warning', $notice);
+		// Its callers decide what an array stop leaves to the log.
+		if ($type === 'now') return $quiet || zfsmScheduleNotice($title, $text, $news ? 'normal' : 'warning', $notice, '', 'zfsmNotifySend');
 		// An array stop's run (zfsmJobsStop) logs its own result: none is told or counted.
 		if (zfsmJobStopping()) {
 			zfsmScheduleLastSave($id, $started, 'stopped');
@@ -74,12 +75,12 @@ function zfsmScheduleNotifier($id, $hand = false, $now = null) {
 
 // Tells a run's $text, or its $notice instead: array(a short text, its lines, each told after "- ", as Unraid's notify drops what isn't ASCII on its
 // way to an agent; whether a problem is told each time, or 'told' already: zfsmScheduleProblem). $more ends the text, or the short one, which is all most agents show. Whether Unraid took it.
-function zfsmScheduleNotice($title, $text, $type, $notice, $more = '') {
+function zfsmScheduleNotice($title, $text, $type, $notice, $more = '', $send = 'zfsnotify') {
 	$said = $notice === null ? $text : zfsmNotifyText($notice[0].'.');
 	$lines = implode("\n", array_map(function($line) { return '- '.zfsmNotifyText($line); }, $notice[1] ?? array()));
 	if ($more !== '') $said .= (substr($said, -1) === '.' ? ' ' : '. ').$more;
 	// Its link goes by the lines too, as $text may be cut before a problem they say.
-	return zfsnotify($title, $said, $lines, $type, $text."\n".$lines);
+	return $send($title, $said, $lines, $type, $text."\n".$lines);
 }
 
 // A run's notification (zfsmScheduleNotice). Its short text, all that Unraid's page and most agents show: $count, whether some could not be read,
