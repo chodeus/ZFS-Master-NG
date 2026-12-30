@@ -1,5 +1,5 @@
 <?php
-// The containers and VMs that are stopped while something is done to the folder or dataset they use, and started again after: those of ZFSM_STOPS_TITLES.
+// The containers and VMs that are stopped while one of ZFSM_STOPS_TITLES is done to the folder or dataset they use, and started again after; once a lock is done they stay off.
 
 // What stops them => the title of its log lines and notifications.
 define('ZFSM_STOPS_TITLES', array('the convert' => 'ZFS Directory Convert', 'the rollback' => 'ZFS Snapshot Rollback', 'the switch' => 'ZFS Snapshot Switch', 'the switch back' => 'ZFS Snapshot Switch Back',
