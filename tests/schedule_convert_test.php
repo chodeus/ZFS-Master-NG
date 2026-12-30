@@ -233,6 +233,9 @@ $old = 'a_zfsm_tmp_20261230010203';
 same(array('New folders of tank/app converted to datasets: a, b, c, and 1 more. Not converted: x. Old folder not removed: '.$old.'. Not started again: container x', array('/mnt/tank/app/x: why', '/mnt/tank/app/'.$old.': in part', 'container x: gone')),
 	array_slice(zfsmScheduleConvertNotice('tank/app', array('a', 'b', 'c', 'd'), array('/mnt/tank/app/x' => 'why', '/mnt/tank/app/'.$old => 'in part', 'container x' => 'gone')), 0, 2), 'the notification');
 same('New folders of tank/app converted to datasets: a. VMs forced off, as they did not shut down in time: Debian, Windows 11', zfsmScheduleConvertNotice('tank/app', array('a'), array(), array('Debian', 'Windows 11'))[0], 'which names each VM forced off');
+$film = 'A Film With A Long Name (2001) {imdb-tt0000001} [Remux-2160p][DV HDR10Plus][TrueHD Atmos 7.1][HEVC] and what its owner added to that';
+$long = zfsmScheduleConvertNotice('tank/app', array($film, $film, $film, $film), array('/mnt/tank/app/'.$film => 'why'), array('Debian', 'Windows 11'));
+same(array(true, 'VMs forced off, as they did not shut down in time: Debian, Windows 11'), array(strlen($long[0]) > 500, $long[1][0]), 'and in the lines, where the names of folders cut the text short');
 
 // Containers a convert that was killed left stopped start as the next run of any schedule begins, but one that runs by now; not while a convert goes on, nor before Docker does.
 $id = function($letter) { return str_repeat($letter, 64); };

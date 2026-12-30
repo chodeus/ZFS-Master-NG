@@ -1192,7 +1192,7 @@ $notified = array(file_get_contents($work.'/notified'), @file_get_contents($work
 unset($GLOBALS['zfsm_stop_at'], $GLOBALS['zfsm_stopping']);
 $array('Started');
 $log = $told();
-check($notified === array('warning: No new folder of tank was converted to a dataset. Not converted: My Share. Not started again: VM Windows 11. '.$forced.": Windows 11.\n", '- '.$target.': '.$said.'\n- VM Windows 11: '.$not."The array is stopping\n")
+check($notified === array('warning: No new folder of tank was converted to a dataset. '.$forced.": Windows 11. Not converted: My Share. Not started again: VM Windows 11.\n", '- '.$forced.': Windows 11\n- '.$target.': '.$said.'\n- VM Windows 11: '.$not."The array is stopping\n")
 	&& $log === array('shutdown Windows 11, its folder there', 'destroy Windows 11, its folder there'), 'a stop after a VM was forced off: '.json_encode(array($notified, $log)));
 zfsmScheduleConvertForget('tank');
 putenv('ZFSM_TEST_MISSING_DATASET=tank/My Share');

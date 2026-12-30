@@ -116,8 +116,10 @@ function zfsmScheduleConvertNotice($zdataset, $made, $not, $forced = array()) {
 	$old = preg_grep('/_zfsm_tmp_\d{14}$/D', $folders);
 	$said = $made ? 'New folders of '.$zdataset.' converted to datasets: '.zfsmKeepFirst($made, ', ') : 'No new folder of '.$zdataset.' was converted to a dataset';
 	$lines = array_map(function($what, $why) { return $what.': '.$why; }, array_keys($not), $not);
-	return zfsmScheduleRunNotice($said, array('Not converted' => array_map('basename', array_diff($folders, $old)), 'Old folder not removed' => array_map('basename', $old), 'Not started again' => array_diff(array_keys($not), $folders),
-		ZFSM_VMS_FORCED => $forced ? array(implode(', ', $forced)) : array()), 0, false, array($lines), array());
+	$off = $forced ? array(implode(', ', $forced)) : array();
+	// First and in the lines too: the short text is cut after 500 characters, which the names of a few folders can take.
+	return zfsmScheduleRunNotice($said, array(ZFSM_VMS_FORCED => $off, 'Not converted' => array_map('basename', array_diff($folders, $old)), 'Old folder not removed' => array_map('basename', $old), 'Not started again' => array_diff(array_keys($not), $folders)),
+		0, false, array(preg_filter('/^/', ZFSM_VMS_FORCED.': ', $off), $lines), array());
 }
 
 // How long a run waits for another convert to end: schedules of the same time start in the same minute.
