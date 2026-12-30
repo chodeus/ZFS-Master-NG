@@ -27,7 +27,7 @@ function zfsmImpactHtml(preview, heading) {
 	if (items.length) html += zfsmImpactList(items);
 	if (preview.automatic > 0) html += warn(esc(preview.automatic)+' of these '+(preview.automatic === 1 ? 'was' : 'were')+' made by Sanoid or Syncoid. Replication may need them.');
 	if (preview.copy_base) html += warn(esc(preview.copy_base)+' is the newest snapshot of this Read Only dataset. If the dataset is a copy, the next copy into it builds on this snapshot and usually fails without it.');
-	if (preview.users && preview.users.length) html += warn('In use now: '+esc(preview.users.join('; '))+'. ZFS can refuse to destroy it while it is in use, so stop what uses it first.');
+	if (preview.users) html += warn('In use now: '+esc(preview.users)+'. ZFS can refuse to destroy it while it is in use, so stop what uses it first.');
 	if (preview.clones && preview.clones.length) html += warn('These clones depend on it. Promote or remove them first:')+zfsmImpactList(preview.clones);
 	if (preview.held && preview.held.length) html += warn('These snapshots have a hold. Release them first:')+zfsmImpactList(preview.held);
 	return html;
@@ -119,11 +119,12 @@ function zfsmConvertHtml(preview) {
 	return html+zfsmStopsHtml(preview, 'folder', 'the convert', 'again');
 }
 
-// What comes of what stops for action, for a VM and as the end of a dialog's tick, many: for more than one. then: it starts 'again', or only if its files
-// are 'kept'.
+// What comes of what stops for action, for a VM and as the end of a dialog's tick, many: for more than one. then: it starts 'again', only if its files are
+// 'kept', or stays 'off'.
 function zfsmStopsThen(then, action, many) {
-	const starts = 'It starts again after '+action;
-	if (then === 'again') return {vm: starts+'.', tick: ', then start '+(many ? 'them' : 'it')+' again'};
+	const them = many ? 'them' : 'it', starts = 'It starts again after '+action;
+	if (then === 'off') return {vm: 'It stays off until you start it after Unlock.', tick: ', and leave '+them+' off. I start '+them+' again after Unlock'};
+	if (then === 'again') return {vm: starts+'.', tick: ', then start '+them+' again'};
 	return {vm: starts+', if its files are still there.', tick: ', then start '+(many ? 'again those whose files are still there' : 'it again if its files are still there')};
 }
 

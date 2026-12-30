@@ -1038,8 +1038,24 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 	  });
   }
 
+  // Asks only when containers or VMs have to stop for it (zfsmLockReview); else Lock runs at once, and says itself why it can't.
   function lockDataset(zdataset) {
-	  $.post('<?=$urlzmadmin?>',{cmd: 'lockdataset', zdataset: zdataset},function(data) {
+	  zfsmFetchReview('<?=$urlzmadmin?>', {cmd: 'previewlock', zdataset: zdataset}, function(review) {
+		  const stop = zfsmStopsSent(review);
+		  if (!stop) return postLock(zdataset, '');
+		  Swal2.fire({
+			  title: '<strong>Lock '+escapeHtml(zdataset)+'</strong>',
+			  icon: 'warning',
+			  html: zfsmStopsHtml(review, 'dataset', 'the lock', 'off'),
+			  confirmButtonText: 'Lock',
+			  showCancelButton: true,
+			  ...zfsmStopsOptions(review, 'the lock', 'off')
+		  }).then((result) => { if (result.isConfirmed) postLock(zdataset, stop); });
+	  });
+  }
+
+  function postLock(zdataset, stop) {
+	  $.post('<?=$urlzmadmin?>',{cmd: 'lockdataset', zdataset: zdataset, stop: stop},function(data) {
 		Swal2.fire({
 			title: 'Lock Result',
 			icon: 'info',
@@ -1214,13 +1230,14 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		  Swal2.fire({
 			  title: '<strong>Review: Destroy '+escapeHtml(zdataset)+'</strong>',
 			  icon: preview.can_proceed ? 'warning' : 'error',
-			  html: zfsmImpactHtml(preview, zfsmImpactSummary(preview, 'destroys')),
+			  html: zfsmImpactHtml(preview, zfsmImpactSummary(preview, 'destroys'))+zfsmStopsHtml(preview, 'dataset', 'the destroy'),
 			  showConfirmButton: preview.can_proceed,
 			  confirmButtonText: 'Destroy',
-			  showCancelButton: true
+			  showCancelButton: true,
+			  ...zfsmStopsOptions(preview, 'the destroy')
 		  }).then((result) => {
 			  if (!result.isConfirmed) return;
-			  $.post('<?=$urlzmadmin?>',{cmd: 'destroydataset', zdataset: zdataset, force: force, token: preview.token}, function(answer) {
+			  $.post('<?=$urlzmadmin?>',{cmd: 'destroydataset', zdataset: zdataset, force: force, token: preview.token, stop: zfsmStopsSent(preview)}, function(answer) {
 				  Swal2.fire({
 					  title: 'Destroy Result',
 					  icon: 'info',

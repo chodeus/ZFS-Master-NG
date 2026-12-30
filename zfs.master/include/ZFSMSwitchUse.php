@@ -2,9 +2,6 @@
 // Who uses what a switch, a Switch Back or a Make Permanent unmounts, and the run of each: once what uses it has stopped, under the replication locks, and only
 // while it is what its review said.
 
-// Each one's title, by what it says that it stops something for.
-define('ZFSM_SWITCH_TITLES', array('the switch' => 'ZFS Snapshot Switch', 'the switch back' => 'ZFS Snapshot Switch Back', 'Make Permanent' => 'ZFS Make Permanent'));
-
 // Who uses $zdataset and each below it, as zfsmDatasetUserKinds, but its volumes, which move in use.
 function zfsmSwitchUsers($zdataset) {
 	return zfsmDatasetUserKinds($zdataset, zfsmStatePath('/proc'), 3, false);

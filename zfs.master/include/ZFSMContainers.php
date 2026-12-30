@@ -85,10 +85,11 @@ function zfsmContainersStop($containers, &$asked = array()) {
 	return '';
 }
 
-// Of $containers, each that would write to an empty folder now (zfsmMapLost), or may: its name => why it is not started. $mounts: the mount points before.
+// Of $containers, each that would write to an empty folder now (zfsmMapLost), or may: its name => why it is not started. $mounts: zfsmStopsMounts before.
 function zfsmContainersLost($containers, $mounts) {
 	if (!$containers || !$mounts) return array();
-	$gone = array_diff($mounts, array_column(zfsmMountinfoRows((string)@file_get_contents(zfsmStatePath('/proc/self/mountinfo'))), 3));
+	$now = array_column(zfsmMountinfoRows((string)@file_get_contents(zfsmStatePath('/proc/self/mountinfo'))), 3);
+	$gone = array_map('zfsmDatasetGone', array_diff_key($mounts, array_flip($now)));
 	$lost = array_fill_keys(array_column($containers, 'name'), 'Docker did not say which folders it maps, and one of them may be gone');
 	foreach (zfsmLines(zfsmReadWithin(60, 'docker', array_merge(array('container', 'inspect', '--format', '{{.Name}} {{json .Mounts}}'), array_column($containers, 'name')))['output']) as $line) {
 		list($name, $maps) = explode(' ', ltrim($line, '/'), 2) + array(1 => '');
@@ -96,23 +97,33 @@ function zfsmContainersLost($containers, $mounts) {
 		if (!is_array($maps)) continue;
 		unset($lost[$name]);
 		foreach ($maps as $map) {
-			$away = zfsmMapLost($map['Source'] ?? '', $mounts, $gone);
+			$away = zfsmMapLost($map['Source'] ?? '', array_keys($mounts), $gone);
 			if ($away !== '') $lost[$name] = $away.' is not in its place, so it would write to an empty folder there';
 		}
 	}
 	return $lost;
 }
 
+// Whether $source, in /mnt/user, is on another disk or pool than the one $mount is on.
+function zfsmShareElsewhere($source, $mount) {
+	if (!zfsmUnderAny($source, array('/mnt/user'))) return false;
+	$not = array(explode('/', $mount)[2] ?? '', 'user', 'user0', 'disks', 'remotes', 'addons', 'rootshare', basename(ZFSM_PREVIEW_ROOT));
+	foreach (array_diff(array_map('basename', glob('/mnt/*', GLOB_ONLYDIR) ?: array()), $not) as $disk) if (file_exists('/mnt/'.$disk.substr($source, strlen('/mnt/user')))) return true;
+	return false;
+}
+
 // What a container that maps the folder $source, by that path or through /mnt/user, would find empty: one of $gone, the mount points of $mounts no longer
-// mounted, or $source itself in one that is, which Docker makes anew; '' for nothing. One in a preview counts only for who maps a folder of it, as it may go.
+// mounted, or $source itself in one that is, which Docker makes anew; '' for nothing. One whose dataset is destroyed (true in $gone) is no loss
+// to who maps a folder above it, or a share's folder that is on another disk too.
 function zfsmMapLost($source, $mounts, $gone) {
 	// A tmpfs has none.
 	if ($source === '') return '';
 	foreach ($mounts as $mount) {
 		$views = array_merge(array($mount), preg_filter('/^/', '/mnt/user', zfsmShareViews(array($mount))));
 		$in = zfsmUnderAny($source, $views);
-		$holds = !zfsmUnderAny($mount, array(ZFSM_PREVIEW_ROOT)) && array_filter($views, function($view) use ($source) { return zfsmUnderAny($view, array($source)); });
-		if (($in || $holds) && in_array($mount, $gone, true)) return $mount;
+		$holds = array_filter($views, function($view) use ($source) { return zfsmUnderAny($view, array($source)); });
+		$kept = !empty($gone[$mount]) && (!$in || zfsmShareElsewhere($source, $mount));
+		if (isset($gone[$mount]) && !$kept && ($in || $holds)) return $mount;
 		// Each folder at a pool's root is a share.
 		if (($in || (dirname($mount) === '/mnt' && zfsmUnderAny($source, array('/mnt/user')))) && !file_exists($source)) return $source;
 	}

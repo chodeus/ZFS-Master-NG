@@ -289,8 +289,11 @@ env(array('ZFSM_TEST_USERS_MOUNT' => $mount));
 
 // Destroy's review says so before it starts; a snapshot's does not look.
 $review = zfsmDestroyReview('tank/data', 0);
-same(array(true, true), array($review['can_proceed'], strpos(implode(' ', $review['users']), 'sleep (pid '.$status['pid'].') is using ') !== false), 'the review of a dataset in use: '.json_encode($review['users']));
-same(array(), zfsmDestroyReview('tank/data@daily', 0)['users'], 'a snapshot\'s review');
+same(array(true, true), array($review['can_proceed'], strpos($review['users'], 'sleep (pid '.$status['pid'].') is using ') !== false), 'the review of a dataset in use: '.json_encode($review['users']));
+same('', zfsmDestroyReview('tank/data@daily', 0)['users'], 'a snapshot\'s review');
+env(array('ZFSM_TEST_USERS_LIST_FAIL' => '1'));
+same(array(true, ''), array(count(zfsmDatasetUsers('tank/data')) > 0, zfsmDestroyReview('tank/data', 0)['users']), 'a check that could not be made is not a user');
+env(array('ZFSM_TEST_USERS_LIST_FAIL' => '0'));
 
 env(array('ZFSM_TEST_DESTROY_BUSY' => '1'));
 $busy = zfsmExplainBusy(destroyDataset('tank/data', 0), 'tank/data');

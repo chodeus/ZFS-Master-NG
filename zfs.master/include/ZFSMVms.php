@@ -76,7 +76,10 @@ function zfsmVmsStart($vms) {
 			continue;
 		}
 		$result = runProcess('virsh', array('start', $uuid));
-		if (($result['code'] ?? 1) !== 0) $failed[$vm['name']] = zfsmCommandError($result, 'virsh start failed');
+		if (($result['code'] ?? 1) === 0) continue;
+		$why = zfsmCommandError($result, 'virsh start failed');
+		$gone = preg_match("~Cannot access storage file '(.+?)'[^']*: No such file or directory~", $why, $disk) === 1;
+		$failed[$vm['name']] = $gone ? 'A disk of it is gone: '.$disk[1] : $why;
 	}
 	return $failed;
 }

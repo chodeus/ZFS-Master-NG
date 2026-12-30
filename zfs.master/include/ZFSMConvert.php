@@ -3,7 +3,7 @@
 // before it takes its place.
 
 define('ZFSM_CONVERT_STOPPED', 'The array is stopping, so the convert stopped');
-define('ZFSM_CONVERT_TITLE', 'ZFS Directory Convert');
+define('ZFSM_CONVERT_TITLE', ZFSM_STOPS_TITLES['the convert']);
 define('ZFSM_CONVERT_IN_USE', 'This folder is in use, and what is written to it during a convert can be lost. Stop or disconnect what uses it, and start it again once the convert is done. Using it now: ');
 define('ZFSM_CONVERT_CLONES_UNREAD', 'Whether the files can be cloned could not be read');
 

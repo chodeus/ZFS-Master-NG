@@ -1,6 +1,9 @@
 <?php
-// The containers and VMs that are stopped while something is done to the folder or dataset they use, and started again after: Convert's, Rollback's and a switch's.
+// The containers and VMs that are stopped while something is done to the folder or dataset they use, and started again after: those of ZFSM_STOPS_TITLES.
 
+// What stops them => the title of its log lines and notifications.
+define('ZFSM_STOPS_TITLES', array('the convert' => 'ZFS Directory Convert', 'the rollback' => 'ZFS Snapshot Rollback', 'the switch' => 'ZFS Snapshot Switch', 'the switch back' => 'ZFS Snapshot Switch Back',
+	'Make Permanent' => 'ZFS Make Permanent', 'the destroy' => 'ZFS Dataset Destroy', 'the lock' => 'ZFS Dataset Lock'));
 define('ZFSM_STOPS_TURN', 'A convert, or something else that stops containers or VMs, runs now. Try again once that one is done');
 define('ZFSM_STOPS_NO_LOCK', 'Its lock file could not be opened, so nothing was changed');
 
@@ -55,25 +58,36 @@ function zfsmStopsStop($stops, $dataset_name, &$stopped) {
 	return $why;
 }
 
-// The mount points on this server of $datasets and those below them, but not of a snapshot, which comes and goes.
+// [who uses $datasets, and with $below those below each, '' for nobody; what to stop for that to end (zfsmStopsFor)].
+function zfsmStopsUse($datasets, $below = true) {
+	$users = array();
+	foreach ($datasets as $dataset) $users += zfsmDatasetUserKinds($dataset, zfsmStatePath('/proc'), 10, true, $below);
+	return array(zfsmKeepFirst(array_keys($users), '; ', 10), $users ? zfsmStopsFor($users) : array());
+}
+
+// The mount points on this server of $datasets and those below them, each => its dataset; but not of a snapshot, which comes and goes.
 function zfsmStopsMounts($datasets) {
 	$mountinfo = (string)@file_get_contents(zfsmStatePath('/proc/self/mountinfo'));
 	$ats = array();
-	foreach ($datasets as $dataset) foreach (zfsmDatasetMounts($mountinfo, $dataset) as list($name, $at)) if (strpos($name, '@') === false) $ats[] = $at;
+	foreach ($datasets as $dataset) foreach (zfsmDatasetMounts($mountinfo, $dataset) as list($name, $at)) if (strpos($name, '@') === false) $ats[$at] = $name;
 	return $ats;
 }
 
 // Starts the containers and VMs $stopped for $what ('the convert', 'the rollback') again, but none for $not, nor a container whose folder is gone from
-// $mounts (zfsmContainersLost), and says so in the answer $ret.
-function zfsmStopsStart($stopped, $what, $dataset_name, $not, &$ret, $mounts = array()) {
+// $mounts (zfsmContainersLost), and says so in the answer $ret. $stays: none starts, as was asked for, and until when.
+function zfsmStopsStart($stopped, $what, $dataset_name, $not, &$ret, $mounts = array(), $stays = '') {
 	$vms = zfsmVmsOf($stopped);
 	$forced = array_column(array_filter($vms, function($vm) { return isset($vm['forced']); }), 'name');
 	if ($forced) $ret['said'][ZFSM_VMS_FORCED] = implode(', ', $forced);
 	foreach (array('container' => zfsmContainersOrder(array_diff_key($stopped, $vms)), 'VM' => $vms) as $kind => $its) {
 		if (!$its) continue;
 		$many = $kind === 'VM' ? 'VMs' : 'containers';
-		zfsmCopyProgress('convert_containers', array('dataset' => $dataset_name, 'text' => 'Starting '.$many.'…'));
 		$names = array_column($its, 'name');
+		if ($stays !== '') {
+			$ret['said'][ucfirst($many).' '.$stays] = implode(', ', $names);
+			continue;
+		}
+		zfsmCopyProgress('convert_containers', array('dataset' => $dataset_name, 'text' => 'Starting '.$many.'…'));
 		$failed = $not !== '' ? array_fill_keys($names, $not) : ($kind === 'VM' ? zfsmVmsStart($its) : zfsmContainersStart($its, zfsmContainersLost($its, $mounts)));
 		foreach ($failed as $name => $why) $ret['failed'][$kind.' '.$name] = 'It was stopped for '.$what.' and is not started again: '.$why;
 		$started = array_diff($names, array_keys($failed));
@@ -126,9 +140,20 @@ function zfsmStopsLeft() {
 	return $left;
 }
 
+// $do's answer, once what uses $datasets (zfsmStopsUse) has stopped as its review said: $stop has the IDs that named, joined by commas. The rest as zfsmStopsAround.
+function zfsmStopsReviewed($subject, $datasets, $stop, $what, $undone, $do, $stays = '', $below = true) {
+	$reviewed = zfsmOutwait(function() use ($datasets, $below, $stop, &$used, &$stops) {
+		list($used, $stops) = zfsmStopsUse($datasets, $below);
+		return $used === '' || ($stops && !array_diff(array_keys($stops), explode(',', $stop)));
+	});
+	if (!$reviewed) return zfsmFailure($subject, $undone.': what uses it has changed since you reviewed it, so please review it again. '.zfsmUsingNow(array($used), false));
+	if (!$stops) return $do();
+	return zfsmStopsAround($subject, $datasets, $what, $undone, $stops, function() use ($datasets, $below) { return zfsmStopsUse($datasets, $below)[0]; }, $do, $stays);
+}
+
 // $do's answer, with $stops (zfsmStopsFor) stopped for $what before and started again after. $subject fails, as $undone begins, when one could not be stopped
-// or $uses still gives who uses $datasets, '' for nobody. The row of the first of them shows it.
-function zfsmStopsAround($subject, $datasets, $what, $undone, $stops, $uses, $do) {
+// or $uses still gives who uses $datasets, '' for nobody. The row of the first of them shows it. $stays: zfsmStopsStart's, for once $do is done.
+function zfsmStopsAround($subject, $datasets, $what, $undone, $stops, $uses, $do, $stays = '') {
 	$lock = zfsmJobLock(zfsmStopsLockFile());
 	if (!$lock) return zfsmFailure($subject, $lock === false ? ZFSM_STOPS_TURN : ZFSM_STOPS_NO_LOCK);
 	$stopped = $answer = array();
@@ -141,7 +166,7 @@ function zfsmStopsAround($subject, $datasets, $what, $undone, $stops, $uses, $do
 		if (zfsmArrayStopping()) $why = 'the array is stopping';
 		$answer = $why === '' ? $do() : zfsmFailure($subject, $undone.': '.$why);
 	} finally {
-		zfsmStopsStart($stopped, $what, $dataset_name, '', $answer, $mounts);
+		zfsmStopsStart($stopped, $what, $dataset_name, '', $answer, $mounts, empty($answer['succeeded']) ? '' : $stays);
 		@unlink(zfsmStopsKept($dataset_name));
 		zfsmJobUnlock($lock);
 	}

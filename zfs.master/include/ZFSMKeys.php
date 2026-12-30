@@ -34,13 +34,38 @@ function zfsmKeyUsers($rows, $zdataset) {
 	return $users;
 }
 
-function lockDataset($zdataset) {
-	if (!zfsmDatasetExists($zdataset, 'filesystem')) return zfsmFailure($zdataset, 'Dataset does not exist');
+// Those Lock of $zdataset acts on (zfsmKeyUsers), or why it can't.
+function zfsmLockRows($zdataset) {
+	if (!zfsmDatasetExists($zdataset, 'filesystem')) return 'Dataset does not exist';
 	$rows = zfsmKeyRows($zdataset);
-	if (is_string($rows)) return zfsmFailure($zdataset, 'which datasets use its key could not be read: '.$rows);
+	if (is_string($rows)) return 'which datasets use its key could not be read: '.$rows;
 	$refusal = zfsmKeyRootRefusal($zdataset, 'lock', $rows);
-	if ($refusal !== '') return zfsmFailure($zdataset, $refusal);
-	$rows = zfsmKeyUsers($rows, $zdataset);
+	return $refusal !== '' ? $refusal : zfsmKeyUsers($rows, $zdataset);
+}
+
+// $zdataset and each other dataset Lock acts on that is below none of them; none when it can't lock.
+function zfsmLockTops($zdataset) {
+	$rows = zfsmLockRows($zdataset);
+	$names = is_string($rows) ? array() : array_keys($rows);
+	$tops = array_filter($names, function($name) use ($names) { return !zfsmUnderAny($name, array_diff($names, array($name))); });
+	return $tops ? array_values(array_unique(array_merge(array($zdataset), $tops))) : array();
+}
+
+// What Lock's dialog offers to stop (zfsmStopsOffer); nothing when Lock is refused, which then says why.
+function zfsmLockReview($zdataset) {
+	return zfsmStopsOffer(zfsmStopsUse(zfsmLockTops($zdataset))[1]);
+}
+
+// Lock, once the containers and VMs with the IDs in $stop, joined by commas, have stopped. They stay off after: each would find its folders empty.
+function zfsmLockReviewed($zdataset, $stop) {
+	$lock = function() use ($zdataset) { return zfsmExplainBusy(lockDataset($zdataset), $zdataset); };
+	$tops = $stop === '' ? array() : zfsmLockTops($zdataset);
+	return $tops ? zfsmStopsReviewed($zdataset, $tops, $stop, 'the lock', 'Nothing was locked', $lock, 'left off, to start after Unlock') : $lock();
+}
+
+function lockDataset($zdataset) {
+	$rows = zfsmLockRows($zdataset);
+	if (is_string($rows)) return zfsmFailure($zdataset, $rows);
 	$answer = zfsmUnmountEach($rows);
 	if (!$answer['failed']) $answer = commandAnswer($zdataset, runProcess('zfs', array('unload-key', '-r', $zdataset)));
 	$said = $answer['failed'] ? zfsmMountBack($zdataset, $rows, 'not locked') : array();
