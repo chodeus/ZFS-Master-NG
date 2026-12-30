@@ -239,7 +239,7 @@ same(false, zfsmMountinfoHasShare("36 35 0:30 /data /x rw - zfs tank/data rw\n",
 // A carriage return is no line end: a mountpoint, a bind's root or a property's value may hold one.
 same(true, zfsmMountinfoHasShare("97 80 0:44 /da\rta /tv rw - fuse.shfs shfs rw\n", array("/da\rta")), 'a bind whose root holds a carriage return');
 env(array('ZFSM_TEST_USERS_MOUNT' => "/mnt/cache/da\rta"));
-same(array(array("/mnt/cache/da\rta", "/mnt/user/da\rta"), array("/da\rta"), array()), zfsmDatasetPaths('tank/data'), 'a mountpoint holding a carriage return is one path');
+same(array(array("/mnt/cache/da\rta" => '', "/mnt/user/da\rta" => "/mnt/cache/da\rta"), array("/da\rta"), array()), zfsmDatasetPaths('tank/data'), 'a mountpoint holding a carriage return is one path');
 env(array('ZFSM_TEST_USERS_MOUNT' => ''));
 same(array(array('name' => 'tank/a', 'mountpoint' => "/mnt/a\rb"), array('name' => 'tank/c', 'mountpoint' => "/mnt/c\r")), zfsmParseTable("tank/a\t/mnt/a\rb\ntank/c\t/mnt/c\r\n", array('name', 'mountpoint')), 'a carriage return stays in its row, as a value\'s last byte too');
 same(array('/data', '/data/tv'), zfsmShareViews(array('/mnt/cache/data', '/mnt/cache/data/tv', '/mnt/cache', '/elsewhere/data')), 'share views: a pool root is no share');
@@ -271,17 +271,20 @@ same(false, strpos(implode(' ', $users), '<'), 'a file name cannot put markup in
 // Writes under /mnt/user, which on an Unraid server holds the user shares.
 zfsmTestScratch('/mnt/user');
 mkdir('/mnt/user/zfsm-share/inner', 0777, true);
+mkdir('/mnt/zfsm-pool/zfsm-share', 0777, true);
 env(array('ZFSM_TEST_USERS_MOUNT' => '/mnt/zfsm-pool/zfsm-share'));
 $through = proc_open(array('sleep', '20'), array(), $pipes, '/mnt/user/zfsm-share/inner');
 same(true, is_resource($through), 'the share test process started');
 $children[] = $through;
 usleep(200000);
 $through_pid = proc_get_status($through)['pid'];
-$found = array_filter(zfsmDatasetUsers('tank/data'), function($user) use ($through_pid) { return strpos($user, '(pid '.$through_pid.')') !== false; });
-same(1, count($found), 'a process using the dataset through /mnt/user is named');
+$found = function() use ($through_pid) { return count(array_filter(zfsmDatasetUsers('tank/data'), function($user) use ($through_pid) { return strpos($user, '(pid '.$through_pid.')') !== false; })); };
+same(0, $found(), 'a process in a user share\'s folder that is on another disk does not use the dataset');
+mkdir('/mnt/zfsm-pool/zfsm-share/inner');
+same(1, $found(), 'and one in a folder it has is named');
 proc_terminate($through);
 proc_close($through);
-exec('rm -rf /mnt/user/zfsm-share');
+exec('rm -rf /mnt/user/zfsm-share /mnt/zfsm-pool');
 env(array('ZFSM_TEST_USERS_MOUNT' => $mount));
 
 // Destroy's review says so before it starts; a snapshot's does not look.
@@ -463,6 +466,23 @@ same(array('this server has it or part of it mounted at /var/lib/docker', 'proce
 same(array('', ''), array_values($kinds), 'which no container is stopped for');
 same(array('this server has a disk image mounted from '.$folder.'/libvirt.img', 'this server has a disk image mounted from /mnt/zfsm-user/zfsm-share/app/docker.img'),
 	$used(array(), array($pool, $shares), array($folder.'/libvirt.img', '/boot/bzmodules', '/mnt/zfsm-user/zfsm-share/app/docker.img', $folder.'lication/docker.img')), 'a mounted disk image, by either path');
+// What the kernel's iSCSI target has open, its info as Linux 7.3 writes it: an image file has two spaces in its name, one was given through a link, one is in a folder beside this one, one is a volume.
+$used(array(), array($pool, $shares));
+symlink($folder, $proc.'-link');
+$target = $proc.'-root/sys/kernel/config/target/core';
+$head = "Status: DEACTIVATED  Max Queue Depth: 0  SectorSize: 512  HwMaxSectors: 16384\n        ";
+foreach (array('fileio_0/games' => 'TCM FILEIO ID: 0        File: '.$folder."/my  Size: 1  Mode: disk.img  Size: 16777216  Mode: O_DSYNC Async: 0\n",
+	'fileio_1/shared' => "TCM FILEIO ID: 1        File: /mnt/zfsm-user/zfsm-share/app/docker.img  Size: 16777216  Mode: Buffered-WCE Async: 0\n",
+	'fileio_3/typed' => 'TCM FILEIO ID: 3        File: '.$proc."-link//late  Size: 16777216  Mode: O_DSYNC Async: 0\n",
+	'fileio_2/beside' => 'TCM FILEIO ID: 2        File: '.$folder."lication/docker.img  Size: 16777216  Mode: O_DSYNC Async: 0\n",
+	'iblock_0/vol' => "iBlock device: zd0  UDEV PATH: /dev/zd0  readonly: 0\n  exclusive: 1\n        Major: 230 Minor: 0  CLAIMED: IBLOCK\n",
+	'iblock_1/new' => "  readonly: 0\n  exclusive: 1\n        Major: 0 Minor: 0\n") as $name => $info) {
+	mkdir($target.'/'.$name, 0777, true);
+	file_put_contents($target.'/'.$name.'/info', $head.$info);
+}
+mkdir($target.'/alua/lu_gps/default_lu_gp', 0777, true);
+$open = 'this server has a disk image open for iSCSI from ';
+same(array($open.$folder.'/my  Size: 1  Mode: disk.img' => '', $open.'/mnt/zfsm-user/zfsm-share/app/docker.img' => '', $open.$folder.'/late' => ''), zfsmFolderUsers($folder, $proc), 'a disk image the iSCSI target has open, by each path; no container is stopped for it');
 // The folder's file is on each one after the first 4096 as they are listed, whatever that order is.
 $open = array_fill(0, 4200, '/dev/null');
 same(array(), $used(array(array('open' => $open)), array($pool)), 'a process with many files open elsewhere');

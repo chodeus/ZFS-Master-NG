@@ -303,7 +303,7 @@ function zfsmDiagSystemKnown() {
 	foreach (array('black', 'white', 'azure', 'gray') as $theme) $web[] = 'webGui/styles/themes/'.$theme.'.css';
 	foreach ($files as $file) $web[] = 'plugins/zfs.master/'.$file;
 	$paths = array('/dev/null', '/proc/self/mounts', '/proc/self/mountinfo', '/proc/self/ns/mnt', '/proc/locks', '/proc/uptime', '/sys/module/zfs/version',
-		'/sys/module/zfs/parameters/zfs_bclone_enabled', '/sys/class/block', '/usr/share/zfs/compatibility.d', '/dev/disk/by-id', '/dev/disk/by-uuid', '/dev/disk/by-partuuid', '/dev/disk/by-path', '/dev/mapper',
+		'/sys/module/zfs/parameters/zfs_bclone_enabled', '/sys/class/block', '/sys/kernel/config/target/core', '/usr/share/zfs/compatibility.d', '/dev/disk/by-id', '/dev/disk/by-uuid', '/dev/disk/by-partuuid', '/dev/disk/by-path', '/dev/mapper',
 		'/usr/local/sbin/update_cron', '/usr/local/emhttp/plugins/user.scripts');
 	foreach ($web as $file) array_push($paths, '/usr/local/emhttp/'.$file, '/'.$file);
 	foreach (array('/usr/local/sbin', '/usr/sbin', '/sbin', '/usr/local/bin', '/usr/bin', '/bin') as $folder) {
