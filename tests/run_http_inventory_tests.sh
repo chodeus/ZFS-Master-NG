@@ -43,6 +43,7 @@ for gate in rollback_newer destroy_recursive destroy_dataset rename_dataset edit
 done
 "$zfsm_php" -n "$zfsm_repo/tests/impact_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/containers_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/vms_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/encoding_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/snapshot_files_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/snapshot_notes_test.php"

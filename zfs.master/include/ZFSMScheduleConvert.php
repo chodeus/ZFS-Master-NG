@@ -59,7 +59,7 @@ function zfsmScheduleConvertReview($zdataset, $out) {
 	if ($there === null) return zfsmFailure($zdataset, 'Its folders could not be read, so what the next run converts is not known. Check that it is mounted, then try again');
 	$folders = $stop = $left = array();
 	foreach ($there as $path) {
-		$preview = zfsmConvertPreview($path, $pool);
+		$preview = zfsmConvertPreview($path, $pool, false);
 		if (!$preview['can_proceed']) {
 			$left[basename($path)] = zfsmScheduleConvertWhy($preview['error']);
 			continue;
@@ -247,13 +247,13 @@ function zfsmScheduleConvertPosted($zdataset, $posted, $cfg) {
 	return zfsmDestructiveMode($cfg) ? array(array('convert' => $posted['turns_on'] ?? '') + $out, '') : array(null, 'Convert New Folders: '.ZFSM_DESTRUCTIVE_OFF);
 }
 
-// As a run of schedule $id begins: logs, and has $notify tell, what became of the containers a convert that was killed left stopped (zfsmConvertLeft).
+// As a run of schedule $id begins: logs, and has $notify tell, what became of what a convert that was killed left stopped (zfsmConvertLeft).
 function zfsmScheduleConvertLeft($id, $notify) {
 	foreach (zfsmConvertLeft() as $path => $answer) {
 		zfsmScheduleConvertLog($id, $answer);
 		$became = $answer['failed'] + ($answer['said'] ?? array());
 		$lines = array_map(function($what, $why) { return $what.': '.$why; }, array_keys($became), $became);
-		$notice = zfsmScheduleRunNotice('A convert of '.$path.' was cut short with containers stopped', array('Not started again' => array_keys($answer['failed'])), 0, false, array($lines), array());
+		$notice = zfsmScheduleRunNotice('A convert of '.$path.' was cut short with containers or VMs stopped', array('Not started again' => array_keys($answer['failed'])), 0, false, array($lines), array());
 		$notify(ZFSM_CONVERT_TITLE, zfsmNotifyText($notice[0].'.'), 'now', !$answer['failed'], $notice);
 	}
 }

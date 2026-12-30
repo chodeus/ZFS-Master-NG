@@ -52,6 +52,7 @@ function zfsmDiagNotCollected() {
 		'/tmp/user.scripts/schedule.json' => 'User Scripts\' running copy of its schedules, as above',
 		'/boot/config/shares/' => 'Unraid\'s share settings, in Unraid\'s own diagnostics: a folder copy reads its share\'s to know whether it may write an array disk (include/ZFSMFolderPlace.php)',
 		'/boot/config/docker.cfg' => 'Unraid\'s Docker settings, in Unraid\'s own diagnostics: Convert reads the seconds a container gets to stop (include/ZFSMContainers.php)',
+		'/boot/config/domain.cfg' => 'Unraid\'s VM settings, in Unraid\'s own diagnostics: Convert reads the seconds a VM gets to shut down (include/ZFSMVms.php)',
 		'/var/lib/docker/unraid-autostart' => 'Unraid\'s list of the containers it starts, by name: Convert starts those it stopped in its order',
 		'/etc/wireguard' => 'WireGuard\'s tunnels, with their private keys: Convert only looks whether there is one',
 	);
