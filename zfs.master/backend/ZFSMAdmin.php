@@ -363,7 +363,9 @@ try {
 		case 'convertdirectory':
 			$directory = zfsmPostString('directory');
 			$blocked = zfsmRequireDestructiveMode($zfsm_cfg, $directory);
-			zfsmReturnAnswer($blocked ?? convertDirectory($directory, zfsmPostString('pool'), zfsmPostString('clone', '1') !== '0'), 'ZFS Directory Convert', 'Directory converted successfully', 'Unable to convert directory', true);
+			$answer = $blocked ?? convertDirectory($directory, zfsmPostString('pool'), zfsmPostString('clone', '1') !== '0', zfsmPostString('stop'));
+			// A container that did not start again fails beside a convert that worked.
+			zfsmReturnAnswer($answer, 'ZFS Directory Convert', 'Directory converted successfully', $answer['succeeded'] ? 'Look at this after a convert' : 'Unable to convert directory', true);
 			break;
 
 		case 'deletedirectory':

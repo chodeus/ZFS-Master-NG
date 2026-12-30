@@ -258,11 +258,11 @@ async function confirm() {
   assert.match(convertDialog.textContent, /Until then the folder stays as it is, so no data is lost\. Then the dataset takes its place, and the folder is deleted\. Let nothing use this folder until it is done, over the network too\./, 'and that nothing may use the folder meanwhile');
   window.Swal2.clickConfirm();
   await settle();
-  assert.deepEqual(posts.at(-1), {cmd: 'convertdirectory', directory: '/mnt/tank/new', pool: 'tank', clone: 1}, 'the convert carries the review\'s answer');
+  assert.deepEqual(posts.at(-1), {cmd: 'convertdirectory', directory: '/mnt/tank/new', pool: 'tank', clone: 1, stop: ''}, 'the convert carries the review\'s answer');
   replies.at(-1).reject();
   answer();
   convertDialog = await convertShown({can_proceed: true, clones: true, blocker: '', turns_on: ''});
-  assert.deepEqual([convertDialog.querySelector('#zfsm-convert-turns-on'), /The files are cloned/.test(convertDialog.textContent)], [null, true], 'a pool that has cloned before gets no note');
+  assert.deepEqual([convertDialog.querySelector('#zfsm-convert-turns-on'), convertDialog.querySelector('#zfsm-convert-stop'), /The files are cloned/.test(convertDialog.textContent)], [null, null, true], 'a pool that has cloned before gets no note, nor a folder no container uses');
   window.Swal2.close();
   for (const [blocker, reason] of [['encrypted', /because the dataset will be encrypted/], ['switched off', /because block cloning is switched off on this server/], ['no feature', /because this pool has no block cloning/]]) {
     convertDialog = await convertShown({can_proceed: true, clones: false, blocker, turns_on: ''});
@@ -273,6 +273,27 @@ async function confirm() {
     replies.at(-1).reject();
     answer();
   }
+  // Containers that use the folder are named, and stopped only once that is ticked.
+  const [db, web] = ['a', 'b'].map(letter => letter.repeat(64));
+  convertDialog = await convertShown({can_proceed: true, clones: true, blocker: '', turns_on: '', stop: {[db]: 'db', [web]: 'web (on the network of db)'}});
+  const tick = () => window.document.querySelector('.swal2-checkbox');
+  assert.deepEqual([convertDialog.querySelector('#zfsm-convert-stop').textContent, tick().textContent.trim(), tick().style.display === 'none', tick().querySelector('input').checked],
+    ['The folder is in use, so these containers have to stop: db, web (on the network of db)', 'Stop them for the convert, then start them again', false, false], 'the containers it would stop are named, with a tick');
+  posts.length = 0;
+  window.Swal2.clickConfirm();
+  await settle();
+  assert.deepEqual([posts, window.document.querySelector('.swal2-validation-message').textContent], [[], 'Tick this to convert, or cancel.'], 'without the tick nothing starts');
+  tick().querySelector('input').checked = true;
+  window.Swal2.clickConfirm();
+  await settle();
+  assert.deepEqual(posts.at(-1), {cmd: 'convertdirectory', directory: '/mnt/tank/new', pool: 'tank', clone: 1, stop: db + ',' + web}, 'with it, the convert names those the review did');
+  feed.message(JSON.stringify({op: 'convert_containers', data: {dataset: 'tank/new', text: 'Stopping containers…'}}));
+  assert.equal(progress(), 'Stopping containers…', 'the row says what it waits for');
+  replies.at(-1).reject();
+  answer();
+  convertDialog = await convertShown({can_proceed: true, clones: true, blocker: '', turns_on: '', stop: {[db]: 'db'}});
+  assert.deepEqual([convertDialog.querySelector('#zfsm-convert-stop').textContent, tick().textContent.trim()], ['The folder is in use, so this container has to stop: db', 'Stop it for the convert, then start it again'], 'and one alone');
+  window.Swal2.close();
   convertDialog = await convertShown({can_proceed: false, error: 'Whether the files can be cloned could not be read'});
   assert.match(convertDialog.textContent, /could not be read/, 'a refused review says why');
   posts.length = 0;

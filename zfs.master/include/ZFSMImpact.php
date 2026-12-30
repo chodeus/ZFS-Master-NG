@@ -328,17 +328,33 @@ function zfsmReadContainerNames() {
 	return $result['code'] === 0 ? zfsmContainerNames($result['output'] ?? '') : array();
 }
 
+// The full ID of the container a process runs in, '' for none.
+function zfsmProcessContainer($base) {
+	return preg_match('~(?:/docker/|docker-)([a-f0-9]{64})~', (string)@file_get_contents($base.'/cgroup'), $match) === 1 ? $match[1] : '';
+}
+
+// Unraid's own process for /mnt/user, which opens each file there for the program that asked for it: never one to stop.
+function zfsmProcessShfs($base) {
+	return trim((string)@file_get_contents($base.'/comm')) === 'shfs';
+}
+
+// What stops a process that uses a folder (zfsmFolderUsers).
+function zfsmProcessKind($base) {
+	return zfsmProcessShfs($base) ? 'shfs' : zfsmProcessContainer($base);
+}
+
 // How a process that uses something is named: by its container when it has one. smbd names itself smbd[<address>, which Linux cuts to 15 characters: what is
 // left can be another computer's address.
 function zfsmProcessName($base) {
 	static $containers = null;
-	if (preg_match('~(?:/docker/|docker-)([a-f0-9]{64})~', (string)@file_get_contents($base.'/cgroup'), $match) !== 1) {
+	$container = zfsmProcessContainer($base);
+	if ($container === '') {
 		$command = zfsmSafeText(trim((string)@file_get_contents($base.'/comm')));
 		$pid = (int)basename($base);
 		return zfsmStartsWith($command, 'smbd[') ? 'a computer on the network (process smbd, pid '.$pid.')' : 'process '.$command.' (pid '.$pid.')';
 	}
 	if ($containers === null) $containers = zfsmReadContainerNames();
-	return 'container '.($containers[$match[1]] ?? substr($match[1], 0, 12));
+	return 'container '.($containers[$container] ?? substr($container, 0, 12));
 }
 
 // How the namespace with $mountinfo uses the dataset, '' when it only can, and its mount points there. An unmount on the server, whose own mounts of it are
@@ -388,8 +404,7 @@ function zfsmProcessUser($base, $names) {
 	foreach (glob($base.'/fd/*', GLOB_NOSORT) ?: array() as $fd) $links[] = @readlink($fd);
 	foreach (array_merge(preg_grep('~^/dev/zd~', $links), $links) as $link) {
 		if (!is_string($link) || !zfsmUnderName($link, $names)) continue;
-		// Unraid's own process for /mnt/user opens each file there for the program that asked for it: never one to stop.
-		return trim((string)@file_get_contents($base.'/comm')) === 'shfs' ? zfsmSafeText($link).' is open through /mnt/user' : zfsmProcessName($base).' is using '.zfsmSafeText($link);
+		return zfsmProcessShfs($base) ? zfsmSafeText($link).' is open through /mnt/user' : zfsmProcessName($base).' is using '.zfsmSafeText($link);
 	}
 	return '';
 }
@@ -504,32 +519,38 @@ function zfsmPlaceApart($above, $here) {
 	return array_fill_keys(array_keys($apart), 'has a folder above it mounted, and would find it empty');
 }
 
-// Who would lose the folder $path if a dataset took its place: what has it or part of it mounted, or a folder above it that would not show the dataset; a
-// disk image mounted from it; each process with a file open or its working directory in it. null when none was found and not all could be read in $seconds.
+// Who would lose the folder $path if a dataset took its place, by a mount, a disk image, an open file or a working directory: text => the full ID of the
+// container it is, 'shfs' for a file open through /mnt/user, '' for any other. null when none was found and not all could be read in $seconds.
 function zfsmFolderUsers($path, $proc = '/proc', $seconds = 10) {
 	$mounts = zfsmMountinfoRows((string)@file_get_contents($proc.'/self/mountinfo'));
 	$place = zfsmMountPlace($path, $mounts);
 	if ($place === null) return null;
 	list($here, $names, $above) = zfsmPlaceSeen($mounts, $place, $path);
 	$names += array_fill_keys(array_keys($here), '');
-	$users = array_merge(array_map(function($at) { return 'this server has it or part of it mounted at '.zfsmSafeText($at); }, array_keys($here)), zfsmImagesMounted($names));
+	$users = array_fill_keys(array_merge(array_map(function($at) { return 'this server has it or part of it mounted at '.zfsmSafeText($at); }, array_keys($here)), zfsmImagesMounted($names)), '');
 	$self = @readlink('/proc/self/ns/mnt');
 	$seen = array($self => $names);
+	// A namespace that has the folder mounted is named once, whatever its processes have open.
+	$named = array();
 	foreach (zfsmProcesses($seconds, $proc) as $base => $namespace) {
-		if ($namespace === null) return $users ? array_merge(array_values($users), array('(stopped looking after '.$seconds.' seconds, there may be more)')) : null;
+		if ($namespace === null) return $users ? $users + array('(stopped looking after '.$seconds.' seconds, there may be more)' => '') : null;
 		if (!isset($seen[$namespace])) {
 			$mountinfo = @file_get_contents($base.'/mountinfo');
 			if ($mountinfo === false) continue;
 			list($mounted, $seen[$namespace], $its) = zfsmPlaceSeen(zfsmMountinfoRows($mountinfo), $place, $path);
 			// A VM's namespace, and the Docker service's, starts as a copy of the server's, so what is mounted in both is not its own.
 			$mounted = array_diff_key($mounted, $here) + zfsmPlaceApart($its, $above);
-			if ($mounted) $users[$namespace] = zfsmProcessName($base).' '.reset($mounted);
+			if ($mounted) {
+				$named[$namespace] = zfsmProcessName($base).' '.reset($mounted);
+				$users[$named[$namespace]] = zfsmProcessKind($base);
+			}
 		}
-		$user = isset($users[$namespace]) ? '' : zfsmProcessUser($base, $seen[$namespace]);
-		if ($user !== '') $users[$namespace === $self ? $base : $namespace] = $user;
+		$user = isset($named[$namespace]) ? '' : zfsmProcessUser($base, $seen[$namespace]);
+		if ($user === '') continue;
+		$users[$user] = zfsmProcessKind($base);
+		if ($namespace !== $self) $named[$namespace] = $user;
 	}
-	// A container that runs containers has a namespace for each.
-	return array_values(array_unique($users));
+	return $users;
 }
 
 function zfsmActionLogLines($title, $answer) {

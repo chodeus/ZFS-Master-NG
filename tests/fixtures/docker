@@ -1,0 +1,39 @@
+#!/bin/sh
+# Docker's command for the convert's tests. $ZFSM_TEST_DOCKER has a file per container, its full ID: "<paused> <autoremove> <network> <since> <name>"; beside it
+# <id>.up (it runs), .pid (what a stop ends), .run (what a start runs), .stop and .start (why that fails). log: each, with whether the file that 'sees' names is there.
+cd "$ZFSM_TEST_DOCKER" || exit 1
+no() { echo "Error response from daemon: $1" >&2; }
+# The full ID of the one named or with the ID $1.
+which_one() { [ ! -e "$1" ] || { echo "$1"; return; }; for one in *; do case $one in *.*|log|sees|down) ;; *) [ "$(name "$one")" != "$1" ] || echo "$one" ;; esac; done; }
+name() { cut -d' ' -f5 "$1"; }
+running() { for up in *.up; do [ ! -e "$up" ] || echo "${up%.up}"; done; }
+case "$1 $2" in
+	'ps -q') [ "$*" = 'ps -q --no-trunc' ] || { no "not a test's: $*"; exit 1; }; [ ! -e down ] || { no 'down'; exit 1; }; running ;;
+	'ps --no-trunc') [ "$*" = 'ps --no-trunc --format {{.ID}} {{.Names}}' ] || { no "not a test's: $*"; exit 1; }; for id in $(running); do echo "$id $(name "$id")"; done ;;
+	'container inspect')
+		[ "$3 $4" = '--format {{.Id}} {{.State.Paused}} {{.HostConfig.AutoRemove}} {{.HostConfig.NetworkMode}} {{.State.StartedAt}} {{.Name}}' ] || { no "not a test's: $*"; exit 1; }
+		shift 4
+		code=0
+		for id; do
+			[ -e "$id" ] || { no "No such container: $id"; code=1; continue; }
+			read -r paused remove network since name < "$id"
+			echo "$id $paused $remove $network $since /$name"
+		done
+		exit $code ;;
+	'stop -t'|start\ *)
+		do=$1; shift
+		if [ "$do" = stop ]; then seconds=" $1 $2"; shift 2; fi
+		code=0
+		failed=
+		for asked; do
+			id=$(which_one "$asked")
+			[ -n "$id" ] || { no "No such container: $asked"; code=1; failed="$failed $asked"; continue; }
+			echo "$do${seconds:-} $(name "$id")$([ ! -e sees ] || { [ -e "$(cat sees)" ] && echo ', its folder there' || echo ', no folder'; })" >> log
+			[ ! -e "$id.$do" ] || { no "cannot $do container: $asked: $(cat "$id.$do")"; code=1; failed="$failed $asked"; continue; }
+			if [ "$do" = stop ]; then kill $(cat "$id.pid" 2>/dev/null) 2>/dev/null; rm -f "$id.up" "$id.pid"; else : > "$id.up"; [ ! -e "$id.run" ] || sh "$id.run"; fi
+			echo "$asked"
+		done
+		[ "$do$code" != start1 ] || echo "failed to start containers:$failed" >&2
+		exit $code ;;
+	*) no "not a test's: $*"; exit 1 ;;
+esac

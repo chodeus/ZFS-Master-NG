@@ -2,7 +2,7 @@
 // The second net for running text. Logs, command lines and findings are sentences, and no rule knows every shape a name takes
 // in one: after the rules of ZFSMDiagNames.php, a word there stays only when it is a number, a pool's name, a token, a fingerprint or a word the plugin uses.
 
-// Words of the system's own messages that the plugin's files may not hold: the calendar and the clock, zfs's, rm's, PHP's, nginx's and the browser's errors.
+// Words of the system's own messages that the plugin's files may not hold: the calendar and the clock, zfs's, rm's, PHP's, nginx's, Docker's and the browser's errors.
 define('ZFSM_DIAG_WORDS', 'jan feb mar apr may jun jul aug sep oct nov dec mon tue wed thu fri sat sun utc gmt notice info debug warning error critical'
 	.' monday tuesday wednesday thursday friday saturday sunday'
 	.' cannot iterate open destroy create mount unmount receive send rollback rename promote hold release inherit snapshot bookmark clone dataset filesystem volume'
@@ -15,6 +15,7 @@ define('ZFSM_DIAG_WORDS', 'jan feb mar apr may jun jul aug sep oct nov dec mon t
 	.' index constant function method class object string int float bool null given expects parameter type line main opening include require once'
 	.' fastcgi sent stderr message while reading response header upstream client server request host referrer get post http unix sock fpm'
 	.' kmod rc online degraded faulted offline unavail removed ssh connect port'
+	.' daemon container driver programming external connectivity endpoint allocated bind address joining network namespace oci runtime task process init during mounting'
 	.' typeerror referenceerror syntaxerror rangeerror evalerror urierror aggregateerror domexception valueerror argumentcounterror divisionbyzeroerror arithmeticerror jsonexception');
 
 // The words of a user agent's platform parts (zfsmDiagUserAgent), and of Unraid's themes in a browser's report. This file alone
