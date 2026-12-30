@@ -457,6 +457,8 @@ assert.deepEqual([keyed.reviewed.body, keyed.reviewed.passphrase], ['tank/data g
   ['password', 'Passphrase of tank/data']], 'an encryption root zfs asks the key of: its passphrase box');
 assert.deepEqual([keyed.sent.map(post => post.passphrase), keyed.result.icon, keyed.said], [[' spaced at both ends '], 'warning',
   ' The key of tank/data could not be unloaded, so tank/data-switched-2026-12-24 still opens after Lock, until a reboot: dataset is busy.'], 'the passphrase as typed; the key left loaded, in amber');
+const renamed = await switchRun(switchReview, {succeeded: {'tank/data@db running again': 'Switched.'}, failed: [], said: {'tank/data@db running again': 'The key'}});
+assert.deepEqual([renamed.result.icon, renamed.said], ['warning', ' The key'], 'a snapshot whose name ends as what runs again is said');
 // What uses it stops behind a tick, in the text where the passphrase has the dialog's own box; the button waits for it, Enter in that box too.
 const stopping = {...switchReview, switched: ['tank/data'], across: [], stop: {aa: '<b>db'}, vms: {cc: '<b>Deb'}, vm_seconds: 60};
 const stopTick = 'I accept this risk. Stop them for the switch, then start again those whose files are still there';

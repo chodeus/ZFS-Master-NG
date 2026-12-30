@@ -345,7 +345,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		fi
 		# Lock's and Unlock's read of a pool's filesystems: encryptionroot (- when unencrypted, else set or its own name), canmount (else on),
 		# mounted (else no), keystatus, mountpoint. ZFSM_TEST_BELOW_FAIL: quiet fails it saying nothing, a dataset's name fails that one and
-		# exits 0, as zfs goes on past it; ZFSM_TEST_BELOW_FAIL_LATER: the same from the second of these reads on.
+		# exits 0, as zfs goes on past it; ZFSM_TEST_BELOW_FAIL_LATER: the same from the second of these reads on. Volumes too when -t names them.
 		if [ "$4" = name,encryptionroot,canmount,mounted,keystatus,mountpoint ] && [ "$7" = -r ]; then
 			fail=${ZFSM_TEST_BELOW_FAIL:-}
 			if [ -n "${ZFSM_TEST_BELOW_FAIL_LATER:-}" ]; then
@@ -353,9 +353,10 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 				: > "$R/below.later"
 			fi
 			[ "$fail" = quiet ] && exit 1
-			awk -F'\t' -v d="$last_arg" '($1 == d || index($1, d "/") == 1) && $2 == "filesystem" { print $1 }' "$R/datasets" | while IFS= read -r n; do
+			awk -F'\t' -v d="$last_arg" -v types=",$6," '($1 == d || index($1, d "/") == 1) && index(types, "," $2 ",") { print $1 "\t" $2 }' "$R/datasets" | while IFS="$(printf '\t')" read -r n ty; do
 				[ "$n" = "$fail" ] && { printf "cannot open '%s': Input/output error\n" "$n" >&2; continue; }
 				k=-; [ "$(cprop "$n" encryption)" = off ] || k=$(prop "$n" encryptionroot "$n")
+				[ "$ty" = filesystem ] || { printf '%s\t%s\t-\t-\t%s\t-\n' "$n" "$k" "$(cprop "$n" keystatus)"; continue; }
 				printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$n" "$k" "$(prop "$n" canmount on)" "$(prop "$n" mounted no)" "$(cprop "$n" keystatus)" "$(inherited "$n" mountpoint "/mnt/$n")"
 			done
 			exit 0

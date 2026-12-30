@@ -20,7 +20,7 @@ foreach (array('pool', 'bin', 'docker', 'vms', 'docroot/plugins/dynamix/scripts'
 $children = array();
 register_shutdown_function(function() use ($work, &$children) {
 	foreach ($children as $child) if (is_resource($child)) proc_terminate($child, 9);
-	exec('rm -rf '.escapeshellarg($work).' /mnt/user/data /mnt/zfsm-pool /mnt/zfsm-disk1 /mnt/disks/data');
+	exec('rm -rf '.escapeshellarg($work).' /mnt/user/data /mnt/user/media /mnt/zfsm-pool /mnt/zfsm-disk1 /mnt/disks/data');
 });
 foreach (array('REPL_DIR' => 'pool', 'JOB_DIR' => 'state', 'BIN_DIR' => 'bin', 'DOCKER' => 'docker', 'VIRSH' => 'vms', 'CALL_LOG' => 'calls.log', 'NOTIFY_LOG' => 'titles', 'NOTIFY_DETAIL_LOG' => 'notified') as $name => $path) putenv('ZFSM_TEST_'.$name.'='.$work.'/'.$path);
 putenv('ZFSM_TEST_PASSPHRASE=secret');
@@ -318,6 +318,23 @@ $has('fresh', array($in_container('a', array($data_mount))), array('a' => $db));
 same($nothing, zfsmLockReview('tank/data'), 'one that is not encrypted');
 $has('keyed', array($in_container('a', array($data_mount)), array('open' => array('/mnt/zfsm-pool/data/config/file'))), array('a' => $db));
 same($nothing, zfsmLockReview('tank/data'), 'a program that nothing here stops');
+// A volume cloned elsewhere uses the key too: the VM on it stops, and stays off.
+exec('cp -r '.escapeshellarg($work.'/keyed').' '.escapeshellarg($work.'/volume'));
+file_put_contents($work.'/volume/datasets', "tank/disk\tvolume\n", FILE_APPEND);
+file_put_contents($work.'/volume/props', "tank/disk\tencryption\taes-256-gcm\ntank/disk\tencryptionroot\ttank/data\n", FILE_APPEND);
+mkdir($root.'/dev/zvol/tank', 0777, true);
+symlink('/dev/zd16', $root.'/dev/zvol/tank/disk');
+$has('volume', array($in_vm('c', array('/dev/zd16'))), array(), array('c' => 'yes running Debian'));
+$ends('vms/'.$uuid('c'), 0);
+$review = zfsmLockReview('tank/data');
+$answer = zfsmLockReviewed('tank/data', $uuid('c'));
+same(array(array($uuid('c') => 'Debian'), array('tank/data' => 0), array('VMs left off, to start after Unlock' => 'Debian')), array($review['vms'], $answer['succeeded'], $answer['said']), 'a VM on a volume cloned elsewhere that uses the key');
+// Each plain folder of the pool's own dataset is a share.
+exec('cp -r '.escapeshellarg($work.'/keyed').' '.escapeshellarg($work.'/whole'));
+file_put_contents($work.'/whole/props', "tank\tencryption\taes-256-gcm\ntank/data\tencryptionroot\ttank\ntank/data/kid\tencryptionroot\ttank\n", FILE_APPEND);
+foreach (array('/mnt/zfsm-pool/media', '/mnt/user/media') as $folder) mkdir($folder);
+$has('whole', array($in_container('a', array('92 90 0:52 /media /media rw - fuse.shfs shfs rw'))), array('a' => $db));
+same(array($id('a') => 'db'), zfsmLockReview('tank')['stop'], 'a container that uses a plain folder of the pool\'s own dataset through /mnt/user');
 
 // What Lock stopped stays off, and is named; it runs again when the lock did not happen.
 $has('cloned', array($in_container('a', array($data_mount)), $data_vm, $in_container('d', array($clone_mount))), array('a' => $db, 'd' => $other), array('c' => 'yes running Debian'));

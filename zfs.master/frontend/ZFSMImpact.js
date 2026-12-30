@@ -243,7 +243,7 @@ function zfsmSwitchPassphrase(review, result) {
 function zfsmSwitchAnswer(answer, fallback) {
 	const done = Object.values(answer.succeeded || {});
 	if (!done.length) return {icon: 'error', html: fallback(answer)};
-	const again = what => / running again$/.test(what), said = Object.entries(answer.said || {}), line = ([what, text]) => what+': '+text;
+	const again = what => /^(Containers|VMs) running again$/.test(what), said = Object.entries(answer.said || {}), line = ([what, text]) => what+': '+text;
 	const left = Object.entries(answer.failed || {}).map(line).concat(said.filter(([what]) => !again(what)).map(one => one[0] in answer.succeeded ? one[1] : line(one)));
 	return {icon: left.length ? 'warning' : 'info', html: done.concat(said.filter(([what]) => again(what)).map(line)).map(zfsmEscape).join('<br>')+left.map(text => zfsmAmberHtml('zfsm-switch-said', text, '')).join('')};
 }

@@ -413,8 +413,6 @@ function zfsmDatasetPaths($dataset, $mounted = null) {
 	if (($mounts['code'] ?? 1) !== 0) return null;
 	$paths = $mounted ?? array();
 	$views = $shares = $devices = array();
-	// Each folder at a pool's root is a share.
-	foreach ($paths as $path) if (dirname($path) === '/mnt') $paths = array_merge($paths, glob($path.'/*', GLOB_ONLYDIR) ?: array());
 	foreach (zfsmLines($mounts['output'] ?? '') as $row) {
 		$parts = explode("\t", $row);
 		if ($mounted === null && count($parts) === 2 && ($parts[1][0] ?? '') === '/' && $parts[1] !== '/') $paths[] = rtrim($parts[1], '/');
@@ -424,6 +422,8 @@ function zfsmDatasetPaths($dataset, $mounted = null) {
 		$devices[] = '/dev/'.basename($device);
 		foreach (glob(zfsmStatePath('/dev/').basename($device).'p*') ?: array() as $partition) $devices[] = '/dev/'.basename($partition);
 	}
+	// Each folder at a pool's root is a share.
+	foreach ($paths as $path) if (dirname($path) === '/mnt') $paths = array_merge($paths, glob($path.'/*', GLOB_ONLYDIR) ?: array());
 	foreach ($paths as $path) foreach (zfsmShareViews(array($path)) as $share) {
 		$shares[] = $share;
 		$views['/mnt/user'.$share] = $path;
