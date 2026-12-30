@@ -161,6 +161,12 @@ if (in_array($route, $replication, true)) {
 		file_put_contents($pool.'/datasets', "tank\tfilesystem\ntank/data-switched-2026-12-22\tfilesystem\n", FILE_APPEND);
 		file_put_contents($pool.'/props', "tank/data\tzfs.master:switch\tto\ntank/data-switched-2026-12-22\torigin\ttank/data@b\ntank/data-switched-2026-12-22\tzfs.master:switch\taway\n", FILE_APPEND);
 	}
+	// Convert New Folders' review reads the folders where tank/data is mounted.
+	if ($route === 'previewscheduleconvert') {
+		mkdir($pool.'/at/films', 0755, true);
+		mkdir($pool.'/at/music');
+		file_put_contents($pool.'/props', "tank/data\tmountpoint\t$pool/at\ntank/data\tmounted\tyes\n", FILE_APPEND);
+	}
 	putenv('ZFSM_TEST_REPL_DIR='.$pool);
 	if (in_array($route, array('previewswitch', 'previewswitchback', 'previewpermanent'), true)) putenv('ZFSM_TEST_CALL_LOG='.$pool.'/calls.log');
 	// scheduleremake's and schedulereplace's first run, and schedulerunsaved's run, start in the background, on this PHP.
@@ -333,7 +339,7 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 			&& array_column(json_decode(file_get_contents('/boot/config/plugins/zfs.master/schedules.json'), true), 'note', 'dest') === array('' => 'Before the update')
 			&& array_map('zfsmScheduleCommandsOf', json_decode(file_get_contents('/boot/config/plugins/zfs.master/schedules.json'), true))[0] === array('before' => 'docker stop app', 'after' => 'docker start app'),
 		'scheduledatasetconvert' => strpos($answer['said'] ?? '', 'Saved: a snapshot') === 0 && array_column(json_decode(file_get_contents('/boot/config/plugins/zfs.master/schedules.json'), true), 'convert', 'dest') === array('' => '7.1', 'backup/' => '7.1'),
-		'previewscheduleconvert' => array_diff_key($answer, array('blocker' => 0, 'turns_on' => 0)) === array('folders' => array(), 'stop' => array(), 'left' => array(), 'clones' => false),
+		'previewscheduleconvert' => array_diff_key($answer, array('blocker' => 0, 'turns_on' => 0)) === array('folders' => array('films', 'music'), 'stop' => array(), 'left' => array(), 'clones' => false),
 		'scheduledatasetwrong' => $answer === array('error' => 'Nothing was saved: Snapshots: set the time it starts at; tick at least one day. Replication: under Snapshots to keep, give a number up to 9999, periods such as 7d 4w 12m (h, d, w, m or y, each once), both, or nothing to keep all')
 			&& !is_file('/boot/config/plugins/zfs.master/schedules.json'),
 		'scheduledatasetserver' => $answer === array('error' => 'Nothing was saved: Replication: No server or host here is named gone') && !is_file('/boot/config/plugins/zfs.master/schedules.json'),
