@@ -278,7 +278,7 @@ async function confirm() {
   convertDialog = await convertShown({can_proceed: true, clones: true, blocker: '', turns_on: '', stop: {[db]: 'db', [web]: 'web (on the network of db)'}});
   const tick = () => window.document.querySelector('.swal2-checkbox');
   assert.deepEqual([convertDialog.querySelector('#zfsm-convert-stop').textContent, tick().textContent.trim(), tick().style.display === 'none', tick().querySelector('input').checked],
-    ['These containers use the folder: db, web (on the network of db)', 'Stop them for the convert, then start them again', false, false], 'the containers it would stop are named, with a tick');
+    ['The folder is in use, so these containers have to stop: db, web (on the network of db)', 'Stop them for the convert, then start them again', false, false], 'the containers it would stop are named, with a tick');
   posts.length = 0;
   window.Swal2.clickConfirm();
   await settle();
@@ -292,7 +292,7 @@ async function confirm() {
   replies.at(-1).reject();
   answer();
   convertDialog = await convertShown({can_proceed: true, clones: true, blocker: '', turns_on: '', stop: {[db]: 'db'}});
-  assert.deepEqual([convertDialog.querySelector('#zfsm-convert-stop').textContent, tick().textContent.trim()], ['This container uses the folder: db', 'Stop it for the convert, then start it again'], 'and one alone');
+  assert.deepEqual([convertDialog.querySelector('#zfsm-convert-stop').textContent, tick().textContent.trim()], ['The folder is in use, so this container has to stop: db', 'Stop it for the convert, then start it again'], 'and one alone');
   window.Swal2.close();
   convertDialog = await convertShown({can_proceed: false, error: 'Whether the files can be cloned could not be read'});
   assert.match(convertDialog.textContent, /could not be read/, 'a refused review says why');

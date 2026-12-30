@@ -62,6 +62,9 @@ $found = zfsmContainersToStop(array($id('d'), $id('a'), $id('e'), $id('f')));
 same(array('films', 'vpn', 'agent', 'db', 'torrent', 'ratio'), $names($found), 'those on a stopped one\'s network stop with it and start after it; else as Unraid starts them, then as they started');
 same(array('', '', '', '', 'vpn', 'torrent'), array_column($found, 'on'), 'and each names the one whose network it is on');
 same(array('ratio'), $names(zfsmContainersToStop(array($id('c')))), 'one on another\'s network stops alone');
+$autostart(array('torrent', 'vpn'));
+same(array('vpn', 'torrent', 'ratio'), $names(zfsmContainersToStop(array($id('b'), $id('a')))), 'one that uses the folder and is on the network of another that does starts after that one');
+$autostart(array('ratio', 'films 1', 'gone 30', 'vpn 2'));
 same(array(), $log(), 'nothing is stopped by looking');
 
 // Stopped from the last level up, each with Unraid's time for it, else Docker's own; started one by one, with Unraid's wait after each but the last.
@@ -97,20 +100,36 @@ $docker(array_intersect_key($server, array('a' => 0, 'b' => 0, 'd' => 0)));
 $autostart(array());
 $found = zfsmContainersToStop(array($id('a'), $id('d')));
 file_put_contents($work.'/docker/'.$id('b').'.stop', "tried to kill container, but did not receive an exit event\n");
-same(array('A container that uses the folder could not be stopped: Error response from daemon: cannot stop container: torrent: tried to kill container, but did not receive an exit event', array('stop -t 10 torrent')),
-	array(zfsmContainersStop($found), $log()), 'a failed stop names its container, and none it is on is stopped');
+$asked = array();
+same(array('A container could not be stopped: Error response from daemon: cannot stop container: torrent: tried to kill container, but did not receive an exit event', array('stop -t 10 torrent'), array('torrent')),
+	array(zfsmContainersStop($found, $asked), $log(), $names($asked)), 'a failed stop names its container, and none it is on is stopped');
 unlink($work.'/docker/'.$id('b').'.stop');
-zfsmContainersStop($found);
+same(array('', array('db', 'vpn', 'torrent')), array(zfsmContainersStop($found, $asked), $names($asked)), 'each asked to stop, as they start');
 file_put_contents($work.'/docker/'.$id('d').'.start', "address already in use\n");
 $log();
 same(array(array('db' => 'Error response from daemon: cannot start container: db: address already in use'), array('start db', 'start vpn', 'start torrent')), array(zfsmContainersStart($found), $log()), 'a failed start is said, by name');
+
+// Updated in Unraid's Docker page meanwhile: made anew under another ID, and left stopped, or started since by hand.
+foreach (array('', '.up') as $up) {
+	$docker(array('d' => $server['d']));
+	$found = zfsmContainersToStop(array($id('d')));
+	zfsmContainersStop($found);
+	rename($work.'/docker/'.$id('d'), $work.'/docker/'.$id('8'));
+	if ($up !== '') touch($work.'/docker/'.$id('8').$up);
+	$log();
+	same(array(array(), array('start db'), array($id('8'))), array(zfsmContainersStart($found), $log(), array_keys(zfsmContainersRunning())), 'one updated while it was stopped');
+}
+unlink($work.'/docker/'.$id('8'));
+same(array('db' => 'Error response from daemon: No such container: db'), zfsmContainersStart($found), 'one removed meanwhile');
+$docker(array_intersect_key($server, array('a' => 0, 'b' => 0, 'd' => 0)));
+$found = zfsmContainersToStop(array($id('a'), $id('d')));
+$log();
 
 // Once the array is stopping none starts, and the wait after one ends.
 $array('Stopping');
 same(array(array('db' => 'The array is stopping', 'vpn' => 'The array is stopping', 'torrent' => 'The array is stopping'), array()), array(zfsmContainersStart($found), $log()), 'none starts while the array is stopping');
 $array('Started');
 $autostart(array('films 60', 'db'));
-unlink($work.'/docker/'.$id('d').'.start');
 $docker(array_intersect_key($server, array('d' => 0, 'f' => 0)));
 $found = zfsmContainersToStop(array($id('d'), $id('f')));
 file_put_contents($work.'/docker/'.$id('f').'.run', 'echo \'fsState="Stopping"\' > '.escapeshellarg($root.'/var/local/emhttp/var.ini')."\n");
@@ -135,6 +154,6 @@ $given = array($routes($adds));
 touch($root.'/etc/wireguard/wg0.cfg');
 $given[] = $routes($adds);
 $given[] = $routes('');
-same(array(false, $id('d').' '.$docroot.' '.$docroot."\n", false), $given, 'the route');
+same(array(false, 'db '.$docroot.' '.$docroot."\n", false), $given, 'the route');
 
 echo "containers tests passed\n";

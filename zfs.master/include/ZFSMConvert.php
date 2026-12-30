@@ -255,12 +255,11 @@ function zfsmConvertReady($path, $new, $dataset_name, &$clone) {
 	return $clone || zfsmArrayStopping() ? '' : zfsmConvertSpaceWhy($path, $dataset_name);
 }
 
-// Stops $containers (zfsmConvertUse) and looks whether that freed the folder: '' when it did. $stopped: those to start again, any it may have stopped.
+// Stops $containers (zfsmConvertUse) and looks whether that freed the folder: '' when it did. $stopped: those to start again (zfsmContainersStop's $asked).
 function zfsmConvertStop($path, $dataset_name, $containers, &$stopped) {
 	if (!$containers || zfsmArrayStopping()) return '';
 	zfsmCopyProgress('convert_containers', array('dataset' => $dataset_name, 'text' => 'Stopping containers…'));
-	$stopped = $containers;
-	$why = zfsmContainersStop($containers);
+	$why = zfsmContainersStop($containers, $stopped);
 	return $why === '' ? zfsmConvertFree($path) : $why;
 }
 
@@ -272,7 +271,7 @@ function zfsmConvertStart($path, $temp, $dataset_name, $stopped, &$ret) {
 	$failed = !file_exists($temp) || zfsmConvertMountedAt($dataset_name, $path) ? zfsmContainersStart($stopped) : array_fill_keys($names, 'The folder is not in its place');
 	foreach ($failed as $name => $why) $ret['failed']['container '.$name] = 'It was stopped for the convert and is not started again: '.$why;
 	$started = array_diff($names, array_keys($failed));
-	if ($started) $ret['said']['Containers stopped and started again'] = implode(', ', $started);
+	if ($started) $ret['said']['Containers running again'] = implode(', ', $started);
 	zfsmCopyProgress('stop_directory_copy', array('dataset' => $dataset_name));
 }
 
@@ -304,11 +303,12 @@ function zfsmConvertFolder($path, $dataset_name, $clone, $containers, &$ret) {
 	try {
 		if ($why === '') $why = zfsmConvertFill($path, $new, $dataset_name, $clone, $rsync_args, $containers, $stopped, $checked);
 		$why = $why === '' ? zfsmConvertSwap($path, $temp, $new, $dataset_name, $rsync_args, $checked) : zfsmConvertUndo($why, $dataset_name, $new);
+		// Before the containers start: one that has the folder above would find each file twice.
+		if ($why === '' && (zfsmArrayStopping() || !deleteDirectory($temp, 1)['succeeded'])) $why = 'The folder is a dataset now, with every file. The old folder could not be removed, or only in part: '.$temp;
 	} finally {
 		zfsmConvertStart($path, $temp, $dataset_name, $stopped, $ret);
 	}
-	if ($why !== '') return $why;
-	return !zfsmArrayStopping() && deleteDirectory($temp, 1)['succeeded'] ? '' : 'The folder is a dataset now, with every file. The old folder could not be removed, or only in part: '.$temp;
+	return $why;
 }
 
 // $stop: the IDs of the containers its review said it stops, joined by commas; one more that uses the folder by now is not stopped.

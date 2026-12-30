@@ -14,6 +14,13 @@ mkdir($work, 0700);
 putenv('ZFSM_TEST_JOB_DIR='.$work.'/state');
 $GLOBALS['zfsm_mounted'] = array();
 register_shutdown_function(function() use ($work) {
+	// The containers' cgroups are the host's.
+	foreach ($GLOBALS['running'] ?? array() as $id => $process) {
+		proc_terminate($process);
+		proc_close($process);
+		@rmdir($GLOBALS['cgroups'].$id);
+	}
+	@rmdir('/sys/fs/cgroup/docker');
 	drop_dataset($work.'/convert/files');
 	foreach (array_reverse($GLOBALS['zfsm_mounted']) as $at) exec('umount '.escapeshellarg($at).' 2>/dev/null');
 	exec('rm -rf --one-file-system '.escapeshellarg($work));
@@ -364,11 +371,13 @@ $app = array('a' => array('false false bridge 2026-12-01T00:00:00Z db', 'mount -
 $in_use = 'This folder is in use, and what is written to it during a convert can be lost. Stop or disconnect what uses it, and start it again once the convert is done. Using it now: ';
 $its = 'container db has it or part of it mounted';
 $both = array('stop -t 10 web, its folder there', 'stop -t 10 db, its folder there', 'start db, its folder there', 'start web, its folder there');
-$say = 'Containers stopped and started again';
+$say = 'Containers running again';
 $contains($app);
+file_put_contents($work.'/docker/'.$db.'.run', 'ls '.escapeshellarg($root).' > '.escapeshellarg($work.'/beside')."\n");
 $review = zfsmConvertPreview($target, 'tank');
 $result = convertDirectory($target, 'tank', true, $web.','.$db);
 $log = $told();
+check(file($work.'/beside', FILE_IGNORE_NEW_LINES) === array('My Share'), 'the old folder is gone before they start: '.file_get_contents($work.'/beside'));
 check(array($review['can_proceed'], $review['stop']) === array(true, array($db => 'db', $web => 'web (on the network of db)')), 'the review names each it would stop: '.json_encode($review));
 check(array($result['succeeded'], $result['failed'], $result['said']) === array(array($target => 0), array(), array($say => 'db, web')) && $log === $both, 'they are stopped for the convert and started again after it: '.json_encode(array($result, $log)));
 check(file_get_contents(dirname($mount).'/at') === $target && glob($root.'/*_zfsm_*') === array(), 'and the folder is a dataset by then');
@@ -412,8 +421,12 @@ check($opened === array(array($db, $web), array(false, true, true), array($db, $
 $contains($app);
 file_put_contents($work.'/docker/'.$db.'.stop', 'permission denied');
 $result = convertDirectory($target, 'tank', true, $db.','.$web);
-check($result['failed'] === array($target => $undone.'A container that uses the folder could not be stopped: Error response from daemon: cannot stop container: db: permission denied')
+check($result['failed'] === array($target => $undone.'A container could not be stopped: Error response from daemon: cannot stop container: db: permission denied')
 	&& $result['said'] === array($say => 'db, web') && $told() === $both && untouched($target, $mount, $root), 'one that can\'t be stopped: '.json_encode($result));
+$contains($app);
+file_put_contents($work.'/docker/'.$web.'.stop', 'permission denied');
+$result = convertDirectory($target, 'tank', true, $db.','.$web);
+check($result['said'] === array($say => 'web') && $told() === array($both[0], $both[3]) && untouched($target, $mount, $root), 'nor is one named that was not asked to stop: '.json_encode($result));
 putenv('ZFSM_TEST_FREE=1');
 $contains($app);
 $result = convertDirectory($target, 'tank', false, $db.','.$web);

@@ -58,36 +58,38 @@ function zfsmContainersToStop($ids) {
 function zfsmContainersDocker($args, $ids, $containers) {
 	$result = runProcess('docker', array_merge($args, $ids));
 	if (($result['code'] ?? 1) === 0) return '';
-	// It prints the ID of each that did work too.
-	$result['output'] = preg_replace('/^[0-9a-f]{64}$/m', '', $result['output'] ?? '');
+	// It prints the ID of each that did work too, and says once more which did not start.
+	$result['output'] = preg_replace('/^(?:[0-9a-f]{64}|(?:Error: )?failed to start containers: .*)$/m', '', $result['output'] ?? '');
 	return strtr(zfsmCommandError($result, 'docker '.$args[0].' failed'), array_map(function($container) { return $container['name']; }, $containers));
 }
 
-// Stops $containers (zfsmContainersToStop), each with the time Unraid gives it; '' when all did.
-function zfsmContainersStop($containers) {
+// Stops $containers (zfsmContainersToStop), each with the time Unraid gives it; '' when all did. $asked: those Docker was asked to stop.
+function zfsmContainersStop($containers, &$asked = array()) {
 	$config = @parse_ini_file(zfsmStatePath('/boot/config/docker.cfg'));
 	$seconds = (int)($config['DOCKER_TIMEOUT'] ?? 0) ?: 10;
 	$levels = array();
 	foreach ($containers as $id => $container) $levels[$container['level']][] = $id;
 	krsort($levels);
 	foreach ($levels as $ids) {
+		$asked = array_intersect_key($containers, $asked + array_flip($ids));
 		$why = zfsmContainersDocker(array('stop', '-t', (string)$seconds), $ids, $containers);
-		if ($why !== '') return 'A container that uses the folder could not be stopped: '.$why;
+		if ($why !== '') return 'A container could not be stopped: '.$why;
 	}
 	return '';
 }
 
-// Starts $containers (zfsmContainersToStop) again; the name of each that did not start => why.
+// Starts $containers (zfsmContainersToStop) again; the name of each that did not start => why. By name: Unraid's Update makes a stopped container
+// anew, under another ID, and leaves it stopped.
 function zfsmContainersStart($containers) {
 	$failed = array();
 	$last = array_key_last($containers);
 	foreach ($containers as $id => $container) {
-		$why = zfsmArrayStopping() ? 'The array is stopping' : zfsmContainersDocker(array('start'), array($id), $containers);
+		$why = zfsmArrayStopping() ? 'The array is stopping' : zfsmContainersDocker(array('start'), array($container['name']), $containers);
 		if ($why !== '') {
 			$failed[$container['name']] = $why;
 			continue;
 		}
-		zfsmContainerRoute($id);
+		zfsmContainerRoute($container['name']);
 		for ($left = $id === $last ? 0 : $container['wait']; $left > 0 && !zfsmArrayStopping(); $left--) sleep(1);
 	}
 	return $failed;
@@ -95,9 +97,9 @@ function zfsmContainersStart($containers) {
 
 // Unraid gives a container on br0 its route to each WireGuard tunnel at every start (addRoute, in its own process as it brings Unraid's helpers
 // with it); 6.9 has none.
-function zfsmContainerRoute($id) {
+function zfsmContainerRoute($name) {
 	$docroot = $GLOBALS['docroot'] ?? '/usr/local/emhttp';
 	if (!glob(zfsmStatePath('/etc/wireguard').'/wg*.cfg')) return;
 	$run = '$docroot = $_SERVER["DOCUMENT_ROOT"] = $argv[1]; require "$docroot/plugins/dynamix.docker.manager/include/DockerClient.php"; if (function_exists("addRoute")) addRoute($argv[2]);';
-	runProcess($GLOBALS['zfsm_php'] ?? '/usr/bin/php', array('-r', $run, '--', $docroot, $id));
+	runProcess($GLOBALS['zfsm_php'] ?? '/usr/bin/php', array('-r', $run, '--', $docroot, $name));
 }
