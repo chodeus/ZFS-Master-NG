@@ -678,7 +678,7 @@ function setDatasetProperty($zdataset, $property, $value) {
 	// emhttpd's own zfs mount <pool> fails while it is off, and the pool then shows as unmountable.
 	if ($property === 'canmount' && strpos($zdataset, '/') === false) return zfsmFailure($property, "Unraid mounts a pool's own dataset itself, so its Can Mount stays as it is");
 	$result = $value === 'inherit' ? runProcess('zfs', array('inherit', $property, $zdataset)) : runProcess('zfs', array('set', $property.'='.$value, $zdataset));
-	if ($property === 'canmount' && $value === 'on' && ($result['code'] ?? 1) === 0) return zfsmExplainBusy(zfsmMountCanMount($zdataset), $zdataset);
+	if ($property === 'canmount' && $value === 'on' && ($result['code'] ?? 1) === 0) return zfsmExplainBusy(zfsmMountCanMount($zdataset), $zdataset, false);
 	$answer = commandAnswer($property, $result);
 	foreach ($answer['failed'] as $subject => $why) $answer['failed'][$subject] = zfsmBusyExplained($why, $zdataset);
 	return $answer;

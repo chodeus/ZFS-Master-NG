@@ -320,7 +320,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		fi
 		# The busy explainer's read of a dataset's mountpoints (include/ZFSMImpact.php zfsmDatasetPaths), when no ZFSM_TEST_USERS_* knob answers it.
 		if [ "$7" = name,mountpoint ] && [ "$3" = -r ] && [ -z "${ZFSM_TEST_USERS_MOUNT:-}" ] && [ "${ZFSM_TEST_USERS_LIST_FAIL:-0}" != 1 ]; then
-			awk -F'\t' -v d="$last_arg" '($1 == d || index($1, d "/") == 1) && $2 == "filesystem" { print $1 }' "$R/datasets" | while IFS= read -r n; do
+			awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1 { print }' "$R/datasets" | while IFS="$(printf '\t')" read -r n type _; do
+				[ "$type" = volume ] && { [ "$5" = filesystem ] || printf '%s\t-\n' "$n"; continue; }
 				printf '%s\t%s\n' "$n" "$(inherited "$n" mountpoint "/mnt/$n")"
 			done
 			exit 0
@@ -347,6 +348,13 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 				k=-; [ "$(cprop "$n" encryption)" = off ] || k=$(prop "$n" encryptionroot "$n")
 				printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$n" "$k" "$(prop "$n" canmount on)" "$(prop "$n" mounted no)" "$(cprop "$n" keystatus)" "$(inherited "$n" mountpoint "/mnt/$n")"
 			done
+			exit 0
+		fi
+		# What a destroy that failed left (include/ZFSMImpact.php zfsmDestroyGone): a dataset, each below it and their snapshots.
+		if [ "$4" = name ] && [ "$6" = filesystem,volume,snapshot ] && [ "$7" = -r ]; then
+			[ "${ZFSM_TEST_LIST_FAIL:-}" = "$last_arg" ] && { printf "cannot open '%s': Input/output error\n" "$last_arg" >&2; exit 1; }
+			exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }
+			awk -F'\t' -v d="$last_arg" '($1 == d || index($1, d "/") == 1 || index($1, d "@") == 1) && !index($1, "#") { print $1 }' "$R/datasets" "$R/marks"
 			exit 0
 		fi
 		# Preview's reads (include/ZFSMPreview.php) by type: several snapshots named, each there printed, each gone said (exit 1); -d 1 a dataset
@@ -906,6 +914,17 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		# a dataset that is not there fails as zfs's does.
 		case "$last_arg" in *@*|*#*) ;; *) exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; } ;; esac
 		[ "${ZFSM_TEST_DESTROY_INUSE:-}" = "$last_arg" ] && { printf "cannot unmount '%s': pool or dataset is busy\n" "$(inherited "$last_arg" mountpoint "/mnt/$last_arg")" >&2; exit 1; }
+		# ZFSM_TEST_DESTROY_HELD: one a container holds mounted. As OpenZFS 2.4.4 does, with -r every snapshot goes first and each is unmounted here, then all go
+		# but that one and those above it.
+		case "${ZFSM_TEST_DESTROY_HELD:-}/" in "$last_arg/"*)
+			contains_arg -r "$@" && { awk -F'\t' -v d="$last_arg" 'index($1, d "@") != 1 && !(index($1, d "/") == 1 && index($1, "@"))' "$R/marks" > "$R/marks.new"; mv "$R/marks.new" "$R/marks"; }
+			awk -F'\t' -v d="$last_arg" '$1 == d || index($1, d "/") == 1 { print $1 }' "$R/datasets" | sort -r | while IFS= read -r n; do
+				[ "$(prop "$n" mounted no)" = yes ] && set_prop "$n" mounted no
+				case "$ZFSM_TEST_DESTROY_HELD/" in "$n/"*) printf "cannot destroy '%s': dataset is busy\n" "$n" >&2; continue ;; esac
+				for f in datasets props; do awk -F'\t' -v n="$n" '$1 != n' "$R/$f" > "$R/$f.new" && mv "$R/$f.new" "$R/$f"; done
+			done
+			exit 1 ;;
+		esac
 		held "$last_arg" '' && { printf 'cannot destroy snapshot %s: dataset is busy\n' "$last_arg" >&2; exit 1; }
 		c=$(prop "$last_arg" clones -)
 		[ "$c" != - ] && { printf "cannot destroy '%s': snapshot has dependent clones\nuse '-R' to destroy the following datasets:\n%s\n" "$last_arg" "$c" >&2; exit 1; }
@@ -1053,6 +1072,12 @@ if [ "$1" = "list" ] && contains_arg 'name,mountpoint' "$@" && [ -n "${ZFSM_TEST
 	exit 0
 fi
 
+# Destroy's read of what is mounted (zfsmKeyRows): none of these is.
+if [ "$1" = "list" ] && [ "$4" = name,encryptionroot,canmount,mounted,keystatus,mountpoint ]; then
+	printf 'tank\t-\ton\tno\t-\t/mnt/tank\ntank/data\t-\ton\tno\t-\t/mnt/tank/data\n'
+	exit 0
+fi
+
 # Each dataset's folder, first ZFSM_TEST_UNMOUNTED's (its name, a tab and its folder), which is not mounted.
 if [ "$1" = "list" ] && contains_arg 'name,mountpoint,mounted' "$@"; then
 	[ -n "${ZFSM_TEST_UNMOUNTED:-}" ] && printf '%s\tno\n' "$ZFSM_TEST_UNMOUNTED"
@@ -1060,7 +1085,7 @@ if [ "$1" = "list" ] && contains_arg 'name,mountpoint,mounted' "$@"; then
 	exit 0
 fi
 
-if [ "$1" = "list" ] && contains_arg 'name,mountpoint' "$@" && contains_arg 'filesystem' "$@"; then
+if [ "$1" = "list" ] && contains_arg 'name,mountpoint' "$@" && { contains_arg 'filesystem' "$@" || contains_arg 'filesystem,volume' "$@"; }; then
 	printf 'tank\t%s\n' "${ZFSM_TEST_FILESYSTEM_MOUNT:-/tmp/zfsm-test-mount}"
 	exit 0
 fi

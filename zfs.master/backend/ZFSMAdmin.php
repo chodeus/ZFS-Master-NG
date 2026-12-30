@@ -125,7 +125,7 @@ try {
 
 		case 'previewdestroy':
 			$target = zfsmPostString('target');
-			echo zfsmJson(zfsmWithReadLimit(function() use ($target) { return zfsmDestroyPreview($target, zfsmPostString('force')); }), JSON_UNESCAPED_SLASHES);
+			echo zfsmJson(zfsmWithReadLimit(function() use ($target) { return zfsmDestroyReview($target, zfsmPostString('force')); }), JSON_UNESCAPED_SLASHES);
 			break;
 
 		case 'previewrollback':
@@ -245,7 +245,7 @@ try {
 			break;
 
 		case 'unlockdataset':
-			zfsmReturnAnswer(zfsmExplainBusy(unlockDataset(zfsmPostString('zdataset'), zfsmPostString('passphrase')), zfsmPostString('zdataset')), 'ZFS Dataset Unlock', 'Dataset unlocked successfully', 'Unable to unlock dataset');
+			zfsmReturnAnswer(unlockDataset(zfsmPostString('zdataset'), zfsmPostString('passphrase')), 'ZFS Dataset Unlock', 'Dataset unlocked successfully', 'Unable to unlock dataset');
 			break;
 
 		case 'promotedataset':

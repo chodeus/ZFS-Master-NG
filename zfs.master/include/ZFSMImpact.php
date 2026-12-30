@@ -171,6 +171,14 @@ function zfsmDestroyPreview($target, $recursive) {
 	return strpos($target, '@') === false ? $preview : zfsmPreviewCopyBase($preview, explode('@', $target, 2)[0]);
 }
 
+// zfsmDestroyPreview, and in 'users' who uses the dataset or one below it now: ZFS can refuse the destroy for them, and has no force that gets past one.
+function zfsmDestroyReview($target, $recursive) {
+	$preview = zfsmDestroyPreview($target, $recursive);
+	$users = $preview['can_proceed'] && strpos($target, '@') === false ? zfsmDatasetUsers($target) : array();
+	// In brackets is what the look could not see, which names nobody.
+	return $preview + array('users' => preg_grep('/^[^(]/', $users) ? array_slice($users, 0, 10) : array());
+}
+
 // createtxg is 64-bit, so compare it as a decimal string.
 function zfsmTxgIsNewer($txg, $than) {
 	return strlen($txg) === strlen($than) ? strcmp($txg, $than) > 0 : strlen($txg) > strlen($than);
@@ -210,16 +218,49 @@ function zfsmReviewRefusal($preview, $token, $changed) {
 }
 
 function zfsmDestroyReviewed($dataset, $force, $token) {
-	$refusal = zfsmReviewRefusal(zfsmDestroyPreview($dataset, $force), $token, 'What this would destroy has changed since you reviewed it. Nothing was destroyed; please review it again.');
+	$preview = zfsmDestroyPreview($dataset, $force);
+	$refusal = zfsmReviewRefusal($preview, $token, 'What this would destroy has changed since you reviewed it. Nothing was destroyed; please review it again.');
 	if ($refusal !== '') return zfsmFailure($dataset, $refusal);
-	return zfsmExplainBusy(destroyDataset($dataset, $force), $dataset);
+	$before = zfsmKeyRows($dataset);
+	if (is_array($before)) $before = array_filter($before, function($row) use ($dataset) { return zfsmUnderAny($row['name'], array($dataset)); });
+	elseif ($force) return zfsmFailure($dataset, 'Nothing was destroyed: what is mounted could not be read: '.$before);
+	$held = $force ? zfsmDestroyHeld($dataset, $before) : '';
+	$answer = $held === '' ? zfsmExplainBusy(destroyDataset($dataset, $force), $dataset) : zfsmFailure($dataset, 'Nothing was destroyed: '.$held);
+	// Its schedules can fail after it is gone.
+	if (!isset($answer['failed'][$dataset])) return $answer;
+	$said = ($held === '' ? zfsmDestroyGone($dataset, $preview['objects']) : array()) + zfsmMountBack($dataset, $before, 'not destroyed');
+	return $said ? $answer + array('said' => $said) : $answer;
+}
+
+// What holds $dataset, one of those below it or a volume there; when nothing does, '' with $rows (zfsmKeyRows), it and those below it, unmounted: zfs destroy -r
+// destroys every snapshot of them all before it finds one in use.
+function zfsmDestroyHeld($dataset, $rows) {
+	$users = zfsmDatasetUsers($dataset, zfsmStatePath('/proc'), 30);
+	// With a legacy one mounted, none is unmounted here, as that one could not be mounted again: each user counts then, not only those an unmount can't show.
+	$legacy = array_filter($rows, function($row) { return $row['mounted'] === 'yes' && $row['mountpoint'] === 'legacy'; });
+	$holders = preg_grep('~ has it mounted$|^/dev/zd[0-9p]+ is |'.($legacy ? ' is using |^/.* is open through | has a disk image mounted ' : ' is using /dev/zd[0-9p]+$').'~', $users);
+	if ($holders) return 'it is in use. '.zfsmUsingNow($holders);
+	$unread = preg_grep('/^\(/', $users);
+	if ($unread) return 'whether something holds it could not be read '.reset($unread);
+	$stuck = $legacy ? array() : zfsmUnmountEach($rows)['failed'];
+	return $stuck ? zfsmBusyExplained(current($stuck), key($stuck)) : '';
+}
+
+// Which of $objects, all that a destroy of $dataset was to destroy, are gone since it failed, as an answer's said; none when nothing is.
+function zfsmDestroyGone($dataset, $objects) {
+	$left = runProcess('zfs', array('list', '-H', '-o', 'name', '-t', 'filesystem,volume,snapshot', '-r', $dataset));
+	if (($left['code'] ?? 1) !== 0) return array('Whether anything was destroyed could not be read' => zfsmCommandError($left, 'zfs list failed'));
+	$gone = array_diff($objects, zfsmLines($left['output']));
+	// Its datasets first, as a snapshot's name has an @.
+	usort($gone, function($a, $b) { return array(strpos($a, '@') !== false, $a) <=> array(strpos($b, '@') !== false, $b); });
+	return $gone ? array('Destroyed before it failed' => zfsmKeepFirst($gone, ', ', 10)) : array();
 }
 
 // Snapshots only (ds@a or ds@a,b): the route's gate assumes no dataset can be destroyed through it.
 function zfsmDeleteSnapshotsReviewed($snapshots, $recursive, $token) {
 	$refusal = zfsmReviewRefusal(zfsmDestroyPreview($snapshots, $recursive), $token, 'The snapshots this would delete have changed since you reviewed them. Nothing was deleted; please review them again.');
 	if ($refusal !== '') return zfsmFailure($snapshots, $refusal);
-	return zfsmExplainBusy(deleteDatasetSnapshot($snapshots, $recursive), explode('@', $snapshots, 2)[0]);
+	return zfsmExplainBusy(deleteDatasetSnapshot($snapshots, $recursive), explode('@', $snapshots, 2)[0], false);
 }
 
 function zfsmRollbackReviewed($snapshot, $destroy_newer, $token) {
@@ -232,7 +273,8 @@ function zfsmUnescapeMount($field) {
 	return preg_replace_callback('/\\\\([0-7]{3})/', function($match) { return chr(octdec($match[1])); }, $field);
 }
 
-// [filesystem type, source, root inside that filesystem, mount point, device, the peer groups it shares mounts with or takes them from] for each mountinfo line.
+// [filesystem type, source, root inside that filesystem, mount point, device, the peer groups it shares mounts with or takes them from, its ID, the ID of the
+// mount it is in] for each mountinfo line.
 function zfsmMountinfoRows($mountinfo) {
 	$rows = array();
 	foreach (zfsmLines($mountinfo) as $line) {
@@ -240,16 +282,23 @@ function zfsmMountinfoRows($mountinfo) {
 		$after = explode(' ', $sides[1] ?? '');
 		$before = explode(' ', $sides[0]);
 		preg_match_all('/ (?:shared|master):(\d+)/', $sides[0], $groups);
-		if (isset($after[1])) $rows[] = array($after[0], zfsmUnescapeMount($after[1]), zfsmUnescapeMount($before[3] ?? ''), zfsmUnescapeMount($before[4] ?? ''), $before[2] ?? '', $groups[1]);
+		if (isset($after[1])) $rows[] = array($after[0], zfsmUnescapeMount($after[1]), zfsmUnescapeMount($before[3] ?? ''), zfsmUnescapeMount($before[4] ?? ''), $before[2] ?? '', $groups[1], $before[0], $before[1] ?? '');
 	}
 	return $rows;
 }
 
-function zfsmMountinfoHasDataset($mountinfo, $dataset) {
-	foreach (zfsmMountinfoRows($mountinfo) as $row) {
-		if ($row[0] === 'zfs' && ($row[1] === $dataset || zfsmStartsWith($row[1], $dataset.'/') || zfsmStartsWith($row[1], $dataset.'@'))) return true;
+// The mounts of $dataset, of those below it and of their snapshots: [dataset, mount point, the peer groups of the mount it is in, its place in that one's
+// filesystem] for each.
+function zfsmDatasetMounts($mountinfo, $dataset) {
+	$rows = zfsmMountinfoRows($mountinfo);
+	$by_id = array_column($rows, null, 6);
+	$mounts = array();
+	foreach ($rows as $row) {
+		if ($row[0] !== 'zfs' || !zfsmUnderAny(explode('@', $row[1], 2)[0], array($dataset))) continue;
+		$in = $by_id[$row[7]] ?? null;
+		$mounts[] = array($row[1], $row[3], $in[5] ?? array(), $in === null ? null : zfsmPathMoved($row[3], $in[3], $in[2]));
 	}
-	return false;
+	return $mounts;
 }
 
 // One direction only: a container binding all of /mnt/user is not a user of every share.
@@ -292,26 +341,36 @@ function zfsmProcessName($base) {
 	return 'container '.($containers[$match[1]] ?? substr($match[1], 0, 12));
 }
 
-// '' when the namespace does not use the dataset; null when its mountinfo can't be read, as when the process just exited.
-function zfsmNamespaceUser($base, $dataset, $shares) {
-	$mountinfo = @file_get_contents($base.'/mountinfo');
-	if ($mountinfo === false) return null;
-	$how = zfsmMountinfoHasDataset($mountinfo, $dataset) ? 'has it mounted' : (zfsmMountinfoHasShare($mountinfo, $shares) ? 'may be using it through /mnt/user' : '');
-	return $how === '' ? '' : zfsmProcessName($base).' '.$how;
+// How the namespace with $mountinfo uses the dataset, '' when it only can, and its mount points there. An unmount on the server, whose own mounts of it are
+// $here, takes those at the same place in a folder that follows the server's (Docker's Read/Write - Slave, a VM's), unless a process there uses it; no other.
+function zfsmNamespaceUse($mountinfo, $here, $dataset, $shares) {
+	$names = array();
+	foreach (zfsmDatasetMounts($mountinfo, $dataset) as list($name, $at, $groups, $place)) {
+		$follows = array_filter($here, function($own) use ($name, $groups, $place) { return array($own[0], $own[3]) === array($name, $place) && array_intersect($own[2], $groups); });
+		if (!$follows) return array('has it mounted', array());
+		$names[] = $at;
+	}
+	return array(zfsmMountinfoHasShare($mountinfo, $shares) ? 'may be using it through /mnt/user' : '', $names);
 }
 
-// The mountpoints under a dataset plus their /mnt/user views, and the share views alone: [paths, shares]; null when zfs can't list them.
+// The mountpoints under a dataset plus their /mnt/user views, the share views alone, and the devices of its volumes and of their partitions: [paths, shares,
+// devices]; null when zfs can't list them.
 function zfsmDatasetPaths($dataset) {
-	$mounts = runProcess('zfs', array('list', '-H', '-r', '-t', 'filesystem', '-o', 'name,mountpoint', $dataset));
+	$mounts = runProcess('zfs', array('list', '-H', '-r', '-t', 'filesystem,volume', '-o', 'name,mountpoint', $dataset));
 	if (($mounts['code'] ?? 1) !== 0) return null;
-	$paths = array();
+	$paths = $devices = array();
 	foreach (zfsmLines($mounts['output'] ?? '') as $row) {
 		$parts = explode("\t", $row);
 		if (count($parts) === 2 && ($parts[1][0] ?? '') === '/' && $parts[1] !== '/') $paths[] = rtrim($parts[1], '/');
+		// udev writes a + for a space there.
+		$device = $parts[1] === '-' ? @readlink(zfsmStatePath('/dev/zvol/').strtr($parts[0], ' ', '+')) : false;
+		if ($device === false) continue;
+		$devices[] = '/dev/'.basename($device);
+		foreach (glob(zfsmStatePath('/dev/').basename($device).'p*') ?: array() as $partition) $devices[] = '/dev/'.basename($partition);
 	}
 	$shares = zfsmShareViews($paths);
 	foreach ($shares as $share) $paths[] = '/mnt/user'.$share;
-	return array($paths, $shares);
+	return array($paths, $shares, $devices);
 }
 
 // Whether $at is under one of $names, and in the folder that name comes with, '' for none: through /mnt/user, a file of that name can be on another disk.
@@ -323,11 +382,11 @@ function zfsmUnderName($at, $names) {
 	return false;
 }
 
-// A process whose working directory or an open file is under $names (zfsmUnderName), as its namespace has them; '' when it has none.
+// A process whose working directory or an open file is under $names (zfsmUnderName), as its namespace has them, a volume first; '' when it has none.
 function zfsmProcessUser($base, $names) {
 	$links = array(@readlink($base.'/cwd'));
 	foreach (glob($base.'/fd/*', GLOB_NOSORT) ?: array() as $fd) $links[] = @readlink($fd);
-	foreach ($links as $link) {
+	foreach (array_merge(preg_grep('~^/dev/zd~', $links), $links) as $link) {
 		if (!is_string($link) || !zfsmUnderName($link, $names)) continue;
 		// Unraid's own process for /mnt/user opens each file there for the program that asked for it: never one to stop.
 		return trim((string)@file_get_contents($base.'/comm')) === 'shfs' ? zfsmSafeText($link).' is open through /mnt/user' : zfsmProcessName($base).' is using '.zfsmSafeText($link);
@@ -348,24 +407,54 @@ function zfsmProcesses($seconds, $proc) {
 	}
 }
 
-// Who is using a dataset: containers holding it, and host processes with files open under it. Best effort.
-function zfsmDatasetUsers($dataset, $proc = '/proc') {
-	$listed = zfsmDatasetPaths($dataset);
-	list($paths, $shares) = $listed ?? array(array(), array());
-	$self = @readlink('/proc/self/ns/mnt');
-	$seen_namespaces = array();
-	$users = $listed === null ? array('(zfs could not list its mountpoints, so open files were not checked)') : array();
-	foreach (zfsmProcesses(3, $proc) as $base => $namespace) {
-		if ($namespace === null) $users[] = '(stopped looking after 3 seconds, there may be more)';
-		if ($namespace === $self) $users[] = zfsmProcessUser($base, array_fill_keys($paths, ''));
-		if ($namespace === null || $namespace === $self || isset($seen_namespaces[$namespace])) continue;
-		$user = zfsmNamespaceUser($base, $dataset, $shares);
-		// Marked seen only once read, so a process that just exited leaves its namespace to the next one in it.
-		if ($user === null) continue;
-		$seen_namespaces[$namespace] = true;
-		$users[] = $user;
+// Which of $devices (zfsmDatasetPaths) are mounted, or have a device made on them, as an encrypted disk does: no process shows it.
+function zfsmVolumesHeld($mountinfo, $devices) {
+	$held = array();
+	foreach (zfsmMountinfoRows($mountinfo) as $row) if (in_array($row[1], $devices, true)) $held[] = $row[1].' is mounted at '.zfsmSafeText($row[3]);
+	foreach ($devices as $device) foreach (glob(zfsmStatePath('/sys/class/block').'/'.basename($device).'/holders/*') ?: array() as $holder) {
+		$name = trim((string)@file_get_contents($holder.'/dm/name'));
+		$held[] = $device.' is open as /dev/'.zfsmSafeText($name === '' ? basename($holder) : 'mapper/'.$name);
 	}
-	return array_values(array_unique(array_filter($users, function($user) { return $user !== ''; })));
+	return $held;
+}
+
+// Disk images mounted from below one of $names (zfsmUnderName), as Unraid mounts docker.img and libvirt.img: no process has an image's file open.
+function zfsmImagesMounted($names) {
+	$users = array();
+	foreach (glob(zfsmStatePath('/sys/class/block').'/loop*/loop/backing_file') ?: array() as $loop) {
+		$image = rtrim((string)@file_get_contents($loop), "\n");
+		if (zfsmUnderName($image, $names)) $users[] = 'this server has a disk image mounted from '.zfsmSafeText($image);
+	}
+	return $users;
+}
+
+// Who is using a dataset: containers holding it, processes with a file open under it, disk images mounted from it, and what has one of its volumes, unless
+// $volumes is false. Best effort.
+function zfsmDatasetUsers($dataset, $proc = '/proc', $seconds = 3, $volumes = true) {
+	$listed = zfsmDatasetPaths($dataset);
+	list($paths, $shares, $devices) = $listed ?? array(array(), array(), array());
+	if (!$volumes) $devices = array();
+	$server = (string)@file_get_contents($proc.'/self/mountinfo');
+	$here = zfsmDatasetMounts($server, $dataset);
+	// Each namespace => the names it can be used under there.
+	$seen = array(@readlink('/proc/self/ns/mnt') => array_merge($paths, $devices));
+	$users = $listed === null ? array('(zfs could not list its mountpoints, so open files were not checked)') : array_merge(zfsmVolumesHeld($server, $devices), zfsmImagesMounted(array_fill_keys($paths, '')));
+	foreach (zfsmProcesses($seconds, $proc) as $base => $namespace) {
+		if ($namespace === null) {
+			$users[] = '(stopped looking after '.$seconds.' seconds, there may be more)';
+			break;
+		}
+		if (!isset($seen[$namespace])) {
+			$mountinfo = @file_get_contents($base.'/mountinfo');
+			// A process that just exited leaves its namespace to the next one in it.
+			if ($mountinfo === false) continue;
+			list($how, $names) = zfsmNamespaceUse($mountinfo, $here, $dataset, $shares);
+			$seen[$namespace] = array_merge($names, $devices);
+			if ($how !== '') $users[] = zfsmProcessName($base).' '.$how;
+		}
+		if ($seen[$namespace]) $users[] = zfsmProcessUser($base, array_fill_keys($seen[$namespace], ''));
+	}
+	return array_values(array_unique(array_filter($users, 'strlen')));
 }
 
 // $path as it is named where $from is $to; null when it is not at or below $from.
@@ -423,12 +512,7 @@ function zfsmFolderUsers($path, $proc = '/proc', $seconds = 10) {
 	if ($place === null) return null;
 	list($here, $names, $above) = zfsmPlaceSeen($mounts, $place, $path);
 	$names += array_fill_keys(array_keys($here), '');
-	$users = array_map(function($at) { return 'this server has it or part of it mounted at '.zfsmSafeText($at); }, array_keys($here));
-	// No process has an image's file open: Unraid mounts docker.img and libvirt.img so.
-	foreach (glob(zfsmStatePath('/sys/class/block').'/loop*/loop/backing_file') ?: array() as $loop) {
-		$image = rtrim((string)@file_get_contents($loop), "\n");
-		if (zfsmUnderName($image, $names)) $users[] = 'this server has a disk image mounted from '.zfsmSafeText($image);
-	}
+	$users = array_merge(array_map(function($at) { return 'this server has it or part of it mounted at '.zfsmSafeText($at); }, array_keys($here)), zfsmImagesMounted($names));
 	$self = @readlink('/proc/self/ns/mnt');
 	$seen = array($self => $names);
 	foreach (zfsmProcesses($seconds, $proc) as $base => $namespace) {
@@ -457,18 +541,22 @@ function zfsmActionLogLines($title, $answer) {
 }
 
 // Who uses each busy subject (zfsmBusyExplained): the subject when it names a dataset (Lock names the one that was busy), else $dataset.
-function zfsmExplainBusy($answer, $dataset) {
-	foreach ($answer['failed'] ?? array() as $subject => $message) $answer['failed'][$subject] = zfsmBusyExplained($message, zfsmValidDatasetName($subject) ? $subject : $dataset);
+function zfsmExplainBusy($answer, $dataset, $again = true) {
+	foreach ($answer['failed'] ?? array() as $subject => $message) $answer['failed'][$subject] = zfsmBusyExplained($message, zfsmValidDatasetName($subject) ? $subject : $dataset, $again);
 	return $answer;
 }
 
+function zfsmUsingNow($users, $again = true) {
+	return 'Using it now: '.implode('; ', array_slice($users, 0, 10)).($again ? '. Stop what uses it, then try again' : '');
+}
+
 // $message, with who uses $dataset when zfs says 'dataset is busy' (libzfs_util.c, libzfs_mount.c) or a name it quotes 'is busy' (libzfs_crypto.c), else
-// what may hold it. Give it zfs's words only: a dataset named in the plugin's may hold them.
-function zfsmBusyExplained($message, $dataset) {
+// what may hold it. Give it zfs's words only: a dataset named in the plugin's may hold them. $again: whether the user can do the same again.
+function zfsmBusyExplained($message, $dataset, $again = true) {
 	$plain = is_string($message) ? preg_replace("/'[^']*'/", "''", $message) : '';
 	if (preg_match("/\\bdataset is busy\\b|'' is busy\\b/", $plain) !== 1) return $message;
 	$users = zfsmDatasetUsers($dataset);
-	if ($users) return rtrim($message, '. ').'. Using it now: '.implode('; ', array_slice($users, 0, 10));
+	if ($users) return rtrim($message, '. ').'. '.zfsmUsingNow($users, $again);
 	// Lock and a switch unmount each dataset using the key before zfs unload-key: what still holds it is likely an open volume.
 	if (strpos($plain, "Key unload error: '' is busy") === 0) return rtrim($message, '. ').'. No process using its files could be found: a volume that uses its key may be open, such as a running VM\'s disk.';
 	// Only an unmount: a held snapshot's destroy is busy too (dsl_destroy.c).

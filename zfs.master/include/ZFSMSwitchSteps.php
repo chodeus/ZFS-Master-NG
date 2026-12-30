@@ -8,7 +8,8 @@ function zfsmSwitchSteps($steps, $mount, $undo, &$said = array()) {
 	foreach ($steps as $step) {
 		$why = zfsmSwitchStep($step, $done);
 		if ($why === '') continue;
-		$why = zfsmBusyExplained($why, zfsmSwitchStepDataset($step['run']));
+		// The switch goes on past one with a 'left', so it is not done again.
+		$why = zfsmBusyExplained($why, zfsmSwitchStepDataset($step['run']), !isset($step['left']));
 		if (!isset($step['left'])) return zfsmSwitchUndo($done, $why, $undo);
 		$said[] = $step['left'].': '.rtrim($why, '. ').'.';
 	}
@@ -56,7 +57,7 @@ function zfsmSwitchUndo($done, $why, $undo) {
 		if (($result['code'] ?? 1) === 0) list($command, $result) = zfsmSwitchUnmountAgain($command);
 		if (($result['code'] ?? 1) === 0 || zfsmDatasetMissingSaid($result['output'] ?? '')) continue;
 		$failed = zfsmCommandError($result, 'failed');
-		if (isset($entry['left'])) $notes[] = $entry['left'].': '.rtrim(zfsmBusyExplained($failed, zfsmSwitchStepDataset($command)), '. ').'.';
+		if (isset($entry['left'])) $notes[] = $entry['left'].': '.rtrim(zfsmBusyExplained($failed, zfsmSwitchStepDataset($command), false), '. ').'.';
 		else return $why.'. Undoing it stopped at '.zfsmSwitchStepDataset($command).' (zfs '.$command[0].': '.$failed.'), and what the switch'.$undo['back'].' did before that is not undone';
 	}
 	// zfs leaves the folder of a mountpoint it set: left, the next aside's or preview's name would move on to -2. Empty ones only.

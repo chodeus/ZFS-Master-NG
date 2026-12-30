@@ -343,6 +343,12 @@ same(array(array("$aside/kid" => "cannot destroy '$aside/kid': Input/output erro
 $left = $state();
 same(array(array("$aside/kid" => "cannot unmount '$path/kid': pool or dataset is busy. No process using it could be found; a reboot may clear a stale mount. Make Permanent again finishes it"),
 	$left), array($permanent("ZFSM_TEST_DESTROY_INUSE=$aside/kid")['failed'], $state()), 'one busy, said so');
+$zfs('mount', "$aside/kid");
+if (!is_dir($work.'/root/proc/self')) mkdir($work.'/root/proc/self', 0700, true);
+file_put_contents($work.'/root/proc/self/mountinfo', '');
+@unlink($work.'/calls.log');
+$answer = $permanent("ZFSM_TEST_DESTROY_HELD=$aside/kid");
+same(array(array("$aside/kid"), $left, array("mount $aside/kid")), array(array_keys($answer['failed']), $state(), array_values(preg_grep('/^mount /', $read('calls.log')))), 'one that zfs unmounted before it found it busy is mounted again');
 
 // Made permanent: the aside and all in it gone, its folders and its schedules too; the dataset keeps the snapshot, those older and what was made while
 // switched; its copies no longer wait.

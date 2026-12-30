@@ -84,13 +84,9 @@ function zfsmSwitchPermanentSteps($plan) {
 		$result = runProcess('zfs', array('inherit', ZFSM_SWITCH_MARK, $name));
 		if (($result['code'] ?? 1) !== 0) return zfsmFailure($name, zfsmCommandError($result, 'zfs inherit failed').$again);
 	}
-	$removed = zfsmPreviewRemove(array_merge($plan['datasets'], $plan['snapshots']));
-	if ($removed['stopped'] === null) return array('succeeded' => array($plan['aside'] => 'Made the switch to '.$plan['snapshot'].' permanent: '.$plan['aside'].' is destroyed, '
+	$stopped = zfsmPreviewRemoveWhy($plan['aside'], array_merge($plan['datasets'], $plan['snapshots']), $again, 'not destroyed');
+	return $stopped ?? array('succeeded' => array($plan['aside'] => 'Made the switch to '.$plan['snapshot'].' permanent: '.$plan['aside'].' is destroyed, '
 		.'and with it what '.$plan['dataset'].' held before the switch.'), 'failed' => array());
-	// zfs's words only, for who uses it (zfsmBusyExplained).
-	$answer = zfsmExplainBusy(zfsmFailure($removed['stopped'], $removed['why']), $removed['stopped']);
-	$answer['failed'][$removed['stopped']] = rtrim($answer['failed'][$removed['stopped']], '. ').$again;
-	return $answer;
 }
 
 // Each marked switched ('to' set on itself) in $zdataset's tree, less another switch's (zfsmSwitchBackTheirs); 'error' when unread, when a part of $aside
