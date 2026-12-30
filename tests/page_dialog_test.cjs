@@ -1062,7 +1062,7 @@ async function confirm() {
     posts.length = 0;
     await confirm();
     assert.deepEqual([posts, window.Swal2.getTitle().textContent, window.Swal2.getConfirmButton().textContent], [[{cmd: 'previewscheduleconvert', zdataset: 'tank/data'}], 'Convert New Folderstank/data', 'Save'], 'Save with a new tick asks what it does, and saves nothing yet');
-    assert.match(text(), /The next run converts these folders in tank\/data to datasets:.*films.*<b>tv<\/b>.*It stops these containers meanwhile, and starts them again after:.*plex.*It leaves these alone:.*old: In use: this server.*Each later run does the same with every new folder\..*Unraid before 7\.1 can import this pool read-only only/s, 'its review');
+    assert.match(text(), /The next run converts these folders in tank\/data to datasets, before its snapshots or copies:.*films.*<b>tv<\/b>.*It stops these containers meanwhile, and starts them again after:.*plex.*It leaves these alone:.*old: In use: this server.*Each later run does the same with every new folder\..*Unraid before 7\.1 can import this pool read-only only/s, 'its review');
     posts.length = 0;
     window.Swal2.clickCancel();
     await settle();

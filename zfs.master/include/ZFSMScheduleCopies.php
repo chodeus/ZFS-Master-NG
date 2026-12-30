@@ -208,7 +208,7 @@ function zfsmScheduleCopiesOwnSaid($job, $remove, $jobs, $listed, $now) {
 // (zfsmRunReplicate, with its Keep as saved when that copy starts); one notification for the run. 0, or 1 after a problem.
 function zfsmScheduleCopiesRun($job, $jobs, $cfg, $now, $notify, $wait = ZFSM_SCHEDULE_WAIT) {
 	return zfsmScheduleLockedRun($job, 'ZFS Replication', 'Scheduled copies not made: ', $notify, function() use ($job, $jobs, $cfg, $now, $notify, $wait) {
-		$now += zfsmScheduleConvertRun($job, $notify);
+		zfsmScheduleConvertRun($job, $notify);
 		$made = zfsmScheduleCopiesMade($job, $jobs, $cfg, $now, $wait, $notify);
 		return zfsmScheduleSnapshotTell($job, $made[0], $made[1], $notify, 'ZFS Replication', $made[2] ?? false, $made[3] ?? null);
 	}, ZFSM_SCHEDULE_COPIES_GRACE, $now);

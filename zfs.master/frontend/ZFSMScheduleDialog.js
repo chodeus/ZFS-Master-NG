@@ -138,7 +138,7 @@ function zfsmScheduleConvertHtml(zdataset, review) {
 	const say = text => '<p style="margin:.5em 0">'+zfsmEscape(text)+'</p>';
 	const listed = (heading, items) => items.length ? say(heading)+zfsmImpactList(items) : '';
 	return '<div style="text-align:left">'+(review.folders.length ? '' : say('No folder in '+zdataset+' can be converted now.'))
-		+listed('The next run converts these folders in '+zdataset+' to datasets:', review.folders)
+		+listed('The next run converts these folders in '+zdataset+' to datasets, before its snapshots or copies:', review.folders)
 		+listed('It stops these containers meanwhile, and starts them again after:', review.stop)
 		+listed('It leaves these alone:', Object.entries(review.left).map(([name, why]) => name+': '+why))
 		+say('Each later run does the same with every new folder.'+(review.clones ? '' : ' The files are copied, not cloned, so the pool needs free space for a second copy of each folder.'))

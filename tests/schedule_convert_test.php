@@ -128,8 +128,10 @@ file_put_contents($file, json_encode(array(md5($app.'/films') => true)));
 same(array(array(), array(), false), zfsmScheduleConvertEach($record, array($app.'/films')), 'not tried again');
 $save($part('hourly', $ticked), $armed);
 same(true, is_file($file), 'nor after a Save that keeps the tick');
-$save($part('hourly', array('convert' => false)), $cfg);
-same(array($app.'/films'), array_keys(zfsmScheduleConvertEach($record, array($app.'/films'))[1]), 'until the tick is taken off');
+foreach (array('taken off' => function() use ($save, $part, $cfg) { return $save($part('hourly', array('convert' => false)), $cfg); }, 'removed in Settings' => function() use ($cfg) { return zfsmScheduleRemove(array_key_first(zfsmScheduleRead()['valid']), $cfg)['why']; }) as $how => $goes) {
+	file_put_contents($file, json_encode(array(md5($app.'/films') => true)));
+	same(array('', '', array($app.'/films')), array($goes(), $save($part('hourly', $ticked), $armed), array_keys(zfsmScheduleConvertEach($record, array($app.'/films'))[1])), 'a new tick does try it, the one before '.$how);
+}
 $latin = array($app.'/caf'.chr(233));
 same(array(true, false), array(zfsmScheduleConvertEach($record, $latin)[2], zfsmScheduleConvertEach($record, $latin)[2]), 'told once, whatever its name holds');
 
@@ -146,6 +148,14 @@ zfsmJobUnlock($other);
 zfsmJobUnlock($lock);
 same(true, $got(5), 'and goes on after');
 proc_close($waits);
+// One that waited names its snapshots by its own start, whose time Save found clear of the other's.
+$holds = proc_open(array(PHP_BINARY, '-n', '-r', 'require $argv[1]; $lock = zfsmScheduleConvertLock($argv[2]); echo "got\n"; sleep(2);', __DIR__.'/../zfs.master/backend/ZFSMOperations.php', 'tank/app'), array(1 => array('pipe', 'w')), $pipes);
+same(true, $got(5), 'the other converts');
+$began = microtime(true);
+same(1, $run($record)[3], 'its snapshots are taken');
+$named = array_values(array_unique(preg_filter('/^tank\/app(?:\/db)?@(\S+)\t.*$/', '$1', array_slice($read('pool/marks'), -2))));
+same(array(true, array('auto-'.gmdate('YmdHis', $at))), array(microtime(true) - $began > 1, $named), 'after the wait, by the time it started');
+proc_close($holds);
 
 // The notification: folders by name, containers apart from them, one with a folder's name too.
 $old = 'a_zfsm_tmp_20261230010203';

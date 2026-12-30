@@ -279,7 +279,7 @@ define('ZFSM_SCHEDULE_SNAPSHOT_GRACE', 3600);
 // Keep; logged, and given to $notify. 0, or 1 after a problem.
 function zfsmScheduleSnapshotRun($job, $jobs, $cfg, $now, $notify, $wait = ZFSM_SCHEDULE_COVER_WAIT) {
 	return zfsmScheduleLockedRun($job, 'ZFS Snapshot', 'Scheduled snapshots not taken: ', $notify, function() use ($job, $jobs, $cfg, $now, $notify, $wait) {
-		$now += zfsmScheduleConvertRun($job, $notify);
+		zfsmScheduleConvertRun($job, $notify);
 		$made = zfsmScheduleSnapshotsTaken($job, $jobs, $cfg, $now, $wait);
 		return zfsmScheduleSnapshotTell($job, $made[0], $made[1], $notify, 'ZFS Snapshot', false, $made[2] ?? null);
 	}, ZFSM_SCHEDULE_SNAPSHOT_GRACE, $now);

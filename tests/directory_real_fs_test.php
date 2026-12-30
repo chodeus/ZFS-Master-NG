@@ -489,9 +489,8 @@ foreach (array('6.12', '', zfsmCloneTurnsOn('tank')) as $agreed) {
 	$contains($app);
 	@unlink($work.'/cloned');
 	shim('echo ran > '.escapeshellarg($work.'/cloned').'; exec /bin/cp "$@"', 'cp');
-	file_put_contents($work.'/docker/'.$db.'.run', 'sleep 1.1; /bin/cp '.escapeshellarg($kept).' '.escapeshellarg($work.'/kept')."\n");
-	$took = zfsmScheduleConvertRun(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => $agreed), $notify);
-	check($took >= 1 && zfsmScheduleConvertRun(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => $agreed), $notify) < $took, 'and says how long it took: '.$took);
+	file_put_contents($work.'/docker/'.$db.'.run', '/bin/cp '.escapeshellarg($kept).' '.escapeshellarg($work.'/kept')."\n");
+	for ($i = 0; $i < 2; $i++) zfsmScheduleConvertRun(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => $agreed), $notify);
 	$cloned[] = file_exists($work.'/cloned');
 	check($told() === $both && file_get_contents(dirname($mount).'/at') === $target && is_file($target.'/sub dir/file') && glob($root.'/*_zfsm_*') === array(), 'a schedule converts a folder that containers use: '.json_encode($notices));
 	list($path, , $dataset, $stopped) = json_decode(file_get_contents($work.'/kept'), true);
