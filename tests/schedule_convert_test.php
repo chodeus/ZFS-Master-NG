@@ -77,7 +77,9 @@ touch($app.'/file');
 symlink($app.'/films', $app.'/link');
 same(array($app.'/films', $app.'/mine_zfsm_tmp_1', $app.'/music'), zfsmScheduleConvertFolders('tank/app'), 'the folders');
 file_put_contents($work.'/pool/props', "tank/app\tmounted\tno\n", FILE_APPEND);
-same(array(array(), array()), array(zfsmScheduleConvertFolders('tank/app'), zfsmScheduleConvertFolders('tank/gone')), 'none of a dataset that is not mounted, or gone');
+same(array(null, null), array(zfsmScheduleConvertFolders('tank/app'), zfsmScheduleConvertFolders('tank/gone')), 'not known of a dataset that is not mounted, or gone');
+$unread = 'Its folders could not be read, so what the next run converts is not known. Check that it is mounted, then try again';
+same(array('succeeded' => array(), 'failed' => array('tank/app' => $unread)), zfsmScheduleConvertReview('tank/app'), 'so there is no review either');
 file_put_contents($work.'/pool/props', "tank/app\tmounted\tyes\n", FILE_APPEND);
 rmdir($app.'/mine_zfsm_tmp_1');
 
@@ -128,6 +130,25 @@ file_put_contents($file, json_encode(array(md5($app.'/films') => true)));
 same(array(array(), array(), false), zfsmScheduleConvertEach($record, array($app.'/films')), 'not tried again');
 $save($part('hourly', $ticked), $armed);
 same(true, is_file($file), 'nor after a Save that keeps the tick');
+$look = function() use ($record) {
+	@unlink(zfsmLogFile());
+	zfsmScheduleConvertRun($record, function() { exit(1); });
+	return array_values(preg_grep('/ Schedule /', @file(zfsmLogFile(), FILE_IGNORE_NEW_LINES) ?: array()));
+};
+file_put_contents($work.'/pool/props', "tank/app\tmounted\tno\n", FILE_APPEND);
+$lines = $look();
+file_put_contents($work.'/pool/props', "tank/app\tmounted\tyes\n", FILE_APPEND);
+same(array(1, 1, array(md5($app.'/films') => true)), array(count($lines), substr_count(implode('', $lines), 'the folders in tank/app could not be read, so the next run looks again'), json_decode((string)@file_get_contents($file), true)), 'nor after a run that could not read the folders');
+// Forgotten while a run converts another folder, as Run Now and a new tick do: that run does not bring it back.
+mkdir($app.'/other');
+rename($work.'/bin/zfs', $work.'/bin/zfs.real');
+file_put_contents($work.'/bin/zfs', "#!/bin/sh\n[ -f '$work/mid' ] && rm -f '$file' '$work/mid'\nexec '$work/bin/zfs.real' \"\$@\"\n");
+chmod($work.'/bin/zfs', 0755);
+touch($work.'/mid');
+zfsmScheduleConvertEach($record, array($app.'/films', $app.'/other'));
+same(array(false, array(md5($app.'/other') => false)), array(is_file($work.'/mid'), json_decode((string)@file_get_contents($file), true)), 'one forgotten during a run stays so');
+rename($work.'/bin/zfs.real', $work.'/bin/zfs');
+rmdir($app.'/other');
 foreach (array('taken off' => function() use ($save, $part, $cfg) { return $save($part('hourly', array('convert' => false)), $cfg); }, 'removed in Settings' => function() use ($cfg) { return zfsmScheduleRemove(array_key_first(zfsmScheduleRead()['valid']), $cfg)['why']; }) as $how => $goes) {
 	file_put_contents($file, json_encode(array(md5($app.'/films') => true)));
 	same(array('', '', array($app.'/films')), array($goes(), $save($part('hourly', $ticked), $armed), array_keys(zfsmScheduleConvertEach($record, array($app.'/films'))[1])), 'a new tick does try it, the one before '.$how);

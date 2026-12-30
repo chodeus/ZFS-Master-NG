@@ -216,6 +216,7 @@ $log_lines = array(
 	'Schedule 0a1b2c3d: '.$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary New Folder', 'Nothing was converted, and the folder is as it was. Which containers it stops could not be written to /var/run/zfs.master/convert, so none was stopped'),
 	'Schedule 0a1b2c3d: '.zfsmActionLogLines('ZFS Directory Convert', array('said' => array('Containers running again' => 'canarystack, canary_web')))[0],
 	'Schedule 0a1b2c3d: ZFS Directory Convert: another folder is being converted now, so the next run converts /mnt/tank/CanaryDs One/Canary New Folder',
+	'Schedule 0a1b2c3d: ZFS Directory Convert: the folders in tank/CanaryDs One could not be read, so the next run looks again',
 	$action('ZFS Dataset Destroy', 'tank/Canary Old Stuff'),
 	'Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryKept (changes since tank/CanaryOrigin@CanaryMade, as a clone of tank/CanaryOrigCopy@CanaryMade) started: zfs send -i tank/CanaryOrigin@CanaryMade tank/CanaryDs One@CanarySnapA | zfs receive -s -o origin=tank/CanaryOrigCopy@CanaryMade tank/CanaryKept',
 	'Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryCopy (changes since CanaryBase) started: zfs send -i tank/CanaryDs One@CanaryBase tank/CanaryDs One@CanarySnapA | zfs receive -s tank/CanaryCopy',

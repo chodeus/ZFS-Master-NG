@@ -13,14 +13,15 @@ function zfsmScheduleConvertValid($job) {
 }
 
 // The plain folders directly in $zdataset, in order: no link, dot folder, folder with something mounted on it or that is a dataset's place, or one a convert
-// made. None when the dataset is not mounted.
+// made. Null when they can't be read: the dataset is not mounted, or zfs gave no answer.
 function zfsmScheduleConvertFolders($zdataset) {
 	$mounts = zfsmFilesystemMounts();
 	list($at, $mounted) = $mounts[$zdataset] ?? array('', false);
 	$device = $mounted ? @stat($at)['dev'] ?? null : null;
-	if ($device === null) return array();
+	$names = $device === null ? false : @scandir($at);
+	if ($names === false) return null;
 	$places = array_flip(array_column($mounts, 0));
-	return array_values(array_filter(array_map(function($name) use ($at) { return $at.'/'.$name; }, @scandir($at) ?: array()), function($path) use ($places, $device) {
+	return array_values(array_filter(array_map(function($name) use ($at) { return $at.'/'.$name; }, $names), function($path) use ($places, $device) {
 		return basename($path)[0] !== '.' && !is_link($path) && is_dir($path) && !isset($places[$path]) && (@stat($path)['dev'] ?? null) === $device
 			&& preg_match('/_zfsm_(new|tmp)_\d{14}$/D', $path) !== 1;
 	}));
@@ -38,8 +39,10 @@ function zfsmScheduleConvertReview($zdataset) {
 	$pool = explode('/', $zdataset, 2)[0];
 	$clones = zfsmConvertClones($zdataset);
 	if ($clones === null) return zfsmFailure($zdataset, ZFSM_CONVERT_CLONES_UNREAD);
+	$there = zfsmScheduleConvertFolders($zdataset);
+	if ($there === null) return zfsmFailure($zdataset, 'Its folders could not be read, so what the next run converts is not known. Check that it is mounted, then try again');
 	$folders = $stop = $left = array();
-	foreach (zfsmScheduleConvertFolders($zdataset) as $path) {
+	foreach ($there as $path) {
 		$preview = zfsmConvertPreview($path, $pool);
 		if (!$preview['can_proceed']) {
 			$left[basename($path)] = zfsmScheduleConvertWhy($preview['error']);
@@ -74,7 +77,12 @@ function zfsmScheduleConvertRun($job, $notify) {
 	$lock = zfsmScheduleConvertLock($job['dataset']);
 	if ($lock === null) return;
 	try {
-		$folders = zfsmJobStopping() ? array() : zfsmScheduleConvertFolders($job['dataset']);
+		if (zfsmJobStopping()) return;
+		$folders = zfsmScheduleConvertFolders($job['dataset']);
+		if ($folders === null) {
+			zfsmLog('Schedule '.$job['id'].': '.ZFSM_CONVERT_TITLE.': the folders in '.$job['dataset'].' could not be read, so the next run looks again', LOG_NOTICE);
+			return;
+		}
 		list($made, $not, $news) = zfsmScheduleConvertEach($job, $folders);
 	} finally {
 		zfsmJobUnlock($lock);
@@ -97,7 +105,8 @@ function zfsmScheduleConvertNotice($zdataset, $made, $not) {
 // datasets now; what went wrong, by folder or container; whether there is more to it than a run before told).
 function zfsmScheduleConvertEach($job, $folders) {
 	$file = zfsmScheduleConvertFile($job['dataset']);
-	$known = array_intersect_key((array)json_decode((string)@file_get_contents($file), true), array_flip(array_map('md5', $folders)));
+	$before = (array)json_decode((string)@file_get_contents($file), true);
+	$known = array_intersect_key($before, array_flip(array_map('md5', $folders)));
 	$made = $not = array();
 	$news = false;
 	foreach ($folders as $path) {
@@ -114,6 +123,8 @@ function zfsmScheduleConvertEach($job, $folders) {
 		if ($done) $made[] = basename($path);
 		foreach ($answer['failed'] as $what => $why) $not[$what] = zfsmScheduleConvertWhy($why).($what === $path && $stopped && !$done ? '. Its containers were stopped for it, so it waits for Run Now or a restart' : '');
 	}
+	// Forgotten meanwhile, by Run Now or a new tick: only what this run found out goes back.
+	if (!is_file($file)) $known = array_diff_assoc($known, $before);
 	if ($known) zfsmWriteFileAtomic($file, zfsmJson($known)."\n");
 	else @unlink($file);
 	return array($made, $not, $news);
