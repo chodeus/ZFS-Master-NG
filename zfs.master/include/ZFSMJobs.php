@@ -23,12 +23,12 @@ function zfsmJobRunning($lock_file) {
 }
 
 // The lock for this run: false when another run holds it, null when it can't be opened. Commands the run starts hold it too,
-// so a dataset stays locked while its zfs runs, unless $children is false: then one left behind can't hold it.
-function zfsmJobLock($lock_file, $children = true) {
+// so a dataset stays locked while its zfs runs, unless $children is false: then one left behind can't hold it. $how LOCK_SH: beside others that share it.
+function zfsmJobLock($lock_file, $children = true, $how = LOCK_EX) {
 	if (!is_dir(dirname($lock_file))) @mkdir(dirname($lock_file), 0700, true);
 	$lock = @fopen($lock_file, $children ? 'c' : 'ce');
 	if ($lock === false) return null;
-	if (flock($lock, LOCK_EX | LOCK_NB)) return $lock;
+	if (flock($lock, $how | LOCK_NB)) return $lock;
 	fclose($lock);
 	return false;
 }

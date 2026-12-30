@@ -3,6 +3,7 @@
 // before it takes its place.
 
 define('ZFSM_CONVERT_STOPPED', 'The array is stopping, so the convert stopped');
+define('ZFSM_CONVERT_NO_LOCK', 'Its lock file could not be opened, so nothing was changed');
 
 // null when rsync cannot run. Unraid builds may lack ACL support, and -A would then abort the copy.
 function zfsmRsyncArgs() {
@@ -311,6 +312,18 @@ function zfsmConvertFolder($path, $dataset_name, $clone, $containers, &$ret) {
 	return $why;
 }
 
+// zfsmConvertFolder, by itself when it stops $containers: one that starts again would find the folder of another convert away from its place, and Docker
+// makes an empty one there.
+function zfsmConvertInTurn($path, $dataset_name, $clone, $containers, &$ret) {
+	$lock = zfsmJobLock(zfsmJobDir('convert').'/containers.lock', true, $containers ? LOCK_EX : LOCK_SH);
+	if (!$lock) return $lock === false ? 'Another folder is being converted now. A convert that stops containers runs by itself, so try again once that one is done' : ZFSM_CONVERT_NO_LOCK;
+	try {
+		return zfsmConvertFolder($path, $dataset_name, $clone, $containers, $ret);
+	} finally {
+		zfsmJobUnlock($lock);
+	}
+}
+
 // $stop: the IDs of the containers its review said it stops, joined by commas; one more that uses the folder by now is not stopped.
 function convertDirectory($directory, $pool, $clone = true, $stop = '') {
 	$target = zfsmConvertTarget($directory, $pool);
@@ -319,12 +332,12 @@ function convertDirectory($directory, $pool, $clone = true, $stop = '') {
 	list($path, $dataset_name) = $target;
 	// The convert's commands hold it too, so an array stop finds them (zfsmJobHolders).
 	$lock = zfsmJobLock(zfsmConvertLockFile($path));
-	if (!$lock) return zfsmFailure($directory, $lock === false ? 'This folder is being converted already' : 'Its lock file could not be opened, so nothing was changed');
+	if (!$lock) return zfsmFailure($directory, $lock === false ? 'This folder is being converted already' : ZFSM_CONVERT_NO_LOCK);
 	$ret = buildArrayRet();
 	try {
 		list($used, $containers) = zfsmConvertUse($path);
 		$why = $containers && !array_diff(array_keys($containers), explode(',', $stop)) ? '' : $used;
-		if ($why === '') $why = zfsmConvertFolder($path, $dataset_name, $clone, $containers, $ret);
+		if ($why === '') $why = zfsmConvertInTurn($path, $dataset_name, $clone, $containers, $ret);
 	} finally {
 		zfsmJobUnlock($lock);
 	}

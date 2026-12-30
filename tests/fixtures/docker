@@ -1,7 +1,6 @@
 #!/bin/sh
-# Docker's command for the convert's tests. $ZFSM_TEST_DOCKER holds a file for each container, named by its full ID: "<paused> <autoremove> <network> <since> <name>".
-# Beside it <id>.up while it runs, <id>.pid the processes a stop ends, <id>.run a script a start runs, and <id>.stop or <id>.start why that fails. log: each stop and start, with whether the
-# file that the file sees names is there.
+# Docker's command for the convert's tests. $ZFSM_TEST_DOCKER has a file per container, its full ID: "<paused> <autoremove> <network> <since> <name>"; beside it
+# <id>.up (it runs), .pid (what a stop ends), .run (what a start runs), .stop and .start (why that fails). log: each, with whether the file that 'sees' names is there.
 cd "$ZFSM_TEST_DOCKER" || exit 1
 no() { echo "Error response from daemon: $1" >&2; }
 # The full ID of the one named or with the ID $1.

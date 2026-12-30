@@ -383,6 +383,26 @@ check(array($result['succeeded'], $result['failed'], $result['said']) === array(
 check(file_get_contents(dirname($mount).'/at') === $target && glob($root.'/*_zfsm_*') === array(), 'and the folder is a dataset by then');
 $feed = $GLOBALS['zfsm_feed'];
 check(array_slice($feed, 0, 2) === array(array('start_directory_copy', 0), array('convert_containers', 0)) && array_slice(array_column($feed, 0), -3) === array('stop_directory_copy', 'convert_containers', 'stop_directory_copy'), 'nothing is copied before they stop, and the row ends once they are back: '.json_encode($feed));
+$real_rsync = trim((string)shell_exec('command -v rsync'));
+// A convert that stops containers runs by itself: started again they would find the folder of another away from its place. Others run beside each other.
+$turn = 'Another folder is being converted now. A convert that stops containers runs by itself, so try again once that one is done';
+$beside = $work.'/state/convert/containers.lock';
+foreach (array(array($app, LOCK_SH, false), array($app, LOCK_EX, false), array(array(), LOCK_EX, false), array(array(), LOCK_SH, true)) as list($containers, $how, $runs)) {
+	$contains($containers);
+	$lock = zfsmJobLock($beside, false, $how);
+	$result = convertDirectory($target, 'tank', true, $db.','.$web);
+	zfsmJobUnlock($lock);
+	$log = $told();
+	check($runs ? $result['succeeded'] === array($target => 0) : $result['failed'] === array($target => $turn) && $log === array() && untouched($target, $mount, $root), 'beside another convert: '.json_encode(array(count($containers), $how, $result, $log)));
+}
+foreach (array(array($app, "1 1\n"), array(array(), "0 1\n")) as list($containers, $held)) {
+	$contains($containers);
+	shim('f='.escapeshellarg($beside).'; flock -ns "$f" true; s=$?; flock -nx "$f" true; echo "$s $?" > '.escapeshellarg($work.'/held').'; exec '.escapeshellarg($real_rsync).' "$@"');
+	$result = convertDirectory($target, 'tank', false, $db.','.$web);
+	unlink($work.'/shim/rsync');
+	$told();
+	check($result['succeeded'] === array($target => 0) && file_get_contents($work.'/held') === $held, 'what it holds while it runs: '.json_encode(array($result, @file_get_contents($work.'/held'))));
+}
 // Only those its review named: none stops else, nor when something besides containers uses it too.
 foreach (array('', $db, $web) as $reviewed) {
 	$contains($app);
@@ -529,7 +549,6 @@ putenv('ZFSM_TEST_BCLONE=active');
 unlink($bclone);
 
 // With cloning off, cp never runs and rsync copies as before.
-$real_rsync = trim((string)shell_exec('command -v rsync'));
 $real_cp = trim((string)shell_exec('command -v cp'));
 $cp_log = $work.'/cp-log';
 @unlink($cp_log);
@@ -776,10 +795,10 @@ $stopped = function($clone) use ($target, $mount, $root, $work, $array, $busy, $
 	$took = microtime(true) - $began;
 	$code = proc_close($stop);
 	$kept = glob($root.'/*_zfsm_tmp_*');
-	return array($code, $took < 15, reset($result['failed']), untouched($target, $mount, $root), array_map('zfsmJobRunning', glob($work.'/state/convert/*.lock')), file_exists($ran), $kept[0] ?? '');
+	return array($code, $took < 15, reset($result['failed']), untouched($target, $mount, $root), in_array(true, array_map('zfsmJobRunning', glob($work.'/state/convert/*.lock')), true), file_exists($ran), $kept[0] ?? '');
 };
 $said = $undone.'The array is stopping, so the convert stopped';
-$clean = array(0, true, $said, true, array(false), false, '');
+$clean = array(0, true, $said, true, false, false, '');
 shim($version.$hang);
 $end = $stopped(false);
 check($end === $clean, 'a stop during the copy: '.json_encode($end));

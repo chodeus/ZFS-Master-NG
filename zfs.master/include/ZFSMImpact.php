@@ -519,9 +519,8 @@ function zfsmPlaceApart($above, $here) {
 	return array_fill_keys(array_keys($apart), 'has a folder above it mounted, and would find it empty');
 }
 
-// Who would lose the folder $path if a dataset took its place: what has it or part of it mounted, or a folder above it that would not show the dataset; a
-// disk image mounted from it; each process with a file open or its working directory in it. Each as text => the full ID of the container it is, 'shfs' for a
-// file open through /mnt/user, whoever opened it, '' for any other. null when none was found and not all could be read in $seconds.
+// Who would lose the folder $path if a dataset took its place, by a mount, a disk image, an open file or a working directory: text => the full ID of the
+// container it is, 'shfs' for a file open through /mnt/user, '' for any other. null when none was found and not all could be read in $seconds.
 function zfsmFolderUsers($path, $proc = '/proc', $seconds = 10) {
 	$mounts = zfsmMountinfoRows((string)@file_get_contents($proc.'/self/mountinfo'));
 	$place = zfsmMountPlace($path, $mounts);
