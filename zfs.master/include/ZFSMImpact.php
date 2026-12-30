@@ -365,7 +365,10 @@ function zfsmShareNames($mountinfo, $names) {
 	$rows = array_filter(zfsmMountinfoRows($mountinfo), function($row) { return $row[0] === 'fuse.shfs'; });
 	foreach ($names as $name => $folder) foreach ($rows as $row) {
 		$at = zfsmPathMoved($name, '/mnt/user'.$row[2], $row[3]);
-		if ($at !== null) $its[$at] = $folder;
+		if ($at === null) continue;
+		// To the end when it is there already: zfsmUnderName needs those that come with null last.
+		unset($its[$at]);
+		$its[$at] = $folder;
 	}
 	return $its;
 }

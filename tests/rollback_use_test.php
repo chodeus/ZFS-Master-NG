@@ -130,6 +130,12 @@ foreach (array('/data/app/file' => true, '/data/app/db/file' => false) as $file 
 	$has(array(array('open' => array($file)) + $shfs('/'), $opens('/mnt/user'.substr($file, 5), 'shfs')), array('a' => $db));
 	same($counts ? array('container db is using '.$file => $id('a'), '/mnt/user/app/file is open through /mnt/user' => 'shfs') : array(), $uses('tank/app'), 'a container that maps all of /mnt/user, with '.$file.' open');
 }
+// Another dataset's share mapped over the place of a folder of this one, which is listed before the one with the open file.
+mkdir('/mnt/zfsm-pool/extra');
+$over = $in_container('a', array('91 90 0:52 / /data rw - fuse.shfs shfs rw', '92 91 0:52 /app /data/extra rw - fuse.shfs shfs rw'), array('/data/extra/file', '/data/plain/file'));
+$has(array($over), array('a' => $db));
+same(array('container db is using /data/plain/file' => $id('a')), $uses('tank'), 'a container that maps another dataset over one of its folders, with a file open in the next folder');
+rmdir('/mnt/zfsm-pool/extra');
 putenv('ZFSM_TEST_USERS_LIST_FAIL=1');
 same(1, count(preg_grep('/^\(zfs could not list its mountpoints/', array_keys($uses('tank/app')))), 'zfs that does not answer is not nobody');
 putenv('ZFSM_TEST_USERS_LIST_FAIL');
