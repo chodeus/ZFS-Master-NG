@@ -513,9 +513,9 @@ same(1, preg_match('~^0e0e0e0e\t.*\tevery hour at :50\t0, copy 30d\t0\t\(none si
 	file_put_contents($root.'/boot/config/plugins/zfs.master/schedules.json', json_encode(array(array('copy_keeps' => '30d') + $copies)));
 })[1]), 'and copies with their own Copy Keeps say it after their keep');
 $text = $found('zfsmDiagReplicaSchedules', function($root) use ($own) {
-	file_put_contents($root.'/boot/config/plugins/zfs.master/schedules.json', json_encode(array(array('id' => '0e0e0e0e', 'dest' => 'backup/') + $own)));
+	file_put_contents($root.'/boot/config/plugins/zfs.master/schedules.json', json_encode(array(array('id' => '0e0e0e0e', 'dest' => 'backup/', 'convert' => '7.1', 'convert_out' => array('CanaryFilms', 'CanaryTv*')) + $own)));
 })[1];
-same(array(1, false), array(preg_match('~^0e0e0e0e\t\S+\tname-[0-9a-f]{8}/ \(each dataset under it, with commands\)\tevery hour at :45\t~m', $text), strpos($text, 'Canary')), 'and a dataset\'s own copies that have commands, without their text');
+same(array(1, false), array(preg_match('~^0e0e0e0e\t\S+\tname-[0-9a-f]{8}/ \(each dataset under it, with commands, converts new folders, names in Leave Out Folders: 2\)\tevery hour at :45\t~m', $text), strpos($text, 'Canary')), 'and a dataset\'s own copies that have commands and Convert New Folders, without their text or names');
 same(1, preg_match('~^0e0e0e0e\t\(every dataset\)\tname-[0-9a-f]{8}/ \(each dataset under it\) on server nas4\tevery hour at :50\t0\t0\t\(none since the server started\)$~m', $found('zfsmDiagReplicaSchedules', function($root) use ($copies) {
 	file_put_contents($root.'/boot/config/plugins/zfs.master/schedules.json', json_encode(array(array('server' => 'nas4') + $copies)));
 })[1]), 'and copies on a server name it, as a word the bundle replaces');

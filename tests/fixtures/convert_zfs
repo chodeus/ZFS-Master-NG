@@ -1,8 +1,10 @@
 #!/bin/sh
 # The zfs of directory_real_fs_test.php: tank/My Share for real, its files ($ZFSM_TEST_CONVERT/files) bound at its mountpoint, so a convert works on
 # what is mounted. Its state is beside them: at, mounted, and snaps when it has snapshots. bin/zfs (zfs.base here) does the rest, its failures included.
-D=$ZFSM_TEST_CONVERT; Z=$(dirname "$0")/zfs.base
+D=$ZFSM_TEST_CONVERT; Z=$(dirname "$0")/zfs.base; name='My Share'
 for last; do :; done
+# tank/My Share 2 is another such dataset, all of it in 2 beside them.
+case "$last" in 'tank/My Share 2'|'tank/My Share 2@%') D=$D/2; name='My Share 2'; mkdir -p "$D/files" ;; esac
 at=$(cat "$D/at" 2>/dev/null)
 fail() { printf '%s\n' "$1" >&2; exit 1; }
 state() { printf '%s' "$1" > "$D/at"; echo "$2" > "$D/mounted"; }
@@ -10,10 +12,13 @@ up() { mkdir -p "$1" && mount --bind "$D/files" "$1" && state "$1" yes; }
 down() { [ "$(cat "$D/mounted")" = no ] || umount "$at" 2>/dev/null || fail "cannot unmount '$at': pool or dataset is busy"; }
 if [ "$1" = list ]; then
 	"$Z" "$@" || exit $?
-	case " $* " in *' name,mountpoint,mounted '*) [ -z "$at" ] || printf 'tank/My Share\t%s\t%s\n' "$at" "$(cat "$D/mounted")" ;; esac
+	case " $* " in *' name,mountpoint,mounted '*)
+		[ -z "$at" ] || printf 'tank/My Share\t%s\t%s\n' "$at" "$(cat "$D/mounted")"
+		[ ! -e "$D/2/at" ] || printf 'tank/My Share 2\t%s\t%s\n' "$(cat "$D/2/at")" "$(cat "$D/2/mounted")" ;;
+	esac
 	exit 0
 fi
-case "$last" in 'tank/My Share'|'tank/My Share@%') ;; *) exec "$Z" "$@" ;; esac
+case "$last" in "tank/$name"|"tank/$name@%") ;; *) exec "$Z" "$@" ;; esac
 [ "$1 $6" = 'get available' ] && [ "${ZFSM_TEST_GET_FAIL:-}" != "$last" ] && { echo "${ZFSM_TEST_FREE:-1099511627776}"; exit 0; }
 said=$("$Z" "$@" 2>&1) || fail "$said"
 case "$1:$last" in
@@ -31,16 +36,16 @@ filesystem successfully created, but not mounted"; }
 	# with nothing mounted, as zfs does; taken, that with another's folder there. ZFSM_TEST_STOPPING: the var.ini that says from then on that the array is stopping.
 	inherit:*)
 		[ -z "${ZFSM_TEST_STOPPING:-}" ] || echo 'fsState="Stopping"' > "$ZFSM_TEST_STOPPING"
-		[ "${ZFSM_TEST_SWAP:-}" = busytaken ] && mkdir -p "$ZFSM_TEST_FILESYSTEM_MOUNT/My Share/another"
+		[ "${ZFSM_TEST_SWAP:-}" = busytaken ] && mkdir -p "$ZFSM_TEST_FILESYSTEM_MOUNT/$name/another"
 		case "${ZFSM_TEST_SWAP:-}" in busy) busy=1 ;; passing|busytaken) [ -e "$D/tried" ] || { busy=1; : > "$D/tried"; } ;; esac
 		[ -z "${busy:-}" ] || fail "cannot unmount '$at': pool or dataset is busy"
 		down
 		case "${ZFSM_TEST_SWAP:-}" in
-			unmounted) mkdir -p "$ZFSM_TEST_FILESYSTEM_MOUNT/My Share" ;;
-			taken) mkdir -p "$ZFSM_TEST_FILESYSTEM_MOUNT/My Share/another" ;;
-			*) up "$ZFSM_TEST_FILESYSTEM_MOUNT/My Share"; exit $? ;;
+			unmounted) mkdir -p "$ZFSM_TEST_FILESYSTEM_MOUNT/$name" ;;
+			taken) mkdir -p "$ZFSM_TEST_FILESYSTEM_MOUNT/$name/another" ;;
+			*) up "$ZFSM_TEST_FILESYSTEM_MOUNT/$name"; exit $? ;;
 		esac
-		state "$ZFSM_TEST_FILESYSTEM_MOUNT/My Share" no
+		state "$ZFSM_TEST_FILESYSTEM_MOUNT/$name" no
 		echo "cannot mount '$last': mount failed" >&2 ;;
 	set:*) for o; do case $o in mountpoint=*) down; up "${o#mountpoint=}" ;; esac; done ;;
 	destroy:*@%) [ -e "$D/snaps" ] || fail 'could not find any snapshots to destroy; check snapshot names.'; rm "$D/snaps" ;;

@@ -52,6 +52,8 @@ $records = array($record, array('convert' => '') + $job, array('dest' => 'backup
 	array('dataset' => '') + $record, array('every' => 'none', 'minute' => 0) + $record, array('dest' => 'backup/', 'dataset' => '') + $record, array('dest' => 'backup/app') + $record,
 	array('dest' => '/mnt/disk1/backup', 'folder' => 'mirror') + $record, array('convert' => true) + $job, array('convert' => null) + $job, array('convert' => '7.0"') + $job, array('convert' => "7.0\n") + $job);
 same(array_merge(array_fill(0, 4, true), array_fill(0, 9, false)), array_map('zfsmScheduleValid', $records), 'which records may have it');
+$outs = array(array('downloads', 'backup_*', 'Movies (4K)', '.dot', "d\u{e9}j\u{e0}"), array('*'), array('a*b'), array("a\n"), array(), 'downloads', array('a' => 'downloads'), array('a/b'), array(1), array_fill(0, 101, 'x'));
+same(array_merge(array(true), array_fill(0, 10, false)), array_merge(array_map(function($out) use ($record) { return zfsmScheduleValid(array('convert_out' => $out) + $record); }, $outs), array(zfsmScheduleValid(array('convert_out' => array('downloads')) + $job))), 'and its Leave Out Folders, a list of names beside it');
 
 // Save: a new tick only in Destructive Mode, with the Unraid its review named, on both parts; one saved before stays as it was agreed to, without that mode.
 $part = function($every, $posted = array()) { return $posted + array('every' => $every, 'time' => '', 'days' => '', 'keep' => 0); };
@@ -68,18 +70,36 @@ $save($part('hourly', $ticked), $armed);
 same(array('', array(array(), false)), array($save($part('none', $ticked), $armed), $held()), 'None has none');
 file_put_contents($work.'/pool/datasets', "backup\tfilesystem\n", FILE_APPEND);
 same(array('', array(array('7.0', '7.0'), true)), array($save($part('hourly', $ticked), $armed, 'hourly'), $held()), 'both parts have it');
-same(true, zfsmScheduleAsSaved($job, array($record)), 'and adding it does not have a part checked again');
+same(true, zfsmScheduleAsSaved($job, array(array('convert_out' => array('x')) + $record)), 'and adding it does not have a part checked again');
+$out = function() use ($cfg) { return array(array_column(zfsmTestStored(), 'convert_out'), zfsmScheduleDialogPreview('tank/app', $cfg)['convert_out']); };
+same(array('', array(array(array('a', 'b*'), array('a', 'b*')), 'a, b*'), array(array('7.0', '7.0'), true)), array($save($part('hourly', array('convert_out' => array('a', 'b*')) + $ticked), $cfg, 'hourly'), $out(), $held()), 'Leave Out Folders goes on both, and needs no Destructive Mode when the tick was saved');
+same(array('Nothing was saved: under Leave Out Folders, a/b is not the name of a folder; give names such as downloads or backup_*, split by commas', array(array(array('a', 'b*'), array('a', 'b*')), 'a, b*')), array($save($part('hourly', array('convert_out' => array('a/b')) + $ticked), $cfg, 'hourly'), $out()), 'a wrong name saves nothing');
+same(array('Nothing was saved: under Leave Out Folders, give 100 names at most'), array($save($part('hourly', array('convert_out' => array_map('strval', range(0, 100))) + $ticked), $cfg, 'hourly')), 'nor do too many');
+same(array('Nothing was saved: Convert New Folders: Destructive Mode is disabled in ZFS Master NG settings', array(array(array('a', 'b*'), array('a', 'b*')), 'a, b*')), array($save($part('hourly', array('convert_out' => array('b*')) + $ticked), $cfg, 'hourly'), $out()), 'a name taken out needs that mode, as its folder is converted then');
+same(array('', array(array(array('b*', 'c'), array('b*', 'c')), 'b*, c'), array(array('7.1', '7.1'), true)), array($save($part('hourly', array('convert_out' => array('b*', 'c'), 'turns_on' => '7.1') + $ticked), $armed, 'hourly'), $out(), $held()), 'in it, it is saved, with the Unraid its review named');
+same(array('', array(array(), '')), array($save($part('hourly', $ticked), $armed, 'hourly'), $out()), 'and so are all of them');
+
+// Its row in Settings.
+$rows = function($record) use ($cfg) { return preg_match_all('~<div class="zfsm-sched-note">(Converts[^<]*|Leaves[^<]*)</div>~', zfsmScheduleRowHtml($record, array(), $cfg, time()), $lines) ? $lines[1] : array(); };
+same(array(array(), array('Converts new folders'), array('Converts new folders', 'Leaves out folders a, b*')), array($rows($job), $rows($record), $rows(array('convert_out' => array('a', 'b*')) + $record)), 'its row says so');
+same(array('Converts new folders', 'Leaves out folders &lt;b&gt;'), $rows(array('convert_out' => array('<b>')) + $record), 'with each name escaped');
+
+// The next folder of a turn: one that needs what is stopped already, else the first.
+$next = function($needs, $held) { return zfsmConvertNext((object)array('needs' => $needs, 'held' => array_fill_keys($held, array()))); };
+$needs = array('/a' => array('x'), '/b' => array(), '/c' => array('y'), '/z' => array('x', 'y'));
+same(array('/a', '/c', '/a', '/b', null), array($next($needs, array()), $next($needs, array('y')), $next($needs, array('w', 'x')), $next(array_slice($needs, 1), array('w')), $next(array(), array('x'))), 'the next folder');
 
 // The folders: only plain ones directly in the dataset, none that is or was a dataset's place, and none a convert made.
 foreach (array('films', 'music', 'db', '.Trash', 'old_zfsm_tmp_20261230010203', 'old_zfsm_new_20261230010203', 'mine_zfsm_tmp_1') as $name) mkdir($app.'/'.$name);
 mkdir($app.'/films/below');
 touch($app.'/file');
 symlink($app.'/films', $app.'/link');
-same(array($app.'/films', $app.'/mine_zfsm_tmp_1', $app.'/music'), zfsmScheduleConvertFolders('tank/app'), 'the folders');
+same(array($app.'/films', $app.'/mine_zfsm_tmp_1', $app.'/music'), zfsmScheduleConvertFolders('tank/app', array()), 'the folders');
+same(array($app.'/films'), zfsmScheduleConvertFolders('tank/app', array('musi*', 'mine_zfsm_tmp_1', 'film', 'Films')), 'but those Leave Out Folders names');
 file_put_contents($work.'/pool/props', "tank/app\tmounted\tno\n", FILE_APPEND);
-same(array(null, null), array(zfsmScheduleConvertFolders('tank/app'), zfsmScheduleConvertFolders('tank/gone')), 'not known of a dataset that is not mounted, or gone');
+same(array(null, null), array(zfsmScheduleConvertFolders('tank/app', array()), zfsmScheduleConvertFolders('tank/gone', array())), 'not known of a dataset that is not mounted, or gone');
 $unread = 'Its folders could not be read, so what the next run converts is not known. Check that it is mounted, then try again';
-same(array('succeeded' => array(), 'failed' => array('tank/app' => $unread)), zfsmScheduleConvertReview('tank/app'), 'so there is no review either');
+same(array('succeeded' => array(), 'failed' => array('tank/app' => $unread)), zfsmScheduleConvertReview('tank/app', array()), 'so there is no review either');
 file_put_contents($work.'/pool/props', "tank/app\tmounted\tyes\n", FILE_APPEND);
 rmdir($app.'/mine_zfsm_tmp_1');
 
@@ -88,9 +108,13 @@ $sleep = proc_open(array('sleep', '300'), array(), $pipes, $app.'/music');
 $pid = proc_get_status($sleep)['pid'];
 for ($i = 0; $i < 100 && trim((string)@file_get_contents('/proc/'.$pid.'/comm')) !== 'sleep'; $i++) usleep(20000);
 $in_use = 'In use: process sleep (pid '.$pid.') is using '.$app.'/music';
-$review = zfsmScheduleConvertReview('tank/app');
+$review = zfsmScheduleConvertReview('tank/app', array());
 same(array(array('films'), array(), array('music' => $in_use)), array($review['folders'], $review['stop'], (array)$review['left']), 'the review');
-same(array('succeeded' => array(), 'failed' => array('request' => 'Invalid dataset name')), zfsmScheduleConvertReview('tank/app@x'), 'of no dataset');
+same(array('succeeded' => array(), 'failed' => array('request' => 'Invalid dataset name')), zfsmScheduleConvertReview('tank/app@x', array()), 'of no dataset');
+$review = zfsmScheduleConvertReview('tank/app', array('music'));
+same(array(array('films'), array()), array($review['folders'], (array)$review['left']), 'one left out is not in it');
+$bad = 'Under Leave Out Folders, a/b is not the name of a folder; give names such as downloads or backup_*, split by commas';
+same(array('succeeded' => array(), 'failed' => array('tank/app' => $bad)), zfsmScheduleConvertReview('tank/app', array('a/b')), 'nor is there one of a wrong name');
 
 // A run: told once for a folder left alone, on its own, so the snapshots' run stays one without a problem; again by Run Now, and once it is another.
 $at = 1800000000;
@@ -110,6 +134,7 @@ $told = 'warning: No new folder of tank/app was converted to a dataset. Not conv
 same(array(0, array($long), array($told), 1), $first, 'one in use is logged and told, and the snapshots taken');
 same(array(true, array('- '.$app.'/music: '.$in_use)), array(!is_file(zfsmScheduleStateFile($job['id'])), explode('\n', implode('\n', $read('notify-message.log')))), 'why in the notification, and no problem of the schedule');
 same(array(0, array(), array(), 1), $run($record), 'not again');
+same(array(0, array(), array(), 1), $run(array('convert_out' => array('mu*')) + $record, true), 'nor when it is left out, by Run Now either');
 same(array(0, array($long), array($told), 1), $run($record, true), 'but by Run Now');
 same(array(array(), array()), array_slice($run(array('id' => '1a1b2c3d', 'dest' => 'backup/') + $record), 1, 2), 'nor by a run of its copies');
 zfsmScheduleConvertForget('tank/app');
@@ -127,7 +152,7 @@ $run($record);
 $file = zfsmScheduleConvertFile('tank/app');
 same(array(md5($app.'/films') => false), json_decode(file_get_contents($file), true), 'only what is there');
 file_put_contents($file, json_encode(array(md5($app.'/films') => true)));
-same(array(array(), array(), false), zfsmScheduleConvertEach($record, array($app.'/films')), 'not tried again');
+same(array(array(), array(), false), zfsmScheduleConvertEach($record), 'not tried again');
 $save($part('hourly', $ticked), $armed);
 same(true, is_file($file), 'nor after a Save that keeps the tick');
 $look = function() use ($record) {
@@ -145,16 +170,22 @@ rename($work.'/bin/zfs', $work.'/bin/zfs.real');
 file_put_contents($work.'/bin/zfs', "#!/bin/sh\n[ -f '$work/mid' ] && rm -f '$file' '$work/mid'\nexec '$work/bin/zfs.real' \"\$@\"\n");
 chmod($work.'/bin/zfs', 0755);
 touch($work.'/mid');
-zfsmScheduleConvertEach($record, array($app.'/films', $app.'/other'));
+zfsmScheduleConvertEach($record);
 same(array(false, array(md5($app.'/other') => false)), array(is_file($work.'/mid'), json_decode((string)@file_get_contents($file), true)), 'one forgotten during a run stays so');
 rename($work.'/bin/zfs.real', $work.'/bin/zfs');
 rmdir($app.'/other');
+$says = function($out) use ($part, $copies, $ticked, $armed) { return zfsmScheduleDialogSave('tank/app', $part('hourly', array('convert_out' => $out) + $ticked), $copies('default'), $armed)['said']; };
+$nothing = 'Leave Out Folders: nothing in tank/app matches ';
+same(array(1, true), array(substr_count($says(array('films', 'Films', 'db', 'backup_*')), '. '.$nothing.'Films, backup_* now'), is_file($file)), 'or adds a name; one that matches nothing is told');
+same(array(false, false), array(strpos($says(array('film*')), $nothing), is_file($file)), 'but after one that takes a name out, as its review has every folder');
+file_put_contents($file, json_encode(array(md5($app.'/films') => true)));
+$save($part('hourly', $ticked), $armed);
 foreach (array('taken off' => function() use ($save, $part, $cfg) { return $save($part('hourly', array('convert' => false)), $cfg); }, 'removed in Settings' => function() use ($cfg) { return zfsmScheduleRemove(array_key_first(zfsmScheduleRead()['valid']), $cfg)['why']; }) as $how => $goes) {
 	file_put_contents($file, json_encode(array(md5($app.'/films') => true)));
-	same(array('', '', array($app.'/films')), array($goes(), $save($part('hourly', $ticked), $armed), array_keys(zfsmScheduleConvertEach($record, array($app.'/films'))[1])), 'a new tick does try it, the one before '.$how);
+	same(array('', '', array($app.'/films')), array($goes(), $save($part('hourly', $ticked), $armed), array_keys(zfsmScheduleConvertEach($record)[1])), 'a new tick does try it, the one before '.$how);
 }
-$latin = array($app.'/caf'.chr(233));
-same(array(true, false), array(zfsmScheduleConvertEach($record, $latin)[2], zfsmScheduleConvertEach($record, $latin)[2]), 'told once, whatever its name holds');
+mkdir($app.'/caf'.chr(233));
+same(array(true, false), array(zfsmScheduleConvertEach($record)[2], zfsmScheduleConvertEach($record)[2]), 'told once, whatever its name holds');
 
 // The dataset's other schedule waits for its convert; another dataset's does not.
 $lock = zfsmScheduleConvertLock('tank/app');

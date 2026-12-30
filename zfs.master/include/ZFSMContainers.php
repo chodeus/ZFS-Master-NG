@@ -27,31 +27,38 @@ function zfsmContainersAutostart() {
 	return $auto;
 }
 
-// The containers to stop for those with $ids to let go of a folder, in the order they start again: one on another's network loses it with that one, so
-// it stops before and starts after it; else as Unraid's autostart has them, then as they started. null when one would not come back as it was.
+// The containers to stop for those with $ids to let go of a folder, in the order they start again (zfsmContainersOrder), with those on their networks, which
+// lose it with them. null when one would not come back as it was.
 function zfsmContainersToStop($ids) {
 	$running = zfsmContainersRunning();
-	$levels = array_fill_keys($ids, 0);
+	$ids = array_fill_keys($ids, true);
 	do {
-		$found = false;
-		foreach ($running as $id => $container) {
-			$below = $levels[$container['on']] ?? null;
-			if ($below === null || ($levels[$id] ?? -1) > $below) continue;
-			$levels[$id] = $below + 1;
-			$found = true;
-		}
-	} while ($found);
+		$count = count($ids);
+		foreach ($running as $id => $container) if (isset($ids[$container['on']])) $ids[$id] = true;
+	} while (count($ids) > $count);
 	$auto = zfsmContainersAutostart();
 	$stop = array();
-	foreach ($levels as $id => $level) {
+	foreach (array_keys($ids) as $id) {
 		$container = $running[$id] ?? array('keeps' => false);
 		// Docker starts none on the network of one that is gone.
 		if (!$container['keeps'] || ($container['on'] !== '' && !isset($running[$container['on']]))) return null;
 		list($place, $wait) = $auto[$container['name']] ?? array(PHP_INT_MAX, 0);
-		$stop[$id] = array('level' => $level, 'place' => $place, 'wait' => $wait, 'on' => $running[$container['on']]['name'] ?? '') + $container;
+		$stop[$id] = array('place' => $place, 'wait' => $wait, 'on' => $running[$container['on']]['name'] ?? '') + $container;
 	}
-	uasort($stop, function($a, $b) { return array($a['level'], $a['place'], $a['since']) <=> array($b['level'], $b['place'], $b['since']); });
-	return $stop;
+	return zfsmContainersOrder($stop);
+}
+
+// $containers in the order they start again: one on another's network after that one, which it stops before; else as Unraid's autostart has them, then as
+// they started. 'level': how many of them it is on the network of, one through another.
+function zfsmContainersOrder($containers) {
+	$on = array_column($containers, 'on', 'name');
+	foreach ($containers as $id => $container) {
+		$level = 0;
+		for ($name = $container['on']; isset($on[$name]) && $level < count($on); $name = $on[$name]) $level++;
+		$containers[$id]['level'] = $level;
+	}
+	uasort($containers, function($a, $b) { return array($a['level'], $a['place'], $a['since']) <=> array($b['level'], $b['place'], $b['since']); });
+	return $containers;
 }
 
 // Runs docker with $args on those of $containers (zfsmContainersToStop) with $ids; '' when it worked, else what it said, with their names for their IDs.

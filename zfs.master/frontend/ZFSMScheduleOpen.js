@@ -21,7 +21,7 @@ function scheduleDataset(zdataset, typed = [], closed = () => {}) {
 			didOpen: (popup) => {
 				zfsmScheduleDialogCarry(popup, typed);
 				// Only with a server to pick is there a Server select.
-				['#zfsm-schedules-every', '#zfsm-copies-every', '#zfsm-copies-server'].forEach(id => {
+				['#zfsm-schedules-every', '#zfsm-schedules-convert', '#zfsm-copies-every', '#zfsm-copies-server'].forEach(id => {
 					const field = popup.querySelector(id);
 					if (field) field.addEventListener('change', () => zfsmScheduleDialogSync(popup, preview.copies.hosts));
 				});
@@ -44,7 +44,7 @@ function scheduleDataset(zdataset, typed = [], closed = () => {}) {
 			if (!result.isConfirmed) return result.dismiss && closed();
 			// Schedules again, with what Save had.
 			const back = () => scheduleDataset(zdataset, sent, closed);
-			scheduleConvertReview(zdataset, result.value.convert && !preview.convert, back, turnsOn => zfsmFetchReview(zfsmAdminUrl, $.extend({cmd: 'scheduledataset', zdataset: zdataset}, result.value, turnsOn), function(answer) {
+			scheduleConvertReview(zdataset, zfsmScheduleConvertAsks(result.value, preview), result.value.convert_out, back, turnsOn => zfsmFetchReview(zfsmAdminUrl, $.extend({cmd: 'scheduledataset', zdataset: zdataset}, result.value, turnsOn), function(answer) {
 				const text = [answer.said, answer.error].filter(Boolean).join('. ') || 'The answer could not be read.';
 				Swal2.fire({title: 'Schedules Result', icon: answer.error || !answer.said ? 'error' : 'info', html: zfsmEscape(text)})
 					.then(shut => zfsmScheduleRefused(answer) && (shut.isConfirmed || shut.dismiss) ? back() : closed());
@@ -53,12 +53,12 @@ function scheduleDataset(zdataset, typed = [], closed = () => {}) {
 	}, '');
 }
 
-// save gets what the review of Convert New Folders adds to Save, {} when it needs none (asked: ticked, and not saved so before); back runs when it is not
-// agreed to.
-function scheduleConvertReview(zdataset, asked, back, save) {
+// save gets what the review of Convert New Folders (out: its Leave Out Folders) adds to Save, {} when it needs none (asked: zfsmScheduleConvertAsks);
+// back runs when it is not agreed to.
+function scheduleConvertReview(zdataset, asked, out, back, save) {
 	if (!asked) return save({});
 	const title = '<strong>Convert New Folders<br>'+zfsmEscape(zdataset)+'</strong>';
-	zfsmFetchReview(zfsmAdminUrl, {cmd: 'previewscheduleconvert', zdataset: zdataset}, function(review) {
+	zfsmFetchReview(zfsmAdminUrl, {cmd: 'previewscheduleconvert', zdataset: zdataset, convert_out: out}, function(review) {
 		Swal2.fire({
 			title: title,
 			icon: review.error ? 'error' : 'warning',

@@ -26,7 +26,8 @@ function zfsmScheduleDialogHtml(preview) {
 		+command('before', 'Before', 'docker stop nextcloud')+command('after', 'After', 'docker start nextcloud')
 		+zfsmHint('zfsm-schedules-commands-hint', 'Each runs as root, 5 minutes at most.', 'snapshots')+'</details>';
 	const convert = '<div id="zfsm-schedules-convert-row" style="margin:.5em 0;display:none">'+zfsmCheckbox('zfsm-schedules-convert', 'Convert New Folders', preview.convert)
-		+zfsmHint('zfsm-schedules-convert-hint', 'Each run turns the folders directly here into datasets. Containers that use one are stopped meanwhile.', 'convert-new-folders')+'</div>';
+		+zfsmHint('zfsm-schedules-convert-hint', 'Each run turns folders directly here into datasets; containers using one stop meanwhile.', 'convert-new-folders')
+		+'<p id="zfsm-schedules-convert-out-row" style="margin:.5em 0;display:none"><label style="display:block">Leave Out Folders:<input id="zfsm-schedules-convert-out" type="text" maxlength="4095" style="width:100%" placeholder="such as downloads, backup_*" value="'+esc(preview.convert_out)+'"></label></p></div>';
 	const section = (name, html) => '<div role="group" aria-label="'+name+'" style="margin:0 0 1em">'+html+'</div>';
 	// A folder copy's line, red past it when its runs copy nothing of this dataset now, then its button, which the line describes; data-index: its place in its list.
 	// One left out in Settings has no button.
@@ -92,6 +93,7 @@ function zfsmScheduleDialogSync(root, hosts = []) {
 	show('#zfsm-copies-default', copies === 'default');
 	show('#zfsm-copies-under-row', repeats);
 	['commands', 'convert'].forEach(row => show('#zfsm-schedules-'+row+'-row', zfsmRepeats(every) || repeats));
+	show('#zfsm-schedules-convert-out-row', root.querySelector('#zfsm-schedules-convert').checked);
 	// Here and on a ZFS host, Copy Under is a dataset there by its full name.
 	show('#zfsm-copies-under-here', here || host);
 	show('#zfsm-copies-under-there', !here && !host);
@@ -105,15 +107,21 @@ function zfsmScheduleDialogConverts(root) {
 	return root.querySelector('#zfsm-schedules-convert').checked && root.querySelector('#zfsm-schedules-convert-row').style.display !== 'none';
 }
 
-// What the dialog holds, as the scheduledataset route reads it: Snapshots' rows, note and commands, Convert New Folders only when ticked (zfsmPostYes), and
-// Replication's as copy_*, under and server.
+// What the dialog holds, as the scheduledataset route reads it: Snapshots' rows, note and commands, Replication's as copy_*, under and server, and Convert
+// New Folders with its Leave Out Folders only when ticked (zfsmPostYes).
 function zfsmScheduleDialogChoices(root) {
 	const copies = zfsmRepeatChoices(root, 'zfsm-copies');
 	const server = root.querySelector('#zfsm-copies-server');
 	return Object.assign(zfsmRepeatChoices(root, 'zfsm-schedules'), {note: root.querySelector('#zfsm-schedules-note').value,
 		before: root.querySelector('#zfsm-schedules-before').value, after: root.querySelector('#zfsm-schedules-after').value, copy_every: copies.every, copy_time: copies.time, copy_days: copies.days, copy_keep: copies.keep,
 		copy_keeps: copies.copy_keeps, under: root.querySelector('#zfsm-copies-under').value, server: server ? server.value : ''},
-		zfsmScheduleDialogConverts(root) ? {convert: '1'} : {});
+		zfsmScheduleDialogConverts(root) ? {convert: '1', convert_out: root.querySelector('#zfsm-schedules-convert-out').value} : {});
+}
+
+// Whether Save first shows what Convert New Folders does: a new tick, or a name saved under Leave Out Folders that choices no longer have.
+function zfsmScheduleConvertAsks(choices, preview) {
+	const names = text => text.split(',').map(name => name.trim()).filter(Boolean);
+	return Boolean(choices.convert) && (!preview.convert || names(preview.convert_out).some(name => !names(choices.convert_out).includes(name)));
 }
 
 // What Schedules' fields hold, shown or not: each by its id, a day's box, which has none, by its class and value; not Swal2's own fields. zfsmScheduleDialogCarry puts them back.
