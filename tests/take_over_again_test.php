@@ -39,7 +39,10 @@ $prop = function($name, $property) use ($read) { $lines = preg_grep('/^'.preg_qu
 // tank/data and its child with the copies a script made of both; tank/off was never Syncoid's, tank/data/plain neither.
 $sync = '@syncoid_nas_2026-12-03:00:00:00-GMT08:00';
 $c = 'backup/zfs_backups/tank_data';
-$setup = function($extra = array(), $marks = array(), $props = array()) use ($pool, $sync, $c) {
+$joined = function($zdataset, $dest = 'backup/') use ($sync) { return array_map(function($name) use ($zdataset, $dest) { return $zdataset.$name."\tzfs.master:schedule\t".zfsmKeepTag('', $dest); }, $zdataset === 'tank/data' ? array('@autosnap_2026-12-01_00:00:01_daily', $sync) : array($sync)); };
+// In $props a mark of Take Over's: it tagged the script's snapshots for the copies under backup too.
+$setup = function($extra = array(), $marks = array(), $props = array()) use ($pool, $sync, $c, $joined) {
+	if (preg_grep('/\tzfs\.master:takeover\t/', $props)) $props = array_merge($joined('tank/data'), $joined('tank/data/kid'), $props);
 	$pool('datasets', array_map(function($name) { return $name."\tfilesystem"; }, array_merge(array('tank', 'tank/data', 'tank/data/kid', 'tank/data/plain', 'tank/off', 'backup', 'backup/zfs_backups', $c, $c.'/kid'), $extra)));
 	$pool('marks', array_merge(array("tank/data@autosnap_2026-12-01_00:00:01_daily\t101\t10", 'tank/data'.$sync."\t103\t30", 'tank/data/kid'.$sync."\t203\t31", $c.$sync."\t103\t6", $c.'/kid'.$sync."\t203\t7"), $marks));
 	$pool('props', array_merge(array($c."\tcreation\t1700000000", $c."/kid\tcreation\t1700000000", $c."\tmounted\tyes", $c."/kid\tmounted\tyes"), $props));
@@ -55,7 +58,7 @@ $setup();
 $jobs(array());
 same(array(true, false, '', '', $c.' (a copy of tank/data)', array()), $only($review(), 'can_proceed', 'again', 'moves', 'stays', 'unset', 'moving'), 'the first review names the copy that stays for want of Replication');
 same(array('said' => 'tank/data taken over from Sanoid and Syncoid, with 1 dataset(s) below it; 3 of their snapshots join Keep', 'error' => ''), $take(), 'taken over without it, the copy stays');
-$none = 'No backup Syncoid made of tank/data or those below it is left to move, so there is nothing to take over again';
+$none = 'No backup Syncoid made of tank/data or those below it is left to move, and no Sanoid or Syncoid snapshot there has to join another Keep, so there is nothing to take over again';
 $unmoved = 'Taking tank/data over again would change nothing now';
 same(array(array(false, false, false), $unmoved.'. These stay until Replication copies their datasets: '.$c.' (a copy of tank/data)', true),
 	array(array($dialog('tank/data'), $dialog('tank/data/kid'), $dialog('tank/off')), $review()['error'] ?? '', in_array($c, $names(), true)), 'with none set yet Schedules has no Take Over Again, and a page left open is told what the copy waits for');
@@ -75,8 +78,8 @@ $jobs(array(array('dataset' => '') + $job));
 $offered[] = $dialog('tank/data');
 $jobs(array(array('server' => 'box') + $job));
 $offered[] = $dialog('tank/data');
-same(array(true, true, false, false, false, false, false, true, true), $offered,
-	'Take Over Again is offered on one taken over and on one below it, not on one never taken over, nor with Replication None, to a server with this plugin, into its own pool or left out of Replicate Every Dataset; with that taking it, or to a ZFS host, it is');
+same(array(true, true, false, false, true, false, false, true, true), $offered,
+	'Take Over Again is offered on one taken over and on one below it, not on one never taken over, nor with Replication None, into its own pool or left out of Replicate Every Dataset; with that taking it, to a ZFS host, or to a server with this plugin, whose schedule does not count its snapshots yet, it is');
 
 // Again once Replication is set: the copy moves with the one below it, and the next scheduled copy sends only the changes.
 $jobs(array($job));
@@ -187,6 +190,7 @@ $setup(array(), array(), array("tank/data\tzfs.master:takeover\t1750000000"));
 $jobs(array($job));
 $told = array(zfsmTakeOverPreview('tank/data', array('destructive_mode' => 0) + $cfg)['error'] ?? '');
 $jobs(array(array('dest' => 'usb/') + $job, array('id' => '0b0b0b0b', 'dataset' => 'tank/data/kid') + $job));
+$setup(array(), array(), array_merge(array("tank/data\tzfs.master:takeover\t1750000000"), $joined('tank/data', 'usb/')));
 $told[] = $review()['error'] ?? '';
 same(array(array($unmoved.'. These stay where they are: '.$c.': moving it renames it, and renames need Destructive Mode: Cancel, turn it on in Settings, ZFS Master NG, then Take Over; '.$c.'/kid: below '.$c.', which stays',
 	$unmoved.'. These stay where they are: '.$c.': tank/data\'s copies go into pool usb, and a copy can\'t move to another pool; '.$c.'/kid: below '.$c.', which stays'), $c.'/kid to backup/tank/data/kid'),
@@ -221,16 +225,16 @@ $part = function($every, $time = '', $under = '') { return array('every' => $eve
 $press = array();
 foreach (array(array('hourly', '', 'backup'), array('days', '03:00', 'backup'), array('days', '03:00', 'backup/zfs_backups'), array('none', '', '')) as list($every, $time, $under)) {
 	$saved = zfsmScheduleDialogSave('tank/data', $part('default'), $part($every, $time, $under), $cfg);
-	$press[] = array($saved['saved'], substr($saved['said'], -strlen('. If Syncoid made a backup of tank/data, open its Schedules again and press Take Over Again before the first run, or that run may send everything again'))
-		=== '. If Syncoid made a backup of tank/data, open its Schedules again and press Take Over Again before the first run, or that run may send everything again');
+	$press[] = array($saved['saved'], strstr($saved['said'], '. If Syncoid made a backup') ?: '');
 }
-same(array(array(true, true), array(true, false), array(true, true), array(true, false)), $press, 'Replication saved on one taken over says to press Take Over Again when its copies get a new place alone');
+$first = '. If Syncoid made a backup of tank/data, open its Schedules again and press Take Over Again before the first run, or that run may send everything again';
+same(array(array(true, $first), array(true, ''), array(true, $first), array(true, '')), $press, 'Replication saved on one taken over says to press Take Over Again when its copies get a new place alone');
 
 // Default can start it too, by the schedule above: said then, and not when Default changes nothing or nothing above copies.
 $above = array('id' => '0c0c0c0c', 'dataset' => 'tank') + $job;
-$none = array('id' => '0d0d0d0d') + zfsmScheduleCopiesRecord('tank/data', 'none', '', '', '', 0, null, '');
+$own_none = array('id' => '0d0d0d0d') + zfsmScheduleCopiesRecord('tank/data', 'none', '', '', '', 0, null, '');
 $press = array();
-foreach (array(array($above, $none), array($above), array($none)) as $before) {
+foreach (array(array($above, $own_none), array($above), array($own_none)) as $before) {
 	$jobs($before);
 	$saved = zfsmScheduleDialogSave('tank/data', $part('default'), $part('default'), $cfg);
 	$press[] = array($saved['saved'], strpos($saved['said'], 'press Take Over Again before the first run') !== false);
@@ -249,5 +253,73 @@ same(array('said' => "tank/data taken over from Sanoid and Syncoid; moved '".$c.
 $setup(array('backup/kid'), array('backup/kid'.$sync."\t203\t8"), array("tank/data\tzfs.master:takeover\t1750000000", "backup/kid\tcreation\t1700000200"));
 $jobs(array(array('dataset' => 'tank/data/kid') + $job));
 same(array(true, 'backup/kid to backup/tank/data/kid'), $only($review('tank/data/kid'), 'again', 'moves'), 'one below, taken over with the one above it, is taken over again by itself');
+
+// The script's copy is gone, as its owner destroyed it: Take Over Again has the Replication set since count the script's snapshots, which nothing would remove else.
+$tags = function() use ($read, $prop) { $tags = array(); foreach ($read('pool/marks') as $line) if (preg_match('/^(tank\/data(?:\/kid)?)@(?:autosnap|syncoid)_/', $line, $of)) $tags[$of[1]][] = $prop(strtok($line, "\t"), ZFSM_KEEP_TAG); return $tags; };
+$gone = function() use ($pool, $read) { foreach (array('datasets', 'marks') as $file) $pool($file, preg_grep('~^backup/zfs_backups/~', $read('pool/'.$file), PREG_GREP_INVERT)); };
+$backup = zfsmKeepTag('', 'backup/');
+$jobs(array());
+$setup();
+same('', $take()['error'], 'taken over before Replication was set');
+$gone();
+$counts = 'Snapshots to keep count the old Sanoid and Syncoid snapshots';
+$press = array();
+foreach (array(array(0, '03:00'), array('1', '03:00'), array('1', '04:00')) as list($keep, $time)) {
+	$saved = zfsmScheduleDialogSave('tank/data', $part('default'), array('keep' => $keep) + $part('days', $time, 'backup'), $cfg);
+	$press[] = array($saved['saved'], strstr($saved['said'], '. If Syncoid made a backup') ?: strstr($saved['said'], '. To have') ?: '');
+}
+same(array(array(true, $first), array(true, '. To have '.$counts.' too, open the Schedules of tank/data again and press Take Over Again'), array(true, '')), $press,
+	'Save says so when Snapshots to keep can count them, not while it is empty or when only the time changes');
+$jobs(array());
+$saved = zfsmScheduleDialogSave('tank/data', $part('default'), array('keep' => '1') + $part('days', '04:00', 'backup'), $cfg);
+same($first.'. Take Over Again also has '.$counts, strstr($saved['said'], '. If Syncoid made a backup'), 'and both when the place is new too');
+$copies = function() use ($cfg) { $read = zfsmScheduleRead()['valid']; $job = current(array_filter($read, 'zfsmScheduleCopiesUnder')); return zfsmScheduleCopiesMade($job, $read, $cfg, time() + 60, 30); };
+$theirs = function() use ($read) { return count(preg_grep('/^tank\/data(\/kid)?@(autosnap|syncoid)_/', $read('pool/marks'))); };
+$run = $copies();
+same(array(false, 3), array($run[1], $theirs()), 'until then a run that keeps 1 removes none of them ('.$run[0].')');
+$again = $review();
+same(array(true, true, '', '', '', true), array_merge($only($again, 'can_proceed', 'again', 'moves', 'stays', 'unset'), array(strpos($again['keep'] ?? '', 'past its rules: the copies of tank/data and below (tank/data, tank/data/kid).') !== false)), 'the review: nothing moves, their snapshots join the Keep of the copies');
+same(array('said' => 'tank/data taken over from Sanoid and Syncoid; 3 of their snapshots join Keep', 'error' => ''), $take(), 'it says what joined');
+same(array('tank/data' => array($backup, $backup), 'tank/data/kid' => array($backup)), $tags(), 'each now has the tag of the copies');
+same($none, $review()['error'] ?? '', 'then nothing is left');
+$run = $copies();
+same(array(false, 0), array($run[1], $theirs()), 'and the next run removes them ('.$run[0].')');
+
+// Those of one below alone are enough; ones that can't be read refuse the review.
+$kid_waits = array("tank/data\tzfs.master:takeover\t1750000000", 'tank/data/kid'.$sync."\tzfs.master:schedule\tsnapshots");
+$keeps = array('keep' => 1) + $job;
+$setup(array(), array(), $kid_waits);
+$jobs(array($keeps));
+$gone();
+same(true, $review()['can_proceed'], 'one below that waits is enough');
+putenv('ZFSM_TEST_KEEP_LIST_FAIL=tank/data');
+same(array(false, true), array($review()['can_proceed'], strpos($review()['error'], 'Which schedule removes the Sanoid and Syncoid snapshots now could not be read: ') === 0), 'one that can\'t be read is not said to be done: '.($review()['error'] ?? ''));
+putenv('ZFSM_TEST_KEEP_LIST_FAIL');
+putenv('ZFSM_TEST_KEEP_LIST_HANG=tank/data');
+$from = microtime(true);
+$hung = zfsmWithDeadline(1, function() use ($sync) { return zfsmTakeOverKeepElsewhere(array('tank/data' => array('snapshots', array('tank/data'.$sync), array(), true))); });
+same(array('Which schedule removes the Sanoid and Syncoid snapshots now could not be read: zfs timed out', true), array($hung, microtime(true) - $from < 15), 'a pool that hangs is said, not waited for');
+putenv('ZFSM_TEST_KEEP_LIST_HANG');
+
+// With Snapshots to keep empty the copies' schedule keeps all, so nothing is gained by joining it, and a snapshot schedule may be removing them.
+$jobs(array(array('keep' => 0) + $job));
+same($none, $review()['error'] ?? '', 'with Snapshots to keep empty there is nothing to take over again');
+
+// To a server with this plugin no copy moves, but its schedule counts their snapshots, also when only one below has any left.
+$pool('marks', preg_grep('~^tank/data@(autosnap|syncoid)_~', $read('pool/marks'), PREG_GREP_INVERT));
+$jobs(array());
+$saved = zfsmScheduleDialogSave('tank/data', $part('default'), array('keep' => '1', 'server' => 'nas') + $part('days', '03:00', 'backup'), $cfg);
+same(array(true, '. To have '.$counts.' too, open the Schedules of tank/data again and press Take Over Again'), array($saved['saved'], strstr($saved['said'], '. To have')), 'Save says so for a server with this plugin ('.$saved['why'].$saved['said'].')');
+same(array(true, true, '', zfsmKeepTag('nas', 'backup/')), array($dialog('tank/data'), $review()['can_proceed'], $take()['error'], $tags()['tank/data/kid'][0]), 'Schedules offers it, and they join that schedule');
+same($none, $review()['error'] ?? '', 'then nothing is left there either');
+$pool('marks', preg_grep('~^tank/data/kid@(autosnap|syncoid)_~', $read('pool/marks'), PREG_GREP_INVERT));
+$jobs(array());
+$saved = zfsmScheduleDialogSave('tank/data', $part('default'), array('keep' => '1', 'server' => 'nas') + $part('days', '03:00', 'backup'), $cfg);
+same(array(true, false), array($saved['saved'], strpos($saved['said'], 'Take Over Again') !== false), 'with none of theirs left Save says nothing of them');
+
+// Copied by a repeat set in Replicate alone: offered too.
+$setup(array(), array(), $kid_waits);
+$jobs(array(array('id' => '0f0f0f0f', 'dest' => 'usb/data', 'keep' => 1) + $job));
+same(true, $dialog('tank/data'), 'a repeat set in Replicate has it offered too');
 
 echo "take over again tests passed\n";

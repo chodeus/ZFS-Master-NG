@@ -23,8 +23,14 @@ function zfsmTakeOverTaken($zdataset, $row) {
 	return $row[5] && zfsmScheduleSkipped($zdataset, $row) === '';
 }
 
-// Where $jobs copy $zdataset, listed as $row, with a snapshot named $name: array(server, where) when Schedules offers Take Over again, as it was taken over and
-// goes here or to a ZFS host, where a copy Syncoid made may have stayed behind; null otherwise.
+// Whether Schedules offers Take Over again for $zdataset, listed as $row: it was taken over and a schedule copies it, so a copy Syncoid made may have
+// stayed behind, or its snapshots in another Keep.
+function zfsmTakeOverOffered($zdataset, $row, $jobs, $name) {
+	return zfsmTakeOverTaken($zdataset, $row) && zfsmTakeOverKeepOwner($zdataset, $row, $jobs, $name) !== null;
+}
+
+// Where $jobs copy $zdataset, listed as $row, with a snapshot named $name: array(server, where) when it was taken over and goes here or to a ZFS host, where a copy
+// Syncoid made may have stayed behind; null otherwise.
 function zfsmTakeOverAgain($zdataset, $row, $jobs, $name) {
 	$job = zfsmTakeOverTaken($zdataset, $row) ? zfsmScheduleFollowed($zdataset, $jobs, 'zfsmScheduleCopiesUnder') : null;
 	$place = $job === null ? null : zfsmTakeOverMovePlace($zdataset, $row, $jobs, $name, $job['server']);
@@ -66,7 +72,10 @@ function zfsmTakeOverPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT, 
 	if (is_string($moving)) return array('can_proceed' => false, 'error' => $moving);
 	$moves = array_filter(array_map(function($plan) { return $plan[0]; }, $moving));
 	$said = zfsmTakeOverPlansSaid($moving, $cfg);
-	if ($again && !$below && !$read_only && !zfsmTakeOverStirs($moves)) return array('can_proceed' => false, 'error' => zfsmTakeOverNoneLeft($zdataset, $said));
+	if ($again && !$below && !$read_only && !zfsmTakeOverStirs($moves)) {
+		$elsewhere = zfsmTakeOverKeepElsewhere($leftovers);
+		if ($elsewhere !== true) return array('can_proceed' => false, 'error' => $elsewhere ?: zfsmTakeOverNoneLeft($zdataset, $said));
+	}
 	return array('can_proceed' => true, 'again' => $again, 'below' => zfsmKeepFirst($below, ', '), 'datasets' => $datasets, 'marks' => $marks,
 		'read_only' => zfsmKeepFirst(array_values($read_only), ', '), 'copies' => array_keys($read_only), 'keep' => $keep) + $said
 		+ array('moving' => $moves, 'plan' => hash('sha256', serialize(array($datasets, $marks, array_keys($read_only), $moves, array_column($leftovers, 0)))));
@@ -98,9 +107,9 @@ function zfsmTakeOverStirs($moves) {
 	return false;
 }
 
-// Why $zdataset, taken over before, can't be again now: each copy that stays and why ($said: zfsmTakeOverPlansSaid's), or none is left to move.
+// Why $zdataset, taken over before, can't be again now: each copy that stays and why ($said: zfsmTakeOverPlansSaid's), or nothing is left to do.
 function zfsmTakeOverNoneLeft($zdataset, $said) {
-	if ($said['stays'] === '' && $said['unset'] === '') return 'No backup Syncoid made of '.$zdataset.' or those below it is left to move, so there is nothing to take over again';
+	if ($said['stays'] === '' && $said['unset'] === '') return 'No backup Syncoid made of '.$zdataset.' or those below it is left to move, and no Sanoid or Syncoid snapshot there has to join another Keep, so there is nothing to take over again';
 	return 'Taking '.$zdataset.' over again would change nothing now'
 		.($said['stays'] !== '' ? '. These stay where they are: '.$said['stays'] : '').($said['unset'] !== '' ? '. These stay until Replication copies their datasets: '.$said['unset'] : '');
 }

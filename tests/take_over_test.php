@@ -60,7 +60,7 @@ same(array(), $since(), 'and with none taken over, no read of when snapshots wer
 
 // The review: those below it that runs then no longer skip, not one Read Only.
 $marked = ' The newest of them on each copy here, and Syncoid\'s newest syncoid_ snapshot for each copy it made, get a bookmark first, so that copy can still take only the changes once they go.';
-$keep_none = 'Their 2 Sanoid and Syncoid snapshots join the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes them as they age past its rules: snapshot schedules (tank/data, tank/data/kid). None takes tank/data, tank/data/kid yet, so they stay until one does.'.$marked;
+$keep_none = 'Their 2 Sanoid and Syncoid snapshots join the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes them as they age past its rules: snapshot schedules (tank/data, tank/data/kid). No snapshot schedule takes tank/data, tank/data/kid yet, so they stay until one does, or until a schedule copies it and you press Take Over Again.'.$marked;
 same(array('can_proceed' => true, 'again' => false, 'below' => 'tank/data/kid', 'datasets' => array('tank/data', 'tank/data/kid'), 'marks' => array('tank/data', 'tank/data/kid'), 'read_only' => '', 'copies' => array(), 'keep' => $keep_none, 'moves' => '', 'rollbacks' => '', 'stays' => '', 'unset' => '', 'along' => '', 'allow' => array(), 'moving' => array()),
 	$reviewed('tank/data'), 'the review names those below it that runs then no longer skip, and whose Keep their snapshots join: none takes them yet');
 same(array('tank/legacy is mounted legacy. Scheduled snapshots and copies skip it', 'tank/data/ro is Read Only. Scheduled snapshots and copies skip it',
@@ -192,7 +192,7 @@ same(array(array('fact' => 'tank/data/kid has a Sanoid or Syncoid snapshot taken
 	array($again['warning'], $again['take_over'], $dialog('tank/data')), 'one of theirs taken after it leaves out that one alone, with Take Over again');
 $GLOBALS['zfsm_skipped'] = array();
 same(array('until' => 'tank/data/kid is taken over again', 'unread' => ''), zfsmScheduleSkippedUntil('tank/data/kid'), 'and is named for when a run takes it');
-$keep_kid = 'Their 2 Sanoid and Syncoid snapshots join the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes them as they age past its rules: snapshot schedules (tank/data/kid). None takes tank/data/kid yet, so they stay until one does.'.$marked;
+$keep_kid = 'Their 2 Sanoid and Syncoid snapshots join the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes them as they age past its rules: snapshot schedules (tank/data/kid). No snapshot schedule takes tank/data/kid yet, so they stay until one does, or until a schedule copies it and you press Take Over Again.'.$marked;
 $keep_both = str_replace(array('Their 2 ', '(tank/data/kid)', 'takes tank/data/kid yet'), array('Their 3 ', '(tank/data, tank/data/kid)', 'takes tank/data, tank/data/kid yet'), $keep_kid);
 $nothing = array('moves' => '', 'rollbacks' => '', 'stays' => '', 'unset' => '', 'along' => '', 'allow' => array(), 'moving' => array());
 same(array(array('can_proceed' => true, 'again' => false, 'below' => '', 'datasets' => array('tank/data/kid'), 'marks' => array('tank/data/kid'), 'read_only' => '', 'copies' => array(), 'keep' => $keep_kid) + $nothing,
@@ -208,7 +208,7 @@ same(array('said' => 'tank/data/kid taken over from Sanoid and Syncoid; 2 of the
 same(array("tank/data/kid#syncoid_nas_2026-11-17:00:00:01-GMT00:00\t22\t31", "tank/data/kid#syncoid_nas_2099-01-01:00:00:01-GMT00:00\t27\t36"), $bookmarks(),
 	'Take Over again bookmarks the newest of that copy, the older one\'s bookmark kept');
 same(array(null, false), $dialog('tank/data/kid'), 'and takes it again');
-same('No backup Syncoid made of tank/data or those below it is left to move, so there is nothing to take over again', zfsmTakeOverPreview('tank/data', $cfg)['error'] ?? '',
+same('No backup Syncoid made of tank/data or those below it is left to move, and no Sanoid or Syncoid snapshot there has to join another Keep, so there is nothing to take over again', zfsmTakeOverPreview('tank/data', $cfg)['error'] ?? '',
 	'with none left out and no copy to move, the one above has nothing to take over again');
 putenv('ZFSM_TEST_SINCE_FAIL=1');
 $unread = zfsmScheduleRepeatRead('tank/data', $cfg, 30);
@@ -354,7 +354,7 @@ $pool('props', $base);
 @unlink($work.'/calls.log');
 same(array('can_proceed' => true, 'again' => false, 'below' => 'tank/data/kid, tank/data/other', 'datasets' => array('tank/data', 'tank/data/kid', 'tank/data/other'), 'marks' => array('tank/data', 'tank/data/kid', 'tank/data/other'),
 	'read_only' => 'tank/data/copy (a copy of tank/src), tank/data/copy/sub (a copy of tank/src/sub), tank/data/twin (a copy of tank/one)', 'copies' => array('tank/data/copy', 'tank/data/copy/sub', 'tank/data/twin'),
-	'keep' => 'Their 4 Sanoid and Syncoid snapshots join the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes them as they age past its rules: snapshot schedules (tank/data, tank/data/kid, tank/data/other). None takes tank/data, tank/data/kid, tank/data/other yet, so they stay until one does.'.$marked,
+	'keep' => 'Their 4 Sanoid and Syncoid snapshots join the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes them as they age past its rules: snapshot schedules (tank/data, tank/data/kid, tank/data/other). No snapshot schedule takes tank/data, tank/data/kid, tank/data/other yet, so they stay until one does, or until a schedule copies it and you press Take Over Again.'.$marked,
 	'moves' => '', 'rollbacks' => '', 'stays' => '', 'unset' => '', 'along' => '', 'allow' => array(), 'moving' => array()),
 	$reviewed('tank/data'), 'the review sets the copies below it Read Only, and takes the rest, whose snapshots alone join Keep, not the copies\'');
 same(array('list -H -p -o name,guid,createtxg,creation,readonly -t filesystem,volume,snapshot,bookmark -d 1 backup/mirror2 backup/tank_src tank/data tank/data/copy tank/data/copy/sub tank/data/kid tank/data/other tank/data/twin tank/elsewhere tank/one tank/src tank/src/sub'),
@@ -373,7 +373,7 @@ same(array('Which of tank/data/twin and tank/one is a copy Syncoid made of the o
 	array($own_read_only, zfsmTakeOverPreview('tank/data', $cfg)['can_proceed'], zfsmTakeOverCopiesRead(array('tank/data/twin'), '', 30)[0]),
 	'a source its owner set Read Only is no copy of its later copy: unclear until the copy is Read Only too, then the copy');
 $pool('props', $base);
-$keep_one = function($zdataset) { return 'Their 1 Sanoid or Syncoid snapshot joins the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes it as it ages past its rules: snapshot schedules ('.$zdataset.'). None takes '.$zdataset.' yet, so it stays until one does.'; };
+$keep_one = function($zdataset) { return 'Their 1 Sanoid or Syncoid snapshot joins the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes it as it ages past its rules: snapshot schedules ('.$zdataset.'). No snapshot schedule takes '.$zdataset.' yet, so it stays until one does, or until a schedule copies it and you press Take Over Again.'; };
 same(array('can_proceed' => true, 'again' => false, 'below' => '', 'datasets' => array('tank/nest/copy/local'), 'marks' => array('tank/nest/copy/local'), 'read_only' => '', 'copies' => array(), 'keep' => $keep_one('tank/nest/copy/local'), 'moves' => '', 'rollbacks' => '', 'stays' => '', 'unset' => '', 'along' => '', 'allow' => array(), 'moving' => array()), $reviewed('tank/nest/copy/local'),
 	'one inside a copy, taken over alone, is not refused for it, and its one snapshot is said as one');
 $unread = function($how, $fail) use ($cfg) { putenv($how.'='.$fail); $error = zfsmTakeOverPreview('tank/data', $cfg)['error'] ?? ''; putenv($how); return $error; };
@@ -1169,18 +1169,18 @@ foreach (array(array(array('every' => 'none', 'dest' => '/') + $copies_job, arra
 	$untaken[] = array(zfsmTakeOverPreview('tank/data', $cfg)['keep'] ?? '', $take('tank/data')['said'] ?? '', $tags());
 }
 $jobs(array($copies_job));
-same(array_fill(0, 2, array($keep_said('snapshot schedules (tank/data, tank/data/kid)', ' None takes tank/data, tank/data/kid yet, so they stay until one does.'), $said_4, array_fill(0, 4, 'snapshots'))), $untaken,
+same(array_fill(0, 2, array($keep_said('snapshot schedules (tank/data, tank/data/kid)', ' No snapshot schedule takes tank/data, tank/data/kid yet, so they stay until one does, or until a schedule copies it and you press Take Over Again.'), $said_4, array_fill(0, 4, 'snapshots'))), $untaken,
 	'copies set to None give none their Keep, so theirs join the snapshot schedules\'; snapshots set to None, or Snapshot Every Dataset leaving it out, take none yet');
 $empty = function($of) { return ' Snapshots to keep is empty in the schedule of '.$of.', so they stay until it is set.'; };
 same(array(array($keep_said('the copies of tank/data and below (tank/data, tank/data/kid)', $empty('each of tank/data, tank/data/kid')), $said_4, array_fill(0, 4, '566faf8de07e3eb6')),
 	array($keep_said('the copies of tank/data and below (tank/data, tank/data/kid)'), $said_4, array_fill(0, 4, 'bc5cd77b27d4e5aa')),
-	array($keep_said('the copy to backup/tank/data (tank/data); snapshot schedules (tank/data/kid)', ' None takes tank/data/kid yet, so they stay until one does.'.$empty('tank/data')), $said_4,
+	array($keep_said('the copy to backup/tank/data (tank/data); snapshot schedules (tank/data/kid)', ' No snapshot schedule takes tank/data/kid yet, so they stay until one does, or until a schedule copies it and you press Take Over Again.'.$empty('tank/data')), $said_4,
 		array('d5577e4749db261c', 'd5577e4749db261c', 'd5577e4749db261c', 'snapshots')),
 	array($keep_said('snapshot schedules (tank/data, tank/data/kid)'), $said_4, array_fill(0, 4, 'snapshots')),
 	array($keep_said('snapshot schedules (tank/data, tank/data/kid)', $empty('each of tank/data, tank/data/kid')), $said_4, array_fill(0, 4, 'snapshots')),
-	array($keep_said('the copy to backup/data (tank/data); snapshot schedules (tank/data/kid)', ' None takes tank/data/kid yet, so they stay until one does.'), $said_4,
+	array($keep_said('the copy to backup/data (tank/data); snapshot schedules (tank/data/kid)', ' No snapshot schedule takes tank/data/kid yet, so they stay until one does, or until a schedule copies it and you press Take Over Again.'), $said_4,
 		array('c8f1a28c63e09172', 'c8f1a28c63e09172', 'c8f1a28c63e09172', 'snapshots')),
-	array($keep_said('the copy to backup/tank/data (tank/data); snapshot schedules (tank/data/kid)', ' None takes tank/data/kid yet, so they stay until one does.'), $said_4,
+	array($keep_said('the copy to backup/tank/data (tank/data); snapshot schedules (tank/data/kid)', ' No snapshot schedule takes tank/data/kid yet, so they stay until one does, or until a schedule copies it and you press Take Over Again.'), $said_4,
 		array('d5577e4749db261c', 'd5577e4749db261c', 'd5577e4749db261c', 'snapshots'))), $owners,
 	'each dataset\'s snapshots get the tag of the copies job that takes it, here or on a server; else of a repeat of it, its own into that job\'s place before another; '
 	.'else of the snapshot schedules; the review naming each, those none takes yet, and those whose schedule keeps all');
@@ -1189,7 +1189,7 @@ $jobs(array());
 $mine = array('snap_prefix' => 'autosnap_mine-') + $cfg;
 $mine_keep = zfsmTakeOverPreview('tank/data', $mine)['keep'] ?? '';
 $mine_said = zfsmTakeOver('tank/data', zfsmTakeOverPreview('tank/data', $mine)['plan'] ?? '', $mine)['said'];
-same(array($keep_said('snapshot schedules (tank/data, tank/data/kid)', ' None takes tank/data, tank/data/kid yet, so they stay until one does.'), $said_4, array_fill(0, 4, 'snapshots'), null, null),
+same(array($keep_said('snapshot schedules (tank/data, tank/data/kid)', ' No snapshot schedule takes tank/data, tank/data/kid yet, so they stay until one does, or until a schedule copies it and you press Take Over Again.'), $said_4, array_fill(0, 4, 'snapshots'), null, null),
 	array($mine_keep, $mine_said, $tags(), $tag('tank/data@autosnap_mine-20261201000000'), $tag('tank/data@by-hand')),
 	'only theirs are tagged: not ours under a Snapshots Prefix that starts as Sanoid\'s, nor one taken by hand');
 $moving();

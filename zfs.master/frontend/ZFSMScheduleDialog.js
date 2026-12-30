@@ -11,9 +11,9 @@ function zfsmScheduleDialogHtml(preview) {
 		+(preview.take_over ? '<p style="margin:.5em 0"><button type="button" id="zfsm-schedules-take-over">Take Over</button></p>' : '')
 		: preview.skipped ? '<p id="zfsm-schedules-skipped" style="margin:.5em 0"><b>'+esc(preview.skipped)+'.</b></p>' : '';
 	const unsent = copies.skipped ? '<p id="zfsm-copies-skipped" style="margin:.5em 0"><b>Replication as saved: '+esc(copies.skipped)+'.</b></p>' : '';
-	// One taken over has no warning: its Take Over is here, for a copy that stayed behind.
+	// One taken over has no warning: its Take Over is here, for a copy or snapshots that stayed behind.
 	const again = preview.take_over_again ? '<p style="margin:.5em 0"><button type="button" id="zfsm-schedules-take-over" aria-describedby="zfsm-schedules-again-hint">Take Over Again</button>'
-		+zfsmHint('zfsm-schedules-again-hint', 'If a backup Syncoid made of this dataset or those below it stayed behind, moves it to where the scheduled copies go.', 'copies-on-this-server', 'Move-from-a-replication-script')+'</p>' : '';
+		+zfsmHint('zfsm-schedules-again-hint', 'Use it after you set or change Replication. It moves a backup Syncoid made that stayed behind to where the scheduled copies go, if it can, and has Snapshots to keep count the old Sanoid and Syncoid snapshots.', 'copies-on-this-server', 'Move-from-a-replication-script')+'</p>' : '';
 	// Each part's line for None, then for Default: what it follows now (zfsmScheduleDialogSync shows the one picked).
 	const choice = (part, none, inherited) => '<p id="zfsm-'+part+'-none" style="margin:.5em 0;display:none">None: '+none+' A repeat set in Replicate still runs.</p>'
 		+'<p id="zfsm-'+part+'-default" style="margin:.5em 0;display:none">Default follows '+esc(inherited)+'.</p>';
