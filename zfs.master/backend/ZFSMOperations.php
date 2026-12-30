@@ -12,6 +12,7 @@ require_once __ROOT__."/include/ZFSMAlerts.php";
 require_once __ROOT__."/include/ZFSMJobs.php";
 require_once __ROOT__."/include/ZFSMRewrite.php";
 require_once __ROOT__."/include/ZFSMContainers.php";
+require_once __ROOT__."/include/ZFSMVms.php";
 require_once __ROOT__."/include/ZFSMConvert.php";
 require_once __ROOT__."/include/ZFSMConvertTurn.php";
 require_once __ROOT__."/include/ZFSMKeys.php";

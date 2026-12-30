@@ -418,6 +418,7 @@ $used = function($processes, $mounts, $images = array()) use ($proc, $folder, &$
 		symlink($process['namespace'] ?? readlink('/proc/self/ns/mnt'), $base.'/ns/mnt');
 		symlink('/', $base.'/cwd');
 		file_put_contents($base.'/comm', ($process['name'] ?? 'app')."\n");
+		if (isset($process['command'])) file_put_contents($base.'/cmdline', implode("\0", $process['command'])."\0");
 		file_put_contents($base.'/cgroup', '0::'.(isset($process['container']) ? '/docker/'.str_repeat($process['container'], 64) : '/')."\n");
 		if (isset($process['mounts'])) file_put_contents($base.'/mountinfo', implode("\n", $process['mounts'])."\n");
 		foreach ($process['open'] ?? array() as $fd => $file) symlink($file, $base.'/fd/'.$fd);
@@ -448,12 +449,13 @@ same(array($folder.'/db is open through /mnt/user', 'a computer on the network (
 	array('name' => 'smbd[192.0.2.10', 'open' => array('/mnt/zfsm-user/zfsm-share/app')),
 ), array($pool, $shares)), 'a file open through the user shares names no process to stop, and one open over the network says so');
 same(array('shfs', ''), array_values($kinds), 'and neither is a container');
-same(array('process app (pid 4194400) is using /mnt/zfsm-user/zfsm-share/app/disk.img', 'process app (pid 4194401) is using '.$folder.'/film.mkv', 'process app (pid 4194403) is using '.$folder.'/vdisk1.img'), $used(array(
+same(array('process app (pid 4194400) is using /mnt/zfsm-user/zfsm-share/app/disk.img', 'process app (pid 4194401) is using '.$folder.'/film.mkv', 'VM Windows 11 is using '.$folder.'/vdisk1.img'), $used(array(
 	array('open' => array('/mnt/zfsm-user/zfsm-share/app/disk.img')),
 	array('open' => array($folder.'/film.mkv')),
 	array('namespace' => 'mnt:[gone]'),
-	array('namespace' => 'mnt:[vm]', 'mounts' => array($copy, $shares), 'open' => array($folder.'/vdisk1.img')),
+	array('namespace' => 'mnt:[vm]', 'mounts' => array($copy, $shares), 'open' => array($folder.'/vdisk1.img'), 'name' => 'qemu-system-x86', 'command' => array('/usr/local/sbin/qemu-system-x86_64', '-name', 'guest=Windows 11,debug-threads=on', '-uuid', '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0')),
 ), array($pool, $shares)), 'each process of this server, through the user shares too, and a VM by its disk; one that just exited is no user');
+same(array('', '', '0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0'), array_values($kinds), 'and the VM a convert would shut down');
 same(array('this server has it or part of it mounted at /var/lib/docker', 'process app (pid 4194400) is using /var/lib/docker/image/db'), $used(array(
 	array('open' => array('/var/lib/docker/image/db')),
 	array('namespace' => 'mnt:[vm]', 'mounts' => array($copy, $docker)),

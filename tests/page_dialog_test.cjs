@@ -296,6 +296,28 @@ async function confirm() {
   convertDialog = await convertShown({can_proceed: true, clones: true, blocker: '', turns_on: '', stop: {[db]: 'db'}});
   assert.deepEqual([convertDialog.querySelector('#zfsm-convert-stop').textContent, tick().textContent.trim()], ['The folder is in use, so this container has to stop: db', 'Stop it for the convert, then start it again'], 'and one alone');
   window.Swal2.close();
+  // VMs too, with what that can cost them, which the tick accepts.
+  const [win, deb] = ['0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0', '1f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0'];
+  const risk = 'A VM is asked to shut down. One that still runs after 90 seconds is forced off, as if its power was cut: it loses what it has not saved, and its disk can be damaged. It starts again after the convert.';
+  for (const [stop, vms, heading, accept] of [
+    [{}, {[win]: 'Windows <11>'}, 'This VM uses the folder: Windows <11>', 'I accept this risk. Stop it for the convert, then start it again'],
+    [{}, {[win]: 'Windows 11', [deb]: 'Debian'}, 'These VMs use the folder: Windows 11, Debian', 'I accept this risk. Stop them for the convert, then start them again'],
+    [{[db]: 'db'}, {[win]: 'Windows 11'}, 'This VM uses the folder: Windows 11', 'I accept this risk. Stop them for the convert, then start them again'],
+  ]) {
+    convertDialog = await convertShown({can_proceed: true, clones: true, blocker: '', turns_on: '', stop, vms, vm_seconds: 90});
+    assert.deepEqual([convertDialog.querySelector('#zfsm-convert-vms').textContent.trim(), !!convertDialog.querySelector('#zfsm-convert-stop'), tick().textContent.trim(), tick().querySelector('input').checked],
+      [heading + risk, 'db' === stop[db], accept, false], 'the VMs it would shut down, and the risk: ' + heading);
+    posts.length = 0;
+    window.Swal2.clickConfirm();
+    await settle();
+    assert.deepEqual([posts, window.document.querySelector('.swal2-validation-message').textContent], [[], 'Tick this to convert, or cancel.'], 'nothing starts before it is accepted');
+    tick().querySelector('input').checked = true;
+    window.Swal2.clickConfirm();
+    await settle();
+    assert.equal(posts.at(-1).stop, [...Object.keys(stop), ...Object.keys(vms)].join(','), 'the convert names the containers and the VMs');
+    replies.at(-1).reject();
+    answer();
+  }
   convertDialog = await convertShown({can_proceed: false, error: 'Whether the files can be cloned could not be read'});
   assert.match(convertDialog.textContent, /could not be read/, 'a refused review says why');
   posts.length = 0;

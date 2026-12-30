@@ -24,7 +24,7 @@ $app = $work.'/mnt/app';
 foreach (array($work.'/pool', $work.'/bin', $work.'/docker', $work.'/docroot/plugins/dynamix/scripts', $root.'/boot/config/plugins/zfs.master', $root.'/usr/local/sbin', $root.'/var/log', $root.'/var/local/emhttp', $app) as $folder) mkdir($folder, 0755, true);
 register_shutdown_function(function() use ($work) { exec('rm -rf '.escapeshellarg($work)); });
 foreach (array('REPL_DIR' => 'pool', 'JOB_DIR' => 'state', 'NOTIFY_LOG' => 'notify.log', 'NOTIFY_DETAIL_LOG' => 'notify-detail.log', 'NOTIFY_MESSAGE_LOG' => 'notify-message.log', 'BIN_DIR' => 'bin', 'DOCKER' => 'docker') as $name => $path) putenv('ZFSM_TEST_'.$name.'='.$work.'/'.$path);
-foreach (array('bin/zfs' => 'zfs', 'bin/zpool' => 'zpool', 'docker' => 'docker') as $fixture => $name) {
+foreach (array('bin/zfs' => 'zfs', 'bin/zpool' => 'zpool', 'docker' => 'docker', 'virsh' => 'virsh') as $fixture => $name) {
 	copy(__DIR__.'/fixtures/'.$fixture, $work.'/bin/'.$name);
 	chmod($work.'/bin/'.$name, 0755);
 }
@@ -235,11 +235,36 @@ $run($job);
 same(array(array(), true), array($log(), is_file($kept)), 'nor while any convert goes on');
 zfsmJobUnlock($lock);
 $ran = $run($job);
-same(array(array('start db'), false, array('ZFS Directory Convert: Containers running again: db'), array('normal: A convert of '.$app.'/films was cut short with containers stopped.')),
+same(array(array('start db'), false, array('ZFS Directory Convert: Containers running again: db'), array('normal: A convert of '.$app.'/films was cut short with containers or VMs stopped.')),
 	array($log(), is_file($kept), $ran[1], array_values(preg_grep('/cut short/', $read('notify-detail.log')))), 'else the one that is stopped starts, and it is said');
+// And VMs, once libvirt answers, which one with none does not wait for.
+$uuid = function($letter) { return preg_replace('/^(.{8})(.{4})(.{4})(.{4})/', '$1-$2-$3-$4-', str_repeat($letter, 32)); };
+$its = array($uuid('c') => array('name' => 'Windows 11', 'vm' => true), $uuid('d') => array('name' => 'Debian', 'vm' => true));
+mkdir($work.'/vms');
+putenv('ZFSM_TEST_VIRSH='.$work.'/vms');
+file_put_contents($work.'/vms/'.$uuid('c'), "yes off Windows 11\n");
+file_put_contents($work.'/vms/'.$uuid('d'), "yes running Debian\n");
+touch($work.'/vms/down');
+$leave();
+$run($job);
+same(array(array('start db'), false), array($log(), is_file($kept)), 'one that stopped no VM');
+exec('rm -rf '.escapeshellarg($work.'/docker').'/*');
+file_put_contents($kept, zfsmJson(array($app.'/films', $app.'/films_zfsm_tmp_20261230010203', 'tank/app/films', $its)));
+$run($job);
+same(array(array(), true), array($log(), is_file($kept)), 'VMs, not before libvirt answers');
+unlink($work.'/vms/down');
+touch($work.'/docker/down');
+$ran = $run($job);
+same(array(array('start Windows 11'), false, array('ZFS Directory Convert: VMs running again: Windows 11')), array($log(), is_file($kept), $ran[1]), 'then the one that is off starts, without Docker');
+$leave();
+file_put_contents($kept, zfsmJson(array($app.'/films', $app.'/films_zfsm_tmp_20261230010203', 'tank/app/films', json_decode(file_get_contents($kept), true)[3] + $its)));
+touch($work.'/docker/down');
+$run($job);
+same(array(array(), true), array($log(), is_file($kept)), 'and neither before both answer');
+unlink($work.'/docker/down');
 $leave();
 file_put_contents($work.'/docker/'.$id('a').'.start', "address already in use\n");
 $ran = $run($job);
-same(array(false, array('warning: A convert of '.$app.'/films was cut short with containers stopped. Not started again: container db.')), array(is_file($kept), array_values(preg_grep('/cut short/', $read('notify-detail.log')))), 'or why it does not');
+same(array(false, array('warning: A convert of '.$app.'/films was cut short with containers or VMs stopped. Not started again: container db.')), array(is_file($kept), array_values(preg_grep('/cut short/', $read('notify-detail.log')))), 'or why it does not');
 
 echo "schedule convert tests passed\n";

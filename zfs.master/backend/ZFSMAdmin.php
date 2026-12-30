@@ -369,7 +369,9 @@ try {
 			$directory = zfsmPostString('directory');
 			$blocked = zfsmRequireDestructiveMode($zfsm_cfg, $directory);
 			$answer = $blocked ?? convertDirectory($directory, zfsmPostString('pool'), zfsmPostString('clone', '1') !== '0', zfsmPostString('stop'));
-			// A container that did not start again fails beside a convert that worked.
+			$forced = $answer['said'][ZFSM_VMS_FORCED] ?? '';
+			if ($forced !== '') zfsnotify(ZFSM_CONVERT_TITLE, ZFSM_VMS_FORCED.': '.$forced, '', 'warning');
+			// What did not start again fails beside a convert that worked.
 			zfsmReturnAnswer($answer, ZFSM_CONVERT_TITLE, 'Directory converted successfully', $answer['succeeded'] ? 'Look at this after a convert' : 'Unable to convert directory', true);
 			break;
 

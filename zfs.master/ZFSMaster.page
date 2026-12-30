@@ -1274,14 +1274,12 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		  Swal2.fire({title: title, icon: 'error', html: escapeHtml(preview.error || 'The convert cannot start.')});
 		  return;
 	  }
-	  const stop = Object.keys(preview.stop || {});
+	  const stop = Object.keys({...preview.stop, ...preview.vms});
 	  Swal2.fire({
 		  title: title,
 		  icon: 'warning',
 		  html: zfsmConvertHtml(preview),
-		  // Its own containers are stopped only once this is ticked.
-		  ...(stop.length ? {input: 'checkbox', inputPlaceholder: stop.length > 1 ? 'Stop them for the convert, then start them again' : 'Stop it for the convert, then start it again',
-			  inputValidator: ticked => ticked ? null : 'Tick this to convert, or cancel.'} : {}),
+		  ...zfsmConvertStopOptions(preview),
 		  showConfirmButton: true,
 		  confirmButtonText: 'Convert',
 		  showCancelButton: true

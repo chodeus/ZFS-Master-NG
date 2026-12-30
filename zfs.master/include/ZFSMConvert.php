@@ -12,7 +12,8 @@ define('ZFSM_CONVERT_CLONES_UNREAD', 'Whether the files can be cloned could not 
 function zfsmRsyncArgs() {
 	$version = runProcess('rsync', array('--version'));
 	if (($version['code'] ?? 1) !== 0) return null;
-	$args = array('-aHX', '--numeric-ids', '--one-file-system', '--filter=P /.zfs');
+	// --sparse: a VM's disk would take its full size on a dataset without compression.
+	$args = array('-aHX', '--sparse', '--numeric-ids', '--one-file-system', '--filter=P /.zfs');
 	if (preg_match('/(?<!no )\bACLs\b/', $version['output'] ?? '') === 1) $args[] = '-A';
 	return $args;
 }
@@ -49,16 +50,25 @@ function zfsmCopyDifferences($rsync_args, $from, $to, &$read = null) {
 	return ($result['lines'] ?? 0) > 0 ? $result['lines'].' differing, first: '.$first : '';
 }
 
-// [why $path can't be converted while it is used, '' when nothing uses it; the containers to stop for that to end (zfsmContainersToStop), none when more
-// than containers uses it]. What has the folder open stays on the renamed one, which a convert deletes. Who uses it comes last, as the log cuts a long line.
-function zfsmConvertUse($path) {
+// [why $path can't be converted while it is used, '' when nothing uses it; what to stop for that to end (zfsmConvertStops)]. What has the folder open stays
+// on the renamed one, which a convert deletes. Who uses it comes last, as the log cuts a long line.
+function zfsmConvertUse($path, $vms = true) {
 	$users = zfsmFolderUsers($path);
 	if ($users === null) return array('What uses this folder could not be read, and what is written to it during a convert can be lost. Try again', array());
 	if (!$users) return array('', array());
 	// A file open through /mnt/user may be open for one of them; the convert looks again once they have stopped.
-	$containers = array_diff($users, array('shfs'));
-	return array(ZFSM_CONVERT_IN_USE.zfsmKeepFirst(array_keys($users), '; ', 10),
-		$containers && !in_array('', $containers, true) ? zfsmContainersToStop(array_values($containers)) ?? array() : array());
+	return array(ZFSM_CONVERT_IN_USE.zfsmKeepFirst(array_keys($users), '; ', 10), zfsmConvertStops(array_unique(array_diff($users, array('shfs'))), $vms));
+}
+
+// The containers (zfsmContainersToStop) and, unless $vms is false, the VMs (zfsmVmsToStop) to stop for $kinds (zfsmProcessKind) to let go of a folder, by ID;
+// none when something else uses it too, or one would not come back as it was.
+function zfsmConvertStops($kinds, $vms) {
+	$uuids = preg_grep(ZFSM_VM_UUID, $kinds);
+	$ids = array_diff($kinds, $uuids);
+	if (in_array('', $ids, true) || ($uuids && !$vms)) return array();
+	$containers = $ids ? zfsmContainersToStop($ids) : array();
+	$its = $uuids ? zfsmVmsToStop($uuids) : array();
+	return $containers === null || $its === null ? array() : $containers + $its;
 }
 
 // Whether what uses $path has let go of it: '' when it has, else zfsmConvertUse's why.
@@ -211,15 +221,18 @@ function zfsmConvertClones($zdataset) {
 	return $blocker === null || $turns_on === null ? null : array('clones' => $blocker === '', 'blocker' => $blocker, 'turns_on' => $turns_on);
 }
 
-// What the Convert dialog says first: zfsmConvertClones', and in 'stop' the containers it offers to stop: ID => name.
-function zfsmConvertPreview($directory, $pool) {
+// What the Convert dialog says first: zfsmConvertClones', and what it offers to stop, ID => name: the containers in 'stop', and in 'vms' the VMs, unless $vms
+// is false, each forced off once 'vm_seconds' are over.
+function zfsmConvertPreview($directory, $pool, $vms = true) {
 	$target = zfsmConvertTarget($directory, $pool);
 	if (!is_array($target)) return array('can_proceed' => false, 'error' => $target);
-	list($used, $containers) = zfsmConvertUse($target[0]);
-	if ($used !== '' && !$containers) return array('can_proceed' => false, 'error' => $used);
+	list($used, $stops) = zfsmConvertUse($target[0], $vms);
+	if ($used !== '' && !$stops) return array('can_proceed' => false, 'error' => $used);
 	$clones = zfsmConvertClones(substr($target[1], 0, strrpos($target[1], '/')));
 	if ($clones === null) return array('can_proceed' => false, 'error' => ZFSM_CONVERT_CLONES_UNREAD);
-	return array('can_proceed' => true) + $clones + array('stop' => array_map(function($container) { return $container['name'].($container['on'] === '' ? '' : ' (on the network of '.$container['on'].')'); }, $containers));
+	$its = zfsmVmsOf($stops);
+	return array('can_proceed' => true) + $clones + array('stop' => array_map(function($container) { return $container['name'].($container['on'] === '' ? '' : ' (on the network of '.$container['on'].')'); }, array_diff_key($stops, $its)),
+		'vms' => array_map(function($vm) { return $vm['name']; }, $its), 'vm_seconds' => zfsmVmsSeconds());
 }
 
 // Clones the files into the dataset, sharing their blocks; rsync then copies whatever this missed, so a failure here only costs space.
@@ -262,20 +275,30 @@ function zfsmConvertReady($path, $new, $dataset_name, &$clone) {
 	return $clone || zfsmArrayStopping() ? '' : zfsmConvertSpaceWhy($path, $dataset_name);
 }
 
-// Stops $containers (zfsmConvertUse) and looks whether that freed the folder: '' when it did. $stopped: those to start again (zfsmContainersStop's $asked).
-function zfsmConvertStop($path, $dataset_name, $containers, &$stopped) {
+// Stops $stops (zfsmConvertUse) and looks whether that freed the folder: '' when it did. $stopped: those to start again. The VMs first, as one can take
+// minutes to shut down, and the containers would be off all that time.
+function zfsmConvertStop($path, $dataset_name, $stops, &$stopped) {
 	$stopped = array();
-	if (!$containers || zfsmArrayStopping()) return '';
-	zfsmCopyProgress('convert_containers', array('dataset' => $dataset_name, 'text' => 'Stopping containers…'));
-	$why = zfsmContainersStop($containers, $stopped);
+	if (!$stops || zfsmArrayStopping()) return '';
+	$say = function($text) use ($dataset_name) { zfsmCopyProgress('convert_containers', array('dataset' => $dataset_name, 'text' => $text)); };
+	$vms = zfsmVmsOf($stops);
+	if ($vms) $say('Shutting down VMs…');
+	$why = $vms ? zfsmVmsStop($vms, $stopped) : '';
+	$containers = array_diff_key($stops, $vms);
+	if ($why === '' && $containers && !zfsmArrayStopping()) {
+		$say('Stopping containers…');
+		$asked = array();
+		$why = zfsmContainersStop($containers, $asked);
+		$stopped += $asked;
+	}
 	return $why === '' ? zfsmConvertFree($path) : $why;
 }
 
-// Makes the dataset mounted at $new the folder's copy, its check begun at $checked, with $containers stopped from before the copy on; '' when it can take the
+// Makes the dataset mounted at $new the folder's copy, its check begun at $checked, with $stops stopped from before the copy on; '' when it can take the
 // folder's place.
-function zfsmConvertFill($path, $new, $dataset_name, $clone, $rsync_args, $containers, &$stopped, &$checked) {
+function zfsmConvertFill($path, $new, $dataset_name, $clone, $rsync_args, $stops, &$stopped, &$checked) {
 	$why = zfsmConvertReady($path, $new, $dataset_name, $clone);
-	if ($why === '') $why = zfsmConvertStop($path, $dataset_name, $containers, $stopped);
+	if ($why === '') $why = zfsmConvertStop($path, $dataset_name, $stops, $stopped);
 	if ($why === '') $why = zfsmConvertCopy($path, $new, $dataset_name, $clone, $rsync_args, $checked);
 	if ($why === '') $why = zfsmConvertFree($path);
 	// Said for a command that the stop ended too.
@@ -283,8 +306,8 @@ function zfsmConvertFill($path, $new, $dataset_name, $clone, $rsync_args, $conta
 }
 
 // Turns the folder at $path into $dataset_name, which is filled and checked beside it; the folder stays as it is until the dataset takes its place.
-// '' when that worked. $containers (zfsmConvertUse) are stopped for it, and are held in $turn until zfsmConvertRelease; $ret is the answer they are named in.
-function zfsmConvertFolder($path, $dataset_name, $clone, $containers, $turn, &$ret) {
+// '' when that worked. $stops (zfsmConvertUse) are stopped for it, and are held in $turn until zfsmConvertRelease; $ret is the answer they are named in.
+function zfsmConvertFolder($path, $dataset_name, $clone, $stops, $turn, &$ret) {
 	$rsync_args = zfsmRsyncArgs();
 	if (zfsmArrayStopping()) return ZFSM_CONVERT_STOPPED;
 	if ($rsync_args === null) return 'Unable to run rsync';
@@ -298,10 +321,10 @@ function zfsmConvertFolder($path, $dataset_name, $clone, $containers, $turn, &$r
 	$stopped = null;
 	$turn->place = array($path, $temp, $dataset_name);
 	try {
-		if ($why === '') $why = zfsmConvertKeep($turn, $containers);
-		if ($why === '') $why = zfsmConvertFill($path, $new, $dataset_name, $clone, $rsync_args, $containers, $stopped, $checked);
+		if ($why === '') $why = zfsmConvertKeep($turn, $stops);
+		if ($why === '') $why = zfsmConvertFill($path, $new, $dataset_name, $clone, $rsync_args, $stops, $stopped, $checked);
 		$why = $why === '' ? zfsmConvertSwap($path, $temp, $new, $dataset_name, $rsync_args, $checked) : zfsmConvertUndo($why, $dataset_name, $new);
-		// Before the containers start: one that has the folder above would find each file twice.
+		// Before what was stopped starts: a container that has the folder above would find each file twice.
 		if ($why === '' && (zfsmArrayStopping() || !deleteDirectory($temp, 1)['succeeded'])) $ret['failed'][$temp] = 'The old folder could not be removed, or only in part. The dataset has every file';
 	} finally {
 		zfsmConvertHold($turn, $stopped);
@@ -309,8 +332,8 @@ function zfsmConvertFolder($path, $dataset_name, $clone, $containers, $turn, &$r
 	return $why;
 }
 
-// $stop: the IDs of the containers its review said it stops, joined by commas; one more that uses the folder by now is not stopped. With $turn
-// (zfsmConvertTurn's), one of several in a row, any that uses it is, if that runs by itself.
+// $stop: the IDs of the containers and VMs its review said it stops, joined by commas; one more that uses the folder by now is not stopped. With $turn
+// (zfsmConvertTurn's), one of several in a row, any container that uses it is, if that runs by itself, and no VM.
 function convertDirectory($directory, $pool, $clone = true, $stop = '', $turn = null) {
 	$target = zfsmConvertTarget($directory, $pool);
 	if (is_string($target)) return zfsmFailure($directory, $target);
@@ -321,9 +344,9 @@ function convertDirectory($directory, $pool, $clone = true, $stop = '', $turn = 
 	if (!$lock) return zfsmFailure($directory, $lock === false ? 'This folder is being converted already' : ZFSM_CONVERT_NO_LOCK);
 	$ret = buildArrayRet();
 	try {
-		list($used, $containers) = zfsmConvertUse($path);
-		$why = $containers && ($turn === null ? !array_diff(array_keys($containers), explode(',', $stop)) : $turn->alone) ? '' : $used;
-		if ($why === '') $why = zfsmConvertInTurn($path, $dataset_name, $clone, $containers, $turn, $ret);
+		list($used, $stops) = zfsmConvertUse($path, $turn === null);
+		$why = $stops && ($turn === null ? !array_diff(array_keys($stops), explode(',', $stop)) : $turn->alone) ? '' : $used;
+		if ($why === '') $why = zfsmConvertInTurn($path, $dataset_name, $clone, $stops, $turn, $ret);
 	} finally {
 		zfsmJobUnlock($lock);
 	}

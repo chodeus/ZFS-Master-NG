@@ -118,7 +118,22 @@ function zfsmConvertHtml(preview) {
 	html += zfsmConvertTurnsOnHtml(preview.turns_on);
 	const stop = Object.values(preview.stop || {});
 	if (stop.length) html += '<p id="zfsm-convert-stop">The folder is in use, so '+(stop.length > 1 ? 'these containers have' : 'this container has')+' to stop: <b>'+escapeHtml(stop.join(', '))+'</b></p>';
-	return html;
+	const vms = Object.values(preview.vms || {});
+	return vms.length ? html+zfsmVmRiskHtml((vms.length > 1 ? 'These VMs use the folder: ' : 'This VM uses the folder: ')+vms.join(', '), preview.vm_seconds) : html;
+}
+
+// What a convert does to a VM that uses the folder, and what that can cost: forced off after seconds.
+function zfsmVmRiskHtml(heading, seconds) {
+	return zfsmAmberHtml('zfsm-convert-vms', heading, '<br>A VM is asked to shut down. One that still runs after '+Number(seconds)+' seconds is forced off, as if its power was cut: it loses what it has not saved, and its disk can be damaged. It starts again after the convert.');
+}
+
+// The Convert dialog's tick when something has to stop for it, which is stopped only once that is ticked.
+function zfsmConvertStopOptions(preview) {
+	const vms = Object.keys(preview.vms || {}).length, all = vms+Object.keys(preview.stop || {}).length;
+	if (!all) return {};
+	const them = all > 1 ? 'them' : 'it';
+	return {input: 'checkbox', inputPlaceholder: (vms ? 'I accept this risk. ' : '')+'Stop '+them+' for the convert, then start '+them+' again',
+		inputValidator: ticked => ticked ? null : 'Tick this to convert, or cancel.'};
 }
 
 // An amber box, as only errors are red: its bold first line, then rest (HTML, escaped by the caller).

@@ -30,7 +30,7 @@ $root = $work.'/test-mount';
 $mount = $work.'/convert/files';
 mkdir($work.'/bin');
 mkdir($mount, 0700, true);
-foreach (array('bin/zfs' => 'zfs.base', 'bin/zpool' => 'zpool', 'convert_zfs' => 'zfs', 'docker' => 'docker') as $fixture => $name) {
+foreach (array('bin/zfs' => 'zfs.base', 'bin/zpool' => 'zpool', 'convert_zfs' => 'zfs', 'docker' => 'docker', 'virsh' => 'virsh') as $fixture => $name) {
 	copy(__DIR__.'/fixtures/'.$fixture, $work.'/bin/'.$name);
 	chmod($work.'/bin/'.$name, 0755);
 }
@@ -38,6 +38,8 @@ putenv('ZFSM_TEST_BIN_DIR='.$work.'/bin');
 putenv('ZFSM_TEST_CONVERT='.$work.'/convert');
 mkdir($work.'/docker');
 putenv('ZFSM_TEST_DOCKER='.$work.'/docker');
+mkdir($work.'/vms');
+putenv('ZFSM_TEST_VIRSH='.$work.'/vms');
 
 // The progress feed, each message with the number of entries the new dataset held when it was sent.
 $GLOBALS['zfsm_feed'] = array();
@@ -356,7 +358,7 @@ $adds = function($letter, $container) use ($uses, $work, $cgroups, &$running) {
 $contains = function($containers, $second = '') use ($adds, $target, $mount, $root, $work) {
 	reset_tree($target, $mount, $root);
 	if ($second !== '') fill($second);
-	exec('rm -rf '.escapeshellarg($work.'/docker').'/*');
+	exec('rm -rf '.escapeshellarg($work.'/docker').'/* '.escapeshellarg($work.'/vms').'/*');
 	file_put_contents($work.'/docker/sees', $target.'/sub dir/file');
 	foreach ($containers as $letter => $container) $adds($letter, $container);
 	$GLOBALS['zfsm_feed'] = array();
@@ -366,7 +368,7 @@ $told = function() use ($work, $cgroups, &$running) {
 	foreach ($running as $id => $process) {
 		proc_terminate($process);
 		proc_close($process);
-		rmdir($cgroups.$id);
+		if (is_dir($cgroups.$id)) rmdir($cgroups.$id);
 	}
 	$running = array();
 	return file_exists($work.'/docker/log') ? file($work.'/docker/log', FILE_IGNORE_NEW_LINES) : array();
@@ -391,7 +393,7 @@ $feed = $GLOBALS['zfsm_feed'];
 check(array_slice($feed, 0, 2) === array(array('start_directory_copy', 0), array('convert_containers', 0)) && array_slice(array_column($feed, 0), -3) === array('stop_directory_copy', 'convert_containers', 'stop_directory_copy'), 'nothing is copied before they stop, and the row ends once they are back: '.json_encode($feed));
 $real_rsync = trim((string)shell_exec('command -v rsync'));
 // A convert that stops containers runs by itself: started again they would find the folder of another away from its place. Others run beside each other.
-$turn = 'Another folder is being converted now. A convert that stops containers runs by itself, so try again once that one is done';
+$turn = 'Another folder is being converted now. A convert that stops containers or VMs runs by itself, so try again once that one is done';
 $beside = $work.'/state/convert/containers.lock';
 foreach (array(array($app, LOCK_SH, false), array($app, LOCK_EX, false), array(array(), LOCK_EX, false), array(array(), LOCK_SH, true)) as list($containers, $how, $runs)) {
 	$contains($containers);
@@ -470,18 +472,6 @@ putenv('ZFSM_TEST_SWAP');
 $log = $told();
 $not = 'It was stopped for the convert and is not started again: ';
 check(count($result['failed']) === 3 && array_slice($result['failed'], 1) === array('container db' => $not.'The folder is not in its place', 'container web' => $not.'The folder is not in its place') && !isset($result['said']) && $log === array_slice($both, 0, 2), 'a folder that is not back: '.json_encode(array($result, $log)));
-// One that does not start again is said beside the convert, which stands.
-$contains($app);
-file_put_contents($work.'/docker/'.$web.'.start', 'address already in use');
-// As the page posts it.
-$result = (function($post) {
-	$docroot = $_SERVER['DOCUMENT_ROOT'] = getenv('ZFSM_TEST_DOCROOT');
-	$_POST = $post;
-	ob_start();
-	require $docroot.'/plugins/zfs.master/backend/ZFSMAdmin.php';
-	return json_decode(ob_get_clean(), true);
-})(array('cmd' => 'convertdirectory', 'directory' => $target, 'pool' => 'tank', 'clone' => '1', 'stop' => $db.','.$web));
-check(array($result['succeeded'], $result['failed'], $result['said']) === array(array($target => 'Success'), array('container web' => $not.'Error response from daemon: cannot start container: web: address already in use'), array($say => 'db')) && $told() === $both, 'one that does not start: '.json_encode($result));
 // A schedule with Convert New Folders (zfsmScheduleConvertRun) stops any that use it, and tells it once: the next run has nothing new. It clones the first files of a pool only when its review
 // named the same Unraid.
 $notices = array();
@@ -566,7 +556,7 @@ $left = array_map(function($letter) use ($work) {
 	$kept = json_decode((string)@file_get_contents($work.'/kept-'.$letter), true);
 	return array($kept[0] ?? '', array_column($kept[3] ?? array(), 'name'));
 }, array('c', 'a'));
-check($left === array(array($target, array('db', 'cache', 'web')), array($two[1], array('old', 'db', 'web'))) && glob($work.'/state/convert/*.stopped') === array(), 'those stopped are written down until they run again, for the folder in turn: '.json_encode($left));
+check($left === array(array($target, array('db', 'cache', 'web')), array($two[1], array('db', 'web', 'old'))) && glob($work.'/state/convert/*.stopped') === array(), 'those stopped are written down until they run again, for the folder in turn: '.json_encode($left));
 $again = array_values(preg_filter('/^.*? Schedule 0a1b2c3d: ZFS Directory Convert: Containers running again: /', '', file(zfsmLogFile(), FILE_IGNORE_NEW_LINES)));
 check($again === array('cache', 'old, db, web'), 'the log says which run again, and when: '.json_encode($again));
 // One whose name no dataset can have needs none stopped, so its run is one beside others.
@@ -681,7 +671,7 @@ putenv('ZFSM_TEST_BCLONE_ENDIAN=enabled');
 putenv('ZFSM_TEST_GET_FAIL=tank/My Share');
 $preview = zfsmConvertPreview($target, 'tank');
 putenv('ZFSM_TEST_GET_FAIL');
-check($preview === array('can_proceed' => true, 'clones' => true, 'blocker' => '', 'turns_on' => '7.3', 'stop' => array()), 'a pool cloning for the first time says what that turns on: '.json_encode($preview));
+check($preview === array('can_proceed' => true, 'clones' => true, 'blocker' => '', 'turns_on' => '7.3', 'stop' => array(), 'vms' => array(), 'vm_seconds' => 60), 'a pool cloning for the first time says what that turns on: '.json_encode($preview));
 // Each reason the files are copied instead: encrypted, switched off, or no block cloning at all.
 $blockers = array();
 putenv('ZFSM_TEST_ENCRYPTION=aes-256-gcm');
@@ -734,7 +724,17 @@ check($GLOBALS['zfsm_feed'] === array(array('start_directory_copy', 0), array('c
 reset_tree($target, $mount, $root);
 shim('exec '.escapeshellarg($real_rsync).' "$@"');
 $GLOBALS['zfsm_feed'] = array();
+// A disk with a hole, as VMs have them: its copy takes no more room.
+$disk = fopen($target.'/vdisk1.img', 'w');
+ftruncate($disk, 64 << 20);
+fseek($disk, 32 << 20);
+fwrite($disk, random_bytes(1 << 20));
+fclose($disk);
+$was = array(hash_file('sha256', $target.'/vdisk1.img'), 64 << 20);
 $result = convertDirectory($target, 'tank', false);
+clearstatcache();
+$is = stat($target.'/vdisk1.img');
+check(array(hash_file('sha256', $target.'/vdisk1.img'), $is['size']) === $was && $is['blocks'] * 512 < 4 << 20, 'a copied disk keeps its holes: '.json_encode(array($is['size'], $is['blocks'])));
 check(!empty($result['succeeded']) && !in_array('clone_directory', array_column($GLOBALS['zfsm_feed'], 0), true), 'a convert reviewed as a copy still cloned: '.json_encode(array($result, $GLOBALS['zfsm_feed'])));
 
 // cp prints a line for each file it can't copy: 150 MB of them must not stop rsync from finishing the job.
@@ -1056,6 +1056,113 @@ putenv('ZFSM_TEST_MISSING_DATASET=tank/My Share');
 $log = array_map(function($line) { return explode(',', $line)[0]; }, $told());
 check($each === array(array('My Share'), array('container db' => $not.'The array is stopping', 'container web' => $not.'The array is stopping'), true) && $log === array('stop -t 10 web', 'stop -t 10 db', 'stop -t 10 cache', 'start cache')
 	&& glob($work.'/state/convert/*.stopped') === array() && is_file($two[1].'/sub dir/file'), 'a stop between two folders: '.json_encode(array($each, $log)));
+// Used by VMs: each a process with the command line libvirt gives one, its disk the folder's file, on fixtures/virsh.
+// $in: the folder its disk is in.
+$vm = function($letter, $holds, $beside = array(), $in = null) use ($target, $work, &$running) {
+	$disk = ($in ?? $target).'/sub dir/file';
+	$uuid = preg_replace('/^(.{8})(.{4})(.{4})(.{4})/', '$1-$2-$3-$4-', str_repeat($letter, 32));
+	$qemu = $work.'/bin/qemu-system-x86_64';
+	if (!is_link($qemu)) symlink(PHP_BINARY, $qemu);
+	$pipes = array();
+	$process = proc_open(array($qemu, '-n', '-r', '$disk = fopen($argv[1], "r"); sleep(60);', '--', $disk, '-name', 'guest='.explode(' ', $holds, 3)[2].',debug-threads=on', '-uuid', $uuid), array(), $pipes);
+	$pid = proc_get_status($process)['pid'];
+	for ($i = 0; $i < 100 && !in_array($disk, array_map(function($fd) { return (string)@readlink($fd); }, glob('/proc/'.$pid.'/fd/*')), true); $i++) usleep(50000);
+	check($i < 100, 'the VM must start');
+	foreach (array('' => $holds, '.pid' => $pid) + $beside as $what => $text) file_put_contents($work.'/vms/'.$uuid.$what, $text."\n");
+	$running[$uuid] = $process;
+	return $uuid;
+};
+putenv('ZFSM_TEST_MISSING_DATASET=tank/My Share');
+$array('Started');
+// A run is a process of its own, which stays stopped once it saw the array stop.
+unset($GLOBALS['zfsm_stopping']);
+mkdir($work.'/root/boot/config', 0700, true);
+file_put_contents($work.'/root/boot/config/domain.cfg', "TIMEOUT=\"2\"\n");
+$disk = 'VM Windows 11 is using '.$target.'/sub dir/file';
+$vms_on = 'VMs running again';
+// Named by the review apart from the containers, and stopped once the convert names it too: before them, and started after them.
+$contains($app);
+$win = $vm('c', 'yes running Windows 11');
+$review = zfsmConvertPreview($target, 'tank');
+check(array($review['can_proceed'], array_keys($review['stop']), $review['vms'], $review['vm_seconds']) === array(true, array($db, $web), array($win => 'Windows 11'), 2), 'the review names the VM: '.json_encode($review));
+$result = convertDirectory($target, 'tank', false, $db.','.$web);
+check($result['failed'] === array($target => $in_use.$its.'; '.$disk) && untouched($target, $mount, $root), 'a VM the convert does not name: '.json_encode($result));
+$result = convertDirectory($target, 'tank', false, $db.','.$web.','.$win);
+$log = $told();
+check(array($result['succeeded'], $result['failed'], $result['said']) === array(array($target => 0), array(), array($say => 'db, web', $vms_on => 'Windows 11'))
+	&& $log === array_merge(array('shutdown Windows 11, its folder there'), $both, array('start Windows 11, its folder there')) && glob($work.'/state/convert/*.stopped') === array(), 'a VM and containers: '.json_encode(array($result, $log)));
+// Not when a program uses the folder too.
+$contains(array());
+$vm('c', 'yes running Windows 11');
+list($program) = $uses('cd "$1"', false);
+$review = zfsmConvertPreview($target, 'tank');
+proc_terminate($program);
+proc_close($program);
+check($review['can_proceed'] === false && strpos($review['error'], $disk) !== false && strpos($review['error'], 'process sleep') !== false, 'a VM and a program: '.json_encode($review));
+$told();
+// Forced off after its time, which is said, also when the convert then fails; it starts again.
+$forced = 'VMs forced off, as they did not shut down in time';
+foreach (array(0, 23) as $code) {
+	shim($version.($code ? 'exit '.$code : 'exec '.escapeshellarg($real_rsync).' "$@"'));
+	$contains(array());
+	$vm('c', 'yes running Windows 11', array('.slow' => '60'));
+	$result = convertDirectory($target, 'tank', false, $win);
+	$log = $told();
+	check($result['said'] === array($forced => 'Windows 11', $vms_on => 'Windows 11') && $log === array('shutdown Windows 11, its folder there', 'destroy Windows 11, its folder there', 'start Windows 11, its folder there')
+		&& $result['failed'] === ($code ? array($target => $undone.'rsync failed with exit code 23') : array()), 'one that does not shut down: '.json_encode(array($result, $log)));
+}
+shim('exec '.escapeshellarg($real_rsync).' "$@"');
+// As the page posts it: a container that does not start again is said beside the convert, which stands, and so is a VM forced off, each in a notification.
+$contains($app);
+$vm('c', 'yes running Windows 11', array('.slow' => '60'));
+file_put_contents($work.'/docker/'.$web.'.start', 'address already in use');
+mkdir($work.'/docroot/plugins/dynamix/scripts', 0700, true);
+copy(__DIR__.'/fixtures/unraid/notify', $work.'/docroot/plugins/dynamix/scripts/notify');
+chmod($work.'/docroot/plugins/dynamix/scripts/notify', 0755);
+$GLOBALS['docroot'] = $work.'/docroot';
+putenv('ZFSM_TEST_NOTIFY_LOG='.$work.'/notified.titles');
+putenv('ZFSM_TEST_NOTIFY_DETAIL_LOG='.$work.'/notified');
+$result = (function($post) {
+	$docroot = $_SERVER['DOCUMENT_ROOT'] = getenv('ZFSM_TEST_DOCROOT');
+	$_POST = $post;
+	ob_start();
+	require $docroot.'/plugins/zfs.master/backend/ZFSMAdmin.php';
+	return json_decode(ob_get_clean(), true);
+})(array('cmd' => 'convertdirectory', 'directory' => $target, 'pool' => 'tank', 'clone' => '1', 'stop' => $db.','.$web.','.$win));
+$web_not = $not.'Error response from daemon: cannot start container: web: address already in use';
+check(array($result['succeeded'], $result['failed'], $result['said']) === array(array($target => 'Success'), array('container web' => $web_not), array($forced => 'Windows 11', $say => 'db', $vms_on => 'Windows 11')), 'what the page gets: '.json_encode($result));
+check(file($work.'/notified', FILE_IGNORE_NEW_LINES) === array('warning: '.$forced.': Windows 11', 'normal: Directory converted successfully: '.$target, 'warning: Look at this after a convert: container web: '.$web_not), 'and what is notified: '.file_get_contents($work.'/notified'));
+putenv('ZFSM_TEST_NOTIFY_LOG');
+putenv('ZFSM_TEST_NOTIFY_DETAIL_LOG');
+$told();
+// One that can't be forced off ends it, before a container is stopped.
+$contains($app);
+$vm('c', 'yes running Windows 11', array('.slow' => '60', '.destroy' => 'Device or resource busy'));
+$result = convertDirectory($target, 'tank', false, $db.','.$web.','.$win);
+$log = $told();
+check($result['failed'] === array($target => $undone.'VM Windows 11 could not be forced off: error: Failed to destroy domain \'Windows 11\': Device or resource busy', 'VM Windows 11' => $not.'It is still shutting down, so start it once it is off')
+	&& !isset($result['said']) && $log === array('shutdown Windows 11, its folder there', 'destroy Windows 11, its folder there') && untouched($target, $mount, $root), 'one that can\'t be forced off: '.json_encode(array($result, $log)));
+// A schedule leaves a VM's folder alone and names the VM, also in a run that stops containers for another folder.
+putenv('ZFSM_TEST_MISSING_DATASET=tank/My Share,tank/My Share 2');
+$contains($app, $two[1]);
+$vm('c', 'yes running Windows 11', array(), $two[1]);
+$review = zfsmScheduleConvertReview('tank', array());
+$each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''));
+$log = $told();
+putenv('ZFSM_TEST_MISSING_DATASET=tank/My Share');
+$its_vm = 'VM Windows 11 is using '.$two[1].'/sub dir/file';
+$left = (array)$review['left'];
+check(array_keys($left) === array('My Share 2') && strpos($left['My Share 2'], $its_vm) !== false && $each[0] === array('My Share') && array_keys($each[1]) === array($two[1]) && strpos($each[1][$two[1]], $its_vm) !== false
+	&& $log === $both && is_file($two[1].'/sub dir/file'), 'a schedule stops no VM: '.json_encode(array($review, $each, $log)));
+zfsmScheduleConvertForget('tank');
+// The array stops while it shuts down: Unraid goes on with that, so none is forced off, no container stops, and none starts again.
+$contains($app);
+$vm('c', 'yes running Windows 11', array('.slow' => '60'));
+$GLOBALS['zfsm_stop_at'] = 'convert_containers';
+$result = convertDirectory($target, 'tank', false, $db.','.$web.','.$win);
+unset($GLOBALS['zfsm_stop_at']);
+$log = $told();
+check($result['failed'] === array($target => $said, 'VM Windows 11' => $not.'The array is stopping') && !isset($result['said']) && $log === array('shutdown Windows 11, its folder there') && untouched($target, $mount, $root), 'a stop while a VM shuts down: '.json_encode(array($result, $log)));
 // Asked for once the array is stopping, it changes nothing; nor without its lock, which leaves nothing behind.
 shim('exec '.escapeshellarg($real_rsync).' "$@"');
 reset_tree($target, $mount, $root);

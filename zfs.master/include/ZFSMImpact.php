@@ -340,15 +340,17 @@ function zfsmProcessShfs($base) {
 
 // What stops a process that uses a folder (zfsmFolderUsers).
 function zfsmProcessKind($base) {
-	return zfsmProcessShfs($base) ? 'shfs' : zfsmProcessContainer($base);
+	return zfsmProcessShfs($base) ? 'shfs' : (zfsmProcessContainer($base) ?: zfsmProcessVm($base)[0]);
 }
 
-// How a process that uses something is named: by its container when it has one. smbd names itself smbd[<address>, which Linux cuts to 15 characters: what is
+// How a process that uses something is named: by its container, or the VM it runs. smbd names itself smbd[<address>, which Linux cuts to 15 characters: what is
 // left can be another computer's address.
 function zfsmProcessName($base) {
 	static $containers = null;
 	$container = zfsmProcessContainer($base);
 	if ($container === '') {
+		$vm = zfsmProcessVm($base)[1];
+		if ($vm !== '') return 'VM '.zfsmSafeText($vm);
 		$command = zfsmSafeText(trim((string)@file_get_contents($base.'/comm')));
 		$pid = (int)basename($base);
 		return zfsmStartsWith($command, 'smbd[') ? 'a computer on the network (process smbd, pid '.$pid.')' : 'process '.$command.' (pid '.$pid.')';
@@ -520,7 +522,7 @@ function zfsmPlaceApart($above, $here) {
 }
 
 // Who would lose the folder $path if a dataset took its place, by a mount, a disk image, an open file or a working directory: text => the full ID of the
-// container it is, 'shfs' for a file open through /mnt/user, '' for any other. null when none was found and not all could be read in $seconds.
+// container it is, the UUID of the VM, 'shfs' for a file open through /mnt/user, '' for any other. null when none was found and not all could be read in $seconds.
 function zfsmFolderUsers($path, $proc = '/proc', $seconds = 10) {
 	$mounts = zfsmMountinfoRows((string)@file_get_contents($proc.'/self/mountinfo'));
 	$place = zfsmMountPlace($path, $mounts);
