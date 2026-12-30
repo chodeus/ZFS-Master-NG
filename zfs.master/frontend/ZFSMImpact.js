@@ -103,6 +103,11 @@ function zfsmImpactSummary(preview, verb) {
 	return 'This permanently '+verb+' '+preview.objects.length+' item(s)'+frees+':';
 }
 
+// What a pool's first clone turns on, unraid (zfsmCloneTurnsOn) the first that still imports the pool read-write after; '' for none.
+function zfsmConvertTurnsOnHtml(unraid) {
+	return !unraid ? '' : '<p id="zfsm-convert-turns-on">This pool hasn\'t cloned files before, so this can turn on its block cloning. While cloned blocks remain, for example while a snapshot holds the original files, Unraid before '+zfsmEscape(unraid)+' can import this pool read-only only. Copying files within the pool, such as with cp, does the same.</p>';
+}
+
 // The Convert dialog: what happens to the folder, whether the files are cloned, and what a first clone turns on (zfsmConvertPreview).
 function zfsmConvertHtml(preview) {
 	var html = 'The files are copied into a new dataset, and every one is checked. <b>Until then the folder stays as it is, so no data is lost.</b> Then the dataset takes its place, and the folder is deleted. Let nothing use this folder until it is done, over the network too. ';
@@ -110,9 +115,7 @@ function zfsmConvertHtml(preview) {
 	html += preview.clones
 		? 'The files are cloned, which usually needs almost no extra space; a file that can\'t be cloned is copied, and needs free space for its copy.'
 		: 'The files are copied, not cloned, because '+(why[preview.blocker] || 'this pool has no block cloning')+', so the pool needs free space for a second copy while this runs.';
-	if (preview.turns_on) {
-		html += '<p id="zfsm-convert-turns-on">This pool hasn\'t cloned files before, so this can turn on its block cloning. While cloned blocks remain, for example while a snapshot holds the original files, Unraid before '+escapeHtml(preview.turns_on)+' can import this pool read-only only. Copying files within the pool, such as with cp, does the same.</p>';
-	}
+	html += zfsmConvertTurnsOnHtml(preview.turns_on);
 	const stop = Object.values(preview.stop || {});
 	if (stop.length) html += '<p id="zfsm-convert-stop">The folder is in use, so '+(stop.length > 1 ? 'these containers have' : 'this container has')+' to stop: <b>'+escapeHtml(stop.join(', '))+'</b></p>';
 	return html;

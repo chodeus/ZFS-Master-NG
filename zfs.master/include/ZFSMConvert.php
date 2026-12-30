@@ -3,7 +3,11 @@
 // before it takes its place.
 
 define('ZFSM_CONVERT_STOPPED', 'The array is stopping, so the convert stopped');
+define('ZFSM_CONVERT_TURN', 'Another folder is being converted now. A convert that stops containers runs by itself, so try again once that one is done');
 define('ZFSM_CONVERT_NO_LOCK', 'Its lock file could not be opened, so nothing was changed');
+define('ZFSM_CONVERT_TITLE', 'ZFS Directory Convert');
+define('ZFSM_CONVERT_IN_USE', 'This folder is in use, and what is written to it during a convert can be lost. Stop or disconnect what uses it, and start it again once the convert is done. Using it now: ');
+define('ZFSM_CONVERT_CLONES_UNREAD', 'Whether the files can be cloned could not be read');
 
 // null when rsync cannot run. Unraid builds may lack ACL support, and -A would then abort the copy.
 function zfsmRsyncArgs() {
@@ -54,7 +58,7 @@ function zfsmConvertUse($path) {
 	if (!$users) return array('', array());
 	// A file open through /mnt/user may be open for one of them; the convert looks again once they have stopped.
 	$containers = array_diff($users, array('shfs'));
-	return array('This folder is in use, and what is written to it during a convert can be lost. Stop or disconnect what uses it, and start it again once the convert is done. Using it now: '.zfsmKeepFirst(array_keys($users), '; ', 10),
+	return array(ZFSM_CONVERT_IN_USE.zfsmKeepFirst(array_keys($users), '; ', 10),
 		$containers && !in_array('', $containers, true) ? zfsmContainersToStop(array_values($containers)) ?? array() : array());
 }
 
@@ -199,21 +203,24 @@ function zfsmBlockCloning($dataset) {
 	return zfsmCloneBlocker($dataset) === '';
 }
 
-// What the Convert dialog says first: whether the files will be cloned, the first Unraid that still imports the pool read-write after, and in 'stop' the
-// containers it offers to stop: ID => name.
+// How the files of a folder in $zdataset get into a dataset of their own: whether they are cloned, else what blocks it, and the first Unraid that still
+// imports the pool read-write after a first clone. null when that can't be read.
+function zfsmConvertClones($zdataset) {
+	// The new dataset takes its parent's encryption, which decides whether its files can be cloned.
+	$blocker = zfsmCloneBlocker($zdataset);
+	$turns_on = $blocker === '' ? zfsmCloneTurnsOn(explode('/', $zdataset, 2)[0]) : '';
+	return $blocker === null || $turns_on === null ? null : array('clones' => $blocker === '', 'blocker' => $blocker, 'turns_on' => $turns_on);
+}
+
+// What the Convert dialog says first: zfsmConvertClones', and in 'stop' the containers it offers to stop: ID => name.
 function zfsmConvertPreview($directory, $pool) {
 	$target = zfsmConvertTarget($directory, $pool);
 	if (!is_array($target)) return array('can_proceed' => false, 'error' => $target);
 	list($used, $containers) = zfsmConvertUse($target[0]);
 	if ($used !== '' && !$containers) return array('can_proceed' => false, 'error' => $used);
-	$unread = array('can_proceed' => false, 'error' => 'Whether the files can be cloned could not be read');
-	// The dataset doesn't exist yet; it takes its parent's encryption, which decides whether its files can be cloned.
-	$blocker = zfsmCloneBlocker(substr($target[1], 0, strrpos($target[1], '/')));
-	if ($blocker === null) return $unread;
-	$turns_on = $blocker === '' ? zfsmCloneTurnsOn($pool) : '';
-	if ($turns_on === null) return $unread;
-	return array('can_proceed' => true, 'clones' => $blocker === '', 'blocker' => $blocker, 'turns_on' => $turns_on,
-		'stop' => array_map(function($container) { return $container['name'].($container['on'] === '' ? '' : ' (on the network of '.$container['on'].')'); }, $containers));
+	$clones = zfsmConvertClones(substr($target[1], 0, strrpos($target[1], '/')));
+	if ($clones === null) return array('can_proceed' => false, 'error' => ZFSM_CONVERT_CLONES_UNREAD);
+	return array('can_proceed' => true) + $clones + array('stop' => array_map(function($container) { return $container['name'].($container['on'] === '' ? '' : ' (on the network of '.$container['on'].')'); }, $containers));
 }
 
 // Clones the files into the dataset, sharing their blocks; rsync then copies whatever this missed, so a failure here only costs space.
@@ -264,7 +271,34 @@ function zfsmConvertStop($path, $dataset_name, $containers, &$stopped) {
 	return $why === '' ? zfsmConvertFree($path) : $why;
 }
 
-// Starts the $stopped containers again, and says so in the answer $ret. Not while the folder is away from its place, at $temp: Docker would make an empty one there for them.
+// Which containers a convert of $path stops, in RAM from before the first stop until they were started: one killed meanwhile leaves them to zfsmConvertLeft.
+function zfsmConvertKept($path) {
+	return zfsmJobDir('convert').'/'.md5($path).'.stopped';
+}
+
+// Starts the containers that a convert which was killed left stopped, as a schedule's run begins: zfsmConvertStart's answer, by folder.
+function zfsmConvertLeft() {
+	$files = glob(zfsmJobDir('convert').'/*.stopped') ?: array();
+	// Docker starts after the array: then the next run looks again, and so it does while any convert runs (zfsmConvertInTurn).
+	if (!$files || zfsmReadWithin(10, 'docker', array('ps', '-q', '--no-trunc'))['code'] !== 0) return array();
+	$lock = zfsmJobLock(zfsmConvertTurnFile(), false);
+	if (!$lock) return array();
+	$left = array();
+	foreach ($files as $file) {
+		$kept = json_decode((string)@file_get_contents($file), true);
+		if (is_array($kept)) {
+			list($path, $temp, $dataset_name, $containers) = $kept;
+			$left[$path] = buildArrayRet();
+			zfsmConvertStart($path, $temp, $dataset_name, array_diff_key($containers, zfsmContainersRunning()), $left[$path]);
+		}
+		@unlink($file);
+	}
+	zfsmJobUnlock($lock);
+	return array_filter($left, function($answer) { return $answer['failed'] || !empty($answer['said']); });
+}
+
+// Starts the $stopped containers again, and says so in the answer $ret. Not while the folder is away from its place, at $temp: Docker would make an empty
+// one there for them.
 function zfsmConvertStart($path, $temp, $dataset_name, $stopped, &$ret) {
 	if (!$stopped) return;
 	zfsmCopyProgress('convert_containers', array('dataset' => $dataset_name, 'text' => 'Starting containers…'));
@@ -301,22 +335,29 @@ function zfsmConvertFolder($path, $dataset_name, $clone, $containers, &$ret) {
 	// zfs also fails when it made the dataset but could not mount it; only the one made here has that mountpoint.
 	if ($why !== '' && !$made && getDatasetProperty(explode('/', $dataset_name, 2)[0], $dataset_name, 'mountpoint') !== $new) return $why;
 	$stopped = array();
+	$kept = zfsmConvertKept($path);
 	try {
+		if ($why === '' && $containers && !zfsmWriteFileAtomic($kept, zfsmJson(array($path, $temp, $dataset_name, $containers)))) $why = 'Which containers it stops could not be written to '.dirname($kept).', so none was stopped';
 		if ($why === '') $why = zfsmConvertFill($path, $new, $dataset_name, $clone, $rsync_args, $containers, $stopped, $checked);
 		$why = $why === '' ? zfsmConvertSwap($path, $temp, $new, $dataset_name, $rsync_args, $checked) : zfsmConvertUndo($why, $dataset_name, $new);
 		// Before the containers start: one that has the folder above would find each file twice.
-		if ($why === '' && (zfsmArrayStopping() || !deleteDirectory($temp, 1)['succeeded'])) $why = 'The folder is a dataset now, with every file. The old folder could not be removed, or only in part: '.$temp;
+		if ($why === '' && (zfsmArrayStopping() || !deleteDirectory($temp, 1)['succeeded'])) $ret['failed'][$temp] = 'The old folder could not be removed, or only in part. The dataset has every file';
 	} finally {
 		zfsmConvertStart($path, $temp, $dataset_name, $stopped, $ret);
+		@unlink($kept);
 	}
 	return $why;
+}
+
+function zfsmConvertTurnFile() {
+	return zfsmJobDir('convert').'/containers.lock';
 }
 
 // zfsmConvertFolder, by itself when it stops $containers: one that starts again would find the folder of another convert away from its place, and Docker
 // makes an empty one there.
 function zfsmConvertInTurn($path, $dataset_name, $clone, $containers, &$ret) {
-	$lock = zfsmJobLock(zfsmJobDir('convert').'/containers.lock', true, $containers ? LOCK_EX : LOCK_SH);
-	if (!$lock) return $lock === false ? 'Another folder is being converted now. A convert that stops containers runs by itself, so try again once that one is done' : ZFSM_CONVERT_NO_LOCK;
+	$lock = zfsmJobLock(zfsmConvertTurnFile(), true, $containers ? LOCK_EX : LOCK_SH);
+	if (!$lock) return $lock === false ? ZFSM_CONVERT_TURN : ZFSM_CONVERT_NO_LOCK;
 	try {
 		return zfsmConvertFolder($path, $dataset_name, $clone, $containers, $ret);
 	} finally {
@@ -324,7 +365,7 @@ function zfsmConvertInTurn($path, $dataset_name, $clone, $containers, &$ret) {
 	}
 }
 
-// $stop: the IDs of the containers its review said it stops, joined by commas; one more that uses the folder by now is not stopped.
+// $stop: the IDs of the containers its review said it stops, joined by commas; one more that uses the folder by now is not stopped. null: any (a schedule's).
 function convertDirectory($directory, $pool, $clone = true, $stop = '') {
 	$target = zfsmConvertTarget($directory, $pool);
 	if (is_string($target)) return zfsmFailure($directory, $target);
@@ -336,7 +377,7 @@ function convertDirectory($directory, $pool, $clone = true, $stop = '') {
 	$ret = buildArrayRet();
 	try {
 		list($used, $containers) = zfsmConvertUse($path);
-		$why = $containers && !array_diff(array_keys($containers), explode(',', $stop)) ? '' : $used;
+		$why = $containers && ($stop === null || !array_diff(array_keys($containers), explode(',', $stop))) ? '' : $used;
 		if ($why === '') $why = zfsmConvertInTurn($path, $dataset_name, $clone, $containers, $ret);
 	} finally {
 		zfsmJobUnlock($lock);

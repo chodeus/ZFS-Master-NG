@@ -160,15 +160,15 @@ const schedules = context.zfsmScheduleDialogHtml({every: 'default', time: '', da
 const folderCopy = context.zfsmFolderCopyHtml({every: 'days', time: '03:00', days: [1], keep: '"<b>', id: 'a1b2c3d4', folder: '/mnt/"<b>\'', server: 'b"<b>', copy: 'versions', text: '', skipped: ''}, ['box'], '<i>unread</i>');
 const words = html => html.replace(/<select[\s\S]*?<\/select>/g, '').replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
 // Folder Copy: Server, Folder with a hint for here and one for a host, Copy, Repeat and Versions to keep, each with its one-line hint.
-assert.ok(words(schedules) < 380 && words(encrypted) < 205 && words(folderCopy) < 150, `the forms read in a glance, hidden lines too: ${words(schedules)}, ${words(encrypted)} and ${words(folderCopy)} words`);
+assert.ok(words(schedules) < 400 && words(encrypted) < 205 && words(folderCopy) < 150, `the forms read in a glance, hidden lines too: ${words(schedules)}, ${words(encrypted)} and ${words(folderCopy)} words`);
 // A copy of the wiki headings these link to, as GitHub names them: change the wiki's Schedules page and this together.
-const sections = ['replication', 'snapshots-to-keep', 'copy-keeps', 'custom-times', 'datasets-left-out', 'replicate-repeats', 'copies-on-another-server', 'encrypted-datasets', 'snapshot-notes', 'snapshots', 'folder-copies', 'folder-copies-to-a-host', 'dated-versions'];
+const sections = ['replication', 'snapshots-to-keep', 'copy-keeps', 'custom-times', 'datasets-left-out', 'replicate-repeats', 'copies-on-another-server', 'encrypted-datasets', 'snapshot-notes', 'snapshots', 'folder-copies', 'folder-copies-to-a-host', 'dated-versions', 'convert-new-folders'];
 const guides = (schedules + encrypted + folderCopy).match(/<a [^>]*>Guide<\/a>/g);
 for (const guide of guides) {
   const [, section] = guide.match(/^<a href="https:\/\/github\.com\/chodeus\/ZFS-Master-NG\/wiki\/Schedules#([a-z-]+)" target="_blank" rel="noopener noreferrer">Guide<\/a>$/) || [];
   assert.ok(sections.includes(section), `${guide}: opens a section of the guide in a new tab, which can't reach back to this page`);
 }
-assert.equal(guides.length, 21, 'Snapshots to keep three times, Cron line four times, Copy Keeps twice, Copy Under for this server and another, Note, the commands, Folder Copies, Folder for this server and a host, Copy, '
+assert.equal(guides.length, 22, 'Snapshots to keep three times, Cron line four times, Copy Keeps twice, Copy Under for this server and another, Note, Convert New Folders, the commands, Folder Copies, Folder for this server and a host, Copy, '
   + 'Versions to keep and the footer; Replicate\'s repeat line and Send');
 assert.ok(schedules.includes(' placeholder="No note" value="n&quot;&lt;b&gt;&#039;"'), 'a note is text in its field');
 assert.ok(schedules.includes(' placeholder="such as docker stop nextcloud" value="b&quot;&lt;b&gt;&#039;"'), 'so is a command');

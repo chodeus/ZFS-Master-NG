@@ -46,9 +46,9 @@ function zfsmScheduleOwn($jobs, $zdataset, $kind = 'zfsmScheduleSnapshotsOnly') 
 }
 
 // Whether $job, a dataset's own schedule, is the one of its kind $jobs hold, but for what Save sets (the id, an hourly one's minute) and what
-// changes nothing a run can take: its note and commands.
+// changes nothing a run can take: its note, commands and Convert New Folders.
 function zfsmScheduleAsSaved($job, $jobs) {
-	$set = array('id' => 0, 'note' => 0, 'before' => 0, 'after' => 0) + ($job['every'] === 'hourly' ? array('minute' => 0) : array());
+	$set = array('id' => 0, 'note' => 0, 'before' => 0, 'after' => 0, 'convert' => 0) + ($job['every'] === 'hourly' ? array('minute' => 0) : array());
 	foreach (zfsmScheduleOwn($jobs, $job['dataset'], zfsmScheduleKindOf($job)) as $was) return array_diff_key($was, $set) == array_diff_key($job, $set);
 	return false;
 }
@@ -279,6 +279,7 @@ define('ZFSM_SCHEDULE_SNAPSHOT_GRACE', 3600);
 // Keep; logged, and given to $notify. 0, or 1 after a problem.
 function zfsmScheduleSnapshotRun($job, $jobs, $cfg, $now, $notify, $wait = ZFSM_SCHEDULE_COVER_WAIT) {
 	return zfsmScheduleLockedRun($job, 'ZFS Snapshot', 'Scheduled snapshots not taken: ', $notify, function() use ($job, $jobs, $cfg, $now, $notify, $wait) {
+		zfsmScheduleConvertRun($job, $notify);
 		$made = zfsmScheduleSnapshotsTaken($job, $jobs, $cfg, $now, $wait);
 		return zfsmScheduleSnapshotTell($job, $made[0], $made[1], $notify, 'ZFS Snapshot', false, $made[2] ?? null);
 	}, ZFSM_SCHEDULE_SNAPSHOT_GRACE, $now);

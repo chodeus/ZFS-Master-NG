@@ -476,6 +476,43 @@ $result = (function($post) {
 	return json_decode(ob_get_clean(), true);
 })(array('cmd' => 'convertdirectory', 'directory' => $target, 'pool' => 'tank', 'clone' => '1', 'stop' => $db.','.$web));
 check(array($result['succeeded'], $result['failed'], $result['said']) === array(array($target => 'Success'), array('container web' => $not.'Error response from daemon: cannot start container: web: address already in use'), array($say => 'db')) && $told() === $both, 'one that does not start: '.json_encode($result));
+// A schedule with Convert New Folders (zfsmScheduleConvertRun) stops any that use it, and tells it once: the next run has nothing new. It clones the first files of a pool only when its review
+// named the same Unraid.
+$notices = array();
+$notify = function($title, $text, $type, $news, $notice) use (&$notices) { $notices[] = array($title, $text, $type, $news); };
+file_put_contents($work.'/bclone', "1\n");
+$GLOBALS['zfsm_bclone_param'] = $work.'/bclone';
+putenv('ZFSM_TEST_BCLONE=enabled');
+$kept = zfsmConvertKept($target);
+$cloned = array();
+foreach (array('6.12', '', zfsmCloneTurnsOn('tank')) as $agreed) {
+	$contains($app);
+	@unlink($work.'/cloned');
+	shim('echo ran > '.escapeshellarg($work.'/cloned').'; exec /bin/cp "$@"', 'cp');
+	file_put_contents($work.'/docker/'.$db.'.run', '/bin/cp '.escapeshellarg($kept).' '.escapeshellarg($work.'/kept')."\n");
+	for ($i = 0; $i < 2; $i++) zfsmScheduleConvertRun(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => $agreed), $notify);
+	$cloned[] = file_exists($work.'/cloned');
+	check($told() === $both && file_get_contents(dirname($mount).'/at') === $target && is_file($target.'/sub dir/file') && glob($root.'/*_zfsm_*') === array(), 'a schedule converts a folder that containers use: '.json_encode($notices));
+	list($path, , $dataset, $stopped) = json_decode(file_get_contents($work.'/kept'), true);
+	unlink($work.'/kept');
+	check(array($path, $dataset, array_column($stopped, 'name'), is_file($kept)) === array($target, 'tank/My Share', array('db', 'web'), false), 'which it stops is kept until they run again, in case it is killed: '.json_encode($stopped));
+	check($notices === array(array('ZFS Directory Convert', 'New folders of tank converted to datasets: My Share.', 'now', true)), 'and tells it once: '.json_encode($notices));
+	$notices = array();
+}
+// While another convert runs, the next run does it.
+$contains($app);
+$lock = zfsmJobLock($beside, false, LOCK_SH);
+$each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''), array($target));
+zfsmJobUnlock($lock);
+$waits = 'Schedule 0a1b2c3d: ZFS Directory Convert: another folder is being converted now, so the next run converts '.$target;
+check($each === array(array(), array(), false) && untouched($target, $mount, $root) && substr_count((string)@file_get_contents(zfsmLogFile()), $waits) === 1, 'beside another convert: '.json_encode($each));
+$each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''), array($target));
+check($told() === $both && $each === array(array('My Share'), array(), true), 'and then does: '.json_encode($each));
+check($cloned === array(false, false, true), 'cloned only as its review said: '.json_encode($cloned));
+unlink($work.'/shim/cp');
+unlink($work.'/bclone');
+unset($GLOBALS['zfsm_bclone_param']);
+putenv('ZFSM_TEST_BCLONE');
 drop_dataset($mount);
 exec('umount '.escapeshellarg($root));
 
@@ -847,7 +884,7 @@ $result = convertDirectory($target, 'tank', false);
 putenv('ZFSM_TEST_STOPPING');
 $kept = glob($root.'/*_zfsm_tmp_*');
 check(count($kept) === 1 && is_file($kept[0].'/sub dir/file') && is_file($target.'/sub dir/file')
-	&& $result['failed'] === array($target => 'The folder is a dataset now, with every file. The old folder could not be removed, or only in part: '.$kept[0]), 'a stop as the two swap: '.json_encode($result));
+	&& array($result['succeeded'], $result['failed']) === array(array($target => 0), array($kept[0] => 'The old folder could not be removed, or only in part. The dataset has every file')), 'a stop as the two swap: '.json_encode($result));
 // While the swap waits for one that keeps the dataset busy: not tried again.
 reset_tree($target, $mount, $root);
 $array('Started');
@@ -884,7 +921,7 @@ shim('exec '.escapeshellarg($real_rsync).' "$@"');
 shim('case "$*" in *--one-file-system*) '.$hang.';; esac; exec /bin/rm "$@"', 'rm');
 $end = $stopped(false);
 unlink($work.'/shim/rm');
-check(array_slice($end, 0, 3) === array(0, true, 'The folder is a dataset now, with every file. The old folder could not be removed, or only in part: '.$end[6]) && $end[6] !== '' && file_get_contents($target.'/sub dir/file') === 'payload', 'a stop during the removal: '.json_encode($end));
+check(array_slice($end, 0, 3) === array(0, true, 'The old folder could not be removed, or only in part. The dataset has every file') && $end[6] !== '' && file_get_contents($target.'/sub dir/file') === 'payload', 'a stop during the removal: '.json_encode($end));
 // Asked for once the array is stopping, it changes nothing; nor without its lock, which leaves nothing behind.
 shim('exec '.escapeshellarg($real_rsync).' "$@"');
 reset_tree($target, $mount, $root);
