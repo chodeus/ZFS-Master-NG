@@ -100,7 +100,7 @@ $run = function($record, $hand = false) use ($cfg, $work, $read, &$at) {
 	@unlink(zfsmLogFile());
 	file_put_contents(zfsmScheduleFile(), json_encode(array($record)));
 	$code = $hand ? zfsmScheduleRunByHand($record['id'], $cfg, $at) : zfsmScheduleRun($record['id'], $cfg, $at, 0);
-	$log = preg_filter('/^.*? Schedule 0a1b2c3d: /', '', file(zfsmLogFile(), FILE_IGNORE_NEW_LINES));
+	$log = preg_filter('/^.*? Schedule '.$record['id'].': /', '', file(zfsmLogFile(), FILE_IGNORE_NEW_LINES));
 	return array($code, array_values(preg_grep('/Directory Convert/', $log)), array_values(preg_grep('/converted/', $read('notify-detail.log'))), count(preg_grep('/^Scheduled snapshots of 2 of 2 /', $log)));
 };
 exec('rm -r '.escapeshellarg($app.'/films'));
