@@ -29,6 +29,7 @@ putenv('ZFSM_TEST_CALL_LOG='.$work.'/calls.log');
 $GLOBALS['zfsm_root'] = $work.'/root';
 mkdir($work.'/root/boot/config/plugins/zfs.master', 0700, true);
 mkdir($work.'/root/var/log', 0700, true);
+symlink('/proc', $work.'/root/proc');
 // Make Permanent drops the aside's schedules; update_cron does nothing.
 mkdir($work.'/root/usr/local/sbin', 0700, true);
 file_put_contents($work.'/root/usr/local/sbin/update_cron', "#!/bin/sh\nexit 0\n");
@@ -62,11 +63,11 @@ $token = $plan['token'] ?? '';
 unset($plan['token']);
 same(array('error' => '', 'dataset' => 'tank/data', 'snapshot' => 'tank/data@b', 'aside' => $aside, 'datasets' => array($aside, "$aside/kid", "$aside/kid/deep"),
 	'snapshots' => array("$aside@c", "$aside/kid@c"), 'reclaim' => 4096.0, 'unmark' => array('tank/data', 'tank/data/kid', 'tank/data/kid/deep'), 'release' => array(),
-	'marks' => array(), 'copies' => array(), 'by_hand' => array()), $plan, 'the plan of Make Permanent');
+	'marks' => array(), 'copies' => array(), 'by_hand' => array(), 'tops' => array($aside), 'used' => '', 'stops' => array()), $plan, 'the plan of Make Permanent');
 same(1, preg_match('/^[0-9a-f]{64}$/', $token), 'with a token');
 same(array(), array_values(preg_grep('/^(?!list |get |holds )/', $read('calls.log'))), 'zfs only read');
 $review = zfsmSwitchPermanentReview($aside);
-same(array('error', 'dataset', 'snapshot', 'aside', 'datasets', 'snapshots', 'reclaim', 'copies', 'by_hand', 'token'), array_keys($review), 'the review: all but the marks and holds');
+same(array('error', 'dataset', 'snapshot', 'aside', 'datasets', 'snapshots', 'reclaim', 'copies', 'by_hand', 'token', 'stop', 'vms', 'vm_seconds'), array_keys($review), 'the review: all but the marks and holds');
 same($token, $review['token'], 'with the same token');
 
 // The token changes with what goes and what it drops, not with the bytes it frees.
@@ -344,7 +345,8 @@ $left = $state();
 same(array(array("$aside/kid" => "cannot unmount '$path/kid': pool or dataset is busy. No process using it could be found; a reboot may clear a stale mount. Make Permanent again finishes it"),
 	$left), array($permanent("ZFSM_TEST_DESTROY_INUSE=$aside/kid")['failed'], $state()), 'one busy, said so');
 $zfs('mount', "$aside/kid");
-if (!is_dir($work.'/root/proc/self')) mkdir($work.'/root/proc/self', 0700, true);
+unlink($work.'/root/proc');
+mkdir($work.'/root/proc/self', 0700, true);
 file_put_contents($work.'/root/proc/self/mountinfo', '');
 @unlink($work.'/calls.log');
 $answer = $permanent("ZFSM_TEST_DESTROY_HELD=$aside/kid");

@@ -31,6 +31,7 @@ putenv('ZFSM_TEST_CALL_LOG='.$work.'/calls.log');
 $GLOBALS['zfsm_root'] = $work.'/root';
 mkdir($work.'/root/boot/config/plugins/zfs.master', 0700, true);
 mkdir($work.'/root/var/log', 0700, true);
+symlink('/proc', $work.'/root/proc');
 $pool = function($file, $lines) use ($work) { file_put_contents($work.'/pool/'.$file, $lines ? implode("\n", $lines)."\n" : ''); };
 $add = function($file, $lines) use ($work) { file_put_contents($work.'/pool/'.$file, implode("\n", $lines)."\n", FILE_APPEND); };
 $read = function($name) use ($work) { return is_file($work.'/'.$name) ? file($work.'/'.$name, FILE_IGNORE_NEW_LINES) : array(); };
@@ -56,11 +57,11 @@ unset($plan['token']);
 same(array('error' => '', 'dataset' => 'tank/data', 'aside' => "tank/data-switched-$day-2", 'switched' => array('tank/data', 'tank/data/kid', 'tank/data/kid/deep'),
 	'across' => array('tank/data/layer' => 'mounted legacy', 'tank/data/nob' => 'no snapshot b', 'tank/data/nob/under' => 'a dataset above it is left out', 'tank/data/shut' => 'locked', 'tank/data/vol' => 'a volume'),
 	'props' => array('tank/data' => array('compression' => 'zstd', 'zfs.master:takeover' => '1690000000'), 'tank/data/kid' => array('recordsize' => '1048576'), 'tank/data/kid/deep' => array()),
-	'mounted' => array('tank/data', 'tank/data/kid', 'tank/data/kid/deep', 'tank/data/nob', 'tank/data/nob/under'), 'key' => '', 'keyed' => array(), 'sharing' => array()), $plan, 'the plan of a switch of tank/data to b');
+	'mounted' => array('tank/data', 'tank/data/kid', 'tank/data/kid/deep', 'tank/data/nob', 'tank/data/nob/under'), 'key' => '', 'keyed' => array(), 'sharing' => array(), 'tops' => array('tank/data'), 'used' => '', 'stops' => array()), $plan, 'the plan of a switch of tank/data to b');
 same(array(1, array()), array(preg_match('/^[0-9a-f]{64}$/', $token), array_values(preg_grep('/^(?!list |get )/', $read('calls.log')))), 'a token, and zfs only read');
 // The review: the plan but the properties, the mounts and what in it uses its key, which stay in the backend; its token is the plan's, the same on each read of the same pool.
 $review = zfsmSwitchReview('tank/data@b', $now);
-same(array(array('error', 'dataset', 'aside', 'switched', 'across', 'key', 'sharing', 'token'), $token), array(array_keys($review), $review['token']), 'the review has no properties');
+same(array(array('error', 'dataset', 'aside', 'switched', 'across', 'key', 'sharing', 'token', 'stop', 'vms', 'vm_seconds'), $token), array(array_keys($review), $review['token']), 'the review has no properties');
 // The token binds what the review showed: which go back, which move across, and the aside's name.
 mkdir(ZFSM_PREVIEW_ROOT."/tank/data-switched-$day-2", 0700, true);
 same("tank/data-switched-$day-3", zfsmSwitchPlan('tank/data@b', $now)['aside'], 'a path in use under the previews: the next name');

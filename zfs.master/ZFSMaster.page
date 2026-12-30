@@ -1085,12 +1085,11 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		  Swal2.fire(Object.assign({
 			  title: '<strong>Switch Back<br>'+escapeHtml(review.dataset || aside)+'</strong>',
 			  icon: review.error ? 'error' : 'warning',
-			  html: zfsmSwitchHtml(review, true),
 			  showConfirmButton: !review.error,
 			  confirmButtonText: 'Switch Back',
 			  showCancelButton: true
-		  }, zfsmSwitchKeyOptions(review))).then((result) => {
-			  if (result.isConfirmed) postSwitchRun('Switch Back', 'it switched back', {cmd: 'switchback', zdataset: aside, token: review.token, passphrase: zfsmSwitchPassphrase(review, result)});
+		  }, zfsmSwitchOptions(review, zfsmSwitchHtml(review, true), 'dataset or its old data', 'the switch back'))).then((result) => {
+			  if (result.isConfirmed) postSwitchRun('Switch Back', 'it switched back', {cmd: 'switchback', zdataset: aside, token: review.token, passphrase: zfsmSwitchPassphrase(review, result), stop: zfsmStopsSent(review)});
 		  });
 	  });
   }
@@ -1098,15 +1097,14 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
   // Make Permanent of an aside (zfsmSwitchPermanentReview); the run checks the review's token.
   function makePermanent(aside) {
 	  zfsmFetchReview('<?=$urlzmadmin?>', {cmd: 'previewpermanent', zdataset: aside}, function(review) {
-		  Swal2.fire({
+		  Swal2.fire(Object.assign({
 			  title: '<strong>Make Permanent<br>'+escapeHtml(review.dataset || aside)+'</strong>',
 			  icon: review.error ? 'error' : 'warning',
-			  html: zfsmSwitchPermanentHtml(review),
 			  showConfirmButton: !review.error,
 			  confirmButtonText: 'Make Permanent',
 			  showCancelButton: true
-		  }).then((result) => {
-			  if (result.isConfirmed) postSwitchRun('Make Permanent', 'it was made permanent', {cmd: 'makepermanent', zdataset: aside, token: review.token});
+		  }, zfsmSwitchOptions(review, zfsmSwitchPermanentHtml(review), 'old data', 'Make Permanent'))).then((result) => {
+			  if (result.isConfirmed) postSwitchRun('Make Permanent', 'it was made permanent', {cmd: 'makepermanent', zdataset: aside, token: review.token, stop: zfsmStopsSent(review)});
 		  });
 	  });
   }
@@ -1274,12 +1272,11 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		  Swal2.fire({title: title, icon: 'error', html: escapeHtml(preview.error || 'The convert cannot start.')});
 		  return;
 	  }
-	  const stop = Object.keys({...preview.stop, ...preview.vms});
 	  Swal2.fire({
 		  title: title,
 		  icon: 'warning',
 		  html: zfsmConvertHtml(preview),
-		  ...zfsmStopsOptions(preview, 'convert'),
+		  ...zfsmStopsOptions(preview, 'the convert', 'again'),
 		  showConfirmButton: true,
 		  confirmButtonText: 'Convert',
 		  showCancelButton: true
@@ -1287,7 +1284,7 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		  if (result.isConfirmed) {
 			  // The copy is over once this is answered, whether or not its stop message arrived; a connection that drops ends the request sooner.
 			  // A failed copy may have removed the dataset it made, so the rows are read again.
-			  $.post('<?=$urlzmadmin?>',{cmd: 'convertdirectory', directory: directory, pool: pool, clone: preview.clones ? 1 : 0, stop: stop.join(',')}, function(data) {
+			  $.post('<?=$urlzmadmin?>',{cmd: 'convertdirectory', directory: directory, pool: pool, clone: preview.clones ? 1 : 0, stop: zfsmStopsSent(preview)}, function(data) {
 				Swal2.fire({
 					title: 'Convert Result',
 					icon: 'info',

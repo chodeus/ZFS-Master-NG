@@ -12,8 +12,7 @@ define('ZFSM_SWITCH_BACK_FIRST', 'Switch back first');
 define('ZFSM_SWITCH_TREE', array('list', '-H', '-r', '-t', 'filesystem,volume', '-o', 'name,type,keystatus,readonly,'.ZFSM_PREVIEW_MARK.','.ZFSM_SWITCH_MARK.',mounted,encryptionroot,mountpoint'));
 
 // A switch to $snapshot on $now's day: 'dataset', 'aside', 'switched' (parents first), 'across' (with why), 'props' (zfsmSwitchCarried), 'mounted'
-// (those ZFS mounts, parents first), 'key' ('' when it is no encryption root, else 'prompt' when zfs asks for its key, or 'location'), 'token';
-// 'error' when it can't, or when anything uses it (zfsmDatasetUsers), as the switch unmounts it all.
+// (by ZFS, parents first), 'key' ('' for no encryption root, 'prompt' when zfs asks for it, or 'location'), 'token'; and zfsmSwitchUse's. 'error': it can't.
 function zfsmSwitchPlan($snapshot, $now) {
 	if (!zfsmValidSnapshotName($snapshot)) return array('error' => 'Invalid snapshot name');
 	list($zdataset, $name) = explode('@', $snapshot, 2);
@@ -31,13 +30,13 @@ function zfsmSwitchPlan($snapshot, $now) {
 	$carried = zfsmSwitchCarried($zdataset, $switched);
 	if (isset($carried['error'])) return $carried;
 	$key = $tree['rows'][$zdataset][6] !== $zdataset ? '' : ($carried['keylocation'] === 'prompt' ? 'prompt' : 'location');
-	$why = zfsmSwitchUsersWhy($zdataset, 'a switch');
-	if ($why !== '') return array('error' => $why);
+	$use = zfsmSwitchUse(array($zdataset), 'a switch');
+	if (isset($use['error'])) return $use;
 	$keyed = $key === '' ? array('keyed' => array(), 'sharing' => array()) : zfsmSwitchKeyed($zdataset, array($zdataset), 'a switch');
 	if (isset($keyed['error'])) return $keyed;
 	$others = array_merge(array($aside['name']), array_map(function($child) use ($across) { return $child.': '.$across[$child]; }, array_keys($across)), $keyed['sharing']);
 	return array('error' => '', 'dataset' => $zdataset, 'aside' => $aside['name'], 'switched' => $switched, 'across' => $across, 'props' => $carried['props'],
-		'mounted' => zfsmSwitchMounted($tree['rows']), 'key' => $key) + $keyed + array('token' => zfsmImpactToken($snapshot, 'switch', $switched, $others));
+		'mounted' => zfsmSwitchMounted($tree['rows']), 'key' => $key) + $keyed + $use + array('token' => zfsmImpactToken($snapshot, 'switch', $switched, $others));
 }
 
 // Of $root's key, which $what unloads: 'keyed', each filesystem in the trees of $tops using it; 'sharing', each mounted elsewhere using it or below one of
@@ -58,16 +57,10 @@ function zfsmSwitchKeyed($root, $tops, $what) {
 		if (!$mine) $sharing[] = $name;
 	}
 	foreach ($sharing as $name) {
-		$why = zfsmSwitchUsersWhy($name, $what);
-		if ($why !== '') return array('error' => $name.' uses the key of '.$root.', which '.$what.' unloads. '.$why);
+		$why = zfsmSwitchUsersWhy($name, $what, zfsmSwitchUsers($name));
+		if ($why !== '') return array('error' => $name.' uses the key of '.$root.', which '.$what.' unloads. '.$why, 'busy' => true);
 	}
 	return array('keyed' => $keyed, 'sharing' => $sharing);
-}
-
-// Why $what can't unmount $zdataset and each below it: who uses it (zfsmDatasetUsers), but its volumes, which move in use; '' when nobody does.
-function zfsmSwitchUsersWhy($zdataset, $what) {
-	$users = zfsmDatasetUsers($zdataset, '/proc', 3, false);
-	return $users ? $zdataset.' is in use, and '.$what.' unmounts it and each below it. Using it now: '.implode('; ', array_slice($users, 0, 10)).'. Stop them first' : '';
 }
 
 // Of $rows (ZFSM_SWITCH_TREE's), the names of those ZFS mounts: legacy ones are mount(8)'s; a volume's mounted is -.
@@ -77,21 +70,15 @@ function zfsmSwitchMounted($rows) {
 
 // What the switch's review shows of zfsmSwitchPlan: all but the properties it carries, what is mounted and what in it uses its key.
 function zfsmSwitchReview($snapshot, $now) {
-	return array_diff_key(zfsmSwitchPlan($snapshot, $now), array('props' => true, 'mounted' => true, 'keyed' => true));
+	return zfsmSwitchShown(zfsmSwitchPlan($snapshot, $now), array('props', 'mounted', 'keyed'));
 }
 
-// Switch: zfsmSwitchPlan's steps (zfsmSwitchSteps) under zfsmScheduleCopiesHold's replication locks, while $token is still the review's;
-// $passphrase loads the key of a dataset that is an encryption root again, when zfs asks for one.
-function zfsmSwitchRun($snapshot, $token, $now, $passphrase = '') {
+// Switch: zfsmSwitchPlan's steps (zfsmSwitchSteps), as zfsmSwitchReviewed runs them with $token and $stop; $passphrase loads the key of a dataset that
+// is an encryption root again, when zfs asks for one.
+function zfsmSwitchRun($snapshot, $token, $now, $passphrase = '', $stop = '') {
 	if (!zfsmValidSnapshotName($snapshot)) return zfsmFailure($snapshot, 'Invalid snapshot name');
-	$held = zfsmScheduleCopiesHold(explode('@', $snapshot, 2)[0]);
-	if (is_string($held)) return zfsmFailure($snapshot, 'Nothing was switched: '.$held);
-	try {
-		$plan = zfsmSwitchPlan($snapshot, $now);
-		if ($plan['error'] !== '') return zfsmFailure($snapshot, 'Nothing was switched: '.$plan['error']);
-		if (!is_string($token) || !hash_equals($plan['token'], $token)) return zfsmFailure($snapshot, 'What this would switch has changed since you reviewed it. Nothing was switched; please review it again.');
-		list($input, $why) = zfsmSwitchKeyCheck($plan, $passphrase, 'a switch must load its key again');
-		if ($why !== '') return zfsmFailure($snapshot, 'Nothing was switched: '.$why);
+	$words = array('what' => 'the switch', 'undone' => 'Nothing was switched', 'would' => 'this would switch', 'key' => 'a switch must load its key again');
+	return zfsmSwitchReviewed($snapshot, array(explode('@', $snapshot, 2)[0]), function() use ($snapshot, $now) { return zfsmSwitchPlan($snapshot, $now); }, $token, $stop, $words, function($plan, $input) use ($snapshot) {
 		$said = array();
 		$why = zfsmSwitchSteps(zfsmSwitchStepList($snapshot, $plan, $input), zfsmSwitchAfter($plan),
 			array('folders' => array(zfsmPreviewMountpoint($plan['aside'])), 'mounted' => array_merge($plan['mounted'], $plan['sharing']), 'back' => ''), $said);
@@ -100,9 +87,7 @@ function zfsmSwitchRun($snapshot, $token, $now, $passphrase = '') {
 		$where = zfsmPreviewUnmounted(array($plan['aside'])) === array(array(), '') ? ', at '.zfsmPreviewMountpoint($plan['aside']) : '';
 		return array('succeeded' => array($snapshot => 'Switched to '.$snapshot.'. What '.$plan['dataset'].' held until now is in '.$plan['aside'].$where
 			.'. Scheduled ZFS copies of each dataset switched wait until it is switched back or made permanent.'), 'failed' => array()) + ($said ? array('said' => array($snapshot => implode(' ', $said))) : array());
-	} finally {
-		array_map('zfsmJobUnlock', $held[0]);
-	}
+	}, $passphrase);
 }
 
 // What a switch mounts once its steps ran: each $plan had mounted, and the aside of each switched one, where the answer says it is: zfs set may not

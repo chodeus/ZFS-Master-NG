@@ -263,6 +263,8 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 	$shown = function($dataset) use ($answer) {
 		return array_map(function($row) { return preg_replace('/ at :[0-5][0-9]$/', ' at :MM', $row); }, zfsmTestScheduleRowsOf($answer['schedules_html'] ?? '', $dataset));
 	};
+	// What a switch's review says when nobody uses what it unmounts.
+	$nobody = array('stop' => array(), 'vms' => array(), 'vm_seconds' => 60);
 	$ok = array(
 		'previewreplicate' => ($answer['snapshots'] ?? null) === array('b', 'a') && ($answer['can_proceed'] ?? null) === true && ($answer['mode'] ?? '') === 'full'
 			&& !array_key_exists('warning', $answer) && !array_key_exists('encrypted', $answer) && ($answer['how'] ?? null) === '',
@@ -391,17 +393,17 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 			&& strpos(file_get_contents(getenv('ZFSM_TEST_REPL_DIR').'/datasets'), "tank/data-preview-b\tfilesystem\n") !== false,
 		// Switch's review: what goes back and where what it holds now goes, named for today; no properties, and nothing changed.
 		'previewswitch' => preg_match('/^[0-9a-f]{64}$/', (string)($answer['token'] ?? '')) === 1 && array_diff_key($answer, array('token' => true))
-			=== array('error' => '', 'dataset' => 'tank/data', 'aside' => 'tank/data-switched-'.date('Y-m-d'), 'switched' => array('tank/data'), 'across' => array(), 'key' => '', 'sharing' => array())
+			=== array('error' => '', 'dataset' => 'tank/data', 'aside' => 'tank/data-switched-'.date('Y-m-d'), 'switched' => array('tank/data'), 'across' => array(), 'key' => '', 'sharing' => array()) + $nobody
 			&& preg_grep('/^(?!list |get )/', file(getenv('ZFSM_TEST_CALL_LOG'), FILE_IGNORE_NEW_LINES)) === array(),
 		// Switch back's review: what goes back, and the preview that what it holds now becomes; nothing changed.
 		'previewswitchback' => preg_match('/^[0-9a-f]{64}$/', (string)($answer['token'] ?? '')) === 1 && array_diff_key($answer, array('token' => true))
 			=== array('error' => '', 'dataset' => 'tank/data', 'snapshot' => 'tank/data@b', 'aside' => 'tank/data-switched-2026-12-22', 'preview' => 'tank/data-preview-b',
-				'switched' => array('tank/data'), 'across' => array(), 'key' => '', 'sharing' => array())
+				'switched' => array('tank/data'), 'across' => array(), 'key' => '', 'sharing' => array()) + $nobody
 			&& preg_grep('/^(?!list |get )/', file(getenv('ZFSM_TEST_CALL_LOG'), FILE_IGNORE_NEW_LINES)) === array(),
 		// Make Permanent's review: the aside goes, what that frees; nothing changed.
 		'previewpermanent' => preg_match('/^[0-9a-f]{64}$/', (string)($answer['token'] ?? '')) === 1 && array_diff_key($answer, array('token' => true))
 			=== array('error' => '', 'dataset' => 'tank/data', 'snapshot' => 'tank/data@b', 'aside' => 'tank/data-switched-2026-12-22', 'datasets' => array('tank/data-switched-2026-12-22'),
-				'snapshots' => array(), 'reclaim' => 4096, 'copies' => array(), 'by_hand' => array())
+				'snapshots' => array(), 'reclaim' => 4096, 'copies' => array(), 'by_hand' => array()) + $nobody
 			&& preg_grep('/^(?!list |get )/', file(getenv('ZFSM_TEST_CALL_LOG'), FILE_IGNORE_NEW_LINES)) === array(),
 		// Switch back: what tank/data held before its switch back in its place, what it held until now a preview.
 		'switchback' => $answer === array('succeeded' => array('tank/data-switched-2026-12-22' => 'Switched tank/data back. What it held until now is in tank/data-preview-b, '

@@ -298,8 +298,7 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
 		Swal2.fire(options).then((result) => {
 			if (!result.isConfirmed) return;
 			showResult('Rollback Result', $.post('<?=$urlzmadmin?>',{cmd: 'rollbacksnapshot', 'snapshot': snapshot, 'destroy_newer': newer.length ? 1 : 0, 'token': preview.token, ...use.send, 'csrf_token': zfsm_csrf_token}));
-			// Its result takes this one's place.
-			if (use.send.stop) Swal2.fire({title: 'Rolling back', html: 'What uses the dataset stops first. This can take a few minutes, and a notification says when it is done.', showConfirmButton: false, allowOutsideClick: false, allowEscapeKey: false, didOpen: () => Swal2.showLoading()});
+			zfsmStopsWait('Rolling back', use.send.stop);
 		});
 	});
   }
@@ -380,15 +379,15 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
 		Swal2.fire(Object.assign({
 			title: '<strong>Switch to '+escapeHtml(snapshot)+'</strong>',
 			icon: review.error ? 'error' : 'warning',
-			html: zfsmSwitchHtml(review, false),
 			showConfirmButton: !review.error,
 			confirmButtonText: 'Switch',
 			showCancelButton: true
-		}, zfsmSwitchKeyOptions(review))).then((result) => {
+		}, zfsmSwitchOptions(review, zfsmSwitchHtml(review, false), 'dataset', 'the switch'))).then((result) => {
 			if (!result.isConfirmed) return;
 			const passphrase = zfsmSwitchPassphrase(review, result);
-			showResult('Switch Result', $.post('<?=$urlzmadmin?>', {cmd: 'switchsnapshot', snapshot: snapshot, token: review.token, passphrase: passphrase, csrf_token: zfsm_csrf_token}),
+			showResult('Switch Result', $.post('<?=$urlzmadmin?>', {cmd: 'switchsnapshot', snapshot: snapshot, token: review.token, passphrase: passphrase, stop: zfsmStopsSent(review), csrf_token: zfsm_csrf_token}),
 				answer => zfsmSwitchAnswer(answer, formatAnswer));
+			zfsmStopsWait('Switching', zfsmStopsSent(review));
 		});
 	});
   }

@@ -116,33 +116,50 @@ function zfsmConvertHtml(preview) {
 		? 'The files are cloned, which usually needs almost no extra space; a file that can\'t be cloned is copied, and needs free space for its copy.'
 		: 'The files are copied, not cloned, because '+(why[preview.blocker] || 'this pool has no block cloning')+', so the pool needs free space for a second copy while this runs.';
 	html += zfsmConvertTurnsOnHtml(preview.turns_on);
-	return html+zfsmStopsHtml(preview, 'folder', 'convert');
+	return html+zfsmStopsHtml(preview, 'folder', 'the convert', 'again');
 }
 
-// What has to stop for action, as it uses what (zfsmStopsOffer); '' for nothing.
-function zfsmStopsHtml(preview, what, action) {
+// What comes of what stops for action, for a VM and as the end of a dialog's tick, many: for more than one. then: it starts 'again', or only if its files
+// are 'kept'.
+function zfsmStopsThen(then, action, many) {
+	const starts = 'It starts again after '+action;
+	if (then === 'again') return {vm: starts+'.', tick: ', then start '+(many ? 'them' : 'it')+' again'};
+	return {vm: starts+', if its files are still there.', tick: ', then start '+(many ? 'again those whose files are still there' : 'it again if its files are still there')};
+}
+
+// What has to stop for action, as it uses what (zfsmStopsOffer); '' for nothing. then: zfsmStopsThen's.
+function zfsmStopsHtml(preview, what, action, then = 'kept') {
 	const stop = Object.values(preview.stop || {}), vms = Object.values(preview.vms || {});
 	const html = stop.length ? '<p id="zfsm-stops">The '+what+' is in use, so '+(stop.length > 1 ? 'these containers have' : 'this container has')+' to stop: <b>'+zfsmEscape(stop.join(', '))+'</b></p>' : '';
-	return vms.length ? html+zfsmVmRiskHtml((vms.length > 1 ? 'These VMs use the ' : 'This VM uses the ')+what+': '+vms.join(', '), preview.vm_seconds, action) : html;
+	return vms.length ? html+zfsmVmRiskHtml((vms.length > 1 ? 'These VMs use the ' : 'This VM uses the ')+what+': '+vms.join(', '), preview.vm_seconds, zfsmStopsThen(then, action).vm) : html;
 }
 
-// What action does to a VM that uses its folder or dataset, and what that can cost: forced off after seconds. more: its last words.
-function zfsmVmRiskHtml(heading, seconds, action, more = '') {
-	return zfsmAmberHtml('zfsm-stops-vms', heading, '<br>A VM is asked to shut down. One that still runs after '+Number(seconds)+' seconds is forced off, as if its power was cut: it loses what it has not saved, and its disk can be damaged. It starts again after the '+action+'.'+more);
+// What a shut down does to a VM, and what that can cost: forced off after seconds. then: what comes of it after.
+function zfsmVmRiskHtml(heading, seconds, then) {
+	return zfsmAmberHtml('zfsm-stops-vms', heading, '<br>A VM is asked to shut down. One that still runs after '+Number(seconds)+' seconds is forced off, as if its power was cut: it loses what it has not saved, and its disk can be damaged. '+then);
 }
 
-// A dialog's tick when something has to stop for action, which is stopped only once that is ticked.
-function zfsmStopsOptions(preview, action) {
+// A dialog's tick when something has to stop for action, which is stopped only once that is ticked. then: zfsmStopsThen's.
+function zfsmStopsOptions(preview, action, then = 'kept') {
 	const vms = Object.keys(preview.vms || {}).length, all = vms+Object.keys(preview.stop || {}).length;
 	if (!all) return {};
-	const them = all > 1 ? 'them' : 'it';
-	return zfsmTickFirst((vms ? 'I accept this risk. ' : '')+'Stop '+them+' for the '+action+', then start '+them+' again');
+	return zfsmTickFirst((vms ? 'I accept this risk. ' : '')+'Stop '+(all > 1 ? 'them' : 'it')+' for '+action+zfsmStopsThen(then, action, all > 1).tick);
+}
+
+// What a run sends as stop: the IDs of what its review (zfsmStopsOffer) said it stops.
+function zfsmStopsSent(review) {
+	return Object.keys({...review.stop, ...review.vms}).join(',');
+}
+
+// Shown from a popup, which has no row that says it, while what a run stops (zfsmStopsSent) stops: its result takes this one's place.
+function zfsmStopsWait(title, stop) {
+	if (stop) Swal2.fire({title, html: 'What uses the dataset stops first. This can take a few minutes, and a notification says when it is done.', showConfirmButton: false, allowOutsideClick: false, allowEscapeKey: false, didOpen: () => Swal2.showLoading()});
 }
 
 // What the Rollback dialog has for who uses the dataset (zfsmRollbackReview): its HTML, its tick, and what Rollback sends for that.
 function zfsmRollbackUse(preview) {
-	const stop = Object.keys({...preview.stop, ...preview.vms});
-	if (stop.length) return {html: zfsmStopsHtml(preview, 'dataset', 'rollback'), options: zfsmStopsOptions(preview, 'rollback'), send: {stop: stop.join(',')}};
+	const stop = zfsmStopsSent(preview);
+	if (stop) return {html: zfsmStopsHtml(preview, 'dataset', 'the rollback'), options: zfsmStopsOptions(preview, 'the rollback'), send: {stop}};
 	if (!preview.used) return {html: '', options: {}, send: {}};
 	const risk = '<br>A rollback puts back older content while a program uses it, and the program does not notice. What it writes after that can be lost or mixed with the older content. That damages a database, or the disk in a volume. Stop what uses the dataset first.';
 	// What starts with a bracket is what could not be looked at.
@@ -150,9 +167,9 @@ function zfsmRollbackUse(preview) {
 }
 
 // For a Swal2 dialog whose button stays greyed out until the tick text is set.
-function zfsmTickFirst(text) {
+function zfsmTickFirst(text, tick_in = '.swal2-checkbox input') {
 	return {input: 'checkbox', inputPlaceholder: text, didOpen: popup => {
-		const tick = popup.querySelector('.swal2-checkbox input'), button = popup.querySelector('.swal2-confirm');
+		const tick = popup.querySelector(tick_in), button = popup.querySelector('.swal2-confirm');
 		const sync = () => { button.disabled = !tick.checked; };
 		tick.addEventListener('change', sync);
 		sync();
@@ -207,16 +224,25 @@ function zfsmSwitchKeyOptions(review) {
 	return Object.assign(zfsmPassphraseOptions('Passphrase of '+review.dataset), {inputValidator: value => value ? undefined : 'Enter its passphrase'});
 }
 
+// The html and own options of the dialog of a Switch, a Switch Back or a Make Permanent, with html for its review: what of uses it stops for action behind a
+// tick (zfsmStopsOptions), and the passphrase box. A dialog has one input, so with both the tick is in the html.
+function zfsmSwitchOptions(review, html, of, action) {
+	const key = zfsmSwitchKeyOptions(review), stops = zfsmStopsOptions(review, action), shown = html+zfsmStopsHtml(review, of, action);
+	if (!key.input || !stops.input) return {html: shown, ...key, ...stops};
+	return {html: shown+'<p><label><input type="checkbox" id="zfsm-switch-stops"> '+zfsmEscape(stops.inputPlaceholder)+'</label></p>', ...key, didOpen: zfsmTickFirst('', '#zfsm-switch-stops').didOpen};
+}
+
 // What a Switch or Switch Back run sends as the passphrase: the one typed, when zfsmSwitchKeyOptions asked for it.
 function zfsmSwitchPassphrase(review, result) {
 	return review.key === 'prompt' ? result.value : '';
 }
 
-// A Switch, Switch Back or Make Permanent answer's dialog: its sentence, then in amber what failed beside it (Make Permanent's schedules not removed)
-// and what it left undone (said: a key still loaded); a failure, as fallback shows it.
+// A Switch, Switch Back or Make Permanent answer's dialog: its sentence and what runs again, then in amber what failed beside it (Make Permanent's schedules
+// not removed, a container not started) and what else it said (a key still loaded, a VM forced off); a failure, as fallback shows it.
 function zfsmSwitchAnswer(answer, fallback) {
 	const done = Object.values(answer.succeeded || {});
 	if (!done.length) return {icon: 'error', html: fallback(answer)};
-	const left = Object.entries(answer.failed || {}).map(([what, why]) => what+': '+why).concat(Object.values(answer.said || {}));
-	return {icon: left.length ? 'warning' : 'info', html: done.map(zfsmEscape).join('<br>')+left.map(text => zfsmAmberHtml('zfsm-switch-said', text, '')).join('')};
+	const again = what => / running again$/.test(what), said = Object.entries(answer.said || {}), line = ([what, text]) => what+': '+text;
+	const left = Object.entries(answer.failed || {}).map(line).concat(said.filter(([what]) => !again(what)).map(one => one[0] in answer.succeeded ? one[1] : line(one)));
+	return {icon: left.length ? 'warning' : 'info', html: done.concat(said.filter(([what]) => again(what)).map(line)).map(zfsmEscape).join('<br>')+left.map(text => zfsmAmberHtml('zfsm-switch-said', text, '')).join('')};
 }

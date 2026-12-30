@@ -46,7 +46,7 @@ function zfsmConvertInTurn($path, $dataset_name, $clone, $stops, $turn, &$ret) {
 // Writes down, before $stops are stopped for the folder of $turn's place, that they and those held are; '' when it could.
 function zfsmConvertKeep($turn, $stops) {
 	if (!$stops && !$turn->held) return '';
-	$why = zfsmStopsKeep($turn->place, 'convert', $turn->held + $stops);
+	$why = zfsmStopsKeep($turn->place, 'the convert', $turn->held + $stops);
 	if ($why !== '') return $why;
 	// Only now, as it names those held, and before this folder leaves its place.
 	if ($turn->kept !== '') @unlink($turn->kept);
@@ -69,11 +69,11 @@ function zfsmConvertRelease($turn, $path, &$ret) {
 	unset($turn->needs[$path]);
 	list($at, , $dataset_name) = $turn->place;
 	if ($at === $path && zfsmConvertAway(...$turn->place)) {
-		zfsmStopsStart($its, 'convert', $dataset_name, ZFSM_CONVERT_AWAY, $ret);
+		zfsmStopsStart($its, 'the convert', $dataset_name, ZFSM_CONVERT_AWAY, $ret);
 		$turn->held = array_diff_key($turn->held, $its);
 	}
 	$start = array_diff_key($turn->held, array_flip(array_merge(array(), ...array_values($turn->needs))));
-	zfsmStopsStart($start, 'convert', $dataset_name, '', $ret);
+	zfsmStopsStart($start, 'the convert', $dataset_name, '', $ret);
 	$turn->held = array_diff_key($turn->held, $start);
 	if ($turn->held || $turn->kept === '') return;
 	@unlink($turn->kept);
