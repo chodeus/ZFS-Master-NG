@@ -103,8 +103,8 @@ function zfsmConvertRunning($stops) {
 	return zfsmReadWithin(10, 'docker', array('ps', '-q', '--no-trunc'))['code'] === 0 ? $on + zfsmContainersRunning() : null;
 }
 
-// Starts what a convert which was killed left stopped, as a schedule's run begins: zfsmConvertStart's answer, by folder. What can't be started yet waits for
-// the next run, and so does all of it while any convert runs.
+// Starts what a convert which was killed left stopped, as a schedule's run begins: zfsmConvertStart's answer, by folder; a start that fails is told, not tried
+// again. It waits for the next run while Docker or virsh can't say what runs, or any convert runs.
 function zfsmConvertLeft() {
 	$files = glob(zfsmJobDir('convert').'/*.stopped') ?: array();
 	if (!$files) return array();
