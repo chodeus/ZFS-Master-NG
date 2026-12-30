@@ -87,8 +87,10 @@ putenv('ZFSM_TEST_MISSING_DATASET=tank/My Share');
 
 // Unmounts tank/My Share and forgets it.
 function drop_dataset($mount) {
-	$at = (string)@file_get_contents(dirname($mount).'/at');
-	if ($at !== '') exec('umount '.escapeshellarg($at).' 2>/dev/null');
+	foreach (array('/at', '/2/at') as $file) {
+		$at = (string)@file_get_contents(dirname($mount).$file);
+		if ($at !== '') exec('umount '.escapeshellarg($at).' 2>/dev/null');
+	}
 	exec('rm -rf '.escapeshellarg($mount).' '.escapeshellarg(dirname($mount)).'/*');
 	mkdir($mount);
 }
@@ -338,21 +340,25 @@ check(strpos(zfsmConvertUse($root.'/no such folder')[0], 'What uses this folder 
 // that uses the folder, '' for one that does not].
 $cgroups = '/sys/fs/cgroup/docker/';
 $running = array();
-$contains = function($containers) use ($uses, $target, $mount, $root, $work, $cgroups, &$running) {
+$adds = function($letter, $container) use ($uses, $work, $cgroups, &$running) {
+	list($as, $script) = $container;
+	$id = str_repeat($letter, 64);
+	file_put_contents($work.'/docker/'.$id, $as."\n");
+	touch($work.'/docker/'.$id.'.up');
+	if ($script === '') return;
+	list($process, $pid) = $uses($script);
+	if (!is_dir($cgroups.$id)) mkdir($cgroups.$id, 0755, true);
+	check(file_put_contents($cgroups.$id.'/cgroup.procs', $pid) !== false, 'test needs a cgroup of its own');
+	file_put_contents($work.'/docker/'.$id.'.pid', $pid."\n");
+	$running[$id] = $process;
+};
+// $second: another folder there is.
+$contains = function($containers, $second = '') use ($adds, $target, $mount, $root, $work) {
 	reset_tree($target, $mount, $root);
+	if ($second !== '') fill($second);
 	exec('rm -rf '.escapeshellarg($work.'/docker').'/*');
 	file_put_contents($work.'/docker/sees', $target.'/sub dir/file');
-	foreach ($containers as $letter => list($as, $script)) {
-		$id = str_repeat($letter, 64);
-		file_put_contents($work.'/docker/'.$id, $as."\n");
-		touch($work.'/docker/'.$id.'.up');
-		if ($script === '') continue;
-		list($process, $pid) = $uses($script);
-		if (!is_dir($cgroups.$id)) mkdir($cgroups.$id, 0755, true);
-		check(file_put_contents($cgroups.$id.'/cgroup.procs', $pid) !== false, 'test needs a cgroup of its own');
-		file_put_contents($work.'/docker/'.$id.'.pid', $pid."\n");
-		$running[$id] = $process;
-	}
+	foreach ($containers as $letter => $container) $adds($letter, $container);
 	$GLOBALS['zfsm_feed'] = array();
 };
 // Ends them, and gives what fixtures/docker was told to stop and start.
@@ -502,12 +508,129 @@ foreach (array('6.12', '', zfsmCloneTurnsOn('tank')) as $agreed) {
 // While another convert runs, the next run does it.
 $contains($app);
 $lock = zfsmJobLock($beside, false, LOCK_SH);
-$each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''), array($target));
+$began = microtime(true);
+$each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''), 2);
+$waited = microtime(true) - $began;
 zfsmJobUnlock($lock);
-$waits = 'Schedule 0a1b2c3d: ZFS Directory Convert: another folder is being converted now, so the next run converts '.$target;
-check($each === array(array(), array(), false) && untouched($target, $mount, $root) && substr_count((string)@file_get_contents(zfsmLogFile()), $waits) === 1, 'beside another convert: '.json_encode($each));
-$each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''), array($target));
+$waits = 'Schedule 0a1b2c3d: ZFS Directory Convert: another folder is being converted now, so the next run converts the new folders';
+check($each === array(array(), array(), false) && untouched($target, $mount, $root) && substr_count((string)@file_get_contents(zfsmLogFile()), $waits) === 1 && $waited >= 1 && $waited < 10, 'beside another convert, after a wait: '.json_encode(array($each, $waited)));
+$each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''));
 check($told() === $both && $each === array(array('My Share'), array(), true), 'and then does: '.json_encode($each));
+// One that ends within the wait is waited for.
+$contains($app);
+$pipes = array();
+$other = proc_open(array('flock', '-s', $beside, 'sleep', '1'), array(), $pipes);
+for ($i = 0; $i < 100 && ($lock = zfsmJobLock($beside, false)); $i++) {
+	zfsmJobUnlock($lock);
+	usleep(10000);
+}
+$each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''));
+proc_close($other);
+check($lock === false && $told() === $both && $each === array(array('My Share'), array(), true), 'or does once that one is done: '.json_encode($each));
+// What it waited for may have changed what uses a folder, or have converted it: neither is told as the folder's fault.
+file_put_contents($work.'/each.php', '<?php require '.var_export(realpath(__DIR__.'/../zfs.master/backend/ZFSMOperations.php'), true).'; echo json_encode(zfsmScheduleConvertEach(array("id" => "0a1b2c3d", "dataset" => "tank", "convert" => "")));');
+$meanwhile = function($does) use ($work) {
+	@unlink(zfsmLogFile());
+	$turn = zfsmConvertTurn(true);
+	$pipes = array();
+	$run = proc_open(array(PHP_BINARY, '-n', $work.'/each.php'), array(1 => array('pipe', 'w')), $pipes);
+	usleep(1500000);
+	check(proc_get_status($run)['running'], 'the run must wait');
+	$does($turn);
+	$last = buildArrayRet();
+	zfsmConvertTurnEnd($turn, $last);
+	$each = json_decode(stream_get_contents($pipes[1]), true);
+	proc_close($run);
+	return $each;
+};
+$contains(array());
+$each = $meanwhile(function() use ($adds, $app) { foreach ($app as $letter => $container) $adds($letter, $container); });
+check($told() === $both && $each === array(array('My Share'), array(), true), 'containers that started during the wait are stopped: '.json_encode($each));
+$contains(array());
+$each = $meanwhile(function($turn) use ($target) { check(convertDirectory($target, 'tank', false, '', $turn)['failed'] === array(), 'the convert it waits for'); });
+check($each === array(array(), array(), false) && !preg_grep('/ Schedule 0a1b2c3d: /', @file(zfsmLogFile()) ?: array()) && is_file($target.'/sub dir/file'), 'a folder converted during the wait is none of its own: '.json_encode($each));
+// Folders in a row that need the same container have it stopped once; one that no folder to come needs starts in between.
+$above = 'mount --bind "$2" "$3" && mount --make-private "$3"';
+$row = array('a' => array($app['a'][0], $above), 'b' => $app['b'], 'c' => array('false false bridge 2026-12-01T00:00:02Z cache', 'mount --bind "$1" "$3"'));
+$two = array($target, $target.' 2');
+putenv('ZFSM_TEST_MISSING_DATASET=tank/My Share,tank/My Share 2');
+@unlink(zfsmLogFile());
+$contains($row, $two[1]);
+$adds('d', array('false false bridge 2026-11-01T00:00:00Z old', 'mount --bind "$1 2" "$3"'));
+// As cache starts, and then db: each .stopped file there is.
+foreach (array('c', 'a') as $letter) file_put_contents($work.'/docker/'.str_repeat($letter, 64).'.run', 'cat '.escapeshellarg($work.'/state/convert').'/*.stopped > '.escapeshellarg($work.'/kept-'.$letter)."\n");
+$each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''));
+$log = array_map(function($line) { return explode(',', $line)[0]; }, $told());
+check($each === array(array('My Share', 'My Share 2'), array(), true) && $log === array('stop -t 10 web', 'stop -t 10 db', 'stop -t 10 cache', 'start cache', 'stop -t 10 old', 'start old', 'start db', 'start web') && is_file($two[1].'/sub dir/file'), 'two folders in a row: '.json_encode(array($each, $log)));
+$left = array_map(function($letter) use ($work) {
+	$kept = json_decode((string)@file_get_contents($work.'/kept-'.$letter), true);
+	return array($kept[0] ?? '', array_column($kept[3] ?? array(), 'name'));
+}, array('c', 'a'));
+check($left === array(array($target, array('db', 'cache', 'web')), array($two[1], array('old', 'db', 'web'))) && glob($work.'/state/convert/*.stopped') === array(), 'those stopped are written down until they run again, for the folder in turn: '.json_encode($left));
+$again = array_values(preg_filter('/^.*? Schedule 0a1b2c3d: ZFS Directory Convert: Containers running again: /', '', file(zfsmLogFile(), FILE_IGNORE_NEW_LINES)));
+check($again === array('cache', 'old, db, web'), 'the log says which run again, and when: '.json_encode($again));
+// One whose name no dataset can have needs none stopped, so its run is one beside others.
+$movies = $target.' (4K)';
+$contains($app, $movies);
+$adds('d', array('false false bridge 2026-11-01T00:00:00Z old', 'mount --bind "$1 (4K)" "$3"'));
+$needs = zfsmConvertNeeds(array($movies, $target), 'tank');
+$stops = zfsmConvertUse($movies)[1];
+check($told() === array() && $stops !== array() && $needs === array($movies => array(), $target => array($db, $web)), 'which containers each needs stopped: '.json_encode($needs));
+// The first left away from its place: all that are stopped stay so, as Docker would make an empty folder there.
+$contains($row, $two[1]);
+putenv('ZFSM_TEST_SWAP=taken');
+$each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''));
+putenv('ZFSM_TEST_SWAP');
+$log = array_map(function($line) { return explode(',', $line)[0]; }, $told());
+check($each[0] === array() && $log === array('stop -t 10 web', 'stop -t 10 db', 'stop -t 10 cache') && array_intersect_key($each[1], array('container db' => 0, 'container cache' => 0, 'container web' => 0)) === array_fill_keys(array('container db', 'container cache', 'container web'), $not.'The folder is not in its place'), 'a folder away: '.json_encode(array($each, $log)));
+zfsmScheduleConvertForget('tank');
+// The second refused before anything is stopped for it, with the first's containers held: the next run tries it again.
+$contains($row, $two[1]);
+shim('case "$*" in *"My Share 2"*) printf "9999999999999999\t%s\n" "$5"; exit 0 ;; esac; exec /usr/bin/du "$@"', 'du');
+$each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''));
+unlink($work.'/shim/du');
+$told();
+check($each[0] === array('My Share') && array_keys($each[1]) === array($two[1]) && strpos($each[1][$two[1]], 'waits for Run Now') === false
+	&& json_decode(file_get_contents(zfsmScheduleConvertFile('tank')), true) === array(md5($two[1]) => false), 'the second has no room: '.json_encode($each));
+zfsmScheduleConvertForget('tank');
+// Only those that use a folder that is away: another that is stopped for a folder to come starts after that one.
+$contains($app);
+$ids = array('db' => $db, 'cache' => str_repeat('c', 64));
+$adds('c', array('false false bridge 2026-12-01T00:00:02Z cache', ''));
+$turn = zfsmConvertTurn(true, array($target => array($db), '/later' => array($ids['cache'])));
+$turn->held = zfsmContainersToStop(array_values($ids));
+zfsmContainersStop($turn->held);
+$turn->needs[$target][] = $web;
+$turn->place = array($target, $target.' 2', 'tank/My Share');
+fill($target.' 2');
+$answers = array(buildArrayRet(), buildArrayRet());
+zfsmConvertRelease($turn, $target, $answers[0]);
+$waiting = array_column($turn->held, 'name');
+zfsmConvertRelease($turn, '/later', $answers[1]);
+zfsmConvertTurnEnd($turn, $answers[1]);
+$log = $told();
+check(array_keys($answers[0]['failed']) === array('container db', 'container web') && $waiting === array('cache') && $answers[1]['said'] === array($say => 'cache') && end($log) === 'start cache, its folder there', 'one that does not use it: '.json_encode(array($answers, $waiting, $log)));
+// Folders that no container uses are converted beside another convert; one that is used by now waits for the next run.
+$contains(array());
+$lock = zfsmJobLock($beside, false, LOCK_SH);
+$each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''), 0);
+zfsmJobUnlock($lock);
+check($each === array(array('My Share'), array(), true), 'beside another convert: '.json_encode($each));
+$turn = zfsmConvertTurn(false, array($target => array()));
+$contains($app);
+$result = convertDirectory($target, 'tank', true, '', $turn);
+$last = buildArrayRet();
+zfsmConvertTurnEnd($turn, $last);
+check($told() === array() && $last === buildArrayRet() && strpos($result['failed'][$target], $its) !== false && untouched($target, $mount, $root), 'and none is stopped beside one: '.json_encode($result));
+// One that a program holds as well: its containers start as soon as it is refused, and it is tried again.
+$contains(array_slice($row, 0, 2), $two[1]);
+list($program) = $uses('cd "$1 2"', false);
+$each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''));
+proc_terminate($program);
+proc_close($program);
+check(array($each[0], array_keys($each[1]), $each[2]) === array(array('My Share'), array($two[1]), true) && $told() === $both
+	&& json_decode(file_get_contents(zfsmScheduleConvertFile('tank')), true) === array(md5($two[1]) => false), 'the second in use: '.json_encode($each));
+putenv('ZFSM_TEST_MISSING_DATASET=tank/My Share');
 check($cloned === array(false, false, true), 'cloned only as its review said: '.json_encode($cloned));
 unlink($work.'/shim/cp');
 unlink($work.'/bclone');
@@ -922,6 +1045,17 @@ shim('case "$*" in *--one-file-system*) '.$hang.';; esac; exec /bin/rm "$@"', 'r
 $end = $stopped(false);
 unlink($work.'/shim/rm');
 check(array_slice($end, 0, 3) === array(0, true, 'The old folder could not be removed, or only in part. The dataset has every file') && $end[6] !== '' && file_get_contents($target.'/sub dir/file') === 'payload', 'a stop during the removal: '.json_encode($end));
+// Between two folders of a schedule's run: the second stays as it is, and the containers held for it are named.
+shim('exec '.escapeshellarg($real_rsync).' "$@"');
+$array('Started');
+putenv('ZFSM_TEST_MISSING_DATASET=tank/My Share,tank/My Share 2');
+$contains($row, $two[1]);
+file_put_contents($work.'/docker/'.str_repeat('c', 64).'.run', $stopping."\n");
+$each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''));
+putenv('ZFSM_TEST_MISSING_DATASET=tank/My Share');
+$log = array_map(function($line) { return explode(',', $line)[0]; }, $told());
+check($each === array(array('My Share'), array('container db' => $not.'The array is stopping', 'container web' => $not.'The array is stopping'), true) && $log === array('stop -t 10 web', 'stop -t 10 db', 'stop -t 10 cache', 'start cache')
+	&& glob($work.'/state/convert/*.stopped') === array() && is_file($two[1].'/sub dir/file'), 'a stop between two folders: '.json_encode(array($each, $log)));
 // Asked for once the array is stopping, it changes nothing; nor without its lock, which leaves nothing behind.
 shim('exec '.escapeshellarg($real_rsync).' "$@"');
 reset_tree($target, $mount, $root);

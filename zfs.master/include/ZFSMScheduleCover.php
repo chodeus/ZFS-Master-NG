@@ -248,10 +248,12 @@ function zfsmScheduleLeaveOutWrong($job) {
 function zfsmScheduleLeaveOutBy($job, $zdataset) {
 	if (empty($job['leave_out'])) return null;
 	$top = explode('/', $zdataset)[1] ?? null;
-	if ($top === null) return null;
-	foreach ($job['leave_out'] as $name) {
-		if ($name === $top || (substr($name, -1) === '*' && zfsmStartsWith($top, substr($name, 0, -1)))) return $name;
-	}
+	return $top === null ? null : zfsmLeaveOutMatch($job['leave_out'], $top);
+}
+
+// The first of $names (Leave Out's) that $what is: its own, or one with a * at the end that starts it; null when none is.
+function zfsmLeaveOutMatch($names, $what) {
+	foreach ($names as $name) if ($name === $what || (substr($name, -1) === '*' && zfsmStartsWith($what, substr($name, 0, -1)))) return $name;
 	return null;
 }
 
@@ -306,8 +308,8 @@ function zfsmScheduleLeaveOutSaid($job, $jobs, $listed) {
 }
 
 // Leave Out as Settings' field shows it, and its list row after "Leaves out".
-function zfsmLeaveOutField($job) {
-	return implode(', ', $job['leave_out'] ?? array());
+function zfsmLeaveOutField($job, $key = 'leave_out') {
+	return implode(', ', $job[$key] ?? array());
 }
 
 // What following $job means when it is a default that leaves out $zdataset as a pool's own dataset or by Leave Out, $none saying

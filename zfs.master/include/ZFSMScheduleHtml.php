@@ -131,6 +131,12 @@ function zfsmScheduleRemoveButton($job, $jobs, $what, $dataset, $to, $when) {
 	return zfsmScheduleIconButton('Remove', 'trash', array('id' => $job['id'], 'dataset' => $dataset, 'what' => $what, 'then' => zfsmScheduleRemoveThen($job, $jobs)), 'zfsmScheduleRemoveDialog');
 }
 
+// The lines under Dataset in $job's row: what it leaves out, and what it does beside its snapshots; '' for one it has not.
+function zfsmScheduleDatasetLines($job) {
+	return array(empty($job['leave_out']) ? '' : 'Leaves out '.zfsmLeaveOutField($job), zfsmScheduleCommandsOf($job) ? 'Runs commands around its snapshots' : '',
+		isset($job['convert']) ? 'Converts new folders' : '', empty($job['convert_out']) ? '' : 'Leaves out folders '.zfsmLeaveOutField($job, 'convert_out'));
+}
+
 // Settings' rows of $job, one of $jobs, in a tbody of its own: its cells, with what else it does as notes under Dataset and Copy To and
 // how its last run ended under Last Run, and its buttons; then a line across for each warning.
 function zfsmScheduleRowHtml($job, $jobs, $cfg, $now) {
@@ -146,7 +152,7 @@ function zfsmScheduleRowHtml($job, $jobs, $cfg, $now) {
 	$last = zfsmScheduleLastLines($job, $now);
 	// A name may break after each / rather than widen its column past Keep's.
 	$name = function($name) { return str_replace('/', '/<wbr>', zfsmHtml($name)); };
-	$cells = '<td><span class="zfsm-sched-what">'.zfsmHtml($what).'</span></td><td>'.$name($dataset).$lines(array(empty($job['leave_out']) ? '' : 'Leaves out '.zfsmLeaveOutField($job), zfsmScheduleCommandsOf($job) ? 'Runs commands around its snapshots' : ''), $note).'</td>'
+	$cells = '<td><span class="zfsm-sched-what">'.zfsmHtml($what).'</span></td><td>'.$name($dataset).$lines(zfsmScheduleDatasetLines($job), $note).'</td>'
 		.'<td>'.$name($to).$lines(array(($job['remake'] ?? false) ? 'Makes its copy again if it is gone' : '', ($job['replace'] ?? false) ? 'Replaces its copy if it no longer matches' : ''), $note).'</td>'
 		.'<td>'.zfsmHtml($when).'</td><td>'.$lines(array_slice($last, 0, 1)).$lines(array_slice($last, 1), $note).'</td><td>'.$lines($keep).'</td><td class="zfsm-sched-buttons"><div>'.$buttons.'</div></td>';
 	$warnings = array();
