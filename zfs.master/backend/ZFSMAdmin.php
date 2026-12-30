@@ -76,6 +76,12 @@ function zfsmReturnAnswer($ret, $title, $success_text, $failed_text, $unraid_not
 	echo zfsmJson($answer, JSON_UNESCAPED_SLASHES);
 }
 
+// zfsmReturnAnswer for a run that stops the containers and VMs with the IDs in $stop, '' for none, for $what ('the rollback'): as that can take minutes, it is
+// told by a notification too. One that was done can still name a container that stays off.
+function zfsmReturnStops($answer, $what, $title, $success_text, $failed_text, $stop) {
+	zfsmReturnAnswer($answer, $title, $success_text, $answer['succeeded'] ? 'Look at this after '.$what : $failed_text, $stop !== '');
+}
+
 // A dry run can still block on a slow pool, so it shares the inventory time limit.
 function zfsmWithReadLimit($read) {
 	return zfsmWithDeadline(45, $read);
@@ -387,8 +393,7 @@ try {
 			$blocked = zfsmPostString('destroy_newer') === '1' ? zfsmRequireDestructiveMode($zfsm_cfg, $snapshot) : null;
 			$stop = zfsmPostString('stop');
 			$answer = $blocked ?? zfsmRollbackReviewed($snapshot, zfsmPostString('destroy_newer'), zfsmPostString('token'), $stop, zfsmPostString('in_use') === '1');
-			// One that stops containers or VMs can take minutes, so it is told too.
-			zfsmReturnAnswer($answer, ZFSM_ROLLBACK_TITLE, 'Snapshot rolled back successfully', $answer['succeeded'] ? 'Look at this after a rollback' : 'Unable to rollback snapshot', $stop !== '');
+			zfsmReturnStops($answer, 'the rollback', ZFSM_ROLLBACK_TITLE, 'Snapshot rolled back successfully', 'Unable to rollback snapshot', $stop);
 			break;
 
 		case 'renamesnapshot':
@@ -416,17 +421,23 @@ try {
 
 		case 'switchsnapshot':
 			$snapshot = zfsmPostString('snapshot');
-			zfsmReturnAnswer(zfsmSwitchRun($snapshot, zfsmPostString('token'), time(), zfsmPostString('passphrase')), 'ZFS Snapshot Switch', 'Switched to the snapshot', 'Unable to switch to the snapshot');
+			$stop = zfsmPostString('stop');
+			$answer = zfsmSwitchRun($snapshot, zfsmPostString('token'), time(), zfsmPostString('passphrase'), $stop);
+			zfsmReturnStops($answer, 'the switch', ZFSM_SWITCH_TITLES['the switch'], 'Switched to the snapshot', 'Unable to switch to the snapshot', $stop);
 			break;
 
 		case 'switchback':
-			zfsmReturnAnswer(zfsmSwitchBackRun(zfsmPostString('zdataset'), zfsmPostString('token'), time(), zfsmPostString('passphrase')), 'ZFS Snapshot Switch Back', 'Switched back', 'Unable to switch back');
+			$stop = zfsmPostString('stop');
+			$answer = zfsmSwitchBackRun(zfsmPostString('zdataset'), zfsmPostString('token'), time(), zfsmPostString('passphrase'), $stop);
+			zfsmReturnStops($answer, 'the switch back', ZFSM_SWITCH_TITLES['the switch back'], 'Switched back', 'Unable to switch back', $stop);
 			break;
 
 		case 'makepermanent':
 			$aside = zfsmPostString('zdataset');
 			$blocked = zfsmRequireDestructiveMode($zfsm_cfg, $aside);
-			zfsmReturnAnswer($blocked ?? zfsmSwitchPermanentRun($aside, zfsmPostString('token')), 'ZFS Make Permanent', 'Made permanent', 'Unable to make permanent');
+			$stop = zfsmPostString('stop');
+			$answer = $blocked ?? zfsmSwitchPermanentRun($aside, zfsmPostString('token'), $stop);
+			zfsmReturnStops($answer, 'Make Permanent', ZFSM_SWITCH_TITLES['Make Permanent'], 'Made permanent', 'Unable to make permanent', $stop);
 			break;
 
 		case 'discardpreview':

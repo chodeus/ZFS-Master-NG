@@ -334,13 +334,13 @@ const rollDialog = () => {
     box: rolling.window.getComputedStyle(row).display !== 'none' && row.textContent.trim(), ticked: row.querySelector('input').checked, off: rolling.window.Swal2.getConfirmButton().disabled};
 };
 const rollSent = {cmd: 'rollbacksnapshot', snapshot: 'tank/data@a', destroy_newer: 0, token: 't', csrf_token: 'token'};
-const vmRisk = 'A VM is asked to shut down. One that still runs after 60 seconds is forced off, as if its power was cut: it loses what it has not saved, and its disk can be damaged. It starts again after the rollback.';
+const vmRisk = 'A VM is asked to shut down. One that still runs after 60 seconds is forced off, as if its power was cut: it loses what it has not saved, and its disk can be damaged. It starts again after the rollback, if its files are still there.';
 const openRisk = 'A rollback puts back older content while a program uses it, and the program does not notice. What it writes after that can be lost or mixed with the older content. That damages a database, or the disk in a volume. Stop what uses the dataset first.';
 const idle = {stops: undefined, vms: undefined, used: undefined, box: false, ticked: false, off: false};
 for (const [use, dialog, sends, waits] of [
   [{}, {}, {}, false],
-  [{used: 'container db has it mounted', stop: {aa: '<b>db', bb: 'web (on the network of <b>db)'}}, {stops: 'The dataset is in use, so these containers have to stop: <b>db, web (on the network of <b>db)', box: 'Stop them for the rollback, then start them again'}, {stop: 'aa,bb'}, true],
-  [{used: 'VM <b>Deb', vms: {cc: '<b>Deb'}}, {vms: 'This VM uses the dataset: <b>Deb'+vmRisk, box: 'I accept this risk. Stop it for the rollback, then start it again'}, {stop: 'cc'}, true],
+  [{used: 'container db has it mounted', stop: {aa: '<b>db', bb: 'web (on the network of <b>db)'}}, {stops: 'The dataset is in use, so these containers have to stop: <b>db, web (on the network of <b>db)', box: 'Stop them for the rollback, then start again those whose files are still there'}, {stop: 'aa,bb'}, true],
+  [{used: 'VM <b>Deb', vms: {cc: '<b>Deb'}}, {vms: 'This VM uses the dataset: <b>Deb'+vmRisk, box: 'I accept this risk. Stop it for the rollback, then start it again if its files are still there'}, {stop: 'cc'}, true],
   [{used: 'process <b>rsync (pid 7) is using /mnt/tank/data'}, {used: 'In use now: process <b>rsync (pid 7) is using /mnt/tank/data'+openRisk, box: 'I accept this risk. Roll back while it is in use'}, {in_use: 1}, false],
   [{used: '(stopped looking after 10 seconds, there may be more)'}, {used: 'Could not check all that may use it: (stopped looking after 10 seconds, there may be more)'+openRisk, box: 'I accept this risk. Roll back while it is in use'}, {in_use: 1}, false],
 ]) {
@@ -448,7 +448,7 @@ const switched = await switchRun(switchReview, {succeeded: {'tank/data@a': 'Swit
 assert.deepEqual(switched.reviewed, {title: 'Switch to tank/data@a', body: 'tank/data goes back to this snapshot. What it holds now is kept in tank/data-switched-2026-12-24, outside your shares. '
   + 'Switch Back on the Main tab returns it; Make Permanent there destroys it.These go back to the snapshot too:tank/data/kidThese move across unchanged:tank/data/vm (a volume)'
   + 'Scheduled ZFS copies of each dataset switched wait until you switch back or make it permanent.', icon: 'warning', button: 'Switch', passphrase: false}, 'the review, with no passphrase box');
-assert.deepEqual(switched.sent, [{url: '/zfsm-admin', cmd: 'switchsnapshot', snapshot: 'tank/data@a', token: 'reviewed', passphrase: '', csrf_token: 'token'}], 'Switch sends the review\'s token');
+assert.deepEqual(switched.sent, [{url: '/zfsm-admin', cmd: 'switchsnapshot', snapshot: 'tank/data@a', token: 'reviewed', passphrase: '', stop: '', csrf_token: 'token'}], 'Switch sends the review\'s token');
 assert.deepEqual([switched.result.title, switched.result.body, switched.result.icon, switched.said], ['Switch Result', 'Switched to tank/data@a. What tank/data held until now is in tank/data-switched-2026-12-24.', 'info', null], 'and shows the answer');
 const keyed = await switchRun({...switchReview, switched: ['tank/data'], across: [], key: 'prompt', sharing: ['tank/other']}, {succeeded: {'tank/data@a': 'Switched to tank/data@a.'}, failed: [],
   said: {'tank/data@a': 'The key of tank/data could not be unloaded, so tank/data-switched-2026-12-24 still opens after Lock, until a reboot: dataset is busy.'}}, ' spaced at both ends ');
@@ -457,6 +457,32 @@ assert.deepEqual([keyed.reviewed.body, keyed.reviewed.passphrase], ['tank/data g
   ['password', 'Passphrase of tank/data']], 'an encryption root zfs asks the key of: its passphrase box');
 assert.deepEqual([keyed.sent.map(post => post.passphrase), keyed.result.icon, keyed.said], [[' spaced at both ends '], 'warning',
   ' The key of tank/data could not be unloaded, so tank/data-switched-2026-12-24 still opens after Lock, until a reboot: dataset is busy.'], 'the passphrase as typed; the key left loaded, in amber');
+// What uses it stops behind a tick, in the text where the passphrase has the dialog's own box; the button waits for it, Enter in that box too.
+const stopping = {...switchReview, switched: ['tank/data'], across: [], stop: {aa: '<b>db'}, vms: {cc: '<b>Deb'}, vm_seconds: 60};
+const stopTick = 'I accept this risk. Stop them for the switch, then start again those whose files are still there';
+const switchRisk = 'This VM uses the dataset: <b>DebA VM is asked to shut down. One that still runs after 60 seconds is forced off, as if its power was cut: it loses what it has not saved, and its disk can be damaged. It starts again after the switch, if its files are still there.';
+for (const [key, own] of [['', '.swal2-checkbox input'], ['prompt', '#zfsm-switch-stops']]) {
+  const switching = switchPage({...stopping, key}), find = selector => switching.window.document.querySelector(selector), button = switching.window.Swal2.getConfirmButton;
+  const said = () => [find('#zfsm-stops').textContent, find('#zfsm-stops-vms').textContent.trim(), find(own).closest('label').textContent.trim(), find(own).checked, button().disabled];
+  switching.window.switchSnapshot('tank/data@a');
+  await switching.settle();
+  assert.deepEqual([said(), Boolean(switching.dialog().passphrase)], [['The dataset is in use, so this container has to stop: <b>db', switchRisk, stopTick, false, true], key !== ''], 'what stops, its tick and the passphrase box '+key);
+  if (key) switching.input().value = 'secret';
+  if (key) switching.input().dispatchEvent(new switching.window.KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+  switching.window.Swal2.clickConfirm();
+  await switching.settle();
+  assert.equal(switching.posted.length, 1, 'nothing is sent before it is ticked');
+  find(own).click();
+  assert.equal(button().disabled, false, 'ticked, it can go');
+  switching.window.Swal2.clickConfirm();
+  await switching.settle();
+  assert.deepEqual(switching.posted.slice(1).map(post => [post.stop, post.passphrase]), [['aa,cc', key && 'secret']], 'what Switch sends');
+  assert.deepEqual([switching.dialog().title, switching.window.Swal2.isLoading()], ['Switching', true], 'and that it can take a while');
+  switching.runs[0].resolve(JSON.stringify({succeeded: {'tank/data@a': 'Switched.'}, failed: {'container <b>db': 'It was stopped'}, said: {'VMs running again': '<b>Deb', 'VMs forced off': '<b>Deb', 'tank/data@a': 'The key'}}));
+  await switching.settle();
+  assert.deepEqual([switching.dialog().title, switching.dialog().icon, find('.swal2-html-container').firstChild.textContent, find('.swal2-html-container').childNodes[2].textContent, [...switching.window.document.querySelectorAll('#zfsm-switch-said')].map(said => said.textContent.trim()), switching.window.Swal2.isLoading()],
+    ['Switch Result', 'warning', 'Switched.', 'VMs running again: <b>Deb', ['container <b>db: It was stopped', 'VMs forced off: <b>Deb', 'The key'], false], 'its result: what runs again, then in amber what does not and what else to know');
+}
 const failedSwitch = await switchRun(switchReview, {succeeded: [], failed: {'tank/data@a': 'Nothing was switched: tank/data is busy'}});
 assert.deepEqual([failedSwitch.result.body, failedSwitch.result.icon], ['  tank/data@a: Nothing was switched: tank/data is busy', 'error'], 'a failure, as an error');
 

@@ -37,5 +37,5 @@ function zfsmRollbackReviewed($snapshot, $destroy_newer, $token, $stop = '', $in
 	if (!$reviewed) return zfsmFailure($snapshot, 'Nothing was rolled back: what uses it has changed since you reviewed it, so please review it again. '.zfsmUsingNow(array($used), false));
 	if (!$stops) return $rollback();
 	// A schedule may take a snapshot while they stop, so what it would remove is looked at again.
-	return zfsmStopsAround($snapshot, $dataset, 'rollback', 'Nothing was rolled back', $stops, function() use ($dataset) { return zfsmRollbackUse($dataset)[0]; }, $rollback);
+	return zfsmStopsAround($snapshot, array($dataset), 'the rollback', 'Nothing was rolled back', $stops, function() use ($dataset) { return zfsmRollbackUse($dataset)[0]; }, $rollback);
 }

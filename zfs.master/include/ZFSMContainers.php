@@ -85,12 +85,46 @@ function zfsmContainersStop($containers, &$asked = array()) {
 	return '';
 }
 
-// Starts $containers (zfsmContainersToStop) again; the name of each that did not start => why. By name: Unraid's Update makes a stopped container
-// anew, under another ID, and leaves it stopped.
-function zfsmContainersStart($containers) {
-	$failed = array();
-	$last = array_key_last($containers);
-	foreach ($containers as $id => $container) {
+// Of $containers, each that would write to an empty folder now (zfsmMapLost), or may: its name => why it is not started. $mounts: the mount points before.
+function zfsmContainersLost($containers, $mounts) {
+	if (!$containers || !$mounts) return array();
+	$gone = array_diff($mounts, array_column(zfsmMountinfoRows((string)@file_get_contents(zfsmStatePath('/proc/self/mountinfo'))), 3));
+	$lost = array_fill_keys(array_column($containers, 'name'), 'Docker did not say which folders it maps, and one of them may be gone');
+	foreach (zfsmLines(zfsmReadWithin(60, 'docker', array_merge(array('container', 'inspect', '--format', '{{.Name}} {{json .Mounts}}'), array_column($containers, 'name')))['output']) as $line) {
+		list($name, $maps) = explode(' ', ltrim($line, '/'), 2) + array(1 => '');
+		$maps = json_decode($maps, true);
+		if (!is_array($maps)) continue;
+		unset($lost[$name]);
+		foreach ($maps as $map) {
+			$away = zfsmMapLost($map['Source'] ?? '', $mounts, $gone);
+			if ($away !== '') $lost[$name] = $away.' is not in its place, so it would write to an empty folder there';
+		}
+	}
+	return $lost;
+}
+
+// What a container that maps the folder $source, by that path or through /mnt/user, would find empty: one of $gone, the mount points of $mounts no longer
+// mounted, or $source itself in one that is, which Docker makes anew; '' for nothing. One in a preview counts only for who maps a folder of it, as it may go.
+function zfsmMapLost($source, $mounts, $gone) {
+	// A tmpfs has none.
+	if ($source === '') return '';
+	foreach ($mounts as $mount) {
+		$views = array_merge(array($mount), preg_filter('/^/', '/mnt/user', zfsmShareViews(array($mount))));
+		$in = zfsmUnderAny($source, $views);
+		$holds = !zfsmUnderAny($mount, array(ZFSM_PREVIEW_ROOT)) && array_filter($views, function($view) use ($source) { return zfsmUnderAny($view, array($source)); });
+		if (($in || $holds) && in_array($mount, $gone, true)) return $mount;
+		// Each folder at a pool's root is a share.
+		if (($in || (dirname($mount) === '/mnt' && zfsmUnderAny($source, array('/mnt/user')))) && !file_exists($source)) return $source;
+	}
+	return '';
+}
+
+// Starts $containers (zfsmContainersToStop) again but those of $failed, name => why; adds each that did not start. By name: Unraid's Update makes a stopped
+// container anew, under another ID, and leaves it stopped.
+function zfsmContainersStart($containers, $failed = array()) {
+	$start = array_filter($containers, function($container) use ($failed) { return !isset($failed[$container['name']]); });
+	$last = array_key_last($start);
+	foreach ($start as $id => $container) {
 		$why = zfsmArrayStopping() ? 'The array is stopping' : zfsmContainersDocker(array('start'), array($container['name']), $containers);
 		if ($why !== '') {
 			$failed[$container['name']] = $why;

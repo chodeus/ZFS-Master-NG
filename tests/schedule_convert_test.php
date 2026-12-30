@@ -245,7 +245,7 @@ $leave = function() use ($work, $id, $kept, $there, $app) {
 	exec('rm -rf '.escapeshellarg($work.'/docker').'/*');
 	foreach (array('a' => 'db', 'b' => 'web') as $letter => $name) file_put_contents($work.'/docker/'.$id($letter), 'false false bridge 2026-12-01T00:00:00Z '.$name."\n");
 	touch($work.'/docker/'.$id('b').'.up');
-	file_put_contents($kept, zfsmJson(array($app.'/films', $app.'/films_zfsm_tmp_20261230010203', 'tank/app/films', array($id('a') => array('name' => 'db') + $there, $id('b') => array('name' => 'web') + $there), 'convert')));
+	file_put_contents($kept, zfsmJson(array($app.'/films', $app.'/films_zfsm_tmp_20261230010203', 'tank/app/films', array($id('a') => array('name' => 'db') + $there, $id('b') => array('name' => 'web') + $there), 'the convert', array())));
 };
 $log = function() use ($work, $read) { return $read('docker/log'); };
 $leave();
@@ -258,7 +258,7 @@ $run($job);
 same(array(array(), true), array($log(), is_file($kept)), 'nor while any convert goes on');
 zfsmJobUnlock($lock);
 $ran = $run($job);
-same(array(array('start db'), false, array('ZFS Directory Convert: Containers running again: db'), array('normal: A convert of '.$app.'/films was cut short with containers or VMs stopped.')),
+same(array(array('start db'), false, array('ZFS Directory Convert: Containers running again: db'), array('normal: The convert of '.$app.'/films was cut short with containers or VMs stopped.')),
 	array($log(), is_file($kept), $ran[1], array_values(preg_grep('/cut short/', $read('notify-detail.log')))), 'else the one that is stopped starts, and it is said');
 // And VMs, once libvirt answers, which one with none does not wait for.
 $uuid = function($letter) { return preg_replace('/^(.{8})(.{4})(.{4})(.{4})/', '$1-$2-$3-$4-', str_repeat($letter, 32)); };
@@ -272,7 +272,7 @@ $leave();
 $run($job);
 same(array(array('start db'), false), array($log(), is_file($kept)), 'one that stopped no VM');
 exec('rm -rf '.escapeshellarg($work.'/docker').'/*');
-file_put_contents($kept, zfsmJson(array($app.'/films', $app.'/films_zfsm_tmp_20261230010203', 'tank/app/films', $its, 'convert')));
+file_put_contents($kept, zfsmJson(array($app.'/films', $app.'/films_zfsm_tmp_20261230010203', 'tank/app/films', $its, 'the convert', array())));
 $run($job);
 same(array(array(), true), array($log(), is_file($kept)), 'VMs, not before libvirt answers');
 unlink($work.'/vms/down');
@@ -288,6 +288,6 @@ unlink($work.'/docker/down');
 $leave();
 file_put_contents($work.'/docker/'.$id('a').'.start', "address already in use\n");
 $ran = $run($job);
-same(array(false, array('warning: A convert of '.$app.'/films was cut short with containers or VMs stopped. Not started again: container db.')), array(is_file($kept), array_values(preg_grep('/cut short/', $read('notify-detail.log')))), 'or why it does not');
+same(array(false, array('warning: The convert of '.$app.'/films was cut short with containers or VMs stopped. Not started again: container db.')), array(is_file($kept), array_values(preg_grep('/cut short/', $read('notify-detail.log')))), 'or why it does not');
 
 echo "schedule convert tests passed\n";

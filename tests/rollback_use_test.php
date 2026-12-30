@@ -47,48 +47,14 @@ symlink('../../zd0', $root.'/dev/zvol/tank/vm');
 $server = array('60 45 0:48 / /mnt/zfsm-pool rw shared:16 - zfs tank rw', '61 60 0:49 / /mnt/zfsm-pool/app rw shared:17 - zfs tank/app rw', '62 61 0:50 / /mnt/zfsm-pool/app/db rw shared:18 - zfs tank/app/db rw',
 	'63 61 0:51 / /mnt/zfsm-pool/app/.zfs/snapshot/old ro shared:19 - zfs tank/app@old ro', '64 45 0:52 / /mnt/user rw shared:20 - fuse.shfs shfs rw');
 
-$id = function($letter) { return str_repeat($letter, 64); };
-$uuid = function($letter) { return preg_replace('/^(.{8})(.{4})(.{4})(.{4})/', '$1-$2-$3-$4-', str_repeat($letter, 32)); };
-$own = readlink('/proc/self/ns/mnt');
-// One process of $proc: $has 'open' (files) and 'mounts' (its own namespace's; none: the server's), 'comm', 'cgroup' and 'cmdline'. Pids above Linux's pid_max.
-$process = function($number, $has) use ($proc, $own) {
-	$base = $proc.'/'.(4194400 + $number);
-	mkdir($base.'/ns', 0777, true);
-	mkdir($base.'/fd');
-	symlink(isset($has['mounts']) ? 'mnt:['.(4026990000 + $number).']' : $own, $base.'/ns/mnt');
-	foreach ($has['open'] ?? array() as $fd => $file) symlink($file, $base.'/fd/'.($fd + 3));
-	if (isset($has['mounts'])) file_put_contents($base.'/mountinfo', implode("\n", $has['mounts'])."\n");
-	foreach (array('comm' => "app\n", 'cgroup' => "0::/\n", 'cmdline' => '') as $file => $else) file_put_contents($base.'/'.$file, $has[$file] ?? $else);
-	return $base;
-};
-$in_container = function($letter, $mounts, $open = array()) use ($id) {
-	return array('cgroup' => '0::/docker/'.$id($letter)."\n", 'mounts' => array_merge(array('90 80 0:94 / / rw - overlay overlay rw'), $mounts), 'open' => $open);
-};
-$in_vm = function($letter, $open) use ($uuid) { return array('comm' => "qemu-system-x86\n", 'cmdline' => implode("\0", array('/usr/bin/qemu-system-x86_64', '-name', 'guest=Debian,debug-threads=on', '-uuid', $uuid($letter), '')), 'open' => $open); };
+require __DIR__.'/fixtures/stops_server.php';
 $app_mount = '91 90 0:49 / /config rw - zfs tank/app rw';
 
 // The server afresh, with $processes on it, each container (letter => its line in fixtures/docker) and VM (in fixtures/virsh) running.
-$has = function($processes, $containers = array(), $vms = array()) use ($work, $proc, $server, $marks, $process, $id, $uuid) {
-	exec('rm -rf '.implode(' ', array_map(function($folder) use ($work) { return escapeshellarg($work.'/'.$folder).'/*'; }, array('docker', 'vms', 'root/proc', 'state/convert'))).' '.escapeshellarg($work.'/titles').' '.escapeshellarg($work.'/notified'));
-	mkdir($proc.'/self');
-	file_put_contents($proc.'/self/mountinfo', implode("\n", $server)."\n");
+$has = function($processes, $containers = array(), $vms = array()) use ($work, $server, $marks, $serves) {
+	$serves($server, $processes, $containers, $vms);
 	file_put_contents($work.'/pool/marks', $marks);
-	foreach ($containers as $letter => $container) {
-		file_put_contents($work.'/docker/'.$id($letter), $container."\n");
-		touch($work.'/docker/'.$id($letter).'.up');
-	}
-	foreach ($vms as $letter => $vm) file_put_contents($work.'/vms/'.$uuid($letter), $vm."\n");
-	foreach ($processes as $number => $one) $process($number, $one);
-	$GLOBALS['zfsm_feed'] = array();
 };
-// As the one with $beside (its file in fixtures/docker or fixtures/virsh) ends, $script runs, then process $number is gone.
-$ends = function($beside, $number, $script = '') use ($work, $proc, &$children) {
-	$gone = $script.' rm -rf '.escapeshellarg($proc.'/'.(4194400 + $number)).';';
-	$children[] = $child = proc_open(array('sh', '-c', 'trap '.escapeshellarg($gone.' exit').' TERM; echo ready; while :; do sleep 0.05; done'), array(1 => array('pipe', 'w')), $pipes);
-	same("ready\n", fgets($pipes[1]), 'the process that ends it started');
-	file_put_contents($work.'/'.$beside.'.pid', proc_get_status($child)['pid']."\n");
-};
-$log = function() use ($work) { return is_file($work.'/docker/log') ? file($work.'/docker/log', FILE_IGNORE_NEW_LINES) : array(); };
 $left = function() use ($work) { return preg_replace('/\t.*/', '', file($work.'/pool/marks', FILE_IGNORE_NEW_LINES)); };
 $all = array('tank/app@old', 'tank/app@new', 'tank/vm@old');
 $back = array('tank/app@old', 'tank/vm@old');
@@ -188,7 +154,21 @@ same(array($done, array(), array('Containers running again' => 'db, web')), arra
 same(array(array('stop -t 10 web', 'stop -t 10 db', 'start db', 'start web'), $back), array($log(), $left()), 'in that order');
 same($marks !== file_get_contents($work.'/marks-at-start'), true, 'rolled back before the first starts');
 list($subject, $away, $dataset, $stops, $what) = json_decode(file_get_contents($work.'/kept'), true);
-same(array('tank/app', '', 'tank/app', array('db', 'web'), 'rollback', array()), array($subject, $away, $dataset, array_column($stops, 'name'), $what, glob($work.'/state/convert/*.stopped')), 'what it stops is kept until they run again');
+same(array('tank/app', '', 'tank/app', array('db', 'web'), 'the rollback', array()), array($subject, $away, $dataset, array_column($stops, 'name'), $what, glob($work.'/state/convert/*.stopped')), 'what it stops is kept until they run again');
+
+// A folder at the pool's root is a share too: who maps one that the snapshot lacks stays off, by either path.
+mkdir('/mnt/user/plain');
+foreach (array('/mnt/zfsm-pool/plain/newer', '/mnt/user/plain/newer', '/mnt/user/plain') as $source) {
+	$has(array($in_container('a', array('91 90 0:52 /plain /data rw - fuse.shfs shfs rw'))), array('a' => $db));
+	file_put_contents($work.'/pool/marks', "tank@old\t5\t10\n");
+	file_put_contents($work.'/docker/'.$id('a').'.maps', json_encode(array(array('Type' => 'bind', 'Source' => $source))));
+	$ends('docker/'.$id('a'), 0);
+	$answer = $rolls($id('a'), false, 'tank@old');
+	$there = $source === '/mnt/user/plain';
+	same(array(array('tank@old' => 0), $there ? array() : array('container db' => 'It was stopped for the rollback and is not started again: '.$source.' is not in its place, so it would write to an empty folder there'), $there ? array('stop -t 10 db', 'start db') : array('stop -t 10 db')),
+		array($answer['succeeded'], $answer['failed'], $log()), 'a rollback of the pool\'s own dataset, for a container that maps '.$source);
+}
+rmdir('/mnt/user/plain');
 
 // Refused, with nothing stopped and nothing rolled back: what uses it is not what its review said it stops, or changed since.
 $changed = 'Nothing was rolled back: what uses it has changed since you reviewed it, so please review it again. Using it now: ';
@@ -241,12 +221,6 @@ same(array(array('tank/app@old' => 'Nothing was rolled back: the array is stoppi
 $array('Started');
 
 // As the page asks for it: the review, then a VM that does not shut down in time, forced off and told of whatever came of the rollback.
-$posts = function($post) use ($root) {
-	$run = '(function($given) { list($GLOBALS["zfsm_root"], $GLOBALS["docroot"], $_POST) = $given; $docroot = $_SERVER["DOCUMENT_ROOT"] = getenv("ZFSM_TEST_DOCROOT"); require $docroot."/plugins/zfs.master/backend/ZFSMAdmin.php"; })(json_decode($argv[1], true));';
-	$output = shell_exec(implode(' ', array_map('escapeshellarg', array(PHP_BINARY, '-n', '-r', $run, '--', json_encode(array($root, $GLOBALS['docroot'], $post))))));
-	same(true, is_array($answer = json_decode((string)$output, true)), 'an answer that can be read: '.$output);
-	return $answer;
-};
 mkdir($root.'/boot/config', 0700, true);
 file_put_contents($root.'/boot/config/domain.cfg', "TIMEOUT=\"1\"\n");
 $has(array($in_vm('c', array('/dev/zd0'))), array(), array('c' => 'yes running Debian'));
@@ -266,9 +240,9 @@ same(array(array(), array('tank/app@new' => 'Success'), false), array($posts($po
 // A rollback that was killed: the next run of any schedule starts what it stopped, and says so.
 $has(array(), array('a' => $db));
 unlink($work.'/docker/'.$id('a').'.up');
-same('', zfsmStopsKeep(array('tank/app', '', 'tank/app'), 'rollback', array($id('a') => array('name' => 'db', 'level' => 0, 'place' => PHP_INT_MAX, 'wait' => 0, 'on' => '', 'keeps' => true, 'since' => ''))), 'what it stopped is kept');
+same('', zfsmStopsKeep(array('tank/app', '', 'tank/app'), 'the rollback', array($id('a') => array('name' => 'db', 'level' => 0, 'place' => PHP_INT_MAX, 'wait' => 0, 'on' => '', 'keeps' => true, 'since' => ''))), 'what it stopped is kept');
 $told = array();
 zfsmScheduleConvertLeft('0a1b2c3d', function($title, $text, $type, $news, $notice) use (&$told) { $told[] = array($title, $text, $type, $news, $notice[1]); });
-same(array(array('start db'), array(array('ZFS Snapshot Rollback', 'A rollback of tank/app was cut short with containers or VMs stopped.', 'now', true, array('Containers running again: db'))), array()),
+same(array(array('start db'), array(array('ZFS Snapshot Rollback', 'The rollback of tank/app was cut short with containers or VMs stopped.', 'now', true, array('Containers running again: db'))), array()),
 	array($log(), $told, glob($work.'/state/convert/*.stopped')), 'and is started once');
 echo "rollback use tests passed\n";

@@ -536,7 +536,7 @@ async function confirm() {
   window.switchBack(asideName);
   await settle();
   await confirm();
-  assert.deepEqual([backs(), title(), said(), icon()], [[{cmd: 'switchback', zdataset: asideName, token: 'reviewed', passphrase: ''}], 'Switch Back Result',
+  assert.deepEqual([backs(), title(), said(), icon()], [[{cmd: 'switchback', zdataset: asideName, token: 'reviewed', passphrase: '', stop: ''}], 'Switch Back Result',
     'Switched tank/data back. What it held until now is in tank/data-preview-a.', 'info'], 'Switch Back sends the review\'s token and shows the answer');
   window.Swal2.close();
   await settle();
@@ -607,10 +607,29 @@ async function confirm() {
   const made = 'Made the switch to tank/data@a permanent: ' + asideName + ' is destroyed, and with it what tank/data held before the switch.';
   permanentAnswer = JSON.stringify({succeeded: {[asideName]: made}, failed: []});
   await confirm();
-  assert.deepEqual([permanents(), title(), said(), icon()], [[{cmd: 'makepermanent', zdataset: asideName, token: 'reviewed'}], 'Make Permanent Result', made, 'info'],
+  assert.deepEqual([permanents(), title(), said(), icon()], [[{cmd: 'makepermanent', zdataset: asideName, token: 'reviewed', stop: ''}], 'Make Permanent Result', made, 'info'],
     'Make Permanent sends the review\'s token and shows the answer');
   window.Swal2.close();
   await settle();
+  // What uses either stops behind a tick, and is sent; the row says that it stops, so no dialog waits.
+  for (const [open, run, answer, uses, what] of [
+    [() => { switchBackReview = {...switchBackReview, key: '', stop: {aa: 'db'}, vms: {}}; switchBackAnswer = null; window.switchBack(asideName); }, backs, text => { switchBackAnswer = text; }, 'dataset or its old data', 'the switch back'],
+    [() => { permanentReview = {...permanentReview, stop: {aa: 'db'}, vms: {}}; permanentAnswer = null; window.makePermanent(asideName); }, permanents, text => { permanentAnswer = text; }, 'old data', 'Make Permanent'],
+  ]) {
+    const before = run().length, box = () => popup().querySelector('.swal2-checkbox');
+    open();
+    await settle();
+    assert.deepEqual([window.document.getElementById('zfsm-stops').textContent, box().textContent.trim(), window.Swal2.getConfirmButton().disabled],
+      ['The ' + uses + ' is in use, so this container has to stop: db', 'Stop it for ' + what + ', then start it again if its files are still there', true], what + ': what stops');
+    await confirm();
+    assert.equal(run().length, before, 'nothing is sent before it is ticked');
+    box().querySelector('input').click();
+    await confirm();
+    assert.deepEqual([run().length, run().at(-1).stop, window.Swal2.isVisible()], [before + 1, 'aa', false], 'and ticked, what it stops is sent');
+    answer(JSON.stringify({succeeded: {[asideName]: made}, failed: []}));
+  }
+  switchBackReview = {...switchBackReview, stop: []};
+  permanentReview = {...permanentReview, stop: []};
   const permanentOutcome = async answer => {
     permanentAnswer = answer;
     window.makePermanent(asideName);
