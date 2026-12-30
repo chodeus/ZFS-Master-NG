@@ -16,6 +16,7 @@ $cases = array(
 	'rename_dataset' => array(array('cmd' => 'renamedataset', 'zdataset' => 'tank/data', 'newname' => 'tank/data2', 'force' => '0'), '0', '', 'blocked'),
 	'edit_property' => array(array('cmd' => 'editdatasetproperty', 'zdataset' => 'tank/data', 'property' => 'compression', 'value' => 'lz4'), '0', '', 'blocked'),
 	'convert' => array(array('cmd' => 'convertdirectory', 'directory' => '/mnt/tank/data', 'pool' => 'tank', 'clone' => '1', 'stop' => ''), '0', '', 'blocked'),
+	'preview_schedule_convert' => array(array('cmd' => 'previewscheduleconvert', 'zdataset' => 'tank/data'), '0', '', 'blocked'),
 	'make_permanent' => array(array('cmd' => 'makepermanent', 'zdataset' => 'tank/data', 'token' => 'stale'), '0', '', 'blocked'),
 	'edit_with_mode' => array(array('cmd' => 'editdatasetproperty', 'zdataset' => 'tank/data', 'property' => 'compression', 'value' => 'lz4'), '1', '', 'allowed'),
 	'rename_snapshot' => array(array('cmd' => 'renamesnapshot', 'snapshot' => 'tank/data@daily', 'newname' => 'weekly'), '0', '', 'allowed'),

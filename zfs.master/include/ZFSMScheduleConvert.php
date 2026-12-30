@@ -1,0 +1,151 @@
+<?php
+// Convert New Folders, a tick on a dataset's own schedule of snapshots or of copies under a dataset: each run, before it lists its datasets, turns each
+// plain folder directly in that dataset into a dataset (ZFSMConvert.php), so it takes the new ones too. 'convert' on the record: the Unraid its review
+// named for a pool that never cloned files (zfsmCloneTurnsOn), '' for none.
+
+// $job with the tick, $unraid as above, null without it. None with no repeat.
+function zfsmScheduleConvertSet($job, $unraid) {
+	return $unraid === null || !zfsmScheduleRepeats($job['every']) ? $job : $job + array('convert' => $unraid);
+}
+
+function zfsmScheduleConvertValid($job) {
+	if (!array_key_exists('convert', $job)) return true;
+	return is_string($job['convert']) && preg_match('/^(\d{1,3}\.\d{1,3})?$/D', $job['convert']) === 1 && zfsmScheduleOwnRepeats($job);
+}
+
+// The plain folders directly in $zdataset, in order: no link, dot folder, folder with something mounted on it or that is a dataset's place, or one a convert
+// made. None when the dataset is not mounted.
+function zfsmScheduleConvertFolders($zdataset) {
+	$mounts = zfsmFilesystemMounts();
+	list($at, $mounted) = $mounts[$zdataset] ?? array('', false);
+	$device = $mounted ? @stat($at)['dev'] ?? null : null;
+	if ($device === null) return array();
+	$places = array_flip(array_column($mounts, 0));
+	return array_values(array_filter(array_map(function($name) use ($at) { return $at.'/'.$name; }, @scandir($at) ?: array()), function($path) use ($places, $device) {
+		return basename($path)[0] !== '.' && !is_link($path) && is_dir($path) && !isset($places[$path]) && (@stat($path)['dev'] ?? null) === $device
+			&& preg_match('/_zfsm_(new|tmp)_\d{14}$/D', $path) !== 1;
+	}));
+}
+
+// Why a folder is left alone, short enough for a list: $why without what the Convert dialog tells someone to do about it.
+function zfsmScheduleConvertWhy($why) {
+	return str_replace(array(ZFSM_CONVERT_IN_USE, ZFSM_CONVERT_TURN), array('In use: ', 'Another folder was being converted, so the next run tries again'), $why);
+}
+
+// Save's review of a new tick: the folders its first run converts, the containers it stops for them (name => name), those it leaves alone (name => why),
+// and 'clones', 'blocker' and 'turns_on' as zfsmConvertPreview has them, for each folder to come.
+function zfsmScheduleConvertReview($zdataset) {
+	if (!zfsmValidDatasetName($zdataset)) return zfsmFailure('request', 'Invalid dataset name');
+	$pool = explode('/', $zdataset, 2)[0];
+	$clones = zfsmConvertClones($zdataset);
+	if ($clones === null) return zfsmFailure($zdataset, ZFSM_CONVERT_CLONES_UNREAD);
+	$folders = $stop = $left = array();
+	foreach (zfsmScheduleConvertFolders($zdataset) as $path) {
+		$preview = zfsmConvertPreview($path, $pool);
+		if (!$preview['can_proceed']) {
+			$left[basename($path)] = zfsmScheduleConvertWhy($preview['error']);
+			continue;
+		}
+		$folders[] = basename($path);
+		$stop += array_combine($preview['stop'], $preview['stop']);
+	}
+	return array('folders' => $folders, 'stop' => array_values($stop), 'left' => (object)$left) + $clones;
+}
+
+// Folder => whether containers were stopped for it, of those a run of schedule $id could not convert. In RAM: after a restart, as after Run Now, each is
+// tried and told again.
+function zfsmScheduleConvertFile($id) {
+	return zfsmJobDir('schedule').'/'.$id.'.convert';
+}
+
+function zfsmScheduleConvertForget($id) {
+	@unlink(zfsmScheduleConvertFile($id));
+}
+
+// Waits, until an array stop, for the one lock of all schedules' converts: a dataset's snapshots and copies may start in the same minute.
+function zfsmScheduleConvertLock() {
+	while (($lock = zfsmJobLock(zfsmJobDir('schedule').'/converts.lock', false)) === false && !zfsmJobStopping()) usleep(200000);
+	return $lock ?: null;
+}
+
+// Converts $job's new folders before its run lists its datasets, and has $notify (zfsmScheduleNotifier's) tell it at once, apart from the run's result: as
+// its problem, a folder left alone at each run would hide a snapshot that fails later.
+function zfsmScheduleConvertRun($job, $notify) {
+	if (!isset($job['convert'])) return;
+	$lock = zfsmScheduleConvertLock();
+	if ($lock === null) return;
+	try {
+		$folders = zfsmJobStopping() ? array() : zfsmScheduleConvertFolders($job['dataset']);
+		list($made, $not, $news) = zfsmScheduleConvertEach($job, $folders);
+	} finally {
+		zfsmJobUnlock($lock);
+	}
+	if (!$news || zfsmJobStopping()) return;
+	$notice = zfsmScheduleConvertNotice($job['dataset'], $made, $not);
+	$notify(ZFSM_CONVERT_TITLE, zfsmNotifyText($notice[0].'.'), 'now', !$not, $notice);
+}
+
+// A run's notification (zfsmScheduleNotice's): the folders $made datasets, and what went wrong ($not, zfsmScheduleConvertEach's).
+function zfsmScheduleConvertNotice($zdataset, $made, $not) {
+	$folders = array_filter(array_keys($not), function($what) { return $what[0] === '/'; });
+	$said = $made ? 'New folders of '.$zdataset.' converted to datasets: '.zfsmKeepFirst($made, ', ') : 'No new folder of '.$zdataset.' was converted to a dataset';
+	$lines = array_map(function($what, $why) { return $what.': '.$why; }, array_keys($not), $not);
+	return zfsmScheduleRunNotice($said, array('Not converted' => array_map('basename', $folders), 'Not started again' => array_diff(array_keys($not), $folders)), 0, false, array($lines), array());
+}
+
+// Converts each of $folders, one that stopped containers for nothing before not again: array(the names of those that are datasets now; what went wrong,
+// by folder or container; whether there is more to it than a run before told).
+function zfsmScheduleConvertEach($job, $folders) {
+	$pool = explode('/', $job['dataset'], 2)[0];
+	$file = zfsmScheduleConvertFile($job['id']);
+	$known = array_intersect_key((array)json_decode((string)@file_get_contents($file), true), array_flip($folders));
+	$made = $not = array();
+	$news = false;
+	foreach ($folders as $path) {
+		if (zfsmJobStopNow()) break;
+		if ($known[$path] ?? false) continue;
+		$turns_on = zfsmCloneTurnsOn($pool);
+		$answer = convertDirectory($path, $pool, $turns_on === '' || $turns_on === $job['convert'], null);
+		$done = isset($answer['succeeded'][$path]);
+		// Its containers are named beside the folder, whether they run again or not.
+		$stopped = !empty($answer['said']) || count($answer['failed']) > ($done ? 0 : 1);
+		if ($done || $stopped || !isset($known[$path])) {
+			$news = true;
+			foreach (zfsmActionLogLines(ZFSM_CONVERT_TITLE, $answer) as $line) zfsmLog('Schedule '.$job['id'].': '.$line, $done ? LOG_NOTICE : LOG_WARNING);
+		}
+		if ($done) $made[] = basename($path);
+		foreach ($answer['failed'] as $what => $why) $not[$what] = zfsmScheduleConvertWhy($why).($what === $path && $stopped && !$done ? '. Its containers were stopped for it, so it waits for Run Now or a restart' : '');
+		if (!$done && !zfsmArrayStopping()) $known[$path] = $stopped;
+	}
+	if ($known) zfsmWriteFileAtomic($file, zfsmJson($known)."\n");
+	else @unlink($file);
+	return array($made, $not, $news);
+}
+
+// 'convert' of $zdataset's own schedules in $jobs, null when neither has the tick.
+function zfsmScheduleConvertSaved($zdataset, $jobs) {
+	$own = zfsmScheduleOwn($jobs, $zdataset) + zfsmScheduleOwn($jobs, $zdataset, 'zfsmScheduleCopiesUnder');
+	return array_column($own, 'convert')[0] ?? null;
+}
+
+// array('convert' for Save's records, null without the tick; why Save refuses it, else ''). $posted: the tick, and the Unraid its review named, which only a
+// new tick takes, as only that needs Destructive Mode.
+function zfsmScheduleConvertPosted($zdataset, $posted, $cfg) {
+	$ticked = $posted['convert'] ?? false;
+	if ($ticked === false) return array(null, '');
+	if (is_string($ticked)) return array(null, $ticked);
+	$saved = zfsmScheduleConvertSaved($zdataset, zfsmScheduleRead()['valid'] ?? array());
+	if ($saved !== null) return array($saved, '');
+	return zfsmDestructiveMode($cfg) ? array($posted['turns_on'] ?? '', '') : array(null, 'Convert New Folders: '.ZFSM_DESTRUCTIVE_OFF);
+}
+
+// As a run of schedule $id begins: logs, and has $notify tell, what became of the containers a convert that was killed left stopped (zfsmConvertLeft).
+function zfsmScheduleConvertLeft($id, $notify) {
+	foreach (zfsmConvertLeft() as $path => $answer) {
+		foreach (zfsmActionLogLines(ZFSM_CONVERT_TITLE, $answer) as $line) zfsmLog('Schedule '.$id.': '.$line, $answer['failed'] ? LOG_WARNING : LOG_NOTICE);
+		$became = $answer['failed'] + ($answer['said'] ?? array());
+		$lines = array_map(function($what, $why) { return $what.': '.$why; }, array_keys($became), $became);
+		$notice = zfsmScheduleRunNotice('A convert of '.$path.' was cut short with containers stopped', array('Not started again' => array_keys($answer['failed'])), 0, false, array($lines), array());
+		$notify(ZFSM_CONVERT_TITLE, zfsmNotifyText($notice[0].'.'), 'now', !$answer['failed'], $notice);
+	}
+}

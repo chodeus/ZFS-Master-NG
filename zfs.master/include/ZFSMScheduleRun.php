@@ -47,8 +47,8 @@ function zfsmScheduleNotifier($id, $hand = false, $now = null) {
 	// A check that holds a send or folder copy tells it as 'skipped' in this run's process before the result (zfsmReplicateHeld, ZFSMFolder.php).
 	$told = count(zfsmJobToldTypes());
 	return function($title, $text, $type, $news = false, $notice = null) use ($id, $level, $hand, $every, $quiet, $started, $told) {
-		// A problem told while its run goes on (zfsmScheduleCommandsTellNow), so no result: whether it needs no more telling.
-		if ($type === 'now') return $quiet || zfsmScheduleNotice($title, $text, 'warning', $notice);
+		// Told while its run goes on, a problem unless $news (zfsmScheduleCommandsTellNow, zfsmScheduleConvertRun), so no result: whether it needs no more telling.
+		if ($type === 'now') return $quiet || zfsmScheduleNotice($title, $text, $news ? 'normal' : 'warning', $notice);
 		// An array stop's run (zfsmJobsStop) logs its own result: none is told or counted.
 		if (zfsmJobStopping()) {
 			zfsmScheduleLastSave($id, $started, 'stopped');
@@ -160,6 +160,7 @@ function zfsmScheduleRun($id, $cfg, $now, $wait = ZFSM_SCHEDULE_WAIT, $notify = 
 	$what = $copy ? 'Replication of '.$job['dataset'].' to '.zfsmReplicaTargetWhere(array('server' => $job['server']), $job['dest'])
 		: (zfsmScheduleSnapshotsOnly($job) ? 'Scheduled snapshots' : (zfsmScheduleFolders($job) ? zfsmFolderHead($job) : 'Scheduled copies'));
 	try {
+		zfsmScheduleConvertLeft($id, $notify);
 		// As zfsmScheduleTakenBefore, for the one dataset a copy's run takes.
 		if ($copy && zfsmNewSnapshotNameRepeats($cfg, $now) && zfsmSnapshotExists($job['dataset'].'@'.zfsmNewSnapshotName($cfg, $now))) {
 			$not = 'Schedule '.$id.' not started: its dataset has a snapshot of the name this run gives, from before the clock went back';
@@ -337,6 +338,7 @@ function zfsmSnapshotByHand($zdataset, $recursive, $cfg, $now, $note = '') {
 function zfsmScheduleRunByHand($id, $cfg, $now) {
 	zfsmLog('Schedule '.$id.': started by Run Now in Settings', LOG_NOTICE);
 	zfsmUnchangedForget($id);
+	zfsmScheduleConvertForget($id);
 	return zfsmScheduleRun($id, $cfg, $now, ZFSM_SCHEDULE_WAIT, zfsmScheduleNotifier($id, true, $now));
 }
 

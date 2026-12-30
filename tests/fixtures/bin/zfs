@@ -326,6 +326,11 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 			done
 			exit 0
 		fi
+		# Each filesystem's folder and whether it is mounted (zfsmFilesystemMounts), when no ZFSM_TEST_FILESYSTEM_MOUNT answers it.
+		if [ "$4" = name,mountpoint,mounted ] && [ -z "${ZFSM_TEST_FILESYSTEM_MOUNT:-}" ]; then
+			awk -F'\t' '$2 == "filesystem" { print $1 }' "$R/datasets" | while IFS= read -r n; do printf '%s\t%s\t%s\n' "$n" "$(inherited "$n" mountpoint "/mnt/$n")" "$(prop "$n" mounted no)"; done
+			exit 0
+		fi
 		# Edit Dataset's read of one dataset: canmount, the last column, as zfs has it (else on), - in the others.
 		if [ "$3" = -p ] && case "$5" in name,type,*,canmount) true ;; *) false ;; esac; then
 			exists "$last_arg" || { printf "cannot open '%s': dataset does not exist\n" "$last_arg" >&2; exit 1; }

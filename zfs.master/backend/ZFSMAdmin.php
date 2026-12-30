@@ -298,6 +298,11 @@ try {
 			echo zfsmJson(zfsmTakeOverPreview(zfsmPostString('zdataset'), $zfsm_cfg), JSON_UNESCAPED_SLASHES);
 			break;
 
+		case 'previewscheduleconvert':
+			// The Schedules dialog's Save with Convert New Folders ticked, and not saved so before.
+			echo zfsmJson(zfsmRequireDestructiveMode($zfsm_cfg, zfsmPostString('zdataset')) ?? zfsmScheduleConvertReview(zfsmPostString('zdataset')));
+			break;
+
 		case 'takeover':
 			echo zfsmJson(zfsmTakeOver(zfsmPostString('zdataset'), zfsmPostString('plan'), $zfsm_cfg), JSON_UNESCAPED_SLASHES);
 			break;
@@ -312,7 +317,7 @@ try {
 			// The Schedules dialog: a dataset's own snapshot schedule and its own copies (copy_*, under, server) at once.
 			echo zfsmScheduleSavedJson(zfsmScheduleDialogSave(zfsmPostString('zdataset'),
 				array('every' => zfsmPostString('every'), 'time' => zfsmPostString('time'), 'days' => zfsmPostString('days'), 'keep' => zfsmPostKeep(), 'note' => zfsmPostString('note'),
-					'before' => zfsmPostString('before'), 'after' => zfsmPostString('after')),
+					'before' => zfsmPostString('before'), 'after' => zfsmPostString('after'), 'convert' => zfsmPostYes('convert', 'Convert New Folders'), 'turns_on' => zfsmPostString('turns_on')),
 				array('every' => zfsmPostString('copy_every'), 'time' => zfsmPostString('copy_time'), 'days' => zfsmPostString('copy_days'), 'keep' => zfsmPostKeep('copy_keep'), 'copy_keeps' => zfsmPostCopyKeeps(), 'under' => zfsmPostString('under'), 'server' => zfsmPostString('server')), $zfsm_cfg), $zfsm_cfg);
 			break;
 
@@ -365,7 +370,7 @@ try {
 			$blocked = zfsmRequireDestructiveMode($zfsm_cfg, $directory);
 			$answer = $blocked ?? convertDirectory($directory, zfsmPostString('pool'), zfsmPostString('clone', '1') !== '0', zfsmPostString('stop'));
 			// A container that did not start again fails beside a convert that worked.
-			zfsmReturnAnswer($answer, 'ZFS Directory Convert', 'Directory converted successfully', $answer['succeeded'] ? 'Look at this after a convert' : 'Unable to convert directory', true);
+			zfsmReturnAnswer($answer, ZFSM_CONVERT_TITLE, 'Directory converted successfully', $answer['succeeded'] ? 'Look at this after a convert' : 'Unable to convert directory', true);
 			break;
 
 		case 'deletedirectory':

@@ -23,11 +23,16 @@ function zfsmScheduleCommandsOf($job) {
 	return array_intersect_key($job, array('before' => 0, 'after' => 0));
 }
 
-// Commands only on a dataset's own schedule of snapshots or of copies under a dataset that repeats, each as zfsmScheduleCommandsSet saves it: trimmed and not empty.
+// Whether $job is a dataset's own schedule of snapshots or of copies under a dataset, and repeats: what may have commands, or Convert New Folders.
+function zfsmScheduleOwnRepeats($job) {
+	return (zfsmScheduleSnapshotsOnly($job) || zfsmScheduleCopiesUnder($job)) && $job['dataset'] !== '' && zfsmScheduleRepeats($job['every']);
+}
+
+// Commands only where zfsmScheduleOwnRepeats, each as zfsmScheduleCommandsSet saves it: trimmed and not empty.
 function zfsmScheduleCommandsValid($job) {
 	$lines = zfsmScheduleCommandsOf($job);
 	if ($lines === array()) return true;
-	if (!(zfsmScheduleSnapshotsOnly($job) || zfsmScheduleCopiesUnder($job)) || $job['dataset'] === '' || !zfsmScheduleRepeats($job['every'])) return false;
+	if (!zfsmScheduleOwnRepeats($job)) return false;
 	foreach ($lines as $line) {
 		if (!is_string($line) || $line !== trim($line) || zfsmScheduleCommandWhy($line) !== '') return false;
 	}

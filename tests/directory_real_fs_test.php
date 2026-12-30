@@ -476,6 +476,43 @@ $result = (function($post) {
 	return json_decode(ob_get_clean(), true);
 })(array('cmd' => 'convertdirectory', 'directory' => $target, 'pool' => 'tank', 'clone' => '1', 'stop' => $db.','.$web));
 check(array($result['succeeded'], $result['failed'], $result['said']) === array(array($target => 'Success'), array('container web' => $not.'Error response from daemon: cannot start container: web: address already in use'), array($say => 'db')) && $told() === $both, 'one that does not start: '.json_encode($result));
+// A schedule with Convert New Folders (zfsmScheduleConvertRun) stops any that use it, and tells it once: the next run has nothing new. It clones the first files of a pool only when its review
+// named the same Unraid.
+$notices = array();
+$notify = function($title, $text, $type, $news, $notice) use (&$notices) { $notices[] = array($title, $text, $type, $news); };
+file_put_contents($work.'/bclone', "1\n");
+$GLOBALS['zfsm_bclone_param'] = $work.'/bclone';
+putenv('ZFSM_TEST_BCLONE=enabled');
+$kept = zfsmConvertKept($target);
+$cloned = array();
+foreach (array('6.12', '', zfsmCloneTurnsOn('tank')) as $agreed) {
+	$contains($app);
+	@unlink($work.'/cloned');
+	shim('echo ran > '.escapeshellarg($work.'/cloned').'; exec /bin/cp "$@"', 'cp');
+	file_put_contents($work.'/docker/'.$db.'.run', '/bin/cp '.escapeshellarg($kept).' '.escapeshellarg($work.'/kept')."\n");
+	zfsmScheduleConvertRun(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => $agreed), $notify);
+	zfsmScheduleConvertRun(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => $agreed), $notify);
+	$cloned[] = file_exists($work.'/cloned');
+	check($told() === $both && file_get_contents(dirname($mount).'/at') === $target && is_file($target.'/sub dir/file') && glob($root.'/*_zfsm_*') === array(), 'a schedule converts a folder that containers use: '.json_encode($notices));
+	list($path, , $dataset, $stopped) = json_decode(file_get_contents($work.'/kept'), true);
+	unlink($work.'/kept');
+	check(array($path, $dataset, array_column($stopped, 'name'), is_file($kept)) === array($target, 'tank/My Share', array('db', 'web'), false), 'which it stops is kept until they run again, in case it is killed: '.json_encode($stopped));
+	check($notices === array(array('ZFS Directory Convert', 'New folders of tank converted to datasets: My Share.', 'now', true)), 'and tells it once: '.json_encode($notices));
+	$notices = array();
+}
+// While another convert runs, the next run does it.
+$contains($app);
+$lock = zfsmJobLock($beside, false, LOCK_SH);
+$each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''), array($target));
+zfsmJobUnlock($lock);
+check($each === array(array(), array($target => 'Another folder was being converted, so the next run tries again'), true) && untouched($target, $mount, $root), 'beside another convert: '.json_encode($each));
+$each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''), array($target));
+check($told() === $both && $each === array(array('My Share'), array(), true), 'and then does: '.json_encode($each));
+check($cloned === array(false, false, true), 'cloned only as its review said: '.json_encode($cloned));
+unlink($work.'/shim/cp');
+unlink($work.'/bclone');
+unset($GLOBALS['zfsm_bclone_param']);
+putenv('ZFSM_TEST_BCLONE');
 drop_dataset($mount);
 exec('umount '.escapeshellarg($root));
 

@@ -42,13 +42,33 @@ function scheduleDataset(zdataset, typed = [], closed = () => {}) {
 		}).then((result) => {
 			// No dismiss: one of its dialogs, which goes back to Schedules, or Schedules opened again took its place.
 			if (!result.isConfirmed) return result.dismiss && closed();
-			zfsmFetchReview(zfsmAdminUrl, $.extend({cmd: 'scheduledataset', zdataset: zdataset}, result.value), function(answer) {
+			// Schedules again, with what Save had.
+			const back = () => scheduleDataset(zdataset, sent, closed);
+			scheduleConvertReview(zdataset, result.value.convert && !preview.convert, back, turnsOn => zfsmFetchReview(zfsmAdminUrl, $.extend({cmd: 'scheduledataset', zdataset: zdataset}, result.value, turnsOn), function(answer) {
 				const text = [answer.said, answer.error].filter(Boolean).join('. ') || 'The answer could not be read.';
 				Swal2.fire({title: 'Schedules Result', icon: answer.error || !answer.said ? 'error' : 'info', html: zfsmEscape(text)})
-					.then(shut => zfsmScheduleRefused(answer) && (shut.isConfirmed || shut.dismiss) ? scheduleDataset(zdataset, sent, closed) : closed());
-			}, ' Reload the page and open Schedules to see what was saved.');
+					.then(shut => zfsmScheduleRefused(answer) && (shut.isConfirmed || shut.dismiss) ? back() : closed());
+			}, ' Reload the page and open Schedules to see what was saved.'));
 		});
 	}, '');
+}
+
+// save gets what the review of Convert New Folders adds to Save, {} when it needs none (asked: ticked, and not saved so before); back runs when it is not
+// agreed to.
+function scheduleConvertReview(zdataset, asked, back, save) {
+	if (!asked) return save({});
+	const title = '<strong>Convert New Folders<br>'+zfsmEscape(zdataset)+'</strong>';
+	zfsmFetchReview(zfsmAdminUrl, {cmd: 'previewscheduleconvert', zdataset: zdataset}, function(review) {
+		Swal2.fire({
+			title: title,
+			icon: review.error ? 'error' : 'warning',
+			html: review.error ? zfsmEscape(review.error) : zfsmScheduleConvertHtml(zdataset, review),
+			showConfirmButton: !review.error,
+			confirmButtonText: 'Save',
+			showCancelButton: true,
+			cancelButtonText: 'Back'
+		}).then(result => result.isConfirmed ? save({turns_on: review.turns_on}) : back());
+	}, ' Nothing was saved.');
 }
 
 // Whether a Save's answer (zfsmScheduleSavedJson) says nothing was saved, so its dialog opens again with what was typed. One with no answer

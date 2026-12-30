@@ -7,6 +7,7 @@ require_once __DIR__.'/ZFSMKeep.php';
 require_once __DIR__.'/ZFSMSnapshotNotes.php';
 require_once __DIR__.'/ZFSMScheduleSnapshot.php';
 require_once __DIR__.'/ZFSMScheduleCommands.php';
+require_once __DIR__.'/ZFSMScheduleConvert.php';
 require_once __DIR__.'/ZFSMPreview.php';
 require_once __DIR__.'/ZFSMSwitch.php';
 require_once __DIR__.'/ZFSMSwitchSteps.php';
@@ -83,7 +84,7 @@ function zfsmScheduleValid($job) {
 	if (zfsmScheduleFolders($job)) $what = zfsmScheduleFolderValid($job);
 	else $what = ($job['dest'] ?? null) === '' ? zfsmScheduleSnapshotValid($job) : (zfsmScheduleCopiesUnder($job) ? zfsmScheduleCopiesValid($job) : zfsmScheduleCopyValid($job) && zfsmScheduleRepeats($job['every'] ?? null));
 	return $what && zfsmScheduleTimeValid($job) && zfsmKeepValid($job['keep'] ?? 0) && zfsmScheduleCopyKeepsValid($job) && zfsmScheduleTicksValid($job)
-		&& zfsmScheduleLeaveOutValid($job) && zfsmScheduleNoteValid($job) && zfsmScheduleCommandsValid($job);
+		&& zfsmScheduleLeaveOutValid($job) && zfsmScheduleNoteValid($job) && zfsmScheduleCommandsValid($job) && zfsmScheduleConvertValid($job);
 }
 
 function zfsmScheduleTicksValid($job) {
