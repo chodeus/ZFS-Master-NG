@@ -287,12 +287,17 @@ function zfsmMountinfoRows($mountinfo) {
 	return $rows;
 }
 
-// The mounts of $dataset, of those below it and of their snapshots: [dataset, mount point, the peer groups of the mount it is in] for each.
+// The mounts of $dataset, of those below it and of their snapshots: [dataset, mount point, the peer groups of the mount it is in, its place in that one's
+// filesystem] for each.
 function zfsmDatasetMounts($mountinfo, $dataset) {
 	$rows = zfsmMountinfoRows($mountinfo);
-	$groups = array_column($rows, 5, 6);
+	$by_id = array_column($rows, null, 6);
 	$mounts = array();
-	foreach ($rows as $row) if ($row[0] === 'zfs' && zfsmUnderAny(explode('@', $row[1], 2)[0], array($dataset))) $mounts[] = array($row[1], $row[3], $groups[$row[7]] ?? array());
+	foreach ($rows as $row) {
+		if ($row[0] !== 'zfs' || !zfsmUnderAny(explode('@', $row[1], 2)[0], array($dataset))) continue;
+		$in = $by_id[$row[7]] ?? null;
+		$mounts[] = array($row[1], $row[3], $in[5] ?? array(), $in === null ? null : zfsmPathMoved($row[3], $in[3], $in[2]));
+	}
 	return $mounts;
 }
 
@@ -337,11 +342,11 @@ function zfsmProcessName($base) {
 }
 
 // How the namespace with $mountinfo uses the dataset, '' when it only can, and its mount points there. An unmount on the server, whose own mounts of it are
-// $here, takes those in a folder that follows the server's (Docker's Read/Write - Slave, a VM's), unless a process there uses it; no other.
+// $here, takes those at the same place in a folder that follows the server's (Docker's Read/Write - Slave, a VM's), unless a process there uses it; no other.
 function zfsmNamespaceUse($mountinfo, $here, $dataset, $shares) {
 	$names = array();
-	foreach (zfsmDatasetMounts($mountinfo, $dataset) as list($name, $at, $groups)) {
-		$follows = array_filter($here, function($own) use ($name, $groups) { return $own[0] === $name && array_intersect($own[2], $groups); });
+	foreach (zfsmDatasetMounts($mountinfo, $dataset) as list($name, $at, $groups, $place)) {
+		$follows = array_filter($here, function($own) use ($name, $groups, $place) { return array($own[0], $own[3]) === array($name, $place) && array_intersect($own[2], $groups); });
 		if (!$follows) return array('has it mounted', array());
 		$names[] = $at;
 	}

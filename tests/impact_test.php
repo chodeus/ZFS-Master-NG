@@ -227,9 +227,9 @@ same(true, zfsmTxgIsNewer('18446744073709551615', '18446744073709551614'), 'near
 // Mount table parsing
 $mountinfo = "36 35 0:30 / /mnt/x rw - zfs tank/data2 rw\n37 35 0:31 / /mnt/y rw - tmpfs tank/data rw\n";
 same(array(), zfsmDatasetMounts($mountinfo, 'tank/data'), 'a similar name and another filesystem type do not match');
-same(array(array('tank/data/child', '/x', array())), zfsmDatasetMounts("36 35 0:30 / /x rw shared:1 - zfs tank/data/child rw\n", 'tank/data'), 'a child counts');
-same(array(array('tank/data@snap', '/x', array())), zfsmDatasetMounts("36 35 0:30 / /x rw - zfs tank/data@snap rw\n", 'tank/data'), 'a mounted snapshot counts');
-same(array(array('tank/My Share', '/x', array())), zfsmDatasetMounts("36 35 0:30 / /x rw - zfs tank/My\\040Share rw\n", 'tank/My Share'), 'a space in the name is decoded');
+same(array(array('tank/data/child', '/x', array(), null)), zfsmDatasetMounts("36 35 0:30 / /x rw shared:1 - zfs tank/data/child rw\n", 'tank/data'), 'a child counts');
+same(array(array('tank/data@snap', '/x', array(), null)), zfsmDatasetMounts("36 35 0:30 / /x rw - zfs tank/data@snap rw\n", 'tank/data'), 'a mounted snapshot counts');
+same(array(array('tank/My Share', '/x', array(), null)), zfsmDatasetMounts("36 35 0:30 / /x rw - zfs tank/My\\040Share rw\n", 'tank/My Share'), 'a space in the name is decoded');
 $shfs = "97 80 0:44 /data /media rw,relatime - fuse.shfs shfs rw,user_id=0\n";
 same(true, zfsmMountinfoHasShare($shfs, array('/data')), 'a bind of the share');
 same(true, zfsmMountinfoHasShare("97 80 0:44 /data/tv /tv rw - fuse.shfs shfs rw\n", array('/data')), 'a bind inside the share');
@@ -382,6 +382,9 @@ same(array(), $used($slave, '/up/other/file'), 'one open elsewhere does not coun
 same(array('process app (pid 4194401) has it mounted'), $used($root."92 90 0:102 / /data ro master:54 - zfs tank/data rw\n"), 'one that maps the dataset itself with Slave keeps it');
 same(array('process app (pid 4194401) has it mounted'), $used(str_replace(array(' master:16', ' master:54'), '', $slave)), 'so does one that maps a folder above without Slave');
 same(array('process app (pid 4194401) has it mounted'), $used($slave."93 90 0:102 / /data ro - zfs tank/data rw\n"), 'and one that maps it both ways');
+same(array('process app (pid 4194401) has it mounted'), $used($slave."93 91 0:102 / /up/alias rw master:54 - zfs tank/data rw\n"), 'or maps it to another folder in that one: only the one at the server\'s place goes');
+$deep = $root."91 90 0:2 /mnt /pools rw master:1 - rootfs rootfs rw\n92 91 0:48 / /pools/tank rw master:16 - zfs tank rw\n93 92 0:102 / /pools/tank/data rw master:54 - zfs tank/data rw\n";
+same(array(), $used($deep), 'one that maps /mnt itself with Slave lets go of it too');
 file_put_contents($proc.'/self/mountinfo', strstr($server, '61 60', true));
 same(array('process app (pid 4194401) has it mounted'), $used($slave), 'and one that still has it when the server does not');
 file_put_contents($proc.'/self/mountinfo', $server);
