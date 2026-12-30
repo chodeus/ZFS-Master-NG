@@ -265,7 +265,7 @@ function zfsmScheduleConvertPosted($zdataset, $posted, $cfg) {
 // As a run of schedule $id begins: logs, and has $notify tell, what became of what a run that was killed left stopped (zfsmStopsLeft).
 function zfsmScheduleConvertLeft($id, $notify) {
 	foreach (zfsmStopsLeft() as $subject => list($what, $answer)) {
-		$title = (array('the convert' => ZFSM_CONVERT_TITLE, 'the rollback' => ZFSM_ROLLBACK_TITLE) + ZFSM_SWITCH_TITLES)[$what];
+		$title = ZFSM_STOPS_TITLES[$what];
 		zfsmScheduleConvertLog($id, $answer, $title);
 		$became = $answer['failed'] + ($answer['said'] ?? array());
 		$lines = array_map(function($what, $why) { return $what.': '.$why; }, array_keys($became), $became);

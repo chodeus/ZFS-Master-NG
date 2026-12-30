@@ -96,6 +96,11 @@ foreach (array('/data/app/file' => true, '/data/app/db/file' => false) as $file 
 	$has(array(array('open' => array($file)) + $shfs('/'), $opens('/mnt/user'.substr($file, 5), 'shfs')), array('a' => $db));
 	same($counts ? array('container db is using '.$file => $id('a'), '/mnt/user/app/file is open through /mnt/user' => 'shfs') : array(), $uses('tank/app'), 'a container that maps all of /mnt/user, with '.$file.' open');
 }
+// All of /mnt/user mapped inside the place of the share of the dataset inside: the deepest mapping says whose the file is.
+foreach (array('/work/all/app/file' => true, '/work/all/app/db/file' => false, '/work/file' => false) as $file => $counts) {
+	$has(array($in_container('a', array('91 90 0:52 /app/db /work rw - fuse.shfs shfs rw', '92 91 0:52 / /work/all rw - fuse.shfs shfs rw'), array($file))), array('a' => $db));
+	same($counts ? array('container db is using '.$file => $id('a')) : array(), $uses('tank/app'), 'a container that maps all of /mnt/user inside another share, with '.$file.' open');
+}
 // Another dataset's share mapped over the place of a folder of this one, which is listed before the one with the open file.
 mkdir('/mnt/zfsm-pool/extra');
 $over = $in_container('a', array('91 90 0:52 / /data rw - fuse.shfs shfs rw', '92 91 0:52 /app /data/extra rw - fuse.shfs shfs rw'), array('/data/extra/file', '/data/plain/file'));

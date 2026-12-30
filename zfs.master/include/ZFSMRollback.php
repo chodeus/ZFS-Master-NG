@@ -1,18 +1,10 @@
 <?php
 // Rollback (backend/ZFSMAdmin.php) of one dataset or volume, and what uses it: a program with files open goes on over the rolled-back ones, and nothing in zfs stops it.
 
-define('ZFSM_ROLLBACK_TITLE', 'ZFS Snapshot Rollback');
-
-// [who uses $dataset itself, not those below it, '' for nobody; what to stop for that to end (zfsmStopsFor)].
-function zfsmRollbackUse($dataset) {
-	$users = zfsmDatasetUserKinds($dataset, zfsmStatePath('/proc'), 10, true, false);
-	return array(zfsmKeepFirst(array_keys($users), '; ', 10), $users ? zfsmStopsFor($users) : array());
-}
-
-// zfsmRollbackPreview, and in 'used' who uses the dataset now, with what the dialog offers to stop (zfsmStopsOffer).
+// zfsmRollbackPreview, and in 'used' who uses the dataset itself now, not those below it, with what the dialog offers to stop (zfsmStopsOffer).
 function zfsmRollbackReview($snapshot) {
 	$preview = zfsmRollbackPreview($snapshot);
-	list($used, $stops) = $preview['can_proceed'] ? zfsmRollbackUse(explode('@', $snapshot, 2)[0]) : array('', array());
+	list($used, $stops) = $preview['can_proceed'] ? zfsmStopsUse(array(explode('@', $snapshot, 2)[0]), false) : array('', array());
 	return $preview + array('used' => $used) + zfsmStopsOffer($stops);
 }
 
@@ -29,13 +21,6 @@ function zfsmRollbackReviewed($snapshot, $destroy_newer, $token, $stop = '', $in
 	};
 	$why = $refusal();
 	if ($why !== '') return zfsmFailure($snapshot, $why);
-	$stops = array();
-	$reviewed = $in_use || zfsmOutwait(function() use ($dataset, $stop, &$used, &$stops) {
-		list($used, $stops) = zfsmRollbackUse($dataset);
-		return $used === '' || ($stops && !array_diff(array_keys($stops), explode(',', $stop)));
-	});
-	if (!$reviewed) return zfsmFailure($snapshot, 'Nothing was rolled back: what uses it has changed since you reviewed it, so please review it again. '.zfsmUsingNow(array($used), false));
-	if (!$stops) return $rollback();
-	// A schedule may take a snapshot while they stop, so what it would remove is looked at again.
-	return zfsmStopsAround($snapshot, array($dataset), 'the rollback', 'Nothing was rolled back', $stops, function() use ($dataset) { return zfsmRollbackUse($dataset)[0]; }, $rollback);
+	// A schedule may take a snapshot while they stop, so $rollback looks again at what it would remove.
+	return $in_use ? $rollback() : zfsmStopsReviewed($snapshot, array($dataset), $stop, 'the rollback', 'Nothing was rolled back', $rollback, '', false);
 }

@@ -56,6 +56,8 @@ let switchBackReview = {};
 let switchBackAnswer = null;
 let permanentReview = {};
 let permanentAnswer = null;
+let lockReview = {};
+let destroyReview = {};
 // Answers held back to arrive late, as a slow plan would.
 const lateAnswers = [];
 let holdReplicate = false;
@@ -79,6 +81,8 @@ window.$.post = (url, data, done) => {
   if (data.cmd === 'switchback' && switchBackAnswer !== null) done(switchBackAnswer);
   if (data.cmd === 'previewpermanent') done(JSON.stringify(permanentReview));
   if (data.cmd === 'makepermanent' && permanentAnswer !== null) done(permanentAnswer);
+  if (data.cmd === 'previewlock') done(JSON.stringify(lockReview));
+  if (data.cmd === 'previewdestroy') done(JSON.stringify(destroyReview));
   const reply = window.$.Deferred();
   replies.push(reply);
   return reply.promise();
@@ -659,6 +663,47 @@ async function confirm() {
   popup().querySelector('input.swal2-input').value = '  spaced at both ends  ';
   await confirm();
   assert.equal(sent('unlockdataset').at(-1).passphrase, '  spaced at both ends  ', 'Unlock sends the passphrase as typed, as Create Dataset set it');
+  window.Swal2.close();
+  await settle();
+
+  // Lock runs at once when nothing stops for it, also when the review could not be made; else what stops is behind a tick, with that it stays off.
+  window.eval(handlers('function lockDataset(', 'function discardPreview('));
+  const locks = () => sent('lockdataset');
+  for (lockReview of [{stop: [], vms: [], vm_seconds: 60}, {failed: {request: 'The time limit was reached'}}]) {
+    const before = locks().length;
+    window.lockDataset('tank/enc');
+    await settle();
+    assert.deepEqual([locks().length, locks().at(-1), window.Swal2.isVisible()], [before + 1, {cmd: 'lockdataset', zdataset: 'tank/enc', stop: ''}, false], 'nothing to stop: locked at once');
+  }
+  const stopsTick = () => popup().querySelector('.swal2-checkbox');
+  lockReview = {stop: {aa: 'db', bb: 'web (on the network of db)'}, vms: {cc: '<b>Debian</b>'}, vm_seconds: 60};
+  window.lockDataset('tank/<b>enc');
+  await settle();
+  assert.deepEqual([title(), window.document.getElementById('zfsm-stops').textContent, stopsTick().textContent.trim(), window.Swal2.getConfirmButton().disabled],
+    ['Lock tank/<b>enc', 'The dataset is in use, so these containers have to stop: db, web (on the network of db)', 'I accept this risk. Stop them for the lock, and leave them off. I start them again after Unlock', true], 'what Lock stops');
+  assert.match(window.document.getElementById('zfsm-stops-vms').textContent, /^ This VM uses the dataset: <b>Debian<\/b>.* and its disk can be damaged\. It stays off until you start it after Unlock\.$/, 'and which VM, with the risk');
+  assert.equal(locks().length, 2, 'nothing is sent yet');
+  stopsTick().querySelector('input').click();
+  await confirm();
+  assert.deepEqual(locks().at(-1), {cmd: 'lockdataset', zdataset: 'tank/<b>enc', stop: 'aa,bb,cc'}, 'and ticked, what it stops is sent');
+
+  // Destroy's review: what stops is behind a tick; nothing in the way, no tick, and an empty stop.
+  window.eval(handlers('function reviewDatasetDestroy(', 'function moveDirectory('));
+  const destroys = () => sent('destroydataset');
+  destroyReview = {can_proceed: true, objects: ['tank/data'], clones: [], held: [], users: '', stop: {aa: 'db'}, vms: {}, vm_seconds: 60, token: 'reviewed'};
+  window.reviewDatasetDestroy('tank/data', 1);
+  await settle();
+  assert.deepEqual([window.document.getElementById('zfsm-stops').textContent, stopsTick().textContent.trim(), window.Swal2.getConfirmButton().disabled],
+    ['The dataset is in use, so this container has to stop: db', 'Stop it for the destroy, then start it again if its files are still there', true], 'what a destroy stops');
+  stopsTick().querySelector('input').click();
+  await confirm();
+  assert.deepEqual(destroys(), [{cmd: 'destroydataset', zdataset: 'tank/data', force: 1, token: 'reviewed', stop: 'aa'}], 'and ticked, what it stops is sent');
+  destroyReview = {...destroyReview, users: 'process app (pid 9) is using /mnt/tank/data', stop: [], vms: []};
+  window.reviewDatasetDestroy('tank/data', 0);
+  await settle();
+  assert.deepEqual([window.document.getElementById('zfsm-stops'), window.Swal2.getConfirmButton().disabled, /In use now: process app \(pid 9\) is using \/mnt\/tank\/data\. ZFS can refuse/.test(said())], [null, false, true], 'a program in the way: named, and nothing to tick');
+  await confirm();
+  assert.equal(destroys().at(-1).stop, '', 'nothing stops');
   window.Swal2.close();
   await settle();
 

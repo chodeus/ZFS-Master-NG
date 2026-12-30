@@ -1,6 +1,6 @@
 <?php
-// Switch, Switch Back and Make Permanent of what containers and VMs use (include/ZFSMSwitchUse.php): what stops for each and starts again, what it refuses, and which container stays off,
-// on the fake zfs's pool and the server of fixtures/stops_server.php.
+// Switch, Switch Back, Make Permanent, Destroy and Lock of what containers and VMs use (include/ZFSMStops.php): what stops for each and starts again, what it refuses, and which container
+// stays off, on the fake zfs's pool and the server of fixtures/stops_server.php.
 
 error_reporting(E_ALL);
 set_error_handler(function($severity, $message, $file, $line) {
@@ -20,7 +20,7 @@ foreach (array('pool', 'bin', 'docker', 'vms', 'docroot/plugins/dynamix/scripts'
 $children = array();
 register_shutdown_function(function() use ($work, &$children) {
 	foreach ($children as $child) if (is_resource($child)) proc_terminate($child, 9);
-	exec('rm -rf '.escapeshellarg($work).' /mnt/user/data /mnt/zfsm-pool');
+	exec('rm -rf '.escapeshellarg($work).' /mnt/user/data /mnt/user/media /mnt/zfsm-pool /mnt/zfsm-disk1 /mnt/disks/data');
 });
 foreach (array('REPL_DIR' => 'pool', 'JOB_DIR' => 'state', 'BIN_DIR' => 'bin', 'DOCKER' => 'docker', 'VIRSH' => 'vms', 'CALL_LOG' => 'calls.log', 'NOTIFY_LOG' => 'titles', 'NOTIFY_DETAIL_LOG' => 'notified') as $name => $path) putenv('ZFSM_TEST_'.$name.'='.$work.'/'.$path);
 putenv('ZFSM_TEST_PASSPHRASE=secret');
@@ -64,7 +64,7 @@ $has = function($pool, $processes, $containers = array(), $vms = array()) use ($
 	$restore($pool, 'pool');
 	@unlink($work.'/calls.log');
 };
-$did = function() use ($work) { return is_file($work.'/calls.log') ? array_values(preg_grep('/^(?!list |get |holds )/', file($work.'/calls.log', FILE_IGNORE_NEW_LINES))) : array(); };
+$did = function() use ($work) { return is_file($work.'/calls.log') ? array_values(preg_grep('/^(?!list |get |holds |destroy -n )/', file($work.'/calls.log', FILE_IGNORE_NEW_LINES))) : array(); };
 $switches = function($stop, $passphrase = '') use ($now) { return zfsmSwitchRun('tank/data@b', zfsmSwitchPlan('tank/data@b', $now)['token'], $now, $passphrase, $stop); };
 $has('fresh', array());
 same(array(), $switches('')['failed'], 'nobody uses it: switched as before');
@@ -104,7 +104,7 @@ same(array(array('tank/data@b'), array(), $again('db, web')), array(array_keys($
 same(array('stop -t 10 web', 'stop -t 10 db', 'start db', 'start web'), $log(), 'in that order');
 same(array(0, 2), array(preg_match('/^(clone|promote) /m', file_get_contents($work.'/at-stop')), preg_match_all('/^promote /m', file_get_contents($work.'/at-start'))), 'none switched as they stop, all as they start');
 list($subject, , $dataset, $stops, $what, $mounts) = json_decode(file_get_contents($work.'/kept'), true);
-same(array('tank/data', 'tank/data', array('db', 'web'), 'the switch', array('/mnt/zfsm-pool/data', '/mnt/zfsm-pool/data/kid')), array($subject, $dataset, array_column($stops, 'name'), $what, $mounts), 'what it stops and where is kept until they run again');
+same(array('tank/data', 'tank/data', array('db', 'web'), 'the switch', array('/mnt/zfsm-pool/data' => 'tank/data', '/mnt/zfsm-pool/data/kid' => 'tank/data/kid')), array($subject, $dataset, array_column($stops, 'name'), $what, $mounts), 'what it stops and where is kept until they run again');
 
 // Refused with nothing stopped: not what its review said it stops, a changed review, and a passphrase that is wrong or missing.
 $changed = 'Nothing was switched: what uses it has changed since you reviewed it, so please review it again. Using it now: container db has it mounted';
@@ -165,11 +165,13 @@ foreach (array('touch '.escapeshellarg($work.'/docker/unsaid').';', 'printf "[{"
 // A container that would find an empty folder stays off, named, and the others start. $cut: the mounts gone meanwhile, a pattern.
 $without = function($cut) use ($proc) { return 'sed -i '.escapeshellarg('\~'.$cut.'~d').' '.escapeshellarg($proc.'/self/mountinfo').';'; };
 $off = function($place, $what = 'the switch') { return array('container db' => 'It was stopped for '.$what.' and is not started again: '.$place.' is not in its place, so it would write to an empty folder there'); };
+foreach (array('/mnt/user', '/mnt/zfsm-disk1') as $disk) @mkdir($disk.'/data/kid/films', 0777, true);
 $cases = array(
 	'its own folder, not in the snapshot' => array(array('/mnt/zfsm-pool/data/newer'), '', '/mnt/zfsm-pool/data/newer'),
 	'that folder through /mnt/user' => array(array('/etc/none', '/mnt/user/data/newer'), '', '/mnt/user/data/newer'),
 	'a folder of a dataset not mounted again' => array(array('/mnt/zfsm-pool/data/kid'), ' /mnt/zfsm-pool/data/kid ', '/mnt/zfsm-pool/data/kid'),
 	'through /mnt/user' => array(array('/mnt/user/data/kid'), ' /mnt/zfsm-pool/data/kid ', '/mnt/zfsm-pool/data/kid'),
+	'a share that another disk has too' => array(array('/mnt/user/data/kid/films'), ' /mnt/zfsm-pool/data/kid ', '/mnt/zfsm-pool/data/kid'),
 	'the folder above one' => array(array('/mnt/zfsm-pool/data'), ' /mnt/zfsm-pool/data/kid ', '/mnt/zfsm-pool/data/kid'),
 	'all of /mnt/user' => array(array('/mnt/user'), ' /mnt/zfsm-pool/data/kid ', '/mnt/zfsm-pool/data/kid'),
 	'a folder with a snapshot that was open' => array(array('/mnt/zfsm-pool/data'), '/.zfs/snapshot/b ', ''),
@@ -230,15 +232,132 @@ foreach (array('fresh' => array(array('cmd' => 'previewswitch', 'snapshot' => 't
 	same(array(1, false), array(count($posts(array('cmd' => $cmd, 'token' => $review['token'], 'stop' => '') + $post)['succeeded']), file_exists($work.'/notified')), $cmd.' of what nobody uses: the page alone says it is done');
 }
 
-// One of the three that was killed: a schedule's next run starts what it stopped, but not what would find an empty folder, under its own title.
-foreach (array('the switch' => 'ZFS Snapshot Switch', 'the switch back' => 'ZFS Snapshot Switch Back', 'Make Permanent' => 'ZFS Make Permanent') as $what => $title) {
+// One of the five that was killed: a schedule's next run starts what it stopped, but not what would find an empty folder, under its own title.
+foreach (array('the switch' => 'ZFS Snapshot Switch', 'the switch back' => 'ZFS Snapshot Switch Back', 'Make Permanent' => 'ZFS Make Permanent', 'the destroy' => 'ZFS Dataset Destroy', 'the lock' => 'ZFS Dataset Lock') as $what => $title) {
 	$has('fresh', array(), array('a' => $db, 'd' => 'false false bridge 2026-12-01T00:00:02Z other'));
 	foreach (array('a', 'd') as $letter) unlink($work.'/docker/'.$id($letter).'.up');
 	$maps('a', array($old.'/config'));
 	$stopped = function($name) { return array('name' => $name, 'level' => 0, 'place' => PHP_INT_MAX, 'wait' => 0, 'on' => '', 'keeps' => true, 'since' => $name); };
-	same('', zfsmStopsKeep(array('tank/data', '', 'tank/data'), $what, array($id('a') => $stopped('db'), $id('d') => $stopped('other')), array('/mnt/zfsm-pool/data', $old)), 'what it stopped is kept');
+	same('', zfsmStopsKeep(array('tank/data', '', 'tank/data'), $what, array($id('a') => $stopped('db'), $id('d') => $stopped('other')), array('/mnt/zfsm-pool/data' => 'tank/data', $old => $aside)), 'what it stopped is kept');
 	$told = array();
 	zfsmScheduleConvertLeft('0a1b2c3d', function($title, $text, $type, $news, $notice) use (&$told) { $told[] = array($title, $text, $notice[1]); });
 	same(array(array('start other'), array(array($title, ucfirst($what).' of tank/data was cut short with containers or VMs stopped. Not started again: container db.', array('container db: '.$off($old, $what)['container db'], 'Containers running again: other')))), array($log(), $told), $what.', cut short');
 }
-echo "switch stops tests passed\n";
+
+// Destroy: its review offers what can stop, or names who uses it when something that can't stop does.
+$other = 'false false bridge 2026-12-01T00:00:02Z other';
+$data_vm = $in_vm('c', array('/mnt/zfsm-pool/data/kid/vdisk1.img'));
+$destroys = function($stop, $token = null) { return zfsmDestroyReviewed('tank/data', '1', $token ?? zfsmDestroyPreview('tank/data', '1')['token'], $stop); };
+$has('fresh', array($in_container('a', array($data_mount)), $data_vm), array('a' => $db, 'b' => $web), array('c' => 'yes running Debian'));
+$review = zfsmDestroyReview('tank/data', '1');
+same($offered + array('users' => ''), $offers($review) + array('users' => $review['users']), 'a destroy: what stops, and nobody else in the way');
+$has('fresh', array($in_container('a', array($data_mount)), array('open' => array('/mnt/zfsm-pool/data/config/file'))), array('a' => $db));
+$review = zfsmDestroyReview('tank/data', '1');
+same(array(array(), array(), 'container db has it mounted; process app (pid 4194401) is using /mnt/zfsm-pool/data/config/file'), array($review['stop'], $review['vms'], $review['users']), 'a program that nothing here stops: who uses it');
+
+// A container that maps a folder of what is destroyed stays off, though an empty one is left there; one that maps a folder above it starts, and one with neither.
+$has('fresh', array($in_container('a', array($data_mount)), $data_vm, $in_container('d', array($data_mount))), array('a' => $db, 'd' => $other), array('c' => 'yes running Debian'));
+$maps('a', array('/mnt/user/data/config'));
+@mkdir('/mnt/disks/data/config', 0777, true);
+$maps('d', array('/mnt/zfsm-pool', '/mnt/user', '/etc/none'));
+$ends('docker/'.$id('a'), 0);
+$ends('docker/'.$id('d'), 2, $without(' /mnt/zfsm-pool/data'));
+$ends('vms/'.$uuid('c'), 1);
+file_put_contents($work.'/vms/'.$uuid('c').'.start', "Cannot access storage file '/mnt/zfsm-pool/data/kid/vdisk1.img' (as uid:0, gid:100): No such file or directory");
+$post = array('zdataset' => 'tank/data', 'target' => 'tank/data', 'force' => '1');
+$review = $posts(array('cmd' => 'previewdestroy') + $post);
+same(array(array($id('a') => 'db', $id('d') => 'other'), array($uuid('c') => 'Debian')), array($review['stop'], $review['vms']), 'the review the page gets');
+@unlink($work.'/notified');
+$answer = $posts(array('cmd' => 'destroydataset', 'token' => $review['token'], 'stop' => implode(',', array_keys($review['stop'] + $review['vms']))) + $post);
+same(array(array('tank/data'), $off('/mnt/zfsm-pool/data', 'the destroy') + array('VM Debian' => 'It was stopped for the destroy and is not started again: A disk of it is gone: /mnt/zfsm-pool/data/kid/vdisk1.img'), $again('other')),
+	array(array_keys($answer['succeeded']), $answer['failed'], $answer['said']), 'a destroy that stops what uses it');
+same(array('tank'), array_map(function($line) { return strtok($line, "\t"); }, file($work.'/pool/datasets', FILE_IGNORE_NEW_LINES)), 'and it is destroyed, with the one below it');
+same(array('normal: Dataset destroyed successfully: tank/data', 'warning: Look at this after the destroy: container db: '), array_map(function($line) { return preg_replace('/(container db: ).*/', '$1', $line); }, file($work.'/notified', FILE_IGNORE_NEW_LINES)), 'and notified, with what stays off');
+
+// A share's folder that another disk has too is still there; the dataset's own is not.
+@mkdir('/mnt/zfsm-disk1/data/config', 0777, true);
+$has('fresh', array($in_container('a', array($data_mount)), $in_container('d', array($data_mount))), array('a' => $db, 'd' => $other));
+$maps('a', array('/mnt/zfsm-pool/data/config'));
+$maps('d', array('/mnt/user/data/config'));
+$ends('docker/'.$id('a'), 0);
+$ends('docker/'.$id('d'), 1, $without(' /mnt/zfsm-pool/data'));
+$answer = $destroys($id('a').','.$id('d'));
+same(array(array('tank/data'), $off('/mnt/zfsm-pool/data', 'the destroy'), $again('other')), array(array_keys($answer['succeeded']), $answer['failed'], $answer['said']), 'a destroy of a share\'s part in one pool');
+
+// Nothing stops for a review that is out of date; nothing is destroyed when more uses it, when what it would destroy changed meanwhile or when zfs fails, and what stopped starts again.
+$has('fresh', array($in_container('a', array($data_mount))), array('a' => $db));
+same(array(array('tank/data' => 'What this would destroy has changed since you reviewed it. Nothing was destroyed; please review it again.'), array()), array($destroys($id('a'), 'x')['failed'], $log()), 'another review');
+same(array(array('tank/data' => 'Nothing was destroyed: what uses it has changed since you reviewed it, so please review it again. Using it now: container db has it mounted'), array()), array($destroys($id('d'))['failed'], $log()), 'one that its review did not name');
+rename($work.'/bin/zfs', $work.'/bin/zfs.real');
+file_put_contents($work.'/bin/zfs', '#!/bin/sh'."\n".'[ ! -e '.escapeshellarg($work.'/docker/more').' ] || export ZFSM_TEST_DESTROY_EXTRA=tank/data@new'."\n".'exec '.escapeshellarg($work.'/bin/zfs.real').' "$@"'."\n");
+chmod($work.'/bin/zfs', 0755);
+$ends('docker/'.$id('a'), 0, 'touch '.escapeshellarg($work.'/docker/more').';');
+$answer = $destroys($id('a'));
+same(array(array('tank/data' => 'What this would destroy has changed since you reviewed it. Nothing was destroyed; please review it again.'), $again('db'), array('stop -t 10 db', 'start db'), array()), array($answer['failed'], $answer['said'], $log(), $did()), 'a snapshot taken as it stopped');
+rename($work.'/bin/zfs.real', $work.'/bin/zfs');
+$has('fresh', array($in_container('a', array($data_mount))), array('a' => $db));
+$ends('docker/'.$id('a'), 0);
+putenv('ZFSM_TEST_DESTROY_FAIL=tank/data');
+$answer = $destroys($id('a'));
+putenv('ZFSM_TEST_DESTROY_FAIL');
+same(array(array('tank/data' => "cannot destroy 'tank/data': Input/output error"), 'db'), array($answer['failed'], $answer['said']['Containers running again']), 'a destroy that fails');
+
+// Lock: tank/clone, elsewhere, uses the key too. Nothing is offered for a program, or where Lock is refused.
+$props = array("tank/clone\tmounted\tyes", "tank/clone\tencryption\taes-256-gcm", "tank/clone\tencryptionroot\ttank/data");
+exec('cp -r '.escapeshellarg($work.'/keyed').' '.escapeshellarg($work.'/cloned'));
+file_put_contents($work.'/cloned/datasets', "tank/clone\tfilesystem\n", FILE_APPEND);
+file_put_contents($work.'/cloned/props', implode("\n", $props)."\n", FILE_APPEND);
+$clone_mount = '91 90 0:53 /config /clone rw - zfs tank/clone rw';
+$locks = array('cmd' => 'previewlock', 'zdataset' => 'tank/data');
+$has('cloned', array($in_container('a', array($data_mount)), $data_vm, $in_container('d', array($clone_mount))), array('a' => $db, 'd' => $other), array('c' => 'yes running Debian'));
+$offered = array('stop' => array($id('a') => 'db', $id('d') => 'other'), 'vms' => array($uuid('c') => 'Debian'), 'vm_seconds' => 1);
+same(array($offered, array()), array($posts($locks), $did()), 'the review the page gets: what uses it, one below it or a clone with its key; nothing is changed');
+$nothing = array('stop' => array(), 'vms' => array(), 'vm_seconds' => 1);
+same($nothing, zfsmLockReview('tank/data/kid'), 'one that uses the key of another, which Lock refuses');
+$has('fresh', array($in_container('a', array($data_mount))), array('a' => $db));
+same($nothing, zfsmLockReview('tank/data'), 'one that is not encrypted');
+$has('keyed', array($in_container('a', array($data_mount)), array('open' => array('/mnt/zfsm-pool/data/config/file'))), array('a' => $db));
+same($nothing, zfsmLockReview('tank/data'), 'a program that nothing here stops');
+// A volume cloned elsewhere uses the key too: the VM on it stops, and stays off.
+exec('cp -r '.escapeshellarg($work.'/keyed').' '.escapeshellarg($work.'/volume'));
+file_put_contents($work.'/volume/datasets', "tank/disk\tvolume\n", FILE_APPEND);
+file_put_contents($work.'/volume/props', "tank/disk\tencryption\taes-256-gcm\ntank/disk\tencryptionroot\ttank/data\n", FILE_APPEND);
+mkdir($root.'/dev/zvol/tank', 0777, true);
+symlink('/dev/zd16', $root.'/dev/zvol/tank/disk');
+$has('volume', array($in_vm('c', array('/dev/zd16'))), array(), array('c' => 'yes running Debian'));
+$ends('vms/'.$uuid('c'), 0);
+$review = zfsmLockReview('tank/data');
+$answer = zfsmLockReviewed('tank/data', $uuid('c'));
+same(array(array($uuid('c') => 'Debian'), array('tank/data' => 0), array('VMs left off, to start after Unlock' => 'Debian')), array($review['vms'], $answer['succeeded'], $answer['said']), 'a VM on a volume cloned elsewhere that uses the key');
+// Each plain folder of the pool's own dataset is a share.
+exec('cp -r '.escapeshellarg($work.'/keyed').' '.escapeshellarg($work.'/whole'));
+file_put_contents($work.'/whole/props', "tank\tencryption\taes-256-gcm\ntank/data\tencryptionroot\ttank\ntank/data/kid\tencryptionroot\ttank\n", FILE_APPEND);
+foreach (array('/mnt/zfsm-pool/media', '/mnt/user/media') as $folder) mkdir($folder);
+$has('whole', array($in_container('a', array('92 90 0:52 /media /media rw - fuse.shfs shfs rw'))), array('a' => $db));
+same(array($id('a') => 'db'), zfsmLockReview('tank')['stop'], 'a container that uses a plain folder of the pool\'s own dataset through /mnt/user');
+
+// What Lock stopped stays off, and is named; it runs again when the lock did not happen.
+$has('cloned', array($in_container('a', array($data_mount)), $data_vm, $in_container('d', array($clone_mount))), array('a' => $db, 'd' => $other), array('c' => 'yes running Debian'));
+$ends('docker/'.$id('a'), 0);
+$ends('docker/'.$id('d'), 2);
+$ends('vms/'.$uuid('c'), 1);
+@unlink($work.'/notified');
+$answer = $posts(array('cmd' => 'lockdataset', 'zdataset' => 'tank/data', 'stop' => implode(',', array($id('a'), $id('d'), $uuid('c')))));
+$stays = array('Containers left off, to start after Unlock' => 'db, other', 'VMs left off, to start after Unlock' => 'Debian');
+same(array(array('tank/data'), array(), $stays), array(array_keys($answer['succeeded']), $answer['failed'], $answer['said']), 'a lock that stops what uses it');
+same(array(array(), true, false), array(array_values(preg_grep('/^start /', $log())), in_array('unload-key -r tank/data', $did(), true), is_file($work.'/state/convert/'.md5('tank/data').'.stopped')), 'locked, with none started, now or by the next schedule');
+same(array('normal: Dataset locked successfully: tank/data'), file($work.'/notified', FILE_IGNORE_NEW_LINES), 'and notified');
+$locked = function($stop) { return zfsmLockReviewed('tank/data', $stop); };
+$has('keyed', array($in_container('a', array($data_mount))), array('a' => $db));
+same(array(array('tank/data' => 'Nothing was locked: what uses it has changed since you reviewed it, so please review it again. Using it now: container db has it mounted'), array(), array()), array($locked($id('d'))['failed'], $log(), $did()), 'one that its review did not name');
+$answer = $locked($id('a'));
+same(array(array('tank/data' => 'Nothing was locked: it is still in use. Using it now: container db has it mounted. Stop what uses it, then try again'), $again('db'), array()), array($answer['failed'], $answer['said'], $did()), 'one that still uses it');
+$has('keyed', array($in_container('a', array($data_mount))), array('a' => $db));
+$ends('docker/'.$id('a'), 0);
+putenv('ZFSM_TEST_KEY_FAIL=unload');
+$answer = $locked($id('a'));
+putenv('ZFSM_TEST_KEY_FAIL');
+same(array(true, array(), 'db'), array(strpos($answer['failed']['tank/data'], "Key unload error: 'tank/data' is busy.") === 0, $answer['succeeded'], $answer['said']['Containers running again']), 'a lock that fails: '.json_encode($answer));
+$has('keyed', array($in_container('a', array($data_mount))), array('a' => $db));
+same(array(array('tank/data'), array()), array(array_keys($locked('')['succeeded']), $log()), 'and with nothing to stop, Lock runs as before');
+echo "dataset stops tests passed\n";

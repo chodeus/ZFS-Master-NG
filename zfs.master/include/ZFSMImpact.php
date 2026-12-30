@@ -171,12 +171,13 @@ function zfsmDestroyPreview($target, $recursive) {
 	return strpos($target, '@') === false ? $preview : zfsmPreviewCopyBase($preview, explode('@', $target, 2)[0]);
 }
 
-// zfsmDestroyPreview, and in 'users' who uses the dataset or one below it now: ZFS can refuse the destroy for them, and has no force that gets past one.
+// zfsmDestroyPreview with what the dialog offers to stop (zfsmStopsOffer), as it uses the dataset or one below it; in 'users' who does when something that
+// can't stop does: ZFS can refuse the destroy for them, and has no force that gets past one.
 function zfsmDestroyReview($target, $recursive) {
 	$preview = zfsmDestroyPreview($target, $recursive);
-	$users = $preview['can_proceed'] && strpos($target, '@') === false ? zfsmDatasetUsers($target) : array();
+	list($used, $stops) = $preview['can_proceed'] && strpos($target, '@') === false ? zfsmStopsUse(array($target)) : array('', array());
 	// In brackets is what the look could not see, which names nobody.
-	return $preview + array('users' => preg_grep('/^[^(]/', $users) ? array_slice($users, 0, 10) : array());
+	return $preview + array('users' => !$stops && preg_match('/(?:^|; )[^(]/', $used) === 1 ? $used : '') + zfsmStopsOffer($stops);
 }
 
 // createtxg is 64-bit, so compare it as a decimal string.
@@ -217,9 +218,23 @@ function zfsmReviewRefusal($preview, $token, $changed) {
 	return is_string($token) && hash_equals($preview['token'], $token) ? '' : $changed;
 }
 
-function zfsmDestroyReviewed($dataset, $force, $token) {
+// Why $preview (zfsmDestroyPreview) can't be destroyed with its review's $token; '' when it can.
+function zfsmDestroyRefusal($preview, $token) {
+	return zfsmReviewRefusal($preview, $token, 'What this would destroy has changed since you reviewed it. Nothing was destroyed; please review it again.');
+}
+
+// zfsmDestroyRun, once the containers and VMs with the IDs in $stop, joined by commas, have stopped; '' stops none, and zfs refuses it when one is in the way.
+function zfsmDestroyReviewed($dataset, $force, $token, $stop = '') {
+	$destroy = function() use ($dataset, $force, $token) { return zfsmDestroyRun($dataset, $force, $token); };
+	if ($stop === '') return $destroy();
+	$why = zfsmDestroyRefusal(zfsmDestroyPreview($dataset, $force), $token);
+	return $why === '' ? zfsmStopsReviewed($dataset, array($dataset), $stop, 'the destroy', 'Nothing was destroyed', $destroy) : zfsmFailure($dataset, $why);
+}
+
+// The destroy, while $token is still its review's.
+function zfsmDestroyRun($dataset, $force, $token) {
 	$preview = zfsmDestroyPreview($dataset, $force);
-	$refusal = zfsmReviewRefusal($preview, $token, 'What this would destroy has changed since you reviewed it. Nothing was destroyed; please review it again.');
+	$refusal = zfsmDestroyRefusal($preview, $token);
 	if ($refusal !== '') return zfsmFailure($dataset, $refusal);
 	$before = zfsmKeyRows($dataset);
 	if (is_array($before)) $before = array_filter($before, function($row) use ($dataset) { return zfsmUnderAny($row['name'], array($dataset)); });
@@ -398,8 +413,6 @@ function zfsmDatasetPaths($dataset, $mounted = null) {
 	if (($mounts['code'] ?? 1) !== 0) return null;
 	$paths = $mounted ?? array();
 	$views = $shares = $devices = array();
-	// Each folder at a pool's root is a share.
-	foreach ($paths as $path) if (dirname($path) === '/mnt') $paths = array_merge($paths, glob($path.'/*', GLOB_ONLYDIR) ?: array());
 	foreach (zfsmLines($mounts['output'] ?? '') as $row) {
 		$parts = explode("\t", $row);
 		if ($mounted === null && count($parts) === 2 && ($parts[1][0] ?? '') === '/' && $parts[1] !== '/') $paths[] = rtrim($parts[1], '/');
@@ -409,6 +422,8 @@ function zfsmDatasetPaths($dataset, $mounted = null) {
 		$devices[] = '/dev/'.basename($device);
 		foreach (glob(zfsmStatePath('/dev/').basename($device).'p*') ?: array() as $partition) $devices[] = '/dev/'.basename($partition);
 	}
+	// Each folder at a pool's root is a share.
+	foreach ($paths as $path) if (dirname($path) === '/mnt') $paths = array_merge($paths, glob($path.'/*', GLOB_ONLYDIR) ?: array());
 	foreach ($paths as $path) foreach (zfsmShareViews(array($path)) as $share) {
 		$shares[] = $share;
 		$views['/mnt/user'.$share] = $path;
@@ -417,17 +432,17 @@ function zfsmDatasetPaths($dataset, $mounted = null) {
 }
 
 // Whether $at is under one of $names, and in the folder that name comes with, '' for none: through /mnt/user, a file of that name can be on another disk.
-// Not under one that comes with null, another dataset's: those are the last of $names.
+// Not when the deepest it is under comes with null, another dataset's: those are the last of $names.
 function zfsmUnderName($at, $names) {
-	$under = false;
+	$under = 0;
 	foreach ($names as $name => $folder) {
 		if ($folder === null && !$under) return false;
-		$real = zfsmPathMoved($at, $name, (string)$folder);
+		$real = strlen($name) > $under ? zfsmPathMoved($at, $name, (string)$folder) : null;
 		if ($real === null) continue;
 		if ($folder === null) return false;
-		$under = $under || $folder === '' || file_exists($real);
+		if ($folder === '' || file_exists($real)) $under = strlen($name);
 	}
-	return $under;
+	return $under > 0;
 }
 
 // A process whose working directory or an open file is under $names (zfsmUnderName), as its namespace has them, a volume first; '' when it has none.
