@@ -333,7 +333,7 @@ function zfsmConvertFolder($path, $dataset_name, $clone, $stops, $turn, &$ret) {
 }
 
 // $stop: the IDs of the containers and VMs its review said it stops, joined by commas; one more that uses the folder by now is not stopped. With $turn
-// (zfsmConvertTurn's), one of several in a row, any container that uses it is, if that runs by itself, and no VM.
+// (zfsmConvertTurn's), one of several in a row, any that uses it is, if that runs by itself, and a VM only if it may.
 function convertDirectory($directory, $pool, $clone = true, $stop = '', $turn = null) {
 	$target = zfsmConvertTarget($directory, $pool);
 	if (is_string($target)) return zfsmFailure($directory, $target);
@@ -344,7 +344,7 @@ function convertDirectory($directory, $pool, $clone = true, $stop = '', $turn = 
 	if (!$lock) return zfsmFailure($directory, $lock === false ? 'This folder is being converted already' : ZFSM_CONVERT_NO_LOCK);
 	$ret = buildArrayRet();
 	try {
-		list($used, $stops) = zfsmConvertUse($path, $turn === null);
+		list($used, $stops) = zfsmConvertUse($path, $turn === null || $turn->vms);
 		$why = $stops && ($turn === null ? !array_diff(array_keys($stops), explode(',', $stop)) : $turn->alone) ? '' : $used;
 		if ($why === '') $why = zfsmConvertInTurn($path, $dataset_name, $clone, $stops, $turn, $ret);
 	} finally {

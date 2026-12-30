@@ -281,11 +281,18 @@ async function confirm() {
   const tick = () => window.document.querySelector('.swal2-checkbox');
   assert.deepEqual([convertDialog.querySelector('#zfsm-convert-stop').textContent, tick().textContent.trim(), tick().style.display === 'none', tick().querySelector('input').checked],
     ['The folder is in use, so these containers have to stop: db, web (on the network of db)', 'Stop them for the convert, then start them again', false, false], 'the containers it would stop are named, with a tick');
-  posts.length = 0;
-  window.Swal2.clickConfirm();
-  await settle();
-  assert.deepEqual([posts, window.document.querySelector('.swal2-validation-message').textContent], [[], 'Tick this to convert, or cancel.'], 'without the tick nothing starts');
-  tick().querySelector('input').checked = true;
+  // As a user does it: a click on the tick, which a greyed out button waits for.
+  const greyed = async () => {
+    posts.length = 0;
+    window.Swal2.clickConfirm();
+    await settle();
+    return [posts.length, window.Swal2.getConfirmButton().disabled];
+  };
+  assert.deepEqual(await greyed(), [0, true], 'without the tick nothing starts');
+  tick().querySelector('input').click();
+  tick().querySelector('input').click();
+  assert.deepEqual(await greyed(), [0, true], 'nor once it is taken off again');
+  tick().querySelector('input').click();
   window.Swal2.clickConfirm();
   await settle();
   assert.deepEqual(posts.at(-1), {cmd: 'convertdirectory', directory: '/mnt/tank/new', pool: 'tank', clone: 1, stop: db + ',' + web}, 'with it, the convert names those the review did');
@@ -307,11 +314,8 @@ async function confirm() {
     convertDialog = await convertShown({can_proceed: true, clones: true, blocker: '', turns_on: '', stop, vms, vm_seconds: 90});
     assert.deepEqual([convertDialog.querySelector('#zfsm-convert-vms').textContent.trim(), !!convertDialog.querySelector('#zfsm-convert-stop'), tick().textContent.trim(), tick().querySelector('input').checked],
       [heading + risk, 'db' === stop[db], accept, false], 'the VMs it would shut down, and the risk: ' + heading);
-    posts.length = 0;
-    window.Swal2.clickConfirm();
-    await settle();
-    assert.deepEqual([posts, window.document.querySelector('.swal2-validation-message').textContent], [[], 'Tick this to convert, or cancel.'], 'nothing starts before it is accepted');
-    tick().querySelector('input').checked = true;
+    assert.deepEqual(await greyed(), [0, true], 'nothing starts before it is accepted');
+    tick().querySelector('input').click();
     window.Swal2.clickConfirm();
     await settle();
     assert.equal(posts.at(-1).stop, [...Object.keys(stop), ...Object.keys(vms)].join(','), 'the convert names the containers and the VMs');
@@ -935,7 +939,7 @@ async function confirm() {
       [['This server', 'nas', 'box'], '', 'Server:This servernasbox', [true, false]], 'Server offers This server, each trusted one and each ZFS host, This server picked, with its Copy Under hint');
     await server('nas');
     assert.deepEqual([visible('zfsm-copies-copy-keeps-row'), hints(), copy('under-there').textContent],
-      [false, [false, true], 'Inside the dataset that server keeps for this server\'s copies; a run makes it if it is missing. Guide'],
+      [false, [false, true], 'Inside the dataset that server keeps for this server\'s copies; a run makes it if missing. Guide'],
       'a server hides Copy Keeps, which its Keep Replicas decides, and shows its own hint');
     await server('box');
     assert.deepEqual([visible('zfsm-copies-copy-keeps-row'), hints(), copy('under-here').textContent],
@@ -1070,7 +1074,7 @@ async function confirm() {
     // Convert New Folders: a new tick is reviewed before Save, one saved before is not.
     window.Swal2.close();
     scheduleAnswer = JSON.stringify({said: 'Saved'});
-    schedulePreview = Object.assign({}, schedulePreview, {convert: false, convert_out: ''});
+    schedulePreview = Object.assign({}, schedulePreview, {convert: false, convert_vms: false, convert_out: ''});
     scheduleConvert = {folders: ['films', '<b>tv</b>'], stop: ['plex'], left: {old: 'In use: this server'}, clones: true, blocker: '', turns_on: '7.1'};
     await schedules();
     const convertRow = visible('zfsm-schedules-convert-row');
@@ -1079,23 +1083,23 @@ async function confirm() {
     assert.deepEqual([convertRow, visible('zfsm-schedules-convert-row')], [true, false], 'Convert New Folders shows with a repeat only');
     await pickCopies('days');
     assert.equal(visible('zfsm-schedules-convert-row'), true, 'of either part');
-    assert.equal(visible('zfsm-schedules-convert-out-row'), false, 'Leave Out Folders waits for the tick');
+    assert.equal(visible('zfsm-schedules-convert-more'), false, 'Leave Out Folders waits for the tick');
     field('convert').click();
-    assert.equal(visible('zfsm-schedules-convert-out-row'), true, 'and shows with it');
+    assert.equal(visible('zfsm-schedules-convert-more'), true, 'and shows with it');
     field('convert-out').value = 'tv_*';
     field('note').value = 'Typed';
     posts.length = 0;
     await confirm();
-    assert.deepEqual([posts, window.Swal2.getTitle().textContent, window.Swal2.getConfirmButton().textContent], [[{cmd: 'previewscheduleconvert', zdataset: 'tank/data', convert_out: 'tv_*'}], 'Convert New Folderstank/data', 'Save'], 'Save with a new tick asks what it does, and saves nothing yet');
+    assert.deepEqual([posts, window.Swal2.getTitle().textContent, window.Swal2.getConfirmButton().textContent], [[{cmd: 'previewscheduleconvert', zdataset: 'tank/data', convert_out: 'tv_*', convert_vms: ''}], 'Convert New Folderstank/data', 'Save'], 'Save with a new tick asks what it does, and saves nothing yet');
     assert.match(text(), /The next run converts these folders in tank\/data to datasets, before its snapshots or copies:.*films.*<b>tv<\/b>.*It stops these containers meanwhile, and starts them again after:.*plex.*It leaves these alone:.*old: In use: this server.*Each later run does the same with every new folder\..*Unraid before 7\.1 can import this pool read-only only/s, 'its review');
     posts.length = 0;
     window.Swal2.clickCancel();
     await settle();
-    assert.deepEqual([posts, field('convert').checked, field('convert-out').value, visible('zfsm-schedules-convert-out-row'), field('note').value], [[{cmd: 'previewschedules', zdataset: 'tank/data'}], true, 'tv_*', true, 'Typed'], 'Back: Schedules as typed, nothing saved');
+    assert.deepEqual([posts, field('convert').checked, field('convert-out').value, visible('zfsm-schedules-convert-more'), field('note').value], [[{cmd: 'previewschedules', zdataset: 'tank/data'}], true, 'tv_*', true, 'Typed'], 'Back: Schedules as typed, nothing saved');
     await confirm();
     window.Swal2.clickConfirm();
     await settle();
-    assert.deepEqual([posts.at(-1).cmd, posts.at(-1).convert, posts.at(-1).convert_out, posts.at(-1).turns_on, posts.at(-1).note, text()], ['scheduledataset', '1', 'tv_*', '7.1', 'Typed', 'Saved'], 'agreed to: Save, with the Unraid the review named');
+    assert.deepEqual([posts.at(-1).cmd, posts.at(-1).convert, posts.at(-1).convert_out, posts.at(-1).turns_on, posts.at(-1).reviewed, posts.at(-1).note, text()], ['scheduledataset', '1', 'tv_*', '7.1', '1', 'Typed', 'Saved'], 'agreed to: Save, with the Unraid the review named');
     scheduleConvert = {folders: [], stop: [], left: {}, clones: false, blocker: 'x', turns_on: ''};
     await schedules();
     field('convert').checked = true;
@@ -1116,7 +1120,7 @@ async function confirm() {
     assert.deepEqual([field('convert').checked, field('convert-out').value], [true, 'a, "<b>'], 'a saved tick opens ticked, with its folders');
     posts.length = 0;
     await confirm();
-    assert.deepEqual(posts.map(post => [post.cmd, post.convert, post.convert_out, post.turns_on]), [['scheduledataset', '1', 'a, "<b>', undefined]], 'and is saved again with no review');
+    assert.deepEqual(posts.map(post => [post.cmd, post.convert, post.convert_out, 'reviewed' in post]), [['scheduledataset', '1', 'a, "<b>', false]], 'and is saved again with no review');
     for (const [out, asks] of [['"<b>,a , c', false], ['a', true]]) {
       await schedules();
       field('convert-out').value = out;
@@ -1127,13 +1131,52 @@ async function confirm() {
       window.Swal2.close();
       await settle();
     }
+    // Shut Down VMs beside a tick saved before: reviewed too, and Save waits for its risk to be accepted.
+    const risky = ' This is also so for VMs added later.';
+    for (const [vms, heading] of [[['Windows <11>', 'Debian'], 'It shuts down these VMs meanwhile: Windows <11>, Debian'], [[], 'It shuts down the VMs that use one of its folders; there is none to shut down now']]) {
+      scheduleConvert = {folders: ['b'], stop: [], vms, vm_seconds: 90, left: {}, clones: true, blocker: '', turns_on: '7.1'};
+      await schedules();
+      assert.deepEqual([field('convert-vms').checked, field('convert-vms').closest('label').textContent], [false, 'Shut Down VMs'], 'off by default');
+      field('convert-vms').click();
+      posts.length = 0;
+      await confirm();
+      assert.deepEqual([posts, tick().textContent.trim()], [[{cmd: 'previewscheduleconvert', zdataset: 'tank/data', convert_out: 'a, "<b>', convert_vms: '1'}], 'I accept this risk. Shut down the VMs that use a folder each time'], 'turning it on asks');
+      assert.equal(window.document.getElementById('zfsm-convert-vms').textContent.trim(), heading + risk + risky, 'the VMs, and the risk');
+      assert.deepEqual(await greyed(), [0, true], 'Save waits for the tick');
+      tick().querySelector('input').click();
+      window.Swal2.clickConfirm();
+      await settle();
+      assert.deepEqual([posts.at(-1).cmd, posts.at(-1).convert_vms, posts.at(-1).reviewed, posts.at(-1).turns_on, text()], ['scheduledataset', '1', '1', '7.1', 'Saved'], 'accepted: Save says it was reviewed');
+    }
+    schedulePreview = Object.assign({}, schedulePreview, {convert_vms: true});
+    for (const [on, sent] of [[true, '1'], [false, '']]) {
+      await schedules();
+      if (!on) field('convert-vms').click();
+      posts.length = 0;
+      await confirm();
+      assert.deepEqual(posts.map(post => [post.cmd, post.convert_vms, 'reviewed' in post]), [['scheduledataset', sent, false]], 'saved before, or turned off: no review: ' + on);
+    }
+    // Another tab left out a name meanwhile: Save is refused, and the next one, from Schedules opened again, is reviewed.
+    schedulePreview = Object.assign({}, schedulePreview, {convert_out: ''});
+    await schedules();
+    schedulePreview = Object.assign({}, schedulePreview, {convert_out: 'downloads'});
+    scheduleAnswer = JSON.stringify({said: '', error: 'Nothing was saved: Convert New Folders was changed'});
+    posts.length = 0;
+    await confirm();
+    window.Swal2.clickConfirm();
+    await settle();
+    await confirm();
+    assert.deepEqual(posts.map(post => post.cmd), ['scheduledataset', 'previewschedules', 'previewscheduleconvert'], 'a refused Save comes to its review');
+    window.Swal2.close();
+    await settle();
+    scheduleAnswer = JSON.stringify({said: 'Saved'});
     await schedules();
     field('convert').checked = false;
     posts.length = 0;
     await confirm();
-    assert.deepEqual(posts.map(post => [post.cmd, 'convert' in post, 'convert_out' in post]), [['scheduledataset', false, false]], 'unticked: Save sends no tick');
+    assert.deepEqual(posts.map(post => [post.cmd, 'convert' in post, 'convert_out' in post, 'convert_vms' in post]), [['scheduledataset', false, false, false]], 'unticked: Save sends no tick');
     window.Swal2.close();
-    schedulePreview = Object.assign({}, schedulePreview, {convert: false, convert_out: ''});
+    schedulePreview = Object.assign({}, schedulePreview, {convert: false, convert_vms: false, convert_out: ''});
     scheduleAnswer = null;
     await schedules();
     await confirm();

@@ -44,7 +44,7 @@ function scheduleDataset(zdataset, typed = [], closed = () => {}) {
 			if (!result.isConfirmed) return result.dismiss && closed();
 			// Schedules again, with what Save had.
 			const back = () => scheduleDataset(zdataset, sent, closed);
-			scheduleConvertReview(zdataset, zfsmScheduleConvertAsks(result.value, preview), result.value.convert_out, back, turnsOn => zfsmFetchReview(zfsmAdminUrl, $.extend({cmd: 'scheduledataset', zdataset: zdataset}, result.value, turnsOn), function(answer) {
+			scheduleConvertReview(zdataset, zfsmScheduleConvertAsks(result.value, preview), result.value, back, agreed => zfsmFetchReview(zfsmAdminUrl, $.extend({cmd: 'scheduledataset', zdataset: zdataset}, result.value, agreed), function(answer) {
 				const text = [answer.said, answer.error].filter(Boolean).join('. ') || 'The answer could not be read.';
 				Swal2.fire({title: 'Schedules Result', icon: answer.error || !answer.said ? 'error' : 'info', html: zfsmEscape(text)})
 					.then(shut => zfsmScheduleRefused(answer) && (shut.isConfirmed || shut.dismiss) ? back() : closed());
@@ -53,21 +53,22 @@ function scheduleDataset(zdataset, typed = [], closed = () => {}) {
 	}, '');
 }
 
-// save gets what the review of Convert New Folders (out: its Leave Out Folders) adds to Save, {} when it needs none (asked: zfsmScheduleConvertAsks);
+// save gets what the review of Convert New Folders as choices have it adds to Save, {} when it needs none (asked: zfsmScheduleConvertAsks);
 // back runs when it is not agreed to.
-function scheduleConvertReview(zdataset, asked, out, back, save) {
+function scheduleConvertReview(zdataset, asked, choices, back, save) {
 	if (!asked) return save({});
 	const title = '<strong>Convert New Folders<br>'+zfsmEscape(zdataset)+'</strong>';
-	zfsmFetchReview(zfsmAdminUrl, {cmd: 'previewscheduleconvert', zdataset: zdataset, convert_out: out}, function(review) {
+	zfsmFetchReview(zfsmAdminUrl, {cmd: 'previewscheduleconvert', zdataset: zdataset, convert_out: choices.convert_out, convert_vms: choices.convert_vms}, function(review) {
 		Swal2.fire({
 			title: title,
 			icon: review.error ? 'error' : 'warning',
 			html: review.error ? zfsmEscape(review.error) : zfsmScheduleConvertHtml(zdataset, review),
+			...(zfsmScheduleConvertVms(review) ? zfsmTickFirst('I accept this risk. Shut down the VMs that use a folder each time') : {}),
 			showConfirmButton: !review.error,
 			confirmButtonText: 'Save',
 			showCancelButton: true,
 			cancelButtonText: 'Back'
-		}).then(result => result.isConfirmed ? save({turns_on: review.turns_on}) : back());
+		}).then(result => result.isConfirmed ? save({reviewed: '1', turns_on: review.turns_on}) : back());
 	}, ' Nothing was saved.');
 }
 

@@ -54,13 +54,14 @@ $records = array($record, array('convert' => '') + $job, array('dest' => 'backup
 same(array_merge(array_fill(0, 4, true), array_fill(0, 9, false)), array_map('zfsmScheduleValid', $records), 'which records may have it');
 $outs = array(array('downloads', 'backup_*', 'Movies (4K)', '.dot', "d\u{e9}j\u{e0}"), array('*'), array('a*b'), array("a\n"), array(), 'downloads', array('a' => 'downloads'), array('a/b'), array(1), array_fill(0, 101, 'x'));
 same(array_merge(array(true), array_fill(0, 10, false)), array_merge(array_map(function($out) use ($record) { return zfsmScheduleValid(array('convert_out' => $out) + $record); }, $outs), array(zfsmScheduleValid(array('convert_out' => array('downloads')) + $job))), 'and its Leave Out Folders, a list of names beside it');
+same(array(true, false, false, false, false), array_map('zfsmScheduleValid', array(array('convert_vms' => true) + $record, array('convert_vms' => false) + $record, array('convert_vms' => '1') + $record, array('convert_vms' => null) + $record, array('convert_vms' => true) + $job)), 'and its Shut Down VMs, true or not there');
 
 // Save: a new tick only in Destructive Mode, with the Unraid its review named, on both parts; one saved before stays as it was agreed to, without that mode.
 $part = function($every, $posted = array()) { return $posted + array('every' => $every, 'time' => '', 'days' => '', 'keep' => 0); };
 $copies = function($every) { return array('every' => $every, 'time' => '', 'days' => '', 'keep' => 0, 'copy_keeps' => null, 'under' => 'backup', 'server' => ''); };
 $save = function($snapshots, $cfg, $copy = 'default') use ($copies) { return zfsmScheduleDialogSave('tank/app', $snapshots, $copies($copy), $cfg)['why']; };
 $held = function() use ($cfg) { return array(array_column(zfsmTestStored() ?? array(), 'convert'), zfsmScheduleDialogPreview('tank/app', $cfg)['convert']); };
-$ticked = array('convert' => true, 'turns_on' => '7.0');
+$ticked = array('convert' => true, 'turns_on' => '7.0', 'reviewed' => true);
 same(array('Nothing was saved: Convert New Folders: Destructive Mode is disabled in ZFS Master NG settings', array(array(), false)), array($save($part('hourly', $ticked), $cfg), $held()), 'a new tick needs Destructive Mode');
 same(array('', array(array('7.0'), true)), array($save($part('hourly', $ticked), $armed), $held()), 'in it, it is saved');
 same(array('', array(array('7.0'), true)), array($save($part('hourly', array('convert' => true, 'turns_on' => '7.3')), $cfg), $held()), 'one saved before stays as it was agreed to');
@@ -78,10 +79,28 @@ same(array('Nothing was saved: under Leave Out Folders, give 100 names at most')
 same(array('Nothing was saved: Convert New Folders: Destructive Mode is disabled in ZFS Master NG settings', array(array(array('a', 'b*'), array('a', 'b*')), 'a, b*')), array($save($part('hourly', array('convert_out' => array('b*')) + $ticked), $cfg, 'hourly'), $out()), 'a name taken out needs that mode, as its folder is converted then');
 same(array('', array(array(array('b*', 'c'), array('b*', 'c')), 'b*, c'), array(array('7.1', '7.1'), true)), array($save($part('hourly', array('convert_out' => array('b*', 'c'), 'turns_on' => '7.1') + $ticked), $armed, 'hourly'), $out(), $held()), 'in it, it is saved, with the Unraid its review named');
 same(array('', array(array(), '')), array($save($part('hourly', $ticked), $armed, 'hourly'), $out()), 'and so are all of them');
+// Shut Down VMs: turning it on is reviewed, and needs Destructive Mode; saved before, or turned off, it needs neither.
+$vms = function() use ($cfg) { return array(array_column(zfsmTestStored(), 'convert_vms'), zfsmScheduleDialogPreview('tank/app', $cfg)['convert_vms']); };
+$shuts = array('convert_vms' => true) + $ticked;
+$unseen = array('reviewed' => false) + $shuts;
+$refused = 'Nothing was saved: Convert New Folders or this plugin changed since this page loaded, and Save has to show what it does first; reload the page and save again';
+$disarmed = 'Nothing was saved: Convert New Folders: Destructive Mode is disabled in ZFS Master NG settings';
+same(array($disarmed, $refused, array(array(), false)), array($save($part('hourly', $shuts), $cfg, 'hourly'), $save($part('hourly', $unseen), $armed, 'hourly'), $vms()), 'turning it on beside a tick saved before');
+same(array('', array(array(true, true), true)), array($save($part('hourly', $shuts), $armed, 'hourly'), $vms()), 'with both, it is on both parts');
+same(array('', array(array(true, true), true)), array($save($part('hourly', $unseen), $cfg, 'hourly'), $vms()), 'saved before, it stays');
+same(array('', array(array('a'), array('a'))), array($save($part('hourly', array('convert_out' => array('a')) + $unseen), $cfg, 'hourly'), $out()[0]), 'also with a name left out');
+same(array($refused, ''), array($save($part('hourly', $unseen), $armed, 'hourly'), $save($part('hourly', $shuts), $armed, 'hourly')), 'one taken out is reviewed again');
+same(array('Nothing was saved: a', 'Nothing was saved: b', array(array(true, true), true)), array($save($part('hourly', array('convert_vms' => 'a') + $ticked), $armed, 'hourly'), $save($part('hourly', array('reviewed' => 'b') + $shuts), $armed, 'hourly'), $vms()), 'what is no tick saves nothing');
+same(array('', array(array(), false)), array($save($part('hourly', array('convert_vms' => false) + $unseen), $cfg, 'hourly'), $vms()), 'and turned off, it goes');
+$save($part('none', $ticked), $armed, 'none');
+same(array($refused, $refused, array(array(), false)), array($save($part('hourly', $unseen), $armed, 'hourly'), $save($part('hourly', array('reviewed' => false) + $ticked), $armed, 'hourly'), $vms()), 'nor is a new tick on Convert New Folders saved unseen, with it or without');
+same(array('', array(array(true, true), true)), array($save($part('hourly', $shuts), $armed, 'hourly'), $vms()), 'both can be saved at once');
+$save($part('hourly', $ticked), $armed, 'hourly');
 
 // Its row in Settings.
 $rows = function($record) use ($cfg) { return preg_match_all('~<div class="zfsm-sched-note">(Converts[^<]*|Leaves[^<]*)</div>~', zfsmScheduleRowHtml($record, array(), $cfg, time()), $lines) ? $lines[1] : array(); };
 same(array(array(), array('Converts new folders'), array('Converts new folders', 'Leaves out folders a, b*')), array($rows($job), $rows($record), $rows(array('convert_out' => array('a', 'b*')) + $record)), 'its row says so');
+same(array('Converts new folders, shutting down VMs'), $rows(array('convert_vms' => true) + $record), 'and that VMs are shut down');
 same(array('Converts new folders', 'Leaves out folders &lt;b&gt;'), $rows(array('convert_out' => array('<b>')) + $record), 'with each name escaped');
 
 // The next folder of a turn: one that needs what is stopped already, else the first.
@@ -99,7 +118,7 @@ same(array($app.'/films'), zfsmScheduleConvertFolders('tank/app', array('musi*',
 file_put_contents($work.'/pool/props', "tank/app\tmounted\tno\n", FILE_APPEND);
 same(array(null, null), array(zfsmScheduleConvertFolders('tank/app', array()), zfsmScheduleConvertFolders('tank/gone', array())), 'not known of a dataset that is not mounted, or gone');
 $unread = 'Its folders could not be read, so what the next run converts is not known. Check that it is mounted, then try again';
-same(array('succeeded' => array(), 'failed' => array('tank/app' => $unread)), zfsmScheduleConvertReview('tank/app', array()), 'so there is no review either');
+same(array('succeeded' => array(), 'failed' => array('tank/app' => $unread)), zfsmScheduleConvertReview('tank/app', array(), false), 'so there is no review either');
 file_put_contents($work.'/pool/props', "tank/app\tmounted\tyes\n", FILE_APPEND);
 rmdir($app.'/mine_zfsm_tmp_1');
 
@@ -108,13 +127,13 @@ $sleep = proc_open(array('sleep', '300'), array(), $pipes, $app.'/music');
 $pid = proc_get_status($sleep)['pid'];
 for ($i = 0; $i < 100 && trim((string)@file_get_contents('/proc/'.$pid.'/comm')) !== 'sleep'; $i++) usleep(20000);
 $in_use = 'In use: process sleep (pid '.$pid.') is using '.$app.'/music';
-$review = zfsmScheduleConvertReview('tank/app', array());
+$review = zfsmScheduleConvertReview('tank/app', array(), false);
 same(array(array('films'), array(), array('music' => $in_use)), array($review['folders'], $review['stop'], (array)$review['left']), 'the review');
-same(array('succeeded' => array(), 'failed' => array('request' => 'Invalid dataset name')), zfsmScheduleConvertReview('tank/app@x', array()), 'of no dataset');
-$review = zfsmScheduleConvertReview('tank/app', array('music'));
+same(array('succeeded' => array(), 'failed' => array('request' => 'Invalid dataset name')), zfsmScheduleConvertReview('tank/app@x', array(), false), 'of no dataset');
+$review = zfsmScheduleConvertReview('tank/app', array('music'), false);
 same(array(array('films'), array()), array($review['folders'], (array)$review['left']), 'one left out is not in it');
 $bad = 'Under Leave Out Folders, a/b is not the name of a folder; give names such as downloads or backup_*, split by commas';
-same(array('succeeded' => array(), 'failed' => array('tank/app' => $bad)), zfsmScheduleConvertReview('tank/app', array('a/b')), 'nor is there one of a wrong name');
+same(array('succeeded' => array(), 'failed' => array('tank/app' => $bad)), zfsmScheduleConvertReview('tank/app', array('a/b'), false), 'nor is there one of a wrong name');
 
 // A run: told once for a folder left alone, on its own, so the snapshots' run stays one without a problem; again by Run Now, and once it is another.
 $at = 1800000000;
@@ -152,7 +171,7 @@ $run($record);
 $file = zfsmScheduleConvertFile('tank/app');
 same(array(md5($app.'/films') => false), json_decode(file_get_contents($file), true), 'only what is there');
 file_put_contents($file, json_encode(array(md5($app.'/films') => true)));
-same(array(array(), array(), false), zfsmScheduleConvertEach($record), 'not tried again');
+same(array(array(), array(), false, array()), zfsmScheduleConvertEach($record), 'not tried again');
 $save($part('hourly', $ticked), $armed);
 same(true, is_file($file), 'nor after a Save that keeps the tick');
 $look = function() use ($record) {
@@ -213,6 +232,7 @@ proc_close($holds);
 $old = 'a_zfsm_tmp_20261230010203';
 same(array('New folders of tank/app converted to datasets: a, b, c, and 1 more. Not converted: x. Old folder not removed: '.$old.'. Not started again: container x', array('/mnt/tank/app/x: why', '/mnt/tank/app/'.$old.': in part', 'container x: gone')),
 	array_slice(zfsmScheduleConvertNotice('tank/app', array('a', 'b', 'c', 'd'), array('/mnt/tank/app/x' => 'why', '/mnt/tank/app/'.$old => 'in part', 'container x' => 'gone')), 0, 2), 'the notification');
+same('New folders of tank/app converted to datasets: a. VMs forced off, as they did not shut down in time: Debian, Windows 11', zfsmScheduleConvertNotice('tank/app', array('a'), array(), array('Debian', 'Windows 11'))[0], 'which names each VM forced off');
 
 // Containers a convert that was killed left stopped start as the next run of any schedule begins, but one that runs by now; not while a convert goes on, nor before Docker does.
 $id = function($letter) { return str_repeat($letter, 64); };
