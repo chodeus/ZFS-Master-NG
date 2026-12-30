@@ -156,6 +156,12 @@ same("tank/data is in use, and a switch unmounts it and each below it. Using it 
 proc_terminate($sleeper);
 proc_close($sleeper);
 same('', $refused('tank/data@b'), 'and once it is not');
+$add('datasets', array("tank/data/vol\tvolume"));
+mkdir($work.'/root/dev/zvol/tank/data', 0700, true);
+symlink('../../../zd16', $work.'/root/dev/zvol/tank/data/vol');
+mkdir($work.'/root/sys/class/block/zd16/holders/md1', 0700, true);
+same(array(array('/dev/zd16 is open as /dev/md1'), ''), array(zfsmDatasetUsers('tank/data'), $refused('tank/data@b')), 'nor by a volume in use, which moves');
+exec('rm -r '.escapeshellarg($work.'/root/sys/class/block/zd16').' '.escapeshellarg($work.'/root/dev/zvol'));
 $unset('tank/data', 'mountpoint');
 
 // Promote refuses an aside and each inside it, whose older snapshots the switched dataset holds; not a switched one.

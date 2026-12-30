@@ -293,6 +293,8 @@ env(array('ZFSM_TEST_DESTROY_BUSY' => '1'));
 $busy = zfsmExplainBusy(destroyDataset('tank/data', 0), 'tank/data');
 same(true, strpos(reset($busy['failed']), 'Using it now') !== false && strpos(reset($busy['failed']), 'sleep') !== false, 'a busy failure says who: '.json_encode($busy));
 same(1, preg_match("/^cannot unmount '[^']+': pool or dataset is busy; cannot destroy 'tank\\/data': dataset is busy\\. Using it now: [^.]*\\. Stop what uses it, then try again$/", reset($busy['failed'])), 'a busy failure says what to do, without the dry-run list: '.json_encode($busy));
+$snapshot = reset(zfsmDeleteSnapshotsReviewed('tank/data@daily', 0, zfsmDestroyPreview('tank/data@daily', 0)['token'])['failed']);
+same(1, preg_match('/dataset is busy\. Using it now: [^.]*$/', $snapshot), 'a snapshot\'s names who uses its dataset, as who holds the snapshot is not known: '.$snapshot);
 proc_terminate($sleeper);
 proc_close($sleeper);
 usleep(100000);

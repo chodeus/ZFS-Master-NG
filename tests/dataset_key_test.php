@@ -96,7 +96,10 @@ same(array(array('tank/restore'), 1), array(array_keys($busy['failed']), preg_ma
 runProcess('zfs', array('set', 'mountpoint=/mnt/tank/restore', 'tank/restore'));
 // A Lock that fails leaves each mounted as it was: those it unmounted before the busy one, and all of them when a container still uses the key.
 $was = array_fill_keys($vault, 'yes');
-same(array(true, $was, false), array(in_array('unmount -f tank/box/vclone', $ran('unmount'), true), $state('mounted', $vault), isset($busy['said'])), 'Lock mounts again those it unmounted before the busy one');
+putenv('ZFSM_TEST_UNMOUNT_FAIL=tank/box/vclone');
+$busy = lockDataset('tank/vault');
+putenv('ZFSM_TEST_UNMOUNT_FAIL');
+same(array(array('tank/box/vclone'), true, $was, false), array(array_keys($busy['failed']), in_array('unmount -f tank/restore', $ran('unmount'), true), $state('mounted', $vault), isset($busy['said'])), 'Lock mounts again those it unmounted before the busy one');
 putenv('ZFSM_TEST_KEY_FAIL=unload');
 same(array(array('succeeded' => array(), 'failed' => array('tank/vault' => "Key unload error: 'tank/vault' is busy.")), $was, 'available'), array(lockDataset('tank/vault'), $state('mounted', $vault), $state('keystatus', array('tank/vault'))['tank/vault']),
 	'and all of them when the key is in use');
@@ -398,6 +401,18 @@ same(array(true, array(), array()), array(strpos($answer['failed']['tank/data'],
 file_put_contents($proc.'/self/mountinfo', "45 1 0:2 /mnt /mnt rw shared:1 - rootfs rootfs rw\n60 45 0:50 / /mnt/kept rw shared:9 - zfs tank/data/kept rw\n");
 file_put_contents($proc.'/4100077/mountinfo', "70 1 0:2 /mnt /mnt rw master:1 - rootfs rootfs rw\n71 70 0:50 / /mnt/kept rw master:9 - zfs tank/data/kept rw\n");
 same(array(array('tank/data' => 0), array()), array($destroy(array(), $legacy)['succeeded'], $ran('unmount')), 'one with a copy of the server\'s mounts holds none');
+mkdir($proc.'/4100077/fd', 0700);
+symlink('/mnt/kept/file', $proc.'/4100077/fd/7');
+same(array(array('tank/data' => 'Nothing was destroyed: it is in use. Using it now: process db (pid 4100077) is using /mnt/kept/file. Stop what uses it, then try again'), array()), array($destroy(array(), $legacy)['failed'], $destroyed()),
+	'but with a file open there, as no unmount shows it');
+unlink($proc.'/4100077/fd/7');
+mkdir($work.'/root/sys/class/block/loop2/loop', 0700, true);
+file_put_contents($work.'/root/sys/class/block/loop2/loop/backing_file', "/mnt/tank/data/child/docker.img\n");
+same(array(array('tank/data' => 'Nothing was destroyed: it is in use. Using it now: this server has a disk image mounted from /mnt/tank/data/child/docker.img. Stop what uses it, then try again'), array()),
+	array($destroy(array(), $legacy)['failed'], $destroyed()), 'nor with a disk image mounted from one');
+same(array('tank/data' => "Nothing was destroyed: cannot unmount '/mnt/tank/data': pool or dataset is busy. Using it now: this server has a disk image mounted from /mnt/tank/data/child/docker.img. Stop what uses it, then try again"),
+	$destroy(array('ZFSM_TEST_UNMOUNT_FAIL' => 'tank/data'))['failed'], 'which is named when an unmount finds it busy');
+exec('rm -r '.escapeshellarg($work.'/root/sys/class/block/loop2'));
 file_put_contents($proc.'/self/mountinfo', '');
 file_put_contents($proc.'/4100077/mountinfo', "90 1 0:50 / /x rw - zfs tank/other rw\n");
 $answer = $destroy();
@@ -407,17 +422,31 @@ same(array(array('succeeded' => array(), 'failed' => array('tank/data' => "Nothi
 	array($answer, $state('mounted', $left), $destroyed()), 'nor is one destroyed when one can\'t be unmounted');
 // zfs unmount of tank/data takes the child mounted elsewhere too.
 same(array(array('tank/data' => 0), array('unmount -f tank/data')), array($destroy(array(), array("tank/data/child\tmountpoint\t/mnt/a"))['succeeded'], $ran('unmount')), 'a child mounted in a folder that sorts first');
+same(array(array('tank/data' => 0), array('unmount -f tank/data/kept', 'unmount -f tank/data/child')), array($destroy(array(), array("tank/data\tmounted\tno", "tank/data/child\tmountpoint\t/mnt/media", "tank/data/kept\tmounted\tyes", "tank/data/kept\tmountpoint\t/mnt/media/photos"))['succeeded'], $ran('unmount')),
+	'one mounted in the folder of another goes first');
 // A volume, as a VM's disk is, that a process has open.
 mkdir($work.'/root/dev/zvol/tank/data', 0700, true);
 symlink('../../../../zd16', $work.'/root/dev/zvol/tank/data/kept');
-mkdir($proc.'/4100077/fd', 0700);
 symlink('/dev/zd16', $proc.'/4100077/fd/9');
 $volume = array("tank\tfilesystem", "tank/data\tfilesystem", "tank/data/child\tfilesystem", "tank/data/kept\tvolume", "tank/other\tfilesystem");
 $answer = $destroy(array(), array(), 1, 'tank/data', $volume);
-same(array('Nothing was destroyed: it is in use. Using it now: process db (pid 4100077) is using /dev/zd16. Stop what uses it, then try again', 'yes', array()),
-	array($answer['failed']['tank/data'], $state('mounted', array('tank/data'))['tank/data'], $destroyed()), 'a volume in use stops it before a snapshot goes');
-symlink('/dev/zd160', $proc.'/4100077/fd/10');
+same(array('Nothing was destroyed: it is in use. Using it now: process db (pid 4100077) is using /dev/zd16. Stop what uses it, then try again', array(), array()),
+	array($answer['failed']['tank/data'], $ran('unmount'), $destroyed()), 'a volume in use stops it before a snapshot goes or a folder is unmounted');
+// Its folder open as well, or one of the volume's partitions alone.
+touch($work.'/root/dev/zd16p1');
+symlink('/dev/zd16p1', $proc.'/4100077/fd/8');
+symlink('/mnt/tank/data', $proc.'/4100077/cwd');
+unlink($proc.'/4100077/ns/mnt');
+symlink(readlink('/proc/self/ns/mnt'), $proc.'/4100077/ns/mnt');
+$partition = array($destroy(array(), array(), 1, 'tank/data', $volume)['failed']['tank/data'] ?? '');
 unlink($proc.'/4100077/fd/9');
+$partition[] = $destroy(array(), array(), 1, 'tank/data', $volume)['failed']['tank/data'] ?? '';
+same(array(1, 1), array_map(function($why) { return preg_match('~process db \(pid 4100077\) is using /dev/zd16p1\. ~', $why); }, $partition), 'or one of its partitions: '.json_encode($partition));
+unlink($proc.'/4100077/fd/8');
+unlink($proc.'/4100077/cwd');
+unlink($proc.'/4100077/ns/mnt');
+symlink('mnt:[4026999999]', $proc.'/4100077/ns/mnt');
+symlink('/dev/zd160', $proc.'/4100077/fd/10');
 same(array('tank/data' => 0), $destroy(array(), array(), 1, 'tank/data', $volume)['succeeded'], 'another volume does not');
 $answers = array();
 foreach (array('/dev/zd16p1', '/dev/zd16', '/dev/zd160p1') as $device) {
@@ -429,6 +458,14 @@ file_put_contents($proc.'/self/mountinfo', '');
 same(array('/dev/zd16p1' => array('Nothing was destroyed: it is in use. Using it now: /dev/zd16p1 is mounted at /mnt/disks/My Disk. Stop what uses it, then try again', true),
 	'/dev/zd16' => array('Nothing was destroyed: it is in use. Using it now: /dev/zd16 is mounted at /mnt/disks/My Disk. Stop what uses it, then try again', true), '/dev/zd160p1' => array('', false)),
 	$answers, 'nor is one destroyed whose volume holds a mounted file system');
+// A device made on a partition of a volume, as an encrypted disk's is. The volume's name has a space, which its link does not.
+mkdir($work.'/root/sys/class/block/zd16p1/holders/dm-0/dm', 0700, true);
+file_put_contents($work.'/root/sys/class/block/zd16p1/holders/dm-0/dm/name', "backup\n");
+mkdir($work.'/root/dev/zvol/tank/My+VMs', 0700);
+symlink('../../../../zd16', $work.'/root/dev/zvol/tank/My+VMs/disk+1');
+same(array(array('tank/My VMs' => 'Nothing was destroyed: it is in use. Using it now: /dev/zd16p1 is open as /dev/mapper/backup. Stop what uses it, then try again'), array()),
+	array($destroy(array(), array(), 1, 'tank/My VMs', array("tank\tfilesystem", "tank/data\tfilesystem", "tank/data/child\tfilesystem", "tank/other\tfilesystem", "tank/My VMs\tfilesystem", "tank/My VMs/disk 1\tvolume"))['failed'], $destroyed()), 'or a device made on it');
+exec('rm -r '.escapeshellarg($work.'/root/sys/class/block/zd16p1'));
 same(array(array('tank/data' => 'Nothing was destroyed: whether something holds it could not be read (zfs could not list its mountpoints, so open files were not checked)'), array()),
 	array($destroy(array('ZFSM_TEST_USERS_LIST_FAIL' => 1))['failed'], $destroyed()), 'nothing is destroyed when who uses it could not be read');
 // Destroyed, but its schedules could not be removed.

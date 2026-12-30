@@ -47,10 +47,11 @@ function lockDataset($zdataset) {
 	return $said ? $answer + array('said' => $said) : $answer;
 }
 
-// Unmounts each mounted one of $rows (zfsmKeyRows, parent first), up to one that fails. zfs unmount refuses one not mounted and takes those mounted below the
-// one it names, legacy ones aside: each one not below one unmounted here.
+// Unmounts each mounted one of $rows (zfsmKeyRows), up to one that fails: a folder inside another's first, as one above it is busy until then. zfs unmount
+// refuses one not mounted, and takes those mounted below the one it names, legacy ones aside.
 function zfsmUnmountEach($rows) {
 	$unmounted = array();
+	uasort($rows, function($a, $b) { return strcmp($b['mountpoint'], $a['mountpoint']); });
 	foreach ($rows as $name => $row) {
 		if ($row['mounted'] !== 'yes' || zfsmUnderAny($name, $unmounted)) continue;
 		$unmount = runProcess('zfs', array('unmount', '-f', $name));
@@ -61,7 +62,7 @@ function zfsmUnmountEach($rows) {
 }
 
 // Mounts again those of $before (zfsmKeyRows, or why it could not be read) that an action on $zdataset unmounted before it failed. $done: what $zdataset
-// is now ('not locked'). Name => why for each that is still unmounted, as its folder looks empty.
+// is now ('not locked'). Name => why for each still unmounted whose key is loaded, as its folder looks empty.
 function zfsmMountBack($zdataset, $before, $done) {
 	$rows = is_string($before) ? $before : zfsmKeyRows($zdataset);
 	if (is_string($rows)) return array($zdataset => $done.', but whether it is still mounted could not be read: '.$rows);

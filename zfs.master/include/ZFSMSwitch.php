@@ -64,9 +64,9 @@ function zfsmSwitchKeyed($root, $tops, $what) {
 	return array('keyed' => $keyed, 'sharing' => $sharing);
 }
 
-// Why $what can't unmount $zdataset and each below it: who uses it (zfsmDatasetUsers); '' when nobody does.
+// Why $what can't unmount $zdataset and each below it: who uses it (zfsmDatasetUsers), but its volumes, which move in use; '' when nobody does.
 function zfsmSwitchUsersWhy($zdataset, $what) {
-	$users = zfsmDatasetUsers($zdataset);
+	$users = zfsmDatasetUsers($zdataset, '/proc', 3, false);
 	return $users ? $zdataset.' is in use, and '.$what.' unmounts it and each below it. Using it now: '.implode('; ', array_slice($users, 0, 10)).'. Stop them first' : '';
 }
 
