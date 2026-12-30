@@ -215,6 +215,7 @@ $log_lines = array(
 	'Schedule 0a1b2c3d: '.$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary New Folder'),
 	'Schedule 0a1b2c3d: '.$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary New Folder', 'Nothing was converted, and the folder is as it was. Which containers it stops could not be written to /var/run/zfs.master/convert, so none was stopped'),
 	'Schedule 0a1b2c3d: '.zfsmActionLogLines('ZFS Directory Convert', array('said' => array('Containers running again' => 'canarystack, canary_web')))[0],
+	'Schedule 0a1b2c3d: ZFS Directory Convert: another folder is being converted now, so the next run converts /mnt/tank/CanaryDs One/Canary New Folder',
 	$action('ZFS Dataset Destroy', 'tank/Canary Old Stuff'),
 	'Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryKept (changes since tank/CanaryOrigin@CanaryMade, as a clone of tank/CanaryOrigCopy@CanaryMade) started: zfs send -i tank/CanaryOrigin@CanaryMade tank/CanaryDs One@CanarySnapA | zfs receive -s -o origin=tank/CanaryOrigCopy@CanaryMade tank/CanaryKept',
 	'Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryCopy (changes since CanaryBase) started: zfs send -i tank/CanaryDs One@CanaryBase tank/CanaryDs One@CanarySnapA | zfs receive -s tank/CanaryCopy',
@@ -703,6 +704,7 @@ $name = 'tank/'.$ds.'/'.$token('Canary Old Folder').'?';
 foreach (array('?'.$name.": dataset is busy. rsync failed with exit code 23\n", '?'.$name.": mount failed. The folder could not be put back. Destroy the new dataset, then give the folder that has the files its name back: /mnt/tank/$ds/",
 	' failed: The old folder could not be removed, or only in part. The dataset has every file'."\n", ' failed: tank/'.$ds.' is Read Only, as each copy is, and only a folder', ' convert the folder again: tank/'.$ds.'/'.$token('Canary Old Folder')."\n") as $words) has($words, $log, 'a convert that failed says what to do');
 has(' failed: Another folder is being converted now. A convert that stops containers runs by itself, so try again once that one is done'."\n", $log, 'and that another one runs');
+has('ZFS Directory Convert: another folder is being converted now, so the next run converts /mnt/tank/'.$ds.'/'.$token('Canary New Folder')."\n", $log, 'and that a schedule waits for it');
 foreach (array('ZFS Directory Convert: container '.$token('canarycontainer').' failed: It was stopped for the convert and is not started again: Error response from daemon: ', ': port is already allocated'."\n",
 	'ZFS Directory Convert: Containers running again: '.$token('canarystack').', '.$token('canary_web')."\n",
 	' A container could not be stopped: Error response from daemon: cannot stop container: '.$token('canarycontainer').": permission denied\n") as $words) has($words, $log, 'and which containers it stopped, each name a token');
