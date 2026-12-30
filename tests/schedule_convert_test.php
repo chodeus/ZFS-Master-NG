@@ -109,8 +109,9 @@ same(array(0, array($long), array($told), 1), $first, 'one in use is logged and 
 same(array(true, array('- '.$app.'/music: '.$in_use)), array(!is_file(zfsmScheduleStateFile($job['id'])), explode('\n', implode('\n', $read('notify-message.log')))), 'why in the notification, and no problem of the schedule');
 same(array(0, array(), array(), 1), $run($record), 'not again');
 same(array(0, array($long), array($told), 1), $run($record, true), 'but by Run Now');
-zfsmScheduleConvertForget($job['id']);
-same(array(array($long), array($told)), array_slice($run(array('dest' => 'backup/') + $record), 1, 2), 'a run of copies looks too');
+same(array(array(), array()), array_slice($run(array('id' => '1a1b2c3d', 'dest' => 'backup/') + $record), 1, 2), 'nor by a run of its copies');
+zfsmScheduleConvertForget('tank/app');
+same(array(array($long), array($told)), array_slice($run(array('dest' => 'backup/') + $record), 1, 2), 'which looks too');
 mkdir($app.'/films');
 $second = $run($record);
 same(array(1, 'warning: No new folder of tank/app was converted to a dataset. Not converted: films and 1 more.'), array(count($second[1]), $second[2][0] ?? ''), 'and as another joins it, only which is logged');
@@ -121,15 +122,35 @@ proc_close($sleep);
 // The memory: gone with its folder, and one whose containers were stopped for nothing is not tried again.
 exec('rm -r '.escapeshellarg($app.'/music'));
 $run($record);
-same(array($app.'/films' => false), json_decode(file_get_contents(zfsmScheduleConvertFile($job['id'])), true), 'only what is there');
-file_put_contents(zfsmScheduleConvertFile($job['id']), json_encode(array($app.'/films' => true)));
+$file = zfsmScheduleConvertFile('tank/app');
+same(array(md5($app.'/films') => false), json_decode(file_get_contents($file), true), 'only what is there');
+file_put_contents($file, json_encode(array(md5($app.'/films') => true)));
 same(array(array(), array(), false), zfsmScheduleConvertEach($record, array($app.'/films')), 'not tried again');
-zfsmScheduleConvertForget($job['id']);
-same(array($app.'/films'), array_keys(zfsmScheduleConvertEach($record, array($app.'/films'))[1]), 'until it is forgotten');
+$save($part('hourly', $ticked), $armed);
+same(true, is_file($file), 'nor after a Save that keeps the tick');
+$save($part('hourly', array('convert' => false)), $cfg);
+same(array($app.'/films'), array_keys(zfsmScheduleConvertEach($record, array($app.'/films'))[1]), 'until the tick is taken off');
+$latin = array($app.'/caf'.chr(233));
+same(array(true, false), array(zfsmScheduleConvertEach($record, $latin)[2], zfsmScheduleConvertEach($record, $latin)[2]), 'told once, whatever its name holds');
+
+// The dataset's other schedule waits for its convert; another dataset's does not.
+$lock = zfsmScheduleConvertLock('tank/app');
+$waits = proc_open(array(PHP_BINARY, '-n', '-r', 'require $argv[1]; $lock = zfsmScheduleConvertLock($argv[2]); echo "got\n";', __DIR__.'/../zfs.master/backend/ZFSMOperations.php', 'tank/app'), array(1 => array('pipe', 'w')), $pipes);
+$got = function($seconds) use (&$pipes) { $read = array($pipes[1]); $none = null; return stream_select($read, $none, $none, $seconds) === 1 && fgets($pipes[1]) === "got\n"; };
+// An array stop ends a wait, so one that waits here fails and does not hang.
+$GLOBALS['zfsm_stopping'] = true;
+$other = zfsmScheduleConvertLock('tank/other');
+unset($GLOBALS['zfsm_stopping']);
+same(array(true, false), array(is_resource($other), $got(1)), 'it waits');
+zfsmJobUnlock($other);
+zfsmJobUnlock($lock);
+same(true, $got(5), 'and goes on after');
+proc_close($waits);
 
 // The notification: folders by name, containers apart from them, one with a folder's name too.
-same(array('New folders of tank/app converted to datasets: a, b, c, and 1 more. Not converted: x. Not started again: container x', array('/mnt/tank/app/x: why', 'container x: gone')),
-	array_slice(zfsmScheduleConvertNotice('tank/app', array('a', 'b', 'c', 'd'), array('/mnt/tank/app/x' => 'why', 'container x' => 'gone')), 0, 2), 'the notification');
+$old = 'a_zfsm_tmp_20261230010203';
+same(array('New folders of tank/app converted to datasets: a, b, c, and 1 more. Not converted: x. Old folder not removed: '.$old.'. Not started again: container x', array('/mnt/tank/app/x: why', '/mnt/tank/app/'.$old.': in part', 'container x: gone')),
+	array_slice(zfsmScheduleConvertNotice('tank/app', array('a', 'b', 'c', 'd'), array('/mnt/tank/app/x' => 'why', '/mnt/tank/app/'.$old => 'in part', 'container x' => 'gone')), 0, 2), 'the notification');
 
 // Containers a convert that was killed left stopped start as the next run of any schedule begins, but one that runs by now; not while a convert goes on, nor before Docker does.
 $id = function($letter) { return str_repeat($letter, 64); };

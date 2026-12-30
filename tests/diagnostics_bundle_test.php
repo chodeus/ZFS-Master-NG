@@ -206,7 +206,7 @@ $log_lines = array(
 	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'tank/CanaryDs One is Read Only, as each copy is, and only a folder of a writable dataset can be converted'),
 	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'An earlier convert of this folder was cut short; the folder is as it was. Destroy the dataset it left, then convert the folder again: tank/CanaryDs One/Canary Old Folder'),
 	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'Another folder is being converted now. A convert that stops containers runs by itself, so try again once that one is done'),
-	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'The folder is a dataset now, with every file. The old folder could not be removed, or only in part: /mnt/tank/CanaryDs One/Canary Old Folder_zfsm_tmp_20260102030405'),
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder_zfsm_tmp_20260102030405', 'The old folder could not be removed, or only in part. The dataset has every file'),
 	zfsmActionLogLines('ZFS Directory Convert', array('failed' => array('container canarycontainer' => 'It was stopped for the convert and is not started again: Error response from daemon: driver failed programming external connectivity on endpoint canarycontainer: port is already allocated'),
 		'said' => array('Containers running again' => 'canarystack, canary_web')))[0],
 	zfsmActionLogLines('ZFS Directory Convert', array('said' => array('Containers running again' => 'canarystack, canary_web')))[0],
@@ -701,7 +701,7 @@ foreach (array('; this server has a disk image mounted from /mnt/user/', '; cont
 	'; process '.$token('canary_backup').".sh (pid 9) is using $films/", "; and 12 more\n", "; $films/", ' is open through /mnt/user; a computer on the network (process smbd, pid 9) is using ', '; (stopped looking after 10 seconds, there may be more)'."\n") as $words) has($words, $log, 'and what uses it, each name a token');
 $name = 'tank/'.$ds.'/'.$token('Canary Old Folder').'?';
 foreach (array('?'.$name.": dataset is busy. rsync failed with exit code 23\n", '?'.$name.": mount failed. The folder could not be put back. Destroy the new dataset, then give the folder that has the files its name back: /mnt/tank/$ds/",
-	' The old folder could not be removed, or only in part: /mnt/tank/'.$ds.'/', ' failed: tank/'.$ds.' is Read Only, as each copy is, and only a folder', ' convert the folder again: tank/'.$ds.'/'.$token('Canary Old Folder')."\n") as $words) has($words, $log, 'a convert that failed says what to do');
+	' failed: The old folder could not be removed, or only in part. The dataset has every file'."\n", ' failed: tank/'.$ds.' is Read Only, as each copy is, and only a folder', ' convert the folder again: tank/'.$ds.'/'.$token('Canary Old Folder')."\n") as $words) has($words, $log, 'a convert that failed says what to do');
 has(' failed: Another folder is being converted now. A convert that stops containers runs by itself, so try again once that one is done'."\n", $log, 'and that another one runs');
 foreach (array('ZFS Directory Convert: container '.$token('canarycontainer').' failed: It was stopped for the convert and is not started again: Error response from daemon: ', ': port is already allocated'."\n",
 	'ZFS Directory Convert: Containers running again: '.$token('canarystack').', '.$token('canary_web')."\n",

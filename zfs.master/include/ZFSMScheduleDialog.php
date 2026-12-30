@@ -123,6 +123,7 @@ function zfsmScheduleDialogSave($zdataset, $snapshots, $copies, $cfg, $wait = ZF
 		return $why === '' ? $all : 'Nothing was saved: '.$why;
 	}, $after);
 	if (!$changed['saved']) return $changed + array('said' => '');
+	if ($convert === null) zfsmScheduleConvertForget($zdataset);
 	$now = zfsmScheduleSavedNow($changed);
 	return $changed + array('said' => zfsmScheduleSnapshotSaid($snap, $drop[0], $after, $listed, $now).'. '.zfsmScheduleCopiesOwnSaid($copy, $drop[1], $after, $listed, $now).zfsmScheduleDialogTakeOver($zdataset, $listed ?? zfsmScheduleDialogDefaultRead($zdataset, $was, $after, $cfg, $wait), $was, $after));
 }

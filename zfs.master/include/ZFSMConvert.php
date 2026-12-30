@@ -341,7 +341,7 @@ function zfsmConvertFolder($path, $dataset_name, $clone, $containers, &$ret) {
 		if ($why === '') $why = zfsmConvertFill($path, $new, $dataset_name, $clone, $rsync_args, $containers, $stopped, $checked);
 		$why = $why === '' ? zfsmConvertSwap($path, $temp, $new, $dataset_name, $rsync_args, $checked) : zfsmConvertUndo($why, $dataset_name, $new);
 		// Before the containers start: one that has the folder above would find each file twice.
-		if ($why === '' && (zfsmArrayStopping() || !deleteDirectory($temp, 1)['succeeded'])) $why = 'The folder is a dataset now, with every file. The old folder could not be removed, or only in part: '.$temp;
+		if ($why === '' && (zfsmArrayStopping() || !deleteDirectory($temp, 1)['succeeded'])) $ret['failed'][$temp] = 'The old folder could not be removed, or only in part. The dataset has every file';
 	} finally {
 		zfsmConvertStart($path, $temp, $dataset_name, $stopped, $ret);
 		@unlink($kept);

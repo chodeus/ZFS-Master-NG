@@ -489,9 +489,9 @@ foreach (array('6.12', '', zfsmCloneTurnsOn('tank')) as $agreed) {
 	$contains($app);
 	@unlink($work.'/cloned');
 	shim('echo ran > '.escapeshellarg($work.'/cloned').'; exec /bin/cp "$@"', 'cp');
-	file_put_contents($work.'/docker/'.$db.'.run', '/bin/cp '.escapeshellarg($kept).' '.escapeshellarg($work.'/kept')."\n");
-	zfsmScheduleConvertRun(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => $agreed), $notify);
-	zfsmScheduleConvertRun(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => $agreed), $notify);
+	file_put_contents($work.'/docker/'.$db.'.run', 'sleep 1.1; /bin/cp '.escapeshellarg($kept).' '.escapeshellarg($work.'/kept')."\n");
+	$took = zfsmScheduleConvertRun(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => $agreed), $notify);
+	check($took >= 1 && zfsmScheduleConvertRun(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => $agreed), $notify) < $took, 'and says how long it took: '.$took);
 	$cloned[] = file_exists($work.'/cloned');
 	check($told() === $both && file_get_contents(dirname($mount).'/at') === $target && is_file($target.'/sub dir/file') && glob($root.'/*_zfsm_*') === array(), 'a schedule converts a folder that containers use: '.json_encode($notices));
 	list($path, , $dataset, $stopped) = json_decode(file_get_contents($work.'/kept'), true);
@@ -505,7 +505,8 @@ $contains($app);
 $lock = zfsmJobLock($beside, false, LOCK_SH);
 $each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''), array($target));
 zfsmJobUnlock($lock);
-check($each === array(array(), array($target => 'Another folder was being converted, so the next run tries again'), true) && untouched($target, $mount, $root), 'beside another convert: '.json_encode($each));
+$waits = 'Schedule 0a1b2c3d: ZFS Directory Convert: another folder is being converted now, so the next run converts '.$target;
+check($each === array(array(), array(), false) && untouched($target, $mount, $root) && substr_count((string)@file_get_contents(zfsmLogFile()), $waits) === 1, 'beside another convert: '.json_encode($each));
 $each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''), array($target));
 check($told() === $both && $each === array(array('My Share'), array(), true), 'and then does: '.json_encode($each));
 check($cloned === array(false, false, true), 'cloned only as its review said: '.json_encode($cloned));
@@ -884,7 +885,7 @@ $result = convertDirectory($target, 'tank', false);
 putenv('ZFSM_TEST_STOPPING');
 $kept = glob($root.'/*_zfsm_tmp_*');
 check(count($kept) === 1 && is_file($kept[0].'/sub dir/file') && is_file($target.'/sub dir/file')
-	&& $result['failed'] === array($target => 'The folder is a dataset now, with every file. The old folder could not be removed, or only in part: '.$kept[0]), 'a stop as the two swap: '.json_encode($result));
+	&& array($result['succeeded'], $result['failed']) === array(array($target => 0), array($kept[0] => 'The old folder could not be removed, or only in part. The dataset has every file')), 'a stop as the two swap: '.json_encode($result));
 // While the swap waits for one that keeps the dataset busy: not tried again.
 reset_tree($target, $mount, $root);
 $array('Started');
@@ -921,7 +922,7 @@ shim('exec '.escapeshellarg($real_rsync).' "$@"');
 shim('case "$*" in *--one-file-system*) '.$hang.';; esac; exec /bin/rm "$@"', 'rm');
 $end = $stopped(false);
 unlink($work.'/shim/rm');
-check(array_slice($end, 0, 3) === array(0, true, 'The folder is a dataset now, with every file. The old folder could not be removed, or only in part: '.$end[6]) && $end[6] !== '' && file_get_contents($target.'/sub dir/file') === 'payload', 'a stop during the removal: '.json_encode($end));
+check(array_slice($end, 0, 3) === array(0, true, 'The old folder could not be removed, or only in part. The dataset has every file') && $end[6] !== '' && file_get_contents($target.'/sub dir/file') === 'payload', 'a stop during the removal: '.json_encode($end));
 // Asked for once the array is stopping, it changes nothing; nor without its lock, which leaves nothing behind.
 shim('exec '.escapeshellarg($real_rsync).' "$@"');
 reset_tree($target, $mount, $root);

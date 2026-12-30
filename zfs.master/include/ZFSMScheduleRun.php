@@ -338,7 +338,7 @@ function zfsmSnapshotByHand($zdataset, $recursive, $cfg, $now, $note = '') {
 function zfsmScheduleRunByHand($id, $cfg, $now) {
 	zfsmLog('Schedule '.$id.': started by Run Now in Settings', LOG_NOTICE);
 	zfsmUnchangedForget($id);
-	zfsmScheduleConvertForget($id);
+	zfsmScheduleConvertForget(zfsmScheduleRead()['valid'][$id]['dataset'] ?? '');
 	return zfsmScheduleRun($id, $cfg, $now, ZFSM_SCHEDULE_WAIT, zfsmScheduleNotifier($id, true, $now));
 }
 
