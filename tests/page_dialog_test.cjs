@@ -264,7 +264,7 @@ async function confirm() {
   replies.at(-1).reject();
   answer();
   convertDialog = await convertShown({can_proceed: true, clones: true, blocker: '', turns_on: ''});
-  assert.deepEqual([convertDialog.querySelector('#zfsm-convert-turns-on'), convertDialog.querySelector('#zfsm-convert-stop'), /The files are cloned/.test(convertDialog.textContent)], [null, null, true], 'a pool that has cloned before gets no note, nor a folder no container uses');
+  assert.deepEqual([convertDialog.querySelector('#zfsm-convert-turns-on'), convertDialog.querySelector('#zfsm-stops'), /The files are cloned/.test(convertDialog.textContent)], [null, null, true], 'a pool that has cloned before gets no note, nor a folder no container uses');
   window.Swal2.close();
   for (const [blocker, reason] of [['encrypted', /because the dataset will be encrypted/], ['switched off', /because block cloning is switched off on this server/], ['no feature', /because this pool has no block cloning/]]) {
     convertDialog = await convertShown({can_proceed: true, clones: false, blocker, turns_on: ''});
@@ -279,7 +279,7 @@ async function confirm() {
   const [db, web] = ['a', 'b'].map(letter => letter.repeat(64));
   convertDialog = await convertShown({can_proceed: true, clones: true, blocker: '', turns_on: '', stop: {[db]: 'db', [web]: 'web (on the network of db)'}});
   const tick = () => window.document.querySelector('.swal2-checkbox');
-  assert.deepEqual([convertDialog.querySelector('#zfsm-convert-stop').textContent, tick().textContent.trim(), tick().style.display === 'none', tick().querySelector('input').checked],
+  assert.deepEqual([convertDialog.querySelector('#zfsm-stops').textContent, tick().textContent.trim(), tick().style.display === 'none', tick().querySelector('input').checked],
     ['The folder is in use, so these containers have to stop: db, web (on the network of db)', 'Stop them for the convert, then start them again', false, false], 'the containers it would stop are named, with a tick');
   // As a user does it: a click on the tick, which a greyed out button waits for.
   const greyed = async () => {
@@ -301,7 +301,7 @@ async function confirm() {
   replies.at(-1).reject();
   answer();
   convertDialog = await convertShown({can_proceed: true, clones: true, blocker: '', turns_on: '', stop: {[db]: 'db'}});
-  assert.deepEqual([convertDialog.querySelector('#zfsm-convert-stop').textContent, tick().textContent.trim()], ['The folder is in use, so this container has to stop: db', 'Stop it for the convert, then start it again'], 'and one alone');
+  assert.deepEqual([convertDialog.querySelector('#zfsm-stops').textContent, tick().textContent.trim()], ['The folder is in use, so this container has to stop: db', 'Stop it for the convert, then start it again'], 'and one alone');
   window.Swal2.close();
   // VMs too, with what that can cost them, which the tick accepts.
   const [win, deb] = ['0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0', '1f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0'];
@@ -312,7 +312,7 @@ async function confirm() {
     [{[db]: 'db'}, {[win]: 'Windows 11'}, 'This VM uses the folder: Windows 11', 'I accept this risk. Stop them for the convert, then start them again'],
   ]) {
     convertDialog = await convertShown({can_proceed: true, clones: true, blocker: '', turns_on: '', stop, vms, vm_seconds: 90});
-    assert.deepEqual([convertDialog.querySelector('#zfsm-convert-vms').textContent.trim(), !!convertDialog.querySelector('#zfsm-convert-stop'), tick().textContent.trim(), tick().querySelector('input').checked],
+    assert.deepEqual([convertDialog.querySelector('#zfsm-stops-vms').textContent.trim(), !!convertDialog.querySelector('#zfsm-stops'), tick().textContent.trim(), tick().querySelector('input').checked],
       [heading + risk, 'db' === stop[db], accept, false], 'the VMs it would shut down, and the risk: ' + heading);
     assert.deepEqual(await greyed(), [0, true], 'nothing starts before it is accepted');
     tick().querySelector('input').click();
@@ -1141,7 +1141,7 @@ async function confirm() {
       posts.length = 0;
       await confirm();
       assert.deepEqual([posts, tick().textContent.trim()], [[{cmd: 'previewscheduleconvert', zdataset: 'tank/data', convert_out: 'a, "<b>', convert_vms: '1'}], 'I accept this risk. Shut down the VMs that use a folder each time'], 'turning it on asks');
-      assert.equal(window.document.getElementById('zfsm-convert-vms').textContent.trim(), heading + risk + risky, 'the VMs, and the risk');
+      assert.equal(window.document.getElementById('zfsm-stops-vms').textContent.trim(), heading + risk + risky, 'the VMs, and the risk');
       assert.deepEqual(await greyed(), [0, true], 'Save waits for the tick');
       tick().querySelector('input').click();
       window.Swal2.clickConfirm();

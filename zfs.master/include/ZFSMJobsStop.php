@@ -8,7 +8,7 @@ function zfsmJobDir($job) {
 	return $test_dir ? rtrim($test_dir, '/').'/'.$job : '/var/run/zfs.master.'.$job;
 }
 
-// The runs an array stop ends (zfsmJobsStop), as /proc/<pid>/cmdline names their scripts. Convert runs in its page: zfsmJobHolders.
+// The runs an array stop ends (zfsmJobsStop), as /proc/<pid>/cmdline names their scripts. Convert and Rollback run in their page: zfsmJobHolders.
 define('ZFSM_JOBS_STOPPED', '~/plugins/zfs\.master/scripts/(schedule\.php\x00(run|now|called)|replicate\.php|replica-serve\.php|rewrite\.php)\x00~');
 
 // Unraid's stopping event (event/stopping): each run and its commands get SIGUSR1 (zfsmJobStoppable), and what is left of them after
@@ -38,7 +38,7 @@ function zfsmJobsLeft($pids, $seconds) {
 }
 
 // The processes of the runs ZFSM_JOBS_STOPPED names that hold a job lock (zfsmJobDir), and the commands below them that hold it too (zfsmJobLock; ssh
-// closes it); $known stay among them once their script has ended. A page that holds a lock is not one, but the commands it runs for Convert are.
+// closes it); $known stay among them once their script has ended. A page that holds a lock is not one, but the commands it runs for Convert or Rollback are.
 function zfsmJobHolders($known = array()) {
 	// /proc names a file by its real path, so a link on the way (such as /var/run to /run) is followed here too.
 	$base = zfsmJobDir('');

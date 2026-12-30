@@ -13,6 +13,8 @@ require_once __ROOT__."/include/ZFSMJobs.php";
 require_once __ROOT__."/include/ZFSMRewrite.php";
 require_once __ROOT__."/include/ZFSMContainers.php";
 require_once __ROOT__."/include/ZFSMVms.php";
+require_once __ROOT__."/include/ZFSMStops.php";
+require_once __ROOT__."/include/ZFSMRollback.php";
 require_once __ROOT__."/include/ZFSMConvert.php";
 require_once __ROOT__."/include/ZFSMConvertTurn.php";
 require_once __ROOT__."/include/ZFSMKeys.php";

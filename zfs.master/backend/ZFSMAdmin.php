@@ -70,6 +70,8 @@ function zfsmResolveAnswerCodes($answer) {
 function zfsmReturnAnswer($ret, $title, $success_text, $failed_text, $unraid_notify = false) {
 	$answer = zfsmResolveAnswerCodes($ret);
 	foreach (zfsmActionLogLines($title, $answer) as $line) zfsmLog($line, LOG_NOTICE);
+	$forced = $answer['said'][ZFSM_VMS_FORCED] ?? '';
+	if ($forced !== '') zfsnotify($title, ZFSM_VMS_FORCED.': '.$forced, '', 'warning');
 	if ($unraid_notify) zfsmNotifyAnswer($title, $answer, $success_text, $failed_text);
 	echo zfsmJson($answer, JSON_UNESCAPED_SLASHES);
 }
@@ -130,7 +132,7 @@ try {
 
 		case 'previewrollback':
 			$snapshot = zfsmPostString('snapshot');
-			echo zfsmJson(zfsmWithReadLimit(function() use ($snapshot) { return zfsmRollbackPreview($snapshot); }), JSON_UNESCAPED_SLASHES);
+			echo zfsmJson(zfsmWithReadLimit(function() use ($snapshot) { return zfsmRollbackReview($snapshot); }), JSON_UNESCAPED_SLASHES);
 			break;
 
 		case 'previewswitch':
@@ -370,8 +372,6 @@ try {
 			$directory = zfsmPostString('directory');
 			$blocked = zfsmRequireDestructiveMode($zfsm_cfg, $directory);
 			$answer = $blocked ?? convertDirectory($directory, zfsmPostString('pool'), zfsmPostString('clone', '1') !== '0', zfsmPostString('stop'));
-			$forced = $answer['said'][ZFSM_VMS_FORCED] ?? '';
-			if ($forced !== '') zfsnotify(ZFSM_CONVERT_TITLE, ZFSM_VMS_FORCED.': '.$forced, '', 'warning');
 			// What did not start again fails beside a convert that worked.
 			zfsmReturnAnswer($answer, ZFSM_CONVERT_TITLE, 'Directory converted successfully', $answer['succeeded'] ? 'Look at this after a convert' : 'Unable to convert directory', true);
 			break;
@@ -385,7 +385,10 @@ try {
 		case 'rollbacksnapshot':
 			$snapshot = zfsmPostString('snapshot');
 			$blocked = zfsmPostString('destroy_newer') === '1' ? zfsmRequireDestructiveMode($zfsm_cfg, $snapshot) : null;
-			zfsmReturnAnswer($blocked ?? zfsmRollbackReviewed($snapshot, zfsmPostString('destroy_newer'), zfsmPostString('token')), 'ZFS Snapshot Rollback', 'Snapshot rolled back successfully', 'Unable to rollback snapshot');
+			$stop = zfsmPostString('stop');
+			$answer = $blocked ?? zfsmRollbackReviewed($snapshot, zfsmPostString('destroy_newer'), zfsmPostString('token'), $stop, zfsmPostString('in_use') === '1');
+			// One that stops containers or VMs can take minutes, so it is told too.
+			zfsmReturnAnswer($answer, ZFSM_ROLLBACK_TITLE, 'Snapshot rolled back successfully', $answer['succeeded'] ? 'Look at this after a rollback' : 'Unable to rollback snapshot', $stop !== '');
 			break;
 
 		case 'renamesnapshot':

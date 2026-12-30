@@ -24,7 +24,7 @@ function zfsmVmsListed($which = array()) {
 	return $vms;
 }
 
-// Of $stops (zfsmConvertUse's), the VMs.
+// Of $stops (zfsmStopsFor's), the VMs.
 function zfsmVmsOf($stops) {
 	return array_filter($stops, function($one) { return isset($one['vm']); });
 }

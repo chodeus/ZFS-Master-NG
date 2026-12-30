@@ -149,7 +149,7 @@ function zfsmScheduleConvertHtml(zdataset, review) {
 	return '<div style="text-align:left">'+(review.folders.length ? '' : say('No folder in '+zdataset+' can be converted now.'))
 		+listed('The next run converts these folders in '+zdataset+' to datasets, before its snapshots or copies:', review.folders)
 		+listed('It stops these containers meanwhile, and starts them again after:', review.stop)
-		+(zfsmScheduleConvertVms(review) ? zfsmVmRiskHtml(review.vms.length ? 'It shuts down these VMs meanwhile: '+review.vms.join(', ') : 'It shuts down the VMs that use one of its folders; there is none to shut down now', review.vm_seconds, ' This is also so for VMs added later.') : '')
+		+(zfsmScheduleConvertVms(review) ? zfsmVmRiskHtml(review.vms.length ? 'It shuts down these VMs meanwhile: '+review.vms.join(', ') : 'It shuts down the VMs that use one of its folders; there is none to shut down now', review.vm_seconds, 'convert', ' This is also so for VMs added later.') : '')
 		+listed('It leaves these alone:', Object.entries(review.left).map(([name, why]) => name+': '+why))
 		+say('Each later run does the same with every new folder.'+(review.clones ? '' : ' The files are copied, not cloned, so the pool needs free space for a second copy of each folder.'))
 		+zfsmConvertTurnsOnHtml(review.turns_on)+'</div>';

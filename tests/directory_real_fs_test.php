@@ -393,7 +393,7 @@ $feed = $GLOBALS['zfsm_feed'];
 check(array_slice($feed, 0, 2) === array(array('start_directory_copy', 0), array('convert_containers', 0)) && array_slice(array_column($feed, 0), -3) === array('stop_directory_copy', 'convert_containers', 'stop_directory_copy'), 'nothing is copied before they stop, and the row ends once they are back: '.json_encode($feed));
 $real_rsync = trim((string)shell_exec('command -v rsync'));
 // A convert that stops containers runs by itself: started again they would find the folder of another away from its place. Others run beside each other.
-$turn = 'Another folder is being converted now. A convert that stops containers or VMs runs by itself, so try again once that one is done';
+$turn = 'A convert or a rollback runs now, and one that stops containers or VMs runs by itself. Try again once that one is done';
 $beside = $work.'/state/convert/containers.lock';
 foreach (array(array($app, LOCK_SH, false), array($app, LOCK_EX, false), array(array(), LOCK_EX, false), array(array(), LOCK_SH, true)) as list($containers, $how, $runs)) {
 	$contains($containers);
@@ -479,7 +479,7 @@ $notify = function($title, $text, $type, $news, $notice) use (&$notices) { $noti
 file_put_contents($work.'/bclone', "1\n");
 $GLOBALS['zfsm_bclone_param'] = $work.'/bclone';
 putenv('ZFSM_TEST_BCLONE=enabled');
-$kept = zfsmConvertKept($target);
+$kept = zfsmStopsKept($target);
 $cloned = array();
 foreach (array('6.12', '', zfsmCloneTurnsOn('tank')) as $agreed) {
 	$contains($app);
@@ -502,7 +502,7 @@ $began = microtime(true);
 $each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''), 2);
 $waited = microtime(true) - $began;
 zfsmJobUnlock($lock);
-$waits = 'Schedule 0a1b2c3d: ZFS Directory Convert: another folder is being converted now, so the next run converts the new folders';
+$waits = 'Schedule 0a1b2c3d: ZFS Directory Convert: a convert or a rollback runs now, so the next run converts the new folders';
 check($each === array(array(), array(), false, array()) && untouched($target, $mount, $root) && substr_count((string)@file_get_contents(zfsmLogFile()), $waits) === 1 && $waited >= 1 && $waited < 10, 'beside another convert, after a wait: '.json_encode(array($each, $waited)));
 $each = zfsmScheduleConvertEach(array('id' => '0a1b2c3d', 'dataset' => 'tank', 'convert' => ''));
 check($told() === $both && $each === array(array('My Share'), array(), true, array()), 'and then does: '.json_encode($each));

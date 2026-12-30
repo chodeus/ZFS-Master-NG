@@ -314,6 +314,61 @@ assert.deepEqual(pruneDialog(), {box: false, ticked: false, refused: '', confirm
 pruning.window.Swal2.clickCancel();
 await pruneSettle();
 
+// Rollback on the bundled SweetAlert2: what uses the dataset is said, and has to be accepted first; what stops for it is sent by ID.
+const rolling = load([['a', 1, 1]]);
+rolling.window.matchMedia = noting.window.matchMedia;
+rolling.window.scrollTo = () => {};
+rolling.window.eval(fs.readFileSync(path.resolve(__dirname, '../zfs.master/assets/sweetalert2.all.min.js'), 'utf8'));
+rolling.window.eval(fs.readFileSync(path.join(frontend, 'ZFSMImpact.js'), 'utf8'));
+const rolled = [];
+let answered;
+rolling.window.$.post = (url, data) => { rolled.push({...data}); answered = rolling.window.$.Deferred(); return answered.promise(); };
+rolling.window.zfsm_csrf_token = 'token';
+let rollReview = null;
+rolling.window.zfsmFetchReview = (url, data, show) => { assert.deepEqual([data.cmd, data.snapshot], ['previewrollback', 'tank/data@a']); show(rollReview); };
+rolling.window.eval(helpers + '\n' + pageFunction('function rollbackSnapshot(').replace("<?=$destructive_mode ? 'true' : 'false'?>", 'false'));
+const rollSettle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => rolling.window.setTimeout(resolve, 0)); };
+const rollDialog = () => {
+  const find = selector => rolling.window.document.querySelector(selector), row = find('.swal2-checkbox');
+  return {stops: find('#zfsm-stops')?.textContent, vms: find('#zfsm-stops-vms')?.textContent.trim(), used: find('#zfsm-rollback-used')?.textContent.trim(),
+    box: rolling.window.getComputedStyle(row).display !== 'none' && row.textContent.trim(), ticked: row.querySelector('input').checked, off: rolling.window.Swal2.getConfirmButton().disabled};
+};
+const rollSent = {cmd: 'rollbacksnapshot', snapshot: 'tank/data@a', destroy_newer: 0, token: 't', csrf_token: 'token'};
+const vmRisk = 'A VM is asked to shut down. One that still runs after 60 seconds is forced off, as if its power was cut: it loses what it has not saved, and its disk can be damaged. It starts again after the rollback.';
+const openRisk = 'A rollback puts back older content while a program uses it, and the program does not notice. What it writes after that can be lost or mixed with the older content. That damages a database, or the disk in a volume. Stop what uses the dataset first.';
+const idle = {stops: undefined, vms: undefined, used: undefined, box: false, ticked: false, off: false};
+for (const [use, dialog, sends, waits] of [
+  [{}, {}, {}, false],
+  [{used: 'container db has it mounted', stop: {aa: '<b>db', bb: 'web (on the network of <b>db)'}}, {stops: 'The dataset is in use, so these containers have to stop: <b>db, web (on the network of <b>db)', box: 'Stop them for the rollback, then start them again'}, {stop: 'aa,bb'}, true],
+  [{used: 'VM <b>Deb', vms: {cc: '<b>Deb'}}, {vms: 'This VM uses the dataset: <b>Deb'+vmRisk, box: 'I accept this risk. Stop it for the rollback, then start it again'}, {stop: 'cc'}, true],
+  [{used: 'process <b>rsync (pid 7) is using /mnt/tank/data'}, {used: 'In use now: process <b>rsync (pid 7) is using /mnt/tank/data'+openRisk, box: 'I accept this risk. Roll back while it is in use'}, {in_use: 1}, false],
+  [{used: '(stopped looking after 10 seconds, there may be more)'}, {used: 'Could not check all that may use it: (stopped looking after 10 seconds, there may be more)'+openRisk, box: 'I accept this risk. Roll back while it is in use'}, {in_use: 1}, false],
+]) {
+  rollReview = {newer: [], clones: [], held: [], error: '', can_proceed: true, token: 't', used: '', stop: [], vms: [], vm_seconds: 60, ...use};
+  rolling.window.rollbackSnapshot('tank/data@a');
+  await rollSettle();
+  assert.deepEqual(rollDialog(), {...idle, ...dialog, off: 'box' in dialog}, 'the dialog, whose button waits for its tick');
+  const sentBefore = rolled.length;
+  if ('box' in dialog) {
+    rolling.window.Swal2.clickConfirm();
+    await rollSettle();
+    assert.equal(rolled.length, sentBefore, 'nothing is sent before it is ticked');
+    rolling.window.document.querySelector('.swal2-checkbox input').click();
+    assert.equal(rollDialog().off, false, 'ticked, it can go');
+  }
+  rolling.window.Swal2.clickConfirm();
+  await rollSettle();
+  assert.deepEqual(rolled.slice(sentBefore), [{...rollSent, ...sends}], 'what Rollback sends');
+  assert.equal(rolling.window.Swal2.getTitle()?.textContent === 'Rolling back', waits, 'one that stops something first says that it can take a while');
+  answered.resolve(JSON.stringify({succeeded: {'tank/data@a': 'Success'}, failed: [], said: {'Containers running again': 'db'}}));
+  await rollSettle();
+  assert.deepEqual([rolling.window.Swal2.getTitle().textContent, /Containers running again: db/.test(rolling.window.Swal2.getHtmlContainer().textContent), rolling.window.Swal2.isLoading()], ['Rollback Result', true, false], 'its result');
+}
+rollReview = {newer: ['tank/data@b'], clones: [], held: [], error: '', can_proceed: true, token: 't', used: 'container db has it mounted', stop: {aa: 'db'}, vms: [], vm_seconds: 60};
+rolling.window.rollbackSnapshot('tank/data@a');
+await rollSettle();
+assert.deepEqual([rollDialog().stops, rollDialog().box, rolling.window.Swal2.getConfirmButton().style.display], [undefined, false, 'none'], 'one that newer snapshots block, without Destructive Mode, offers to stop nothing');
+
 // Its result as the route answers it: the sentence, the path to copy and browse, what was left out; a refusal as any other answer.
 results.window.eval(pageFunction('function previewAnswer('));
 const previewed = (data, at = shown.length) => {

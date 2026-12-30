@@ -205,7 +205,7 @@ $log_lines = array(
 	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'This folder is in use. Using it now: process canary_backup.sh (pid 9) is using /mnt/tank/CanaryDs One/Canary Old Folder/Canary Film.mkv; /mnt/tank/CanaryDs One/Canary Old Folder/Canary Open.db is open through /mnt/user'),
 	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'tank/CanaryDs One is Read Only, as each copy is, and only a folder of a writable dataset can be converted'),
 	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'An earlier convert of this folder was cut short; the folder is as it was. Destroy the dataset it left, then convert the folder again: tank/CanaryDs One/Canary Old Folder'),
-	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'Another folder is being converted now. A convert that stops containers or VMs runs by itself, so try again once that one is done'),
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'A convert or a rollback runs now, and one that stops containers or VMs runs by itself. Try again once that one is done'),
 	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder_zfsm_tmp_20260102030405', 'The old folder could not be removed, or only in part. The dataset has every file'),
 	zfsmActionLogLines('ZFS Directory Convert', array('failed' => array('container canarycontainer' => 'It was stopped for the convert and is not started again: Error response from daemon: driver failed programming external connectivity on endpoint canarycontainer: port is already allocated'),
 		'said' => array('Containers running again' => 'canarystack, canary_web')))[0],
@@ -217,11 +217,15 @@ $log_lines = array(
 	zfsmActionLogLines('ZFS Directory Convert', array('failed' => array('VM Canary Windows' => 'It was stopped for the convert and is not started again: error: Failed to start domain \'Canary Windows\' error: Cannot access storage file \'/mnt/user/CanaryDs One/Canary Old Folder/canary_vdisk.img\': No such file or directory')))[0],
 	zfsmActionLogLines('ZFS Directory Convert', array('said' => array('VMs forced off, as they did not shut down in time' => 'Canary Windows, canary_vm')))[0],
 	zfsmActionLogLines('ZFS Directory Convert', array('said' => array('VMs running again' => 'Canary Windows, canary_vm')))[0],
+	$action('ZFS Snapshot Rollback', 'tank/CanaryDs One@CanarySnapA', 'Nothing was rolled back: what uses it has changed since you reviewed it, so please review it again. Using it now: container canarycontainer may be using it through /mnt/user; '
+		.'VM Canary Windows is using /dev/zd0; process canary_backup.sh (pid 9) is using /mnt/tank/CanaryDs One/Canary Open.db; and 2 more'),
+	$action('ZFS Snapshot Rollback', 'tank/CanaryDs One@CanarySnapA', 'Nothing was rolled back: it is still in use. Using it now: container canarycontainer has it mounted. Stop what uses it, then try again'),
+	zfsmActionLogLines('ZFS Snapshot Rollback', array('failed' => array('container canarycontainer' => 'It was stopped for the rollback and is not started again: Error response from daemon: driver failed programming external connectivity on endpoint canarycontainer: port is already allocated')))[0],
 	// A schedule's converts (zfsmScheduleConvertEach, zfsmScheduleConvertLeft).
 	'Schedule 0a1b2c3d: '.$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary New Folder'),
 	'Schedule 0a1b2c3d: '.$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary New Folder', 'Nothing was converted, and the folder is as it was. What it stops could not be written to /var/run/zfs.master/convert, so none was stopped'),
 	'Schedule 0a1b2c3d: '.zfsmActionLogLines('ZFS Directory Convert', array('said' => array('Containers running again' => 'canarystack, canary_web')))[0],
-	'Schedule 0a1b2c3d: ZFS Directory Convert: another folder is being converted now, so the next run converts the new folders',
+	'Schedule 0a1b2c3d: ZFS Directory Convert: a convert or a rollback runs now, so the next run converts the new folders',
 	'Schedule 0a1b2c3d: ZFS Directory Convert: the folders in tank/CanaryDs One could not be read, so the next run looks again',
 	$action('ZFS Dataset Destroy', 'tank/Canary Old Stuff'),
 	'Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryKept (changes since tank/CanaryOrigin@CanaryMade, as a clone of tank/CanaryOrigCopy@CanaryMade) started: zfs send -i tank/CanaryOrigin@CanaryMade tank/CanaryDs One@CanarySnapA | zfs receive -s -o origin=tank/CanaryOrigCopy@CanaryMade tank/CanaryKept',
@@ -713,14 +717,18 @@ foreach (array('; this server has a disk image mounted from /mnt/user/', '; cont
 $name = 'tank/'.$ds.'/'.$token('Canary Old Folder').'?';
 foreach (array('?'.$name.": dataset is busy. rsync failed with exit code 23\n", '?'.$name.": mount failed. The folder could not be put back. Destroy the new dataset, then give the folder that has the files its name back: /mnt/tank/$ds/",
 	' failed: The old folder could not be removed, or only in part. The dataset has every file'."\n", ' failed: tank/'.$ds.' is Read Only, as each copy is, and only a folder', ' convert the folder again: tank/'.$ds.'/'.$token('Canary Old Folder')."\n") as $words) has($words, $log, 'a convert that failed says what to do');
-has(' failed: Another folder is being converted now. A convert that stops containers or VMs runs by itself, so try again once that one is done'."\n", $log, 'and that another one runs');
-has('ZFS Directory Convert: another folder is being converted now, so the next run converts the new folders'."\n", $log, 'and that a schedule waits for it');
+has(' failed: A convert or a rollback runs now, and one that stops containers or VMs runs by itself. Try again once that one is done'."\n", $log, 'and that another one runs');
+has('ZFS Directory Convert: a convert or a rollback runs now, so the next run converts the new folders'."\n", $log, 'and that a schedule waits for it');
 foreach (array('ZFS Directory Convert: container '.$token('canarycontainer').' failed: It was stopped for the convert and is not started again: Error response from daemon: ', ': port is already allocated'."\n",
 	'ZFS Directory Convert: Containers running again: '.$token('canarystack').', '.$token('canary_web')."\n",
 	' A container could not be stopped: Error response from daemon: cannot stop container: '.$token('canarycontainer').": permission denied\n") as $words) has($words, $log, 'and which containers it stopped, each name a token');
 $canary_vm = $token('Canary').' '.$token('Windows');
 foreach (array('; VM '.$canary_vm.' is using /mnt/tank/', ' VM '.$canary_vm.' could not be forced off: error: ', ': VM '.$canary_vm.' failed: It was stopped for the convert and is not started again: error: ',
 	': VMs forced off, as they did not shut down in time: '.$canary_vm.', '.$token('canary_vm')."\n", ': VMs running again: '.$canary_vm.', '.$token('canary_vm')."\n") as $words) has($words, $log, 'and which VMs, each word of a name a token');
+$rolled = "ZFS Snapshot Rollback: tank/$ds@".$token('CanarySnapA').' failed: Nothing was rolled back: ';
+foreach (array($rolled.'what uses it has changed since you reviewed it, so please review it again. Using it now: container '.$token('canarycontainer').' may be using it through /mnt/user; VM '.$canary_vm.' is using /dev/'.$token('zd0').'; process '.$token('canary_backup').".sh (pid 9) is using /mnt/tank/$ds/", "; and 2 more\n",
+	$rolled.'it is still in use. Using it now: container '.$token('canarycontainer').' has it mounted. Stop what uses it, then try again'."\n",
+	'ZFS Snapshot Rollback: container '.$token('canarycontainer').' failed: It was stopped for the rollback and is not started again: Error response from daemon: ') as $words) has($words, $log, 'and what a rollback stopped, or was refused for');
 has(' failed: Only a real folder can be changed here; this one is a link to /mnt/tank/', $log, 'a folder action refused for a link says so');
 has(": started by Run Now in Settings\n", $log, 'the words of Run Now\'s start stay as logged');
 has(": Run Now is done\n", $log, 'and those of its end');

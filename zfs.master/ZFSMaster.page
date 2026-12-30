@@ -1279,7 +1279,7 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		  title: title,
 		  icon: 'warning',
 		  html: zfsmConvertHtml(preview),
-		  ...zfsmConvertStopOptions(preview),
+		  ...zfsmStopsOptions(preview, 'convert'),
 		  showConfirmButton: true,
 		  confirmButtonText: 'Convert',
 		  showCancelButton: true

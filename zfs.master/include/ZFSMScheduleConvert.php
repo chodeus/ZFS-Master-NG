@@ -152,10 +152,10 @@ function zfsmScheduleConvertTurn($job, &$known, $wait) {
 			$alone = true;
 			continue;
 		}
-		if ($turn !== ZFSM_CONVERT_TURN || time() >= $until || zfsmJobStopNow()) break;
+		if ($turn !== ZFSM_STOPS_TURN || time() >= $until || zfsmJobStopNow()) break;
 		usleep(500000);
 	}
-	zfsmLog('Schedule '.$job['id'].': '.ZFSM_CONVERT_TITLE.': '.($turn === ZFSM_CONVERT_TURN ? 'another folder is being converted now, so the next run converts the new folders' : $turn), LOG_NOTICE);
+	zfsmLog('Schedule '.$job['id'].': '.ZFSM_CONVERT_TITLE.': '.($turn === ZFSM_STOPS_TURN ? 'a convert or a rollback runs now, so the next run converts the new folders' : $turn), LOG_NOTICE);
 	return null;
 }
 
@@ -213,8 +213,8 @@ function zfsmScheduleConvertOne($job, $path, $turn, &$known) {
 	return array($done, $stopped, $answer, $started);
 }
 
-function zfsmScheduleConvertLog($id, $answer) {
-	foreach (zfsmActionLogLines(ZFSM_CONVERT_TITLE, $answer) as $line) zfsmLog('Schedule '.$id.': '.$line, $answer['failed'] ? LOG_WARNING : LOG_NOTICE);
+function zfsmScheduleConvertLog($id, $answer, $title = ZFSM_CONVERT_TITLE) {
+	foreach (zfsmActionLogLines($title, $answer) as $line) zfsmLog('Schedule '.$id.': '.$line, $answer['failed'] ? LOG_WARNING : LOG_NOTICE);
 }
 
 // zfsmScheduleConvertSet's fields of $zdataset's own schedules in $jobs, null when neither has the tick.
@@ -262,13 +262,14 @@ function zfsmScheduleConvertPosted($zdataset, $posted, $cfg) {
 	return $reviewed ? array(array('convert' => $posted['turns_on'] ?? '') + $fields, '') : array(null, 'Convert New Folders or this plugin changed since this page loaded, and Save has to show what it does first; reload the page and save again');
 }
 
-// As a run of schedule $id begins: logs, and has $notify tell, what became of what a convert that was killed left stopped (zfsmConvertLeft).
+// As a run of schedule $id begins: logs, and has $notify tell, what became of what a convert or rollback that was killed left stopped (zfsmStopsLeft).
 function zfsmScheduleConvertLeft($id, $notify) {
-	foreach (zfsmConvertLeft() as $path => $answer) {
-		zfsmScheduleConvertLog($id, $answer);
+	foreach (zfsmStopsLeft() as $subject => list($what, $answer)) {
+		$title = $what === 'rollback' ? ZFSM_ROLLBACK_TITLE : ZFSM_CONVERT_TITLE;
+		zfsmScheduleConvertLog($id, $answer, $title);
 		$became = $answer['failed'] + ($answer['said'] ?? array());
 		$lines = array_map(function($what, $why) { return $what.': '.$why; }, array_keys($became), $became);
-		$notice = zfsmScheduleRunNotice('A convert of '.$path.' was cut short with containers or VMs stopped', array('Not started again' => array_keys($answer['failed'])), 0, false, array($lines), array());
-		$notify(ZFSM_CONVERT_TITLE, zfsmNotifyText($notice[0].'.'), 'now', !$answer['failed'], $notice);
+		$notice = zfsmScheduleRunNotice('A '.$what.' of '.$subject.' was cut short with containers or VMs stopped', array('Not started again' => array_keys($answer['failed'])), 0, false, array($lines), array());
+		$notify($title, zfsmNotifyText($notice[0].'.'), 'now', !$answer['failed'], $notice);
 	}
 }

@@ -116,23 +116,37 @@ function zfsmConvertHtml(preview) {
 		? 'The files are cloned, which usually needs almost no extra space; a file that can\'t be cloned is copied, and needs free space for its copy.'
 		: 'The files are copied, not cloned, because '+(why[preview.blocker] || 'this pool has no block cloning')+', so the pool needs free space for a second copy while this runs.';
 	html += zfsmConvertTurnsOnHtml(preview.turns_on);
-	const stop = Object.values(preview.stop || {});
-	if (stop.length) html += '<p id="zfsm-convert-stop">The folder is in use, so '+(stop.length > 1 ? 'these containers have' : 'this container has')+' to stop: <b>'+escapeHtml(stop.join(', '))+'</b></p>';
-	const vms = Object.values(preview.vms || {});
-	return vms.length ? html+zfsmVmRiskHtml((vms.length > 1 ? 'These VMs use the folder: ' : 'This VM uses the folder: ')+vms.join(', '), preview.vm_seconds) : html;
+	return html+zfsmStopsHtml(preview, 'folder', 'convert');
 }
 
-// What a convert does to a VM that uses the folder, and what that can cost: forced off after seconds. more: its last words.
-function zfsmVmRiskHtml(heading, seconds, more = '') {
-	return zfsmAmberHtml('zfsm-convert-vms', heading, '<br>A VM is asked to shut down. One that still runs after '+Number(seconds)+' seconds is forced off, as if its power was cut: it loses what it has not saved, and its disk can be damaged. It starts again after the convert.'+more);
+// What has to stop for action, as it uses what (zfsmStopsOffer); '' for nothing.
+function zfsmStopsHtml(preview, what, action) {
+	const stop = Object.values(preview.stop || {}), vms = Object.values(preview.vms || {});
+	const html = stop.length ? '<p id="zfsm-stops">The '+what+' is in use, so '+(stop.length > 1 ? 'these containers have' : 'this container has')+' to stop: <b>'+zfsmEscape(stop.join(', '))+'</b></p>' : '';
+	return vms.length ? html+zfsmVmRiskHtml((vms.length > 1 ? 'These VMs use the ' : 'This VM uses the ')+what+': '+vms.join(', '), preview.vm_seconds, action) : html;
 }
 
-// The Convert dialog's tick when something has to stop for it, which is stopped only once that is ticked.
-function zfsmConvertStopOptions(preview) {
+// What action does to a VM that uses its folder or dataset, and what that can cost: forced off after seconds. more: its last words.
+function zfsmVmRiskHtml(heading, seconds, action, more = '') {
+	return zfsmAmberHtml('zfsm-stops-vms', heading, '<br>A VM is asked to shut down. One that still runs after '+Number(seconds)+' seconds is forced off, as if its power was cut: it loses what it has not saved, and its disk can be damaged. It starts again after the '+action+'.'+more);
+}
+
+// A dialog's tick when something has to stop for action, which is stopped only once that is ticked.
+function zfsmStopsOptions(preview, action) {
 	const vms = Object.keys(preview.vms || {}).length, all = vms+Object.keys(preview.stop || {}).length;
 	if (!all) return {};
 	const them = all > 1 ? 'them' : 'it';
-	return zfsmTickFirst((vms ? 'I accept this risk. ' : '')+'Stop '+them+' for the convert, then start '+them+' again');
+	return zfsmTickFirst((vms ? 'I accept this risk. ' : '')+'Stop '+them+' for the '+action+', then start '+them+' again');
+}
+
+// What the Rollback dialog has for who uses the dataset (zfsmRollbackReview): its HTML, its tick, and what Rollback sends for that.
+function zfsmRollbackUse(preview) {
+	const stop = Object.keys({...preview.stop, ...preview.vms});
+	if (stop.length) return {html: zfsmStopsHtml(preview, 'dataset', 'rollback'), options: zfsmStopsOptions(preview, 'rollback'), send: {stop: stop.join(',')}};
+	if (!preview.used) return {html: '', options: {}, send: {}};
+	const risk = '<br>A rollback puts back older content while a program uses it, and the program does not notice. What it writes after that can be lost or mixed with the older content. That damages a database, or the disk in a volume. Stop what uses the dataset first.';
+	// What starts with a bracket is what could not be looked at.
+	return {html: zfsmAmberHtml('zfsm-rollback-used', (preview.used[0] === '(' ? 'Could not check all that may use it: ' : 'In use now: ')+preview.used, risk), options: zfsmTickFirst('I accept this risk. Roll back while it is in use'), send: {in_use: 1}};
 }
 
 // For a Swal2 dialog whose button stays greyed out until the tick text is set.
