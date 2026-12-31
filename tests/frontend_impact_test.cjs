@@ -92,7 +92,7 @@ assert.doesNotMatch(replicate, /new<b>/, 'a snapshot name cannot inject markup')
 assert.match(replicate, /<option value="new&lt;b&gt;">[\s\S]*<option value="old">[\s\S]*<option value="">Take one now<\/option>/, 'newest snapshot first, Take one now last');
 assert.match(replicate, /id="zfsm-replicate-dest"[^>]*placeholder="pool\/dataset"[^>]*value="backup\/&quot;data"/, 'the last destination is filled in');
 assert.doesNotMatch(replicate, /zfsm-replicate-server/, 'with no trusted servers there is no Server select');
-assert.doesNotMatch(replicate, /zfsm-replicate-send/, 'nor Send for a dataset that is not encrypted');
+assert.doesNotMatch(replicate, /zfsm-replicate-send"/, 'nor Send for a dataset that is not encrypted');
 const encrypted = context.zfsmReplicateHtml({snapshots: [], servers: [], encrypted: true}, 'tank/data');
 assert.match(encrypted, /<label[^>]*>Send:<select id="zfsm-replicate-send" aria-describedby="zfsm-replicate-send-hint"[^>]*><option value="">Raw: the copy stays encrypted with this dataset's key<\/option><option value="1">Decrypted: the copy is plain, or takes the key of the dataset it goes into<\/option><\/select><\/label><span id="zfsm-replicate-send-hint"[^>]*>Decrypted needs this dataset's key loaded\. <a [^>]*#encrypted-datasets"[^>]*>Guide<\/a><\/span>/,
   'an encrypted one has Send, Raw first, with its hint');
@@ -151,6 +151,16 @@ assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'full', siz
 assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'full', size: null, raw: false, replace: 'b/d_replaced_20261124_1200', newer: 'b/d already holds t/d@<b>, which is newer than t/d@a'}),
   /^<p[^>]*>b\/d already holds t\/d@&lt;b&gt;, which is newer than t\/d@a\. It is renamed to /, 'one only ahead of the snapshot says that instead, escaped');
 assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'resume', size: 0, raw: false}), /Carries on from where the last run to this copy stopped, about 0 B\./);
+// Sends: the snapshots since the last copy go first, the plan's size is only the first one's; those left out for their name; and a copy that has the newest.
+const sending = plan => Array.from(context.zfsmReplicatePlanHtml({can_proceed: true, size: 2048, raw: false, ...plan}).matchAll(/<p[^>]*>([^<]*)<\/p>/g), line => line[1]).slice(0, -1);
+assert.deepEqual([{mode: 'incremental', since: 'a', base: 't/d@a', snapshot: 'b', own: 'n'}, {mode: 'full', snapshot: 'b', own: null, twins: ['x<y', 'z']}, {mode: 'incremental', since: 'a', base: 't/d@a', snapshot: null, own: null, twins: []}, {mode: 'resume', snapshot: 'b', own: 'n'}].map(sending),
+  [['Sends only the changes since a.', 'Every snapshot since then that the copy is to keep goes before the new one, oldest to newest.'],
+    ['The first replication sends everything.', 'Every snapshot that the copy is to keep goes before the new one, oldest to newest.', 'Left out, as the copy has another snapshot of that name: x&lt;y, z.'],
+    ['Sends only the changes since a, about 2 KiB.'], ['Carries on from where the last run to this copy stopped, about 2 KiB.']], 'what goes besides the new snapshot, and a size only when it is of all that goes');
+assert.equal(context.zfsmReplicatePlanHtml({can_proceed: false, held: true, error: 'b/<d> already holds n'}), '<p style="margin:.5em 0">b/&lt;d&gt; already holds n, so nothing is sent now.</p>', 'a copy that has the newest is no refusal');
+assert.deepEqual(['', 'all', 'newest'].map(sends => context.zfsmKeepRowsHtml('p', '', '', true, sends).match(/<option value="([a-z]*)" selected>([^<]*)</).slice(1)),
+  [['', 'A new snapshot'], ['all', 'A new snapshot, and all since the last copy'], ['newest', 'The newest snapshot, taking none']], 'Sends has the saved choice picked');
+assert.doesNotMatch(context.zfsmKeepRowsHtml('p', '', '', false), /Sends/, 'and is only for copies');
 assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'full', size: 1, raw: false, type: 'filesystem'}), /The copy is unmounted and read-only/, 'a filesystem\'s copy is unmounted');
 assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'full', size: 1, raw: false, type: 'volume'}), /The copy is read-only and has no \/dev\/zvol device, so/, 'a volume\'s first copy has no device');
 assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'incremental', since: 'v', size: 1, raw: false, type: 'volume'}), /has no \/dev\/zvol device \(one it has now is removed\), so/, 'an incremental says a device the copy has now goes');
@@ -162,7 +172,7 @@ const schedules = context.zfsmScheduleDialogHtml({every: 'default', time: '', da
 const folderCopy = context.zfsmFolderCopyHtml({every: 'days', time: '03:00', days: [1], keep: '"<b>', id: 'a1b2c3d4', folder: '/mnt/"<b>\'', server: 'b"<b>', copy: 'versions', text: '', skipped: ''}, ['box'], '<i>unread</i>');
 const words = html => html.replace(/<select[\s\S]*?<\/select>/g, '').replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
 // Folder Copy: Server, Folder with a hint for here and one for a host, Copy, Repeat and Versions to keep, each with its one-line hint.
-assert.ok(words(schedules) < 400 && words(encrypted) < 205 && words(folderCopy) < 150, `the forms read in a glance, hidden lines too: ${words(schedules)}, ${words(encrypted)} and ${words(folderCopy)} words`);
+assert.ok(words(schedules) < 405 && words(encrypted) < 205 && words(folderCopy) < 150, `the forms read in a glance, hidden lines too: ${words(schedules)}, ${words(encrypted)} and ${words(folderCopy)} words`);
 // A copy of the wiki headings these link to, as GitHub names them: change the wiki's Schedules page and this together.
 const sections = ['replication', 'snapshots-to-keep', 'copy-keeps', 'custom-times', 'datasets-left-out', 'replicate-repeats', 'copies-on-another-server', 'encrypted-datasets', 'snapshot-notes', 'snapshots', 'folder-copies', 'folder-copies-to-a-host', 'dated-versions', 'convert-new-folders'];
 const guides = (schedules + encrypted + folderCopy).match(/<a [^>]*>Guide<\/a>/g);
@@ -193,7 +203,8 @@ const rules = '<code>10</code> keeps the newest 10; <code>7d 4w 12m</code> the n
 hinted(schedules, 'zfsm-schedules', 'keep', 'Snapshots to keep', rules, 'snapshots-to-keep');
 for (const [html, prefix] of [[schedules, 'zfsm-copies'], [replicate, 'zfsm-replicate']]) hinted(html, prefix, 'keep', 'Snapshots to keep in the source', rules + ' Only those taken for copies, or taken over, count.', 'snapshots-to-keep');
 for (const [html, prefix] of [[schedules, 'zfsm-schedules'], [schedules, 'zfsm-copies'], [replicate, 'zfsm-replicate']]) hinted(html, prefix, 'cron', 'Cron line', 'Minute, hour, day of the month, month and day of the week, as in User Scripts\' Custom schedule: <code>*/15 * * * *</code> runs every 15 minutes.', 'custom-times');
-for (const [html, prefix] of [[schedules, 'zfsm-copies'], [replicate, 'zfsm-replicate']]) hinted(html, prefix, 'copy-keeps', 'Snapshots to keep in the copy', 'Empty: loses what the rules above remove. <code>all</code> keeps every snapshot; <code>30d 12m</code> counts every one.', 'copy-keeps');
+for (const [html, prefix] of [[schedules, 'zfsm-copies'], [replicate, 'zfsm-replicate']]) hinted(html, prefix, 'copy-keeps', 'Snapshots to keep in the copy',
+  `<span id="${prefix}-copy-keeps-same">Empty: loses what the rules above remove.</span><span id="${prefix}-copy-keeps-every">Empty: keeps all.</span> <code>all</code> keeps every snapshot; <code>30d 12m</code> counts every one.`, 'copy-keeps');
 assert.match(schedules, new RegExp('<p id="zfsm-copies-under-row"[^>]*><label[^>]*>Copy Under:<input [^>]*aria-describedby="zfsm-copies-under-hint"></label><span id="zfsm-copies-under-hint">'
   + '<span id="zfsm-copies-under-here"[^>]*>A dataset already there, by its full name \\(here, in another pool\\): tank/data goes to backup/tank/data\\. <a [^>]*#replication"[^>]*>Guide</a></span>'
   + '<span id="zfsm-copies-under-there"[^>]*>Inside the dataset that server keeps for this server\'s copies; a run makes it if missing\\. <a [^>]*#copies-on-another-server"[^>]*>Guide</a></span></span></p><div id="zfsm-copies-days-row"'),
@@ -205,7 +216,7 @@ assert.doesNotMatch(context.zfsmScheduleDialogHtml({every: 'default', time: '', 
   'servers read: the Server select names no error line');
 assert.match(schedules, /^<div style="text-align:left"><div role="group" aria-label="Snapshots"[^>]*><p[^>]*><label[^>]*><b>Snapshots:<\/b><select id="zfsm-schedules-every"[\s\S]*<\/div><div role="group" aria-label="Replication"[^>]*><p[^>]*><label[^>]*><b>Replication:<\/b><select id="zfsm-copies-every"/,
   'Snapshots and Replication each have their own labelled part');
-assert.match(replicate, /<p id="zfsm-replicate-repeat-help" style="[^"]*display:none">A repeat runs now, then as Repeat says, and takes a new snapshot each run; Settings lists it\. A ZFS Master NG server's Keep Replicas decides what its copy keeps\. <a [^>]*#replicate-repeats"[^>]*>Guide<\/a><\/p><\/div>$/,
+assert.match(replicate, /<p id="zfsm-replicate-repeat-help" style="[^"]*display:none"><span class="zfsm-replicate-now">A repeat runs now, then as Repeat says\.<\/span> Settings lists each repeat\. A ZFS Master NG server's Keep Replicas decides what its copy keeps\. <a [^>]*#replicate-repeats"[^>]*>Guide<\/a><\/p><\/div>$/,
   'Replicate says what a repeat does in one line, hidden until one is picked');
 assert.match(replicate, /id="zfsm-replicate-copy-keeps-row"[\s\S]*<\/p><p id="zfsm-replicate-remake-row" style="[^"]*display:none"><label class="swal2-checkbox"><input type="checkbox" id="zfsm-replicate-remake"><span class="swal2-label">If the copy is gone, make it again \(may send everything\)<\/span><\/label><\/p><p id="zfsm-replicate-replace-row" style="margin:\.5em 0"><label class="swal2-checkbox"><input type="checkbox" id="zfsm-replicate-replace"><span class="swal2-label">Replace a copy that no longer matches \(it is renamed, not destroyed\)<\/span><\/label><\/p><div id="zfsm-replicate-plan"/,
   'If the copy is gone, after Copy Keeps, unticked and hidden until a repeat is picked; then Replace, unticked and shown for This server; each named by its label');

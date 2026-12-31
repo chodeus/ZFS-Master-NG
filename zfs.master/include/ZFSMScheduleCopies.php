@@ -103,12 +103,12 @@ function zfsmScheduleCopiesOwnRepeat($job, $other, $zdataset) {
 }
 
 // The record Save makes of copies under $under, here or on $server: Settings' Replicate Every Dataset ($zdataset ''), or a dataset's
-// own; None has neither, nor Copy Keeps ($copy_keeps: zfsmCopyKeepsParse's).
-function zfsmScheduleCopiesRecord($zdataset, $every, $under, $time, $days, $keep, $copy_keeps = null, $server = '') {
+// own; None has neither, nor Copy Keeps ($copy_keeps: zfsmCopyKeepsParse's) or Sends.
+function zfsmScheduleCopiesRecord($zdataset, $every, $under, $time, $days, $keep, $copy_keeps = null, $server = '', $sends = '') {
 	$job = zfsmScheduleSnapshotRecord($zdataset, $every, $time, $days, $keep);
 	$job['dest'] = ($every === 'none' ? '' : $under).'/';
 	$job['server'] = $every === 'none' ? '' : $server;
-	return zfsmScheduleCopyKeepsSet($job, $every === 'none' ? null : $copy_keeps);
+	return zfsmScheduleSendsSet(zfsmScheduleCopyKeepsSet($job, $every === 'none' ? null : $copy_keeps), $every === 'none' ? '' : $sends);
 }
 
 // Whether $job's server is a ZFS host, by the lists now (null when in neither, or unread: zfsmScheduleCopiesServerNot says so): a record of
@@ -157,9 +157,9 @@ function zfsmScheduleCopiesServerNot($job) {
 // Saves Replicate Every Dataset in place (zfsmScheduleSnapshotPut), copying under $under here or on $server, one in Replicate To
 // Other Servers, which is not asked now, with $leave_out (zfsmLeaveOutParse's); 'off' removes it. Nothing is copied now. As
 // zfsmScheduleChange answers, and 'said'.
-function zfsmScheduleCopiesSave($under, $every, $time, $days, $keep, $cfg, $copy_keeps = null, $server = '', $wait = ZFSM_SCHEDULE_COUNT_WAIT, $leave_out = array()) {
+function zfsmScheduleCopiesSave($under, $every, $time, $days, $keep, $cfg, $copy_keeps = null, $server = '', $wait = ZFSM_SCHEDULE_COUNT_WAIT, $leave_out = array(), $sends = '') {
 	$remove = $every === 'off';
-	$job = zfsmScheduleLeaveOutSet(zfsmScheduleCopiesRecord('', $every, $under, $time, $days, $keep, $copy_keeps, $server), $remove ? array() : $leave_out);
+	$job = zfsmScheduleLeaveOutSet(zfsmScheduleCopiesRecord('', $every, $under, $time, $days, $keep, $copy_keeps, $server, $sends), $remove ? array() : $leave_out);
 	$untrusted = $remove ? '' : zfsmScheduleCopiesServerNot($job);
 	if ($untrusted !== '') return array('saved' => false, 'why' => 'Nothing was saved: '.$untrusted, 'said' => '');
 	$wrong = zfsmScheduleCopiesWrong($job, $remove);

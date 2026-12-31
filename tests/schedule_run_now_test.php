@@ -77,6 +77,9 @@ same(array(1, array(array('No snapshots', 'tank/data and below', '', '', '', '',
 // Copies under a dataset: Run Now's dialog names it.
 $under = array('id' => '0e0e0e0e', 'dataset' => 'tank/data', 'dest' => 'backup/', 'server' => '', 'every' => 'hourly', 'minute' => 30, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0);
 same(1, substr_count(zfsmScheduleRowHtml($under, array($under['id'] => $under), $cfg, time()), ' data-what="The copies of tank/data and below under backup, every hour at :30" data-with-keep="1"'), 'Run Now of copies under a dataset names it');
+// Keep is named only for a schedule that has one: the newest keeps none in the source, so only by its copy's rules.
+same(array(1, 0, 1), array_map(function($more) use ($copy) { return substr_count(zfsmScheduleRunButton($more + $copy, '', '', ''), 'data-with-keep'); },
+	array(array('sends' => 'all'), array('sends' => 'newest'), array('sends' => 'newest', 'copy_keeps' => '30d'))), 'Run Now says Keep for one that has any');
 same(' data-id="a&quot;b" data-what="&lt;i&gt; &amp; &#039;"', zfsmHtmlData(array('id' => 'a"b', 'what' => '<i> & \'')), 'each value of a button\'s data is escaped');
 
 // Remove's question: what stays, and which schedule takes over, by kind.

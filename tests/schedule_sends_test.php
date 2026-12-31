@@ -269,11 +269,36 @@ same(1, preg_match('/^Replication to backup\/data started; a notification says w
 same(array(array(array('backup/data', 'all', 3)), 3), array($saved(), count($holds('backup/data'))), 'saved, and its first run sent the two there before its own');
 same(0, zfsmRunReplicate('tank/data', 'b', 'backup/two'), 'another copy, made by hand of b');
 $make('tank/data@c');
-same(array(true, array('backup/two', 'newest', 0), array('b', 'c')), array(strpos($add('newest', 'backup/two', 5)['tank/data'], 'Replication to backup/two started') === 0, $saved()[1], $holds('backup/two')), '\'newest\' scheduled sends c, keeps none of its own');
+same(array(true, array('backup/two', 'newest', 0), array('b', 'c')), array(strpos($add('newest', 'backup/two', 5, 'c')['tank/data'], 'Replication to backup/two started') === 0, $saved()[1], $holds('backup/two')), '\'newest\' scheduled with c shown sends it, keeps none of its own');
 file_put_contents(zfsmScheduleFile(), '[]');
 $cfg['snap_prefix'] = 'no/';
 same(array('Nothing was scheduled: '.zfsmNewSnapshotNameWhy('no/'), array()), array($add('all', 'backup/two', 0)['tank/data'], $saved()), 'a prefix ZFS refuses: \'all\' is not scheduled');
 same(array(1, array(array('backup/two', 'newest', 0)), array()), array(preg_match('/^Nothing was sent, as backup\/two already holds tank\/data@c\. It runs every hour at :\d\d/', $add('newest', 'backup/two', 0)['tank/data']), $saved(), preg_grep('/^(send|snapshot) (?!.* -n )/', $read('calls.log'))),
 	'a copy that has the newest is scheduled');
+
+// Settings' Edit of a repeat: Sends is saved in place. One set to take none may share its time; with a new snapshot it is checked for a clash and a refused prefix again.
+$change = function($id, $sends) use (&$cfg) {
+	$job = array_column(zfsmTestStored(), null, 'id')[$id];
+	return zfsmScheduleRepeatChange($id, zfsmScheduleWhen($job), 'days', '04:30', '1', 0, null, $cfg, $sends)['why'];
+};
+$clash = array('every' => 'days', 'minute' => 30, 'hour' => 4, 'days' => array(1)) + $job;
+file_put_contents(zfsmScheduleFile(), json_encode(array($clash, array('id' => '0b0b0b0b', 'dest' => 'backup/two', 'sends' => 'newest') + $clash)));
+same(array('', 'newest'), array($change('0b0b0b0b', 'newest'), zfsmTestStored()[1]['sends'] ?? null), 'still the newest: its time clashes with nothing');
+$taken = $change('0b0b0b0b', 'all');
+same(array(1, 'newest'), array(preg_match('/^Nothing was saved: .*backup\/data/', $taken), zfsmTestStored()[1]['sends'] ?? null), 'one that takes snapshots again at the time of another: '.$taken);
+file_put_contents(zfsmScheduleFile(), json_encode(array(array('sends' => 'newest') + $clash)));
+$cfg['snap_prefix'] = 'no/';
+same('Nothing was saved: '.zfsmNewSnapshotNameWhy('no/'), $change('0a1b2c3d', ''), 'or with a prefix ZFS refuses');
+$cfg['snap_prefix'] = 'auto-';
+same(array('', false), array($change('0a1b2c3d', ''), isset(zfsmTestStored()[0]['sends'])), 'a new snapshot saved');
+// Every hour, the newest may start in another's minute: Edit to a choice that takes snapshots gives it a free one.
+$hourly = array('id' => '0b0b0b0b', 'dest' => 'backup/two', 'sends' => 'newest') + $job;
+file_put_contents(zfsmScheduleFile(), json_encode(array($job, $hourly)));
+$answer = zfsmScheduleRepeatChange('0b0b0b0b', zfsmScheduleWhen($hourly), 'hourly', '', '', 0, null, $cfg, 'all')['why'];
+same(array('', 'all', true), array($answer, zfsmTestStored()[1]['sends'] ?? null, zfsmTestStored()[1]['minute'] !== 30), 'a minute of its own when it takes snapshots again');
+same('Nothing was saved: under Snapshots to keep in the copy, give all to keep every snapshot, or '.zfsmKeepFix('keep all'), zfsmScheduleRepeatChange('0b0b0b0b', zfsmScheduleWhen(zfsmTestStored()[1]), 'hourly', '', '', 0, -1, $cfg, 'all')['why'],
+	'with Sends, nothing in the copy\'s Keep keeps all');
+// Commands are for snapshots: the newest saves none.
+same(array(array('before' => 'x'), array()), array_map(function($sends) use ($job) { return zfsmScheduleCommandsOf(zfsmScheduleCommandsSet(array('sends' => $sends) + $job, array('before' => 'x', 'after' => ''))); }, array('all', 'newest')), 'commands with each');
 
 echo "schedule sends tests passed\n";

@@ -361,7 +361,7 @@ function zfsmScheduleKeepText($job) {
 	$kept = zfsmKeepWords($job['keep']);
 	if (zfsmScheduleSnapshotsOnly($job)) return $kept !== '' ? 'keeps '.$kept.' of each dataset\'s scheduled snapshots' : 'keeps all it takes';
 	$of = zfsmScheduleCopiesUnder($job) ? ' of the snapshots of each dataset it copies' : ' of its snapshots';
-	return ($kept !== '' ? 'keeps '.$kept.$of : 'keeps all its snapshots').zfsmScheduleCopyKeepsText($job);
+	return zfsmScheduleSendsText($job, $kept !== '' ? 'keeps '.$kept.$of : 'keeps all its snapshots').zfsmScheduleCopyKeepsText($job);
 }
 
 // The page's $time ('13:30') and $days ('1,3,5'; 0 is Sunday) as a schedule's minute, hour and days: -1 and none when unread. For
@@ -375,7 +375,7 @@ function zfsmScheduleAt($every, $time, $days) {
 	return array('minute' => $at[0], 'hour' => $at[1], 'days' => $days);
 }
 
-// What the user fixes for $job to make a schedule: a Repeat the page no longer offers, else each wrong time, days, Keep, Copy Keeps,
+// What the user fixes for $job to make a schedule: a Repeat the page no longer offers, else each wrong time, days, Keep, Sends, Copy Keeps,
 // Leave Out, Note or command, else the copy's name; '' when it makes one.
 function zfsmScheduleWrong($job) {
 	if (!zfsmScheduleRepeats($job['every'])) return 'Repeat has no such choice now; reload the page and pick again';
@@ -385,7 +385,7 @@ function zfsmScheduleWrong($job) {
 	if ($job['minute'] < 0) $fix[] = 'set the time it starts at';
 	if ($job['days'] === array()) $fix[] = 'tick at least one day';
 	if (!zfsmKeepValid($job['keep'])) $fix[] = 'under '.zfsmScheduleKeepName($job).', '.zfsmKeepFix();
-	$parts = array(zfsmScheduleCopyKeepsWrong($job), zfsmScheduleLeaveOutWrong($job), zfsmScheduleNoteWrong($job), zfsmScheduleCommandsWrong($job));
+	$parts = array(zfsmScheduleSendsWrong($job), zfsmScheduleCopyKeepsWrong($job), zfsmScheduleLeaveOutWrong($job), zfsmScheduleNoteWrong($job), zfsmScheduleCommandsWrong($job));
 	$fix = array_merge($fix, array_values(array_filter($parts, 'strlen')));
 	if (isset($job['replace']) && !zfsmScheduleCopyKept($job)) $fix[] = 'Replace a copy that no longer matches is only for a copy on this server or a host';
 	if ($fix === array() && !zfsmScheduleValid($job)) $fix[] = 'give the copy a name as Replicate does';

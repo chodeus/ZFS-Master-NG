@@ -14,6 +14,17 @@ function zfsmScheduleSendsSet($job, $sends) {
 	return $sends === '' ? $job : array_replace($job, array('sends' => $sends), $sends === 'newest' ? array('keep' => 0) : array());
 }
 
+// What the user fixes in $job's Sends, as zfsmScheduleWrong says it; '' when nothing.
+function zfsmScheduleSendsWrong($job) {
+	return in_array($job['sends'] ?? 'all', array('all', 'newest'), true) ? '' : 'Sends has no such choice now; reload the page and pick again';
+}
+
+// $keeps, what $job keeps here as zfsmScheduleKeepText says it, with what its Sends does before it, or in its place.
+function zfsmScheduleSendsText($job, $keeps) {
+	$whose = zfsmScheduleCopiesUnder($job) ? 'each dataset\'s' : 'its';
+	return array('all' => 'sends every snapshot since the last copy and '.$keeps, 'newest' => 'sends '.$whose.' newest snapshot and takes none')[$job['sends'] ?? ''] ?? $keeps;
+}
+
 // The Copy Keeps $job's runs keep by. With Sends an empty one keeps every snapshot (0), as the copy has some its source's schedule did not take; but
 // none (null) on a trusted server, whose Keep Replicas decides.
 function zfsmScheduleSendsKeeps($job) {

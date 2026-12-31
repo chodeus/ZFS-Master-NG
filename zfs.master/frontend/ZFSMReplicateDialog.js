@@ -24,12 +24,12 @@ function zfsmReplicateHtml(options, zdataset) {
 	html += '<p id="zfsm-replicate-remake-row" style="margin:.5em 0;display:none">'+zfsmCheckbox('zfsm-replicate-remake', 'If the copy is gone, make it again (may send everything)')+'</p>';
 	html += '<p id="zfsm-replicate-replace-row" style="margin:.5em 0'+(zfsmReplicateWhole(server, options.hosts) ? '' : ';display:none')+'">'+zfsmCheckbox('zfsm-replicate-replace', 'Replace a copy that no longer matches (it is renamed, not destroyed)')+'</p>';
 	html += '<div id="zfsm-replicate-plan" aria-live="polite"></div>';
-	return '<div style="text-align:left">'+html+say('It runs in the background: the row shows how far it got, and a notification says when it finishes.')
-		+'<p id="zfsm-replicate-repeat-help" style="margin:.5em 0;display:none">A repeat runs now, then as Repeat says, and takes a new snapshot each run; Settings lists it. A ZFS Master NG server\'s Keep Replicas decides what its copy keeps. '+zfsmGuideLink('replicate-repeats')+'</p></div>';
+	return '<div style="text-align:left">'+html+'<p class="zfsm-replicate-now" style="margin:.5em 0">It runs in the background: the row shows how far it got, and a notification says when it finishes.</p>'
+		+'<p id="zfsm-replicate-repeat-help" style="margin:.5em 0;display:none"><span class="zfsm-replicate-now">A repeat runs now, then as Repeat says.</span> Settings lists each repeat. A ZFS Master NG server\'s Keep Replicas decides what its copy keeps. '+zfsmGuideLink('replicate-repeats')+'</p></div>';
 }
 
 // Repeat's rows, Copy Keeps and Replace a copy only for This server and a ZFS host (hosts), and its help and If the copy is gone for any
-// repeat. A repeat takes its own snapshot, so Snapshot shows Take one now.
+// repeat. A repeat picks its own snapshot, so Snapshot shows Take one now, and hides when Sends takes none.
 function zfsmReplicateRepeatSync(root, hosts = []) {
 	const server = root.querySelector('#zfsm-replicate-server');
 	const here = !server || server.value === '';
@@ -41,6 +41,7 @@ function zfsmReplicateRepeatSync(root, hosts = []) {
 	const snapshot = root.querySelector('#zfsm-replicate-snapshot');
 	if (every !== '') snapshot.value = '';
 	snapshot.disabled = every !== '';
+	snapshot.closest('p').style.display = zfsmRepeatSends(root, 'zfsm-replicate') === 'newest' ? 'none' : '';
 	return every;
 }
 
@@ -71,21 +72,42 @@ function zfsmReplicatePlaceholder(server, hosts = []) {
 	return zfsmReplicateWhole(server, hosts) ? 'pool/dataset' : 'name';
 }
 
+// Puts plan in the dialog, with what a run now does unless the copy has it already (held).
+function zfsmReplicatePlanShow(root, plan) {
+	root.querySelector('#zfsm-replicate-plan').innerHTML = zfsmReplicatePlanHtml(plan);
+	root.querySelectorAll('.zfsm-replicate-now').forEach(line => { line.style.display = plan.held ? 'none' : ''; });
+}
+
+// Whether Sends' older snapshots go first (zfsmReplicaPlanNext): the plan and its size are then of the first of them.
+function zfsmReplicateOlder(plan) {
+	return plan.mode !== 'resume' && plan.own !== undefined && plan.own !== plan.snapshot;
+}
+
+// What Sends adds to the plan: the older snapshots that go first, and those that can't go.
+function zfsmReplicateOlderHtml(plan) {
+	const say = text => '<p style="margin:.5em 0">'+text+'</p>';
+	return (zfsmReplicateOlder(plan) ? say('Every snapshot'+(plan.base ? ' since then' : '')+' that the copy is to keep goes before the new one, oldest to newest.') : '')
+		+(plan.twins && plan.twins.length ? say('Left out, as the copy has another snapshot of that name: '+zfsmEscape(plan.twins.join(', '))+'.') : '');
+}
+
 function zfsmReplicatePlanHtml(plan) {
 	const esc = zfsmEscape;
 	const say = text => '<p style="margin:.5em 0">'+text+'</p>';
 	// One the wiki says what to do about (zfsmReplicaRefusal) is amber; the rest stay red.
 	if (plan.refusal) return zfsmWarningHtml(plan.refusal, 'zfsm-replicate-refusal');
-	if (plan.error) return '<p style="color:#e22828;margin:.5em 0">'+esc(plan.error)+'</p>';
+	// A repeat of the newest whose copy has it (held) can start all the same.
+	if (plan.error && !plan.held) return '<p style="color:#e22828;margin:.5em 0">'+esc(plan.error)+'</p>';
 	// A trusted server's area, from its hello: the copy is one name inside it.
 	const area = plan.area ? say('On '+esc(plan.server)+', copies go inside '+esc(plan.area)+'.') : '';
+	if (plan.held) return area+say(esc(plan.error)+', so nothing is sent now.');
 	if (plan.can_proceed !== true) return area;
-	const size = plan.size === null || plan.size === undefined ? '' : ', about '+zfsmSize(plan.size);
+	const size = zfsmReplicateOlder(plan) || plan.size === null || plan.size === undefined ? '' : ', about '+zfsmSize(plan.size);
 	let html = say(plan.replace ? (plan.newer ? esc(plan.newer) : 'The copy there no longer matches this dataset')+'. It is renamed to '+esc(plan.replace)+' (named for the time the run starts), and everything is sent again'+size+'.'
 		: plan.mode === 'resume' ? 'Carries on from where the last run to this copy stopped'+size+'.'
 		: plan.mode === 'incremental' ? 'Sends only the changes since '+esc(plan.since)+size+'.'
 		: plan.mode === 'clone' ? 'Sends only the changes since '+esc(plan.base)+', which this dataset was made from'+size+'. The copy is a clone of '+esc(plan.origin)+(plan.server ? ' on '+esc(plan.server) : '')+', which can\'t be removed while this copy is there.'
 		: 'The first replication sends everything'+size+'.');
+	html += zfsmReplicateOlderHtml(plan);
 	// Make Permanent's mark (zfsmReplicaPlanRoll): the copy goes back first.
 	if (plan.rollback) html = say('First it rolls the copy back to '+esc(plan.rollback.to)+', destroying '+esc(plan.rollback.gone)+' there, which this dataset does not have.')+html;
 	// How an encrypted dataset goes: as picked, as the copy was made, or as the stopped run went (zfsmReplicaPlanCrypt).

@@ -20,7 +20,7 @@ function zfsmScheduleDialogHtml(preview) {
 	// Snapshots' Note, shown for a repeat (zfsmScheduleDialogSync).
 	const note = '<p id="zfsm-schedules-note-row" style="margin:.5em 0;display:none"><label style="display:block">Note:<input id="zfsm-schedules-note" type="text" maxlength="255" style="width:100%" placeholder="No note" value="'+esc(preview.note)+'" aria-describedby="zfsm-schedules-note-hint"></label>'
 		+zfsmHint('zfsm-schedules-note-hint', 'Each snapshot this schedule takes gets this note, shown in Snapshots Admin.', 'snapshot-notes')+'</p>';
-	// Snapshots' and Replication's commands, shown when either repeats, folded away until one is set.
+	// Snapshots' and Replication's commands, shown when either takes snapshots, folded away until one is set.
 	const command = (id, name, example) => '<label style="display:block;margin:.3em 0">'+name+':<input id="zfsm-schedules-'+id+'" type="text" maxlength="1000" spellcheck="false" autocapitalize="off" autocomplete="off" style="width:100%" placeholder="such as '+example+'" value="'+esc(preview[id])+'" aria-describedby="zfsm-schedules-commands-hint"></label>';
 	const commands = '<details id="zfsm-schedules-commands-row" style="margin:.5em 0;display:none"><summary style="cursor:pointer">Commands before and after the snapshots above</summary>'
 		+command('before', 'Before', 'docker stop nextcloud')+command('after', 'After', 'docker start nextcloud')
@@ -45,7 +45,7 @@ function zfsmScheduleDialogHtml(preview) {
 		+zfsmHint('zfsm-copies-under-there', 'Inside the dataset that server keeps for this server\'s copies; a run makes it if missing.', 'copies-on-another-server')+'</span></p>';
 	return '<div style="text-align:left">'+skipped
 		+section('Snapshots', zfsmRepeatHtml('zfsm-schedules', '<b>Snapshots:</b>', choices, preview)+zfsmKeepRowsHtml('zfsm-schedules', preview.keep, '', false)+note+choice('schedules', 'no scheduled snapshots of this dataset, or of those below that follow it.', preview.inherited))
-		+section('Replication', zfsmRepeatHtml('zfsm-copies', '<b>Replication:</b>', choices, copies, where)+zfsmKeepRowsHtml('zfsm-copies', copies.keep, copies.copy_keeps, true)
+		+section('Replication', zfsmRepeatHtml('zfsm-copies', '<b>Replication:</b>', choices, copies, where)+zfsmKeepRowsHtml('zfsm-copies', copies.keep, copies.copy_keeps, true, copies.sends)
 			+choice('copies', 'no scheduled copies of this dataset, or of those below that follow it.', copies.inherited)+unsent+again)
 		+convert+commands
 		+section('Folder Copies', '<p style="margin:.5em 0"><b>Folder Copies:</b>'+zfsmHint('zfsm-folders-hint', 'Each copies this dataset and those below into a folder, as a mirror or dated versions.', 'folder-copies')+'</p>'
@@ -92,7 +92,8 @@ function zfsmScheduleDialogSync(root, hosts = []) {
 	show('#zfsm-copies-none', copies === 'none');
 	show('#zfsm-copies-default', copies === 'default');
 	show('#zfsm-copies-under-row', repeats);
-	['commands', 'convert'].forEach(row => show('#zfsm-schedules-'+row+'-row', zfsmRepeats(every) || repeats));
+	show('#zfsm-schedules-commands-row', zfsmRepeats(every) || (repeats && zfsmRepeatSends(root, 'zfsm-copies') !== 'newest'));
+	show('#zfsm-schedules-convert-row', zfsmRepeats(every) || repeats);
 	show('#zfsm-schedules-convert-more', root.querySelector('#zfsm-schedules-convert').checked);
 	// Here and on a ZFS host, Copy Under is a dataset there by its full name.
 	show('#zfsm-copies-under-here', here || host);
@@ -107,7 +108,7 @@ function zfsmScheduleDialogConverts(root) {
 	return root.querySelector('#zfsm-schedules-convert').checked && root.querySelector('#zfsm-schedules-convert-row').style.display !== 'none';
 }
 
-// What the dialog holds, as the scheduledataset route reads it: Snapshots' rows, note and commands, Replication's as copy_*, under and server, and Convert
+// What the dialog holds, as the scheduledataset route reads it: Snapshots' rows, note and commands, Replication's as copy_*, sends, under and server, and Convert
 // New Folders with what goes with it only when ticked (zfsmPostYes).
 function zfsmScheduleDialogChoices(root) {
 	const copies = zfsmRepeatChoices(root, 'zfsm-copies');
@@ -115,7 +116,7 @@ function zfsmScheduleDialogChoices(root) {
 	return Object.assign(zfsmRepeatChoices(root, 'zfsm-schedules'), {note: root.querySelector('#zfsm-schedules-note').value,
 		before: root.querySelector('#zfsm-schedules-before').value, after: root.querySelector('#zfsm-schedules-after').value, copy_every: copies.every, copy_time: copies.time, copy_days: copies.days, copy_keep: copies.keep,
 		copy_keeps: copies.copy_keeps, under: root.querySelector('#zfsm-copies-under').value, server: server ? server.value : ''},
-		zfsmScheduleDialogConverts(root) ? {convert: '1', convert_out: root.querySelector('#zfsm-schedules-convert-out').value, convert_vms: root.querySelector('#zfsm-schedules-convert-vms').checked ? '1' : ''} : {});
+		copies.sends ? {sends: copies.sends} : {}, zfsmScheduleDialogConverts(root) ? {convert: '1', convert_out: root.querySelector('#zfsm-schedules-convert-out').value, convert_vms: root.querySelector('#zfsm-schedules-convert-vms').checked ? '1' : ''} : {});
 }
 
 // Whether Save first shows what Convert New Folders does (zfsmScheduleConvertAsks in include/ZFSMScheduleConvert.php): a new tick, there or on Shut Down VMs, or
