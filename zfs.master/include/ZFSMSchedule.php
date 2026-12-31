@@ -405,8 +405,7 @@ function zfsmScheduleAdd($zdataset, $snapshot, $zdest, $server, $every, $time, $
 	if ($snapshot !== '' && zfsmSchedulePatterned($job)) return zfsmFailure($zdataset, 'Nothing was scheduled: a schedule takes a new snapshot each run, so pick Take one now');
 	$named = zfsmSchedulePatternWhy($job, $cfg, $now);
 	if ($named !== '') return zfsmFailure($zdataset, 'Nothing was scheduled: '.$named);
-	$repeat = zfsmScheduleRepeatRead($zdataset, $cfg, ZFSM_SCHEDULE_COUNT_WAIT);
-	$not = zfsmScheduleSkippedText($repeat['warning']) ?: (string)$repeat['unread'];
+	$not = zfsmScheduleRepeatWhy($job, $cfg);
 	if ($not !== '') return zfsmFailure($zdataset, 'Nothing was scheduled: '.$not);
 	$read = zfsmScheduleRead();
 	if ($read === null) return zfsmFailure($zdataset, 'Nothing was scheduled: '.zfsmScheduleUnreadable());

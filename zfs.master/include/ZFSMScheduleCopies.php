@@ -88,7 +88,7 @@ function zfsmScheduleCopiesUnderText($job) {
 // snapshot's. '' when it copies it.
 function zfsmScheduleCopiesNot($job, $jobs, $zdataset, $row, $name) {
 	if (zfsmScheduleCopiesInPool($job, $zdataset)) return $zdataset.' is in pool '.explode('/', $job['dest'])[0].', where its copy would go';
-	if ($row[2] === null) return zfsmScheduleNamesUnreadText($zdataset);
+	if (zfsmScheduleSendsRow($job, $row)[2] === null) return zfsmScheduleNamesUnreadText($zdataset);
 	$dest = zfsmScheduleCopiesDest($job, $zdataset);
 	if (zfsmSchedulePatterned($job) && !zfsmReplicaBookmarkFits($zdataset, zfsmReplicaTargetMark(array('server' => $job['server']), $dest), $name)) return 'the names of '.$zdataset.' and its copy are too long for the bookmark a copy keeps';
 	foreach ($jobs as $other) {
@@ -189,7 +189,7 @@ function zfsmScheduleCopiesSaved($job, $listed, $after, $now) {
 function zfsmScheduleCopiesOwnNot($job, $jobs, $listed) {
 	$not = zfsmScheduleCopiesServerNot($job);
 	if ($not === '') $not = zfsmScheduleCopiesUnderNot($job, $listed);
-	if ($not === '') $not = zfsmScheduleDialogNot($job['dataset'], $listed);
+	if ($not === '') $not = zfsmScheduleDialogNot($job, $listed);
 	return $not !== '' ? $not : zfsmScheduleCopiesNot($job, $jobs, $job['dataset'], zfsmScheduleListed($listed)[0][$job['dataset']], $listed['name']);
 }
 

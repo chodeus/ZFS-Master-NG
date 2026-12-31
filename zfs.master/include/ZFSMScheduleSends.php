@@ -14,6 +14,11 @@ function zfsmScheduleSendsSet($job, $sends) {
 	return $sends === '' ? $job : array_replace($job, array('sends' => $sends), $sends === 'newest' ? array('keep' => 0) : array());
 }
 
+// $row (zfsmScheduleListed's) as $job's runs judge it: 'newest' adds no snapshot that Syncoid would copy (zfsmScheduleSkipReasons), so theirs don't count.
+function zfsmScheduleSendsRow($job, $row) {
+	return ($job['sends'] ?? '') === 'newest' ? zfsmTakeOverRow($row) : $row;
+}
+
 // What the user fixes in $job's Sends, as zfsmScheduleWrong says it; '' when nothing.
 function zfsmScheduleSendsWrong($job) {
 	return in_array($job['sends'] ?? 'all', array('all', 'newest'), true) ? '' : 'Sends has no such choice now; reload the page and pick again';

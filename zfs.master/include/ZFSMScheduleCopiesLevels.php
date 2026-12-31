@@ -78,7 +78,7 @@ function zfsmScheduleCopiesTo($dest, $level, $jobs, $cfg, $server = '', $taken =
 	if (!zfsmScheduleCopiesSame(array('dest' => $dest, 'server' => $server), $job) || zfsmScheduleRootOut($job, $zdataset)) return $repeats;
 	$listed = zfsmScheduleCoverRead($cfg, ZFSM_SCHEDULE_COVER_WAIT, array('-d', '1', $zdataset));
 	$row = zfsmScheduleListed($listed)[0][$zdataset] ?? null;
-	if ($row === null || $row[2] === null) return null;
+	if ($row === null || zfsmScheduleSendsRow($job, $row)[2] === null) return null;
 	// zfsmTakeOverRow: Sanoid's and Syncoid's snapshots no longer leave one taken over out.
 	if (in_array($zdataset, $taken, true)) $row[2] = false;
 	return zfsmScheduleLeftOut($job, $jobs, $zdataset, $row, $listed['name']) === '' ? array_merge(array($zdataset), $repeats) : $repeats;

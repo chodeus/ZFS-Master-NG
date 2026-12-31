@@ -108,7 +108,7 @@ function zfsmScheduleDialogSave($zdataset, $snapshots, $copies, $cfg, $wait = ZF
 		// A part as saved isn't checked again, so what changed since (a Copy Under offline, Sanoid snapshots, Snapshots Pattern) doesn't
 		// stop the other's change.
 		$check = array(!$drop[0] && !zfsmScheduleAsSaved($snap, $all), !$drop[1] && !zfsmScheduleAsSaved($copy, $all));
-		$not = zfsmScheduleDialogWhy($repeats[0] && $check[0] ? (zfsmScheduleDialogNot($snap['dataset'], $listed) ?: zfsmSchedulePatternWhy($snap, $cfg, time())) : '',
+		$not = zfsmScheduleDialogWhy($repeats[0] && $check[0] ? (zfsmScheduleDialogNot($snap, $listed) ?: zfsmSchedulePatternWhy($snap, $cfg, time())) : '',
 			$repeats[1] && $check[1] ? (zfsmScheduleCopiesOwnNot($copy, $all, $listed) ?: zfsmSchedulePatternWhy($copy, $cfg, time())) : '');
 		if ($not !== '') return 'Nothing was saved: '.$not;
 		$was = $all;
@@ -140,7 +140,7 @@ function zfsmScheduleDialogDefaultRead($zdataset, $was, $after, $cfg, $wait) {
 function zfsmScheduleDialogTakeOver($zdataset, $listed, $was, $after, $wait) {
 	$row = $listed === null ? null : (zfsmScheduleListed($listed)[0][$zdataset] ?? null);
 	if ($row === null) return '';
-	if (zfsmTakeOverLifts($zdataset, $row)) return '. Runs skip '.$zdataset.' until you take it over. Open its Schedules again and press Take Over';
+	if (zfsmTakeOverLifts($zdataset, $row)) return zfsmScheduleDialogWaits($zdataset, $row, $after);
 	$to = zfsmTakeOverAgain($zdataset, $row, $after, $listed['name']);
 	$moves = $to !== null && $to !== zfsmTakeOverAgain($zdataset, $row, $was, $listed['name']);
 	$counts = zfsmTakeOverKeepCounts($zdataset, $row, $after, $listed['name']);
@@ -152,10 +152,17 @@ function zfsmScheduleDialogTakeOver($zdataset, $listed, $was, $after, $wait) {
 		.($counts ? '. Take Over Again also has '.$keep : '');
 }
 
-// Why Save refuses a schedule of $zdataset's own, from $listed: zfsmScheduleSnapshotNot's, but none when Take Over lifts all that leaves it out
+// What Save says of $zdataset, listed as $row, that Take Over would lift: which runs of $jobs skip it until then; '' when all that repeat take it (zfsmScheduleSendsRow).
+function zfsmScheduleDialogWaits($zdataset, $row, $jobs) {
+	$copied = zfsmScheduleSkipped($zdataset, zfsmScheduleSendsRow(zfsmScheduleFollowed($zdataset, $jobs, 'zfsmScheduleCopiesUnder'), $row)) === '';
+	if ($copied && !zfsmScheduleRepeats(zfsmScheduleFollowed($zdataset, $jobs)['every'] ?? 'none')) return '';
+	return '. '.($copied ? 'Scheduled snapshots' : 'Runs').' skip '.$zdataset.' until you take it over. Open its Schedules again and press Take Over';
+}
+
+// Why Save refuses $job, a dataset's own schedule, from $listed: zfsmScheduleSnapshotNot's, but none when Take Over lifts all that leaves it out
 // (zfsmTakeOverLifts), as its copies need a schedule before Take Over can move them (zfsmTakeOverMovePlace).
-function zfsmScheduleDialogNot($zdataset, $listed) {
-	return zfsmTakeOverLiftsListed($zdataset, $listed) ? '' : zfsmScheduleSnapshotNot($zdataset, $listed);
+function zfsmScheduleDialogNot($job, $listed) {
+	return zfsmTakeOverLiftsListed($job['dataset'], $listed) ? '' : zfsmScheduleSnapshotNot($job['dataset'], $listed, $job);
 }
 
 // What stops Save, by part, a reason both give said once; '' when nothing does.

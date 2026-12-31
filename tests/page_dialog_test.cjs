@@ -1315,14 +1315,14 @@ async function confirm() {
     await settle();
     assert.deepEqual(result(), ['Schedules Result', true, 'The request failed. Reload the page and open Schedules to see what was saved.'], 'a request that fails says so');
     schedulePreview = {every: 'default', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', inherited: 'Snapshot Every Dataset, every hour at :30; it keeps all it takes',
-      warning: {fact: 'tank/<i>data</i> has Sanoid or Syncoid snapshots', impact: 'Scheduled snapshots and copies skip it', guide: 'sanoid-or-syncoid-snapshots'}, skipped: '',
+      warning: {fact: 'tank/<i>data</i> has Sanoid or Syncoid snapshots', impact: 'Scheduled snapshots skip it, and so do copies unless Sends is The newest snapshot', guide: 'sanoid-or-syncoid-snapshots'}, skipped: '',
       copies: {every: 'default', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', under: 'backup', server: 'gone', servers: ['gone'], servers_error: 'remotes.json could not be read',
         inherited: 'Replicate Every Dataset, under backup every hour at :30; it keeps all its snapshots',
         skipped: 'tank/<i>data</i> is in pool backup, where its copy would go'}, folders: {own: [], above: []}};
     await schedules();
     const line = field('skipped');
     assert.deepEqual([line?.querySelector('b')?.textContent, line?.textContent, line?.querySelectorAll('i:not(.fa)').length, line?.parentElement.firstElementChild === line,
-      line?.querySelector('a')?.href], [' tank/<i>data</i> has Sanoid or Syncoid snapshots', ' tank/<i>data</i> has Sanoid or Syncoid snapshotsScheduled snapshots and copies skip it. Guide', 0, true,
+      line?.querySelector('a')?.href], [' tank/<i>data</i> has Sanoid or Syncoid snapshots', ' tank/<i>data</i> has Sanoid or Syncoid snapshotsScheduled snapshots skip it, and so do copies unless Sends is The newest snapshot. Guide', 0, true,
       'https://github.com/chodeus/ZFS-Master-NG/wiki/Warnings#sanoid-or-syncoid-snapshots'], 'one no run takes is warned of first, as text, with its section of the Warnings page');
     const unsent = window.document.getElementById('zfsm-copies-skipped');
     assert.deepEqual([unsent?.textContent, unsent?.querySelectorAll('i').length, unsent?.previousElementSibling.id], ['Replication as saved: tank/<i>data</i> is in pool backup, where its copy would go.', 0, 'zfsm-copies-default'],
@@ -1350,7 +1350,7 @@ async function confirm() {
     window.Swal2.close();
     // Take Over: shown under a warning it lifts; its review says what runs then no longer skip, a refusal offers no Take Over, and one that worked reopens Schedules.
     const warned = take => Object.assign({}, schedulePreview, {failed: undefined, every: 'default', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', note: '', before: '', after: '', inherited: 'Snapshot Every Dataset, which is off: no scheduled snapshots',
-      warning: {fact: 'tank/data has Sanoid or Syncoid snapshots', impact: 'Scheduled snapshots and copies skip it', guide: 'sanoid-or-syncoid-snapshots'}, skipped: '', take_over: take,
+      warning: {fact: 'tank/data has Sanoid or Syncoid snapshots', impact: 'Scheduled snapshots skip it, and so do copies unless Sends is The newest snapshot', guide: 'sanoid-or-syncoid-snapshots'}, skipped: '', take_over: take,
       copies: {every: 'default', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', copy_keeps: '', under: '', server: '', servers: [], inherited: 'Replicate Every Dataset, which is off: no scheduled copies', skipped: ''},
       folders: {own: [], above: []}});
     const takeOverButton = () => window.document.getElementById('zfsm-schedules-take-over');

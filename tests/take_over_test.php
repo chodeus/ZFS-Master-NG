@@ -188,10 +188,10 @@ file_put_contents($work.'/pool/props', "tank/data@auto-20991231000000\tcreation\
 same(array(array(null, false), array(null, false)), array($dialog('tank/data'), $dialog('tank/data/kid')), 'ours after the mark, and theirs in its second, leave it taken');
 file_put_contents($work.'/pool/props', "tank/data/kid@syncoid_nas_2099-01-01:00:00:01-GMT00:00\tcreation\t".($at + 1)."\n", FILE_APPEND);
 $again = zfsmScheduleDialogPreview('tank/data/kid', $cfg);
-same(array(array('fact' => 'tank/data/kid has a Sanoid or Syncoid snapshot taken after Take Over', 'impact' => 'Scheduled snapshots and copies skip it', 'guide' => 'sanoid-or-syncoid-snapshots-after-take-over'), true, array(null, false)),
+same(array(array('fact' => 'tank/data/kid has a Sanoid or Syncoid snapshot taken after Take Over', 'impact' => 'Scheduled snapshots skip it, and so do copies unless Sends is The newest snapshot', 'guide' => 'sanoid-or-syncoid-snapshots-after-take-over'), true, array(null, false)),
 	array($again['warning'], $again['take_over'], $dialog('tank/data')), 'one of theirs taken after it leaves out that one alone, with Take Over again');
 $GLOBALS['zfsm_skipped'] = array();
-same(array('until' => 'tank/data/kid is taken over again', 'unread' => ''), zfsmScheduleSkippedUntil('tank/data/kid'), 'and is named for when a run takes it');
+same(array('until' => 'tank/data/kid is taken over again', 'unread' => ''), zfsmScheduleSkippedUntil(array(), 'tank/data/kid'), 'and is named for when a run takes it');
 $keep_kid = 'Their 2 Sanoid and Syncoid snapshots join the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes them as they age past its rules: snapshot schedules (tank/data/kid). No snapshot schedule takes tank/data/kid yet, so they stay until one does, or until a schedule copies it and you press Take Over Again.'.$marked;
 $keep_both = str_replace(array('Their 2 ', '(tank/data/kid)', 'takes tank/data/kid yet'), array('Their 3 ', '(tank/data, tank/data/kid)', 'takes tank/data, tank/data/kid yet'), $keep_kid);
 $nothing = array('moves' => '', 'rollbacks' => '', 'stays' => '', 'unset' => '', 'along' => '', 'allow' => array(), 'moving' => array());
@@ -214,11 +214,11 @@ putenv('ZFSM_TEST_SINCE_FAIL=1');
 $unread = zfsmScheduleRepeatRead('tank/data', $cfg, 30);
 $preview = zfsmScheduleDialogPreview('tank/data', $cfg);
 $GLOBALS['zfsm_skipped'] = array();
-$until = zfsmScheduleSkippedUntil('tank/data');
+$until = zfsmScheduleSkippedUntil(array(), 'tank/data');
 $run = zfsmScheduleSnapshotNot('tank/data', zfsmScheduleCoverRead($cfg, 30, array('-d', '1', 'tank/data')));
 putenv('ZFSM_TEST_SINCE_FAIL');
-$warning = array('fact' => 'tank/data was taken over, but its snapshots could not be read', 'impact' => 'Scheduled snapshots and copies skip it', 'guide' => 'snapshots-unread-after-take-over');
-same(array($warning, null, $warning, false, array('until' => 'tank/data can be read again', 'unread' => ''), 'tank/data was taken over, but its snapshots could not be read. Scheduled snapshots and copies skip it'),
+$warning = array('fact' => 'tank/data was taken over, but its snapshots could not be read', 'impact' => 'Scheduled snapshots skip it, and so do copies unless Sends is The newest snapshot', 'guide' => 'snapshots-unread-after-take-over');
+same(array($warning, null, $warning, false, array('until' => 'tank/data can be read again', 'unread' => ''), 'tank/data was taken over, but its snapshots could not be read. Scheduled snapshots skip it, and so do copies unless Sends is The newest snapshot'),
 	array($unread['warning'], $unread['unread'], $preview['warning'], $preview['take_over'], $until, $run), 'when theirs were taken unread: left out, saying so, with no Take Over');
 $theirs = function($fail, $how = 'ZFSM_TEST_SINCE_FAIL') use ($cfg) {
 	putenv($how.'='.$fail);
@@ -470,6 +470,20 @@ $holder = preg_grep("~^backup/tank\tzfs\.master:holder\ton$~", $read('pool/props
 same(array('', 1, array("backup/tank\tfilesystem", "backup/tank/data\tfilesystem", "backup/tank/data/kid\tfilesystem", "backup/tank/data/new\tfilesystem"), false, 1, 1),
 	array($taken['error'], count($holder), $backup_tank(), $after[1], count(preg_grep('/ -i '.preg_quote('tank/data@'.$snap, '/').' tank\/data@/', $sends)), count(preg_grep('~^send (?:(?! -i ).)* tank/data/new@~', $sends))),
 	'Take Over then moves the copy under the level the run made to hold it, and the next run sends it the changes and the one that waited in full ('.$after[0].')');
+// Set to send the newest, a run doesn't wait: it copies all in full before Take Over. Syncoid's copy then stays, said, and the next run sends its own copy the changes.
+$moving(array(), array(), array(), true);
+$newest = array('sends' => 'newest') + $copies_job;
+$jobs(array($newest));
+$early = zfsmScheduleCopiesMade($newest, zfsmScheduleRead()['valid'], $cfg, time(), 30);
+$stays = $review();
+$taken = $take('tank/data');
+$pool('marks', array_merge($read('pool/marks'), array("tank/data@later\t140\t90")));
+@unlink($work.'/calls.log');
+$after = zfsmScheduleCopiesMade($newest, zfsmScheduleRead()['valid'], $cfg, time(), 30);
+$sent = array_values(preg_grep('/^send (?!.*-n )/', $read('calls.log')));
+same(array(false, array("backup/tank\tfilesystem", "backup/tank/data\tfilesystem", "backup/tank/data/kid\tfilesystem"), 'backup/tank/data (there already)', 1, '', false, 1, 1),
+	array($early[1], $backup_tank(), $stays['moves'], substr_count($stays['stays'], $c.': backup/tank/data already exists'), $taken['error'], $after[1], count($sent), count(preg_grep('/ -i \S+ tank\/data@later$/', $sent))),
+	'a run of the newest copies before Take Over; Syncoid\'s copy stays ('.$stays['stays'].'), and the next run sends the changes ('.$after[0].')');
 // One a schedule above covers is copied around it, as before: a dataset holds the copy below it.
 $moving(array('tank/data/new'), array(), array(), true);
 $jobs(array(array('id' => '0c0c0c0c', 'dataset' => 'tank') + $copies_job));

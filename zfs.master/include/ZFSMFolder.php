@@ -252,7 +252,7 @@ function zfsmFolderPlan($job, $jobs, $pools, $rows, $mounted, $others = array())
 	return array($left, $todo, $clashes, array_values(array_filter($todo, function($zdataset) use ($job, $clashes) { return !isset($clashes[zfsmFolderTopOf($job, $zdataset)]); })));
 }
 
-// Of $datasets, the run's of $job in $rows, each it leaves out, and each in its reach that every schedule skips: why, by name.
+// Of $datasets, the run's of $job in $rows, each it leaves out, and each in its reach that it skips: why, by name.
 function zfsmFolderLeft($job, $jobs, $datasets, $rows, $mounted) {
 	$left = zfsmFolderSkipped($job, $jobs, $rows);
 	foreach ($datasets as $zdataset) {
@@ -263,7 +263,7 @@ function zfsmFolderLeft($job, $jobs, $datasets, $rows, $mounted) {
 	return $left;
 }
 
-// Of $rows in $job's reach, each that every schedule skips (zfsmScheduleSkippedWarning), so a run does not take: why, by name. Its reach:
+// Of $rows in $job's reach, each that its runs skip (zfsmScheduleSkippedWarning), so do not take: why, by name. Its reach:
 // each that follows it in $jobs, but a pool's own and those Leave Out leaves out.
 function zfsmFolderSkipped($job, $jobs, $rows) {
 	$skipped = array();
