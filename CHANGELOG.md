@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026.12.31.1 (beta)
 
 - New: Convert New Folders, in a dataset's Schedules, turns new folders into datasets before each run's snapshots
 - New: Convert, Rollback, Switch, Lock and Destroy can stop the containers and VMs that use the dataset or folder
