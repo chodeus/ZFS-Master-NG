@@ -301,6 +301,7 @@ $log_lines = array(
 	$action('ZFS Dataset Destroy', 'tank/Canary failed Vol'),
 	'ZFS Master NG dataset inventory failed for otherpool: zfs timed out',
 	$action('ZFS Snapshot Destroy', 'tank/CanaryDs One@CanaryA,CanaryB,CanaryC'),
+	$action('ZFS Snapshot Destroy', 'Snapshots of 2 datasets', 'The snapshots this would delete have changed since you reviewed them'),
 	$action('ZFS Dataset Destroy', 'tank/Canary Gone finished movies'),
 	'Replication of exportedpool/CanaryVol@CanaryA to exportedpool/CanaryCopy (in full) started: zfs send -P -v -L exportedpool/CanaryVol@CanaryA | zfs receive -s -u -o volmode=none exportedpool/CanaryCopy',
 	'Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryCopy (carried on from where it stopped) started: zfs send -P -v -t '.$resume.' | zfs receive -s tank/CanaryCopy',
@@ -481,9 +482,11 @@ $log_lines = array(
 	'Schedule 0a1b2c40: Scheduled copies under tank/CanaryUnder: 0 of 8 dataset(s) copied'.ZFSM_TEST_COMMANDS_SAID.'. Snapshot taken, not sent while a parity operation runs; the first run after the check sends the changes (tank/CanaryCmdA, tank/CanaryCmd B)',
 	"Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryCopy finished (changes since CanaryBase). A hold for this copy may still be on tank/CanaryDs One@CanaryKeepHeld (cannot release hold from snapshot 'tank/CanaryDs One@CanaryKeepHeld': permission denied); tank/CanaryDs One@CanaryPfx: cannot destroy private 2 (cannot release hold from snapshot 'tank/CanaryDs One@CanaryPfx: cannot destroy private 2': permission denied). They stay until a run that lands takes the hold off.",
 	"Replication of tank/CanaryDs One to tank/CanaryCopy: Keep could not remove tank/CanaryCopy@CanaryKeepCopy (cannot destroy 'tank/CanaryCopy@CanaryKeepCopy': Input/output error), so its source stays too: tank/CanaryDs One@CanaryKeepCopy. They stay, and the next run tries again",
-	// Copy Keeps on the copy (zfsmKeepCopyPrune), alone and after Keep's line.
+	'Removed tank/CanaryCopy@CanaryKeepCopy (not among the newest 3 its schedule keeps in the copy)',
+	// On the copy (zfsmKeepCopyPrune), alone and after the source's line; older logs have Copy Keeps there.
 	"Replication of tank/CanaryDs One to tank/CanaryCopy: Copy Keeps could not remove tank/CanaryCopy@CanaryCopyKept (cannot destroy 'tank/CanaryCopy@CanaryCopyKept': Input/output error). It stays, and the next run tries again",
 	'Replication of tank/CanaryDs One to tank/CanaryCopy: Keep could not read the snapshots of tank/CanaryDs One. Copy Keeps could not read the snapshots of tank/CanaryCopy',
+	'Replication of tank/CanaryDs One to tank/CanaryCopy: Keep could not read the snapshots of tank/CanaryDs One. Keep could not read the snapshots of tank/CanaryCopy',
 	"Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryCopy (changes since CanaryBase) failed: cut. The snapshot it carries on from could not be held: tank/CanaryDs One@CanarySnapA (cannot hold snapshot 'tank/CanaryDs One@CanarySnapA': permission denied). If Keep or a removal by hand takes it first, this copy cannot carry on.",
 	// Folder copies (ZFSMFolder*.php): what a run left out and why, what it could not copy, a folder that is not there, a snapshot that stays.
 	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below: 2 of 3 dataset(s) copied. Left out: tank/CanaryDs One/CanaryFdVol is a volume, which holds no files; '
@@ -751,6 +754,7 @@ has("ZFS Dataset Destroy: tank/".$token('Canary Gone finished movies')." succeed
 has("ZFS Master NG dataset inventory failed for otherpool: zfs timed out\n", $log, 'a pool Unraid lists keeps its name where it stands alone, imported or not');
 has('ssh: connect to host '.$token('canarynas').' port 22: Connection refused, as '.$token('root@canaryhost:backup/CanaryRemote')."\n", $log, 'this server\'s name as Unraid has it is a token; another server, its user and its dataset are one token, the one they have as a property\'s value');
 has("ZFS Snapshot Destroy: tank/$ds@".$token('CanaryA').','.$token('CanaryB').','.$token('CanaryC')." succeeded\n", $log, 'each snapshot of a list is a token');
+has("ZFS Snapshot Destroy: Snapshots of 2 datasets failed: The snapshots this would delete have changed since you reviewed them\n", $log, 'several datasets\' refusal names none');
 $exported = 'exportedpool/'.$token('CanaryVol').'@'.zfsmDiagToken('CanaryA');
 has("Replication of $exported to exportedpool/".$token('CanaryCopy')." (in full) started: zfs send -P -v -L $exported | zfs receive -s -u -o volmode=none exportedpool/".zfsmDiagToken('CanaryCopy')."\n", $log, 'a pool nothing lists is known once a log line names its dataset, in the command the line repeats too');
 has(' started: zfs send -P -v -t (a resume token, left out) | zfs receive -s tank/'.zfsmDiagToken('CanaryCopy')."\n", $log, 'a resume token is left out');
@@ -827,6 +831,8 @@ has("Replication of tank/$ds to $copy: Keep could not remove $copy@".zfsmDiagTok
 has("Replication of tank/$ds to $copy: Copy Keeps could not remove $copy@".zfsmDiagToken('CanaryCopyKept')." (cannot destroy ?$copy@".zfsmDiagToken('CanaryCopyKept')."?: Input/output error). It stays, and the next run tries again\n", $log,
 	'and Copy Keeps\' words after the copy');
 has("Replication of tank/$ds to $copy: Keep could not read the snapshots of tank/$ds. Copy Keeps could not read the snapshots of $copy\n", $log, 'each read that failed');
+has("Replication of tank/$ds to $copy: Keep could not read the snapshots of tank/$ds. Keep could not read the snapshots of $copy\n", $log, 'also in today\'s words');
+has("Removed $copy@".zfsmDiagToken('CanaryKeepCopy')." (not among the newest 3 its schedule keeps in the copy)\n", $log, 'as a removal from the copy');
 $pfx = "tank/$ds@".zfsmDiagToken('CanaryPfx: cannot destroy private 2');
 has("may still be on tank/$ds@".zfsmDiagToken('CanaryKeepHeld')." (cannot release hold from snapshot ?tank/$ds@".zfsmDiagToken('CanaryKeepHeld')."?: permission denied); $pfx (cannot release hold from snapshot ?$pfx?: permission denied). They stay until a run that lands takes the hold off.\n", $log,
 	'a hold left on keeps zfs\'s why, a name with Keep\'s words too');

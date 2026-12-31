@@ -48,7 +48,7 @@ function zfsmScheduleCells($job) {
 	if ($job['every'] === 'none') return array($snapshots ? 'No snapshots' : 'No copies', $dataset, '', '', array());
 	$keep = array(zfsmKeepWords($job['keep']) ?: 'all');
 	$copy_keeps = zfsmCopyKeepsWords($job['copy_keeps'] ?? null);
-	if ($copy_keeps !== '') $keep[] = 'Copy Keeps: '.$copy_keeps;
+	if ($copy_keeps !== '') $keep[] = 'In the copy: '.$copy_keeps;
 	$to = $snapshots ? '' : ($covers ? 'under '.zfsmScheduleCopiesUnderText($job) : zfsmReplicaTargetWhere(array('server' => $job['server']), $job['dest']));
 	return array($snapshots ? 'Snapshots' : ($covers ? 'Copies' : 'Copy'), $dataset, $to, zfsmScheduleWhen($job), $keep);
 }

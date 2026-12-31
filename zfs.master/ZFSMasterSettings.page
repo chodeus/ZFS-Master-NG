@@ -301,7 +301,7 @@ _(Snapshots To Keep)_:
 : <input type="text" id="zfsm-snapsched-keep" maxlength="40" placeholder="all" value="<?=zfsmHtml(zfsmKeepField($zfsm_snapsched['keep']))?>">
 
 :zc_settings_snapsched_keep_plug:
-> A number keeps the newest that many; `7d 4w 12m` keeps the newest of each of the last 7 days, 4 weeks and 12 months. Empty keeps all. [Snapshots to keep](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#snapshots-to-keep)
+> `10` keeps the newest 10; `7d 4w 12m` the newest of each of the last 7 days, 4 weeks and 12 months. One snapshot can count for several. Empty keeps all. [Snapshots to keep](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#snapshots-to-keep)
 :end
 
 _(Leave Out)_:
@@ -365,18 +365,18 @@ _(Cron Line)_:
 > Five fields, as in the User Scripts plugin's Custom schedule, such as `0 3 * * *` for 03:00 each day. [Custom times](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#custom-times)
 :end
 
-_(Snapshots To Keep)_:
+_(Snapshots To Keep In The Source)_:
 : <input type="text" id="zfsm-copysched-keep" maxlength="40" placeholder="all" value="<?=zfsmHtml(zfsmKeepField($zfsm_copysched['keep']))?>">
 
 :zc_settings_copysched_keep_plug:
-> A number keeps the newest that many; `7d 4w 12m` keeps the newest of each of the last 7 days, 4 weeks and 12 months. Empty keeps all. [Snapshots to keep](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#snapshots-to-keep)
+> Which of the snapshots taken for the copies stay in each dataset, by the rules of **Snapshots To Keep**, such as `24 7d 4w 12m`. Empty keeps all. [Snapshots to keep](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#snapshots-to-keep)
 :end
 
-_(Copy Keeps)_:
+_(Snapshots To Keep In The Copy)_:
 : <input type="text" id="zfsm-copysched-copy-keeps" maxlength="40" placeholder="same as source" value="<?=zfsmHtml(zfsmCopyKeepsField($zfsm_copysched['copy_keeps'] ?? null))?>">
 
 :zc_settings_copysched_copy_keeps_plug:
-> What each copy keeps. Empty keeps the same as its dataset, `all` keeps every snapshot, and rules such as `30d 12m` set the copy's own. [Copy Keeps](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#copy-keeps)
+> What each copy keeps. Empty keeps the same as its dataset, `all` keeps every snapshot, and rules such as `30d 12m` count every snapshot in the copy. [Snapshots to keep in the copy](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#copy-keeps)
 :end
 
 _(Leave Out)_:

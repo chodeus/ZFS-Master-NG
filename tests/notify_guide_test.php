@@ -38,6 +38,7 @@ $notices = array(
 	array('ZFS Replication', 'Replication of tank/a@y to backup/a finished (in full). Copy Keeps could not remove backup/a@x (dataset is busy). It stays, and the next run tries again.', 'keep-could-not-remove-a-snapshot'),
 	array('ZFS Replication', 'Replication of tank/a@y to backup/a finished (changes since tank/a@x). Keep could not read the snapshots of tank/a.', 'keep-could-not-remove-a-snapshot'),
 	array('ZFS Replication', 'Replication of tank/a@y to backup/a finished (in full). Copy Keeps could not read the snapshots of backup/a.', 'keep-could-not-remove-a-snapshot'),
+	array('ZFS Replication', 'Replication of tank/a@y to backup/a finished (in full). Keep could not read the snapshots of backup/a.', 'keep-could-not-remove-a-snapshot'),
 	array('ZFS Replication', 'Replication from nas into backup/a received. Keep Replicas could not read the snapshots of backup/a.', 'keep-could-not-remove-a-snapshot'),
 	array('ZFS Replication', 'Replication of tank/a@y to backup/a finished (in full). A hold for this copy may still be on tank/a@x (permission denied). It stays until a run that lands takes the hold off.', 'a-hold-is-still-on-snapshots'),
 	array('ZFS Replication', 'Scheduled copies under backup: 4 of 6 dataset(s) copied. Not copied yet, because the copy of the dataset above each is missing (tank/a/b). Replication of tank/a to backup/tank/a failed: cut', 'scheduled-copies'),

@@ -114,6 +114,28 @@ same(true, empty(zfsmDeleteSnapshotsReviewed('tank/data@a,daily', 0, '')['succee
 same('', (string)@file_get_contents($log), 'and nothing is deleted');
 same(false, empty(zfsmDeleteSnapshotsReviewed('tank/data@a,daily', 0, $bulk['token'])['succeeded']), 'the reviewed list is deleted');
 same("destroy tank/data@a,daily\n", (string)@file_get_contents($log), 'in one command, so ZFS deletes all of it or none');
+// Several datasets' snapshots: one review for all, each dataset's on its own line, then one command each.
+$several = "tank/data@a,daily\ntank/data/child@a";
+$review = zfsmDestroyPreview($several, 0);
+same(array(array('tank/data@a', 'tank/data@daily', 'tank/data/child@a'), 4096.0, true), array($review['objects'], $review['reclaim'], $review['can_proceed']), 'one review holds them all, their space added up');
+env(array('ZFSM_TEST_HOLDS' => '1'));
+same(array(array('tank/data@daily'), false), array(zfsmDestroyPreview($several, 0)['held'], zfsmDestroyPreview($several, 0)['can_proceed']), 'a hold in one blocks all');
+env(array('ZFSM_TEST_HOLDS' => '0', 'ZFSM_TEST_CLONE' => 'tank/data@a'));
+$cloned = zfsmDestroyPreview("tank/data@a\ntank/data/child@a", 0);
+same(array(array('tank/clone'), false, ''), array($cloned['clones'], $cloned['can_proceed'], $cloned['token']), 'so does a clone, whichever has it');
+env(array('ZFSM_TEST_CLONE' => '', 'ZFSM_TEST_DESTROY_REFUSED' => '1'));
+same(0, strpos(zfsmDestroyPreview($several, 0)['error'], "tank/data: cannot destroy 'tank/data@a,daily'"), 'a dry run that fails says whose');
+env(array('ZFSM_TEST_DESTROY_REFUSED' => '0'));
+@unlink($log);
+same(array('Snapshots of 2 datasets' => 'The snapshots this would delete have changed since you reviewed them. Nothing was deleted; please review them again.'), zfsmDeleteSnapshotsReviewed($several, 0, $bulk['token'])['failed'],
+	'a token of one dataset\'s review does not delete them');
+same('', (string)@file_get_contents($log), 'so nothing is deleted');
+same(array('succeeded' => array('tank/data@a,daily' => 0, 'tank/data/child@a' => 0), 'failed' => array()), zfsmDeleteSnapshotsReviewed($several, 0, $review['token']), 'the reviewed ones are deleted, each dataset answered for');
+same("destroy tank/data@a,daily\ndestroy tank/data/child@a\n", (string)@file_get_contents($log), 'one command for each dataset');
+foreach (array("tank/data@a\ntank/data@b" => 'Invalid list of snapshots', "tank/data@a\ntank/other" => 'Invalid list of snapshots', "tank/data@a\n" => 'Invalid dataset or snapshot name',
+	"tank/data@a\ntank2/data@a" => 'These snapshots are not all of one pool') as $bad => $why) same(array($why, ''), array(zfsmDestroyPreview($bad, 0)['error'], zfsmDestroyPreview($bad, 0)['token']), 'not such a list: '.zfsmJson($bad));
+same(array('tank/data', 'tank', 'tank/a', ''), array(zfsmCommonDataset(array('tank/data/x', 'tank/data', 'tank/data/y/z')), zfsmCommonDataset(array('tank/data', 'tank/database')), zfsmCommonDataset(array('tank/a')), zfsmCommonDataset(array('tank/a', 'other/a'))),
+	'the dataset above them all, by whole names');
 foreach (array('tank/data,x', 'tank/a@b,c@d') as $bad) same(true, empty(deleteDatasetSnapshot($bad)['succeeded']), 'not a snapshot list: '.$bad);
 // The snapshot route skips Destructive Mode, so a dataset's own valid token must not destroy it there.
 @unlink($log);
@@ -122,17 +144,17 @@ same(true, empty(zfsmDeleteSnapshotsReviewed('tank/data', 0, $dataset_token)['su
 same('', (string)@file_get_contents($log), 'and nothing is destroyed');
 
 // Deleting the newest snapshot of a Read Only dataset: the review names it, as a copy builds on it (zfsmCopyBases); unread, it refuses.
-same('', zfsmDestroyPreview('tank/data@daily', 0)['copy_base'], 'a dataset that is not Read Only has none');
+same(array(), zfsmDestroyPreview('tank/data@daily', 0)['copy_bases'], 'a dataset that is not Read Only has none');
 env(array('ZFSM_TEST_READONLY' => 'on'));
 $newest = zfsmDestroyPreview('tank/data@a,daily', 0);
-same(array('tank/data@daily', true), array($newest['copy_base'], $newest['can_proceed']), 'a Read Only one names its newest among those deleted, and may go ahead');
+same(array(array('tank/data@daily'), true), array($newest['copy_bases'], $newest['can_proceed']), 'a Read Only one names its newest among those deleted, and may go ahead');
 env(array('ZFSM_TEST_NEWER' => 'later'));
-same('', zfsmDestroyPreview('tank/data@daily', 0)['copy_base'], 'not while a newer snapshot stays');
+same(array(), zfsmDestroyPreview('tank/data@daily', 0)['copy_bases'], 'not while a newer snapshot stays');
 env(array('ZFSM_TEST_NEWER' => '', 'ZFSM_TEST_READONLY' => ''));
 $plain_token = zfsmDestroyPreview('tank/data@daily', 0)['token'];
 env(array('ZFSM_TEST_COPY_READ_FAIL' => '1'));
 $unread = zfsmDestroyPreview('tank/data@daily', 0);
-same(array('Unable to check whether this is the newest snapshot of a copy', false, ''), array($unread['error'], $unread['can_proceed'], $unread['token']), 'a check that fails blocks, with no token');
+same(array('Unable to check whether this deletes the newest snapshot of a copy', false, ''), array($unread['error'], $unread['can_proceed'], $unread['token']), 'a check that fails blocks, with no token');
 @unlink($log);
 same(true, empty(zfsmDeleteSnapshotsReviewed('tank/data@daily', 0, $plain_token)['succeeded']), 'nor goes ahead with one from before');
 same('', (string)@file_get_contents($log), 'so nothing is deleted');

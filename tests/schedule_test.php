@@ -378,13 +378,13 @@ same(array(array('tank/data' => 'Nothing was scheduled: under Cron line, in the 
 	array(zfsmScheduleAdd('tank/data', '', 'backup/two', '', 'cron', '5/15 * * * *', '', 0, $cfg)['failed'], zfsmScheduleAdd('tank/data', '', 'backup/two', '', 'cron', null, '', 0, $cfg)['failed']),
 	'a cron line Save does not take, and none, says what to fix');
 same(array('tank/data' => 'Nothing was scheduled: give the copy a name as Replicate does'), zfsmScheduleAdd('tank/data', '', 'backup', '', 'days', '04:00', '1', 0, $cfg)['failed'], 'one here whose copy is no dataset in a pool');
-same(array('tank/data' => 'Nothing was scheduled: '.$no_day.'; under Snapshots to keep, give a number up to 9999, periods such as 7d 4w 12m (h, d, w, m or y, each once), both, or nothing to keep all'), zfsmScheduleAdd('tank/data', '', 'backup/two', '', 'days', '04:00', '', -1, $cfg)['failed'],
+same(array('tank/data' => 'Nothing was scheduled: '.$no_day.'; under Snapshots to keep in the source, give a number up to 9999, periods such as 7d 4w 12m (h, d, w, m or y, each once), both, or nothing to keep all'), zfsmScheduleAdd('tank/data', '', 'backup/two', '', 'days', '04:00', '', -1, $cfg)['failed'],
 	'one with no day ticked and no number to keep says both');
 same(array(array(null, 0, 0, 0, '30d 12m', 5, -1), array('', 'all', 'all', '5', '30d 12m')),
 	array(array_map('zfsmCopyKeepsParse', array(' ', ' ALL ', 'all', '0', ' 12M 30d ', '5', 'x')), array_map('zfsmCopyKeepsField', array(null, 0, '0', 5, '30d 12m'))),
 	'Copy Keeps: nothing, all (0 too), rules, and what it can\'t read; shown back as given');
-same(array(array('tank/data' => 'Nothing was scheduled: leave Copy Keeps empty for a server with ZFS Master NG, whose Keep Replicas decides what its copy keeps; a copy on a host takes a full name, such as pool/data'),
-	array('tank/data' => 'Nothing was scheduled: under Copy Keeps, give all to keep every snapshot, or give a number up to 9999, periods such as 7d 4w 12m (h, d, w, m or y, each once), both, or nothing to keep what its source keeps')),
+same(array(array('tank/data' => 'Nothing was scheduled: leave Snapshots to keep in the copy empty for a server with ZFS Master NG, whose Keep Replicas decides what its copy keeps; a copy on a host takes a full name, such as pool/data'),
+	array('tank/data' => 'Nothing was scheduled: under Snapshots to keep in the copy, give all to keep every snapshot, or give a number up to 9999, periods such as 7d 4w 12m (h, d, w, m or y, each once), both, or nothing to keep what its source keeps')),
 	array(zfsmScheduleAdd('tank/data', '', 'copy', 'nas', 'hourly', '', '', 0, $cfg, 0)['failed'], zfsmScheduleAdd('tank/data', '', 'backup/two', '', 'hourly', '', '', 0, $cfg, -1)['failed']),
 	'Copy Keeps on a copy on another server, and one it can\'t read');
 $listed = file_get_contents(zfsmScheduleFile());
@@ -693,7 +693,7 @@ same(array('saved' => true, 'why' => ''), $edit($id, '7d', '30d 12m'), 'an edite
 same(array(array_merge($job, array('keep' => '7d', 'copy_keeps' => '30d 12m')), true, $cron_before, array()),
 	array($mine(), in_array(array('id' => 'zz'), $stored(), true), $cron(), preg_grep('/^(snapshot|send) /', $read('calls.log'))),
 	'only Keep and Copy Keeps change: its id, time and cron line stay, the record it can\'t use too, and no run starts');
-same(array('7 daily | Copy Keeps: 30 daily and 12 monthly', '[Run Now] [Edit] [Remove]'), array_slice(zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), $job['dataset'])[0] ?? array(), 5), 'Settings says it');
+same(array('7 daily | In the copy: 30 daily and 12 monthly', '[Run Now] [Edit] [Remove]'), array_slice(zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), $job['dataset'])[0] ?? array(), 5), 'Settings says it');
 $fields = zfsmScheduleDialogFields($job);
 same(array(1, 0, 1), array(substr_count(zfsmSchedulesHtml($cfg), '<button type="button" value="Edit" aria-label="Edit" data-id="'.$id.'" data-dataset="'.$job['dataset'].'" data-to="'.$job['dest'].'" data-when="'
 	.zfsmScheduleWhen($job).'" data-every="'.$job['every'].'" data-time="'.$fields['time'].'" data-days="'.implode(',', $job['days']).'" data-date="1" data-keep="7d" data-copy-keeps="30d 12m" onclick="zfsmScheduleRepeatDialog(this)"><i class="fa fa-pencil" aria-hidden="true"></i></button><small aria-hidden="true">Edit</small>'),
@@ -704,8 +704,8 @@ $unchanged = $stored();
 $snapshots = array('id' => '0badc0e1', 'dataset' => '', 'dest' => '', 'server' => '', 'every' => 'hourly', 'minute' => 5, 'hour' => 0, 'days' => range(0, 6), 'keep' => 0);
 file_put_contents(zfsmScheduleFile(), json_encode(array_merge($unchanged, array($snapshots))));
 same(1, substr_count(zfsmSchedulesHtml($cfg), 'onclick="zfsmScheduleRepeatDialog(this)"'), 'Snapshot Every Dataset, which Settings sets, opens no dialog');
-same(array('No such repeat set in Replicate; it may have been removed', 'No such repeat set in Replicate; it may have been removed', 'No such schedule', 'Nothing was saved: under Snapshots to keep, '.zfsmKeepFix(),
-	'Nothing was saved: under Copy Keeps, give all to keep every snapshot, or '.zfsmKeepFix('keep what its source keeps')),
+same(array('No such repeat set in Replicate; it may have been removed', 'No such repeat set in Replicate; it may have been removed', 'No such schedule', 'Nothing was saved: under Snapshots to keep in the source, '.zfsmKeepFix(),
+	'Nothing was saved: under Snapshots to keep in the copy, give all to keep every snapshot, or '.zfsmKeepFix('keep what its source keeps')),
 	array($edit('0badc0de', 1, null)['why'], $edit('0badc0e1', 1, null)['why'], $edit('../x', 1, null)['why'], $edit($id, -1, null)['why'], $edit($id, 1, -1)['why']),
 	'an Edit of no such schedule, of Snapshot Every Dataset (Settings sets it), of no id, and with what it can\'t read');
 same(array_merge($unchanged, array($snapshots)), $stored(), 'none saved');

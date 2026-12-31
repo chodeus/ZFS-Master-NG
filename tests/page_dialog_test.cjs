@@ -860,8 +860,8 @@ async function confirm() {
       [['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], true, true, '00:00'], 'its days Monday first, all ticked, and a start time');
     const planned = posts.length;
     await repeat('hourly');
-    assert.deepEqual([rows(), posts.length, keep().labels[0].textContent.startsWith('Snapshots to keep:'), keep().placeholder], [[false, false, true, true, '', true], planned, true, 'all'], 'Every hour: Keep, empty for all, with no days or time, and no new plan, as Snapshot did not change');
-    assert.deepEqual([shown('zfsm-replicate-copy-keeps-row'), copyKeeps().labels[0].textContent.startsWith('Copy Keeps:'), copyKeeps().placeholder], [true, true, 'same as source'], 'and Copy Keeps, empty for the same as its source');
+    assert.deepEqual([rows(), posts.length, keep().labels[0].textContent.startsWith('Snapshots to keep in the source:'), keep().placeholder], [[false, false, true, true, '', true], planned, true, 'all'], 'Every hour: Keep, empty for all, with no days or time, and no new plan, as Snapshot did not change');
+    assert.deepEqual([shown('zfsm-replicate-copy-keeps-row'), copyKeeps().labels[0].textContent.startsWith('Snapshots to keep in the copy:'), copyKeeps().placeholder], [true, true, 'same as source'], 'and Copy Keeps, empty for the same as its source');
     assert.deepEqual([shown('zfsm-replicate-remake-row'), remake().checked], [true, false], 'and If the copy is gone, unticked');
     assert.equal(shown('zfsm-replicate-cron-row'), false, 'and no Cron line');
     const cronLine = () => window.document.getElementById('zfsm-replicate-cron');

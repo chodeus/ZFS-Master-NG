@@ -26,7 +26,9 @@ function zfsmImpactHtml(preview, heading) {
 	const items = preview.objects || preview.newer || [];
 	if (items.length) html += zfsmImpactList(items);
 	if (preview.automatic > 0) html += warn(esc(preview.automatic)+' of these '+(preview.automatic === 1 ? 'was' : 'were')+' made by Sanoid or Syncoid. Replication may need them.');
-	if (preview.copy_base) html += warn(esc(preview.copy_base)+' is the newest snapshot of this Read Only dataset. If the dataset is a copy, the next copy into it builds on this snapshot and usually fails without it.');
+	const bases = preview.copy_bases || [];
+	if (bases.length === 1) html += warn(esc(bases[0])+' is the newest snapshot of a Read Only dataset. If the dataset is a copy, the next copy into it builds on this snapshot and usually fails without it.');
+	if (bases.length > 1) html += warn('These are the newest snapshots of Read Only datasets. If a dataset is a copy, the next copy into it builds on its newest snapshot and usually fails without it.')+zfsmImpactList(bases);
 	if (preview.users) html += warn('In use now: '+esc(preview.users)+'. ZFS can refuse to destroy it while it is in use, so stop what uses it first.');
 	if (preview.clones && preview.clones.length) html += warn('These clones depend on it. Promote or remove them first:')+zfsmImpactList(preview.clones);
 	if (preview.held && preview.held.length) html += warn('These snapshots have a hold. Release them first:')+zfsmImpactList(preview.held);

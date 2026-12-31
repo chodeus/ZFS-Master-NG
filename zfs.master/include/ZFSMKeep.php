@@ -166,16 +166,16 @@ function zfsmKeepCopyPrune($plan, $copy_keeps, $target) {
 	// Never a trusted server's copy: a dataset here can have its name.
 	if ($copy_keeps === null || !zfsmReplicaTargetKept($target)) return '';
 	// The one this run sent stays even below a newer one: the source's next runs send from it.
-	return zfsmKeepEvery($plan['dest'], $copy_keeps, 'Copy Keeps', 'run', $plan['dest'].strstr($plan['snapshot'], '@'), $target);
+	return zfsmKeepEvery($plan['dest'], $copy_keeps, 'Keep', zfsmKeepWhy($copy_keeps, 'its schedule').' in the copy', 'run', $plan['dest'].strstr($plan['snapshot'], '@'), $target);
 }
 
-// $zdataset's snapshots on $target that $keep doesn't keep go, every one counting, but $spare (a snapshot's name); $who keeps them. ''
-// or what stayed and why.
-function zfsmKeepEvery($zdataset, $keep, $who, $then, $spare = '', $target = array('server' => '')) {
+// $zdataset's snapshots on $target that $keep doesn't keep go, every one counting, but $spare (a snapshot's name); $who keeps them, and
+// $why (zfsmKeepWhy) is in each removal's log line. '' or what stayed and why.
+function zfsmKeepEvery($zdataset, $keep, $who, $why, $then, $spare = '', $target = array('server' => '')) {
 	$surplus = zfsmKeepSurplus($zdataset, $keep, null, $target);
 	if ($surplus === null) return $who.' could not read the snapshots of '.zfsmReplicaTargetWhere($target, $zdataset);
 	$removable = array_filter($surplus, function($snapshot) use ($spare) { return $snapshot['name'] !== $spare; });
-	return zfsmKeepStayed($who, zfsmKeepRemove($removable, array(), zfsmKeepWhy($keep, $who)), $then);
+	return zfsmKeepStayed($who, zfsmKeepRemove($removable, array(), $why), $then);
 }
 
 // Destroys the first ZFSM_KEEP_PER_RUN of $removable, each one's twin in $copies (by guid) first: a source stays while its twin
@@ -212,7 +212,7 @@ function zfsmKeepStayed($who, $stayed, $then) {
 // After a receive into $zdataset here landed: its snapshots $keep doesn't keep (Settings, Keep Replicas; 0 keeps all) go, every
 // one counting. A failure is logged and notified on this server; the receive's answer stays as it was.
 function zfsmKeepReplica($from, $zdataset, $keep) {
-	$kept = zfsmKeepEvery($zdataset, $keep, 'Keep Replicas', 'receive');
+	$kept = zfsmKeepEvery($zdataset, $keep, 'Keep Replicas', zfsmKeepWhy($keep, 'Keep Replicas'), 'receive');
 	if ($kept === '') return;
 	zfsmLog('Replication from '.$from.' into '.$zdataset.' received: '.$kept, LOG_WARNING);
 	zfsnotify('ZFS Replication', 'Replication from '.$from.' into '.$zdataset.' received. '.zfsmNotifyText($kept).'.', '', 'warning');

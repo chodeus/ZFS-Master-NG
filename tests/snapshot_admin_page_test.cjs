@@ -39,7 +39,7 @@ function load(snapshots, {children = false, kept = false} = {}) {
     ticked: () => Array.from($('.snapl-check:checked').map(function() { return this.value.split('@')[1]; }).get()),
     shown: () => Array.from($('#zpools tr').not('.zfsm-hidden').map(function() { return this.getAttribute('data-snapshot'); }).get()),
     filter: text => $('#zfsm-snap-filter').val(text).trigger('input'),
-    hideAutomatic: on => $('#zfsm-hide-auto').prop('checked', on).trigger('change'),
+    automatic: which => $('#zfsm-automatic').val(which).trigger('change'),
     // A header sort lands on tablesorter's own timer.
     sortBy: column => { $('.zfsm-snap-table thead th').eq(column).trigger('sort'); return new Promise(done => setTimeout(done, 150)); },
     selectAll: () => window.document.getElementById('checkAll').click(),
@@ -98,11 +98,15 @@ assert.equal(mixed.state().all, false, 'a row shown again unticked clears Select
 mixed.filter('nothing matches');
 assert.deepEqual(mixed.state(), {delete: 'Delete selected', deleteOff: true, all: false, allOff: true, status: '', count: '0 of 4 shown'}, 'nothing shown: nothing to delete or select');
 mixed.filter('');
-mixed.hideAutomatic(true);
-assert.deepEqual(mixed.shown(), ['daily', 'Weekly'], 'Hide Sanoid and Syncoid snapshots');
+mixed.selectAll();
+mixed.automatic('1');
+assert.deepEqual([mixed.shown(), mixed.ticked()], [['autosnap_2026-11-06_00:00:01_hourly', 'syncoid_tower_2026-11-06:00:00:02-GMT08:00'], ['autosnap_2026-11-06_00:00:01_hourly', 'syncoid_tower_2026-11-06:00:00:02-GMT08:00']], 'Only Sanoid and Syncoid: theirs alone, and no other stays ticked');
+mixed.selectAll();
+mixed.automatic('0');
+assert.deepEqual(mixed.shown(), ['daily', 'Weekly'], 'Without Sanoid and Syncoid');
 await mixed.sortBy(3);
 await mixed.sortBy(3);
-mixed.hideAutomatic(false);
+mixed.automatic('');
 assert.deepEqual(mixed.shown(), ['Weekly', 'syncoid_tower_2026-11-06:00:00:02-GMT08:00', 'autosnap_2026-11-06_00:00:01_hourly', 'daily'], 'and back, in the sorted order');
 
 // Notes: the filter finds one in any case, also with a / typed, which matches a name's case exactly, and across a line break, which the
@@ -132,19 +136,19 @@ const byRule = keeps.shown();
 await keeps.sortBy(3);
 assert.deepEqual([byRule.join(), keeps.shown().join()].sort(), ['b,a,c', 'c,a,b'], 'Kept as sorts by its text, both ways');
 
-// With child datasets: Delete works on one dataset's snapshots, and the filter matches the dataset too.
+// With child datasets: Delete takes snapshots of several, and the filter matches the dataset too.
 const family = [['daily', 5, 1, '', 'tank/a'], ['daily', 6, 2, '', 'tank/b'], ['weekly', 7, 3, '', 'tank/b']];
 const kids = load(family, {children: true});
 kids.tick('tank/b@daily');
 kids.tick('tank/b@weekly');
 assert.deepEqual(kids.state(), {delete: 'Delete selected (2)', deleteOff: false, all: false, allOff: false, status: '2 selected', count: ''}, 'two of one dataset ticked');
-assert.equal(kids.window.zfsmTickedDataset(), 'tank/b');
+assert.deepEqual(Array.from(kids.window.zfsmTickedSnapshots()), ['tank/b@daily,weekly']);
 kids.tick('tank/a@daily');
-assert.deepEqual(kids.state(), {delete: 'Delete selected (3)', deleteOff: true, all: true, allOff: false, status: 'Delete works on one dataset at a time. Tick snapshots of one dataset, or filter by its name.', count: ''}, 'two datasets ticked: Delete waits for one');
-assert.equal(kids.window.zfsmTickedDataset(), null);
+assert.deepEqual(kids.state(), {delete: 'Delete selected (3)', deleteOff: false, all: true, allOff: false, status: '3 selected in 2 datasets', count: ''}, 'two datasets ticked: the status counts them');
+assert.deepEqual(Array.from(kids.window.zfsmTickedSnapshots()), ['tank/a@daily', 'tank/b@daily,weekly'], 'each dataset\'s under its own name');
 kids.filter('tank/b@');
 assert.deepEqual(kids.shown(), ['tank/b@daily', 'tank/b@weekly'], 'the filter matches the dataset name');
-assert.equal(kids.state().deleteOff, false, 'the other dataset filtered out and unticked, Delete works again');
+assert.equal(kids.state().status, '2 selected', 'the other dataset filtered out, its snapshot is no longer ticked');
 // ZFS names differ by case, so a path in the filter matches case exactly; a plain word still matches any case.
 const cased = load([['daily', 1, 1, '', 'tank/Media'], ['daily', 2, 2, '', 'tank/media']], {children: true});
 cased.filter('tank/media@');
@@ -159,7 +163,7 @@ const admin = 'http://tower/plugins/zfs.master/frontend/ZFSMAdminDatasetSnaps.ph
 assert.equal(kids.window.zfsmChildrenUrl(admin, true), admin+'&children=1');
 assert.equal(kids.window.zfsmChildrenUrl(admin+'&children=1', false), admin);
 
-// The page's own Delete handler: never one request for two datasets, whose snapshot names would land on the first.
+// The page's own Delete handler: one review for all, each dataset's names on its own line, so none lands on another dataset.
 const pageFunction = from => {
   const at = page.indexOf(from);
   assert.ok(at > 0, from+' found in the page');
@@ -173,7 +177,7 @@ deleting.window.eval(pageFunction('function deleteSnapshots('));
 deleting.tick('tank/a@daily');
 deleting.tick('tank/b@daily');
 deleting.window.deleteSnapshots();
-assert.deepEqual(reviews, [], 'snapshots of two datasets were sent as one dataset\'s');
+assert.deepEqual(reviews.splice(0), ['tank/a@daily\ntank/b@daily'], 'two datasets\' snapshots go in one request, each under its own dataset');
 deleting.untick('tank/a@daily');
 deleting.tick('tank/b@weekly');
 deleting.window.deleteSnapshots();
@@ -265,7 +269,7 @@ previewing.window.Swal2.clickCancel();
 await previewSettle();
 assert.deepEqual(asked, ['', '1', ''].map(children => ({url: '/zfsm-admin', cmd: 'previewsnapshot', snapshot: 'tank/data@a', children, csrf_token: 'token'})), 'Preview sends the box as ticked; Cancel sends nothing');
 
-// Delete on the bundled SweetAlert2: the newest snapshot of a Read Only dataset (the review's copy_base) goes only once its box is ticked.
+// Delete on the bundled SweetAlert2: the newest snapshot of a Read Only dataset (the review's copy_bases) goes only once its box is ticked.
 const pruning = load([['a', 1, 1], ['b', 1, 2]]);
 pruning.window.matchMedia = noting.window.matchMedia;
 pruning.window.scrollTo = () => {};
@@ -284,7 +288,7 @@ const pruneDialog = () => {
   return {box: pruning.window.getComputedStyle(row).display !== 'none' && row.textContent.trim(), ticked: row.querySelector('input').checked,
     refused: message && pruning.window.getComputedStyle(message).display !== 'none' ? message.textContent : '', confirm: pruning.window.Swal2.getConfirmButton().style.display !== 'none'};
 };
-const pruneReview = (name, more) => ({objects: ['tank/data@'+name], clones: [], held: [], reclaim: null, error: '', can_proceed: true, copy_base: '', token: 't', ...more});
+const pruneReview = (name, more) => ({objects: ['tank/data@'+name], clones: [], held: [], reclaim: null, error: '', can_proceed: true, copy_bases: [], token: 't', ...more});
 pruning.tick('a');
 reviewed = pruneReview('a');
 pruning.window.deleteSnapshots();
@@ -295,10 +299,10 @@ await pruneSettle();
 assert.deepEqual(pruned, ['tank/data@a'], 'and Delete sends it');
 pruning.untick('a');
 pruning.tick('b');
-reviewed = pruneReview('b', {copy_base: 'tank/data@b'});
+reviewed = pruneReview('b', {copy_bases: ['tank/data@b']});
 pruning.window.deleteSnapshots();
 await pruneSettle();
-assert.match(pruning.window.document.querySelector('.swal2-html-container').textContent, /tank\/data@b is the newest snapshot of this Read Only dataset\./, 'the newest of a Read Only dataset says what a copy loses');
+assert.match(pruning.window.document.querySelector('.swal2-html-container').textContent, /tank\/data@b is the newest snapshot of a Read Only dataset\./, 'the newest of a Read Only dataset says what a copy loses');
 assert.deepEqual(pruneDialog(), {box: 'Delete it anyway', ticked: false, refused: '', confirm: true}, 'with its box, unticked');
 pruning.window.Swal2.clickConfirm();
 await pruneSettle();
@@ -307,7 +311,13 @@ pruning.window.document.querySelector('.swal2-checkbox input').checked = true;
 pruning.window.Swal2.clickConfirm();
 await pruneSettle();
 assert.deepEqual(pruned, ['tank/data@a', 'tank/data@b'], 'ticked, Delete sends it');
-reviewed = pruneReview('b', {copy_base: 'tank/data@b', held: ['tank/data@b'], can_proceed: false});
+reviewed = pruneReview('b', {objects: ['tank/data@b', 'tank/kid@b'], copy_bases: ['tank/data@b', 'tank/kid@b']});
+pruning.window.deleteSnapshots();
+await pruneSettle();
+pruning.window.Swal2.clickConfirm();
+await pruneSettle();
+assert.deepEqual([pruneDialog().box, pruneDialog().refused, pruned.length], ['Delete them anyway', 'Tick the box to delete them', 2], 'the newest of two datasets: one box for both');
+reviewed = pruneReview('b', {copy_bases: ['tank/data@b'], held: ['tank/data@b'], can_proceed: false});
 pruning.window.deleteSnapshots();
 await pruneSettle();
 assert.deepEqual(pruneDialog(), {box: false, ticked: false, refused: '', confirm: false}, 'one a hold blocks has no Delete, so no box');

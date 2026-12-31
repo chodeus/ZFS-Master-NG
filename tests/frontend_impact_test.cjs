@@ -27,9 +27,11 @@ assert.match(html({newer: ['a'], clones: [], automatic: 1}, 'h'), /1 of these wa
 assert.doesNotMatch(html({objects: ['a'], clones: [], held: [], automatic: 0}, 'h'), /Sanoid/, 'none counted, no line');
 assert.doesNotMatch(html({error: 'nope', boot_pool: 'flash', automatic: 3}, 'h'), /boots from|Sanoid/, 'an error shows only itself');
 // The newest snapshot of a Read Only dataset (zfsmCopyBases): what a copy loses without it, the name escaped.
-assert.match(html({objects: ['backup/a@x', 'backup/<b>@y'], clones: [], held: [], copy_base: 'backup/<b>@y'}, 'h'),
-  /<\/ul><p style="color:#e22828;margin:\.5em 0">backup\/&lt;b&gt;@y is the newest snapshot of this Read Only dataset\. If the dataset is a copy, the next copy into it builds on this snapshot and usually fails without it\.<\/p>$/);
-assert.doesNotMatch(html({objects: ['backup/a@x'], clones: [], held: [], copy_base: ''}, 'h'), /newest/, 'none, no line');
+assert.match(html({objects: ['backup/a@x', 'backup/<b>@y'], clones: [], held: [], copy_bases: ['backup/<b>@y']}, 'h'),
+  /<\/ul><p style="color:#e22828;margin:\.5em 0">backup\/&lt;b&gt;@y is the newest snapshot of a Read Only dataset\. If the dataset is a copy, the next copy into it builds on this snapshot and usually fails without it\.<\/p>$/);
+assert.match(html({objects: ['backup/a@y', 'backup/<b>@y'], clones: [], held: [], copy_bases: ['backup/a@y', 'backup/<b>@y']}, 'h'),
+  /These are the newest snapshots of Read Only datasets\. If a dataset is a copy, the next copy into it builds on its newest snapshot and usually fails without it\.<\/p><ul[^>]*><li[^>]*>backup\/a@y<\/li><li[^>]*>backup\/&lt;b&gt;@y<\/li><\/ul>$/, 'several: each is listed, escaped');
+assert.doesNotMatch(html({objects: ['backup/a@x'], clones: [], held: [], copy_bases: []}, 'h'), /newest/, 'none, no line');
 
 const many = html({objects: Array.from({length: 60}, (_, n) => `tank@${n}`), clones: [], held: []}, 'h');
 assert.equal((many.match(/<li/g) || []).length, 51, 'a long list is capped');
@@ -187,9 +189,11 @@ assert.ok(context.zfsmScheduleDialogHtml({every: 'default', time: '', days: [], 
   .startsWith('<div style="text-align:left"><p id="zfsm-schedules-skipped" style="margin:.5em 0"><b>tank/&lt;i&gt;x&lt;/i&gt; is gone.</b></p>'), 'and why not, as text, of one gone or unread');
 const hinted = (html, prefix, row, label, text, section) => assert.match(html, new RegExp('<p id="' + prefix + '-' + row + '-row"[^>]*><label[^>]*>' + label + ':<input [^>]*aria-describedby="' + prefix + '-' + row
   + '-hint"></label><span id="' + prefix + '-' + row + '-hint"[^>]*>' + text.replace(/[.()*]/g, '\\$&') + ' <a [^>]*#' + section + '"[^>]*>Guide</a></span></p>'), `${prefix}: ${label}'s hint shows and hides with its row, and its box names it`);
-for (const [html, prefix] of [[schedules, 'zfsm-schedules'], [schedules, 'zfsm-copies'], [replicate, 'zfsm-replicate']]) hinted(html, prefix, 'keep', 'Snapshots to keep', 'A number keeps the newest that many; 7d 4w 12m keep the newest of each of the last 7 days, 4 weeks and 12 months that have one. Empty keeps all.', 'snapshots-to-keep');
+const rules = '<code>10</code> keeps the newest 10; <code>7d 4w 12m</code> the newest of each of the last 7 days, 4 weeks and 12 months. One snapshot can count for several. Empty keeps all.';
+hinted(schedules, 'zfsm-schedules', 'keep', 'Snapshots to keep', rules, 'snapshots-to-keep');
+for (const [html, prefix] of [[schedules, 'zfsm-copies'], [replicate, 'zfsm-replicate']]) hinted(html, prefix, 'keep', 'Snapshots to keep in the source', rules + ' Snapshots not taken for copies stay.', 'snapshots-to-keep');
 for (const [html, prefix] of [[schedules, 'zfsm-schedules'], [schedules, 'zfsm-copies'], [replicate, 'zfsm-replicate']]) hinted(html, prefix, 'cron', 'Cron line', 'Minute, hour, day of the month, month and day of the week, as in the User Scripts plugin\'s Custom schedule: <code>*/15 * * * *</code> runs every 15 minutes.', 'custom-times');
-for (const [html, prefix] of [[schedules, 'zfsm-copies'], [replicate, 'zfsm-replicate']]) hinted(html, prefix, 'copy-keeps', 'Copy Keeps', 'Empty: the copy loses what Snapshots to keep removes here. Type all to keep every snapshot in it, or rules such as 30d 12m, which count every snapshot in it.', 'copy-keeps');
+for (const [html, prefix] of [[schedules, 'zfsm-copies'], [replicate, 'zfsm-replicate']]) hinted(html, prefix, 'copy-keeps', 'Snapshots to keep in the copy', 'Empty: it loses what the rules above remove. <code>all</code> keeps every snapshot; <code>30d 12m</code> counts every one.', 'copy-keeps');
 assert.match(schedules, new RegExp('<p id="zfsm-copies-under-row"[^>]*><label[^>]*>Copy Under:<input [^>]*aria-describedby="zfsm-copies-under-hint"></label><span id="zfsm-copies-under-hint">'
   + '<span id="zfsm-copies-under-here"[^>]*>A dataset already there, by its full name \\(here, in another pool\\): tank/data goes to backup/tank/data\\. <a [^>]*#replication"[^>]*>Guide</a></span>'
   + '<span id="zfsm-copies-under-there"[^>]*>Inside the dataset that server keeps for this server\'s copies; a run makes it if missing\\. <a [^>]*#copies-on-another-server"[^>]*>Guide</a></span></span></p><div id="zfsm-copies-days-row"'),

@@ -1171,13 +1171,13 @@ foreach (array(array(array('every' => 'none', 'dest' => '/') + $copies_job, arra
 $jobs(array($copies_job));
 same(array_fill(0, 2, array($keep_said('snapshot schedules (tank/data, tank/data/kid)', ' No snapshot schedule takes tank/data, tank/data/kid yet, so they stay until one does, or until a schedule copies it and you press Take Over Again.'), $said_4, array_fill(0, 4, 'snapshots'))), $untaken,
 	'copies set to None give none their Keep, so theirs join the snapshot schedules\'; snapshots set to None, or Snapshot Every Dataset leaving it out, take none yet');
-$empty = function($of) { return ' Snapshots to keep is empty in the schedule of '.$of.', so they stay until it is set.'; };
+$empty = function($of, $keep = 'Snapshots to keep in the source') { return ' '.$keep.' is empty in the schedule of '.$of.', so they stay until it is set.'; };
 same(array(array($keep_said('the copies of tank/data and below (tank/data, tank/data/kid)', $empty('each of tank/data, tank/data/kid')), $said_4, array_fill(0, 4, '566faf8de07e3eb6')),
 	array($keep_said('the copies of tank/data and below (tank/data, tank/data/kid)'), $said_4, array_fill(0, 4, 'bc5cd77b27d4e5aa')),
 	array($keep_said('the copy to backup/tank/data (tank/data); snapshot schedules (tank/data/kid)', ' No snapshot schedule takes tank/data/kid yet, so they stay until one does, or until a schedule copies it and you press Take Over Again.'.$empty('tank/data')), $said_4,
 		array('d5577e4749db261c', 'd5577e4749db261c', 'd5577e4749db261c', 'snapshots')),
 	array($keep_said('snapshot schedules (tank/data, tank/data/kid)'), $said_4, array_fill(0, 4, 'snapshots')),
-	array($keep_said('snapshot schedules (tank/data, tank/data/kid)', $empty('each of tank/data, tank/data/kid')), $said_4, array_fill(0, 4, 'snapshots')),
+	array($keep_said('snapshot schedules (tank/data, tank/data/kid)', $empty('each of tank/data, tank/data/kid', 'Snapshots to keep')), $said_4, array_fill(0, 4, 'snapshots')),
 	array($keep_said('the copy to backup/data (tank/data); snapshot schedules (tank/data/kid)', ' No snapshot schedule takes tank/data/kid yet, so they stay until one does, or until a schedule copies it and you press Take Over Again.'), $said_4,
 		array('c8f1a28c63e09172', 'c8f1a28c63e09172', 'c8f1a28c63e09172', 'snapshots')),
 	array($keep_said('the copy to backup/tank/data (tank/data); snapshot schedules (tank/data/kid)', ' No snapshot schedule takes tank/data/kid yet, so they stay until one does, or until a schedule copies it and you press Take Over Again.'), $said_4,
