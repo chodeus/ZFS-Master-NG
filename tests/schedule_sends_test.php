@@ -301,4 +301,200 @@ same('Nothing was saved: under Snapshots to keep in the copy, give all to keep e
 // Commands are for snapshots: the newest saves none.
 same(array(array('before' => 'x'), array()), array_map(function($sends) use ($job) { return zfsmScheduleCommandsOf(zfsmScheduleCommandsSet(array('sends' => $sends) + $job, array('before' => 'x', 'after' => ''))); }, array('all', 'newest')), 'commands with each');
 
+// A dataset with Sanoid's or Syncoid's snapshots: 'newest' takes none for Syncoid to copy, so it sends the newest, theirs too; the others leave it out until taken over.
+$daily = 'autosnap_2026-12-01_00:00:00_daily';
+$theirs = array('tank/data@a', 'tank/data@'.$daily);
+$skips = 'tank/data has Sanoid or Syncoid snapshots. Scheduled snapshots and folder copies skip it, and so does Replication unless its Sends is The newest snapshot';
+foreach (array('', 'all') as $sends) {
+	$fresh($sends, array(), $theirs);
+	$made = $run();
+	same(array(1, array(), 0, array('warning: Replication of tank/data to backup/data not started: '.$skips.'. Take it over in its Schedules, or remove its schedule in Settings.')), array($made['code'], $made['sent'], $made['took'], $made['told']), 'a repeat with Sends "'.$sends.'" skips it');
+}
+$fresh('newest', array(), $theirs);
+$made = $run();
+same(array(0, array('>'.$daily), 'worked', 0, array($daily), array('a', $daily)), array($made['code'], $made['sent'], $made['last'], $made['took'], $holds('backup/data'), $holds('tank/data')), 'a repeat of the newest sends theirs');
+$make('tank/data@syncoid_nas_2026-12-02:00:00:00-GMT08:00');
+same(array($daily.'>syncoid_nas_2026-12-02:00:00:00-GMT08:00'), $run()['sent'], 'and the changes to the next');
+// Also under a dataset, whether taken over and theirs again, their times not read, or their names not read; what else leaves one out still does.
+$under_backup = array('dataset' => '', 'dest' => 'backup/');
+$states = array('theirs' => array(array(), ''), 'again' => array(array("tank/data\tzfs.master:takeover\t1700000000", 'tank/data@'.$daily."\tcreation\t1700000060"), ''),
+	'times unread' => array(array("tank/data\tzfs.master:takeover\t1700000000"), 'ZFSM_TEST_SINCE_FAIL'), 'names unread' => array(array(), 'ZFSM_TEST_NAMES_FAIL'));
+foreach ($states as $state => list($props, $fail)) {
+	foreach (array('newest' => array($daily), 'all' => array()) as $sends => $copied) {
+		$fresh($sends, $under_backup, $theirs);
+		if ($props) file_put_contents($work.'/pool/props', implode("\n", $props)."\n", FILE_APPEND);
+		if ($fail !== '') putenv($fail.'=1');
+		$run();
+		putenv($fail === '' ? 'ZFSM_TEST_SINCE_FAIL' : $fail);
+		same($copied, $holds('backup/tank/data'), $state.': '.$sends);
+	}
+}
+foreach (array("tank/data\treadonly\ton" => 'is Read Only', "tank/data\tmountpoint\tlegacy" => 'is mounted legacy') as $prop => $why) {
+	$fresh('newest', array(), $theirs);
+	file_put_contents($work.'/pool/props', $prop."\n", FILE_APPEND);
+	$made = $run();
+	same(array(1, array(), array('warning: Replication of tank/data to backup/data not started: tank/data '.$why.'. Scheduled snapshots and copies skip it. Remove its schedule in Settings.')), array($made['code'], $made['sent'], $made['told']), 'the newest too skips one that '.$why);
+}
+// Its own copies under a dataset, with one below it: neither waits for Take Over.
+$fresh('newest', array('dest' => 'backup/'), array_merge($theirs, array('tank/data/kid@a')));
+file_put_contents($work.'/pool/datasets', "tank/data/kid\tfilesystem\n", FILE_APPEND);
+$made = $run();
+same(array(0, 'worked', array($daily), array('a')), array($made['code'], $made['last'], $holds('backup/tank/data'), $holds('backup/tank/data/kid')), 'its own copies, and that of one below it');
+// When its copy fails, the one below it waits for that, not for Take Over, which 'all' names.
+$fails = function($sends) use ($fresh, $theirs, $work, $run, $read) {
+	$fresh($sends, array('dest' => 'backup/'), array_merge($theirs, array('tank/data/kid@a')));
+	file_put_contents($work.'/pool/datasets', "tank/data/kid\tfilesystem\n", FILE_APPEND);
+	putenv('ZFSM_TEST_SEND_FAIL=1');
+	$run();
+	putenv('ZFSM_TEST_SEND_FAIL');
+	$log = (string)file_get_contents(zfsmLogFile());
+	return array(preg_match('/Not copied yet, because the copy of the dataset above each is missing \(tank\/data\/kid\)/', $log), preg_match('/Take Over/', $log));
+};
+same(array(array(1, 0), array(1, 1)), array($fails('newest'), $fails('all')), 'one below a copy that failed');
+// Whether a copy is due at a level, its names unread: known for the newest, not for the others.
+putenv('ZFSM_TEST_NAMES_FAIL=1');
+$to = function($sends) use ($job, $cfg) { return zfsmScheduleCopiesTo('backup/', 'backup/tank/data', array('0a1b2c3d' => zfsmScheduleSendsSet(array('dest' => 'backup/') + $job, $sends)), $cfg); };
+same(array(array('tank/data'), null, null), array($to('newest'), $to('all'), $to('')), 'a copy due there');
+putenv('ZFSM_TEST_NAMES_FAIL');
+
+// Where Syncoid's own copy already is: its snapshots there aren't ours for Copy Keeps to delete, so runs leave it as it is until Take Over, whether it is behind, up to date or its names go unread.
+$syncoid = function($name) { return 'syncoid_nas_2026-12-'.$name.':00:00:00-GMT08:00'; };
+$months = array('autosnap_2026-01-01_00:00:00_monthly', 'autosnap_2026-02-01_00:00:00_monthly');
+$beside = function($copy, $props = array(), $more = array('copy_keeps' => 1), $dest = 'backup/data') use ($fresh, $pool, $read, $syncoid) {
+	$fresh('newest', $more, array('tank/data@'.$syncoid('01'), 'tank/data@'.$syncoid('02')));
+	$pool('datasets', array_merge($read('pool/datasets'), $dest === 'backup/data' ? array() : array(dirname($dest)."\tfilesystem"), array($dest."\tfilesystem")));
+	$pool('marks', array_merge($read('pool/marks'), array_map(function($name) use ($dest, $syncoid) {
+		return $dest.'@'.$name."\t".(array($syncoid('01') => 11, $syncoid('02') => 12)[$name] ?? crc32($name) + 100)."\t".(array($syncoid('01') => 5, $syncoid('02') => 6)[$name] ?? 2);
+	}, $copy)));
+	$pool('props', array_merge($read('pool/props'), $props));
+};
+$behind = array_merge($months, array($syncoid('01')));
+$current = array_merge($behind, array($syncoid('02')));
+$not = function($where) { return $where.' was not made here, so it may be a backup Syncoid made. To add to it, open the Schedules of tank/data and press Take Over; to leave it as it is, have this copy go to another place'; };
+foreach (array('behind' => array($behind, ''), 'up to date' => array($current, ''), 'its names unread' => array($behind, 'ZFSM_TEST_NAMES_FAIL')) as $what => list($copy, $fail)) {
+	$beside($copy);
+	if ($fail !== '') putenv($fail.'=1');
+	$made = $run();
+	if ($fail !== '') putenv($fail);
+	same(array(1, array(), 'problem', $copy, array('warning: Replication of tank/data to backup/data not started: '.($fail === '' ? $not('backup/data') : 'The snapshots of tank/data could not be read, so it may be left to Sanoid or Syncoid'))),
+		array($made['code'], $made['sent'], $made['last'], $holds('backup/data'), $made['told']), 'Syncoid\'s own copy, '.$what);
+}
+$beside($behind, array(), array('copy_keeps' => 1) + $under_backup, 'backup/tank/data');
+$run();
+same(array($behind, 1), array($holds('backup/tank/data'), $logged('~backup/tank/data was not made here, so it may be a backup Syncoid made~')), 'also under a dataset');
+$plan = function() use ($cfg) { return zfsmReplicatePreview('tank/data', '', 'backup/data', $cfg, '', false, array('sends' => 'newest')); };
+$beside($behind);
+same(array(false, array('fact' => 'backup/data may be a backup Syncoid made', 'impact' => 'Copies of the newest snapshot leave it as it is until tank/data is taken over', 'guide' => 'sanoid-or-syncoid-snapshots')),
+	array($plan()['can_proceed'], $plan()['refusal'] ?? null), 'as Replicate shows it');
+file_put_contents(zfsmScheduleFile(), '[]');
+same(array('Nothing was scheduled: '.$not('backup/data'), array(), $behind), array($add('newest', 'backup/data', 0)['tank/data'], $saved(), $holds('backup/data')), 'and does not schedule it');
+// Taken over: the run adds to it and Copy Keeps counts its snapshots, also when Sanoid took more since. Not when the copy got a newer one after Take Over, as from Syncoid run again, or that can't be read.
+$taken = function($at) use ($syncoid) { return array("tank/data\tzfs.master:takeover\t".$at, 'tank/data@'.$syncoid('01')."\tcreation\t1700000000", 'tank/data@'.$syncoid('02')."\tcreation\t1700000060"); };
+foreach (array('all of theirs' => 1700000060, 'and theirs again' => 1700000030, 'in the second its newest was taken' => 1700000000) as $what => $at) {
+	$beside($behind, $taken($at));
+	$made = $run();
+	same(array(0, array($syncoid('01').'>'.$syncoid('02')), 'worked', array($syncoid('02'))), array($made['code'], $made['sent'], $made['last'], $holds('backup/data')), 'taken over, '.$what);
+}
+foreach (array('its newest came after' => array(1699999999, ''), 'when its newest was taken unread' => array(1700000030, 'tank/data@'.$syncoid('01'))) as $what => list($at, $fail)) {
+	$beside($behind, $taken($at));
+	putenv('ZFSM_TEST_SNAP_GET_FAIL='.$fail);
+	$made = $run();
+	putenv('ZFSM_TEST_SNAP_GET_FAIL');
+	same(array(1, array(), $behind), array($made['code'], $made['sent'], $holds('backup/data')), 'taken over, '.$what);
+}
+// By the bookmark Syncoid left, once Sanoid pruned the snapshot.
+$beside($behind, array("tank/data\tzfs.master:takeover\t1700000030", 'tank/data#'.$syncoid('01')."\tcreation\t1700000000", 'tank/data@'.$syncoid('02')."\tcreation\t1700000060"), array());
+$pool('marks', preg_replace('/^tank\/data@(?='.preg_quote($syncoid('01'), '/').')/', 'tank/data#', $read('pool/marks')));
+same(array(array($syncoid('01').'>'.$syncoid('02')), $current), array($run()['sent'], $holds('backup/data')), 'taken over, its newest a bookmark here');
+// One with a snapshot of its own since: refused then too, nothing destroyed.
+$beside(array($syncoid('01'), 'own'), $taken(1700000060));
+$made = $run();
+same(array(1, array(), 'problem', array($syncoid('01'), 'own'), 1), array($made['code'], $made['sent'], $made['last'], $holds('backup/data'), $logged('/ not on this dataset, so backup\/data can.t be updated without destroying it/')), 'one with a snapshot of its own since');
+// A first run that stopped part-way left a copy with no snapshot and no bookmark: the next carries on.
+$fresh('newest', array(), $theirs);
+$cut('tank/data@'.$daily);
+$made = $run();
+$cut('');
+same(array(1, array(), array('t:'.$daily), array($daily)), array($made['code'], $holds('backup/data'), $run()['sent'], $holds('backup/data')), 'a first run that stopped');
+
+// A copy made here whose bookmark failed: the run's hold stays and says so, so the next adds to it, Copy Keeps counts and the hold goes. A hold for another copy says nothing.
+$holding = function() use ($read) { return array_values(array_filter($read('pool/holds'))); };
+$unmarked = function() use ($fresh, $theirs, $run, $make, $syncoid) {
+	$fresh('newest', array('copy_keeps' => 1), $theirs);
+	putenv('ZFSM_TEST_BOOKMARK_FAIL=1');
+	$made = $run();
+	putenv('ZFSM_TEST_BOOKMARK_FAIL');
+	$make('tank/data@'.$syncoid('09'));
+	return $made;
+};
+$ours = 'zfsm-resume-'.zfsmKeepTag('', 'backup/data');
+same(array(0, array('>'.$daily), array('tank/data@'.$daily."\t".$ours)), array_merge(array_values(array_intersect_key($unmarked(), array('code' => 1, 'sent' => 1))), array($holding())), 'a bookmark that fails: the hold stays');
+$made = $run();
+same(array(0, array($daily.'>'.$syncoid('09')), array($syncoid('09')), array()), array($made['code'], $made['sent'], $holds('backup/data'), $holding()), 'the next adds to it');
+// Runs that fail before anything arrives take off only the hold of what they sent, until one lands.
+$unmarked();
+putenv('ZFSM_TEST_SEND_FAIL=1');
+same(array(1, 1, array('tank/data@'.$daily."\t".$ours)), array($run()['code'], $run()['code'], $holding()), 'a send that fails after it');
+putenv('ZFSM_TEST_SEND_FAIL');
+same(array(array($daily.'>'.$syncoid('09')), array()), array($run()['sent'], $holding()), 'and the run that lands');
+$fresh('newest', array(), $theirs);
+$run();
+$make('tank/data@'.$syncoid('09'));
+putenv('ZFSM_TEST_SEND_FAIL=1');
+same(array(1, array()), array($run()['code'], $holding()), 'with its bookmark none stays');
+putenv('ZFSM_TEST_SEND_FAIL');
+$unmarked();
+$pool('holds', array('tank/data@'.$daily."\tzfsm-resume-".zfsmKeepTag('', 'usb/data')));
+same(array(1, array($daily)), array($run()['code'], $holds('backup/data')), 'held for another copy');
+$unmarked();
+putenv('ZFSM_TEST_HOLDS_READ_FAIL=1');
+$made = $run();
+putenv('ZFSM_TEST_HOLDS_READ_FAIL');
+same(array(1, array(), 1), array($made['code'], $made['sent'], preg_match('/ not started: The holds of tank\/data@\S+ could not be read, so whether backup\/data was made here is not known: .*permission denied/', $made['told'][0])), 'its holds unread');
+
+// Schedule in Replicate and Settings' Edit take it with 'newest' alone: Edit to a choice that takes snapshots is refused as a new one is.
+$fresh('newest', array(), $theirs);
+file_put_contents(zfsmScheduleFile(), '[]');
+same(array('Nothing was scheduled: '.$skips, array()), array($add('all', 'backup/two', 0)['tank/data'], $saved()), 'not with all');
+same(array(true, array(array('backup/two', 'newest', 0)), array($daily)), array(strpos($add('newest', 'backup/two', 0)['tank/data'], 'Replication to backup/two started') === 0, $saved(), $holds('backup/two')), 'with the newest');
+$id = zfsmTestStored()[0]['id'];
+same(array('Nothing was saved: '.$skips, 'Nothing was saved: '.$skips, '', 'newest'), array($change($id, 'all'), $change($id, ''), $change($id, 'newest'), zfsmTestStored()[0]['sends'] ?? null), 'Edit');
+// What a refusal says of when a run next copies it is by its own Sends, asked in either order.
+$GLOBALS['zfsm_skipped'] = array();
+$until = function($sends) use ($job) { return zfsmScheduleSkippedUntil(zfsmScheduleSendsSet($job, $sends), 'tank/data')['until']; };
+$lifted = 'tank/data no longer has Sanoid or Syncoid snapshots (or is taken over)';
+same(array($lifted, '', $lifted), array($until('all'), $until('newest'), $until('')), 'two schedules of one dataset');
+
+// Schedules' Save says what still skips it, and that newest copies new there send all again beside Syncoid's. $jobs: what is saved before.
+$waits = function($snapshots, $sends, $props = '', $jobs = array()) use (&$cfg, $theirs, $fresh, $work) {
+	$fresh('', array(), $theirs);
+	file_put_contents($work.'/pool/props', $props, FILE_APPEND);
+	file_put_contents(zfsmScheduleFile(), json_encode($jobs));
+	$part = function($every, $under = '', $sends = '') { return array('every' => $every, 'time' => '', 'days' => '', 'keep' => 0, 'note' => '', 'copy_keeps' => null, 'under' => $under, 'server' => '', 'sends' => $sends); };
+	$answer = zfsmScheduleDialogSave('tank/data', $part($snapshots), $sends === null ? $part('default') : $part('hourly', 'backup', $sends), $cfg);
+	return array($answer['saved'], preg_match('/(?:\(tank\/data and below\) under backup|: no scheduled copies)[^.]*\.? ?(.*)$/D', $answer['said'], $found) ? $found[1] : $answer['said'].$answer['why'], preg_match('/a copy of each of (\d+) dataset/', $answer['said'], $found) ? $found[1] : '');
+};
+$press = 'pen its Schedules again and press Take Over';
+$until = function($what) { return $what.' skip tank/data until you take it over. '; };
+$first = 'If you stopped Syncoid and it made a backup of tank/data, o'.$press.' before the first run, or that run may send everything again';
+same(array(array(true, $until('Runs').'O'.$press, '0'), array(true, $until('Runs').'O'.$press, '0'), array(true, $until('Scheduled snapshots').$first, '1'), array(true, $first, '1')),
+	array($waits('default', 'all'), $waits('hourly', ''), $waits('hourly', 'newest'), $waits('default', 'newest')), 'Save');
+$under = array('id' => '0b0b0b0b', 'every' => 'hourly', 'minute' => 7) + zfsmScheduleSendsSet(array('dest' => 'backup/') + $job, 'newest');
+$folder = array('id' => '0c0c0c0c') + zfsmScheduleFolderRecord('tank/data', 'hourly', '/mnt/user/copies', '', '', 'versions', 0);
+same(array($until('Scheduled snapshots').'O'.$press, $first, $first, $until('Folder copies').$first, $until('Scheduled snapshots and folder copies').$first),
+	array_map(function($of) { return $of[1]; }, array($waits('hourly', 'newest', '', array($under)), $waits('default', 'newest', '', array(array_diff_key($under, array('sends' => 0)))), $waits('default', 'newest', '', array(array('dest' => 'usb/') + $under)),
+		$waits('default', 'newest', '', array($folder)), $waits('hourly', 'newest', '', array($folder)))),
+	'Save beside copies that went there already, that took a snapshot, that went elsewhere, and beside folder copies');
+// Beside repeats set in Replicate: one of the newest copies it, another skips it.
+$own = array('id' => '0d0d0d0d', 'minute' => 9) + $job;
+$repeats = array(zfsmScheduleSendsSet($own, 'newest'), $own);
+same(array($until('Scheduled snapshots').'O'.$press, $until('Scheduled snapshots and copies that take a snapshot').'O'.$press, $until('Runs').'O'.$press, $until('Copies that take a snapshot').$first),
+	array_map(function($of) { return $of[1]; }, array($waits('hourly', null, '', array($repeats[0])), $waits('hourly', 'all', '', array($repeats[0])), $waits('hourly', null, '', array($repeats[1])), $waits('default', 'newest', '', array($repeats[1])))),
+	'Save beside a repeat');
+foreach (array('ZFSM_TEST_NAMES_FAIL' => '', 'ZFSM_TEST_SINCE_FAIL' => "tank/data\tzfs.master:takeover\t1700000000\n") as $fail => $props) {
+	putenv($fail.'=1');
+	same(array(false, true), array($waits('default', 'all', $props)[0], $waits('default', 'newest', $props)[0]), 'Save with '.$fail);
+	putenv($fail);
+}
+
 echo "schedule sends tests passed\n";

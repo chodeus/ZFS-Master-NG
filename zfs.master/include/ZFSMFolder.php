@@ -237,8 +237,7 @@ function zfsmFolderNone($job, $listed, $unread) {
 	if ($unread !== '') return array($not.'the datasets could not be read: '.$unread, true);
 	if ($job['dataset'] === '') return array($not.'no pool has a dataset it copies', null);
 	if (!isset(zfsmScheduleListed($listed)[0][explode('/', $job['dataset'])[0]])) return array($not.'its pool is not imported', null);
-	$fix = zfsmTakeOverLiftsListed($job['dataset'], $listed) ? 'Take it over in its Schedules, or remove' : 'Remove';
-	return array($not.zfsmScheduleSnapshotNot($job['dataset'], $listed).'. '.$fix.' its schedule in Settings', true);
+	return array($not.zfsmScheduleSnapshotNot($job['dataset'], $listed).'. '.zfsmTakeOverFix(zfsmTakeOverLiftsListed($job['dataset'], $listed)), true);
 }
 
 // What a run of $job does with $pools (zfsmScheduleCovered) of $rows: those left out and why (zfsmFolderLeft), those it would copy, by name so a
@@ -252,7 +251,7 @@ function zfsmFolderPlan($job, $jobs, $pools, $rows, $mounted, $others = array())
 	return array($left, $todo, $clashes, array_values(array_filter($todo, function($zdataset) use ($job, $clashes) { return !isset($clashes[zfsmFolderTopOf($job, $zdataset)]); })));
 }
 
-// Of $datasets, the run's of $job in $rows, each it leaves out, and each in its reach that every schedule skips: why, by name.
+// Of $datasets, the run's of $job in $rows, each it leaves out, and each in its reach that it skips: why, by name.
 function zfsmFolderLeft($job, $jobs, $datasets, $rows, $mounted) {
 	$left = zfsmFolderSkipped($job, $jobs, $rows);
 	foreach ($datasets as $zdataset) {
@@ -263,7 +262,7 @@ function zfsmFolderLeft($job, $jobs, $datasets, $rows, $mounted) {
 	return $left;
 }
 
-// Of $rows in $job's reach, each that every schedule skips (zfsmScheduleSkippedWarning), so a run does not take: why, by name. Its reach:
+// Of $rows in $job's reach, each that its runs skip (zfsmScheduleSkippedWarning), so do not take: why, by name. Its reach:
 // each that follows it in $jobs, but a pool's own and those Leave Out leaves out.
 function zfsmFolderSkipped($job, $jobs, $rows) {
 	$skipped = array();

@@ -50,7 +50,7 @@ function zfsmScheduleDialogHtml(preview) {
 		+convert+commands
 		+section('Folder Copies', '<p style="margin:.5em 0"><b>Folder Copies:</b>'+zfsmHint('zfsm-folders-hint', 'Each copies this dataset and those below into a folder, as a mirror or dated versions.', 'folder-copies')+'</p>'
 			+(folders.join('') || say('No folder copies.'))+'<p style="margin:.5em 0"><button type="button" id="zfsm-folder-add">Add Folder Copy</button></p>')
-		+say('Datasets below follow this, unless they have their own. Read-only datasets, those mounted legacy and those with Sanoid or Syncoid snapshots are left out, the last until taken over. '+zfsmGuideLink('datasets-left-out'))+'</div>';
+		+say('Datasets below without their own follow this. Read-only and legacy-mounted ones are left out. Those with Sanoid or Syncoid snapshots are too until taken over, except by copies of the newest snapshot. '+zfsmGuideLink('datasets-left-out'))+'</div>';
 }
 
 // Take Over's review of zdataset, from zfsmTakeOverPreview in include/ZFSMScheduleTakeOver.php: what runs then no longer skip, the copies it sets Read Only,

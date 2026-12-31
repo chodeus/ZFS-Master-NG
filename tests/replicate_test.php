@@ -312,9 +312,15 @@ same(0, zfsmRunReplicate('tank/data', 'b', 'backup/data'), 'a run whose bookmark
 putenv('ZFSM_TEST_BOOKMARK_FAIL');
 same(array(array(), array('warning: Replication of tank/data@b to backup/data finished (in full). The bookmark for the next run could not be made: zfs bookmark failed (exit 1). The next run needs the snapshot of this run to send only the changes.')),
 	array($names('tank/data', 'bookmark'), $read('notify-detail.log')), 'no bookmark, and the notification says so');
+same('', (string)@file_get_contents($work.'/pool/holds'), 'the run\'s own holds are off: only a copy of the newest snapshot keeps one then');
 same('warning: '.$wiki.'no-bookmark-for-the-next-run', $linked(), 'with its View link');
 same(1, substr_count((string)@file_get_contents(zfsmLogFile()), 'Replication of tank/data@b to backup/data finished (in full). The bookmark for the next run could not be made: zfs bookmark failed (exit 1). The next run needs the snapshot of this run to send only the changes.'."\n"),
 	'as does the log');
+file_put_contents($work.'/pool/marks', "tank/data@c\t13\t30\n", FILE_APPEND);
+@unlink($work.'/notify-detail.log');
+putenv('ZFSM_TEST_SEND_FAIL=1');
+same(array(1, '', array('warning: Replication of tank/data@c to backup/data failed: warning: cannot send \'tank/data@c\': Input/output error.')), array(zfsmRunReplicate('tank/data', 'c', 'backup/data'), (string)@file_get_contents($work.'/pool/holds'), $read('notify-detail.log')), 'nor does the next one that fails keep any');
+putenv('ZFSM_TEST_SEND_FAIL');
 
 // A copy whose newest snapshot was deleted there: Snapshots Admin marks that snapshot and Delete's review says so (zfsmCopyBases); the
 // next run fails and says what to do (Warnings), by hand or scheduled; once the copy is back at its newest snapshot left, a run lands.
@@ -880,6 +886,11 @@ same(array(1, 4, 1), $logins($ssh()), 'still one login: exists, token, snapshots
 same(array('backup/replicas/tower/data on server nas already holds tank/data@c'), array(zfsmReplicatePreview('tank/data', 'c', 'data', $cfg, 'nas')['error']), 'the copy there is read back through the checker');
 same(array('failed' => array('tank/data' => 'backup/replicas/tower/data on server nas already holds tank/data@c'), 'held' => true), array_diff_key(zfsmStartReplicate('tank/data', '', 'data', $cfg, 'nas', null, array('sends' => 'newest')), array('succeeded' => 1)),
 	'a schedule that sends the newest is told so of a server too (zfsmScheduleAdd saves it)');
+$marks_before = file_get_contents($work.'/pool/marks');
+file_put_contents($work.'/pool/marks', preg_replace('/^tank\/data#.*\n/m', '', $marks_before)."tank/data@autosnap_2026-12-01_00:00:00_daily\t991\t991\n");
+same(array('fact' => 'backup/replicas/tower/data on server nas may be a backup Syncoid made', 'impact' => 'Copies of the newest snapshot leave it as it is until tank/data is taken over', 'guide' => 'sanoid-or-syncoid-snapshots'),
+	zfsmReplicatePreview('tank/data', '', 'data', $cfg, 'nas', false, array('sends' => 'newest'))['refusal'] ?? null, 'nor does it go into one there that no run here made, while the dataset has Syncoid\'s');
+file_put_contents($work.'/pool/marks', $marks_before);
 same('backup/replicas/tower/data on server nas already holds tank/data@c, which is newer than tank/data@b; only a copy on this server or a host is replaced',
 	zfsmReplicatePreview('tank/data', 'b', 'data', $cfg, 'nas', false, array('replace' => true))['error'], 'and one there is never replaced');
 same($warning('backup/replicas/tower/data on server nas already holds c, which is newer than b', 'Replicate can\'t send an older snapshot to it', 'the-copy-holds-a-newer-snapshot'),

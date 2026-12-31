@@ -53,7 +53,7 @@ function zfsmScheduleFolderWrong($job) {
 // Why Save refuses $job, a folder copy, from $listed (zfsmScheduleCoverRead): its dataset gone, unread or one no run takes
 // (zfsmScheduleDialogNot), or with no files to copy; '' when none.
 function zfsmScheduleFolderNot($job, $listed) {
-	$not = zfsmScheduleDialogNot($job['dataset'], $listed);
+	$not = zfsmScheduleDialogNot($job, $listed);
 	return $not !== '' ? $not : zfsmFolderNoFiles($job['dataset'], zfsmScheduleListed($listed)[0][$job['dataset']][1]);
 }
 

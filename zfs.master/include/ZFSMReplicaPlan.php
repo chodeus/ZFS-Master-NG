@@ -31,6 +31,13 @@ function zfsmReplicaRollHeld($marks, $zdataset, $mark) {
 	return in_array($roll, array_column($marks, 'name'), true) ? $roll : null;
 }
 
+// Whether a run here made or updated the copy $mark names: $marks, $zdataset's, hold its bookmark (zfsmReplicaBookmarkPrefix) or Make Permanent's.
+function zfsmReplicaMadeBefore($marks, $zdataset, $mark) {
+	$prefix = $zdataset.'#'.zfsmReplicaBookmarkPrefix($mark);
+	foreach ($marks as $held) if (strncmp($held['name'], $prefix, strlen($prefix)) === 0) return true;
+	return zfsmReplicaRollHeld($marks, $zdataset, $mark) !== null;
+}
+
 // The copy's mark (zfsmReplicaTargetMark) that Make Permanent's bookmark $name names (zfsmReplicaRollName); null for any other.
 function zfsmReplicaRollSplit($name) {
 	return preg_match('/#zfsmr_((?:[0-9a-f]{2})+)$/D', $name, $match) ? hex2bin($match[1]) : null;
@@ -174,6 +181,7 @@ function zfsmReplicatePlan($zdataset, $snapshot, $zdest, $with = array()) {
 	if ($from !== null && !zfsmValidSnapshotName($from)) return zfsmReplicaRefusal('Pick one of the dataset\'s snapshots');
 	list($named, $why) = zfsmReplicaTargetDest($target, $zdataset, $zdest, $with['under'] ?? false);
 	if ($named === null) return zfsmReplicaRefusal($why);
+	$tag = zfsmKeepTag($target['server'], $zdest);
 	$zdest = $named;
 	$marks = $with['marks'] ?? zfsmReplicaMarks($zdataset);
 	if ($marks === null) return zfsmReplicaRefusal('The dataset\'s snapshots could not be read');
@@ -191,9 +199,11 @@ function zfsmReplicatePlan($zdataset, $snapshot, $zdest, $with = array()) {
 	list($missing, $why) = zfsmReplicaTargetMissing($target, $zdest);
 	if ($missing === null) return zfsmReplicaRefusal('Could not check whether '.$where.' exists'.$because($why));
 	$key = zfsmReplicaTargetMark($target, $zdest);
+	$refused = $sends === 'newest' && !$missing ? zfsmScheduleSendsOnto($target, $zdataset, $zdest, $marks, $tag) : null;
+	if ($refused !== null) return $refused;
 	$plan = array('can_proceed' => true, 'mode' => 'full', 'snapshot' => $from, 'own' => $from, 'dest' => $zdest, 'server' => $target['server'], 'mark' => $key, 'raw' => $encryption !== 'off' && !($with['decrypt'] ?? false),
 		'how' => $encryption !== 'off' ? 'choice' : '', 'type' => $type, 'base' => null, 'origin' => null, 'restart' => false, 'token' => null, 'holder' => false, 'replace' => null,
-		'roll_mark' => zfsmReplicaRollHeld($marks, $zdataset, $key), 'rollback' => null, 'may_roll' => $with['may_roll'] ?? true);
+		'marked' => zfsmReplicaMadeBefore($marks, $zdataset, $key), 'roll_mark' => zfsmReplicaRollHeld($marks, $zdataset, $key), 'rollback' => null, 'may_roll' => $with['may_roll'] ?? true);
 	list($token, $why) = $missing ? array('', '') : zfsmReplicaTargetToken($target, $zdest);
 	if ($token === null) return zfsmReplicaRefusal('Could not check whether '.$where.' holds a part-received replication'.$because($why));
 	if ($token !== '') {
@@ -212,10 +222,9 @@ function zfsmReplicatePlan($zdataset, $snapshot, $zdest, $with = array()) {
 	if ($refused !== null) return $refused;
 	// A bookmark for this copy means a run made it before: a schedule's full send there, or onto a holder made there since, would
 	// refill what someone removed.
-	if (($missing || $plan['holder']) && ($with['scheduled'] ?? false)) {
-		$prefix = $zdataset.'#'.zfsmReplicaBookmarkPrefix($key);
+	if (($missing || $plan['holder']) && ($with['scheduled'] ?? false) && $plan['marked']) {
 		$now = $missing ? $where.' is gone' : zfsmReplicaHolderSaid($where);
-		foreach ($marks as $mark) if (strncmp($mark['name'], $prefix, strlen($prefix)) === 0 || $mark['name'] === $plan['roll_mark']) return zfsmReplicaRefusal($now.', though this dataset made a copy there before; this schedule sends only changes, so replicate it once by hand to make a new copy');
+		return zfsmReplicaRefusal($now.', though this dataset made a copy there before; this schedule sends only changes, so replicate it once by hand to make a new copy');
 	}
 	if ($sends === 'all') $plan = zfsmReplicaPlanNext($plan, $zdataset, $marks, $snap, zfsmReplicaTargetKept($target) ? $with['copy_keeps'] ?? null : null);
 	$refused = zfsmReplicaRefusalIn($plan);

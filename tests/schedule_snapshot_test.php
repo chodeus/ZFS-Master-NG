@@ -567,14 +567,14 @@ same(array('tank/plain could not be read: cannot iterate filesystems: Input/outp
 	array(zfsmScheduleSnapshotNot('tank/plain', zfsmScheduleCoverRead($cfg, 30)), $covered('auto')[1]), 'one the dataset read left out at exit 0 is unread, not gone, and a run says why');
 putenv('ZFSM_TEST_COVER_PARTIAL');
 same('Saved: a snapshot of each of 2 dataset(s) every Wednesday at 08:00; it keeps all it takes', zfsmScheduleSnapshotSave('', 'days', '08:00', '3', 0, $cfg)['said'], 'and counts the rest');
-$sanoid = 'tank/sanoid has Sanoid or Syncoid snapshots. Scheduled snapshots and copies skip it';
-same(array('Nothing was saved: '.$sanoid, 'Nothing was saved: tank/synced has Sanoid or Syncoid snapshots. Scheduled snapshots and copies skip it', ''),
+$sanoid = 'tank/sanoid has Sanoid or Syncoid snapshots. Scheduled snapshots and folder copies skip it, and so does Replication unless its Sends is The newest snapshot';
+same(array('Nothing was saved: '.$sanoid, 'Nothing was saved: tank/synced has Sanoid or Syncoid snapshots. Scheduled snapshots and folder copies skip it, and so does Replication unless its Sends is The newest snapshot', ''),
 	array(zfsmScheduleSnapshotSave('tank/sanoid', 'hourly', '', '', 0, $cfg)['why'], zfsmScheduleSnapshotSave('tank/synced', 'days', '08:00', '1', 0, $cfg)['why'], zfsmScheduleSnapshotSave('tank/sanoid', 'none', '', '', 0, $cfg)['why']),
 	'its own is refused, None is not');
 zfsmScheduleSnapshotSave('tank/sanoid', 'default', '', '', 0, $cfg);
 $reset();
 $previews = array_map($preview, array('tank/sanoid', 'tank/sanoid/kid', 'tank/gone'));
-same(array(array(array('fact' => 'tank/sanoid has Sanoid or Syncoid snapshots', 'impact' => 'Scheduled snapshots and copies skip it', 'guide' => 'sanoid-or-syncoid-snapshots'), null, null),
+same(array(array(array('fact' => 'tank/sanoid has Sanoid or Syncoid snapshots', 'impact' => 'Scheduled snapshots and folder copies skip it, and so does Replication unless its Sends is The newest snapshot', 'guide' => 'sanoid-or-syncoid-snapshots'), null, null),
 	array('', '', 'tank/gone could not be read: cannot open \'tank/gone\': dataset does not exist')), array(array_column($previews, 'warning'), array_column($previews, 'skipped')),
 	'the dialog warns of one no run takes, and says why of one gone');
 $reads = function($dataset) { return array('list -H -o name,readonly,zfs.master:takeover,zfs.master:preview,zfs.master:switch,mountpoint -t filesystem,volume -d 1 '.$dataset, 'list -H -o name -s name -t snapshot -d 1 '.$dataset); };
@@ -593,7 +593,7 @@ same('', zfsmScheduleSnapshotSave('tank/plain', 'days', '09:00', '4', 0, $cfg)['
 file_put_contents($work.'/pool/marks', "tank/plain@autosnap_2026-11-17_00:00:01_daily\t25\t34\n", FILE_APPEND);
 $ids = array_column($stored(), 'id', 'dataset');
 $reset();
-same(array(1, array(), array('warning: Scheduled snapshots of tank/plain not taken: tank/plain has Sanoid or Syncoid snapshots. Scheduled snapshots and copies skip it. Take it over in its Schedules, or remove its schedule in Settings. Later problems of this schedule are only logged until a run works again; Run Now still notifies.')),
+same(array(1, array(), array('warning: Scheduled snapshots of tank/plain not taken: tank/plain has Sanoid or Syncoid snapshots. Scheduled snapshots and folder copies skip it, and so does Replication unless its Sends is The newest snapshot. Take it over in its Schedules, or remove its schedule in Settings. Later problems of this schedule are only logged until a run works again; Run Now still notifies.')),
 	array(zfsmScheduleRun($ids['tank/plain'], $cfg, $t + 68400), $takes(), $read('notify-detail.log')), 'a run of its own says so, and that Take Over lifts it');
 // One with datasets below takes them, and says why not its own.
 $pool('marks', array());

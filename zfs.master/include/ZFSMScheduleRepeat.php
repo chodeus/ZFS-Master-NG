@@ -14,8 +14,10 @@ function zfsmScheduleRepeatChange($id, $when, $every, $time, $days, $keep, $copy
 		if ($every === 'hourly') $job['minute'] = zfsmScheduleFreeMinute(array_diff_key($jobs, array($id => 0)), $job, $was['every'] === 'hourly' ? $was['minute'] : null);
 		$why = zfsmScheduleWrong($job);
 		$jobs[$id] = $job;
-		// A time as saved isn't checked again, so what clashes with it since doesn't stop a change of Keep; but one that took no snapshots until now does.
-		if ($why === '' && (zfsmScheduleWhen($job) !== zfsmScheduleWhen($was) || (zfsmSchedulePatterned($job) && !zfsmSchedulePatterned($was)))) $why = zfsmScheduleSnapshotCheck($jobs, $job, $cfg) ?: zfsmSchedulePatternWhy($job, $cfg, time());
+		// A time as saved isn't checked again, so what clashes with it since doesn't stop a change of Keep; but one that took no snapshots until now is, as a new one.
+		$takes = zfsmSchedulePatterned($job) && !zfsmSchedulePatterned($was);
+		if ($why === '' && ($takes || zfsmScheduleWhen($job) !== zfsmScheduleWhen($was))) $why = zfsmScheduleSnapshotCheck($jobs, $job, $cfg) ?: zfsmSchedulePatternWhy($job, $cfg, time());
+		if ($why === '' && $takes) $why = zfsmScheduleRepeatWhy($job, $cfg);
 		return $why === '' ? $jobs : 'Nothing was saved: '.$why;
 	});
 }

@@ -373,7 +373,7 @@ _(Sends)_:
   </select>
 
 :zc_settings_copysched_sends_plug:
-> What each run gives each copy: a new snapshot, that one and all since the last copy, such as those of **Snapshot Every Dataset**, or the newest one already there. [Replication](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#replication)
+> What each run gives each copy: a new snapshot, that one and all since the last copy, or the newest one already there. Only the last choice copies datasets with Sanoid or Syncoid snapshots before Take Over. [Replication](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#replication)
 :end
 
 _(Snapshots To Keep In The Source)_:

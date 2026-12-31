@@ -152,11 +152,11 @@ function zfsmScheduleTheirs($line, $of, $own) {
 	return zfsmIsAutomaticSnapshot($line) && ($own === '' || strpos($line, $of.$own) !== 0);
 }
 
-// Why no run takes a dataset listed as $row (zfsmScheduleListed), first reason first, each by its section of the wiki's Warnings page:
+// Why runs leave out a dataset listed as $row (zfsmScheduleListed; for one schedule's, zfsmScheduleSendsRow), first reason first, each by its section of the wiki's Warnings page:
 // what it is, and what must hold before a run takes it.
 function zfsmScheduleSkipReasons($row) {
 	// Syncoid sends every snapshot since its last by default (-I): ours would pile up in its copies, where Sanoid removes only its own.
-	// Theirs last: Take Over, under their warning, lifts only them (zfsmTakeOverLifts).
+	// Theirs last: Take Over, under their warning, lifts only them (zfsmTakeOverLifts), and a copy that takes no snapshot minds none (zfsmScheduleSendsRow).
 	$all = array('snapshot-preview' => array('holds' => ($row[3] ?? false) === true, 'fact' => 'is a snapshot preview', 'until' => 'is no longer a snapshot preview'),
 		'switched-away' => array('holds' => ($row[4] ?? '-') === 'away', 'fact' => 'is set aside by a switch to an older snapshot', 'until' => 'is no longer set aside by a switch'),
 		'read-only' => array('holds' => $row[0] === 'on', 'fact' => 'is Read Only', 'until' => 'is no longer Read Only'),
@@ -167,27 +167,29 @@ function zfsmScheduleSkipReasons($row) {
 	return array_filter($all, function($reason) { return $reason['holds']; });
 }
 
-// The warning for $zdataset, listed as $row (zfsmScheduleListed), when no run takes it: what it is, what that does, and its section
+// The warning for $zdataset, listed as $row (as zfsmScheduleSkipReasons has it), when runs leave it out: what it is, what that does, and its section
 // of the wiki's Warnings page; null when one can.
 function zfsmScheduleSkippedWarning($zdataset, $row) {
 	$why = zfsmScheduleSkipReasons($row);
 	if ($why === array()) return null;
 	$guide = array_keys($why)[0];
-	return array('fact' => $zdataset.' '.$why[$guide]['fact'], 'impact' => 'Scheduled snapshots and copies skip it', 'guide' => $guide);
+	$theirs = $row[2] && zfsmScheduleSkipReasons(zfsmTakeOverRow($row)) === array();
+	return array('fact' => $zdataset.' '.$why[$guide]['fact'], 'impact' => $theirs ? 'Scheduled snapshots and folder copies skip it, and so does Replication unless its Sends is The newest snapshot' : 'Scheduled snapshots and copies skip it', 'guide' => $guide);
 }
 
-// From a read of $zdataset with the saved settings: 'until', what must hold before a run takes it (every zfsmScheduleSkipReasons), and 'unread',
-// what could not be read; '' for none. Read once for each request, so a refusal that names it reads the same each time (zfsmScheduleNewClash).
-function zfsmScheduleSkippedUntil($zdataset) {
-	if (!isset($GLOBALS['zfsm_skipped'][$zdataset])) {
-		$read = zfsmScheduleRepeatRead($zdataset, zfsmSavedConfig(), ZFSM_SCHEDULE_COUNT_WAIT);
+// From a read of $zdataset with the saved settings: 'until', what must hold before a run of $job takes it (every zfsmScheduleSkipReasons), and 'unread',
+// what could not be read; '' for none. Read once for each Sends in a request, so a refusal that names it reads the same each time (zfsmScheduleNewClash).
+function zfsmScheduleSkippedUntil($job, $zdataset) {
+	$sends = $job['sends'] ?? '';
+	if (!isset($GLOBALS['zfsm_skipped'][$zdataset][$sends])) {
+		$read = zfsmScheduleRepeatRead($zdataset, zfsmSavedConfig(), ZFSM_SCHEDULE_COUNT_WAIT, $job);
 		$row = $read['row'];
 		$why = $row === null ? array() : zfsmScheduleSkipReasons($row);
 		// zfsmScheduleRepeatRead's 'unread' leaves out unread names when a reason holds: once none does, it may still be left to Sanoid or Syncoid.
 		$unread = $row !== null && $row[2] === null ? zfsmScheduleNamesUnreadText($zdataset) : (string)$read['unread'];
-		$GLOBALS['zfsm_skipped'][$zdataset] = array('until' => $why === array() ? '' : $zdataset.' '.implode(' and ', array_column($why, 'until')), 'unread' => $unread);
+		$GLOBALS['zfsm_skipped'][$zdataset][$sends] = array('until' => $why === array() ? '' : $zdataset.' '.implode(' and ', array_column($why, 'until')), 'unread' => $unread);
 	}
-	return $GLOBALS['zfsm_skipped'][$zdataset];
+	return $GLOBALS['zfsm_skipped'][$zdataset][$sends];
 }
 
 // A zfsmScheduleSkippedWarning as one line; '' for none.
@@ -200,7 +202,7 @@ function zfsmScheduleNamesUnreadText($zdataset) {
 	return 'the snapshots of '.$zdataset.' could not be read, so it may be left to Sanoid or Syncoid';
 }
 
-// Why no run takes $zdataset, listed as $row, as one line; '' when one can.
+// Why runs leave out $zdataset, listed as $row (as zfsmScheduleSkipReasons has it), as one line; '' when they take it.
 function zfsmScheduleSkipped($zdataset, $row) {
 	return zfsmScheduleSkippedText(zfsmScheduleSkippedWarning($zdataset, $row));
 }
@@ -273,7 +275,7 @@ function zfsmScheduleCopyText($job, $zdataset, $about, $then) {
 // that a run may not now, what was not read in brackets; the clause ends at $then's own , or ;. $then alone when it makes it now and all was read.
 function zfsmScheduleCopyUntil($job, $zdataset, $then) {
 	$by = zfsmScheduleLeaveOutBy($job, $zdataset);
-	$skip = zfsmScheduleSkippedUntil($zdataset);
+	$skip = zfsmScheduleSkippedUntil($job, $zdataset);
 	$until = implode(' and ', array_filter(array($by === null ? '' : 'Leave Out ('.$by.') no longer leaves it out', $skip['until'])));
 	$unread = $skip['unread'] === '' ? '' : ' ('.$skip['unread'].')';
 	if ($until.$unread === '') return $then;
@@ -340,12 +342,12 @@ function zfsmScheduleLeaveOutMoved($before, $after, $from, $to) {
 }
 
 // Why no run of $job takes $zdataset, listed as $row: a pool's own dataset under a default, its Leave Out, zfsmScheduleSkipped's
-// reasons, and for copies under a dataset zfsmScheduleCopiesNot's; '' when one can.
+// reasons (zfsmScheduleSendsRow), and for copies under a dataset zfsmScheduleCopiesNot's; '' when one can.
 function zfsmScheduleLeftOut($job, $jobs, $zdataset, $row, $name) {
 	if (zfsmScheduleRootOut($job, $zdataset)) return $zdataset.' is a pool\'s own dataset';
 	$by = zfsmScheduleLeaveOutBy($job, $zdataset);
 	if ($by !== null) return $zdataset.' is left out by Leave Out ('.$by.')';
-	$why = zfsmScheduleSkipped($zdataset, $row);
+	$why = zfsmScheduleSkipped($zdataset, zfsmScheduleSendsRow($job, $row));
 	return $why === '' && zfsmScheduleCopiesUnder($job) ? zfsmScheduleCopiesNot($job, $jobs, $zdataset, $row, $name) : $why;
 }
 
@@ -395,22 +397,29 @@ function zfsmScheduleUnreadWhy($errors, $listed) {
 	return $errors ? zfsmKeepFirst($errors) : zfsmCommandError(array('code' => $listed['code'] ?? 1), 'zfs list failed');
 }
 
-// Why no run takes $zdataset, from $listed: gone, not read, or as zfsmScheduleSkipped says; '' when one can.
-function zfsmScheduleSnapshotNot($zdataset, $listed) {
+// Why no run (of $job, when given) takes $zdataset, from $listed: gone, not read, or as zfsmScheduleSkipped says; '' when one can.
+function zfsmScheduleSnapshotNot($zdataset, $listed, $job = array()) {
 	list($rows, $errors) = zfsmScheduleListed($listed);
 	$row = $rows[$zdataset] ?? null;
 	if ($row === null) return ($listed['code'] ?? 1) === 0 ? $zdataset.' is gone' : $zdataset.' could not be read: '.zfsmScheduleUnreadWhy($errors, $listed);
-	return zfsmScheduleSkipped($zdataset, $row);
+	return zfsmScheduleSkipped($zdataset, zfsmScheduleSendsRow($job, $row));
 }
 
-// What stops a repeat set in Replicate from taking $zdataset, from a read of it: 'warning' when it is left out (zfsmScheduleSkippedWarning),
-// else 'unread', what could not be read; both null when it can, or when it is gone, which the replication says. 'row': its zfsmScheduleListed row, or null.
-function zfsmScheduleRepeatRead($zdataset, $cfg, $wait) {
+// What stops $job, a repeat set in Replicate (none picked yet: any), from taking $zdataset, from a read of it: 'warning' when it is left out (zfsmScheduleSkippedWarning), else
+// 'unread', what could not be read; both null when it can, or when it is gone, which the replication says. 'row': its zfsmScheduleSendsRow, or null.
+function zfsmScheduleRepeatRead($zdataset, $cfg, $wait, $job = array()) {
 	$listed = zfsmScheduleCoverRead($cfg, $wait, array('-d', '1', $zdataset));
 	list($rows, $errors) = zfsmScheduleListed($listed);
 	$row = $rows[$zdataset] ?? null;
 	$gone = ($listed['code'] ?? 1) === 0 || zfsmDatasetMissingSaid(implode("\n", $errors));
 	if ($row === null) return array('warning' => null, 'unread' => $gone ? null : zfsmScheduleSnapshotNot($zdataset, $listed), 'row' => null);
+	$row = zfsmScheduleSendsRow($job, $row);
 	$warning = zfsmScheduleSkippedWarning($zdataset, $row);
 	return array('warning' => $warning, 'unread' => $warning === null && $row[2] === null ? zfsmScheduleNamesUnreadText($zdataset) : null, 'row' => $row);
+}
+
+// Why Save refuses $job, a repeat set in Replicate, as its runs would skip its dataset or it could not be read; '' when they take it.
+function zfsmScheduleRepeatWhy($job, $cfg) {
+	$repeat = zfsmScheduleRepeatRead($job['dataset'], $cfg, ZFSM_SCHEDULE_COUNT_WAIT, $job);
+	return zfsmScheduleSkippedText($repeat['warning']) ?: (string)$repeat['unread'];
 }
