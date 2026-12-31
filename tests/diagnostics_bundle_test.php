@@ -73,7 +73,7 @@ $public_key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICanaryKeyCanaryKeyCanaryKeyC
 $send_key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICanarySendKeyCanarySendKeyCanarySendKeyCana';
 $remote_key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICanaryHostKeyCanaryHostKeyCanaryHostKeyCana';
 // The lines the plugin writes, in its own formats: the action lines through zfsmActionLogLines, the job lines of
-// include/ZFSMRewrite.php, ZFSMReplicate.php and ZFSMReplicaServe.php, the refusals of ZFSMReplicaPlan.php and ZFSMImpact.php's busy text.
+// include/ZFSMRewrite.php, ZFSMReplicate.php and ZFSMReplicaServe.php, the refusals of ZFSMReplicaPlan.php and ZFSMUsers.php's busy text.
 // Switch's texts, as zfsmSwitchRun gives them, each spaced name in it unknown to the collectors.
 define('ZFSM_TEST_SWITCH_SAID', array_merge(array_map(function($said) { return 'Nothing was switched: '.$said; }, array(
 	'tank/CanarySw One is a volume; Rollback takes a volume back', 'tank/CanarySw One is locked. Unlock it first',
