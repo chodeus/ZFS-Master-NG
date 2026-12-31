@@ -273,14 +273,21 @@ function zfsmReadChunks($pipe, $stop_at, $take) {
 	}
 }
 
-// The exit code once the command has ended; null when it is still running at $stop_at.
-function zfsmProcessExit($process, $stop_at) {
-	if ($stop_at === null) return proc_close($process);
+// How the command ended (proc_get_status's), waited for; null when it is still running at $stop_at.
+function zfsmProcessEnd($process, $stop_at = INF) {
 	while (($status = proc_get_status($process))['running']) {
 		if (microtime(true) >= $stop_at) return null;
 		usleep(20000);
 	}
 	proc_close($process);
+	return $status;
+}
+
+// The exit code once the command has ended; null when it is still running at $stop_at.
+function zfsmProcessExit($process, $stop_at) {
+	if ($stop_at === null) return proc_close($process);
+	$status = zfsmProcessEnd($process, $stop_at);
+	if ($status === null) return null;
 	return $status['signaled'] ? (int)$status['termsig'] : (int)$status['exitcode'];
 }
 

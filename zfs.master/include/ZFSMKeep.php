@@ -1,6 +1,6 @@
 <?php
 // Keep: after a schedule's run lands, its snapshots that its Keep (zfsmKeepRules) doesn't keep go, and a copy's here by its Copy Keeps;
-// a run holds what it sends until a run to the copy lands or none is left to carry on.
+// a run holds what it sends until a run to the copy lands or none is left to carry on; zfsmReplicateSent says which hold stays longer.
 // zfsmRunReplicate (ZFSMReplicate.php) prunes; zfsmReplicateSent holds and releases; zfsmServeReplica and zfsmScheduleSnapshotRun prune.
 require_once __DIR__.'/ZFSMKeepRules.php';
 
@@ -166,16 +166,16 @@ function zfsmKeepCopyPrune($plan, $copy_keeps, $target) {
 	// Never a trusted server's copy: a dataset here can have its name.
 	if ($copy_keeps === null || !zfsmReplicaTargetKept($target)) return '';
 	// The one this run sent stays even below a newer one: the source's next runs send from it.
-	return zfsmKeepEvery($plan['dest'], $copy_keeps, 'Copy Keeps', 'run', $plan['dest'].strstr($plan['snapshot'], '@'), $target);
+	return zfsmKeepEvery($plan['dest'], $copy_keeps, 'Keep', zfsmKeepWhy($copy_keeps, 'its schedule').' in the copy', 'run', $plan['dest'].strstr($plan['snapshot'], '@'), $target);
 }
 
-// $zdataset's snapshots on $target that $keep doesn't keep go, every one counting, but $spare (a snapshot's name); $who keeps them. ''
-// or what stayed and why.
-function zfsmKeepEvery($zdataset, $keep, $who, $then, $spare = '', $target = array('server' => '')) {
+// $zdataset's snapshots on $target that $keep doesn't keep go, every one counting, but $spare (a snapshot's name); $who keeps them, and
+// $why (zfsmKeepWhy) is in each removal's log line. '' or what stayed and why.
+function zfsmKeepEvery($zdataset, $keep, $who, $why, $then, $spare = '', $target = array('server' => '')) {
 	$surplus = zfsmKeepSurplus($zdataset, $keep, null, $target);
 	if ($surplus === null) return $who.' could not read the snapshots of '.zfsmReplicaTargetWhere($target, $zdataset);
 	$removable = array_filter($surplus, function($snapshot) use ($spare) { return $snapshot['name'] !== $spare; });
-	return zfsmKeepStayed($who, zfsmKeepRemove($removable, array(), zfsmKeepWhy($keep, $who)), $then);
+	return zfsmKeepStayed($who, zfsmKeepRemove($removable, array(), $why), $then);
 }
 
 // Destroys the first ZFSM_KEEP_PER_RUN of $removable, each one's twin in $copies (by guid) first: a source stays while its twin
@@ -197,8 +197,8 @@ function zfsmKeepRemove($removable, $copies, $why) {
 }
 
 // The log and notifications keep 500 characters of a line: the first few of $items, and how many more.
-function zfsmKeepFirst($items, $join = '; ') {
-	return implode($join, array_slice($items, 0, 3)).(count($items) > 3 ? $join.'and '.(count($items) - 3).' more' : '');
+function zfsmKeepFirst($items, $join = '; ', $first = 3) {
+	return implode($join, array_slice($items, 0, $first)).(count($items) > $first ? $join.'and '.(count($items) - $first).' more' : '');
 }
 
 // What $stayed (each a snapshot, or a pool's snapshots, and why) says in a log line or notification, '' when none; the next $then tries again.
@@ -212,7 +212,7 @@ function zfsmKeepStayed($who, $stayed, $then) {
 // After a receive into $zdataset here landed: its snapshots $keep doesn't keep (Settings, Keep Replicas; 0 keeps all) go, every
 // one counting. A failure is logged and notified on this server; the receive's answer stays as it was.
 function zfsmKeepReplica($from, $zdataset, $keep) {
-	$kept = zfsmKeepEvery($zdataset, $keep, 'Keep Replicas', 'receive');
+	$kept = zfsmKeepEvery($zdataset, $keep, 'Keep Replicas', zfsmKeepWhy($keep, 'Keep Replicas'), 'receive');
 	if ($kept === '') return;
 	zfsmLog('Replication from '.$from.' into '.$zdataset.' received: '.$kept, LOG_WARNING);
 	zfsnotify('ZFS Replication', 'Replication from '.$from.' into '.$zdataset.' received. '.zfsmNotifyText($kept).'.', '', 'warning');
@@ -250,8 +250,8 @@ function zfsmKeepHolds($snapshots) {
 }
 
 // After a run to the copy landed, or stopped with nothing to carry on: the copy's holds (zfsmKeepHold) come off every snapshot of
-// $zdataset. '' or what its log line and notification say of those that may still have one.
-function zfsmKeepRelease($zdataset, $tag) {
+// $zdataset but $stays, or of $only. '' or what its log line and notification say of those that may still have one.
+function zfsmKeepRelease($zdataset, $tag, $stays = null, $only = null) {
 	$hold = zfsmKeepHoldTag($tag);
 	$by = zfsmKeepSnapshotsOf(array($zdataset));
 	$held = is_string($by) ? array() : array_column(array_filter($by[$zdataset], function($snapshot) { return $snapshot['held']; }), 'name');
@@ -259,7 +259,7 @@ function zfsmKeepRelease($zdataset, $tag) {
 	if (is_string($holds)) return 'A hold for this copy may still be on its snapshots, as they or their holds could not be read: '.rtrim($holds, '.').'. They stay until a run that lands takes the hold off';
 	$failed = array();
 	foreach ($holds as list($snapshot, $on)) {
-		if ($on !== $hold) continue;
+		if ($on !== $hold || $snapshot === $stays || ($only !== null && $snapshot !== $only)) continue;
 		$released = runProcess('zfs', array('release', $hold, $snapshot));
 		if (($released['code'] ?? 1) !== 0) $failed[] = $snapshot.' ('.zfsmCommandError($released, 'zfs release failed').')';
 	}
@@ -268,10 +268,10 @@ function zfsmKeepRelease($zdataset, $tag) {
 }
 
 // A run that stopped: what it carries on from stays held ($held: zfsmKeepHold's answer); with nothing to carry on ($token ''), the
-// copy's holds come off. '' or what its log line and notification add.
-function zfsmKeepStopped($zdataset, $tag, $token, $held) {
+// copy's holds come off, or $only's (zfsmKeepRelease). '' or what its log line and notification add.
+function zfsmKeepStopped($zdataset, $tag, $token, $held, $only = null) {
 	$unheld = $held === '' ? '' : 'The snapshot it carries on from could not be held: '.$held.'. If Keep or a removal by hand takes it first, this copy cannot carry on';
-	$note = $token === '' ? zfsmKeepRelease($zdataset, $tag) : $unheld;
+	$note = $token === '' ? zfsmKeepRelease($zdataset, $tag, null, $only) : $unheld;
 	return $note === '' ? '' : ' '.$note.'.';
 }
 

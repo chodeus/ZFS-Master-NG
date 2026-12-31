@@ -73,7 +73,7 @@ $public_key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICanaryKeyCanaryKeyCanaryKeyC
 $send_key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICanarySendKeyCanarySendKeyCanarySendKeyCana';
 $remote_key = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICanaryHostKeyCanaryHostKeyCanaryHostKeyCana';
 // The lines the plugin writes, in its own formats: the action lines through zfsmActionLogLines, the job lines of
-// include/ZFSMRewrite.php, ZFSMReplicate.php and ZFSMReplicaServe.php, the refusals of ZFSMReplicaPlan.php and ZFSMImpact.php's busy text.
+// include/ZFSMRewrite.php, ZFSMReplicate.php and ZFSMReplicaServe.php, the refusals of ZFSMReplicaPlan.php and ZFSMUsers.php's busy text.
 // Switch's texts, as zfsmSwitchRun gives them, each spaced name in it unknown to the collectors.
 define('ZFSM_TEST_SWITCH_SAID', array_merge(array_map(function($said) { return 'Nothing was switched: '.$said; }, array(
 	'tank/CanarySw One is a volume; Rollback takes a volume back', 'tank/CanarySw One is locked. Unlock it first',
@@ -176,9 +176,62 @@ $rp_line = function($id, $named) {
 $log_lines = array(
 	$action('ZFS Snapshot Destroy', 'tank/CanaryGone@CanarySnap', "cannot destroy 'tank/CanaryGone@CanarySnap': dataset is busy"),
 	'Rewrite of tank/CanaryDs One started: zfs rewrite -r tank/CanaryDs One',
+	'Rewrite of /mnt/tank/CanaryDs One/Canary Old Folder started: zfs rewrite -r -x -v /mnt/tank/CanaryDs One/Canary Old Folder',
+	'Rewrite of /mnt/tank/CanaryDs One/Canary Old Folder stopped: the array is stopping. Start it again once the array is up: it begins with the first file',
+	'Rewrite of /mnt/tank/CanaryDs One/Canary Old Folder not started: the array is stopping',
+	'Rewrite of /mnt/tank/CanaryDs One/Canary Old Folder failed after 1 file rewritten: signal 9 ended zfs rewrite',
+	'Rewrite of /mnt/tank/CanaryDs One/Canary Old Folder finished: 5 files rewritten, 1 file or folder not. Rewrite Files on its row shows which. First not rewritten (Text file busy): /mnt/tank/CanaryDs One/Canary Old Folder/CanaryFilm.mkv',
 	'Rewrite of tank/CanaryDs One stopped: the array is stopping. Start it again once the array is up: it begins with the first file',
-	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'The array is stopping, so the copy stopped; original data remains at /mnt/tank/CanaryDs One/Canary Old Folder_zfsm_tmp_20260102030405 and the partial dataset was retained for inspection. To start again, destroy the dataset, rename that directory back and convert it'),
-	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'Copy completed: the dataset has every file. The array is stopping, so the temporary source was not removed: /mnt/tank/CanaryDs One/Canary Old Folder_zfsm_tmp_20260102030405'),
+	$action('ZFS Dataset Rewrite', 'tank/CanaryDs One', 'A rewrite of tank/CanaryDs One is already running'),
+	$action('ZFS Dataset Rewrite', 'tank/CanaryDs One', 'A rewrite of /mnt/tank/CanaryDs One/Canary Old Folder is already running'),
+	$action('ZFS Directory Move', '/mnt/tank/CanaryDs One/Canary Old Folder', 'A rewrite of tank/CanaryDs One is running and would miss the files in this folder. Try again once it is done'),
+	$action('ZFS Directory Move', '/mnt/tank/CanaryDs One/Canary Old Folder', 'A rewrite of /mnt/tank/CanaryDs One/Canary Old Folder is running and would miss the files in this folder. Try again once it is done'),
+	'Rewrite of tank/CanaryDs One finished: 5 files rewritten, 1 file or folder not. Rewrite Files on its row shows which. Free space: 1.2 TiB before, 1.4 TiB now. First not rewritten (Text file busy): /mnt/tank/CanaryDs One/Canary Old Folder/CanaryFilm.mkv',
+	$action('ZFS Directory Delete', '/mnt/tank/CanaryDs One/Canary Link', 'Only a real folder can be changed here; this one is a link to /mnt/tank/CanaryDs One/Canary Old Folder'),
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'Nothing was converted, and the folder is as it was. The copy did not verify (3 differing, first: >f+++++++++ Canary Sub/Canary Film.mkv)'),
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'Nothing was converted, and the folder is as it was. The folder changed while it was copied (2 differing, first: .d..t...... CanarySub/)'),
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'Nothing was converted, and the folder is as it was. The folder changed while it was copied (Canary Sub/Canary Film.mkv)'),
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', "Nothing was converted, and the folder is as it was. Whether the folder changed while it was copied could not be read: find: '/mnt/tank/CanaryDs One/Canary Old Folder_zfsm_tmp_20261229193737/Canary Sub': Input/output error"),
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'Nothing was converted, and the folder is as it was. The new dataset could not take the place of the folder: cannot unmount \'/mnt/tank/CanaryDs One/Canary Old Folder_zfsm_new_20260102030405\': pool or dataset is busy'),
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'Nothing was converted, and the folder is as it was. The new dataset could not be removed, so destroy it before you convert this folder again: cannot destroy \'tank/CanaryDs One/Canary Old Folder\': dataset is busy. rsync failed with exit code 23'),
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'The new dataset could not take the place of the folder: cannot mount \'tank/CanaryDs One/Canary Old Folder\': mount failed. The folder could not be put back. Destroy the new dataset, then give the folder that has the files its name back: /mnt/tank/CanaryDs One/Canary Old Folder_zfsm_tmp_20260102030405'),
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'Nothing was converted, and the folder is as it was. This folder is in use, and what is written to it during a convert can be lost. Stop or disconnect what uses it, and start it again once the convert is done. Using it now: container canarycontainer is using /mnt/tank/CanaryDs One/Canary Old Folder/canary.db'),
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'This folder is in use, and what is written to it during a convert can be lost. Stop or disconnect what uses it, and start it again once the convert is done. Using it now: this server has it or part of it mounted at /mnt/tank/CanaryDs One/Canary Bound; '
+		.'this server has a disk image mounted from /mnt/user/CanaryDs One/Canary Old Folder/canary_libvirt.img; container canarycontainer has it or part of it mounted'),
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'This folder is in use, and what is written to it during a convert can be lost. Stop or disconnect what uses it, and start it again once the convert is done. Using it now: container canarycontainer is using /canarydata/Canary Old Folder/canary.db; '
+		.'process canary_backup.sh (pid 9) is using /mnt/tank/CanaryDs One/Canary Old Folder/Canary Film.mkv; and 12 more'),
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'This folder is in use, and what is written to it during a convert can be lost. Stop or disconnect what uses it, and start it again once the convert is done. Using it now: '
+		.'/mnt/tank/CanaryDs One/Canary Old Folder/Canary Open.db is open through /mnt/user; a computer on the network (process smbd, pid 9) is using /mnt/user/CanaryDs One/Canary Old Folder; (stopped looking after 10 seconds, there may be more)'),
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'This folder is in use. Using it now: process canary_backup.sh (pid 9) is using /mnt/tank/CanaryDs One/Canary Old Folder/Canary Film.mkv; /mnt/tank/CanaryDs One/Canary Old Folder/Canary Open.db is open through /mnt/user'),
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'tank/CanaryDs One is Read Only, as each copy is, and only a folder of a writable dataset can be converted'),
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'An earlier convert of this folder was cut short; the folder is as it was. Destroy the dataset it left, then convert the folder again: tank/CanaryDs One/Canary Old Folder'),
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'A convert, or something else that stops containers or VMs, runs now. Try again once that one is done'),
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder_zfsm_tmp_20260102030405', 'The old folder could not be removed, or only in part. The dataset has every file'),
+	zfsmActionLogLines('ZFS Directory Convert', array('failed' => array('container canarycontainer' => 'It was stopped for the convert and is not started again: Error response from daemon: driver failed programming external connectivity on endpoint canarycontainer: port is already allocated'),
+		'said' => array('Containers running again' => 'canarystack, canary_web')))[0],
+	zfsmActionLogLines('ZFS Directory Convert', array('said' => array('Containers running again' => 'canarystack, canary_web')))[0],
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'Nothing was converted, and the folder is as it was. A container could not be stopped: Error response from daemon: cannot stop container: canarycontainer: permission denied'),
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'This folder is in use, and what is written to it during a convert can be lost. Stop or disconnect what uses it, and start it again once the convert is done. Using it now: this server has it or part of it mounted at /mnt/tank/CanaryDs One/Canary Bound; '
+		.'VM Canary Windows is using /mnt/tank/CanaryDs One/Canary Old Folder/canary_vdisk.img'),
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary Old Folder', 'Nothing was converted, and the folder is as it was. VM Canary Windows could not be forced off: error: Failed to destroy domain \'Canary Windows\' error: Failed to terminate process 4242 with SIGKILL: Device or resource busy'),
+	zfsmActionLogLines('ZFS Directory Convert', array('failed' => array('VM Canary Windows' => 'It was stopped for the convert and is not started again: error: Failed to start domain \'Canary Windows\' error: Cannot access storage file \'/mnt/user/CanaryDs One/Canary Old Folder/canary_vdisk.img\': No such file or directory')))[0],
+	zfsmActionLogLines('ZFS Directory Convert', array('said' => array('VMs forced off, as they did not shut down in time' => 'Canary Windows, canary_vm')))[0],
+	zfsmActionLogLines('ZFS Directory Convert', array('said' => array('VMs running again' => 'Canary Windows, canary_vm')))[0],
+	$action('ZFS Snapshot Rollback', 'tank/CanaryDs One@CanarySnapA', 'Nothing was rolled back: what uses it has changed since you reviewed it, so please review it again. Using it now: container canarycontainer may be using it through /mnt/user; '
+		.'VM Canary Windows is using /dev/zd0; process canary_backup.sh (pid 9) is using /mnt/tank/CanaryDs One/Canary Open.db; and 2 more'),
+	$action('ZFS Snapshot Rollback', 'tank/CanaryDs One@CanarySnapA', 'Nothing was rolled back: it is still in use. Using it now: container canarycontainer has it mounted. Stop what uses it, then try again'),
+	zfsmActionLogLines('ZFS Snapshot Rollback', array('failed' => array('container canarycontainer' => 'It was stopped for the rollback and is not started again: Error response from daemon: driver failed programming external connectivity on endpoint canarycontainer: port is already allocated')))[0],
+	$action('ZFS Snapshot Switch', 'tank/CanaryDs One@CanarySnapA', 'Nothing was switched: what uses it has changed since you reviewed it, so please review it again. Using it now: container canarycontainer has it mounted; VM Canary Windows is using /mnt/tank/CanaryDs One/canary_vdisk.img'),
+	$action('ZFS Snapshot Switch', 'tank/CanaryDs One@CanarySnapA', 'Nothing was switched: tank/CanaryDs One is in use, and a switch unmounts it and each below it. Using it now: process canary_backup.sh (pid 9) is using /mnt/tank/CanaryDs One/Canary Old Folder. Stop them first'),
+	...array_map(function($title, $what) { return zfsmActionLogLines($title, array('failed' => array('container canarycontainer' => 'It was stopped for '.$what.' and is not started again: /mnt/tank/CanaryDs One/Canary Old Folder is not in its place, so it would write to an empty folder there')))[0]; }, ZFSM_STOPS_TITLES, array_keys(ZFSM_STOPS_TITLES)),
+	zfsmActionLogLines('ZFS Dataset Lock', array('said' => array('Containers left off, to start after Unlock' => 'canarystack, canary_web')))[0],
+	zfsmActionLogLines('ZFS Dataset Destroy', array('failed' => array('VM Canary Windows' => 'It was stopped for the destroy and is not started again: A disk of it is gone: /mnt/user/CanaryDs One/Canary Old Folder/canary_vdisk.img')))[0],
+	// A schedule's converts (zfsmScheduleConvertEach, zfsmScheduleConvertLeft).
+	'Schedule 0a1b2c3d: '.$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary New Folder'),
+	'Schedule 0a1b2c3d: '.$action('ZFS Directory Convert', '/mnt/tank/CanaryDs One/Canary New Folder', 'Nothing was converted, and the folder is as it was. What it stops could not be written to /var/run/zfs.master/convert, so none was stopped'),
+	'Schedule 0a1b2c3d: '.zfsmActionLogLines('ZFS Directory Convert', array('said' => array('Containers running again' => 'canarystack, canary_web')))[0],
+	'Schedule 0a1b2c3d: ZFS Directory Convert: a convert, or something else that stops containers or VMs, runs now, so the next run converts the new folders',
+	'Schedule 0a1b2c3d: ZFS Directory Convert: the folders in tank/CanaryDs One could not be read, so the next run looks again',
 	$action('ZFS Dataset Destroy', 'tank/Canary Old Stuff'),
 	'Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryKept (changes since tank/CanaryOrigin@CanaryMade, as a clone of tank/CanaryOrigCopy@CanaryMade) started: zfs send -i tank/CanaryOrigin@CanaryMade tank/CanaryDs One@CanarySnapA | zfs receive -s -o origin=tank/CanaryOrigCopy@CanaryMade tank/CanaryKept',
 	'Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryCopy (changes since CanaryBase) started: zfs send -i tank/CanaryDs One@CanaryBase tank/CanaryDs One@CanarySnapA | zfs receive -s tank/CanaryCopy',
@@ -248,6 +301,8 @@ $log_lines = array(
 	$action('ZFS Dataset Destroy', 'tank/Canary failed Vol'),
 	'ZFS Master NG dataset inventory failed for otherpool: zfs timed out',
 	$action('ZFS Snapshot Destroy', 'tank/CanaryDs One@CanaryA,CanaryB,CanaryC'),
+	$action('ZFS Snapshot Destroy', 'Snapshots of 2 datasets', 'The snapshots this would delete have changed since you reviewed them'),
+	$action('ZFS Snapshot Destroy', 'Snapshots of 3 datasets', 'The dry run of tank/CanaryDryGone failed: ZFS reported nothing to destroy'),
 	$action('ZFS Dataset Destroy', 'tank/Canary Gone finished movies'),
 	'Replication of exportedpool/CanaryVol@CanaryA to exportedpool/CanaryCopy (in full) started: zfs send -P -v -L exportedpool/CanaryVol@CanaryA | zfs receive -s -u -o volmode=none exportedpool/CanaryCopy',
 	'Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryCopy (carried on from where it stopped) started: zfs send -P -v -t '.$resume.' | zfs receive -s tank/CanaryCopy',
@@ -267,9 +322,9 @@ $log_lines = array(
 	'Replication of tank/CanarySrc to Canary Name on server canary.backup not started: The key line on canary.backup is for remote, but this server is CanaryNas: canary.backup needs this server\'s own line in its place. Copies already in remote\'s area stay there, and this server\'s area starts with full copies',
 	'Replication of tank/CanarySrc to Canary Name on server canary.backup not started: Nothing answers SSH at 10.0.20.99 port 22: turn SSH on there (Settings, Management Access, Use SSH), or check the port',
 	// Names with nothing to mark them: a container and a process in the busy text, a refusal's example, a name that was refused.
-	$action('ZFS Dataset Destroy', 'tank/CanaryDs One', "cannot destroy 'tank/CanaryDs One': dataset is busy. Using it now: container canarycontainer has it mounted; process canary_backup.sh (pid 9) may be using it through /mnt/user"),
+	$action('ZFS Dataset Destroy', 'tank/CanaryDs One', "cannot destroy 'tank/CanaryDs One': dataset is busy. Using it now: container canarycontainer has it mounted; process canary_backup.sh (pid 9) may be using it through /mnt/user. Stop what uses it, then try again"),
 	$action('ZFS Replication', 'tank/CanaryDs One', 'The copy needs a dataset name inside a pool, such as backup/CanaryLeaf'),
-	$action('ZFS Dataset Destroy', 'tank/CanaryDs One', "cannot destroy 'tank/CanaryDs One': dataset is busy. Using it now: container chrome has it mounted"),
+	$action('ZFS Dataset Destroy', 'tank/CanaryDs One', "cannot destroy 'tank/CanaryDs One': dataset is busy. Using it now: container chrome has it mounted. Stop what uses it, then try again"),
 	$action('ZFS Replication', 'tank/CanaryDs One', "The copy goes inside bakup/CanaryTyped, which doesn't exist"),
 	$action('ZFS Replication', 'tank/CanaryDs One', 'Nothing was scheduled: the copy to tank/Canary Sched Two (every day at 03:07) starts then too; pick another time'),
 	$action('ZFS Replication', 'tank/CanaryDs One', 'Nothing was scheduled: Snapshots Pattern would give the run at Wed 2 Dec 23:00 of the snapshot schedule of tank/CanaryClash Own the same snapshot name as this run; add the time to it in Settings'),
@@ -315,6 +370,8 @@ $log_lines = array(
 	"tank/CanaryTk Fail could not all be taken over: cannot set property for 'tank/CanaryTk Fail/kid': permission denied",
 	'tank/CanaryTk Ro taken over from Sanoid and Syncoid; 1 copy below it set Read Only',
 	'tank/CanaryTk Kp taken over from Sanoid and Syncoid, with 2 dataset(s) below it; 3 copies below it set Read Only; 14 of their snapshots join Keep',
+	// Again: what it moved, then what it rolled back, those names not quoted.
+	"tank/CanaryTk Ag taken over from Sanoid and Syncoid; moved 'tank/CanaryMv Ag' to 'tank/CanaryMv Under/CanaryTk Ag'; rolled back tank/CanaryMv Ah (4 KiB), hostpool/CanaryHostDir/CanaryHm Ai on server canaryhostbox (12.5 MiB)",
 	"tank/CanaryTk Nt was not taken over: the Sanoid and Syncoid snapshots of tank/CanaryTk Nt/a b could not join Keep: cannot set property for 'tank/CanaryTk Nt/a b@autosnap_2026-12-01_00:00:01_daily': permission denied",
 	"tank/CanaryDs One was not taken over: a bookmark of tank/CanaryDs One@syncoid_CanaryHost_2026-12-01:00:00:01-GMT00:00 could not be made: cannot create bookmark 'tank/CanaryDs One#syncoid_CanaryHost_2026-12-01:00:00:01-GMT00:00': permission denied",
 	"tank/CanaryTk Rf could not be taken over: tank/CanaryTk Rf/copy could not be set Read Only: cannot set property for 'tank/CanaryTk Rf/copy': permission denied",
@@ -420,15 +477,26 @@ $log_lines = array(
 	// A copy a check on the array held (zfsmReplicateHeld), and copies under a dataset it held.
 	'Replication of tank/CanaryDs One to tank/CanaryCopy: snapshot taken, not sent while a Parity-Check runs; the first run after the check sends the changes',
 	'Schedule 0a1b2c40: Scheduled copies under tank/CanaryUnder: 1 of 8 dataset(s) copied. Snapshot taken, not sent while a parity operation runs; the first run after the check sends the changes (tank/CanaryWaitA, tank/CanaryWait B)',
+	// Of a schedule whose Sends is the newest snapshot: held too, nothing to send, and a snapshot whose name is too long.
+	'Replication of tank/CanaryDs One to tank/CanaryCopy: not sent while a Parity-Check runs; the first run after the check sends the changes',
+	'Replication of tank/CanaryDs One to tank/CanaryCopy not started: tank/CanaryCopy already holds tank/CanaryDs One@CanarySendsHeld',
+	'Replication of tank/CanaryDs One to tank/CanaryCopy not started: '.ZFSM_REPLICA_TOO_LONG.': tank/CanaryDs One@CanarySendsLong',
+	// Names the copy has of others: one the run is for, and those Sends leaves out.
+	'Replication of tank/CanaryDs One to tank/CanaryCopy not started: tank/CanaryCopy already holds another snapshot by the name of tank/CanaryDs One@CanarySendsTwin; rename or destroy one of the two',
+	'Replication of tank/CanaryDs One to tank/CanaryCopy leaves out, as the copy already holds another snapshot by the name of each (tank/CanaryDs One@CanarySendsOut, tank/CanaryDs One@CanarySends Out2)',
+	'Schedule 0a1b2c40: Scheduled copies under tank/CanaryUnder: 1 of 1 dataset(s) copied. Left out, as each copy already holds the newest snapshot of its dataset (tank/CanaryWaitA, tank/CanaryWait B). '
+		.'Not sent while a parity operation runs; the first run after the check sends the changes (tank/CanaryWaitC)',
 	// With their schedule's commands failed, alone and before a reason that names datasets.
 	'Schedule 0a1b2c40: Scheduled copies under tank/CanaryUnder: 8 of 8 dataset(s) copied'.ZFSM_TEST_COMMANDS_SAID,
 	'Schedule 0a1b2c40: Scheduled copies of tank/CanaryCmd Own and below: still running'.ZFSM_TEST_COMMANDS_SAID,
 	'Schedule 0a1b2c40: Scheduled copies under tank/CanaryUnder: 0 of 8 dataset(s) copied'.ZFSM_TEST_COMMANDS_SAID.'. Snapshot taken, not sent while a parity operation runs; the first run after the check sends the changes (tank/CanaryCmdA, tank/CanaryCmd B)',
 	"Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryCopy finished (changes since CanaryBase). A hold for this copy may still be on tank/CanaryDs One@CanaryKeepHeld (cannot release hold from snapshot 'tank/CanaryDs One@CanaryKeepHeld': permission denied); tank/CanaryDs One@CanaryPfx: cannot destroy private 2 (cannot release hold from snapshot 'tank/CanaryDs One@CanaryPfx: cannot destroy private 2': permission denied). They stay until a run that lands takes the hold off.",
 	"Replication of tank/CanaryDs One to tank/CanaryCopy: Keep could not remove tank/CanaryCopy@CanaryKeepCopy (cannot destroy 'tank/CanaryCopy@CanaryKeepCopy': Input/output error), so its source stays too: tank/CanaryDs One@CanaryKeepCopy. They stay, and the next run tries again",
-	// Copy Keeps on the copy (zfsmKeepCopyPrune), alone and after Keep's line.
+	'Removed tank/CanaryCopy@CanaryKeepCopy (not among the newest 3 its schedule keeps in the copy)',
+	// On the copy (zfsmKeepCopyPrune), alone and after the source's line; older logs have Copy Keeps there.
 	"Replication of tank/CanaryDs One to tank/CanaryCopy: Copy Keeps could not remove tank/CanaryCopy@CanaryCopyKept (cannot destroy 'tank/CanaryCopy@CanaryCopyKept': Input/output error). It stays, and the next run tries again",
 	'Replication of tank/CanaryDs One to tank/CanaryCopy: Keep could not read the snapshots of tank/CanaryDs One. Copy Keeps could not read the snapshots of tank/CanaryCopy',
+	'Replication of tank/CanaryDs One to tank/CanaryCopy: Keep could not read the snapshots of tank/CanaryDs One. Keep could not read the snapshots of tank/CanaryCopy',
 	"Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryCopy (changes since CanaryBase) failed: cut. The snapshot it carries on from could not be held: tank/CanaryDs One@CanarySnapA (cannot hold snapshot 'tank/CanaryDs One@CanarySnapA': permission denied). If Keep or a removal by hand takes it first, this copy cannot carry on.",
 	// Folder copies (ZFSMFolder*.php): what a run left out and why, what it could not copy, a folder that is not there, a snapshot that stays.
 	'Schedule 0a1b2c60: Folder copies of tank/CanaryDs One and below: 2 of 3 dataset(s) copied. Left out: tank/CanaryDs One/CanaryFdVol is a volume, which holds no files; '
@@ -497,6 +565,31 @@ $log_lines = array(
 		.'were kept for you to remove: /srv/Canary Srv/tank_CanaryFm Fao'),
 	$note('the folder copies of tank/CanaryFm Fay and below', 'copies into /srv/Canary Srv/tank_CanaryFm Fay on server canaryhostbox from its next run; the copy of the old name on server canaryhostbox, if there is one, '
 		.'stays as it was until you remove it: /srv/Canary Srv/tank_CanaryFm Faz'),
+	// What a Destroy and a Lock that failed could not put back (zfsmMountBack), and what the Destroy had destroyed (zfsmDestroyGone).
+	zfsmActionLogLines('ZFS Dataset Destroy', array('said' => array('Destroyed before it failed' => 'tank/CanaryMb Gone, tank/CanaryMb Two, tank/CanaryMb Two@CanaryMbSnap, and 3 more')))[0],
+	zfsmActionLogLines('ZFS Dataset Destroy', array('said' => array('Whether anything was destroyed could not be read' => "cannot open 'tank/CanaryMb One': Input/output error")))[0],
+	zfsmActionLogLines('ZFS Dataset Destroy', array('said' => array('Unmounted, and not mounted again, as their mountpoint is legacy' => 'tank/CanaryMb Gone, tank/CanaryMb Two')))[0],
+	$action('ZFS Dataset Destroy', 'tank/CanaryMb One', 'Nothing was destroyed: what is mounted could not be read: zfs list failed (exit 1)'),
+	zfsmActionLogLines('ZFS Discard Preview', array('said' => array('tank/CanaryMb One' => "not discarded, but not mounted: cannot mount '/mnt/tank/CanaryMb One': directory is not empty")))[0],
+	$action('ZFS Dataset Destroy', 'tank/CanaryMb One', 'Nothing was destroyed: it is in use. Using it now: container canarycontainer has it mounted. Stop what uses it, then try again'),
+	$action('ZFS Dataset Destroy', 'tank/CanaryMb One', "Nothing was destroyed: cannot unmount '/mnt/tank/CanaryMb One': pool or dataset is busy. Using it now: process canary_backup.sh (pid 9) is using /mnt/tank/CanaryMb One. Stop what uses it, then try again"),
+	$action('ZFS Dataset Destroy', 'tank/CanaryMb One', 'Nothing was destroyed: it is in use. Using it now: process canary_backup.sh (pid 9) is using /dev/zd16. Stop what uses it, then try again'),
+	$action('ZFS Dataset Destroy', 'tank/CanaryMb One', "Nothing was destroyed: cannot unmount '/mnt/tank/CanaryMb One': pool or dataset is busy. Using it now: container canarycontainer is using /up/CanaryMb One/CanaryMb Kid. Stop what uses it, then try again"),
+	$action('ZFS Dataset Destroy', 'tank/CanaryMb One', 'Nothing was destroyed: it is in use. Using it now: /dev/zd16p1 is mounted at /mnt/disks/CanaryMb Two; container canarycontainer has it mounted. Stop what uses it, then try again'),
+	$action('ZFS Dataset Destroy', 'tank/CanaryMb One', 'Nothing was destroyed: it is in use. Using it now: /dev/zd16p1 is mounted at /mnt/disks/CanaryMb Two. Stop what uses it, then try again'),
+	$action('ZFS Dataset Destroy', 'tank/CanaryMb One', 'Nothing was destroyed: it is in use. Using it now: /dev/zd16p1 is open as /dev/mapper/canarymapped. Stop what uses it, then try again'),
+	$action('ZFS Dataset Destroy', 'tank/CanaryMb One', 'Nothing was destroyed: it is in use. Using it now: /dev/zd16 is open for iSCSI as canarytarget. Stop what uses it, then try again'),
+	$action('ZFS Dataset Destroy', 'tank/CanaryMb One', "Nothing was destroyed: cannot unmount '/mnt/tank/CanaryMb One': pool or dataset is busy. Using it now: this server has a disk image open for iSCSI from /mnt/tank/CanaryMb One/CanaryMb Kid.img. Stop what uses it, then try again"),
+	$action('ZFS Directory Convert', '/mnt/tank/CanaryMb Two', 'It is in use. Using it now: this server has a disk image open for iSCSI from /mnt/tank/CanaryMb Two/CanaryMb Kid.img; container canarycontainer has it mounted. Stop what uses it, then try again'),
+	$action('ZFS Dataset Destroy', 'tank/CanaryMb One', "Nothing was destroyed: cannot unmount '/mnt/tank/CanaryMb One': pool or dataset is busy. Using it now: this server has a disk image mounted from /mnt/tank/CanaryMb One/docker.img. Stop what uses it, then try again"),
+	$action('ZFS Dataset Destroy', 'tank/CanaryMb One', 'Nothing was destroyed: whether something holds it could not be read (stopped looking after 30 seconds, there may be more)'),
+	$action('ZFS Dataset Destroy', 'tank/CanaryMb One', 'Nothing was destroyed: whether something holds it could not be read (zfs could not list its mountpoints, so open files were not checked)'),
+	zfsmActionLogLines('ZFS Dataset Destroy', array('said' => array('tank/CanaryMb One' => "not destroyed, but not mounted: cannot mount '/mnt/tank/CanaryMb One': directory is not empty")))[0],
+	zfsmActionLogLines('ZFS Dataset Destroy', array('said' => array('tank/CanaryMb One/CanaryMb Kid' => "not mounted, as 'tank/CanaryMb One' could not be mounted")))[0],
+	zfsmActionLogLines('ZFS Dataset Destroy', array('said' => array('tank/CanaryMb One' => 'not destroyed, but whether it is still mounted could not be read: zfs list failed (exit 1)')))[0],
+	zfsmActionLogLines('ZFS Dataset Destroy', array('said' => array('tank/CanaryMb Two' => "cannot mount '/mnt/tank/CanaryMb Two': directory is not empty")))[0],
+	zfsmActionLogLines('ZFS Dataset Lock', array('said' => array('tank/CanaryMb One/CanaryMb Kid' => "not mounted while 'tank/CanaryMb One' is locked")))[0],
+	zfsmActionLogLines('ZFS Dataset Lock', array('said' => array('tank/CanaryMb One' => 'not locked, but whether it is still mounted could not be read: zfs list failed (exit 1)')))[0],
 	zfsmActionLogLines('ZFS Dataset Destroy', array('said' => array('the folder copies of tank/CanaryFm Kid and below' => 'the dated versions of tank/CanaryFm Kid were kept for you to remove: /mnt/user/CanaryFm Share/tank_CanaryFm Kid; '
 		.'the dated versions of tank/CanaryFm Kid were kept for you to remove: /mnt/disk1/Canary Every/tank_CanaryFm Kid')))[0],
 	'ZFS Folder Copies: Folder copies of tank/CanaryFm Kid and below: 1 of 1 dataset(s) copied. Dated versions kept for you to remove in or below the folder(s) of tank/CanaryFm Kid/CanaryKa a; tank/CanaryFm Kid/CanaryKb b; tank/CanaryFm Kid/CanaryKc c; and 2 more',
@@ -626,6 +719,40 @@ $noted = "tank/$ds@".$token('CanaryNoted');
 has("ZFS Snapshot Note: $noted failed: cannot set property for ?$noted?: permission denied\n", $log, 'a note zfs refused names its snapshot by tokens, as any other action');
 has("Rewrite of tank/$ds started: zfs rewrite -r tank/$ds\n", $log, 'a known name with a space ends where it ends');
 has("Rewrite of tank/$ds stopped: the array is stopping. Start it again", $log, 'and before what an array stop left undone');
+has("Rewrite of tank/$ds finished: 5 files rewritten, 1 file or folder not. Rewrite Files on its row shows which. Free space: 1.2 TiB before, 1.4 TiB now. First not rewritten (Text file busy): /mnt/tank/$ds/", $log, 'and before how many files it left out, and why');
+$films = '/mnt/tank/'.$ds.'/'.$token('Canary Old Folder');
+foreach (array('started: zfs rewrite -r -x -v '.$films, 'stopped: the array is stopping. Start it again once the array is up: it begins with the first file', 'not started: the array is stopping',
+	'failed after 1 file rewritten: signal 9 ended zfs rewrite', 'finished: 5 files rewritten, 1 file or folder not. Rewrite Files on its row shows which. First not rewritten (Text file busy): '.$films.'/') as $words) {
+	has('Rewrite of '.$films.' '.$words, $log, 'a folder\'s rewrite, its path a token and the words after it as logged');
+}
+foreach (array("tank/$ds", $films) as $what) {
+	has("ZFS Dataset Rewrite: tank/$ds failed: A rewrite of $what is already running\n", $log, 'nor starts while one runs');
+	has("ZFS Directory Move: $films failed: A rewrite of $what is running and would miss the files in this folder. Try again once it is done\n", $log, 'nor lets a folder go');
+}
+has("ZFS Directory Convert: $films failed: This folder is in use, and what is written to it during a convert can be lost. Stop or disconnect what uses it, and start it again once the convert is done. Using it now: this server has it or part of it mounted at /mnt/tank/$ds/", $log, 'a folder in use: why it was not converted');
+foreach (array('; this server has a disk image mounted from /mnt/user/', '; container '.$token('canarycontainer').' has it or part of it mounted'."\n", ' Using it now: container '.$token('canarycontainer').' is using /',
+	'; process '.$token('canary_backup').".sh (pid 9) is using $films/", "; and 12 more\n", "; $films/", ' is open through /mnt/user; a computer on the network (process smbd, pid 9) is using ', '; (stopped looking after 10 seconds, there may be more)'."\n") as $words) has($words, $log, 'and what uses it, each name a token');
+$name = 'tank/'.$ds.'/'.$token('Canary Old Folder').'?';
+foreach (array('?'.$name.": dataset is busy. rsync failed with exit code 23\n", '?'.$name.": mount failed. The folder could not be put back. Destroy the new dataset, then give the folder that has the files its name back: /mnt/tank/$ds/",
+	' failed: The old folder could not be removed, or only in part. The dataset has every file'."\n", ' failed: tank/'.$ds.' is Read Only, as each copy is, and only a folder', ' convert the folder again: tank/'.$ds.'/'.$token('Canary Old Folder')."\n") as $words) has($words, $log, 'a convert that failed says what to do');
+has(' failed: A convert, or something else that stops containers or VMs, runs now. Try again once that one is done'."\n", $log, 'and that another one runs');
+has('ZFS Directory Convert: a convert, or something else that stops containers or VMs, runs now, so the next run converts the new folders'."\n", $log, 'and that a schedule waits for it');
+foreach (array('ZFS Directory Convert: container '.$token('canarycontainer').' failed: It was stopped for the convert and is not started again: Error response from daemon: ', ': port is already allocated'."\n",
+	'ZFS Directory Convert: Containers running again: '.$token('canarystack').', '.$token('canary_web')."\n",
+	' A container could not be stopped: Error response from daemon: cannot stop container: '.$token('canarycontainer').": permission denied\n") as $words) has($words, $log, 'and which containers it stopped, each name a token');
+$canary_vm = $token('Canary').' '.$token('Windows');
+foreach (array('; VM '.$canary_vm.' is using /mnt/tank/', ' VM '.$canary_vm.' could not be forced off: error: ', ': VM '.$canary_vm.' failed: It was stopped for the convert and is not started again: error: ',
+	': VMs forced off, as they did not shut down in time: '.$canary_vm.', '.$token('canary_vm')."\n", ': VMs running again: '.$canary_vm.', '.$token('canary_vm')."\n") as $words) has($words, $log, 'and which VMs, each word of a name a token');
+$rolled = "ZFS Snapshot Rollback: tank/$ds@".$token('CanarySnapA').' failed: Nothing was rolled back: ';
+foreach (array($rolled.'what uses it has changed since you reviewed it, so please review it again. Using it now: container '.$token('canarycontainer').' may be using it through /mnt/user; VM '.$canary_vm.' is using /dev/'.$token('zd0').'; process '.$token('canary_backup').".sh (pid 9) is using /mnt/tank/$ds/", "; and 2 more\n",
+	$rolled.'it is still in use. Using it now: container '.$token('canarycontainer').' has it mounted. Stop what uses it, then try again'."\n",
+	'ZFS Snapshot Rollback: container '.$token('canarycontainer').' failed: It was stopped for the rollback and is not started again: Error response from daemon: ') as $words) has($words, $log, 'and what a rollback stopped, or was refused for');
+has("ZFS Snapshot Switch: tank/$ds@".$token('CanarySnapA').' failed: Nothing was switched: what uses it has changed since you reviewed it, so please review it again. Using it now: container '.$token('canarycontainer').' has it mounted; VM '.$canary_vm." is using /mnt/tank/$ds/", $log, 'what a switch was refused for');
+has(" is in use, and a switch unmounts it and each below it. Using it now: process ".$token('canary_backup').".sh (pid 9) is using /mnt/tank/$ds/".$token('Canary Old Folder').". Stop them first\n", $log, 'or refused as a program uses it');
+foreach (ZFSM_STOPS_TITLES as $what => $title) has($title.': container '.$token('canarycontainer').' failed: It was stopped for '.$what." and is not started again: /mnt/tank/$ds/".$token('Canary Old Folder')." is not in its place, so it would write to an empty folder there\n", $log, 'and what '.$what.' left stopped');
+has('ZFS Dataset Lock: Containers left off, to start after Unlock: '.$token('canarystack').', '.$token('canary_web')."\n", $log, 'and what a lock left off');
+has('ZFS Dataset Destroy: VM '.$canary_vm.' failed: It was stopped for the destroy and is not started again: A disk of it is gone: /mnt/user/', $log, 'or a destroy, as its disk went');
+has(' failed: Only a real folder can be changed here; this one is a link to /mnt/tank/', $log, 'a folder action refused for a link says so');
 has(": started by Run Now in Settings\n", $log, 'the words of Run Now\'s start stay as logged');
 has(": Run Now is done\n", $log, 'and those of its end');
 has(": started by a script\n", $log, 'and of a script\'s');
@@ -637,6 +764,8 @@ has("ZFS Dataset Destroy: tank/".$token('Canary Gone finished movies')." succeed
 has("ZFS Master NG dataset inventory failed for otherpool: zfs timed out\n", $log, 'a pool Unraid lists keeps its name where it stands alone, imported or not');
 has('ssh: connect to host '.$token('canarynas').' port 22: Connection refused, as '.$token('root@canaryhost:backup/CanaryRemote')."\n", $log, 'this server\'s name as Unraid has it is a token; another server, its user and its dataset are one token, the one they have as a property\'s value');
 has("ZFS Snapshot Destroy: tank/$ds@".$token('CanaryA').','.$token('CanaryB').','.$token('CanaryC')." succeeded\n", $log, 'each snapshot of a list is a token');
+has("ZFS Snapshot Destroy: Snapshots of 2 datasets failed: The snapshots this would delete have changed since you reviewed them\n", $log, 'several datasets\' refusal names none');
+has('ZFS Snapshot Destroy: Snapshots of 3 datasets failed: The dry run of tank/'.$token('CanaryDryGone')." failed: ZFS reported nothing to destroy\n", $log, 'or the one whose dry run failed, with why');
 $exported = 'exportedpool/'.$token('CanaryVol').'@'.zfsmDiagToken('CanaryA');
 has("Replication of $exported to exportedpool/".$token('CanaryCopy')." (in full) started: zfs send -P -v -L $exported | zfs receive -s -u -o volmode=none exportedpool/".zfsmDiagToken('CanaryCopy')."\n", $log, 'a pool nothing lists is known once a log line names its dataset, in the command the line repeats too');
 has(' started: zfs send -P -v -t (a resume token, left out) | zfs receive -s tank/'.zfsmDiagToken('CanaryCopy')."\n", $log, 'a resume token is left out');
@@ -708,11 +837,18 @@ has("Removed tank/$ds@".zfsmDiagToken('CanaryKeepOld')." (not among the newest 3
 has("Removed tank/$ds@".zfsmDiagToken('CanaryPfx: cannot destroy private 1 stays too')." (not among the newest 3, 7 daily and 4 weekly its schedule keeps)\n", $log, 'and a snapshot named with Keep\'s words stays one name');
 has("Replication of tank/$ds to $copy: Keep could not read the snapshots of $copy\n", $log, 'a read that failed keeps what failed');
 has("Replication of tank/$ds to $copy: snapshot taken, not sent while a Parity-Check runs; the first run after the check sends the changes\n", $log, 'a held copy keeps its name and why');
+has("Replication of tank/$ds to $copy: not sent while a Parity-Check runs; the first run after the check sends the changes\n", $log, 'one of a run that takes no snapshot too');
+has("Replication of tank/$ds to $copy not started: $copy already holds tank/$ds@".zfsmDiagToken('CanarySendsHeld')."\n", $log, 'a copy that holds the newest snapshot keeps its name and why');
+has("Replication of tank/$ds to $copy not started: $copy already holds another snapshot by the name of tank/$ds@".zfsmDiagToken('CanarySendsTwin')."; rename or destroy one of the two\n", $log, 'a snapshot whose name the copy has');
+has("Replication of tank/$ds to $copy leaves out, as the copy already holds another snapshot by the name of each (tank/$ds@".zfsmDiagToken('CanarySendsOut').", tank/$ds@".zfsmDiagToken('CanarySends Out2').")\n", $log, 'and those left out for it');
+has("Replication of tank/$ds to $copy not started: ".ZFSM_REPLICA_TOO_LONG.": tank/$ds@".zfsmDiagToken('CanarySendsLong')."\n", $log, 'and a snapshot whose name is too long');
 has("Replication of tank/$ds to $copy: Keep could not remove $copy@".zfsmDiagToken('CanaryKeepCopy')." (cannot destroy ?$copy@".zfsmDiagToken('CanaryKeepCopy')."?: Input/output error), so its source stays too: tank/$ds@".zfsmDiagToken('CanaryKeepCopy').". They stay, and the next run tries again\n", $log,
 	'a removal that failed keeps what stayed and why');
 has("Replication of tank/$ds to $copy: Copy Keeps could not remove $copy@".zfsmDiagToken('CanaryCopyKept')." (cannot destroy ?$copy@".zfsmDiagToken('CanaryCopyKept')."?: Input/output error). It stays, and the next run tries again\n", $log,
 	'and Copy Keeps\' words after the copy');
 has("Replication of tank/$ds to $copy: Keep could not read the snapshots of tank/$ds. Copy Keeps could not read the snapshots of $copy\n", $log, 'each read that failed');
+has("Replication of tank/$ds to $copy: Keep could not read the snapshots of tank/$ds. Keep could not read the snapshots of $copy\n", $log, 'also in today\'s words');
+has("Removed $copy@".zfsmDiagToken('CanaryKeepCopy')." (not among the newest 3 its schedule keeps in the copy)\n", $log, 'as a removal from the copy');
 $pfx = "tank/$ds@".zfsmDiagToken('CanaryPfx: cannot destroy private 2');
 has("may still be on tank/$ds@".zfsmDiagToken('CanaryKeepHeld')." (cannot release hold from snapshot ?tank/$ds@".zfsmDiagToken('CanaryKeepHeld')."?: permission denied); $pfx (cannot release hold from snapshot ?$pfx?: permission denied). They stay until a run that lands takes the hold off.\n", $log,
 	'a hold left on keeps zfs\'s why, a name with Keep\'s words too');
@@ -733,12 +869,12 @@ has($own.'of tank/'.$token('CanaryOwnGone').' not taken: tank/'.$token('CanaryOw
 has($own.'of tank/'.$token('CanaryOwnLeg').' not taken: tank/'.$token('CanaryOwnLeg')." is mounted legacy. Scheduled snapshots and copies skip it. Remove its schedule in Settings\n", $log, 'of one mounted legacy');
 has($own.'of tank/'.$token('CanaryOwnPv').' not taken: tank/'.$token('CanaryOwnPv')." is a snapshot preview. Scheduled snapshots and copies skip it. Remove its schedule in Settings\n", $log, 'of a snapshot preview');
 has($own.'of tank/'.$token('CanaryOwn Sw').' not taken: tank/'.$token('CanaryOwn Sw')." is set aside by a switch to an older snapshot. Scheduled snapshots and copies skip it. Remove its schedule in Settings\n", $log, 'of a switch\'s aside');
-has($own.'of tank/'.$token('CanaryOwnSan').' not taken: tank/'.$token('CanaryOwnSan')." has Sanoid or Syncoid snapshots. Scheduled snapshots and copies skip it. Take it over in its Schedules, or remove its schedule in Settings\n", $log, 'of one with Sanoid\'s snapshots');
-has($own.'of 1 of 1 dataset(s) (tank/'.$token('CanaryOwnSelf').' and below) taken. Not taken: tank/'.$token('CanaryOwnSelf')." has Sanoid or Syncoid snapshots. Scheduled snapshots and copies skip it\n",
+has($own.'of tank/'.$token('CanaryOwnSan').' not taken: tank/'.$token('CanaryOwnSan')." has Sanoid or Syncoid snapshots. Scheduled snapshots and folder copies skip it, and so does Replication unless its Sends is The newest snapshot. Take it over in its Schedules, or remove its schedule in Settings\n", $log, 'of one with Sanoid\'s snapshots');
+has($own.'of 1 of 1 dataset(s) (tank/'.$token('CanaryOwnSelf').' and below) taken. Not taken: tank/'.$token('CanaryOwnSelf')." has Sanoid or Syncoid snapshots. Scheduled snapshots and folder copies skip it, and so does Replication unless its Sends is The newest snapshot\n",
 	$log, 'and one that took those below but not its own');
-has($own.'of tank/'.$token('CanaryOwn Again').' not taken: tank/'.$token('CanaryOwn Again')." has a Sanoid or Syncoid snapshot taken after Take Over. Scheduled snapshots and copies skip it. Take it over in its Schedules, or remove its schedule in Settings\n",
+has($own.'of tank/'.$token('CanaryOwn Again').' not taken: tank/'.$token('CanaryOwn Again')." has a Sanoid or Syncoid snapshot taken after Take Over. Scheduled snapshots and folder copies skip it, and so does Replication unless its Sends is The newest snapshot. Take it over in its Schedules, or remove its schedule in Settings\n",
 	$log, 'of one with Sanoid\'s snapshots taken after Take Over');
-has($own.'of tank/'.$token('CanaryOwn Unread').' not taken: tank/'.$token('CanaryOwn Unread')." was taken over, but its snapshots could not be read. Scheduled snapshots and copies skip it. Remove its schedule in Settings\n",
+has($own.'of tank/'.$token('CanaryOwn Unread').' not taken: tank/'.$token('CanaryOwn Unread')." was taken over, but its snapshots could not be read. Scheduled snapshots and folder copies skip it, and so does Replication unless its Sends is The newest snapshot. Remove its schedule in Settings\n",
 	$log, 'of one taken over whose snapshots could not be read');
 has('tank/'.$token('CanaryTk Done')." taken over from Sanoid and Syncoid, with 2 dataset(s) below it\n", $log, 'a dataset taken over with those below it');
 has('tank/'.$token('CanaryTk Solo')." taken over from Sanoid and Syncoid\n", $log, 'and one alone');
@@ -798,6 +934,8 @@ has('Rolled back ?'.$hm('Rb').'? to ?'.$hm('Rb').'@'.$token('CanaryHmSnap').'?'.
 	'and one it rolled back there');
 has('tank/'.$token('CanaryHm Src').' taken over, but ?'.$hm('Busy').'?'.$box.' did not move: cannot rename ?'.$hm('Busy').'?: permission denied. It is unmounted and Read Only where it was. '
 	.'The first scheduled copy of ?tank/'.$token('CanaryHm Src')."? may send everything\n", $log, 'and one that did not move there, with why');
+has('tank/'.$token('CanaryTk Ag').' taken over from Sanoid and Syncoid; moved ?'.$mv('Ag').'? to ?tank/'.$token('CanaryMv Under').'/'.$token('CanaryTk Ag').'?; rolled back '.$mv('Ah').' (4 KiB), '.$hm('Ai').$box." (12.5 MiB)\n", $log,
+	'and what Take Over Again moved and rolled back, here and there, with how much each had changed');
 $rp = 'hostpool/'.$token('CanaryHostDir').'/'.$token('CanaryRp Copy');
 has('Replication of tank/'.$ds.' to '.$rp.$box.' replaces the copy, which no longer matched; the old copy is now hostpool/'.$token('CanaryHostDir').'/'.$token('CanaryRp Copy_replaced_20261216_2015')."\n", $log,
 	'a copy renamed aside on a ZFS host: each name is a token, spaces and all, and its server too');
@@ -942,6 +1080,8 @@ has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 0 of
 has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 8 dataset(s) copied, 2 left out by Leave Out. Not copied yet, because the copy of the dataset above each is missing (tank/".$token('CanaryLeaveWait').")\n",
 	$log, 'and in a run of copies\' line');
 has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 8 dataset(s) copied. Snapshot taken, not sent while a parity operation runs; the first run after the check sends the changes (tank/".$token('CanaryWaitA').', tank/'.$token('CanaryWait B').")\n", $log, 'copies under it a check held');
+has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 1 dataset(s) copied. Left out, as each copy already holds the newest snapshot of its dataset (tank/".$token('CanaryWaitA').', tank/'.$token('CanaryWait B')
+	.'). Not sent while a parity operation runs; the first run after the check sends the changes (tank/'.$token('CanaryWaitC').")\n", $log, 'copies under it with nothing newer to send');
 has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 8 of 8 dataset(s) copied".ZFSM_TEST_COMMANDS_SAID."\n", $log, 'which of the commands around them failed');
 has('Schedule '.zfsmDiagToken('0a1b2c40').': Scheduled copies of tank/'.$token('CanaryCmd Own').' and below: still running'.ZFSM_TEST_COMMANDS_SAID."\n", $log, 'and before the copies are sent');
 has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 0 of 8 dataset(s) copied".ZFSM_TEST_COMMANDS_SAID.'. Snapshot taken, not sent while a parity operation runs; the first run after the check sends the changes (tank/'.$token('CanaryCmdA').', tank/'.$token('CanaryCmd B').")\n", $log, 'and the datasets named after that');
@@ -1020,7 +1160,7 @@ same(array(1, 1), array(preg_match('~ into '.$in.$token('CanaryIn').' received: 
 has(' into '.$in.$token('CanaryStopIn')." stopped: the array here is stopping. The next run of the sender carries on.\n", $log, 'and one an array stop ended, its words kept');
 same(array(1, 1), array(preg_match('/Replication request from ip-[0-9a-f]{8} refused: /', $log), preg_match('~Replication from ip-[0-9a-f]{8} into tank/'.$ds.'/'.zfsmDiagToken('canarysender').'/'.$token('CanaryIn').' received\n~', $log)), 'an address is a token: '.$log);
 // No rule marks these names: they are tokens because they are no words of the plugin's.
-has('Using it now: container '.$token('canarycontainer').' has it mounted; process '.$token('canary_backup').'.sh (pid 9) may be using it through /mnt/user'."\n", $log, 'a container and a process in the busy text are tokens');
+has('Using it now: container '.$token('canarycontainer').' has it mounted; process '.$token('canary_backup').'.sh (pid 9) may be using it through /mnt/user. Stop what uses it, then try again'."\n", $log, 'a container and a process in the busy text are tokens');
 has('such as backup/'.$token('CanaryLeaf')."\n", $log, 'the name in a refusal\'s example is a token');
 has('Nothing was scheduled: the copy to tank/'.$token('Canary Sched Two').' (every day at 03:07) starts then too; pick another time'."\n", $log, 'a copy that starts in the same minute is one token, and the words after it stay');
 has('ZFS Replication: tank/'.$ds.' failed: Nothing was scheduled: Snapshots Pattern would give the run at Wed 2 Dec 23:00 of the snapshot schedule of tank/'.$token('CanaryClash Own')
@@ -1029,7 +1169,26 @@ has('ZFS Replication: tank/'.$ds.' failed: Snapshots Pattern could give the run 
 	.' the same snapshot name as this run. Try again in 10 seconds'."\n", $log, 'and after a copy and its server, each a token');
 has('ZFS Snapshot Create: tank/'.$ds.' failed: Snapshots Pattern could give the run at Wed 2 Dec 23:00 of the copies of tank/'.$token('CanaryClash Under')
 	.' and below the same snapshot name as this snapshot. Try again in a minute, or add the seconds (s) to Snapshots Pattern'."\n", $log, 'and after a dataset with a space, and below');
-has('Using it now: container '.$token('chrome')." has it mounted\n", $log, 'a word of a browser\'s report is a name in the log: only that report takes those words');
+has(".sh (pid 9) is using /mnt/tank/".$token('CanaryUl One').'/'.$token('CanaryUl Kid')."\n", $log, 'a path that ends the busy text');
+has('Using it now: container '.$token('chrome')." has it mounted. Stop what uses it, then try again\n", $log, 'a word of a browser\'s report is a name in the log: only that report takes those words');
+$mb = 'tank/'.$token('CanaryMb One');
+foreach (array('Destroyed before it failed: tank/'.$token('CanaryMb Gone').', tank/'.$token('CanaryMb Two').', tank/'.$token('CanaryMb Two').'@'.$token('CanaryMbSnap').', and 3 more',
+	"Whether anything was destroyed could not be read: cannot open ?$mb?: Input/output error", 'Unmounted, and not mounted again, as their mountpoint is legacy: tank/'.$token('CanaryMb Gone').', tank/'.$token('CanaryMb Two'),
+	$mb.' failed: Nothing was destroyed: what is mounted could not be read: zfs list failed (exit 1)', $mb.' failed: Nothing was destroyed: it is in use. Using it now: container '.$token('canarycontainer').' has it mounted. Stop what uses it, then try again',
+	$mb." failed: Nothing was destroyed: cannot unmount ?/mnt/$mb?: pool or dataset is busy. Using it now: process ".$token('canary_backup').".sh (pid 9) is using /mnt/$mb. Stop what uses it, then try again", $mb.": not destroyed, but not mounted: cannot mount ?/mnt/$mb?: directory is not empty",
+	'tank/'.$token('CanaryMb Two').': cannot mount ?/mnt/tank/'.$token('CanaryMb Two').'?: directory is not empty',
+	$mb.'/'.$token('CanaryMb Kid').": not mounted, as ?$mb? could not be mounted", $mb.': not destroyed, but whether it is still mounted could not be read: zfs list failed (exit 1)') as $said) has("ZFS Dataset Destroy: $said\n", $log, 'a failed destroy\'s notes keep their words');
+has("ZFS Dataset Destroy: $mb failed: Nothing was destroyed: it is in use. Using it now: process ".$token('canary_backup').".sh (pid 9) is using /dev/".$token('zd16').". Stop what uses it, then try again\n", $log, 'a volume\'s device ends before the full stop');
+has('Using it now: container '.$token('canarycontainer').' is using /'.$token('up').'/'.$token('CanaryMb One').'/'.$token('CanaryMb Kid').". Stop what uses it, then try again\n", $log, 'a path as a container has it is a folder\'s, names and all');
+foreach (array('; container '.$token('canarycontainer').' has it mounted', '') as $more) has('Using it now: /dev/'.$token('zd16p1').' is mounted at /mnt/disks/'.$token('CanaryMb Two')."$more. Stop what uses it, then try again\n", $log, 'a volume\'s file system');
+has('Using it now: /dev/'.$token('zd16p1').' is open as /dev/mapper/'.$token('canarymapped').". Stop what uses it, then try again\n", $log, 'or a device made on it');
+has('Using it now: this server has a disk image mounted from /mnt/tank/'.$token('CanaryMb One')."/", $log, 'or a disk image in it');
+has('Using it now: /dev/'.$token('zd16').' is open for iSCSI as '.$token('canarytarget').". Stop what uses it, then try again\n", $log, 'or the iSCSI target, its name for it a token');
+foreach (array('CanaryMb One' => '', 'CanaryMb Two' => '; container '.$token('canarycontainer').' has it mounted') as $name => $more) has('Using it now: this server has a disk image open for iSCSI from /mnt/tank/'.$token($name).'/'.$token('CanaryMb Kid.img')."$more. Stop what uses it, then try again\n", $log, 'which can have an image open');
+foreach (array('stopped looking after 30 seconds, there may be more', 'zfs could not list its mountpoints, so open files were not checked') as $why) has("$mb failed: Nothing was destroyed: whether something holds it could not be read ($why)\n", $log, 'who uses it could not be read');
+has("ZFS Discard Preview: $mb: not discarded, but not mounted: cannot mount ?/mnt/$mb?: directory is not empty\n", $log, 'and a failed discard\'s');
+has("ZFS Dataset Lock: $mb/".$token('CanaryMb Kid').": not mounted while ?$mb? is locked\n", $log, 'one below a locked one too');
+has("ZFS Dataset Lock: $mb: not locked, but whether it is still mounted could not be read: zfs list failed (exit 1)\n", $log, 'and a failed lock\'s');
 has('The copy goes inside '.$token('bakup').'/'.$token('CanaryTyped').', which doesn?t exist'."\n", $log, 'a dataset the user typed, of a pool there is not, is tokens');
 has('Replication of tank/'.$token('CanarySrc').' to '.$token('canarytyped').'/'.$token('CanaryDest').' not started: The copy goes inside '.$token('canarytyped').'/'.$token('CanaryDest').', which doesn?t exist'."\n", $log,
 	'a scheduled run\'s mistyped destination is tokens, and still ends the name before it: a line that did not start proves no pool');
@@ -1097,9 +1256,10 @@ $said = $at."ZFS Snapshot: gonepool/a@b succeeded\n"
 	.$at."Replication of gonepool/a@b to otherpool/a finished (in full). The bookmark for the next run could not be made: I/O error on read/write. The next run needs the snapshot of this run to send only the changes.\n"
 	.$at."Replication of gonepool/Jobs finished 2024 to typedpool/a not started: The copy goes inside typedpool/a, which doesn?t exist\n"
 	.$at."Replication of gonepool/Jobs finished.2024 to dottedpool/a not started: The copy goes inside dottedpool/a, which doesn?t exist\n"
-	."Jan  2 10:00:01 Tower zfs.master[41]: Replication request from 203.0.113.7 refused: askedpool/x is not inside otherpool/area (zfsm-replica 1 exists 616263)\n";
+	."Jan  2 10:00:01 Tower zfs.master[41]: Replication request from 203.0.113.7 refused: askedpool/x is not inside otherpool/area (zfsm-replica 1 exists 616263)\n"
+	.$at."Rewrite of gonepool/a finished: 5 files rewritten, 1 file or folder not. Rewrite Files on its row shows which. First not rewritten (Text file busy): /mnt/gonepool/a/Lord of folderword/x.mkv\n";
 zfsmDiagLearnPools($said, "2026-01-02 10:00:03 debug [41] exit 1 in 0.100 s: zfs rename gonepool/a debugpool/b\n");
-same(array(array('gonepool' => true, 'otherpool' => true), array('typedpool' => true, 'dottedpool' => true, 'askedpool' => true), 'zfs list gonepool/'.zfsmDiagToken('a').' otherpool/'.zfsmDiagToken('a')),
+same(array(array('gonepool' => true, 'otherpool' => true), array('typedpool' => true, 'dottedpool' => true, 'askedpool' => true, 'folderword' => true), 'zfs list gonepool/'.zfsmDiagToken('a').' otherpool/'.zfsmDiagToken('a')),
 	array(zfsmDiagKnownPools(), array_diff_key($GLOBALS['zfsm_diag_names']['roots'], zfsmDiagKnownPools()), zfsmDiagAnonText('zfs list gonepool/a otherpool/a')),
 	'a pool is learned only from a line with a success and no failure, then found anywhere; another line\'s names only end names');
 // A host's user, by each line that names it, once the host is gone from hosts.json; root stays.

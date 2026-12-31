@@ -244,7 +244,7 @@ $pool('holds', array());
 same(array('saved' => true, 'why' => ''), zfsmScheduleRepeatChange($job['id'], zfsmScheduleWhen($job), 'hourly', '', '', 1, 1, $cfg), 'Edit gives it Copy Keeps 1');
 same(0, zfsmScheduleRun($job['id'], $cfg, $t + 10800), 'the next run');
 same(array(array($sent(3)), false, false, true), array($copy(), $has(1), $has(2), $has(3)), 'box keeps the one just sent, the dataset its newest');
-same(1, substr_count($log(), 'Removed backup/rep@'.$sent(1).' on server box (not among the newest 1 Copy Keeps keeps)'), 'each removal on box says why');
+same(1, substr_count($log(), 'Removed backup/rep@'.$sent(1).' on server box (not among the newest 1 its schedule keeps in the copy)'), 'each removal on box says why');
 
 // A copy on box that can't be read keeps every snapshot of the dataset that may have a twin there.
 same(array('saved' => true, 'why' => ''), zfsmScheduleRepeatChange($job['id'], zfsmScheduleWhen($job), 'hourly', '', '', 1, null, $cfg), 'Copy Keeps emptied');
@@ -266,7 +266,7 @@ $dialog = function($zdataset, $copies) use ($cfg) {
 };
 $own = function($zdataset) { foreach (zfsmScheduleRead()['valid'] as $job) if ($job['dataset'] === $zdataset && zfsmScheduleCopiesUnder($job)) return $job; return null; };
 same(array('Nothing was saved: Replication: under Copy Under, name a dataset on box by its full name, such as backup',
-	'Nothing was saved: Replication: leave Copy Keeps empty: what a copy on a server with ZFS Master NG keeps, its Keep Replicas decides'),
+	'Nothing was saved: Replication: leave Snapshots to keep in the copy empty: what a copy on a server with ZFS Master NG keeps, its Keep Replicas decides'),
 	array($dialog('tank/cu/kid', array('under' => '2026/cu'))['why'], $dialog('tank/cu/kid', array('server' => 'nas', 'copy_keeps' => 1))['why']), 'a name no pool there takes, and Copy Keeps for nas');
 same(null, $own('tank/cu/kid'), 'and nothing is saved');
 $saved = $dialog('tank/cu/kid', array('copy_keeps' => 1));

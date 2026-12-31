@@ -83,7 +83,7 @@ $listed = zfsmScheduleRead(json_encode(array($job, array('id' => '0a1b2c3e', 'ke
 	array('id' => '0a1b2c41', 'keep' => '24 7d') + $job)));
 same(array(array(0, 9999, '24 7d'), 'keeps all its snapshots', 'keeps the newest 24 and 7 daily of its snapshots', 2), array(array_column($listed['valid'], 'keep'), zfsmScheduleKeepText($listed['valid']['0a1b2c3d']),
 	zfsmScheduleKeepText($listed['valid']['0a1b2c41']), count($listed['other'])), 'an old record keeps all; "3 days" and 10000 are not schedules; "24 7d" is, said in words');
-$refused = 'Nothing was scheduled: under Snapshots to keep, give a number up to 9999, periods such as 7d 4w 12m (h, d, w, m or y, each once), both, or nothing to keep all';
+$refused = 'Nothing was scheduled: under Snapshots to keep in the source, give a number up to 9999, periods such as 7d 4w 12m (h, d, w, m or y, each once), both, or nothing to keep all';
 same(array(array('tank/data' => $refused), array('tank/data' => $refused), null, array()), array(zfsmScheduleAdd('tank/data', '', 'backup/data', '', 'hourly', '', '', -1, $cfg)['failed'],
 	zfsmScheduleAdd('tank/data', '', 'backup/data', '', 'hourly', '', '', 10000, $cfg)['failed'], $stored(), $read('calls.log')), 'Repeat refuses one, saving and running nothing');
 
@@ -303,7 +303,7 @@ $append('holds', "backup/ck@c1\tmine");
 $reset();
 same(array('', array('c4', 'c5'), array('c1', 'c3', 'c4', 'c5'), 5), array(zfsmKeepPrune('tank/ck', $plan, 2, $ck, 3), $short('tank/ck'), $short('backup/ck'), count($destroys())),
 	'the source keeps its newest 2 though the copy\'s c1 is held; the copy its newest 3 and the held one, the one made by hand counted');
-same(1, substr_count($log(), 'Removed backup/ck@hand (not among the newest 3 Copy Keeps keeps)'), 'each removal from the copy says why');
+same(1, substr_count($log(), 'Removed backup/ck@hand (not among the newest 3 its schedule keeps in the copy)'), 'each removal from the copy says why');
 $reset();
 same(array('', array()), array(zfsmKeepCopyPrune(array('server' => 'nas') + $plan, 1, array('server' => 'nas')), $destroys()), 'never a copy on a server: a dataset here can have its name');
 list($ca, $plan) = $pair('ca', 9400);
@@ -315,7 +315,7 @@ same(array('', array('c1', 'c2', 'c3', 'c4', 'c5'), array('c4', 'c5')), array(zf
 list($cu, $plan) = $pair('cu', 9600);
 putenv('ZFSM_TEST_KEEP_LIST_FAIL=backup/cu');
 $reset();
-same(array('Copy Keeps could not read the snapshots of backup/cu', array('c4', 'c5'), 3), array(zfsmKeepPrune('tank/cu', $plan, 2, $cu, 2), $short('tank/cu'), count($destroys())), 'a copy it can\'t read keeps all, and its source goes on');
+same(array('Keep could not read the snapshots of backup/cu', array('c4', 'c5'), 3), array(zfsmKeepPrune('tank/cu', $plan, 2, $cu, 2), $short('tank/cu'), count($destroys())), 'a copy it can\'t read keeps all, and its source goes on');
 putenv('ZFSM_TEST_KEEP_LIST_FAIL');
 list($cs, $plan) = $pair('cs', 9700);
 $append('marks', "backup/cs@late\t9790\t9799");
@@ -414,7 +414,7 @@ $reset();
 foreach (array(array('1x'), array('10000'), array('', 'raw'), array('x', 'decrypted'), array('', '', 'yes'), array('', '', '', 'yes')) as $more) {
 	$said = array();
 	exec(escapeshellarg(PHP_BINARY).' -n '.escapeshellarg(getenv('ZFSM_TEST_DOCROOT').'/plugins/zfs.master/scripts/replicate.php').' tank/data x backup/data new "" '.implode(' ', array_map('escapeshellarg', $more)).' 2>&1', $said, $code);
-	same(array(2, 'Usage: replicate.php <dataset> <snapshot> <destination> [new|existing [server [keep [decrypted [replace [roll]]]]]]', array()), array($code, implode("\n", $said), $read('calls.log')), 'replicate.php refuses '.implode(' ', $more));
+	same(array(2, 'Usage: replicate.php <dataset> <snapshot> <destination> [new|existing [server [keep [decrypted [replace [roll [all [copy keeps]]]]]]]]', array()), array($code, implode("\n", $said), $read('calls.log')), 'replicate.php refuses '.implode(' ', $more));
 }
 
 echo "keep tests passed\n";

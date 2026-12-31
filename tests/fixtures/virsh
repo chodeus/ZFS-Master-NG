@@ -1,0 +1,33 @@
+#!/bin/sh
+# virsh for the convert's tests. $ZFSM_TEST_VIRSH has a file per VM, its UUID: "<persistent: yes or no> <running, paused or off> <name>"; beside it <uuid>.pid (what its end ends), .slow (the
+# seconds a shutdown takes; none: at once), .shutdown, .destroy and .start (why that fails), .run (what a start runs). log, Docker's where there is one: each, with whether the file that 'sees' names is there.
+cd "$ZFSM_TEST_VIRSH" || exit 1
+no() { echo "error: $1" >&2; exit 1; }
+[ ! -e down ] || no 'failed to connect to the hypervisor'
+off() { kill $(cat "$1.pid" 2>/dev/null) 2>/dev/null; rm -f "$1.pid"; echo "$persistent off $name" > "$1"; }
+case "$*" in
+	'list --uuid --name'|'list --uuid --name --state-running --persistent')
+		for id in *-*; do
+			case $id in *.*|'*-*') continue ;; esac
+			read -r persistent state name < "$id"
+			[ "$state" != off ] || continue
+			[ $# = 3 ] || [ "$persistent $state" = 'yes running' ] || continue
+			printf '%-36s %-30s\n' "$id" "$name"
+		done
+		echo ;;
+	shutdown\ *|destroy\ *|start\ *)
+		[ $# = 2 ] && [ -e "$2" ] || no "failed to get domain '$2'"
+		read -r persistent state name < "$2"
+		at=${ZFSM_TEST_DOCKER:-.}
+		echo "$1 $name$([ ! -e "$at/sees" ] || { [ -e "$(cat "$at/sees")" ] && echo ', its folder there' || echo ', no folder'; })" >> "$at/log"
+		[ ! -e "$2.$1" ] || no "Failed to $1 domain '$name': $(cat "$2.$1")"
+		case $1:$state in
+			start:off) echo "$persistent running $name" > "$2"; [ ! -e "$2.run" ] || sh "$2.run" ;;
+			start:*) no "Failed to start domain '$name': Domain is already active" ;;
+			*:off|shutdown:paused) no "Failed to $1 domain '$name': domain is not running" ;;
+			shutdown:*) if [ -e "$2.slow" ]; then (sleep "$(cat "$2.slow")"; off "$2") > /dev/null 2>&1 & else off "$2"; fi ;;
+			destroy:*) off "$2" ;;
+		esac
+		echo "Domain '$name': $1" ;;
+	*) no "not a test's: $*" ;;
+esac

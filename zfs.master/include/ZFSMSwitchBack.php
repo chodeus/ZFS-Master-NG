@@ -3,7 +3,7 @@
 // datasets hold now is kept as a snapshot preview (ZFSMPreview.php). Its plan, review and run.
 
 // Of $aside: 'dataset', the one switched, 'snapshot', its origin, 'preview' (zfsmPreviewFree), zfsmSwitchBackSets' less another switch's marks
-// (zfsmSwitchBackTheirs), 'mounted' and zfsmSwitchKeyed's of both trees, 'key' and 'token' as zfsmSwitchPlan's; 'error' when it can't or either is in use.
+// (zfsmSwitchBackTheirs), 'mounted' and zfsmSwitchKeyed's of both trees, 'key' and 'token' as zfsmSwitchPlan's, zfsmSwitchUse's of both; 'error' when it can't.
 function zfsmSwitchBackPlan($aside) {
 	$found = zfsmSwitchBackFound($aside);
 	if ($found['error'] !== '') return $found;
@@ -31,38 +31,29 @@ function zfsmSwitchBackPlan($aside) {
 	if ($why !== '') return array('error' => $why);
 	$key = zfsmSwitchBackKey($zdataset, $rows[$zdataset]);
 	if ($key['error'] !== '') return $key;
-	foreach (array($zdataset, $aside) as $top) {
-		$why = zfsmSwitchUsersWhy($top, 'Switch back');
-		if ($why !== '') return array('error' => $why);
-	}
+	$use = zfsmSwitchUse(array($zdataset, $aside), 'Switch back');
+	if (isset($use['error'])) return $use;
 	$keyed = $key['key'] === '' ? array('keyed' => array(), 'sharing' => array()) : zfsmSwitchKeyed($zdataset, array($zdataset, $aside), 'Switch back');
 	if (isset($keyed['error'])) return $keyed;
 	$others = array_merge(array($snapshot, $free['clone']), $sets['across'], $keyed['sharing']);
 	return array('error' => '', 'dataset' => $zdataset, 'snapshot' => $snapshot, 'aside' => $aside, 'preview' => $free['clone']) + $sets
-		+ array('mounted' => zfsmSwitchMounted($rows), 'key' => $key['key']) + $keyed + array('token' => zfsmImpactToken($aside, 'switchback', $sets['switched'], $others));
+		+ array('mounted' => zfsmSwitchMounted($rows), 'key' => $key['key']) + $keyed + $use + array('token' => zfsmImpactToken($aside, 'switchback', $sets['switched'], $others));
 }
 
 // What the switch back's review shows of zfsmSwitchBackPlan: all but what only the run uses, the mountpoints it sets, the marks it drops, what is mounted
 // and what in it uses the dataset's key.
 function zfsmSwitchBackReview($aside) {
-	return array_diff_key(zfsmSwitchBackPlan($aside), array('mountpoints' => true, 'unmark' => true, 'mounted' => true, 'keyed' => true));
+	return zfsmSwitchShown(zfsmSwitchBackPlan($aside), array('mountpoints', 'unmark', 'mounted', 'keyed'));
 }
 
-// Switch back: zfsmSwitchBackPlan's steps (zfsmSwitchBackStepList) under zfsmScheduleCopiesHold's replication locks of the dataset and $aside,
-// while $token is still the review's; the preview marked as made at $now. $passphrase as zfsmSwitchRun's, for $aside's key once it is the root again.
-function zfsmSwitchBackRun($aside, $token, $now, $passphrase = '') {
+// Switch back: zfsmSwitchBackPlan's steps (zfsmSwitchBackStepList), as zfsmSwitchReviewed runs them with $token and $stop; the preview marked as made at
+// $now. $passphrase as zfsmSwitchRun's, for $aside's key once it is the root again.
+function zfsmSwitchBackRun($aside, $token, $now, $passphrase = '', $stop = '') {
 	if (!zfsmValidDatasetName($aside)) return zfsmFailure($aside, 'Invalid dataset name');
 	$found = zfsmSwitchBackFound($aside);
 	if ($found['error'] !== '') return zfsmFailure($aside, 'Nothing was switched back: '.$found['error']);
-	$held = array();
-	try {
-		$why = zfsmSwitchBackHold(array($found['dataset'], $aside), $held);
-		if ($why !== '') return zfsmFailure($aside, 'Nothing was switched back: '.$why);
-		$plan = zfsmSwitchBackPlan($aside);
-		if ($plan['error'] !== '') return zfsmFailure($aside, 'Nothing was switched back: '.$plan['error']);
-		if (!is_string($token) || !hash_equals($plan['token'], $token)) return zfsmFailure($aside, 'What this would switch back has changed since you reviewed it. Nothing was switched back; please review it again.');
-		list($input, $why) = zfsmSwitchKeyCheck($plan, $passphrase, 'Switch back may have to load its key again');
-		if ($why !== '') return zfsmFailure($aside, 'Nothing was switched back: '.$why);
+	$words = array('what' => 'the switch back', 'undone' => 'Nothing was switched back', 'would' => 'this would switch back', 'key' => 'Switch back may have to load its key again');
+	return zfsmSwitchReviewed($aside, array($found['dataset'], $aside), function() use ($aside) { return zfsmSwitchBackPlan($aside); }, $token, $stop, $words, function($plan, $input) use ($aside, $now) {
 		$mount = array_merge(array_map(function($name) use ($plan) { return zfsmSwitchBackNamed($plan, $name); }, $plan['mounted']), $plan['sharing']);
 		sort($mount, SORT_STRING);
 		$said = array();
@@ -73,9 +64,7 @@ function zfsmSwitchBackRun($aside, $token, $now, $passphrase = '') {
 		$where = zfsmPreviewUnmounted(array($plan['preview'])) === array(array(), '') ? ', at '.zfsmPreviewMountpoint($plan['preview']) : '';
 		return array('succeeded' => array($aside => 'Switched '.$plan['dataset'].' back. What it held until now is in '.$plan['preview'].$where
 			.', a snapshot preview: Keep as Dataset or Discard Preview on Main.'), 'failed' => array()) + ($said ? array('said' => array($aside => implode(' ', $said))) : array());
-	} finally {
-		array_map('zfsmJobUnlock', $held);
-	}
+	}, $passphrase);
 }
 
 // The steps of a switch back of $plan, as zfsmSwitchStepList's: unmounted, those across moved into the aside, the dataset's key unloaded, the aside's parts
@@ -156,18 +145,6 @@ function zfsmSwitchBackTidy($plan, $mount) {
 	rsort($folders, SORT_STRING);
 	foreach ($folders as $folder) @rmdir($folder);
 	zfsmPreviewTidy($root);
-}
-
-// zfsmScheduleCopiesHold's replication locks of each of $tops, onto $held, which the caller lets go; '' or why one could not be had.
-function zfsmSwitchBackHold($tops, &$held) {
-	foreach ($tops as $top) {
-		// One inside another is in that one's tree, whose lock it took: a second flock of that file in this process fails.
-		if (zfsmUnderAny($top, array_diff($tops, array($top)))) continue;
-		$hold = zfsmScheduleCopiesHold($top);
-		if (is_string($hold)) return $hold;
-		$held = array_merge($held, array_values($hold[0]));
-	}
-	return '';
 }
 
 // Of $aside: 'dataset', 'snapshot' (zfsmSwitchBackPlan's), and 'now' and 'away', the zfsmPreviewProps of the dataset and of $aside; else 'error'.

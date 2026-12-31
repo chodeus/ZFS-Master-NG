@@ -31,6 +31,7 @@ putenv('ZFSM_TEST_PASSPHRASE=secret');
 $GLOBALS['zfsm_root'] = $work.'/root';
 mkdir($work.'/root/boot/config/plugins/zfs.master', 0700, true);
 mkdir($work.'/root/var/log', 0700, true);
+symlink('/proc', $work.'/root/proc');
 $pool = function($file, $lines) use ($work) { file_put_contents($work.'/pool/'.$file, $lines ? implode("\n", $lines)."\n" : ''); };
 $add = function($file, $lines) use ($work) { file_put_contents($work.'/pool/'.$file, implode("\n", $lines)."\n", FILE_APPEND); };
 $read = function($name) use ($work) { return is_file($work.'/'.$name) ? file($work.'/'.$name, FILE_IGNORE_NEW_LINES) : array(); };

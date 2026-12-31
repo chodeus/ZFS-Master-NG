@@ -8,8 +8,8 @@ function zfsmScheduleCopiesSaid($under, $made, $left, $reasons, $problems, $news
 }
 
 // Why a run did not copy some datasets, a sentence for each reason: those left out, those a switch holds, those waiting for their parent's
-// copy and the datasets whose Take Over they wait for, those held (zfsmArrayHold), the datasets not read.
-function zfsmScheduleCopiesReasons($again, $long, $waiting, $awaited, $held, $unread, $switched) {
+// copy and the datasets whose Take Over they wait for, those held (zfsmArrayHold), the datasets not read. $takes: its runs take a snapshot.
+function zfsmScheduleCopiesReasons($again, $long, $waiting, $awaited, $held, $unread, $switched, $takes = true) {
 	// After the switched ones when each that waits is one of them. The diagnostics hide its names: a new wording needs diagnostics_bundle_test.
 	$over = $awaited ? '; waiting for Take Over: '.zfsmKeepFirst($awaited, ', ') : '';
 	return array_values(array_filter(array(
@@ -17,7 +17,7 @@ function zfsmScheduleCopiesReasons($again, $long, $waiting, $awaited, $held, $un
 		$switched ? 'Not copied while part of a switch to an older snapshot, until each is switched back or made permanent '.zfsmScheduleNamesSaid($switched).($waiting ? '' : $over) : '',
 		$long ? 'Left out, because the names of each and its copy are too long for a bookmark '.zfsmScheduleNamesSaid($long) : '',
 		$waiting ? 'Not copied yet, because the copy of the dataset above each is missing '.zfsmScheduleNamesSaid($waiting).$over : '',
-		$held ? 'Snapshot taken, not sent while a parity operation runs; the first run after the check sends the changes '.zfsmScheduleNamesSaid($held) : '',
+		$held ? ($takes ? 'Snapshot taken, not' : 'Not').' sent while a parity operation runs; the first run after the check sends the changes '.zfsmScheduleNamesSaid($held) : '',
 		$unread !== '' ? 'Not every dataset could be read: '.$unread : ''), 'strlen'));
 }
 

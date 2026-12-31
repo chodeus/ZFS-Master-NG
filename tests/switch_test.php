@@ -31,6 +31,7 @@ putenv('ZFSM_TEST_CALL_LOG='.$work.'/calls.log');
 $GLOBALS['zfsm_root'] = $work.'/root';
 mkdir($work.'/root/boot/config/plugins/zfs.master', 0700, true);
 mkdir($work.'/root/var/log', 0700, true);
+symlink('/proc', $work.'/root/proc');
 $pool = function($file, $lines) use ($work) { file_put_contents($work.'/pool/'.$file, $lines ? implode("\n", $lines)."\n" : ''); };
 $add = function($file, $lines) use ($work) { file_put_contents($work.'/pool/'.$file, implode("\n", $lines)."\n", FILE_APPEND); };
 $read = function($name) use ($work) { return is_file($work.'/'.$name) ? file($work.'/'.$name, FILE_IGNORE_NEW_LINES) : array(); };
@@ -56,11 +57,11 @@ unset($plan['token']);
 same(array('error' => '', 'dataset' => 'tank/data', 'aside' => "tank/data-switched-$day-2", 'switched' => array('tank/data', 'tank/data/kid', 'tank/data/kid/deep'),
 	'across' => array('tank/data/layer' => 'mounted legacy', 'tank/data/nob' => 'no snapshot b', 'tank/data/nob/under' => 'a dataset above it is left out', 'tank/data/shut' => 'locked', 'tank/data/vol' => 'a volume'),
 	'props' => array('tank/data' => array('compression' => 'zstd', 'zfs.master:takeover' => '1690000000'), 'tank/data/kid' => array('recordsize' => '1048576'), 'tank/data/kid/deep' => array()),
-	'mounted' => array('tank/data', 'tank/data/kid', 'tank/data/kid/deep', 'tank/data/nob', 'tank/data/nob/under'), 'key' => '', 'keyed' => array(), 'sharing' => array()), $plan, 'the plan of a switch of tank/data to b');
+	'mounted' => array('tank/data', 'tank/data/kid', 'tank/data/kid/deep', 'tank/data/nob', 'tank/data/nob/under'), 'key' => '', 'keyed' => array(), 'sharing' => array(), 'tops' => array('tank/data'), 'used' => '', 'stops' => array()), $plan, 'the plan of a switch of tank/data to b');
 same(array(1, array()), array(preg_match('/^[0-9a-f]{64}$/', $token), array_values(preg_grep('/^(?!list |get )/', $read('calls.log')))), 'a token, and zfs only read');
 // The review: the plan but the properties, the mounts and what in it uses its key, which stay in the backend; its token is the plan's, the same on each read of the same pool.
 $review = zfsmSwitchReview('tank/data@b', $now);
-same(array(array('error', 'dataset', 'aside', 'switched', 'across', 'key', 'sharing', 'token'), $token), array(array_keys($review), $review['token']), 'the review has no properties');
+same(array(array('error', 'dataset', 'aside', 'switched', 'across', 'key', 'sharing', 'token', 'stop', 'vms', 'vm_seconds'), $token), array(array_keys($review), $review['token']), 'the review has no properties');
 // The token binds what the review showed: which go back, which move across, and the aside's name.
 mkdir(ZFSM_PREVIEW_ROOT."/tank/data-switched-$day-2", 0700, true);
 same("tank/data-switched-$day-3", zfsmSwitchPlan('tank/data@b', $now)['aside'], 'a path in use under the previews: the next name');
@@ -156,6 +157,12 @@ same("tank/data is in use, and a switch unmounts it and each below it. Using it 
 proc_terminate($sleeper);
 proc_close($sleeper);
 same('', $refused('tank/data@b'), 'and once it is not');
+$add('datasets', array("tank/data/vol\tvolume"));
+mkdir($work.'/root/dev/zvol/tank/data', 0700, true);
+symlink('../../../zd16', $work.'/root/dev/zvol/tank/data/vol');
+mkdir($work.'/root/sys/class/block/zd16/holders/md1', 0700, true);
+same(array(array('/dev/zd16 is open as /dev/md1'), ''), array(zfsmDatasetUsers('tank/data'), $refused('tank/data@b')), 'nor by a volume in use, which moves');
+exec('rm -r '.escapeshellarg($work.'/root/sys/class/block/zd16').' '.escapeshellarg($work.'/root/dev/zvol'));
 $unset('tank/data', 'mountpoint');
 
 // Promote refuses an aside and each inside it, whose older snapshots the switched dataset holds; not a switched one.
@@ -373,9 +380,16 @@ $pid = proc_get_status($sleeper)['pid'];
 putenv('ZFSM_TEST_RENAME_FAIL=tank/data/nob');
 $why = zfsmSwitchSteps(array(array('run' => array('rename', 'tank/data/nob', 'tank/data/nob2'))), array(), array('folders' => array(), 'mounted' => array(), 'back' => ''));
 putenv('ZFSM_TEST_RENAME_FAIL');
+putenv('ZFSM_TEST_UNMOUNT_FAIL=tank/data/nob');
+$note = zfsmSwitchUndo(array(array('run' => array('unmount', 'tank/data/nob'), 'input' => null, 'left' => 'Left')), 'Why', array('folders' => array(), 'mounted' => array(), 'back' => ''));
+$over = array();
+$went = zfsmSwitchSteps(array(array('run' => array('unmount', 'tank/data/nob'), 'left' => 'Left')), array(), array('folders' => array(), 'mounted' => array(), 'back' => ''), $over);
+putenv('ZFSM_TEST_UNMOUNT_FAIL');
 proc_terminate($sleeper);
 proc_close($sleeper);
-same("cannot rename 'tank/data/nob': dataset is busy. Using it now: process sleep (pid $pid) is using $work/nobplace. Nothing was switched", $why, 'busy: who uses the step\'s dataset');
+same("Why. Nothing was switched. Left: cannot unmount '/mnt/tank/data/nob': pool or dataset is busy. Using it now: process sleep (pid $pid) is using $work/nobplace.", $note, 'what an undo leaves: who uses it');
+same(array('', array("Left: cannot unmount '/mnt/tank/data/nob': pool or dataset is busy. Using it now: process sleep (pid $pid) is using $work/nobplace.")), array($went, $over), 'and what a switch that goes on leaves: nothing to try again');
+same("cannot rename 'tank/data/nob': dataset is busy. Using it now: process sleep (pid $pid) is using $work/nobplace. Stop what uses it, then try again. Nothing was switched", $why, 'busy: who uses the step\'s dataset');
 // An undo that fails stops the rest, and is named: a rename's by the dataset it would move.
 foreach (array('ZFSM_TEST_DESTROY_FAIL=tank/data' => "tank/data (zfs destroy: cannot destroy 'tank/data': Input/output error)",
 	"ZFSM_TEST_RENAME_FAIL=$aside" => "$aside (zfs rename: cannot rename '$aside': dataset is busy)") as $env => $stopped) {

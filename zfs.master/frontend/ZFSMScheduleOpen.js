@@ -21,7 +21,7 @@ function scheduleDataset(zdataset, typed = [], closed = () => {}) {
 			didOpen: (popup) => {
 				zfsmScheduleDialogCarry(popup, typed);
 				// Only with a server to pick is there a Server select.
-				['#zfsm-schedules-every', '#zfsm-copies-every', '#zfsm-copies-server'].forEach(id => {
+				['#zfsm-schedules-every', '#zfsm-schedules-convert', '#zfsm-copies-every', '#zfsm-copies-sends', '#zfsm-copies-server'].forEach(id => {
 					const field = popup.querySelector(id);
 					if (field) field.addEventListener('change', () => zfsmScheduleDialogSync(popup, preview.copies.hosts));
 				});
@@ -42,13 +42,34 @@ function scheduleDataset(zdataset, typed = [], closed = () => {}) {
 		}).then((result) => {
 			// No dismiss: one of its dialogs, which goes back to Schedules, or Schedules opened again took its place.
 			if (!result.isConfirmed) return result.dismiss && closed();
-			zfsmFetchReview(zfsmAdminUrl, $.extend({cmd: 'scheduledataset', zdataset: zdataset}, result.value), function(answer) {
+			// Schedules again, with what Save had.
+			const back = () => scheduleDataset(zdataset, sent, closed);
+			scheduleConvertReview(zdataset, zfsmScheduleConvertAsks(result.value, preview), result.value, back, agreed => zfsmFetchReview(zfsmAdminUrl, $.extend({cmd: 'scheduledataset', zdataset: zdataset}, result.value, agreed), function(answer) {
 				const text = [answer.said, answer.error].filter(Boolean).join('. ') || 'The answer could not be read.';
 				Swal2.fire({title: 'Schedules Result', icon: answer.error || !answer.said ? 'error' : 'info', html: zfsmEscape(text)})
-					.then(shut => zfsmScheduleRefused(answer) && (shut.isConfirmed || shut.dismiss) ? scheduleDataset(zdataset, sent, closed) : closed());
-			}, ' Reload the page and open Schedules to see what was saved.');
+					.then(shut => zfsmScheduleRefused(answer) && (shut.isConfirmed || shut.dismiss) ? back() : closed());
+			}, ' Reload the page and open Schedules to see what was saved.'));
 		});
 	}, '');
+}
+
+// save gets what the review of Convert New Folders as choices have it adds to Save, {} when it needs none (asked: zfsmScheduleConvertAsks);
+// back runs when it is not agreed to.
+function scheduleConvertReview(zdataset, asked, choices, back, save) {
+	if (!asked) return save({});
+	const title = '<strong>Convert New Folders<br>'+zfsmEscape(zdataset)+'</strong>';
+	zfsmFetchReview(zfsmAdminUrl, {cmd: 'previewscheduleconvert', zdataset: zdataset, convert_out: choices.convert_out, convert_vms: choices.convert_vms}, function(review) {
+		Swal2.fire({
+			title: title,
+			icon: review.error ? 'error' : 'warning',
+			html: review.error ? zfsmEscape(review.error) : zfsmScheduleConvertHtml(zdataset, review),
+			...(zfsmScheduleConvertVms(review) ? zfsmTickFirst('I accept this risk. Shut down the VMs that use a folder each time') : {}),
+			showConfirmButton: !review.error,
+			confirmButtonText: 'Save',
+			showCancelButton: true,
+			cancelButtonText: 'Back'
+		}).then(result => result.isConfirmed ? save({reviewed: '1', turns_on: review.turns_on}) : back());
+	}, ' Nothing was saved.');
 }
 
 // Whether a Save's answer (zfsmScheduleSavedJson) says nothing was saved, so its dialog opens again with what was typed. One with no answer
@@ -57,23 +78,28 @@ function zfsmScheduleRefused(answer) {
 	return Boolean(answer.error) && !answer.schedules_html && !answer.unread;
 }
 
-// back opens Schedules again after.
+// back opens Schedules again after. A copy Syncoid made that would stay for want of Replication (preview.unset): setting that is the first button.
 function takeOverDataset(zdataset, back) {
 	const title = '<strong>Take over '+zfsmEscape(zdataset)+'?</strong>';
 	zfsmFetchReview(zfsmAdminUrl, {cmd: 'previewtakeover', zdataset: zdataset}, function(preview) {
+		const unset = preview.can_proceed === true && Boolean(preview.unset);
 		Swal2.fire({
 			title: title,
 			icon: preview.can_proceed === true ? 'warning' : 'error',
 			html: zfsmTakeOverHtml(zdataset, preview),
 			showConfirmButton: preview.can_proceed === true,
-			confirmButtonText: 'Take Over',
+			confirmButtonText: unset ? 'Set Replication First' : 'Take Over',
+			showDenyButton: unset,
+			denyButtonText: 'Take Over Without It',
 			showCancelButton: true
 		}).then((result) => {
-			if (!result.isConfirmed) return back();
+			if (!(unset ? result.isDenied : result.isConfirmed)) return back();
 			zfsmFetchReview(zfsmAdminUrl, {cmd: 'takeover', zdataset: zdataset, plan: preview.plan}, function(answer) {
-				if (answer.said && !answer.error) return back();
+				// The first time, Schedules' warning goes; again, nothing there changes, so what moved is said.
+				if (answer.said && !answer.error && !preview.again) return back();
 				// Taken over, but a copy did not move: said as a warning.
-				Swal2.fire({title: title, icon: answer.said ? 'warning' : 'error', html: zfsmTakeOverHtml(zdataset, {error: answer.error, said: answer.said})}).then(back);
+				const icon = !answer.said ? 'error' : answer.error ? 'warning' : 'success';
+				Swal2.fire({title: title, icon: icon, html: zfsmTakeOverHtml(zdataset, {error: answer.error || answer.said, said: answer.said})}).then(back);
 			}, '');
 		});
 	});

@@ -7,8 +7,10 @@ require_once __DIR__.'/ZFSMKeep.php';
 require_once __DIR__.'/ZFSMSnapshotNotes.php';
 require_once __DIR__.'/ZFSMScheduleSnapshot.php';
 require_once __DIR__.'/ZFSMScheduleCommands.php';
+require_once __DIR__.'/ZFSMScheduleConvert.php';
 require_once __DIR__.'/ZFSMPreview.php';
 require_once __DIR__.'/ZFSMSwitch.php';
+require_once __DIR__.'/ZFSMSwitchUse.php';
 require_once __DIR__.'/ZFSMSwitchSteps.php';
 require_once __DIR__.'/ZFSMSwitchBack.php';
 require_once __DIR__.'/ZFSMSwitchPermanent.php';
@@ -33,6 +35,7 @@ require_once __DIR__.'/ZFSMScheduleTakeOverHosts.php';
 require_once __DIR__.'/ZFSMScheduleTakeOverSettle.php';
 require_once __DIR__.'/ZFSMScheduleTakeOverKeep.php';
 require_once __DIR__.'/ZFSMScheduleKeep.php';
+require_once __DIR__.'/ZFSMScheduleSends.php';
 require_once __DIR__.'/ZFSMKeepShown.php';
 require_once __DIR__.'/ZFSMScheduleRepeat.php';
 require_once __DIR__.'/ZFSMScheduleHtml.php';
@@ -82,8 +85,8 @@ function zfsmScheduleValid($job) {
 	if (!is_array($job) || !zfsmScheduleId($job['id'] ?? null)) return false;
 	if (zfsmScheduleFolders($job)) $what = zfsmScheduleFolderValid($job);
 	else $what = ($job['dest'] ?? null) === '' ? zfsmScheduleSnapshotValid($job) : (zfsmScheduleCopiesUnder($job) ? zfsmScheduleCopiesValid($job) : zfsmScheduleCopyValid($job) && zfsmScheduleRepeats($job['every'] ?? null));
-	return $what && zfsmScheduleTimeValid($job) && zfsmKeepValid($job['keep'] ?? 0) && zfsmScheduleCopyKeepsValid($job) && zfsmScheduleTicksValid($job)
-		&& zfsmScheduleLeaveOutValid($job) && zfsmScheduleNoteValid($job) && zfsmScheduleCommandsValid($job);
+	return $what && zfsmScheduleTimeValid($job) && zfsmKeepValid($job['keep'] ?? 0) && zfsmScheduleCopyKeepsValid($job) && zfsmScheduleSendsValid($job) && zfsmScheduleTicksValid($job)
+		&& zfsmScheduleLeaveOutValid($job) && zfsmScheduleNoteValid($job) && zfsmScheduleCommandsValid($job) && zfsmScheduleConvertValid($job);
 }
 
 function zfsmScheduleTicksValid($job) {
@@ -236,9 +239,14 @@ function zfsmScheduleShare($a, $b, $jobs) {
 	return $a['dataset'] === $b['dataset'] || $in($a, $b) || $in($b, $a);
 }
 
-// Whether $job's runs name their snapshots by Snapshots Pattern; folder copies give theirs one name of their own.
+// Whether $job's runs take snapshots named by Snapshots Pattern; folder copies give theirs one name of their own, and Sends' 'newest' takes none.
 function zfsmSchedulePatterned($job) {
-	return !zfsmScheduleFolders($job);
+	return !zfsmScheduleFolders($job) && ($job['sends'] ?? '') !== 'newest';
+}
+
+// Why Snapshots Pattern gives $job's runs a name ZFS refuses (zfsmNewSnapshotNamesWhy); '' when not, and for runs that use none.
+function zfsmSchedulePatternWhy($job, $cfg, $now) {
+	return zfsmSchedulePatterned($job) ? zfsmNewSnapshotNamesWhy($cfg, $now) : '';
 }
 
 // What a schedule does, inside a sentence.
@@ -353,7 +361,7 @@ function zfsmScheduleKeepText($job) {
 	$kept = zfsmKeepWords($job['keep']);
 	if (zfsmScheduleSnapshotsOnly($job)) return $kept !== '' ? 'keeps '.$kept.' of each dataset\'s scheduled snapshots' : 'keeps all it takes';
 	$of = zfsmScheduleCopiesUnder($job) ? ' of the snapshots of each dataset it copies' : ' of its snapshots';
-	return ($kept !== '' ? 'keeps '.$kept.$of : 'keeps all its snapshots').zfsmScheduleCopyKeepsText($job);
+	return zfsmScheduleSendsText($job, $kept !== '' ? 'keeps '.$kept.$of : 'keeps all its snapshots').zfsmScheduleCopyKeepsText($job);
 }
 
 // The page's $time ('13:30') and $days ('1,3,5'; 0 is Sunday) as a schedule's minute, hour and days: -1 and none when unread. For
@@ -367,7 +375,7 @@ function zfsmScheduleAt($every, $time, $days) {
 	return array('minute' => $at[0], 'hour' => $at[1], 'days' => $days);
 }
 
-// What the user fixes for $job to make a schedule: a Repeat the page no longer offers, else each wrong time, days, Keep, Copy Keeps,
+// What the user fixes for $job to make a schedule: a Repeat the page no longer offers, else each wrong time, days, Keep, Sends, Copy Keeps,
 // Leave Out, Note or command, else the copy's name; '' when it makes one.
 function zfsmScheduleWrong($job) {
 	if (!zfsmScheduleRepeats($job['every'])) return 'Repeat has no such choice now; reload the page and pick again';
@@ -376,8 +384,8 @@ function zfsmScheduleWrong($job) {
 	if (is_string($cron)) $fix[] = 'under Cron line, '.$cron;
 	if ($job['minute'] < 0) $fix[] = 'set the time it starts at';
 	if ($job['days'] === array()) $fix[] = 'tick at least one day';
-	if (!zfsmKeepValid($job['keep'])) $fix[] = 'under Snapshots to keep, '.zfsmKeepFix();
-	$parts = array(zfsmScheduleCopyKeepsWrong($job), zfsmScheduleLeaveOutWrong($job), zfsmScheduleNoteWrong($job), zfsmScheduleCommandsWrong($job));
+	if (!zfsmKeepValid($job['keep'])) $fix[] = 'under '.zfsmScheduleKeepName($job).', '.zfsmKeepFix();
+	$parts = array(zfsmScheduleSendsWrong($job), zfsmScheduleCopyKeepsWrong($job), zfsmScheduleLeaveOutWrong($job), zfsmScheduleNoteWrong($job), zfsmScheduleCommandsWrong($job));
 	$fix = array_merge($fix, array_values(array_filter($parts, 'strlen')));
 	if (isset($job['replace']) && !zfsmScheduleCopyKept($job)) $fix[] = 'Replace a copy that no longer matches is only for a copy on this server or a host';
 	if ($fix === array() && !zfsmScheduleValid($job)) $fix[] = 'give the copy a name as Replicate does';
@@ -391,13 +399,13 @@ function zfsmScheduleAdd($zdataset, $snapshot, $zdest, $server, $every, $time, $
 	$job = zfsmScheduleCopyKeepsSet(array('id' => '00000000', 'dataset' => $zdataset, 'dest' => $zdest, 'server' => $server, 'every' => $every) + zfsmScheduleAt($every, $time, $days)
 		+ array('keep' => $keep), $copy_keeps) + array_filter(array('decrypted' => ($choices['decrypt'] ?? false) === true, 'remake' => ($choices['remake'] ?? false) === true,
 		'replace' => ($choices['replace'] ?? false) === true));
+	$job = zfsmScheduleSendsSet($job, $choices['sends'] ?? '');
 	$wrong = zfsmScheduleWrong($job);
 	if ($wrong !== '') return zfsmFailure($zdataset, 'Nothing was scheduled: '.$wrong);
-	if ($snapshot !== '') return zfsmFailure($zdataset, 'Nothing was scheduled: a schedule takes a new snapshot each run, so pick Take one now');
-	$named = zfsmNewSnapshotNamesWhy($cfg, $now);
+	if ($snapshot !== '' && zfsmSchedulePatterned($job)) return zfsmFailure($zdataset, 'Nothing was scheduled: a schedule takes a new snapshot each run, so pick Take one now');
+	$named = zfsmSchedulePatternWhy($job, $cfg, $now);
 	if ($named !== '') return zfsmFailure($zdataset, 'Nothing was scheduled: '.$named);
-	$repeat = zfsmScheduleRepeatRead($zdataset, $cfg, ZFSM_SCHEDULE_COUNT_WAIT);
-	$not = zfsmScheduleSkippedText($repeat['warning']) ?: (string)$repeat['unread'];
+	$not = zfsmScheduleRepeatWhy($job, $cfg);
 	if ($not !== '') return zfsmFailure($zdataset, 'Nothing was scheduled: '.$not);
 	$read = zfsmScheduleRead();
 	if ($read === null) return zfsmFailure($zdataset, 'Nothing was scheduled: '.zfsmScheduleUnreadable());
@@ -407,11 +415,13 @@ function zfsmScheduleAdd($zdataset, $snapshot, $zdest, $server, $every, $time, $
 	$job['id'] = zfsmScheduleNewId($read['valid']);
 	$clash = zfsmScheduleClash($job, $read['valid'], $cfg, $now, true);
 	if ($clash !== '') return zfsmFailure($zdataset, 'Nothing was scheduled: '.$clash.'; add the time to it in Settings');
-	$started = zfsmStartReplicate($zdataset, '', $zdest, $cfg, $server, 0, $choices, $now);
-	if (!isset($started['succeeded'][$zdataset])) return zfsmFailure($zdataset, 'Nothing was scheduled: '.($started['failed'][$zdataset] ?? 'the first run did not start'));
+	$started = zfsmStartReplicate($zdataset, '', $zdest, $cfg, $server, 0, array('copy_keeps' => zfsmScheduleSendsKeeps($job)) + $choices, $now);
+	// A copy that holds the newest snapshot has nothing to get now, which is no reason not to schedule it.
+	$held = $started['held'] ?? false;
+	if (!isset($started['succeeded'][$zdataset]) && !$held) return zfsmFailure($zdataset, 'Nothing was scheduled: '.($started['failed'][$zdataset] ?? 'the first run did not start'));
 	$changed = zfsmScheduleChange(function($jobs) use (&$job) { return zfsmScheduleAddTo($jobs, $job); });
-	$said = $started['succeeded'][$zdataset];
-	if ($changed['why'] === '') return array('succeeded' => array($zdataset => $said.'. It runs again '.zfsmScheduleWhenNext($job, time())), 'failed' => array());
+	$said = $held ? 'Nothing was sent, as '.$started['failed'][$zdataset] : $started['succeeded'][$zdataset];
+	if ($changed['why'] === '') return array('succeeded' => array($zdataset => $said.($held ? '. It runs ' : '. It runs again ').zfsmScheduleWhenNext($job, time())), 'failed' => array());
 	return array('succeeded' => array($zdataset => $said), 'failed' => array($zdataset => ($changed['saved'] ? '' : 'It was not scheduled: ').$changed['why']));
 }
 

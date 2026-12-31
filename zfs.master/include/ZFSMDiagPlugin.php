@@ -240,9 +240,9 @@ function zfsmDiagCronLine($lines, $command) {
 	return (bool)preg_grep('~^\s*[^#\s].*plugins/zfs\.master/scripts/'.$command.'(\s|$)~', $lines);
 }
 
-// A schedule's keep (0: all), and its Copy Keeps when it has one.
+// A schedule's keep (0: all), its Copy Keeps when it has one, and its Sends.
 function zfsmDiagKeepCell($job) {
-	return $job['keep'].(isset($job['copy_keeps']) ? ', copy '.$job['copy_keeps'] : '');
+	return $job['keep'].(isset($job['copy_keeps']) ? ', copy '.$job['copy_keeps'] : '').(isset($job['sends']) ? ', sends '.$job['sends'] : '');
 }
 
 // Schedules of copies and of snapshots: Unraid builds the live crontab from schedules.cron, whose lines name only each schedule's id.
@@ -262,15 +262,15 @@ function zfsmDiagReplicaSchedules($ctx) {
 		$named = $job['server'] === '' || strpos($job['dest'], '/') !== false ? zfsmDiagNamed($job['dest']) : zfsmDiagToken($job['dest']);
 		$dest = $named.($job['server'] === '' ? '' : ' on server '.$job['server']);
 		$whose = $job['dataset'] === '' ? '(every dataset)' : zfsmDiagNamed($job['dataset']);
-		$commands = zfsmScheduleCommandsOf($job) ? ', with commands' : '';
-		$under = $job['every'] === 'none' ? '(no copies)' : zfsmDiagNamed(rtrim($job['dest'], '/')).'/ (each dataset under it'.$commands.')'.($job['server'] !== '' ? ' on server '.$job['server'] : '');
-		$what = zfsmScheduleCopiesUnder($job) ? array($whose, $under) : (zfsmScheduleSnapshotsOnly($job) ? array($whose, '(snapshots only'.$commands.')') : array(zfsmDiagNamed($job['dataset']), $dest));
+		$with = (zfsmScheduleCommandsOf($job) ? ', with commands' : '').(isset($job['convert']) ? ', converts new folders' : '').(isset($job['convert_vms']) ? ', shutting down VMs' : '').(empty($job['convert_out']) ? '' : ', names in Leave Out Folders: '.count($job['convert_out']));
+		$under = $job['every'] === 'none' ? '(no copies)' : zfsmDiagNamed(rtrim($job['dest'], '/')).'/ (each dataset under it'.$with.')'.($job['server'] !== '' ? ' on server '.$job['server'] : '');
+		$what = zfsmScheduleCopiesUnder($job) ? array($whose, $under) : (zfsmScheduleSnapshotsOnly($job) ? array($whose, '(snapshots only'.$with.')') : array(zfsmDiagNamed($job['dataset']), $dest));
 		// A folder's path alone in its field: the rewrite reads it to the tab.
 		$what = zfsmScheduleFolders($job) ? array($whose.' (folder copies, '.$job['folder'].zfsmReplicaTargetOn($job).')', $job['dest']) : $what;
 		$runs = zfsmScheduleTimed($job['every']);
 		$failures = zfsmScheduleProblems($job);
 		$last = zfsmScheduleLast($id);
-		$last = $last === null ? '(none since the server started)' : date('Y-m-d H:i', $last['at']).' '.ZFSM_SCHEDULE_LAST_SAID[$last['result']];
+		$last = $last === null ? '(none since the server started)' : date('Y-m-d H:i', $last['at']).' '.zfsmScheduleLastSaid($job, $last);
 		$rows .= implode("\t", array_merge(array($id), $what, array(zfsmScheduleWhen($job), zfsmDiagKeepCell($job), $failures, $last)))."\n";
 		$wrong = array(
 			'schedule '.$id.' has no line in the live crontab, so it does not run' => $runs && !$live_unread && !zfsmDiagCronLine($live, 'schedule\.php run '.$id),
@@ -286,7 +286,7 @@ function zfsmDiagReplicaSchedules($ctx) {
 	if ($unused > 0) zfsmDiagFinding($unused.' record(s) in schedules.json are not schedules the plugin can use');
 	$listed = $read === null ? ($unread ? zfsmDiagUnread('(schedules.json could not be read)') : '(schedules.json is not a list of schedules)') : ($rows !== '' ? $rows : '(none)');
 	return 'records in schedules.json the plugin does not use: '.$unused."\n".$covers."\n"
-		.zfsmDiagSection('schedules (id, dataset, copy, when, keep (0: all) and copy keeps if set, runs in a row with a problem, last run)', $listed)
+		.zfsmDiagSection('schedules (id, dataset, copy, when, keep (0: all), copy keeps and sends if set, runs in a row with a problem, last run)', $listed)
 		.zfsmDiagSection($cron, zfsmDiagFile($cron))
 		.zfsmDiagSection('their lines in the live crontab', $live_unread ? '(unreadable)' : ($live ? implode("\n", $live) : '(none)'));
 }

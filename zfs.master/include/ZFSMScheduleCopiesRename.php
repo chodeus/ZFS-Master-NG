@@ -11,20 +11,19 @@ function zfsmScheduleCopiesFit($names, $from, $to, $cfg) {
 	// A dataset a run leaves out (zfsmScheduleSkipped), there and once moved, needs no room; one whose row could not be read is
 	// checked. Read once a name is too long.
 	$rows = $moving = null;
-	$skipped = function($zdataset, $name) use (&$rows, &$moving, $cfg, $from, $to) {
+	$skipped = function($zdataset, $name, $copy) use (&$rows, &$moving, $cfg, $from, $to) {
 		if ($rows === null) {
 			$rows = zfsmScheduleListed(zfsmScheduleCoverRead($cfg, ZFSM_SCHEDULE_COVER_WAIT, array('-r', $from)))[0];
 			$moving = zfsmScheduleCopiesMoving($from, $to);
 		}
 		if (!isset($rows[$name])) return false;
-		return zfsmScheduleSkipped($zdataset, $zdataset === $name ? $rows[$name] : zfsmScheduleCopiesMovedRow($rows[$name], $name, $from, ...$moving)) !== '';
+		return zfsmScheduleSkipped($zdataset, zfsmScheduleSendsRow($copy, $zdataset === $name ? $rows[$name] : zfsmScheduleCopiesMovedRow($rows[$name], $name, $from, ...$moving))) !== '';
 	};
 	// A trusted server's area, part of a copy's name there, is not counted: only that server can say it, as it does to a run.
 	$roomless = function($zdataset, $jobs, $name) use ($snapshot, $skipped) {
-		$copies = array_filter(zfsmScheduleCopiesBookmarked($zdataset, $jobs), function($copy) use ($zdataset, $snapshot) {
-			return !zfsmReplicaBookmarkFits($zdataset, zfsmReplicaTargetMark($copy, $copy['dest']), $snapshot);
+		return array_filter(zfsmScheduleCopiesBookmarked($zdataset, $jobs), function($copy) use ($zdataset, $snapshot, $skipped, $name) {
+			return !zfsmReplicaBookmarkFits($zdataset, zfsmReplicaTargetMark($copy, $copy['dest']), $snapshot) && !$skipped($zdataset, $name, $copy);
 		});
-		return $copies === array() || $skipped($zdataset, $name) ? array() : $copies;
 	};
 	$after = zfsmScheduleCopiesAfterMove($read['valid'], zfsmScheduleOwnMoved($read['valid'], $from, $to), $from, $to);
 	foreach ($names as $name) {
@@ -38,16 +37,16 @@ function zfsmScheduleCopiesFit($names, $from, $to, $cfg) {
 	return '';
 }
 
-// The copies of $zdataset that $jobs keep a bookmark on it for, each array('server', 'dest'): its Copy Under's as 'under', unless no run
+// The copies of $zdataset that $jobs keep a bookmark on it for, each array('server', 'dest', 'sends'): its Copy Under's as 'under', unless no run
 // makes it (None, in the pool, Leave Out), and each repeat set in Replicate of it, by id.
 function zfsmScheduleCopiesBookmarked($zdataset, $jobs) {
 	$under = zfsmScheduleFollowed($zdataset, $jobs, 'zfsmScheduleCopiesUnder');
 	$copies = array();
 	if ($under !== null && zfsmScheduleRepeats($under['every']) && !zfsmScheduleCopiesInPool($under, $zdataset) && zfsmScheduleLeaveOutBy($under, $zdataset) === null) {
-		$copies['under'] = array('server' => $under['server'], 'dest' => zfsmScheduleCopiesDest($under, $zdataset));
+		$copies['under'] = array('server' => $under['server'], 'dest' => zfsmScheduleCopiesDest($under, $zdataset), 'sends' => $under['sends'] ?? '');
 	}
 	foreach ($jobs as $id => $job) {
-		if (!zfsmScheduleCovers($job) && $job['dataset'] === $zdataset) $copies[$id] = array('server' => $job['server'], 'dest' => $job['dest']);
+		if (!zfsmScheduleCovers($job) && $job['dataset'] === $zdataset) $copies[$id] = array('server' => $job['server'], 'dest' => $job['dest'], 'sends' => $job['sends'] ?? '');
 	}
 	return $copies;
 }

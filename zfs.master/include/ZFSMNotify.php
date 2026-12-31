@@ -13,13 +13,14 @@ define('ZFSM_NOTIFY_GUIDES', array(
 	'/The bookmark for the next run could not be made: /' => 'no-bookmark-for-the-next-run',
 	'/The copy still has the mark of the empty dataset it replaced: /' => 'the-copy-still-has-the-holder-mark',
 	'/The snapshot it carries on from could not be held: |Whether it can carry on from where it stopped could not be read| holds a part-received replication that can.t be resumed | holds a stopped replication that can.t carry on: /' => 'a-stopped-replication-that-cant-carry-on',
-	'/(?:Keep|Keep Replicas|Copy Keeps) could not (?:remove |read the snapshots of )/' => 'keep-could-not-remove-a-snapshot',
+	'/(?:Keep|Keep Replicas) could not (?:remove |read the snapshots of )/' => 'keep-could-not-remove-a-snapshot',
 	'/A hold for this copy may still be on /' => 'a-hold-is-still-on-snapshots',
 	// A Replicate Every Dataset run's line when a part follows its count: one link for all its parts.
 	'/^Scheduled copies under [^\n]*? dataset\(s\) copied(?:, \d+ left out by Leave Out)?\. /m' => 'scheduled-copies',
 	'/ could not be read as a list of schedules\. No schedule runs /' => 'the-schedules-file-cant-be-read',
 	'/ is an empty dataset that holds the copies below it\. /' => 'an-empty-dataset-holds-the-copies-below-it',
 	'/ has been modified\. The copy changed after its newest snapshot/' => 'the-copy-changed-after-its-newest-snapshot',
+	'/^Rewrite of [^\n]+? rewritten, \d+ files? or folders? not[:.] /m' => 'files-not-rewritten',
 	// Replicate's refusals that its dialog guides (zfsmReplicaRefusal); replicate_test checks each against its guide.
 	'/This server has no key yet, or its RAM copy could not be made/' => 'no-key-or-the-key-could-not-be-used',
 	'/This server does not accept replicas from this key/' => 'copies-not-accepted',

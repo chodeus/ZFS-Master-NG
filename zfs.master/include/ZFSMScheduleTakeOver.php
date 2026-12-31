@@ -18,48 +18,116 @@ function zfsmTakeOverLiftsListed($zdataset, $listed) {
 	return $row !== null && zfsmTakeOverLifts($zdataset, $row);
 }
 
-// Whether $zdataset, listed as $row, waits for Take Over under its own schedule $job (zfsmScheduleFollowed's): Take Over may move a copy Syncoid
-// made here to that place, so a run here leaves it free (zfsmScheduleCopiesComing). Not one only a schedule above it covers.
-function zfsmTakeOverAwaited($zdataset, $row, $job) {
-	return ($job['dataset'] ?? null) === $zdataset && zfsmTakeOverLifts($zdataset, $row);
+// What to do about a dataset's own schedule whose runs skip it, as its run says it; $lifts: zfsmTakeOverLifts of it.
+function zfsmTakeOverFix($lifts) {
+	return ($lifts ? 'Take it over in its Schedules, or remove' : 'Remove').' its schedule in Settings';
 }
 
-// $row (zfsmScheduleListed's) as it lists once taken over: theirs no longer count.
+// Whether $zdataset, listed as $row (zfsmScheduleListed), was taken over, itself or with one above it, and nothing leaves it out now.
+function zfsmTakeOverTaken($zdataset, $row) {
+	return $row[5] && zfsmScheduleSkipped($zdataset, $row) === '';
+}
+
+// Whether $zdataset was taken over after $base was taken, the one of its marks that a copy's newest snapshot came from (null: none): that copy is as Take Over saw it.
+function zfsmTakeOverSaw($zdataset, $base) {
+	if ($base === null) return false;
+	$read = function($property, $name) {
+		$result = runProcess('zfs', array('get', '-H', '-p', '-o', 'value', $property, $name));
+		return ($result['code'] ?? 1) === 0 && ctype_digit(trim($result['output'])) ? (int)$result['output'] : null;
+	};
+	$taken = $read('creation', $base['name']);
+	return $taken !== null && $taken <= ($read(ZFSM_TAKE_OVER_MARK, $zdataset) ?? 0);
+}
+
+// Whether Schedules offers Take Over again for $zdataset, listed as $row: it was taken over and a schedule copies it, so a copy Syncoid made may have
+// stayed behind, or its snapshots in another Keep.
+function zfsmTakeOverOffered($zdataset, $row, $jobs, $name) {
+	return zfsmTakeOverTaken($zdataset, $row) && zfsmTakeOverCopiers($zdataset, $row, $jobs, $name) !== array();
+}
+
+// Where $jobs copy $zdataset, listed as $row, once taken over, with a snapshot named $name: array(server, where) when that is here or on a ZFS host,
+// where Take Over can move a copy Syncoid made; null otherwise.
+function zfsmTakeOverTo($zdataset, $row, $jobs, $name) {
+	$job = zfsmScheduleFollowed($zdataset, $jobs, 'zfsmScheduleCopiesUnder');
+	$place = $job === null ? null : zfsmTakeOverMovePlace($zdataset, $row, $jobs, $name, $job['server']);
+	return is_array($place) && ($job['server'] === '' || zfsmScheduleCopiesHost($job) === true) ? array($job['server'], $place[0]) : null;
+}
+
+// Whether $zdataset, listed as $row, waits for Take Over under its own schedule $job (zfsmScheduleFollowed's): Take Over may move a copy Syncoid
+// made here to that place, so a run here leaves it free (zfsmScheduleCopiesComing). Not one only a schedule above it covers, nor one $job copies now.
+function zfsmTakeOverAwaited($zdataset, $row, $job) {
+	return ($job['dataset'] ?? null) === $zdataset && zfsmTakeOverLifts($zdataset, zfsmScheduleSendsRow($job, $row));
+}
+
+// $row (zfsmScheduleListed's) as it lists once taken over: theirs no longer count (zfsmScheduleSendsRow's too).
 function zfsmTakeOverRow($row) {
 	return array_replace($row, array(2 => false));
 }
 
 // Take Over's review of $zdataset (zfsmTakeOverCopies, zfsmTakeOverKeep, zfsmTakeOverMoving), its moves by server ('moving'), with 'plan', a digest of
-// all it changes; else 'error'. $leftovers: zfsmTakeOverKeep's tags, kept off the page for zfsmTakeOver.
+// all it changes; else 'error', as with nothing left to change 'again'. 'marks': those it sets the mark on. $leftovers: zfsmTakeOverKeep's tags, kept off the page for zfsmTakeOver.
 function zfsmTakeOverPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT, &$leftovers = array()) {
 	if (!zfsmValidDatasetName($zdataset)) return array('can_proceed' => false, 'error' => 'Invalid dataset name');
 	$listed = zfsmScheduleCoverRead($cfg, $wait, array('-r', $zdataset));
 	list($rows, $errors) = zfsmScheduleListed($listed);
 	$row = $rows[$zdataset] ?? null;
-	if ($row === null) $not = zfsmScheduleSnapshotNot($zdataset, $listed);
-	elseif (($listed['code'] ?? 1) !== 0) $not = $zdataset.' and the datasets below it could not all be read: '.zfsmScheduleUnreadWhy($errors, $listed);
-	elseif (!zfsmTakeOverLifts($zdataset, $row)) $not = zfsmScheduleSkipped($zdataset, zfsmTakeOverRow($row)) ?: 'No Sanoid or Syncoid snapshots leave '.$zdataset.' out, so there is nothing to take over';
-	else $not = zfsmUserScriptsRunning(explode('/', $zdataset)[0]);
+	$again = $row !== null && zfsmTakeOverTaken($zdataset, $row);
+	$not = zfsmTakeOverNot($zdataset, $row, $again, $errors, $listed);
 	if ($not !== '') return array('can_proceed' => false, 'error' => $not);
 	$found = zfsmTakeOverCopies($zdataset, $rows, zfsmScheduleOwnPrefix($listed), $wait);
 	if (is_string($found)) return array('can_proceed' => false, 'error' => $found);
 	list($copies, $all, $seen) = $found;
-	$below = $read_only = array();
-	foreach ($rows as $name => $row) {
-		if ($name === $zdataset) continue;
-		if (isset($copies[$name])) $read_only[$name] = $name.' (a copy of '.$copies[$name].')';
-		elseif (zfsmTakeOverLifts($name, $row)) $below[] = $name;
-	}
-	$datasets = array_merge(array($zdataset), $below);
-	$keep = zfsmTakeOverKeep($listed, $rows, $datasets);
+	list($below, $taken, $read_only) = zfsmTakeOverBelowOf($zdataset, $rows, $copies);
+	$marks = array_merge(array($zdataset), $below);
+	// The first time not those taken over before: a ZFS host only they use, off now, would refuse it.
+	$datasets = $again ? array_merge($marks, $taken) : $marks;
+	$keep = zfsmTakeOverKeep($listed, $rows, $datasets, zfsmTakeOverHeld($all, $seen));
 	if (is_string($keep)) return array('can_proceed' => false, 'error' => $keep);
 	list($leftovers, $keep) = $keep;
 	$moving = zfsmTakeOverMoving($all, $seen, $rows, $datasets, $cfg, zfsmScheduleOwnPrefix($listed));
 	if (is_string($moving)) return array('can_proceed' => false, 'error' => $moving);
 	$moves = array_filter(array_map(function($plan) { return $plan[0]; }, $moving));
-	return array('can_proceed' => true, 'below' => zfsmKeepFirst($below, ', '), 'datasets' => $datasets,
-		'read_only' => zfsmKeepFirst(array_values($read_only), ', '), 'copies' => array_keys($read_only), 'keep' => $keep) + zfsmTakeOverPlansSaid($moving, $cfg)
-		+ array('moving' => $moves, 'plan' => hash('sha256', serialize(array($datasets, array_keys($read_only), $moves, array_column($leftovers, 0)))));
+	$said = zfsmTakeOverPlansSaid($moving, $cfg);
+	if ($again && !$below && !$read_only && !zfsmTakeOverStirs($moves)) {
+		$elsewhere = zfsmTakeOverKeepElsewhere($leftovers);
+		if ($elsewhere !== true) return array('can_proceed' => false, 'error' => $elsewhere ?: zfsmTakeOverNoneLeft($zdataset, $said));
+	}
+	return array('can_proceed' => true, 'again' => $again, 'below' => zfsmKeepFirst($below, ', '), 'datasets' => $datasets, 'marks' => $marks,
+		'read_only' => zfsmKeepFirst(array_values($read_only), ', '), 'copies' => array_keys($read_only), 'keep' => $keep) + $said
+		+ array('moving' => $moves, 'plan' => hash('sha256', serialize(array($datasets, $marks, array_keys($read_only), $moves, array_column($leftovers, 0)))));
+}
+
+// Why $zdataset, listed as $row, can't be taken over now, or not $again when it was before ($errors, $listed: zfsmTakeOverPreview's); '' when it can.
+function zfsmTakeOverNot($zdataset, $row, $again, $errors, $listed) {
+	if ($row === null) return zfsmScheduleSnapshotNot($zdataset, $listed);
+	if (($listed['code'] ?? 1) !== 0) return $zdataset.' and the datasets below it could not all be read: '.zfsmScheduleUnreadWhy($errors, $listed);
+	if (!$again && !zfsmTakeOverLifts($zdataset, $row)) return zfsmScheduleSkipped($zdataset, zfsmTakeOverRow($row)) ?: 'No Sanoid or Syncoid snapshots leave '.$zdataset.' out, so there is nothing to take over';
+	return zfsmUserScriptsRunning(explode('/', $zdataset)[0]);
+}
+
+// Those below $zdataset, listed as $rows: array(those Take Over lifts, those taken over before, those of $copies (copy => source) => as the review names each).
+function zfsmTakeOverBelowOf($zdataset, $rows, $copies) {
+	$below = $taken = $read_only = array();
+	foreach ($rows as $name => $row) {
+		if ($name === $zdataset) continue;
+		if (isset($copies[$name])) $read_only[$name] = $name.' (a copy of '.$copies[$name].')';
+		elseif (zfsmTakeOverLifts($name, $row)) $below[] = $name;
+		elseif (zfsmTakeOverTaken($name, $row)) $taken[] = $name;
+	}
+	return array($below, $taken, $read_only);
+}
+
+// Whether $moves (zfsmTakeOverPreview's 'moving') change a copy: one where the scheduled copies go already, unchanged, unmounted and Read Only, needs nothing.
+function zfsmTakeOverStirs($moves) {
+	foreach ($moves as $copies) foreach ($copies as $copy => $move) if ($copy !== $move[1] || $move[5] || $move[6]) return true;
+	return false;
+}
+
+// Why $zdataset, taken over before, can't be again now: each copy that stays and why ($said: zfsmTakeOverPlansSaid's), or nothing is left to do.
+function zfsmTakeOverNoneLeft($zdataset, $said) {
+	if ($said['stays'] === '' && $said['unset'] === '') return 'No backup Syncoid made of '.$zdataset.' or those below it is left to move, and no Sanoid or Syncoid snapshot there has to join another Keep, so there is nothing to take over again';
+	return 'Taking '.$zdataset.' over again would change nothing now'
+		.($said['stays'] !== '' ? '. These stay where they are: '.$said['stays'] : '').($said['unset'] !== '' ? '. These stay until Replication copies their datasets: '.$said['unset'] : '');
 }
 
 // The copies Syncoid made below $zdataset (listed as $rows), not Read Only yet => source, with every copy read and zfsmTakeOverSeen's; or why not:
@@ -138,7 +206,7 @@ function zfsmTakeOverMarked($zdataset, $preview, $leftovers, $cfg) {
 	list($moved, $failed) = $error === '' ? zfsmTakeOverMovesAll($preview['moving'], $preview['datasets'], $cfg) : array(array(), array());
 	if ($error === '') {
 		// zfs sets each it can, so some may be marked when it fails.
-		$set = runProcess('zfs', array_merge(array('set', ZFSM_TAKE_OVER_MARK.'='.time()), $preview['datasets']));
+		$set = runProcess('zfs', array_merge(array('set', ZFSM_TAKE_OVER_MARK.'='.time()), $preview['marks']));
 		if (($set['code'] ?? 1) !== 0) $error = $zdataset.' could not all be taken over: '.zfsmCommandError($set, 'zfs set failed');
 	}
 	if ($error !== '') {
@@ -147,15 +215,21 @@ function zfsmTakeOverMarked($zdataset, $preview, $leftovers, $cfg) {
 		zfsmLog($error);
 		return array('said' => '', 'error' => $error);
 	}
-	$below = count($preview['datasets']) - 1;
-	$copies = count($preview['copies']);
-	$tagged = count(array_merge(...array_column($leftovers, 1)));
-	$said = $zdataset.' taken over from Sanoid and Syncoid'.($below ? ', with '.$below.' dataset(s) below it' : '')
-		.($copies ? '; '.$copies.' '.($copies === 1 ? 'copy' : 'copies').' below it set Read Only' : '').'; '.$tagged.' of their snapshots '.($tagged === 1 ? 'joins' : 'join').' Keep';
+	$said = zfsmTakeOverSaid($zdataset, $preview, $leftovers, $moved, $failed);
 	zfsmLog($said, LOG_NOTICE);
 	$unmoved = zfsmTakeOverUnmoved($zdataset, $moved, $failed);
 	if ($unmoved !== '') zfsmLog($unmoved, LOG_WARNING);
 	return array('said' => $said, 'error' => $unmoved);
+}
+
+// What Take Over of $zdataset did, as its $preview said it would, with $moved the copies it moved; again, those it rolled back too, when none $failed.
+function zfsmTakeOverSaid($zdataset, $preview, $leftovers, $moved, $failed) {
+	$below = count($preview['marks']) - 1;
+	$copies = count($preview['copies']);
+	$tagged = count(array_merge(...array_column($leftovers, 1)));
+	return $zdataset.' taken over from Sanoid and Syncoid'.($below ? ', with '.$below.' dataset(s) below it' : '')
+		.($copies ? '; '.$copies.' '.($copies === 1 ? 'copy' : 'copies').' below it set Read Only' : '').($tagged ? '; '.$tagged.' of their snapshots '.($tagged === 1 ? 'joins' : 'join').' Keep' : '')
+		.($preview['again'] && $moved ? '; moved '.implode(', ', $moved) : '').($preview['again'] && !$failed && $preview['rollbacks'] !== '' ? '; rolled back '.$preview['rollbacks'] : '');
 }
 
 // Sets each of $copies, copies Syncoid made below $zdataset, Read Only: array(those it set, '' when all, else why not at the first that fails).

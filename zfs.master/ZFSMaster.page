@@ -195,14 +195,18 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		requestRefresh();
 	} else if (msg.op == 'clone_directory') {
 		zfsmShowCopyProgress(msg.data.dataset, 'Cloning files…');
+	} else if (msg.op == 'convert_containers') {
+		zfsmShowCopyProgress(msg.data.dataset, escapeHtml(msg.data.text));
 	} else if (msg.op == 'directory_copy') {
 		zfsmShowCopyProgress(msg.data.dataset, parseDirectoryCopy(msg.data.line));
 	} else if (msg.op == 'stop_directory_copy') {
 		zfsmShowCopyProgress(msg.data.dataset, null);
 	} else if (msg.op == 'rewrite_start') {
 		zfsmJobProgress(msg.data.dataset, 'rewrite', 'Rewriting files…');
+	} else if (msg.op == 'rewrite_count') {
+		zfsmJobProgress(msg.data.dataset, 'rewrite', 'Counting files… '+Number(msg.data.files));
 	} else if (msg.op == 'rewrite_progress') {
-		zfsmJobProgress(msg.data.dataset, 'rewrite', 'Rewriting files… '+Number(msg.data.files)+' done');
+		zfsmJobProgress(msg.data.dataset, 'rewrite', zfsmRewriteRow(msg.data));
 	} else if (msg.op == 'rewrite_stop') {
 		zfsmJobProgress(msg.data.dataset, 'rewrite', null);
 	} else if (msg.op == 'replicate_start') {
@@ -224,7 +228,7 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
   function zfsmShowCopyProgress(dataset, html) {
 	if (html === null) delete zfsm_copy_progress[dataset];
 	else zfsm_copy_progress[dataset] = html;
-	$(document.getElementById(datasetRowId(dataset))).find('.zfsm-row-progress').html(html ?? '');
+	$(document.getElementById(progressRowId(dataset))).find('.zfsm-row-progress').html(html ?? '');
   }
 
   // A running rewrite or replication reports every 2 seconds; one silent for 12 has stopped, even if its stop message was lost.
@@ -246,7 +250,7 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 
   function zfsmRestoreCopyProgress() {
 	Object.keys(zfsm_copy_progress).forEach(function(dataset) {
-		$(document.getElementById(datasetRowId(dataset))).find('.zfsm-row-progress').html(zfsm_copy_progress[dataset]);
+		$(document.getElementById(progressRowId(dataset))).find('.zfsm-row-progress').html(zfsm_copy_progress[dataset]);
 	});
   }
 
@@ -559,6 +563,8 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		},
 	);
 
+	if (zfsm_config['rewrite']) opts.push({text: _('Rewrite Files'), icon: 'fa-refresh', action: function(e) { e.preventDefault(); rewriteFiles({directory: directory}); }});
+
     context.attach('#' + id, opts);
   }
 
@@ -656,7 +662,7 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 			icon: 'fa-refresh',
 			action: function(e) {
 				e.preventDefault();
-				rewriteDataset(zdataset);
+				rewriteFiles({zdataset: zdataset});
 			},
 		});
 	}
@@ -799,10 +805,10 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
   }
 
   // Starts in the background once confirmed; the row shows its progress (rewrite_* in zfsmHandleMessage).
-  function rewriteDataset(zdataset) {
-	zfsmFetchReview('<?=$urlzmadmin?>', {cmd: 'previewrewrite', zdataset: zdataset}, function(preview) {
+  function rewriteFiles(target) {
+	zfsmFetchReview('<?=$urlzmadmin?>', {cmd: 'previewrewrite', ...target}, function(preview) {
 		Swal2.fire({
-			title: '<strong>Rewrite Files<br>'+escapeHtml(zdataset)+'</strong>',
+			title: '<strong>Rewrite Files<br>'+escapeHtml(target.directory || target.zdataset)+'</strong>',
 			icon: preview.can_proceed ? 'warning' : 'error',
 			html: zfsmRewriteHtml(preview),
 			showConfirmButton: preview.can_proceed === true,
@@ -817,7 +823,7 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		}).then((result) => {
 			// A refused review hides Rewrite, and nothing may start one from it anyway.
 			if (!result.isConfirmed || preview.can_proceed !== true) return;
-			$.post('<?=$urlzmadmin?>', {cmd: 'rewritedataset', zdataset: zdataset, physical: result.value.physical ? 1 : 0}, function(data) {
+			$.post('<?=$urlzmadmin?>', {cmd: 'rewritedataset', ...target, physical: result.value.physical ? 1 : 0}, function(data) {
 				Swal2.fire({title: 'Rewrite Result', icon: 'info', html: formatAnswer(parseJSONResponse(data))});
 			});
 		});
@@ -833,11 +839,14 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		}
 		let asked = 0;
 		let timer = null;
+		let planned = '';
 		// Without trusted servers there is no Server select: the copy stays on this server. Send shows only for an encrypted dataset.
 		const send = (popup) => { const select = popup.querySelector('#zfsm-replicate-send'); return select ? {decrypt: select.value} : {}; };
 		const choices = (popup) => Object.assign({snapshot: popup.querySelector('#zfsm-replicate-snapshot').value, destination: popup.querySelector('#zfsm-replicate-dest').value,
 			server: (popup.querySelector('#zfsm-replicate-server') || {value: ''}).value}, send(popup), zfsmRepeatChoices(popup, 'zfsm-replicate'), zfsmReplicateRemake(popup),
 			zfsmReplicateReplace(popup));
+		// What of Repeat's rows a plan depends on: the snapshot they pick, and Sends.
+		const picks = (popup) => popup.querySelector('#zfsm-replicate-snapshot').value+'\n'+zfsmRepeatSends(popup, 'zfsm-replicate');
 		zfsmFormDialog({
 			title: '<strong>Replicate<br>'+escapeHtml(zdataset)+'</strong>',
 			html: zfsmReplicateHtml(options, zdataset),
@@ -848,11 +857,12 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 				const plan = () => {
 					const ask = ++asked;
 					const chosen = choices(popup);
+					planned = picks(popup);
 					confirm.disabled = true;
-					zfsmFetchReview('<?=$urlzmadmin?>', Object.assign({cmd: 'previewreplicate', zdataset: zdataset, snapshot: chosen.snapshot, destination: chosen.destination, server: chosen.server}, send(popup), zfsmReplicateReplace(popup)), function(answer) {
+					zfsmFetchReview('<?=$urlzmadmin?>', Object.assign({cmd: 'previewreplicate', zdataset: zdataset, snapshot: chosen.snapshot, destination: chosen.destination, server: chosen.server}, send(popup), chosen.sends ? {sends: chosen.sends} : {}, zfsmReplicateReplace(popup)), function(answer) {
 						if (ask !== asked) return;
-						popup.querySelector('#zfsm-replicate-plan').innerHTML = zfsmReplicatePlanHtml(answer);
-						confirm.disabled = answer.can_proceed !== true;
+						zfsmReplicatePlanShow(popup, answer);
+						confirm.disabled = answer.can_proceed !== true && !answer.held;
 					});
 				};
 				popup.querySelector('#zfsm-replicate-dest').addEventListener('input', () => { ++asked; confirm.disabled = true; clearTimeout(timer); timer = setTimeout(plan, 400); });
@@ -860,11 +870,10 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 				const decrypt = popup.querySelector('#zfsm-replicate-send');
 				if (decrypt) decrypt.addEventListener('change', plan);
 				popup.querySelector('#zfsm-replicate-replace').addEventListener('change', plan);
-				popup.querySelector('#zfsm-replicate-every').addEventListener('change', () => {
-					const snapshot = popup.querySelector('#zfsm-replicate-snapshot').value;
-					// Repeat sets Snapshot to Take one now: the plan changes only when Snapshot did.
-					if (zfsmReplicateRepeatSync(popup, options.hosts) !== '' && snapshot !== '') plan();
-				});
+				popup.querySelectorAll('#zfsm-replicate-every, #zfsm-replicate-sends').forEach(field => field.addEventListener('change', () => {
+					zfsmReplicateRepeatSync(popup, options.hosts);
+					if (picks(popup) !== planned) plan();
+				}));
 				const server = popup.querySelector('#zfsm-replicate-server');
 				let filled = popup.querySelector('#zfsm-replicate-dest').value;
 				if (server) server.addEventListener('change', () => {
@@ -1032,8 +1041,24 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 	  });
   }
 
+  // Asks only when containers or VMs have to stop for it (zfsmLockReview); else Lock runs at once, and says itself why it can't.
   function lockDataset(zdataset) {
-	  $.post('<?=$urlzmadmin?>',{cmd: 'lockdataset', zdataset: zdataset},function(data) {
+	  zfsmFetchReview('<?=$urlzmadmin?>', {cmd: 'previewlock', zdataset: zdataset}, function(review) {
+		  const stop = zfsmStopsSent(review);
+		  if (!stop) return postLock(zdataset, '');
+		  Swal2.fire({
+			  title: '<strong>Lock '+escapeHtml(zdataset)+'</strong>',
+			  icon: 'warning',
+			  html: zfsmStopsHtml(review, 'dataset', 'the lock', 'off'),
+			  confirmButtonText: 'Lock',
+			  showCancelButton: true,
+			  ...zfsmStopsOptions(review, 'the lock', 'off')
+		  }).then((result) => { if (result.isConfirmed) postLock(zdataset, stop); });
+	  });
+  }
+
+  function postLock(zdataset, stop) {
+	  $.post('<?=$urlzmadmin?>',{cmd: 'lockdataset', zdataset: zdataset, stop: stop},function(data) {
 		Swal2.fire({
 			title: 'Lock Result',
 			icon: 'info',
@@ -1079,12 +1104,11 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		  Swal2.fire(Object.assign({
 			  title: '<strong>Switch Back<br>'+escapeHtml(review.dataset || aside)+'</strong>',
 			  icon: review.error ? 'error' : 'warning',
-			  html: zfsmSwitchHtml(review, true),
 			  showConfirmButton: !review.error,
 			  confirmButtonText: 'Switch Back',
 			  showCancelButton: true
-		  }, zfsmSwitchKeyOptions(review))).then((result) => {
-			  if (result.isConfirmed) postSwitchRun('Switch Back', 'it switched back', {cmd: 'switchback', zdataset: aside, token: review.token, passphrase: zfsmSwitchPassphrase(review, result)});
+		  }, zfsmSwitchOptions(review, zfsmSwitchHtml(review, true), 'dataset or its old data', 'the switch back'))).then((result) => {
+			  if (result.isConfirmed) postSwitchRun('Switch Back', 'it switched back', {cmd: 'switchback', zdataset: aside, token: review.token, passphrase: zfsmSwitchPassphrase(review, result), stop: zfsmStopsSent(review)});
 		  });
 	  });
   }
@@ -1092,15 +1116,14 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
   // Make Permanent of an aside (zfsmSwitchPermanentReview); the run checks the review's token.
   function makePermanent(aside) {
 	  zfsmFetchReview('<?=$urlzmadmin?>', {cmd: 'previewpermanent', zdataset: aside}, function(review) {
-		  Swal2.fire({
+		  Swal2.fire(Object.assign({
 			  title: '<strong>Make Permanent<br>'+escapeHtml(review.dataset || aside)+'</strong>',
 			  icon: review.error ? 'error' : 'warning',
-			  html: zfsmSwitchPermanentHtml(review),
 			  showConfirmButton: !review.error,
 			  confirmButtonText: 'Make Permanent',
 			  showCancelButton: true
-		  }).then((result) => {
-			  if (result.isConfirmed) postSwitchRun('Make Permanent', 'it was made permanent', {cmd: 'makepermanent', zdataset: aside, token: review.token});
+		  }, zfsmSwitchOptions(review, zfsmSwitchPermanentHtml(review), 'old data', 'Make Permanent'))).then((result) => {
+			  if (result.isConfirmed) postSwitchRun('Make Permanent', 'it was made permanent', {cmd: 'makepermanent', zdataset: aside, token: review.token, stop: zfsmStopsSent(review)});
 		  });
 	  });
   }
@@ -1210,13 +1233,14 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		  Swal2.fire({
 			  title: '<strong>Review: Destroy '+escapeHtml(zdataset)+'</strong>',
 			  icon: preview.can_proceed ? 'warning' : 'error',
-			  html: zfsmImpactHtml(preview, zfsmImpactSummary(preview, 'destroys')),
+			  html: zfsmImpactHtml(preview, zfsmImpactSummary(preview, 'destroys'))+zfsmStopsHtml(preview, 'dataset', 'the destroy'),
 			  showConfirmButton: preview.can_proceed,
 			  confirmButtonText: 'Destroy',
-			  showCancelButton: true
+			  showCancelButton: true,
+			  ...zfsmStopsOptions(preview, 'the destroy')
 		  }).then((result) => {
 			  if (!result.isConfirmed) return;
-			  $.post('<?=$urlzmadmin?>',{cmd: 'destroydataset', zdataset: zdataset, force: force, token: preview.token}, function(answer) {
+			  $.post('<?=$urlzmadmin?>',{cmd: 'destroydataset', zdataset: zdataset, force: force, token: preview.token, stop: zfsmStopsSent(preview)}, function(answer) {
 				  Swal2.fire({
 					  title: 'Destroy Result',
 					  icon: 'info',
@@ -1272,19 +1296,21 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		  title: title,
 		  icon: 'warning',
 		  html: zfsmConvertHtml(preview),
+		  ...zfsmStopsOptions(preview, 'the convert', 'again'),
 		  showConfirmButton: true,
 		  confirmButtonText: 'Convert',
 		  showCancelButton: true
 	  }).then((result) => {
 		  if (result.isConfirmed) {
-			  // The copy is over once this request returns, whether or not its stop message arrived.
-			  $.post('<?=$urlzmadmin?>',{cmd: 'convertdirectory', directory: directory, pool: pool, clone: preview.clones ? 1 : 0}, function(data) {
+			  // The copy is over once this is answered, whether or not its stop message arrived; a connection that drops ends the request sooner.
+			  // A failed copy may have removed the dataset it made, so the rows are read again.
+			  $.post('<?=$urlzmadmin?>',{cmd: 'convertdirectory', directory: directory, pool: pool, clone: preview.clones ? 1 : 0, stop: zfsmStopsSent(preview)}, function(data) {
 				Swal2.fire({
 					title: 'Convert Result',
 					icon: 'info',
 					html: formatAnswer(parseJSONResponse(data))
 				});
-			  }).always(zfsmClearCopyProgress);
+			  }).always(zfsmClearCopyProgress, requestRefresh);
 		  }
 	  });
 	});

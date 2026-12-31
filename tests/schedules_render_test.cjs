@@ -30,8 +30,8 @@ try {
   const every = {minute: 0, hour: 0, days: [0, 1, 2, 3, 4, 5, 6]};
   fs.writeFileSync(path.join(root, 'boot/config/plugins/zfs.master/schedules.json'), JSON.stringify([
     {...every, id: '1a2b3c4d', dataset: '', dest: '', server: '', every: 'hourly', minute: 27, keep: 2, leave_out: ['appdata', 'domains', 'isos', 'system', 'backup_*', 'media-library', 'downloads-incoming']},
-    {...every, id: '2b3c4d5e', dataset: '', dest: 'replicas/', server: 'nas', every: 'days', minute: 30, hour: 3, days: [1, 3, 5], keep: '24 7d 4w 12m'},
-    {...every, id: '3c4d5e6f', dataset: 'cache/appdata/a-long-dataset-name', dest: 'backup/replicas/cache/appdata/a-long-dataset-name', server: '', every: 'called', keep: '7d',
+    {...every, id: '2b3c4d5e', dataset: '', dest: 'replicas/', server: 'nas', every: 'days', minute: 30, hour: 3, days: [1, 3, 5], keep: '24 7d 4w 12m', sends: 'all'},
+    {...every, id: '3c4d5e6f', dataset: 'cache/appdata/a-long-dataset-name', dest: 'backup/replicas/cache/appdata/a-long-dataset-name', server: '', every: 'called', keep: 0, sends: 'newest',
       copy_keeps: '30d 12m', remake: true, replace: true},
     {...every, id: '4d5e6f70', dataset: 'cache/domains', dest: '', server: '', every: 'cron', cron: '30 */6 * * 1-5', keep: 4},
     {...every, id: '5e6f7081', dataset: 'cache/isos', dest: '', server: '', every: 'none', keep: 0},
@@ -46,6 +46,7 @@ try {
     'Copy Every Dataset to a Folder: every dataset, its Leave Out, its folder, when, a mirror');
   assert.match(table, /<span class="zfsm-sched-what">No folder copies<\/span><\/td><td>cache\/<wbr>system and below<\/td><td>\/<wbr>mnt\/<wbr>disk1\/<wbr>backups\/<wbr>a-long-folder-name<\/td><td><\/td><td><\/td><td><\/td>/,
     'a folder\'s None: the folder it is left out of, no time, no Keep');
+  assert.deepEqual(table.match(/(?<=zfsm-sched-what">)Cop[^<]*/g), ['Copies, all snapshots', 'Copy, the newest snapshot'], 'what each copy sends');
   assert.match(table, /<tr><td colspan="7"[^>]*>3 run\(s\) in a row with a problem/, 'and the copy\'s warning on a line across');
   // A year before this one, so it says its year.
   const last = execFileSync('php', ['-n', '-r', 'echo date("D j M Y H:i", 1700000000);'], {encoding: 'utf8'});

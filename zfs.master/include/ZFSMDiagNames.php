@@ -15,18 +15,21 @@ define('ZFSM_DIAG_FAILED', 'not started: |stopped: |failed(?:: | after | with ex
 // Keep's and Copy Keeps' words after a name (ZFSMKeep.php); in their lines a snapshot's name ends at ( or ;, which no name holds, or
 // before the sentence that says it stays (zfsmKeepStayed).
 define('ZFSM_DIAG_KEEP', '(?<=: |\. )(?:Keep|Copy Keeps) could not |(?<=\. )(?:It stays|They stay)$');
-// A copy's words after its name when a check on the array holds it (zfsmReplicateHeld).
-define('ZFSM_DIAG_HELD', '(?<=: )snapshot taken(?:, not sent while |$)');
+// A copy's words after its name when a check on the array holds it (zfsmReplicateHeld), and when it has the snapshot, or one of its name
+// (zfsmReplicaPlanOnto, zfsmReplicaTwinsSaid).
+define('ZFSM_DIAG_HELD', '(?<=: )(?:snapshot taken(?:, not sent while |$)|not sent while )|already holds |leaves out$');
+// What a Destroy, a Discard Preview or a Lock that failed could not mount again (zfsmMountBack).
+define('ZFSM_DIAG_BACK', 'not (?:destroyed|discarded|locked|mounted)$|not mounted while |cannot mount ');
 // Schedules' runs: why one leaves a dataset out (zfsmScheduleSkipped; read-only in older logs), when it no longer does (zfsmScheduleSkippedUntil)
 // or can't read it, and whose datasets it took; Take Over's log lines, its moves and Keep tags too; copies under a dataset (ZFSMScheduleCopies.php): how many a run copied, a holder it could not make, one in a copy's place; folder copies (ZFSMFolder.php, ZFSMFolderRsync.php, ZFSMFolderVersions.php), two whose copies clash among them (zfsmFolderClashRan, zfsmFolderClashSaid).
 define('ZFSM_DIAG_SCHEDULE', 'the same snapshot name as this |not (?:taken|made): |is (?:gone|still there could not be read|Read Only|read-only|mounted legacy|a snapshot preview|set aside by a switch to an older snapshot)(?:\\. |: promoting |$)|has (?:Sanoid or Syncoid snapshots|a Sanoid or Syncoid snapshot taken after Take Over)(?:\\. | *$)|was taken over *$|could not be read(?:: |$)|were kept for you to remove: |and below(?:$|: | on server | not made: | the same snapshot name as | were not copied: )|\\d+ of \\d+ dataset$|could not be (?:made|named): |only holds the copies |is an empty dataset that holds |holds a (?:part-received|stopped) replication |holds dated versions$|below it is mounted(?:, |$)|is no longer (?:Read Only|mounted legacy|a snapshot preview|set aside by a switch)(?: and | *$)|no longer has Sanoid or Syncoid snapshots(?: and | *$)|is taken over again$|can be read again *$|taken over from Sanoid and Syncoid *$|could not (?:all )?be taken over: |was not taken over: |could not be set Read Only: |could not join Keep: |taken over$|is a volume$|has no mountpoint(?:\\. |$)|is mounted outside |is not mounted$|was not (?:copied(?:(?: all through)?: |$)|removed: )|made no new version: |is not complete: |(?<=\\. )(?:Version \\d{4}-|Not copied while a )|and (?=.+ (?:were not copied$|would go into one folder: ))|were not copied$|would go into one folder: |goes into the same folder: |out$|was copied$|(?<=@zfsm-folder-[0-9a-f]{8}: )|and the datasets after it were not copied: ');
 // Switch's (ZFSMSwitch.php), Switch back's (ZFSMSwitchBack.php) and Make Permanent's (ZFSMSwitchPermanent.php): their refusals as their runs log them and Promote's of a clone of a snapshot a switch holds, the locks they take (zfsmScheduleCopiesHold), their mount checks, a copy a switch holds or whose mark was not read, one elsewhere using the key a switch unloads, a key it could not unload, a hold or clone on a snapshot Make Permanent or Discard Preview destroys.
 // A name's run ends at , ; or (, so a word before one ends with $.
 define('ZFSM_DIAG_SWITCH', 'uses the key of |(?<=: )The key of |is (?:locked\\. |in use$|legacy$|none$|an encryption root$|a clone of |inside |set aside$|not set aside by a switch to an older snapshot$|taken$|held$)|has a (?:clone|hold of another tool)$|is part of a switch to an older snapshot(?:$|: | could not be read: )|to -\\d+ is taken$|holds now would move to |is running$|could not be (?:opened$|unloaded$|(?:un)?mounted(?:: |$))|held before its switch is in |would both be named |once switched back: |out of it first$');
-define('ZFSM_DIAG_AFTER', ZFSM_DIAG_DONE.'|'.ZFSM_DIAG_FAILED.'|'.ZFSM_DIAG_KEEP.'|'.ZFSM_DIAG_HELD.'|'.ZFSM_DIAG_SCHEDULE.'|'.ZFSM_DIAG_SWITCH.'|is not inside |is not on this dataset$|is mounted inside the folder of |(?:to [^/\s]+(?: [^/\s]+)*? )?on server |\((?:in full|changes since|carried on)|\| ');
-// And after a folder's path: an action's result (zfsmActionLogLines), Convert's fallback to rsync and a nested mount's refusal (backend/ZFSMOperations.php),
-// a rename's and a destroy's notes on folder copies (zfsmFolderMoved, zfsmFolderGone), rm's skip of a mount in a Dated version (zfsmFolderVersionsPrune).
-define('ZFSM_DIAG_FOLDER_AFTER', '[?\'], since it[?\']s on a different device(?:; |$)| succeeded$| failed(?:: |, so rsync copies it: )|; unmount or move it first$|(?: on server \\S+)? from its next run(?:; |, but not |$)|; (?:copies into|its folder is|the dated versions of) ');
+define('ZFSM_DIAG_AFTER', ZFSM_DIAG_DONE.'|'.ZFSM_DIAG_FAILED.'|'.ZFSM_DIAG_BACK.'|'.ZFSM_DIAG_KEEP.'|'.ZFSM_DIAG_HELD.'|'.ZFSM_DIAG_SCHEDULE.'|'.ZFSM_DIAG_SWITCH.'|is not inside |is not on this dataset$|is already running$|is running and would miss |is mounted inside the folder of |(?:to [^/\s]+(?: [^/\s]+)*? )?on server |\((?:in full|changes since|carried on)|\| ');
+// And after a folder's path: an action's result (zfsmActionLogLines), Convert's fallback to rsync (ZFSMConvert.php) and a nested mount's refusal (backend/ZFSMOperations.php),
+// a rename's and a destroy's notes on folder copies (zfsmFolderMoved, zfsmFolderGone), rm's skip of a mount in a Dated version (zfsmFolderVersionsPrune), a rewrite's (ZFSMRewrite.php), what uses a folder or a dataset (zfsmConvertUse, zfsmStopsUse, zfsmSwitchUse), what a container would find empty (zfsmContainersLost).
+define('ZFSM_DIAG_FOLDER_AFTER', '[?\'], since it[?\']s on a different device(?:; |$)| succeeded$| failed(?:: |, so rsync copies it: )|; unmount or move it first$|(?: on server \\S+)? from its next run(?:; |, but not |$)|; (?:copies into|its folder is|the dated versions of|this server has|container|VM|process|a computer on the network) |; \(stopped looking |; and \d+ more$|; (?=/[^;]* is open through /mnt/user(?:;|$))| is open through /mnt/user(?:;|$)| started: zfs rewrite | not started: | stopped: the array is stopping| finished: \d+ files? rewritten| failed after \d+ files? rewritten| is already running$| is running and would miss |\. Stop (?:what uses it, then try again|them first)| is not in its place, so ');
 
 // A run's map: its salt, each name's token, each token's shape, and what the collectors told it of this server.
 function zfsmDiagNamesStart() {
@@ -82,11 +85,11 @@ function zfsmDiagKnow($name) {
 }
 
 // A pool nothing here knows, such as one exported since, is learned only from a line that proves it: a log line with a success and no failure
-// anywhere, as a name can hold either word, or a zfs or zpool command a debug line says ended well. Other lines' names only end the names before them.
+// (a file left out is one) anywhere, as a name can hold either word, or a zfs or zpool command a debug line says ended well. Other lines' names only end the names before them.
 function zfsmDiagLearnPools($log, $debug) {
 	foreach (explode("\n", $log) as $line) {
 		preg_match_all('~(?<=: |of |to |into )(?!I/O\b|Input/output\b)[A-Za-z][A-Za-z0-9_.:-]*(?=/[A-Za-z0-9])~', $line, $found);
-		$proves = preg_match('~ (?:'.ZFSM_DIAG_DONE.')~', $line) === 1 && preg_match('~ (?:'.ZFSM_DIAG_FAILED.'|refused: )~', $line) === 0;
+		$proves = preg_match('~ (?:'.ZFSM_DIAG_DONE.')~', $line) === 1 && preg_match('~ (?:'.ZFSM_DIAG_FAILED.'|refused: |\d+ files? or folders? not[:.] )~', $line) === 0;
 		array_map($proves ? 'zfsmDiagKnowPool' : 'zfsmDiagKnowRoot', $found[0]);
 		// A copy on another server names it so (zfsmReplicaTargetWhere): one removed from remotes.json since is known by that.
 		preg_match_all('~ on server \K[A-Za-z0-9][A-Za-z0-9_.:-]{0,63}?(?=[.:,;]?(?:\s|$))~', $line, $servers);
@@ -222,8 +225,8 @@ function zfsmDiagAnonPath($text, $at, $ends = "\t\n") {
 	// (zfsmDiagAnonRunning's second net takes the words after it).
 	$whole = rtrim($field ? $run : substr($run, 0, strcspn($run, ' ')), ':,;');
 	if (preg_match('~^/(?:'.ZFSM_DIAG_SYSTEM.')(?=[/\s]|$)~', $run, $system) === 1) {
-		// In running text a system path ends with its plain names; in a field, before a page's query (the query rule's).
-		$path = $field ? preg_replace('~\?[\w%.-]+=.*~s', '', $whole) : substr($run, 0, strspn($run, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.+-/'));
+		// In running text a system path ends with its plain names, before a full stop; in a field, before a page's query (the query rule's).
+		$path = $field ? preg_replace('~\?[\w%.-]+=.*~s', '', $whole) : rtrim(substr($run, 0, strspn($run, 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.+-/')), '.');
 		return array(zfsmDiagSystemPath($system[0], substr($path, strlen($system[0]))), $at + strlen($path));
 	}
 	// One of the plugin's own paths stays whole. Any other path under a shared top folder is a folder's, names and all.
@@ -236,7 +239,7 @@ function zfsmDiagAnonPath($text, $at, $ends = "\t\n") {
 	}
 	$kept = array('');
 	if ($run[0] === '/') {
-		preg_match('~^/(?:mnt|dev/zvol)(?=[/\s]|$)(?:/(?:'.$names['pool'].'|'.ZFSM_DIAG_MOUNTS.')(?=[/\s]|$))?|^/(?:'.ZFSM_DIAG_SHARED.')(?=[/\s]|$)|^~', $run, $kept);
+		preg_match('~^/(?:mnt|dev/zvol)(?=[/\s]|$)(?:/(?:'.$names['pool'].'|'.ZFSM_DIAG_MOUNTS.')(?=[/\s;]|\. |$))?|^/(?:'.ZFSM_DIAG_SHARED.')(?=[/\s]|$)|^~', $run, $kept);
 		// PHP ends an error with where it was raised: that is no part of the folder's name.
 		$name = preg_replace('~ in /usr/local/emhttp/\S+ on line \d+$~', '', $run);
 		// <path> failed: <why> and <path> succeeded: the why stays, and both lines name the folder by one token.
@@ -301,7 +304,7 @@ function zfsmDiagSystemKnown() {
 	foreach (array('black', 'white', 'azure', 'gray') as $theme) $web[] = 'webGui/styles/themes/'.$theme.'.css';
 	foreach ($files as $file) $web[] = 'plugins/zfs.master/'.$file;
 	$paths = array('/dev/null', '/proc/self/mounts', '/proc/self/mountinfo', '/proc/self/ns/mnt', '/proc/locks', '/proc/uptime', '/sys/module/zfs/version',
-		'/sys/module/zfs/parameters/zfs_bclone_enabled', '/sys/class/block', '/usr/share/zfs/compatibility.d', '/dev/disk/by-id', '/dev/disk/by-uuid', '/dev/disk/by-partuuid', '/dev/disk/by-path', '/dev/mapper',
+		'/sys/module/zfs/parameters/zfs_bclone_enabled', '/sys/class/block', '/sys/kernel/config/target/core', '/usr/share/zfs/compatibility.d', '/dev/disk/by-id', '/dev/disk/by-uuid', '/dev/disk/by-partuuid', '/dev/disk/by-path', '/dev/mapper',
 		'/usr/local/sbin/update_cron', '/usr/local/emhttp/plugins/user.scripts');
 	foreach ($web as $file) array_push($paths, '/usr/local/emhttp/'.$file, '/'.$file);
 	foreach (array('/usr/local/sbin', '/usr/sbin', '/sbin', '/usr/local/bin', '/usr/bin', '/bin') as $folder) {

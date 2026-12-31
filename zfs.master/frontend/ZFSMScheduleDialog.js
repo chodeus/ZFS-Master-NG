@@ -11,17 +11,23 @@ function zfsmScheduleDialogHtml(preview) {
 		+(preview.take_over ? '<p style="margin:.5em 0"><button type="button" id="zfsm-schedules-take-over">Take Over</button></p>' : '')
 		: preview.skipped ? '<p id="zfsm-schedules-skipped" style="margin:.5em 0"><b>'+esc(preview.skipped)+'.</b></p>' : '';
 	const unsent = copies.skipped ? '<p id="zfsm-copies-skipped" style="margin:.5em 0"><b>Replication as saved: '+esc(copies.skipped)+'.</b></p>' : '';
+	// One taken over has no warning: its Take Over is here, for a copy or snapshots that stayed behind.
+	const again = preview.take_over_again ? '<p style="margin:.5em 0"><button type="button" id="zfsm-schedules-take-over" aria-describedby="zfsm-schedules-again-hint">Take Over Again</button>'
+		+zfsmHint('zfsm-schedules-again-hint', 'Use it after you set or change Replication. It moves a backup Syncoid made that stayed behind to where the scheduled copies go, if it can, and has Snapshots to keep in the source count the old Sanoid and Syncoid snapshots.', 'copies-on-this-server', 'Move-from-a-replication-script')+'</p>' : '';
 	// Each part's line for None, then for Default: what it follows now (zfsmScheduleDialogSync shows the one picked).
 	const choice = (part, none, inherited) => '<p id="zfsm-'+part+'-none" style="margin:.5em 0;display:none">None: '+none+' A repeat set in Replicate still runs.</p>'
 		+'<p id="zfsm-'+part+'-default" style="margin:.5em 0;display:none">Default follows '+esc(inherited)+'.</p>';
 	// Snapshots' Note, shown for a repeat (zfsmScheduleDialogSync).
 	const note = '<p id="zfsm-schedules-note-row" style="margin:.5em 0;display:none"><label style="display:block">Note:<input id="zfsm-schedules-note" type="text" maxlength="255" style="width:100%" placeholder="No note" value="'+esc(preview.note)+'" aria-describedby="zfsm-schedules-note-hint"></label>'
 		+zfsmHint('zfsm-schedules-note-hint', 'Each snapshot this schedule takes gets this note, shown in Snapshots Admin.', 'snapshot-notes')+'</p>';
-	// Snapshots' and Replication's commands, shown when either repeats, folded away until one is set.
+	// Snapshots' and Replication's commands, shown when either takes snapshots, folded away until one is set.
 	const command = (id, name, example) => '<label style="display:block;margin:.3em 0">'+name+':<input id="zfsm-schedules-'+id+'" type="text" maxlength="1000" spellcheck="false" autocapitalize="off" autocomplete="off" style="width:100%" placeholder="such as '+example+'" value="'+esc(preview[id])+'" aria-describedby="zfsm-schedules-commands-hint"></label>';
 	const commands = '<details id="zfsm-schedules-commands-row" style="margin:.5em 0;display:none"><summary style="cursor:pointer">Commands before and after the snapshots above</summary>'
 		+command('before', 'Before', 'docker stop nextcloud')+command('after', 'After', 'docker start nextcloud')
 		+zfsmHint('zfsm-schedules-commands-hint', 'Each runs as root, 5 minutes at most.', 'snapshots')+'</details>';
+	const convert = '<div id="zfsm-schedules-convert-row" style="margin:.5em 0;display:none">'+zfsmCheckbox('zfsm-schedules-convert', 'Convert New Folders', preview.convert)
+		+zfsmHint('zfsm-schedules-convert-hint', 'Each run turns folders directly here into datasets; containers using one stop meanwhile.', 'convert-new-folders')
+		+'<div id="zfsm-schedules-convert-more" style="display:none">'+zfsmCheckbox('zfsm-schedules-convert-vms', 'Shut Down VMs', preview.convert_vms)+'<p style="margin:.5em 0"><label style="display:block">Leave Out Folders:<input id="zfsm-schedules-convert-out" type="text" maxlength="4095" style="width:100%" placeholder="such as downloads, backup_*" value="'+esc(preview.convert_out)+'"></label></p></div></div>';
 	const section = (name, html) => '<div role="group" aria-label="'+name+'" style="margin:0 0 1em">'+html+'</div>';
 	// A folder copy's line, red past it when its runs copy nothing of this dataset now, then its button, which the line describes; data-index: its place in its list.
 	// One left out in Settings has no button.
@@ -36,19 +42,19 @@ function zfsmScheduleDialogHtml(preview) {
 		+'<p id="zfsm-copies-under-row" style="margin:.5em 0;display:none"><label style="display:block">Copy Under:<input id="zfsm-copies-under" type="text" maxlength="255" style="width:100%" placeholder="backup" value="'+esc(copies.under)+'" aria-describedby="zfsm-copies-under-hint"></label>'
 		// Sync shows the one hint for the server picked; only a shown one is read out.
 		+'<span id="zfsm-copies-under-hint">'+zfsmHint('zfsm-copies-under-here', 'A dataset already there, by its full name (here, in another pool): tank/data goes to backup/tank/data.', 'replication')
-		+zfsmHint('zfsm-copies-under-there', 'Inside the dataset that server keeps for this server\'s copies; a run makes it if it is missing.', 'copies-on-another-server')+'</span></p>';
+		+zfsmHint('zfsm-copies-under-there', 'Inside the dataset that server keeps for this server\'s copies; a run makes it if missing.', 'copies-on-another-server')+'</span></p>';
 	return '<div style="text-align:left">'+skipped
-		+section('Snapshots', zfsmRepeatHtml('zfsm-schedules', '<b>Snapshots:</b>', choices, preview)+zfsmKeepRowsHtml('zfsm-schedules', preview.keep, '', false)+note+choice('schedules', 'no scheduled snapshots of this dataset, or of those below it that follow it.', preview.inherited))
-		+section('Replication', zfsmRepeatHtml('zfsm-copies', '<b>Replication:</b>', choices, copies, where)+zfsmKeepRowsHtml('zfsm-copies', copies.keep, copies.copy_keeps, true)
-			+choice('copies', 'no scheduled copies of this dataset, or of those below it that follow it.', copies.inherited)+unsent)
-		+commands
+		+section('Snapshots', zfsmRepeatHtml('zfsm-schedules', '<b>Snapshots:</b>', choices, preview)+zfsmKeepRowsHtml('zfsm-schedules', preview.keep, '', false)+note+choice('schedules', 'no scheduled snapshots of this dataset, or of those below that follow it.', preview.inherited))
+		+section('Replication', zfsmRepeatHtml('zfsm-copies', '<b>Replication:</b>', choices, copies, where)+zfsmKeepRowsHtml('zfsm-copies', copies.keep, copies.copy_keeps, true, copies.sends)
+			+choice('copies', 'no scheduled copies of this dataset, or of those below that follow it.', copies.inherited)+unsent+again)
+		+convert+commands
 		+section('Folder Copies', '<p style="margin:.5em 0"><b>Folder Copies:</b>'+zfsmHint('zfsm-folders-hint', 'Each copies this dataset and those below into a folder, as a mirror or dated versions.', 'folder-copies')+'</p>'
 			+(folders.join('') || say('No folder copies.'))+'<p style="margin:.5em 0"><button type="button" id="zfsm-folder-add">Add Folder Copy</button></p>')
-		+say('Datasets below this one follow its choice, unless they have their own. Read-only datasets, those mounted legacy and those with Sanoid or Syncoid snapshots are left out, the last until you take them over. '+zfsmGuideLink('datasets-left-out'))+'</div>';
+		+say('Datasets below without their own follow this. Read-only and legacy-mounted ones are left out. Those with Sanoid or Syncoid snapshots are too until taken over, except by copies of the newest snapshot. '+zfsmGuideLink('datasets-left-out'))+'</div>';
 }
 
 // Take Over's review of zdataset, from zfsmTakeOverPreview in include/ZFSMScheduleTakeOver.php: what runs then no longer skip, the copies it sets Read Only,
-// whose Keep their snapshots join, the copies Syncoid made here or on a ZFS host that move (those it rolls back too), stay or go along, and the zfs allow a
+// whose Keep their snapshots join, the copies Syncoid made here or on a ZFS host that stay for want of Replication (first), move (those it rolls back too), stay or go along, and the zfs allow a
 // host's user without sudo needs; or why it can't, in red unless it was taken over (said).
 function zfsmTakeOverHtml(zdataset, preview) {
 	const say = text => '<p style="margin:.5em 0">'+zfsmEscape(text)+'</p>';
@@ -56,9 +62,13 @@ function zfsmTakeOverHtml(zdataset, preview) {
 		const why = preview.error || 'The answer could not be read.';
 		return '<p style="'+(preview.said ? '' : 'color:#e22828;')+'margin:.5em 0">'+zfsmEscape(/[.!?]$/.test(why) ? why : why+'.')+'</p>';
 	}
-	return '<div style="text-align:left">'+say('Scheduled snapshots and copies no longer skip '+zdataset+(preview.below ? ', or these below it with Sanoid or Syncoid snapshots: '+preview.below : '')+'.')
+	const below = preview.below ? 'these below it with Sanoid or Syncoid snapshots: '+preview.below : '';
+	return '<div style="text-align:left">'+(preview.unset ? zfsmAmberHtml('zfsm-take-over-unset', 'These backups Syncoid made would stay behind: '+preview.unset, '<br>Replication does not copy their datasets yet. Set it first, and Take Over moves each one it can to where the scheduled copies go. '
+			+'If you set it later, press Take Over Again before its first run, or that run may send everything again. '+zfsmGuideLink('copies-on-this-server', 'Move-from-a-replication-script')) : '')
+		+(preview.again ? say(zdataset+' was taken over before.'+(below ? ' Scheduled snapshots and copies no longer skip '+below+'.' : ''))
+			: say('Scheduled snapshots and copies no longer skip '+zdataset+(below ? ', or '+below : '')+'.'))
 		+(preview.read_only ? say('These below it are copies Syncoid made of other datasets here, so they are set Read Only and the schedules leave them out: '+preview.read_only+'.') : '')
-		+say(preview.keep+' Stop whatever takes them first: one taken after this has the schedules skip it again.')
+		+(preview.keep ? say(preview.keep+' Stop whatever takes them first: one taken after this has the schedules skip it again.') : '')
 		+(preview.moves ? say('Copies Syncoid made here or on a host move to where this dataset\'s scheduled copies go, unmounted and Read Only as copies made here are, so the scheduled copies can add to them: '+preview.moves+'.') : '')
 		+(preview.rollbacks ? say('These changed after their newest snapshot: '+preview.rollbacks+'. Take Over rolls each back to that snapshot first, as Syncoid\'s next run would. Those changes are lost.') : '')
 		+(preview.stays ? say('These stay where they are: '+preview.stays+'.') : '')
@@ -82,7 +92,9 @@ function zfsmScheduleDialogSync(root, hosts = []) {
 	show('#zfsm-copies-none', copies === 'none');
 	show('#zfsm-copies-default', copies === 'default');
 	show('#zfsm-copies-under-row', repeats);
-	show('#zfsm-schedules-commands-row', zfsmRepeats(every) || repeats);
+	show('#zfsm-schedules-commands-row', zfsmRepeats(every) || (repeats && zfsmRepeatSends(root, 'zfsm-copies') !== 'newest'));
+	show('#zfsm-schedules-convert-row', zfsmRepeats(every) || repeats);
+	show('#zfsm-schedules-convert-more', root.querySelector('#zfsm-schedules-convert').checked);
 	// Here and on a ZFS host, Copy Under is a dataset there by its full name.
 	show('#zfsm-copies-under-here', here || host);
 	show('#zfsm-copies-under-there', !here && !host);
@@ -91,19 +103,33 @@ function zfsmScheduleDialogSync(root, hosts = []) {
 	return every;
 }
 
-// What the dialog holds, as the scheduledataset route reads it: Snapshots' rows, note and commands, and Replication's as copy_*, under and server.
+// Whether Convert New Folders is ticked, and shown, as a repeat's.
+function zfsmScheduleDialogConverts(root) {
+	return root.querySelector('#zfsm-schedules-convert').checked && root.querySelector('#zfsm-schedules-convert-row').style.display !== 'none';
+}
+
+// What the dialog holds, as the scheduledataset route reads it: Snapshots' rows, note and commands, Replication's as copy_*, sends, under and server, and Convert
+// New Folders with what goes with it only when ticked (zfsmPostYes).
 function zfsmScheduleDialogChoices(root) {
 	const copies = zfsmRepeatChoices(root, 'zfsm-copies');
 	const server = root.querySelector('#zfsm-copies-server');
 	return Object.assign(zfsmRepeatChoices(root, 'zfsm-schedules'), {note: root.querySelector('#zfsm-schedules-note').value,
 		before: root.querySelector('#zfsm-schedules-before').value, after: root.querySelector('#zfsm-schedules-after').value, copy_every: copies.every, copy_time: copies.time, copy_days: copies.days, copy_keep: copies.keep,
-		copy_keeps: copies.copy_keeps, under: root.querySelector('#zfsm-copies-under').value, server: server ? server.value : ''});
+		copy_keeps: copies.copy_keeps, under: root.querySelector('#zfsm-copies-under').value, server: server ? server.value : ''},
+		copies.sends ? {sends: copies.sends} : {}, zfsmScheduleDialogConverts(root) ? {convert: '1', convert_out: root.querySelector('#zfsm-schedules-convert-out').value, convert_vms: root.querySelector('#zfsm-schedules-convert-vms').checked ? '1' : ''} : {});
 }
 
-// What Schedules' fields hold, shown or not: each by its id, a day's box by its class and value; not Swal2's own fields. zfsmScheduleDialogCarry puts them back.
+// Whether Save first shows what Convert New Folders does (zfsmScheduleConvertAsks in include/ZFSMScheduleConvert.php): a new tick, there or on Shut Down VMs, or
+// a name saved under Leave Out Folders that choices no longer have.
+function zfsmScheduleConvertAsks(choices, preview) {
+	const names = text => text.split(',').map(name => name.trim()).filter(Boolean);
+	return Boolean(choices.convert) && (!preview.convert || (Boolean(choices.convert_vms) && !preview.convert_vms) || names(preview.convert_out).some(name => !names(choices.convert_out).includes(name)));
+}
+
+// What Schedules' fields hold, shown or not: each by its id, a day's box, which has none, by its class and value; not Swal2's own fields. zfsmScheduleDialogCarry puts them back.
 function zfsmScheduleDialogTyped(root) {
-	return Array.from(root.querySelectorAll('input[id^="zfsm-"], select[id^="zfsm-"], input[type="checkbox"][class^="zfsm-"]'), field => field.type === 'checkbox'
-		? ['.'+field.className+'[value="'+field.value+'"]', 'checked', field.checked] : ['#'+field.id, 'value', field.value]);
+	return Array.from(root.querySelectorAll('input[id^="zfsm-"], select[id^="zfsm-"], input[type="checkbox"][class^="zfsm-"]'), field => field.type !== 'checkbox'
+		? ['#'+field.id, 'value', field.value] : [field.id ? '#'+field.id : '.'+field.className+'[value="'+field.value+'"]', 'checked', field.checked]);
 }
 
 // Puts typed (zfsmScheduleDialogTyped) back into Schedules opened again from a fresh read, after a dialog of its own or a Save refused, and unfolds
@@ -114,6 +140,25 @@ function zfsmScheduleDialogCarry(root, typed) {
 		if (field) field[key] = value;
 	}
 	if (['before', 'after'].some(id => root.querySelector('#zfsm-schedules-'+id).value !== '')) root.querySelector('#zfsm-schedules-commands-row').open = true;
+}
+
+// Save's review of Convert New Folders ticked anew, from zfsmScheduleConvertReview in include/ZFSMScheduleConvert.php: what its first run converts, the
+// containers it stops, the VMs it shuts down and that risk, what it leaves alone and why, and what a first clone turns on.
+function zfsmScheduleConvertHtml(zdataset, review) {
+	const say = text => '<p style="margin:.5em 0">'+zfsmEscape(text)+'</p>';
+	const listed = (heading, items) => items.length ? say(heading)+zfsmImpactList(items) : '';
+	return '<div style="text-align:left">'+(review.folders.length ? '' : say('No folder in '+zdataset+' can be converted now.'))
+		+listed('The next run converts these folders in '+zdataset+' to datasets, before its snapshots or copies:', review.folders)
+		+listed('It stops these containers meanwhile, and starts them again after:', review.stop)
+		+(zfsmScheduleConvertVms(review) ? zfsmVmRiskHtml(review.vms.length ? 'It shuts down these VMs meanwhile: '+review.vms.join(', ') : 'It shuts down the VMs that use one of its folders; there is none to shut down now', review.vm_seconds, zfsmStopsThen('again', 'the convert').vm+' This is also so for VMs added later.') : '')
+		+listed('It leaves these alone:', Object.entries(review.left).map(([name, why]) => name+': '+why))
+		+say('Each later run does the same with every new folder.'+(review.clones ? '' : ' The files are copied, not cloned, so the pool needs free space for a second copy of each folder.'))
+		+zfsmConvertTurnsOnHtml(review.turns_on)+'</div>';
+}
+
+// Whether review is of Shut Down VMs too, whose risk has to be accepted before Save.
+function zfsmScheduleConvertVms(review) {
+	return Boolean(review.vm_seconds);
 }
 
 // The Folder Copy dialog: own (one of preview.folders.own) to edit, else a new mirror every day at 00:00; Server, of hosts (their names; why: when

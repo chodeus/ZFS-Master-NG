@@ -44,6 +44,7 @@ let rewritePreview = {};
 let replicateAnswer = () => ({});
 let schedulePreview = {};
 let scheduleAnswer = null;
+let scheduleConvert = {};
 let takeOverPreview = {};
 let takeOverAnswer = {};
 let folderAnswer = null;
@@ -55,6 +56,8 @@ let switchBackReview = {};
 let switchBackAnswer = null;
 let permanentReview = {};
 let permanentAnswer = null;
+let lockReview = {};
+let destroyReview = {};
 // Answers held back to arrive late, as a slow plan would.
 const lateAnswers = [];
 let holdReplicate = false;
@@ -66,6 +69,7 @@ window.$.post = (url, data, done) => {
   if (data.cmd === 'previewreplicate') { const answer = () => done(JSON.stringify(replicateAnswer(data))); if (holdReplicate) lateAnswers.push(answer); else answer(); }
   if (data.cmd === 'previewconvert') done(JSON.stringify(convertPreview));
   if (data.cmd === 'previewschedules') done(JSON.stringify(schedulePreview));
+  if (data.cmd === 'previewscheduleconvert') done(JSON.stringify(scheduleConvert));
   if (data.cmd === 'scheduledataset' && scheduleAnswer !== null) done(scheduleAnswer);
   if (data.cmd === 'previewtakeover') done(JSON.stringify(takeOverPreview));
   if (data.cmd === 'takeover') done(JSON.stringify(takeOverAnswer));
@@ -77,6 +81,8 @@ window.$.post = (url, data, done) => {
   if (data.cmd === 'switchback' && switchBackAnswer !== null) done(switchBackAnswer);
   if (data.cmd === 'previewpermanent') done(JSON.stringify(permanentReview));
   if (data.cmd === 'makepermanent' && permanentAnswer !== null) done(permanentAnswer);
+  if (data.cmd === 'previewlock') done(JSON.stringify(lockReview));
+  if (data.cmd === 'previewdestroy') done(JSON.stringify(destroyReview));
   const reply = window.$.Deferred();
   replies.push(reply);
   return reply.promise();
@@ -239,8 +245,11 @@ async function confirm() {
   await settle();
   assert.equal(posts.at(-1).cmd, 'convertdirectory');
   assert.equal(progress(), 'Cloning files…', 'progress must stay while the Convert request runs');
+  const before = requests.length;
   replies.at(-1).reject();
   assert.equal(progress(), '', 'a Convert request that ended, even in failure, must clear the progress');
+  assert.equal(requests.length, before + 1, 'and read the rows again, as they had the dataset that a failed convert removes');
+  answer();
 
   // Convert reviews first: a pool's first clone names the first Unraid that still writes to it; a refused review starts nothing.
   const convertShown = async preview => {
@@ -252,12 +261,14 @@ async function confirm() {
   let convertDialog = await convertShown({can_proceed: true, clones: true, blocker: '', turns_on: '7.3'});
   assert.deepEqual(posts.at(-1), {cmd: 'previewconvert', directory: '/mnt/tank/new', pool: 'tank'}, 'Convert asks for its review first');
   assert.match(convertDialog.querySelector('#zfsm-convert-turns-on')?.textContent ?? '', /hasn't cloned files before, so this can turn on[\s\S]*Unraid before 7\.3 can import this pool read-only only/, 'a first clone says what it can turn on');
+  assert.match(convertDialog.textContent, /Until then the folder stays as it is, so no data is lost\. Then the dataset takes its place, and the folder is deleted\. Let nothing use this folder until it is done, over the network too\./, 'and that nothing may use the folder meanwhile');
   window.Swal2.clickConfirm();
   await settle();
-  assert.deepEqual(posts.at(-1), {cmd: 'convertdirectory', directory: '/mnt/tank/new', pool: 'tank', clone: 1}, 'the convert carries the review\'s answer');
+  assert.deepEqual(posts.at(-1), {cmd: 'convertdirectory', directory: '/mnt/tank/new', pool: 'tank', clone: 1, stop: ''}, 'the convert carries the review\'s answer');
   replies.at(-1).reject();
+  answer();
   convertDialog = await convertShown({can_proceed: true, clones: true, blocker: '', turns_on: ''});
-  assert.deepEqual([convertDialog.querySelector('#zfsm-convert-turns-on'), /The files are cloned/.test(convertDialog.textContent)], [null, true], 'a pool that has cloned before gets no note');
+  assert.deepEqual([convertDialog.querySelector('#zfsm-convert-turns-on'), convertDialog.querySelector('#zfsm-stops'), /The files are cloned/.test(convertDialog.textContent)], [null, null, true], 'a pool that has cloned before gets no note, nor a folder no container uses');
   window.Swal2.close();
   for (const [blocker, reason] of [['encrypted', /because the dataset will be encrypted/], ['switched off', /because block cloning is switched off on this server/], ['no feature', /because this pool has no block cloning/]]) {
     convertDialog = await convertShown({can_proceed: true, clones: false, blocker, turns_on: ''});
@@ -266,6 +277,54 @@ async function confirm() {
     await settle();
     assert.equal(posts.at(-1).clone, 0, 'a convert reviewed as a copy says so: ' + blocker);
     replies.at(-1).reject();
+    answer();
+  }
+  // Containers that use the folder are named, and stopped only once that is ticked.
+  const [db, web] = ['a', 'b'].map(letter => letter.repeat(64));
+  convertDialog = await convertShown({can_proceed: true, clones: true, blocker: '', turns_on: '', stop: {[db]: 'db', [web]: 'web (on the network of db)'}});
+  const tick = () => window.document.querySelector('.swal2-checkbox');
+  assert.deepEqual([convertDialog.querySelector('#zfsm-stops').textContent, tick().textContent.trim(), tick().style.display === 'none', tick().querySelector('input').checked],
+    ['The folder is in use, so these containers have to stop: db, web (on the network of db)', 'Stop them for the convert, then start them again', false, false], 'the containers it would stop are named, with a tick');
+  // As a user does it: a click on the tick, which a greyed out button waits for.
+  const greyed = async () => {
+    posts.length = 0;
+    window.Swal2.clickConfirm();
+    await settle();
+    return [posts.length, window.Swal2.getConfirmButton().disabled];
+  };
+  assert.deepEqual(await greyed(), [0, true], 'without the tick nothing starts');
+  tick().querySelector('input').click();
+  tick().querySelector('input').click();
+  assert.deepEqual(await greyed(), [0, true], 'nor once it is taken off again');
+  tick().querySelector('input').click();
+  window.Swal2.clickConfirm();
+  await settle();
+  assert.deepEqual(posts.at(-1), {cmd: 'convertdirectory', directory: '/mnt/tank/new', pool: 'tank', clone: 1, stop: db + ',' + web}, 'with it, the convert names those the review did');
+  feed.message(JSON.stringify({op: 'convert_containers', data: {dataset: 'tank/new', text: 'Stopping containers…'}}));
+  assert.equal(progress(), 'Stopping containers…', 'the row says what it waits for');
+  replies.at(-1).reject();
+  answer();
+  convertDialog = await convertShown({can_proceed: true, clones: true, blocker: '', turns_on: '', stop: {[db]: 'db'}});
+  assert.deepEqual([convertDialog.querySelector('#zfsm-stops').textContent, tick().textContent.trim()], ['The folder is in use, so this container has to stop: db', 'Stop it for the convert, then start it again'], 'and one alone');
+  window.Swal2.close();
+  // VMs too, with what that can cost them, which the tick accepts.
+  const [win, deb] = ['0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0', '1f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0'];
+  const risk = 'A VM is asked to shut down. One that still runs after 90 seconds is forced off, as if its power was cut: it loses what it has not saved, and its disk can be damaged. It starts again after the convert.';
+  for (const [stop, vms, heading, accept] of [
+    [{}, {[win]: 'Windows <11>'}, 'This VM uses the folder: Windows <11>', 'I accept this risk. Stop it for the convert, then start it again'],
+    [{}, {[win]: 'Windows 11', [deb]: 'Debian'}, 'These VMs use the folder: Windows 11, Debian', 'I accept this risk. Stop them for the convert, then start them again'],
+    [{[db]: 'db'}, {[win]: 'Windows 11'}, 'This VM uses the folder: Windows 11', 'I accept this risk. Stop them for the convert, then start them again'],
+  ]) {
+    convertDialog = await convertShown({can_proceed: true, clones: true, blocker: '', turns_on: '', stop, vms, vm_seconds: 90});
+    assert.deepEqual([convertDialog.querySelector('#zfsm-stops-vms').textContent.trim(), !!convertDialog.querySelector('#zfsm-stops'), tick().textContent.trim(), tick().querySelector('input').checked],
+      [heading + risk, 'db' === stop[db], accept, false], 'the VMs it would shut down, and the risk: ' + heading);
+    assert.deepEqual(await greyed(), [0, true], 'nothing starts before it is accepted');
+    tick().querySelector('input').click();
+    window.Swal2.clickConfirm();
+    await settle();
+    assert.equal(posts.at(-1).stop, [...Object.keys(stop), ...Object.keys(vms)].join(','), 'the convert names the containers and the VMs');
+    replies.at(-1).reject();
+    answer();
   }
   convertDialog = await convertShown({can_proceed: false, error: 'Whether the files can be cloned could not be read'});
   assert.match(convertDialog.textContent, /could not be read/, 'a refused review says why');
@@ -481,7 +540,7 @@ async function confirm() {
   window.switchBack(asideName);
   await settle();
   await confirm();
-  assert.deepEqual([backs(), title(), said(), icon()], [[{cmd: 'switchback', zdataset: asideName, token: 'reviewed', passphrase: ''}], 'Switch Back Result',
+  assert.deepEqual([backs(), title(), said(), icon()], [[{cmd: 'switchback', zdataset: asideName, token: 'reviewed', passphrase: '', stop: ''}], 'Switch Back Result',
     'Switched tank/data back. What it held until now is in tank/data-preview-a.', 'info'], 'Switch Back sends the review\'s token and shows the answer');
   window.Swal2.close();
   await settle();
@@ -552,10 +611,29 @@ async function confirm() {
   const made = 'Made the switch to tank/data@a permanent: ' + asideName + ' is destroyed, and with it what tank/data held before the switch.';
   permanentAnswer = JSON.stringify({succeeded: {[asideName]: made}, failed: []});
   await confirm();
-  assert.deepEqual([permanents(), title(), said(), icon()], [[{cmd: 'makepermanent', zdataset: asideName, token: 'reviewed'}], 'Make Permanent Result', made, 'info'],
+  assert.deepEqual([permanents(), title(), said(), icon()], [[{cmd: 'makepermanent', zdataset: asideName, token: 'reviewed', stop: ''}], 'Make Permanent Result', made, 'info'],
     'Make Permanent sends the review\'s token and shows the answer');
   window.Swal2.close();
   await settle();
+  // What uses either stops behind a tick, and is sent; the row says that it stops, so no dialog waits.
+  for (const [open, run, answer, uses, what] of [
+    [() => { switchBackReview = {...switchBackReview, key: '', stop: {aa: 'db'}, vms: {}}; switchBackAnswer = null; window.switchBack(asideName); }, backs, text => { switchBackAnswer = text; }, 'dataset or its old data', 'the switch back'],
+    [() => { permanentReview = {...permanentReview, stop: {aa: 'db'}, vms: {}}; permanentAnswer = null; window.makePermanent(asideName); }, permanents, text => { permanentAnswer = text; }, 'old data', 'Make Permanent'],
+  ]) {
+    const before = run().length, box = () => popup().querySelector('.swal2-checkbox');
+    open();
+    await settle();
+    assert.deepEqual([window.document.getElementById('zfsm-stops').textContent, box().textContent.trim(), window.Swal2.getConfirmButton().disabled],
+      ['The ' + uses + ' is in use, so this container has to stop: db', 'Stop it for ' + what + ', then start it again if its files are still there', true], what + ': what stops');
+    await confirm();
+    assert.equal(run().length, before, 'nothing is sent before it is ticked');
+    box().querySelector('input').click();
+    await confirm();
+    assert.deepEqual([run().length, run().at(-1).stop, window.Swal2.isVisible()], [before + 1, 'aa', false], 'and ticked, what it stops is sent');
+    answer(JSON.stringify({succeeded: {[asideName]: made}, failed: []}));
+  }
+  switchBackReview = {...switchBackReview, stop: []};
+  permanentReview = {...permanentReview, stop: []};
   const permanentOutcome = async answer => {
     permanentAnswer = answer;
     window.makePermanent(asideName);
@@ -588,6 +666,47 @@ async function confirm() {
   window.Swal2.close();
   await settle();
 
+  // Lock runs at once when nothing stops for it, also when the review could not be made; else what stops is behind a tick, with that it stays off.
+  window.eval(handlers('function lockDataset(', 'function discardPreview('));
+  const locks = () => sent('lockdataset');
+  for (lockReview of [{stop: [], vms: [], vm_seconds: 60}, {failed: {request: 'The time limit was reached'}}]) {
+    const before = locks().length;
+    window.lockDataset('tank/enc');
+    await settle();
+    assert.deepEqual([locks().length, locks().at(-1), window.Swal2.isVisible()], [before + 1, {cmd: 'lockdataset', zdataset: 'tank/enc', stop: ''}, false], 'nothing to stop: locked at once');
+  }
+  const stopsTick = () => popup().querySelector('.swal2-checkbox');
+  lockReview = {stop: {aa: 'db', bb: 'web (on the network of db)'}, vms: {cc: '<b>Debian</b>'}, vm_seconds: 60};
+  window.lockDataset('tank/<b>enc');
+  await settle();
+  assert.deepEqual([title(), window.document.getElementById('zfsm-stops').textContent, stopsTick().textContent.trim(), window.Swal2.getConfirmButton().disabled],
+    ['Lock tank/<b>enc', 'The dataset is in use, so these containers have to stop: db, web (on the network of db)', 'I accept this risk. Stop them for the lock, and leave them off. I start them again after Unlock', true], 'what Lock stops');
+  assert.match(window.document.getElementById('zfsm-stops-vms').textContent, /^ This VM uses the dataset: <b>Debian<\/b>.* and its disk can be damaged\. It stays off until you start it after Unlock\.$/, 'and which VM, with the risk');
+  assert.equal(locks().length, 2, 'nothing is sent yet');
+  stopsTick().querySelector('input').click();
+  await confirm();
+  assert.deepEqual(locks().at(-1), {cmd: 'lockdataset', zdataset: 'tank/<b>enc', stop: 'aa,bb,cc'}, 'and ticked, what it stops is sent');
+
+  // Destroy's review: what stops is behind a tick; nothing in the way, no tick, and an empty stop.
+  window.eval(handlers('function reviewDatasetDestroy(', 'function moveDirectory('));
+  const destroys = () => sent('destroydataset');
+  destroyReview = {can_proceed: true, objects: ['tank/data'], clones: [], held: [], users: '', stop: {aa: 'db'}, vms: {}, vm_seconds: 60, token: 'reviewed'};
+  window.reviewDatasetDestroy('tank/data', 1);
+  await settle();
+  assert.deepEqual([window.document.getElementById('zfsm-stops').textContent, stopsTick().textContent.trim(), window.Swal2.getConfirmButton().disabled],
+    ['The dataset is in use, so this container has to stop: db', 'Stop it for the destroy, then start it again if its files are still there', true], 'what a destroy stops');
+  stopsTick().querySelector('input').click();
+  await confirm();
+  assert.deepEqual(destroys(), [{cmd: 'destroydataset', zdataset: 'tank/data', force: 1, token: 'reviewed', stop: 'aa'}], 'and ticked, what it stops is sent');
+  destroyReview = {...destroyReview, users: 'process app (pid 9) is using /mnt/tank/data', stop: [], vms: []};
+  window.reviewDatasetDestroy('tank/data', 0);
+  await settle();
+  assert.deepEqual([window.document.getElementById('zfsm-stops'), window.Swal2.getConfirmButton().disabled, /In use now: process app \(pid 9\) is using \/mnt\/tank\/data\. ZFS can refuse/.test(said())], [null, false, true], 'a program in the way: named, and nothing to tick');
+  await confirm();
+  assert.equal(destroys().at(-1).stop, '', 'nothing stops');
+  window.Swal2.close();
+  await settle();
+
   // Pool Info opens the pool it was asked for, its name encoded in the address.
   window.eval(handlers('function poolInfo(', 'function addDirectoryContext('));
   const boxes = [];
@@ -602,6 +721,18 @@ async function confirm() {
   assert.equal(progress(), 'Rewriting files… 42 done', 'the row counts the files done');
   redraw();
   assert.equal(progress(), 'Rewriting files… 42 done', 'a redraw keeps the count');
+  // Counted first, it shows how far it is and how long is left.
+  feed.message(JSON.stringify({op: 'rewrite_count', data: {dataset: 'tank/new', files: 90210}}));
+  assert.equal(progress(), 'Counting files… 90210', 'the count, as it goes');
+  const far = left => {
+    feed.message(JSON.stringify({op: 'rewrite_progress', data: {dataset: 'tank/new', files: 42, bytes: 120 * 2 ** 30, total: 280 * 2 ** 30, percent: 42, left}}));
+    return progress().replace('Rewriting… 120 GiB of 280 GiB (42%)', '');
+  };
+  assert.deepEqual([null, 0, 29, 30, 750, 3570, 3600, 93600].map(far),
+    ['', ', less than a minute left', ', less than a minute left', ', about 1 min left', ', about 13 min left', ', about 1 h 0 min left', ', about 1 h 0 min left', ', about 26 h 0 min left'],
+    'how much of it is done, and the time left once that is known');
+  feed.message(JSON.stringify({op: 'rewrite_progress', data: {dataset: 'tank/new', files: 42, settling: true}}));
+  assert.equal(progress(), 'Rewriting files… 42 done, waiting for the pool to write them', 'and at its end what it waits for');
   send('rewrite_stop');
   assert.equal(progress(), '', 'the row clears when the rewrite stops');
   // A rewrite whose stop message was lost goes quiet: 12 seconds without word clear its row.
@@ -729,8 +860,8 @@ async function confirm() {
       [['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], true, true, '00:00'], 'its days Monday first, all ticked, and a start time');
     const planned = posts.length;
     await repeat('hourly');
-    assert.deepEqual([rows(), posts.length, keep().labels[0].textContent.startsWith('Snapshots to keep:'), keep().placeholder], [[false, false, true, true, '', true], planned, true, 'all'], 'Every hour: Keep, empty for all, with no days or time, and no new plan, as Snapshot did not change');
-    assert.deepEqual([shown('zfsm-replicate-copy-keeps-row'), copyKeeps().labels[0].textContent.startsWith('Copy Keeps:'), copyKeeps().placeholder], [true, true, 'same as source'], 'and Copy Keeps, empty for the same as its source');
+    assert.deepEqual([rows(), posts.length, keep().labels[0].textContent.startsWith('Snapshots to keep in the source:'), keep().placeholder], [[false, false, true, true, '', true], planned, true, 'all'], 'Every hour: Keep, empty for all, with no days or time, and no new plan, as Snapshot did not change');
+    assert.deepEqual([shown('zfsm-replicate-copy-keeps-row'), copyKeeps().labels[0].textContent.startsWith('Snapshots to keep in the copy:'), copyKeeps().placeholder], [true, true, 'same as source'], 'and Copy Keeps, empty for the same as its source');
     assert.deepEqual([shown('zfsm-replicate-remake-row'), remake().checked], [true, false], 'and If the copy is gone, unticked');
     assert.equal(shown('zfsm-replicate-cron-row'), false, 'and no Cron line');
     const cronLine = () => window.document.getElementById('zfsm-replicate-cron');
@@ -810,6 +941,53 @@ async function confirm() {
     assert.deepEqual(posts.at(-1), {cmd: 'replicatedataset', zdataset: 'tank/new', snapshot: '', destination: 'backup/data', server: '', every: 'called', time: '00:00', days: '1,2,3,4,5,6,0', keep: '7', copy_keeps: ''},
       'When a script starts it sends its choice and Keep');
     window.Swal2.close();
+    // Sends: any repeat shows it; its choice is planned, and a repeat of the newest takes no snapshot, so has none to keep in the source.
+    window.addDatasetContext('tank', 'tank/new', 0, 'menu', 0, 'none', '', 'volume');
+    menu.find(option => option.text === 'Replicate').action({preventDefault() {}});
+    await settle();
+    const sends = () => window.document.getElementById('zfsm-replicate-sends');
+    const give = async value => { sends().value = value; sends().dispatchEvent(new window.Event('change')); await settle(); };
+    const empty = () => [copyKeeps().placeholder, ['same', 'every'].filter(which => shown('zfsm-replicate-copy-keeps-' + which)).join()];
+    const now = () => Array.from(window.document.querySelectorAll('.zfsm-replicate-now')).filter(line => line.style.display !== 'none').map(line => line.textContent);
+    const picking = () => snap().closest('p').style.display !== 'none';
+    const starts = ['It runs in the background: the row shows how far it got, and a notification says when it finishes.', 'A repeat runs now, then as Repeat says.'];
+    assert.equal(shown('zfsm-replicate-sends-row'), false, 'Once has no Sends');
+    await repeat('hourly');
+    assert.deepEqual([shown('zfsm-replicate-sends-row'), sends().labels[0].firstChild.textContent, sends().value, empty()], [true, 'Sends:', '', ['same as source', 'same']], 'a repeat shows it, on a new snapshot, whose copy keeps the same as its source');
+    const sent = {cmd: 'previewreplicate', zdataset: 'tank/new', destination: 'backup/data', server: ''};
+    let asked = posts.length;
+    await give('all');
+    assert.deepEqual([posts.length - asked, posts.at(-1), snap().value, shown('zfsm-replicate-keep-row'), empty()], [1, {...sent, snapshot: '', sends: 'all'}, '', true, ['all', 'every']],
+      'all since the last copy: planned once, with Take one now, Keep, and a copy that keeps all while its Keep is empty');
+    asked = posts.length;
+    await repeat('start');
+    assert.equal(posts.length, asked, 'another time for it plans nothing again');
+    const answered = replicateAnswer;
+    replicateAnswer = data => data.sends === 'newest' ? {...options, can_proceed: false, held: true, error: 'backup/data already holds tank/new@b'} : answered(data);
+    await give('newest');
+    assert.deepEqual([posts.at(-1), picking(), shown('zfsm-replicate-keep-row'), shown('zfsm-replicate-copy-keeps-row'), planText(), held()],
+      [{...sent, snapshot: '', sends: 'newest'}, false, false, true, 'backup/data already holds tank/new@b, so nothing is sent now.', false],
+      'the newest: no Snapshot to pick, no Keep in the source, and a copy that has it can start all the same');
+    assert.deepEqual(now(), [], 'with nothing to send now, no line says a run starts');
+    await give('all');
+    assert.deepEqual([now(), picking()], [starts, true], 'one that starts says so again, and shows Snapshot');
+    await give('newest');
+    window.Swal2.clickConfirm();
+    await settle();
+    assert.deepEqual(posts.at(-1), {cmd: 'replicatedataset', zdataset: 'tank/new', snapshot: '', destination: 'backup/data', server: '', every: 'start', time: '00:00', days: '1,2,3,4,5,6,0', keep: '', copy_keeps: '', sends: 'newest'}, 'Replicate sends it');
+    window.Swal2.close();
+    window.addDatasetContext('tank', 'tank/new', 0, 'menu', 0, 'none', '', 'volume');
+    menu.find(option => option.text === 'Replicate').action({preventDefault() {}});
+    await settle();
+    await repeat('hourly');
+    await give('newest');
+    await repeat('');
+    assert.deepEqual([posts.at(-1), snap().disabled, picking(), held()], [{...sent, snapshot: ''}, false, true, false], 'back to Once: planned without it, and Snapshot can be picked again');
+    window.Swal2.clickConfirm();
+    await settle();
+    assert.equal('sends' in posts.at(-1), false, 'and sent without it, though it stayed picked');
+    window.Swal2.close();
+    replicateAnswer = answered;
   }
   // Schedules: starts at the dataset's own, shows the rows that fit its choice, and Save sends what is on screen and says the answer.
   {
@@ -846,7 +1024,7 @@ async function confirm() {
     assert.equal(commands()[0], true, 'Default keeps the commands shown, as Replication repeats');
     assert.deepEqual([rows(), field('default').textContent], [[false, false, false, false, true, false], 'Default follows the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes.'], 'Default says what it follows');
     await pick('none');
-    assert.deepEqual([rows(), field('none').textContent], [[false, false, false, false, false, true], 'None: no scheduled snapshots of this dataset, or of those below it that follow it. A repeat set in Replicate still runs.'], 'None has no rows, and says what it stops');
+    assert.deepEqual([rows(), field('none').textContent], [[false, false, false, false, false, true], 'None: no scheduled snapshots of this dataset, or of those below that follow it. A repeat set in Replicate still runs.'], 'None has no rows, and says what it stops');
     field('commands-row').open = false;
     await pick('hourly');
     assert.deepEqual([rows(), visible('zfsm-schedules-cron-row')], [[false, false, true, true, false, false], false], 'Every hour has Keep and Note');
@@ -872,7 +1050,7 @@ async function confirm() {
       [['This server', 'nas', 'box'], '', 'Server:This servernasbox', [true, false]], 'Server offers This server, each trusted one and each ZFS host, This server picked, with its Copy Under hint');
     await server('nas');
     assert.deepEqual([visible('zfsm-copies-copy-keeps-row'), hints(), copy('under-there').textContent],
-      [false, [false, true], 'Inside the dataset that server keeps for this server\'s copies; a run makes it if it is missing. Guide'],
+      [false, [false, true], 'Inside the dataset that server keeps for this server\'s copies; a run makes it if missing. Guide'],
       'a server hides Copy Keeps, which its Keep Replicas decides, and shows its own hint');
     await server('box');
     assert.deepEqual([visible('zfsm-copies-copy-keeps-row'), hints(), copy('under-here').textContent],
@@ -884,8 +1062,22 @@ async function confirm() {
     assert.deepEqual([rows(), copy('skipped')], [[true, true, true, true, false, false], null], 'Snapshots\' rows stay as they were, and one it copies says nothing of it');
     await pickCopies('default');
     assert.deepEqual([copyRows(), copy('default').textContent], [[false, false, false, false, false, true, false], 'Default follows Replicate Every Dataset, under backup every hour at :30; it keeps all its snapshots.'], 'Default says what it follows');
+    // Sends, for copies only: the newest takes no snapshot, so has none to keep in the source, nor a command to run about one.
+    await pickCopies('hourly');
+    const pickSends = async value => { copy('sends').value = value; copy('sends').dispatchEvent(new window.Event('change')); await settle(); };
+    assert.deepEqual([visible('zfsm-copies-sends-row'), copy('sends').value, copy('copy-keeps').placeholder, field('sends')], [true, '', 'same as source', null], 'copies have Sends, on a new snapshot');
+    await pick('none');
+    await pickSends('newest');
+    assert.deepEqual([copyRows(), visible('zfsm-copies-copy-keeps-row'), copy('copy-keeps').placeholder, commands()[0]], [[false, false, false, true, true, false, false], true, 'all', false], 'the newest: no Keep in the source and no commands');
+    await pickSends('all');
+    assert.deepEqual([copyRows()[2], commands()[0]], [true, true], 'all since the last copy has both');
+    await pickSends('newest');
+    await pick('days');
+    assert.equal(commands()[0], true, 'and Snapshots\' repeat has its commands with either');
     await pickCopies('none');
-    assert.deepEqual([copyRows(), copy('none').textContent], [[false, false, false, false, false, false, true], 'None: no scheduled copies of this dataset, or of those below it that follow it. A repeat set in Replicate still runs.'], 'None has no rows, and says what it stops');
+    assert.equal(visible('zfsm-copies-sends-row'), false, 'no copies, no Sends');
+    await pickSends('');
+    assert.deepEqual([copyRows(), copy('none').textContent], [[false, false, false, false, false, false, true], 'None: no scheduled copies of this dataset, or of those below that follow it. A repeat set in Replicate still runs.'], 'None has no rows, and says what it stops');
     assert.equal(commands()[0], true, 'the commands stay with Snapshots\' repeat');
     await pick('default');
     assert.equal(commands()[0], false, 'and go when neither repeats');
@@ -905,6 +1097,12 @@ async function confirm() {
     const text = () => window.Swal2.getHtmlContainer().textContent;
     const result = () => [window.Swal2.getTitle().textContent, window.Swal2.getIcon().classList.contains('swal2-error'), text()];
     assert.deepEqual(result(), ['Schedules Result', false, 'Saved: <b>tank/data</b>'], 'and shows what was saved, as text');
+    schedulePreview = Object.assign({}, schedulePreview, {copies: Object.assign({}, schedulePreview.copies, {sends: 'all'})});
+    await schedules();
+    assert.equal(copy('sends').value, 'all', 'a saved Sends opens picked');
+    await confirm();
+    assert.equal(posts.at(-1).sends, 'all', 'and Save sends it');
+    schedulePreview = Object.assign({}, schedulePreview, {copies: Object.assign({}, schedulePreview.copies, {sends: ''})});
     await schedules();
     await server('nas');
     await confirm();
@@ -1004,6 +1202,112 @@ async function confirm() {
     assert.deepEqual(await saved('<br>'), ['Schedules Result', true, 'The answer could not be read. Reload the page and open Schedules to see what was saved.'], 'an answer that is no JSON says so');
     assert.deepEqual(await saved(JSON.stringify({succeeded: [], failed: {request: 'Could not save: no entropy'}})), ['Schedules Result', true, 'Could not save: no entropy. Reload the page and open Schedules to see what was saved.'],
       'a failure the backend names says it');
+    // Convert New Folders: a new tick is reviewed before Save, one saved before is not.
+    window.Swal2.close();
+    scheduleAnswer = JSON.stringify({said: 'Saved'});
+    schedulePreview = Object.assign({}, schedulePreview, {convert: false, convert_vms: false, convert_out: ''});
+    scheduleConvert = {folders: ['films', '<b>tv</b>'], stop: ['plex'], left: {old: 'In use: this server'}, clones: true, blocker: '', turns_on: '7.1'};
+    await schedules();
+    const convertRow = visible('zfsm-schedules-convert-row');
+    await pick('default');
+    await pickCopies('default');
+    assert.deepEqual([convertRow, visible('zfsm-schedules-convert-row')], [true, false], 'Convert New Folders shows with a repeat only');
+    await pickCopies('days');
+    assert.equal(visible('zfsm-schedules-convert-row'), true, 'of either part');
+    assert.equal(visible('zfsm-schedules-convert-more'), false, 'Leave Out Folders waits for the tick');
+    field('convert').click();
+    assert.equal(visible('zfsm-schedules-convert-more'), true, 'and shows with it');
+    field('convert-out').value = 'tv_*';
+    field('note').value = 'Typed';
+    posts.length = 0;
+    await confirm();
+    assert.deepEqual([posts, window.Swal2.getTitle().textContent, window.Swal2.getConfirmButton().textContent], [[{cmd: 'previewscheduleconvert', zdataset: 'tank/data', convert_out: 'tv_*', convert_vms: ''}], 'Convert New Folderstank/data', 'Save'], 'Save with a new tick asks what it does, and saves nothing yet');
+    assert.match(text(), /The next run converts these folders in tank\/data to datasets, before its snapshots or copies:.*films.*<b>tv<\/b>.*It stops these containers meanwhile, and starts them again after:.*plex.*It leaves these alone:.*old: In use: this server.*Each later run does the same with every new folder\..*Unraid before 7\.1 can import this pool read-only only/s, 'its review');
+    posts.length = 0;
+    window.Swal2.clickCancel();
+    await settle();
+    assert.deepEqual([posts, field('convert').checked, field('convert-out').value, visible('zfsm-schedules-convert-more'), field('note').value], [[{cmd: 'previewschedules', zdataset: 'tank/data'}], true, 'tv_*', true, 'Typed'], 'Back: Schedules as typed, nothing saved');
+    await confirm();
+    window.Swal2.clickConfirm();
+    await settle();
+    assert.deepEqual([posts.at(-1).cmd, posts.at(-1).convert, posts.at(-1).convert_out, posts.at(-1).turns_on, posts.at(-1).reviewed, posts.at(-1).note, text()], ['scheduledataset', '1', 'tv_*', '7.1', '1', 'Typed', 'Saved'], 'agreed to: Save, with the Unraid the review named');
+    scheduleConvert = {folders: [], stop: [], left: {}, clones: false, blocker: 'x', turns_on: ''};
+    await schedules();
+    field('convert').checked = true;
+    await confirm();
+    assert.match(text(), /^No folder in tank\/data can be converted now\.Each later run does the same with every new folder\. The files are copied, not cloned, so the pool needs free space for a second copy of each folder\.$/, 'the review with nothing to convert yet');
+    window.Swal2.close();
+    await settle();
+    scheduleConvert = {succeeded: [], failed: {'tank/data': 'Destructive Mode is off'}};
+    await schedules();
+    field('convert').checked = true;
+    posts.length = 0;
+    await confirm();
+    assert.deepEqual([text(), window.Swal2.getConfirmButton().style.display, posts.map(post => post.cmd)], ['Destructive Mode is off. Nothing was saved.', 'none', ['previewscheduleconvert']], 'a review that can\'t be: why, and nothing to save');
+    window.Swal2.close();
+    await settle();
+    schedulePreview = Object.assign({}, schedulePreview, {convert: true, convert_out: 'a, "<b>'});
+    await schedules();
+    assert.deepEqual([field('convert').checked, field('convert-out').value], [true, 'a, "<b>'], 'a saved tick opens ticked, with its folders');
+    posts.length = 0;
+    await confirm();
+    assert.deepEqual(posts.map(post => [post.cmd, post.convert, post.convert_out, 'reviewed' in post]), [['scheduledataset', '1', 'a, "<b>', false]], 'and is saved again with no review');
+    for (const [out, asks] of [['"<b>,a , c', false], ['a', true]]) {
+      await schedules();
+      field('convert-out').value = out;
+      posts.length = 0;
+      scheduleConvert = {folders: ['b'], stop: [], left: {}, clones: true, blocker: '', turns_on: ''};
+      await confirm();
+      assert.deepEqual([posts[0].cmd, posts[0].convert_out], [asks ? 'previewscheduleconvert' : 'scheduledataset', out], 'a name taken out is reviewed, one added is not: '+out);
+      window.Swal2.close();
+      await settle();
+    }
+    // Shut Down VMs beside a tick saved before: reviewed too, and Save waits for its risk to be accepted.
+    const risky = ' This is also so for VMs added later.';
+    for (const [vms, heading] of [[['Windows <11>', 'Debian'], 'It shuts down these VMs meanwhile: Windows <11>, Debian'], [[], 'It shuts down the VMs that use one of its folders; there is none to shut down now']]) {
+      scheduleConvert = {folders: ['b'], stop: [], vms, vm_seconds: 90, left: {}, clones: true, blocker: '', turns_on: '7.1'};
+      await schedules();
+      assert.deepEqual([field('convert-vms').checked, field('convert-vms').closest('label').textContent], [false, 'Shut Down VMs'], 'off by default');
+      field('convert-vms').click();
+      posts.length = 0;
+      await confirm();
+      assert.deepEqual([posts, tick().textContent.trim()], [[{cmd: 'previewscheduleconvert', zdataset: 'tank/data', convert_out: 'a, "<b>', convert_vms: '1'}], 'I accept this risk. Shut down the VMs that use a folder each time'], 'turning it on asks');
+      assert.equal(window.document.getElementById('zfsm-stops-vms').textContent.trim(), heading + risk + risky, 'the VMs, and the risk');
+      assert.deepEqual(await greyed(), [0, true], 'Save waits for the tick');
+      tick().querySelector('input').click();
+      window.Swal2.clickConfirm();
+      await settle();
+      assert.deepEqual([posts.at(-1).cmd, posts.at(-1).convert_vms, posts.at(-1).reviewed, posts.at(-1).turns_on, text()], ['scheduledataset', '1', '1', '7.1', 'Saved'], 'accepted: Save says it was reviewed');
+    }
+    schedulePreview = Object.assign({}, schedulePreview, {convert_vms: true});
+    for (const [on, sent] of [[true, '1'], [false, '']]) {
+      await schedules();
+      if (!on) field('convert-vms').click();
+      posts.length = 0;
+      await confirm();
+      assert.deepEqual(posts.map(post => [post.cmd, post.convert_vms, 'reviewed' in post]), [['scheduledataset', sent, false]], 'saved before, or turned off: no review: ' + on);
+    }
+    // Another tab left out a name meanwhile: Save is refused, and the next one, from Schedules opened again, is reviewed.
+    schedulePreview = Object.assign({}, schedulePreview, {convert_out: ''});
+    await schedules();
+    schedulePreview = Object.assign({}, schedulePreview, {convert_out: 'downloads'});
+    scheduleAnswer = JSON.stringify({said: '', error: 'Nothing was saved: Convert New Folders was changed'});
+    posts.length = 0;
+    await confirm();
+    window.Swal2.clickConfirm();
+    await settle();
+    await confirm();
+    assert.deepEqual(posts.map(post => post.cmd), ['scheduledataset', 'previewschedules', 'previewscheduleconvert'], 'a refused Save comes to its review');
+    window.Swal2.close();
+    await settle();
+    scheduleAnswer = JSON.stringify({said: 'Saved'});
+    await schedules();
+    field('convert').checked = false;
+    posts.length = 0;
+    await confirm();
+    assert.deepEqual(posts.map(post => [post.cmd, 'convert' in post, 'convert_out' in post, 'convert_vms' in post]), [['scheduledataset', false, false, false]], 'unticked: Save sends no tick');
+    window.Swal2.close();
+    schedulePreview = Object.assign({}, schedulePreview, {convert: false, convert_vms: false, convert_out: ''});
     scheduleAnswer = null;
     await schedules();
     await confirm();
@@ -1011,14 +1315,14 @@ async function confirm() {
     await settle();
     assert.deepEqual(result(), ['Schedules Result', true, 'The request failed. Reload the page and open Schedules to see what was saved.'], 'a request that fails says so');
     schedulePreview = {every: 'default', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', inherited: 'Snapshot Every Dataset, every hour at :30; it keeps all it takes',
-      warning: {fact: 'tank/<i>data</i> has Sanoid or Syncoid snapshots', impact: 'Scheduled snapshots and copies skip it', guide: 'sanoid-or-syncoid-snapshots'}, skipped: '',
+      warning: {fact: 'tank/<i>data</i> has Sanoid or Syncoid snapshots', impact: 'Scheduled snapshots and folder copies skip it, and so does Replication unless its Sends is The newest snapshot', guide: 'sanoid-or-syncoid-snapshots'}, skipped: '',
       copies: {every: 'default', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', under: 'backup', server: 'gone', servers: ['gone'], servers_error: 'remotes.json could not be read',
         inherited: 'Replicate Every Dataset, under backup every hour at :30; it keeps all its snapshots',
         skipped: 'tank/<i>data</i> is in pool backup, where its copy would go'}, folders: {own: [], above: []}};
     await schedules();
     const line = field('skipped');
     assert.deepEqual([line?.querySelector('b')?.textContent, line?.textContent, line?.querySelectorAll('i:not(.fa)').length, line?.parentElement.firstElementChild === line,
-      line?.querySelector('a')?.href], [' tank/<i>data</i> has Sanoid or Syncoid snapshots', ' tank/<i>data</i> has Sanoid or Syncoid snapshotsScheduled snapshots and copies skip it. Guide', 0, true,
+      line?.querySelector('a')?.href], [' tank/<i>data</i> has Sanoid or Syncoid snapshots', ' tank/<i>data</i> has Sanoid or Syncoid snapshotsScheduled snapshots and folder copies skip it, and so does Replication unless its Sends is The newest snapshot. Guide', 0, true,
       'https://github.com/chodeus/ZFS-Master-NG/wiki/Warnings#sanoid-or-syncoid-snapshots'], 'one no run takes is warned of first, as text, with its section of the Warnings page');
     const unsent = window.document.getElementById('zfsm-copies-skipped');
     assert.deepEqual([unsent?.textContent, unsent?.querySelectorAll('i').length, unsent?.previousElementSibling.id], ['Replication as saved: tank/<i>data</i> is in pool backup, where its copy would go.', 0, 'zfsm-copies-default'],
@@ -1046,7 +1350,7 @@ async function confirm() {
     window.Swal2.close();
     // Take Over: shown under a warning it lifts; its review says what runs then no longer skip, a refusal offers no Take Over, and one that worked reopens Schedules.
     const warned = take => Object.assign({}, schedulePreview, {failed: undefined, every: 'default', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', note: '', before: '', after: '', inherited: 'Snapshot Every Dataset, which is off: no scheduled snapshots',
-      warning: {fact: 'tank/data has Sanoid or Syncoid snapshots', impact: 'Scheduled snapshots and copies skip it', guide: 'sanoid-or-syncoid-snapshots'}, skipped: '', take_over: take,
+      warning: {fact: 'tank/data has Sanoid or Syncoid snapshots', impact: 'Scheduled snapshots and folder copies skip it, and so does Replication unless its Sends is The newest snapshot', guide: 'sanoid-or-syncoid-snapshots'}, skipped: '', take_over: take,
       copies: {every: 'default', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', copy_keeps: '', under: '', server: '', servers: [], inherited: 'Replicate Every Dataset, which is off: no scheduled copies', skipped: ''},
       folders: {own: [], above: []}});
     const takeOverButton = () => window.document.getElementById('zfsm-schedules-take-over');
@@ -1058,7 +1362,7 @@ async function confirm() {
     await schedules();
     const plan = '9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08';
     takeOverPreview = {can_proceed: true, below: 'tank/data/kid', datasets: ['tank/data', 'tank/data/kid'], read_only: 'tank/data/copy (a copy of tank/src)', copies: ['tank/data/copy'],
-      keep: 'Their 3 Sanoid and Syncoid snapshots join the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes them as they age past its rules: the copies of tank/data and below (tank/data, tank/data/kid).', allow: [], plan: plan};
+      keep: 'Their 3 Sanoid and Syncoid snapshots join the Keep of the copy schedule that takes snapshots of each dataset, else of its snapshot schedule, which removes them as they age past its rules: the copies of tank/data and below (tank/data, tank/data/kid).', allow: [], plan: plan};
     field('note').value = 'Typed before Take Over';
     assert.equal(field('commands-row').open, false, 'one with no commands has them folded away');
     field('before').value = 'docker stop app';
@@ -1067,14 +1371,14 @@ async function confirm() {
     assert.deepEqual([posts.at(-1), window.Swal2.getTitle().textContent, text(), window.Swal2.getConfirmButton().textContent, window.Swal2.getConfirmButton().style.display !== 'none'],
       [{cmd: 'previewtakeover', zdataset: 'tank/data'}, 'Take over tank/data?', 'Scheduled snapshots and copies no longer skip tank/data, or these below it with Sanoid or Syncoid snapshots: tank/data/kid.'
         + 'These below it are copies Syncoid made of other datasets here, so they are set Read Only and the schedules leave them out: tank/data/copy (a copy of tank/src).'
-        + 'Their 3 Sanoid and Syncoid snapshots join the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes them as they age past its rules: the copies of tank/data and below (tank/data, tank/data/kid). Stop whatever takes them first: one taken after this has the schedules skip it again.'
+        + 'Their 3 Sanoid and Syncoid snapshots join the Keep of the copy schedule that takes snapshots of each dataset, else of its snapshot schedule, which removes them as they age past its rules: the copies of tank/data and below (tank/data, tank/data/kid). Stop whatever takes them first: one taken after this has the schedules skip it again.'
         + 'Copies on ZFS Master NG servers, and on hosts this dataset\'s scheduled copies don\'t go to, stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and may send everything where there is none.', 'Take Over', true], 'Take Over asks first, naming those below it that runs then no longer skip, the copies it sets Read Only, and whose Keep their snapshots join');
     const plain = window.document.createElement('div');
-    plain.innerHTML = window.zfsmTakeOverHtml('tank/data', {can_proceed: true, below: '', datasets: ['tank/data'], read_only: '', copies: [], keep: 'Their 1 Sanoid or Syncoid snapshot joins the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes it as it ages past its rules: snapshot schedules (tank/data).', allow: []});
+    plain.innerHTML = window.zfsmTakeOverHtml('tank/data', {can_proceed: true, below: '', datasets: ['tank/data'], read_only: '', copies: [], keep: 'Their 1 Sanoid or Syncoid snapshot joins the Keep of the copy schedule that takes snapshots of each dataset, else of its snapshot schedule, which removes it as it ages past its rules: snapshot schedules (tank/data).', allow: []});
     assert.equal(plain.textContent.includes('These below it'), false, 'with no copies below it, no line for them');
     assert.deepEqual([plain.textContent.includes('move to'), plain.textContent.includes('These changed'), plain.textContent.includes('These stay'), plain.textContent.includes('These move with'), plain.textContent.includes('zfs allow')], [false, false, false, false, false],
       'nor for copies that move, are rolled back, stay or go along, nor a zfs allow line');
-    plain.innerHTML = window.zfsmTakeOverHtml('tank/data', {can_proceed: true, below: '', datasets: ['tank/data'], read_only: '', copies: [], keep: 'Their 1 Sanoid or Syncoid snapshot joins the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes it as it ages past its rules: snapshot schedules (tank/data).',
+    plain.innerHTML = window.zfsmTakeOverHtml('tank/data', {can_proceed: true, below: '', datasets: ['tank/data'], read_only: '', copies: [], keep: 'Their 1 Sanoid or Syncoid snapshot joins the Keep of the copy schedule that takes snapshots of each dataset, else of its snapshot schedule, which removes it as it ages past its rules: snapshot schedules (tank/data).',
       moves: 'backup/tank_data to backup/tank/data', rollbacks: 'backup/tank_data (85.3 KiB)',
       stays: 'usb/tank_data: tank/data\'s copies go into pool backup, and a copy can\'t move to another pool',
       along: 'backup/tank_data/kid: the scheduled copies of tank/data/kid go to backup/elsewhere/tank/data/kid',
@@ -1132,6 +1436,56 @@ async function confirm() {
     window.Swal2.close();
     await settle();
     assert.equal(visible('zfsm-schedules-default'), true, 'and Schedules opens again once it is closed');
+    window.Swal2.close();
+    // Take Over with a copy that would stay for want of Replication: setting that first is the first button and sends nothing; Take Over Without It still takes over.
+    takeOverPreview = {can_proceed: true, again: false, below: '', datasets: ['tank/data'], read_only: '', copies: [], keep: '', unset: 'backup/tank_data (a copy of tank/data)', allow: [], plan: plan};
+    schedulePreview = warned(true);
+    await schedules();
+    takeOverButton().click();
+    await settle();
+    const unset = () => window.document.getElementById('zfsm-take-over-unset');
+    const shown = button => button.style.display !== 'none' ? button.textContent : null;
+    assert.deepEqual([unset().textContent.includes('These backups Syncoid made would stay behind: backup/tank_data (a copy of tank/data)'), shown(window.Swal2.getConfirmButton()), shown(window.Swal2.getDenyButton()), shown(window.Swal2.getCancelButton())],
+      [true, 'Set Replication First', 'Take Over Without It', 'Cancel'], 'a copy that would stay behind is named first, with Replication as the first button');
+    posts.length = 0;
+    await confirm();
+    assert.deepEqual([posts.map(post => post.cmd), visible('zfsm-copies-default')], [['previewschedules'], true], 'Set Replication First opens Schedules again and takes nothing over');
+    takeOverButton().click();
+    await settle();
+    takeOverAnswer = {said: 'tank/data taken over from Sanoid and Syncoid', error: ''};
+    posts.length = 0;
+    window.Swal2.clickDeny();
+    await settle();
+    assert.deepEqual(posts.map(post => post.cmd), ['takeover', 'previewschedules'], 'Take Over Without It takes it over, then Schedules opens again');
+    window.Swal2.close();
+    // One taken over before: no warning, Take Over Again under Replication, and what it did is shown before Schedules opens again.
+    schedulePreview = Object.assign(warned(false), {warning: null, take_over_again: true});
+    await schedules();
+    assert.deepEqual([takeOverButton().textContent, takeOverButton().closest('[role=group]').getAttribute('aria-label'), window.document.getElementById(takeOverButton().getAttribute('aria-describedby')).textContent.startsWith('Use it after you set or change Replication. ')],
+      ['Take Over Again', 'Replication', true], 'one taken over before offers it again under Replication, saying what for');
+    const keepsIn = window.document.getElementById('zfsm-copies-keep').closest('label').firstChild.textContent.replace(/:$/, '');
+    assert.ok(window.document.getElementById('zfsm-schedules-again-hint').textContent.includes('has '+keepsIn+' count the old'), 'by the label of the field that counts them: '+keepsIn);
+    takeOverPreview = {can_proceed: true, again: true, below: '', datasets: ['tank/data'], read_only: '', copies: [], keep: 'Their 15 Sanoid and Syncoid snapshots join the Keep.', unset: '', moves: '', allow: [], plan: plan};
+    takeOverButton().click();
+    await settle();
+    assert.deepEqual([text().startsWith('tank/data was taken over before.Their 15 Sanoid and Syncoid snapshots join the Keep. Stop whatever takes them first'), text().includes('move to where'), shown(window.Swal2.getConfirmButton())],
+      [true, false, 'Take Over'], 'with no copy to move its review says that their snapshots join the Keep, and can be confirmed');
+    window.Swal2.close();
+    await settle();
+    await schedules();
+    takeOverPreview = {can_proceed: true, again: true, below: '', datasets: ['tank/data'], read_only: '', copies: [], keep: '', unset: '', moves: 'backup/tank_data to backup/tank/data', allow: [], plan: plan};
+    takeOverButton().click();
+    await settle();
+    assert.deepEqual([text().startsWith('tank/data was taken over before.Copies Syncoid made here or on a host move to'), text().includes('no longer skip'), text().includes('Stop whatever takes them'), unset(), shown(window.Swal2.getConfirmButton()), shown(window.Swal2.getDenyButton()), shown(window.Swal2.getCancelButton())],
+      [true, false, false, null, 'Take Over', null, 'Cancel'], 'its review says only what is new: the copy that moves');
+    takeOverAnswer = {said: "tank/data taken over from Sanoid and Syncoid; moved 'backup/tank_data' to 'backup/tank/data'", error: ''};
+    posts.length = 0;
+    await confirm();
+    assert.deepEqual([posts.map(post => post.cmd), window.Swal2.getIcon().classList.contains('swal2-success'), text(), window.Swal2.getHtmlContainer().querySelector('p').style.color],
+      [['takeover'], true, "tank/data taken over from Sanoid and Syncoid; moved 'backup/tank_data' to 'backup/tank/data'.", ''], 'and what it moved is said, not in red');
+    window.Swal2.close();
+    await settle();
+    assert.equal(visible('zfsm-schedules-default'), true, 'then Schedules opens again');
     window.Swal2.close();
     // Folder Copies: none says so; its own with Edit, red past it while its runs copy nothing; one from above with Leave Out, one left out with Put Back,
     // one left out in Settings with no button.
@@ -1486,12 +1840,36 @@ async function confirm() {
   window.Swal2.clickConfirm();
   await settle();
   assert.deepEqual(posts.at(-1), {cmd: 'rewritedataset', zdataset: 'tank/new', physical: 0}, 'unticked, no -P');
+  // The last rewrite, with every file it could not do, however many, and the count of those past what was kept.
+  const missed = Array.from({length: 120}, (_, number) => ['/mnt/tank/new/<b>'+number+'</b>', 'Text file busy']);
+  rewritePreview = {can_proceed: true, physical_feature: '', snapshot_space: 0,
+    last: {at: 1, at_text: '29 Dec 2026 10:20', ended: 'finished', files: 1229, failed: 125, list: missed, why: '', free: [1319413953331, 1539316278886]}};
+  rewriteItem('filesystem', true).action({preventDefault() {}});
+  await settle();
+  const lastRun = () => window.document.querySelector('.swal2-html-container p').textContent;
+  const lastItems = () => [...window.document.querySelectorAll('.swal2-html-container li')].map(item => item.textContent);
+  assert.equal(lastRun(), 'Last rewrite, 29 Dec 2026 10:20: 1229 files rewritten, 125 files or folders not. Free space: 1.2 TiB before, 1.4 TiB after.', 'the dialog says how the last rewrite went');
+  assert.deepEqual([lastItems().length, lastItems()[0], lastItems()[119], lastItems()[120]], [121, '/mnt/tank/new/<b>0</b>: Text file busy', '/mnt/tank/new/<b>119</b>: Text file busy', '…and 5 more'], 'and lists each file, as text');
+  window.Swal2.close();
+  for (const [ended, why, said] of [['stopped', '', 'stopped after 1 file rewritten.'], ['failed', 'cannot open <b>x</b>', 'failed after 1 file rewritten: cannot open <b>x</b>.']]) {
+    rewritePreview.last = {at: 1, at_text: '29 Dec 2026 10:20', ended, files: 1, failed: 0, list: [], why, free: null};
+    rewriteItem('filesystem', true).action({preventDefault() {}});
+    await settle();
+    assert.deepEqual([lastRun(), lastItems()], ['Last rewrite, 29 Dec 2026 10:20: '+said, []], 'one that '+ended);
+    window.Swal2.close();
+  }
   // No feature: no box, and the full-send warning; a snapshot space that could not be read says so.
   rewritePreview = {can_proceed: true, physical_feature: '', snapshot_space: null};
   rewriteItem('filesystem', true).action({preventDefault() {}});
   await settle();
   assert.deepEqual([box(), shown('zfsm-rewrite-resend')], [null, true], 'without the feature there is no -P to choose');
   assert.match(window.document.querySelector('.swal2-html-container').textContent, /hold an amount that could not be read now/, 'an unread snapshot space is not shown as 0 B');
+  window.Swal2.close();
+  rewritePreview = {can_proceed: false, error: 'The dataset is <b>Read Only</b>', last: {at: 1, at_text: '29 Dec 2026 10:20', ended: 'finished', files: 5, failed: 1, list: [['/mnt/tank/new/a', 'Text file busy']], why: '', free: null}};
+  rewriteItem('filesystem', true).action({preventDefault() {}});
+  await settle();
+  assert.deepEqual([[...window.document.querySelectorAll('.swal2-html-container p')].map(line => line.textContent), lastItems()],
+    [['The dataset is <b>Read Only</b>', 'Last rewrite, 29 Dec 2026 10:20: 5 files rewritten, 1 file or folder not.'], ['/mnt/tank/new/a: Text file busy']], 'a refusal shows the last rewrite too, where its notification sends the user');
   window.Swal2.close();
   rewritePreview = {can_proceed: false, error: 'A rewrite of this dataset is already running'};
   rewriteItem('filesystem', true).action({preventDefault() {}});
@@ -1581,9 +1959,42 @@ async function confirm() {
   window.document.body.append(outside);
   assert.deepEqual([key(outside, 'Enter'), outsidePressed], [true, 0], 'a button outside the plugin is not ours to press');
 
+  // A folder's own menu has Rewrite Files too, with Destructive Mode off, for that folder alone.
+  window.eval(handlers('function addDirectoryContext(', 'function addDatasetContext('));
+  window.context = {attach: (selector, options) => { menu = options; }};
+  const films = '/mnt/tank/new/Films & "more"';
+  const folderItem = available => {
+    window.zfsm_config.rewrite = available;
+    window.addDirectoryContext(films, 'tank', 'menu', 0);
+    return menu.find(option => option.text === 'Rewrite Files');
+  };
+  assert.equal(folderItem(false), undefined, 'nor on a folder before OpenZFS 2.4');
+  rewritePreview = {can_proceed: true, dataset: 'tank/new', folder: true, physical_feature: '', snapshot_space: 0};
+  folderItem(true).action({preventDefault() {}});
+  await settle();
+  assert.deepEqual(posts.at(-1), {cmd: 'previewrewrite', directory: films}, 'its review is of the folder');
+  assert.equal(window.document.querySelector('.swal2-title').textContent, 'Rewrite Files'+films, 'which the dialog names, as text');
+  const folderReview = window.document.querySelector('.swal2-html-container').textContent;
+  for (const said of ['every file in this folder again', 'Datasets inside the folder are left out.', 'carries all of this folder\'s data again.']) assert.ok(folderReview.includes(said), said);
+  window.Swal2.clickConfirm();
+  await settle();
+  assert.deepEqual(posts.at(-1), {cmd: 'rewritedataset', directory: films, physical: 0}, 'and it starts on the folder');
+  window.Swal2.close();
+  // Its progress is on the folder's own row, which a redraw keeps.
+  window.document.body.insertAdjacentHTML('beforeend', '<table id="folder-rows"><tbody></tbody></table>');
+  const folderRows = window.document.querySelector('#folder-rows tbody');
+  const drawFolder = () => { folderRows.innerHTML = window.generateDatasetDirectoryRows('tank', {name: 'tank/new', directories: [films]}, '', true, 0); };
+  drawFolder();
+  feed.message(JSON.stringify({op: 'rewrite_progress', data: {dataset: films, files: 7}}));
+  assert.equal(folderRows.querySelector('.zfsm-row-progress').textContent, 'Rewriting files… 7 done', 'the folder\'s row has its progress');
+  drawFolder();
+  window.zfsmRestoreCopyProgress();
+  assert.equal(folderRows.querySelector('.zfsm-row-progress').textContent, 'Rewriting files… 7 done', 'after a redraw too');
+  feed.message(JSON.stringify({op: 'rewrite_stop', data: {dataset: films}}));
+  assert.equal(folderRows.querySelector('.zfsm-row-progress').textContent, '', 'until it ends');
+
   // Unraid's own menu puts a header in as HTML, and a folder is named by whatever made it: a name is shown as text.
   window.context = unraidMenu;
-  window.eval(handlers('function addDirectoryContext(', 'function addDatasetContext('));
   const named = '/mnt/cache/<h1>a & "b" <img src=x onerror=menuRan()>';
   for (const [id, open] of [['menu-folder', () => window.addDirectoryContext(named, 'cache', 'menu-folder', 1)],
     ['menu-dataset', () => window.addDatasetContext('cache', named, 0, 'menu-dataset', 1, 'none', '', 'filesystem', 0)]]) {

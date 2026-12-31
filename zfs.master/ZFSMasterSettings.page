@@ -301,7 +301,7 @@ _(Snapshots To Keep)_:
 : <input type="text" id="zfsm-snapsched-keep" maxlength="40" placeholder="all" value="<?=zfsmHtml(zfsmKeepField($zfsm_snapsched['keep']))?>">
 
 :zc_settings_snapsched_keep_plug:
-> A number keeps the newest that many; `7d 4w 12m` keeps the newest of each of the last 7 days, 4 weeks and 12 months. Empty keeps all. [Snapshots to keep](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#snapshots-to-keep)
+> `10` keeps the newest 10; `7d 4w 12m` the newest of each of the last 7 days, 4 weeks and 12 months that have one. One snapshot can count for several. Empty keeps all. [Snapshots to keep](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#snapshots-to-keep)
 :end
 
 _(Leave Out)_:
@@ -365,18 +365,29 @@ _(Cron Line)_:
 > Five fields, as in the User Scripts plugin's Custom schedule, such as `0 3 * * *` for 03:00 each day. [Custom times](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#custom-times)
 :end
 
-_(Snapshots To Keep)_:
+_(Sends)_:
+: <select id="zfsm-copysched-sends">
+	<?=mk_option($zfsm_copysched['sends'] ?? '', '', _('A new snapshot'))?>
+	<?=mk_option($zfsm_copysched['sends'] ?? '', 'all', _('A new snapshot, and all since the last copy'))?>
+	<?=mk_option($zfsm_copysched['sends'] ?? '', 'newest', _('The newest snapshot, taking none'))?>
+  </select>
+
+:zc_settings_copysched_sends_plug:
+> What each run gives each copy: a new snapshot, that one and all since the last copy, or the newest one already there. Only the last choice copies datasets with Sanoid or Syncoid snapshots before Take Over. [Replication](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#replication)
+:end
+
+_(Snapshots To Keep In The Source)_:
 : <input type="text" id="zfsm-copysched-keep" maxlength="40" placeholder="all" value="<?=zfsmHtml(zfsmKeepField($zfsm_copysched['keep']))?>">
 
 :zc_settings_copysched_keep_plug:
-> A number keeps the newest that many; `7d 4w 12m` keeps the newest of each of the last 7 days, 4 weeks and 12 months. Empty keeps all. [Snapshots to keep](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#snapshots-to-keep)
+> Which of the snapshots taken for the copies, or taken over, stay in each dataset, by the rules of **Snapshots To Keep**, such as `24 7d 4w 12m`. Empty keeps all. [Snapshots to keep](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#snapshots-to-keep)
 :end
 
-_(Copy Keeps)_:
+_(Snapshots To Keep In The Copy)_:
 : <input type="text" id="zfsm-copysched-copy-keeps" maxlength="40" placeholder="same as source" value="<?=zfsmHtml(zfsmCopyKeepsField($zfsm_copysched['copy_keeps'] ?? null))?>">
 
 :zc_settings_copysched_copy_keeps_plug:
-> What each copy keeps. Empty keeps the same as its dataset, `all` keeps every snapshot, and rules such as `30d 12m` set the copy's own. [Copy Keeps](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#copy-keeps)
+> What each copy keeps. Empty: the same as its dataset when **Sends** is **A new snapshot**, else all. `all`: every snapshot. Rules such as `30d 12m` count every one in the copy. [Snapshots to keep in the copy](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#copy-keeps)
 :end
 
 _(Leave Out)_:
@@ -725,7 +736,7 @@ function zfsmScheduleEdit(button) {
 		});
 	});
 }
-// Edit of a repeat set in Replicate, from its button's data (zfsmScheduleRepeatButton); one on a trusted server has no Copy Keeps.
+// Edit of a repeat set in Replicate, from its button's data (zfsmScheduleRepeatButton); one on a trusted server hides Snapshots to keep in the copy.
 // Open until its answer lands; a refusal shows in it, with what was typed; one saved whose crontab was not rebuilt says so under the list.
 function zfsmScheduleRepeatDialog(button) {
 	var data = button.dataset, esc = zfsmEscape, copies = 'copyKeeps' in data;
@@ -734,10 +745,10 @@ function zfsmScheduleRepeatDialog(button) {
 		title: '<strong>Edit Schedule<br>' + esc(data.dataset) + '</strong>',
 		html: '<div style="text-align:left"><p style="margin:.2em 0 .8em">Copied to ' + esc(data.to) + ', ' + esc(data.when) + '.</p>'
 			+ zfsmRepeatHtml('zfsm-change', 'Repeat:', zfsmRepeatChoicesThatRun(), {every: data.every, time: data.time, days: data.days.split(',').map(Number), date: Number(data.date)})
-			+ zfsmKeepRowsHtml('zfsm-change', data.keep, data.copyKeeps, copies) + '</div>',
+			+ zfsmKeepRowsHtml('zfsm-change', data.keep, data.copyKeeps || '', true, data.sends) + '</div>',
 		didOpen: function(popup) {
-			popup.querySelector('#zfsm-change-every').addEventListener('change', function() { zfsmRepeatSync(popup, 'zfsm-change'); });
-			zfsmRepeatSync(popup, 'zfsm-change');
+			$(popup).find('#zfsm-change-every, #zfsm-change-sends').on('change', function() { zfsmRepeatSync(popup, 'zfsm-change', copies); });
+			zfsmRepeatSync(popup, 'zfsm-change', copies);
 		},
 		showCancelButton: true, confirmButtonText: 'Save', focusConfirm: false, showLoaderOnConfirm: true, allowEscapeKey: idle, allowOutsideClick: idle,
 		preConfirm: function() {
@@ -786,7 +797,7 @@ function zfsmSchedulesStatus(answer) {
 	$('#zfsm-schedules-status').text([answer.said, answer.error].filter(Boolean).join('. ')).css('color', answer.error ? '#e22828' : '');
 }
 // Snapshot and Replicate Every Dataset and Copy Every Dataset to a Folder, by their rows' id prefix: Days for days of the week, Day for Monthly, Starts At
-// for both, Cron Line for Custom (cron), the rest for any repeat.
+// for both, Cron Line for Custom (cron), the rest for any repeat that has them, by Copy, Sends and the server.
 function zfsmEverySync(prefix) {
 	var every = $('#' + prefix + '-every').val();
 	// Not .toggle(): jQuery 2 (Unraid 6.9) writes display:block over the theme's own display.
@@ -798,7 +809,10 @@ function zfsmEverySync(prefix) {
 	// Copy Every Dataset to a Folder keeps versions only as Dated versions.
 	var copy = $('#' + prefix + '-copy');
 	show('#' + prefix + '-copy', every !== 'off');
-	show('#' + prefix + '-keep', every !== 'off' && (!copy.length || copy.val() === 'versions'));
+	var sends = $('#' + prefix + '-sends');
+	show('#' + prefix + '-sends', every !== 'off');
+	show('#' + prefix + '-keep', every !== 'off' && (!copy.length || copy.val() === 'versions') && sends.val() !== 'newest');
+	if (sends.length) $('#' + prefix + '-copy-keeps').attr('placeholder', zfsmCopyKeepsEmpty(sends.val()));
 	show('#' + prefix + '-leave-out', every !== 'off');
 	show('#' + prefix + '-note', every !== 'off');
 	show('#' + prefix + '-copy-keeps', every !== 'off' && zfsmEveryKept(prefix));
@@ -833,6 +847,8 @@ function zfsmEverySave(prefix, cmd) {
 	// Hidden for a server with ZFS Master NG, which has none: what is left in it is not sent.
 	var copy = $('#' + prefix + '-copy-keeps');
 	if (copy.length) post.copy_keeps = zfsmEveryKept(prefix) ? copy.val() : '';
+	var sends = $('#' + prefix + '-sends');
+	if (sends.length) post.sends = sends.val();
 	var leave = $('#' + prefix + '-leave-out');
 	if (leave.length) post.leave_out = leave.val();
 	var note = $('#' + prefix + '-note');
@@ -842,7 +858,7 @@ function zfsmEverySave(prefix, cmd) {
 	});
 }
 ['zfsm-snapsched', 'zfsm-copysched', 'zfsm-foldersched'].forEach(function(prefix) {
-	$('#' + prefix + '-every, #' + prefix + '-server, #' + prefix + '-copy').on('change', function() { zfsmEverySync(prefix); });
+	$('#' + prefix + '-every, #' + prefix + '-server, #' + prefix + '-copy, #' + prefix + '-sends').on('change', function() { zfsmEverySync(prefix); });
 	zfsmEverySync(prefix);
 });
 // Asks once at a time: a second answer, that it was only just tried, would replace the first's reason.

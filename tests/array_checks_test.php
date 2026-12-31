@@ -326,7 +326,7 @@ $reset();
 $valid = zfsmScheduleRead()['valid'];
 $n = $name($t += 600);
 $each = zfsmScheduleCopiesEach(zfsmReplicaTargetOpen(''), $valid['dd000005'], $valid, $cfg, array('disk1/data', 'cache/data', 'disk1/data/kid'), zfsmScheduleCoverRead($cfg, ZFSM_SCHEDULE_COVER_WAIT), $n, 0);
-same(array(array('cache/data' => true), array(array(), array(), array('disk1/data', 'disk1/data/kid'), array(), array()), array(false, false)), array(array_column($each[0], 1, 0), array_slice($each, 1), array(is_file($ini.'.next'), is_file($ini.'.later'))), 'a check that starts and ends between two copies: cache/data copied, both of disk1\'s held');
+same(array(array('cache/data' => true), array(array(), array(), array('disk1/data', 'disk1/data/kid'), array(), array(), array()), array(false, false)), array(array_column($each[0], 1, 0), array_slice($each, 1), array(is_file($ini.'.next'), is_file($ini.'.later'))), 'a check that starts and ends between two copies: cache/data copied, both of disk1\'s held');
 same(array(), array_values(preg_grep('~^send .* disk1/~', $read('calls.log'))), 'none of disk1\'s sent');
 putenv('ZFSM_TEST_SNAP_RACE');
 putenv('ZFSM_TEST_SNAP_RACE_INI');

@@ -13,6 +13,11 @@ function zfsmScheduleLastResult($type, $held) {
 	return $type === 'normal' ? 'worked' : 'skipped';
 }
 
+// What $job's $last run (zfsmScheduleLast) is said to have done: with Sends 'newest' the dataset may have changed since the snapshot its copy holds.
+function zfsmScheduleLastSaid($job, $last) {
+	return $last['result'] === 'unchanged' && ($job['sends'] ?? '') === 'newest' ? 'no newer snapshot to send' : ZFSM_SCHEDULE_LAST_SAID[$last['result']];
+}
+
 // In RAM, beside the count: a restart forgets it. A removed schedule's stays, as no id comes back (zfsmScheduleNewId).
 function zfsmScheduleLastFile($id) {
 	return zfsmJobDir('schedule').'/'.$id.'.last.json';

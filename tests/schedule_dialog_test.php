@@ -56,7 +56,7 @@ $pool('marks', array());
 $pool('props', array("tank/docker/0a1b\tmountpoint\tlegacy"));
 $pool('holds', array());
 $copies = function($zdataset) use ($cfg) { return zfsmScheduleDialogPreview($zdataset, $cfg)['copies']; };
-$fields = function($every, $time = '00:00', $days = null, $keep = '', $copy_keeps = '') { return array('every' => $every, 'time' => $time, 'days' => $days ?? range(0, 6), 'date' => 1, 'keep' => $keep, 'copy_keeps' => $copy_keeps); };
+$fields = function($every, $time = '00:00', $days = null, $keep = '', $copy_keeps = '') { return array('every' => $every, 'time' => $time, 'days' => $days ?? range(0, 6), 'date' => 1, 'keep' => $keep, 'copy_keeps' => $copy_keeps, 'sends' => ''); };
 
 // The dialog's start: Replication follows Replicate Every Dataset, off at first.
 same($fields('default') + array('under' => '', 'server' => '', 'servers' => array(), 'hosts' => array(), 'inherited' => 'Replicate Every Dataset, which is off: no scheduled copies', 'skipped' => ''), $copies('tank/data'), 'nothing to follow');
@@ -576,6 +576,15 @@ $unread = renameDataset('tank/un', $longer('tank/un'), 0, $cfg)['failed'];
 putenv('ZFSM_TEST_COVER_FAIL');
 same(array(array($longer('tank/sz') => 0, $longer('tank/ro') => 0, $longer('tank/lg') => 0), array($longer('tank/un') => 'Nothing was renamed: the names of '.$longer('tank/un').' and its copy backup/'.$longer('tank/un').' would be too long for the bookmark a copy keeps; pick a shorter name')),
 	array($renamed, $unread), 'one a run leaves out may take a long name; one not read may not');
+// Theirs don't leave it out of copies whose Sends is the newest: a repeat of it to a name with no room is checked, one with 'all' is not.
+$add(array('tank/sn', 'tank/sa'));
+$pool('marks', array_merge($read('pool/marks'), array("tank/sn@autosnap_2027-01-15_00:00:00_daily\t9304\t904", "tank/sa@autosnap_2027-01-15_00:00:00_daily\t9305\t905")));
+$sending = array();
+foreach (array('tank/sn' => 'newest', 'tank/sa' => 'all') as $zdataset => $sends) $sending += array_map(function($job) use ($sends) { return zfsmScheduleSendsSet($job, $sends); }, $repeat('5a1b2c1'.strlen($sends), $zdataset, 'backup/sent_'.$sends));
+same(true, zfsmScheduleChange(function($jobs) use ($sending) { return $jobs + $sending; })['saved'], 'a repeat of each');
+same(array(array($longer('tank/sn') => 'Nothing was renamed: the names of '.$longer('tank/sn').' and its copy backup/sent_newest would be too long for the bookmark a copy keeps; pick a shorter name'), array($longer('tank/sa') => 0)),
+	array(renameDataset('tank/sn', $longer('tank/sn'), 0, $cfg)['failed'], renameDataset('tank/sa', $longer('tank/sa'), 0, $cfg)['succeeded']), 'one the newest is sent of needs room, one with all is left out');
+same(true, zfsmScheduleChange(function($jobs) use ($sending) { return array_diff_key($jobs, $sending); })['saved'], 'those repeats removed');
 // One that inherits a read-only or legacy mount from above it is checked under its new parent; one that sets its own is not.
 $add(array('tank/rp', 'tank/rp/c', 'tank/lp', 'tank/lp/c', 'tank/rq', 'tank/rq/c'));
 $pool('props', array_merge($read('pool/props'), array("tank/rp\treadonly\ton", "tank/lp\tmountpoint\tlegacy", "tank/rq/c\treadonly\ton")));

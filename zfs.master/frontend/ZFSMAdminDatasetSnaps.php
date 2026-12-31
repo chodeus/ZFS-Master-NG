@@ -91,7 +91,7 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
   #delete-snaps{margin-left:auto}
   .zfsm-status{opacity:.75}
   .zfsm-snap-tools{display:flex;align-items:center;flex-wrap:wrap;gap:8px 18px;padding:10px 12px}
-  .zfsm-snap-tools input[type=text]{width:18em;margin:0}
+  .zfsm-snap-tools input[type=text],.zfsm-snap-tools select{width:18em;max-width:100%;margin:0}
   .zfsm-hidden{display:none}
   .zfsm-snap-table .tablesorter-header:not(.sorter-false){cursor:pointer}
   .zfsm-snap-table .tablesorter-header-inner{display:inline}
@@ -130,7 +130,7 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
 	<div class="zfsm-snap-tools">
 		<?php if ($snapshots): ?><input type="text" id="zfsm-snap-filter" placeholder="<?php echo $filter_hint; ?>" aria-label="<?php echo $filter_hint; ?>" autocomplete="off" spellcheck="false"><?php endif; ?>
 		<?php if ($offer_children): ?><label><input type="checkbox" id="zfsm-children"<?php echo $with_children ? ' checked' : ''; ?>> Include child datasets</label><?php endif; ?>
-		<?php if ($has_automatic): ?><label><input type="checkbox" id="zfsm-hide-auto"> Hide Sanoid and Syncoid snapshots</label><?php endif; ?>
+		<?php if ($has_automatic): ?><select id="zfsm-automatic" aria-label="Snapshots shown"><option value="">All snapshots</option><option value="0">Without Sanoid and Syncoid</option><option value="1">Only Sanoid and Syncoid</option></select><?php endif; ?>
 		<span id="zfsm-snap-shown" class="zfsm-status"></span>
 		<?php if ($access_unread): ?><span id="zfsm-access-unread" class="zfsm-status zfsm-error">Browse and changes are off: the mount details could not be read.</span><?php endif; ?>
 		<?php if ($snapshots && $notes_unread): ?><span id="zfsm-notes-unread" class="zfsm-status zfsm-error">Notes are off: they could not be read.</span><?php endif; ?>
@@ -245,30 +245,29 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
 	});
   }
 
-  // One reviewed request for the ticked snapshots, which must all be one dataset's: zfs gives them that dataset's name.
+  // One reviewed request for the ticked snapshots, each dataset's on its own line.
   function deleteSnapshots() {
-	const checked = $('.snapl-check:checked').map(function() { return this.value; }).get();
-	const dataset = zfsmTickedDataset();
-	if (!checked.length || dataset === null) return;
+	const target = zfsmTickedSnapshots().join('\n');
+	if (target === '') return;
 
-	const target = dataset+'@'+checked.map(snapshot => snapshot.split('@')[1]).join(',');
 	zfsmFetchReview('<?=$urlzmadmin?>', {cmd: 'previewdestroy', target: target, force: 0, 'csrf_token': zfsm_csrf_token}, function(preview) {
 		// The newest snapshot of a Read Only dataset (zfsmCopyBases) goes only once its box is ticked.
-		const base = preview.can_proceed && preview.copy_base;
+		const bases = preview.can_proceed ? (preview.copy_bases || []).length : 0;
+		const them = bases > 1 ? 'them' : 'it';
 		Swal2.fire({
 			title: '<strong>Review: Delete Snapshots</strong>',
 			icon: preview.can_proceed ? 'warning' : 'error',
 			html: zfsmImpactHtml(preview, zfsmImpactSummary(preview, 'deletes')),
-			input: base ? 'checkbox' : undefined,
+			input: bases ? 'checkbox' : undefined,
 			inputValue: 0,
-			inputPlaceholder: 'Delete it anyway',
-			inputValidator: base ? value => value ? undefined : 'Tick the box to delete it' : undefined,
+			inputPlaceholder: 'Delete '+them+' anyway',
+			inputValidator: bases ? value => value ? undefined : 'Tick the box to delete '+them : undefined,
 			showConfirmButton: preview.can_proceed,
 			confirmButtonText: 'Delete',
 			showCancelButton: true
 		}).then((result) => {
 			if (!result.isConfirmed) return;
-			// One request for the reviewed list: the backend checks the token and ZFS deletes all or none.
+			// One request for the reviewed list: the backend checks the token, and ZFS deletes each dataset's all or none.
 			showResult('Delete Result', $.post('<?=$urlzmadmin?>',{cmd: 'destroysnapshot', 'snapshot': target, 'recursive': 0, 'token': preview.token, 'csrf_token': zfsm_csrf_token}));
 		});
 	});
@@ -285,17 +284,20 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
 		const blocked = preview.error || !preview.can_proceed || (newer.length > 0 && !destructive);
 		let heading = 'This discards every change made after the snapshot and cannot be undone.';
 		if (newer.length) heading += destructive ? ' Rolling back also destroys these newer items:' : ' These newer items block it. Turn on Destructive Mode in ZFS Master NG settings to destroy them as part of the rollback:';
+		const use = blocked ? {html: '', options: {}, send: {}} : zfsmRollbackUse(preview);
 		const options = {
 			title: '<strong>Rollback Snapshot<br>'+escapeHtml(snapshot)+'</strong>',
 			icon: blocked ? 'error' : 'warning',
-			html: zfsmImpactHtml(preview, heading),
+			html: zfsmImpactHtml(preview, heading)+use.html,
+			...use.options,
 			showConfirmButton: !blocked,
 			confirmButtonText: "Rollback",
 			showCancelButton: true
 		};
 		Swal2.fire(options).then((result) => {
 			if (!result.isConfirmed) return;
-			showResult('Rollback Result', $.post('<?=$urlzmadmin?>',{cmd: 'rollbacksnapshot', 'snapshot': snapshot, 'destroy_newer': newer.length ? 1 : 0, 'token': preview.token, 'csrf_token': zfsm_csrf_token}));
+			showResult('Rollback Result', $.post('<?=$urlzmadmin?>',{cmd: 'rollbacksnapshot', 'snapshot': snapshot, 'destroy_newer': newer.length ? 1 : 0, 'token': preview.token, ...use.send, 'csrf_token': zfsm_csrf_token}));
+			zfsmStopsWait('Rolling back', use.send.stop);
 		});
 	});
   }
@@ -376,15 +378,15 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
 		Swal2.fire(Object.assign({
 			title: '<strong>Switch to '+escapeHtml(snapshot)+'</strong>',
 			icon: review.error ? 'error' : 'warning',
-			html: zfsmSwitchHtml(review, false),
 			showConfirmButton: !review.error,
 			confirmButtonText: 'Switch',
 			showCancelButton: true
-		}, zfsmSwitchKeyOptions(review))).then((result) => {
+		}, zfsmSwitchOptions(review, zfsmSwitchHtml(review, false), 'dataset', 'the switch'))).then((result) => {
 			if (!result.isConfirmed) return;
 			const passphrase = zfsmSwitchPassphrase(review, result);
-			showResult('Switch Result', $.post('<?=$urlzmadmin?>', {cmd: 'switchsnapshot', snapshot: snapshot, token: review.token, passphrase: passphrase, csrf_token: zfsm_csrf_token}),
+			showResult('Switch Result', $.post('<?=$urlzmadmin?>', {cmd: 'switchsnapshot', snapshot: snapshot, token: review.token, passphrase: passphrase, stop: zfsmStopsSent(review), csrf_token: zfsm_csrf_token}),
 				answer => zfsmSwitchAnswer(answer, formatAnswer));
+			zfsmStopsWait('Switching', zfsmStopsSent(review));
 		});
 	});
   }

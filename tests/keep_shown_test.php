@@ -81,7 +81,7 @@ $calls();
 same(array('oct' => 'none: next run removes it', 'nov' => 'monthly', 'held' => 'none: held', 'cloned' => 'none: has a clone', 'old' => 'none: next run removes it', 'sunday' => 'weekly', 'elsewhere' => '',
 	'thursday' => 'daily', 'friday' => 'newest, daily', 'hand' => '', 'saturday' => 'newest, daily, weekly, monthly'), $texts($cfg, 'tank/data'), 'each snapshot the schedule took says the rules that keep it, or why it is still there');
 $shown = zfsmKeepShown($names('tank/data'), $cfg);
-$keeps = 'Snapshots to keep of the copy to backup/data: the newest 2, 3 daily, 2 weekly and 2 monthly';
+$keeps = 'Snapshots to keep in the source of the copy to backup/data: the newest 2, 3 daily, 2 weekly and 2 monthly';
 same(array($keeps, $keeps.'. It is not among them, but no run removes it until its hold is off', $keeps.'. It is not among them, but no run removes it while it has a clone',
 	$keeps.'. It is not among them, so the next run removes it, unless its copy is held or has a clone'),
 	array_map(function($name) use ($shown) { return $shown['tank/data@'.$name]['title']; }, array('sunday', 'held', 'cloned', 'old')), 'and on hover whose rules they are, and why it stays or goes');
@@ -96,14 +96,14 @@ same(array_fill_keys($copied, ''), $texts($cfg, 'backup/data'), 'a copy without 
 $save(array('0000000a' => array('copy_keeps' => '1 1y') + $job));
 $shown = $texts($cfg, 'backup/data');
 same(array(count($copied), 'newest, yearly', array('none: next run removes it')), array(count($shown), $shown['saturday'], array_values(array_unique(array_diff_key($shown, array('saturday' => 0))))), 'with Copy Keeps every snapshot of the copy counts');
-same('Copy Keeps of the copy to backup/data: the newest 1 and 1 yearly. It is not among them, so the next run removes it', zfsmKeepShown(array('backup/data@hand'), $cfg)['backup/data@hand']['title'], 'and on hover, Copy Keeps');
+same('Snapshots to keep in the copy to backup/data: the newest 1 and 1 yearly. It is not among them, so the next run removes it', zfsmKeepShown(array('backup/data@hand'), $cfg)['backup/data@hand']['title'], 'and on hover, Copy Keeps');
 $both = zfsmKeepShown(array('tank/data@nov', 'backup/data@nov'), $cfg);
 same(array('monthly', 'none: next run removes it'), array($both['tank/data@nov']['text'], $both['backup/data@nov']['text']), 'a list of both says each by its own');
 $save(array('0000000a' => array('copy_keeps' => 0) + $job));
 same(array_fill_keys($copied, ''), $texts($cfg, 'backup/data'), 'Copy Keeps all says nothing');
 $dataset('tank/sent', array('t1' => array('2026-12-25 03:00', array(ZFSM_KEEP_TAG => zfsmKeepTag('10.0.0.9', 'sent'))), 't2' => array('2026-12-26 03:00', array(ZFSM_KEEP_TAG => zfsmKeepTag('10.0.0.9', 'sent')))));
 $save(array('0000000d' => array('dataset' => 'tank/sent', 'dest' => 'sent', 'server' => '10.0.0.9', 'keep' => 1)));
-same(array('none: next run removes it', 'Snapshots to keep of the copy to sent on server 10.0.0.9: the newest 1. It is not among them, so the next run removes it'), array_values(zfsmKeepShown(array('tank/sent@t1'), $cfg)['tank/sent@t1']),
+same(array('none: next run removes it', 'Snapshots to keep in the source of the copy to sent on server 10.0.0.9: the newest 1. It is not among them, so the next run removes it'), array_values(zfsmKeepShown(array('tank/sent@t1'), $cfg)['tank/sent@t1']),
 	'a trusted server decides for its copy, so nothing there keeps the source');
 $save(array('0000000a' => array('dest' => 'backup/data', 'server' => '10.0.0.9', 'copy_keeps' => '1') + $job));
 same(array_fill_keys($copied, ''), $texts($cfg, 'backup/data'), 'nor does the dataset here with the name of a server\'s copy');
@@ -132,9 +132,12 @@ $under = array('dataset' => 'tank/apps', 'dest' => 'backup/', 'keep' => 1, 'copy
 $save(array('0000000b' => $under));
 same(array('d1' => 'none: next run removes it', 'd2' => 'newest', 'c1' => 'daily', 'c2' => 'daily'), $texts($cfg, 'tank/apps/db', 'backup/tank/apps/db'), 'copies under a dataset, and their sources');
 $shown = zfsmKeepShown(array('tank/apps/db@d2', 'backup/tank/apps/db@c2'), $cfg);
-$keeps = 'Snapshots to keep of the copies of tank/apps and below: the newest 1';
-same(array($keeps.'. It is not among them, so the next run removes it', $keeps, 'Copy Keeps of the copies of tank/apps and below: 2 daily'),
+$keeps = 'Snapshots to keep in the source of the copies of tank/apps and below: the newest 1';
+same(array($keeps.'. It is not among them, so the next run removes it', $keeps, 'Snapshots to keep in the copies of tank/apps and below: 2 daily'),
 	array($shown['tank/apps/db@d1']['title'], $shown['tank/apps/db@d2']['title'], $shown['backup/tank/apps/db@c2']['title']), 'by the schedule that makes them; with Copy Keeps a source goes whatever holds its copy');
+$save(array('0000000b' => array('dataset' => '') + $under));
+same('Snapshots to keep in the copies of Replicate Every Dataset: 2 daily', zfsmKeepShown(array('backup/tank/apps/db@c2'), $cfg)['backup/tank/apps/db@c2']['title'] ?? null, 'a copy Replicate Every Dataset makes');
+$save(array('0000000b' => $under));
 // A dataset the run doesn't take now has nothing removed, so neither it nor its copy says anything: Read Only, or gone.
 file_put_contents($work.'/pool/props', "tank/apps/db\treadonly\ton\n", FILE_APPEND);
 same(array('d1' => '', 'd2' => '', 'c1' => '', 'c2' => ''), $texts($cfg, 'tank/apps/db', 'backup/tank/apps/db'), 'a Read Only source is left out of the run');
@@ -166,7 +169,7 @@ foreach (array_keys($kinds) as $k => $id) {
 	same(0, zfsmScheduleRun($id, $cfg, strtotime('2026-12-26 05:0'.$k)), 'the run of '.$id);
 	$whose[] = zfsmKeepShown(array('tank/live@x'), $cfg)['tank/live@'.zfsmNewSnapshotName($cfg, strtotime('2026-12-26 05:0'.$k))] ?? null;
 }
-same(array_map(function($what) { return array('text' => 'newest', 'title' => 'Snapshots to keep of '.$what.': the newest 1'); }, array('the snapshot schedule of tank/live', 'the copy to backup/live', 'the copies of tank/live and below')),
+same(array_map(function($what) { return array('text' => 'newest', 'title' => 'Snapshots to keep '.$what.': the newest 1'); }, array('of the snapshot schedule of tank/live', 'in the source of the copy to backup/live', 'in the source of the copies of tank/live and below')),
 	$whose, 'a snapshot schedule\'s, a copy\'s and copies under a dataset');
 
 // A snapshot schedule: past ZFSM_KEEP_PER_RUN, the oldest go with the next run and the rest with a coming one, as its run removes them.
@@ -184,7 +187,7 @@ same(array(), zfsmScheduleSnapshotKeep('tank', array('tank/many'), 2), 'that run
 same(array_map(function($name) { return 'destroy tank/many@'.$name; }, $said('none: next run removes it')), array_values(preg_grep('~^destroy ~', $calls())), 'the ones said to go next');
 $dataset('tank/lots', array_map(function($snapshot) { return array($snapshot[0], array(ZFSM_KEEP_TAG => zfsmKeepTag('', 'backup/lots'))); }, $many));
 $save(array('0000000a' => array('dataset' => 'tank/lots', 'dest' => 'backup/lots', 'keep' => 2)));
-same('Snapshots to keep of the copy to backup/lots: the newest 2. It is not among them, so a coming run removes it (each removes 50 at most, the oldest first), unless its copy is held or has a clone',
+same('Snapshots to keep in the source of the copy to backup/lots: the newest 2. It is not among them, so a coming run removes it (each removes 50 at most, the oldest first), unless its copy is held or has a clone',
 	zfsmKeepShown($names('tank/lots'), $cfg)['tank/lots@m51']['title'], 'nor does a coming run remove one whose copy stays');
 
 // Keep Replicas: the copies this server receives, below the area of a server whose key may send them, each receive removing the rest.
