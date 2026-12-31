@@ -29,6 +29,14 @@ if [ -f "${ZFSM_TEST_REPL_DIR:-/nowhere}/disks" ]; then
 	printf 'unexpected zpool %s\n' "$*" >&2; exit 1
 fi
 
+# What a rewrite runs before it reads the free space again; ZFSM_TEST_SYNC_FAIL=1 fails it, ZFSM_TEST_SYNC_HANG=1 keeps it waiting.
+if [ "$1" = "sync" ] && [ "$#" = 2 ]; then
+	[ "${ZFSM_TEST_SYNC_HANG:-0}" = 1 ] && exec sleep 30
+	[ "${ZFSM_TEST_SYNC_FAIL:-0}" = 1 ] && { printf "cannot open '%s': I/O error\n" "$2" >&2; exit 1; }
+	[ -z "${ZFSM_TEST_SYNCED:-}" ] || : > "$ZFSM_TEST_SYNCED"
+	exit 0
+fi
+
 if [ "$1" = "list" ]; then
 	[ "${ZFSM_TEST_POOL_HANG:-0}" = 1 ] && sleep 30
 	if [ "${ZFSM_TEST_POOL_FAIL:-0}" = 1 ]; then

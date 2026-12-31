@@ -35,12 +35,12 @@ function zfsmPostYes($key, $field) {
 	return array('' => false, '1' => true)[zfsmPostString($key)] ?? $field.' has no such choice now; reload the page';
 }
 
-// Replicate's ticks: 'decrypt', 'remake' and 'replace', each true or false (one not sent is false); why not, as zfsmPostYes says it.
+// Replicate's ticks: 'decrypt', 'remake' and 'replace', each true or false (one not sent is false); why not, as zfsmPostYes says it. And 'sends', which zfsmScheduleWrong checks for a repeat it saves.
 function zfsmPostChoices() {
 	$choices = array();
 	foreach (array('decrypt' => 'Send', 'remake' => 'If the copy is gone, make it again', 'replace' => 'Replace a copy that no longer matches') as $key => $field) $choices[$key] = zfsmPostYes($key, $field);
 	$wrong = implode('; ', array_filter($choices, 'is_string'));
-	return $wrong !== '' ? $wrong : $choices;
+	return $wrong !== '' ? $wrong : $choices + array('sends' => zfsmPostString('sends'));
 }
 
 // Copy Keeps as zfsmCopyKeepsParse saves it.
@@ -49,8 +49,8 @@ function zfsmPostCopyKeeps() {
 }
 
 // Leave Out as zfsmLeaveOutParse saves it.
-function zfsmPostLeaveOut() {
-	return zfsmLeaveOutParse(zfsmPostString('leave_out'));
+function zfsmPostLeaveOut($field = 'leave_out') {
+	return zfsmLeaveOutParse(zfsmPostString($field));
 }
 
 // A schedule Save's answer for the page: what it said or why not, and Settings' list once saved, even if the crontab step failed.
@@ -70,8 +70,16 @@ function zfsmResolveAnswerCodes($answer) {
 function zfsmReturnAnswer($ret, $title, $success_text, $failed_text, $unraid_notify = false) {
 	$answer = zfsmResolveAnswerCodes($ret);
 	foreach (zfsmActionLogLines($title, $answer) as $line) zfsmLog($line, LOG_NOTICE);
+	$forced = $answer['said'][ZFSM_VMS_FORCED] ?? '';
+	if ($forced !== '') zfsnotify($title, ZFSM_VMS_FORCED.': '.$forced, '', 'warning');
 	if ($unraid_notify) zfsmNotifyAnswer($title, $answer, $success_text, $failed_text);
 	echo zfsmJson($answer, JSON_UNESCAPED_SLASHES);
+}
+
+// zfsmReturnAnswer for a run that stops the containers and VMs with the IDs in $stop, '' for none, for $what (ZFSM_STOPS_TITLES): as that can take minutes, it is
+// told by a notification too. One that was done can still name a container that stays off.
+function zfsmReturnStops($answer, $what, $success_text, $failed_text, $stop) {
+	zfsmReturnAnswer($answer, ZFSM_STOPS_TITLES[$what], $success_text, $answer['succeeded'] ? 'Look at this after '.$what : $failed_text, $stop !== '');
 }
 
 // A dry run can still block on a slow pool, so it shares the inventory time limit.
@@ -125,12 +133,12 @@ try {
 
 		case 'previewdestroy':
 			$target = zfsmPostString('target');
-			echo zfsmJson(zfsmWithReadLimit(function() use ($target) { return zfsmDestroyPreview($target, zfsmPostString('force')); }), JSON_UNESCAPED_SLASHES);
+			echo zfsmJson(zfsmWithReadLimit(function() use ($target) { return zfsmDestroyReview($target, zfsmPostString('force')); }), JSON_UNESCAPED_SLASHES);
 			break;
 
 		case 'previewrollback':
 			$snapshot = zfsmPostString('snapshot');
-			echo zfsmJson(zfsmWithReadLimit(function() use ($snapshot) { return zfsmRollbackPreview($snapshot); }), JSON_UNESCAPED_SLASHES);
+			echo zfsmJson(zfsmWithReadLimit(function() use ($snapshot) { return zfsmRollbackReview($snapshot); }), JSON_UNESCAPED_SLASHES);
 			break;
 
 		case 'previewswitch':
@@ -237,15 +245,23 @@ try {
 		case 'destroydataset':
 			$dataset = zfsmPostString('zdataset');
 			$blocked = zfsmRequireDestructiveMode($zfsm_cfg, $dataset);
-			zfsmReturnAnswer($blocked ?? zfsmDestroyReviewed($dataset, zfsmPostString('force'), zfsmPostString('token')), 'ZFS Dataset Destroy', 'Dataset destroyed successfully', 'Unable to destroy dataset');
+			$stop = zfsmPostString('stop');
+			$answer = $blocked ?? zfsmDestroyReviewed($dataset, zfsmPostString('force'), zfsmPostString('token'), $stop);
+			zfsmReturnStops($answer, 'the destroy', 'Dataset destroyed successfully', 'Unable to destroy dataset', $stop);
+			break;
+
+		case 'previewlock':
+			$dataset = zfsmPostString('zdataset');
+			echo zfsmJson(zfsmWithReadLimit(function() use ($dataset) { return zfsmLockReview($dataset); }), JSON_UNESCAPED_SLASHES);
 			break;
 
 		case 'lockdataset':
-			zfsmReturnAnswer(zfsmExplainBusy(lockDataset(zfsmPostString('zdataset')), zfsmPostString('zdataset')), 'ZFS Dataset Lock', 'Dataset locked successfully', 'Unable to lock dataset');
+			$stop = zfsmPostString('stop');
+			zfsmReturnStops(zfsmLockReviewed(zfsmPostString('zdataset'), $stop), 'the lock', 'Dataset locked successfully', 'Unable to lock dataset', $stop);
 			break;
 
 		case 'unlockdataset':
-			zfsmReturnAnswer(zfsmExplainBusy(unlockDataset(zfsmPostString('zdataset'), zfsmPostString('passphrase')), zfsmPostString('zdataset')), 'ZFS Dataset Unlock', 'Dataset unlocked successfully', 'Unable to unlock dataset');
+			zfsmReturnAnswer(unlockDataset(zfsmPostString('zdataset'), zfsmPostString('passphrase')), 'ZFS Dataset Unlock', 'Dataset unlocked successfully', 'Unable to unlock dataset');
 			break;
 
 		case 'promotedataset':
@@ -257,12 +273,12 @@ try {
 			break;
 
 		case 'previewrewrite':
-			$zdataset = zfsmPostString('zdataset');
-			echo zfsmJson(zfsmWithReadLimit(function() use ($zdataset) { return zfsmRewritePreview($zdataset); }), JSON_UNESCAPED_SLASHES);
+			$what = zfsmPostString('directory') ?: zfsmPostString('zdataset');
+			echo zfsmJson(zfsmWithReadLimit(function() use ($what) { return zfsmRewritePreview($what); }), JSON_UNESCAPED_SLASHES);
 			break;
 
 		case 'rewritedataset':
-			zfsmReturnAnswer(zfsmStartRewrite(zfsmPostString('zdataset'), zfsmPostString('physical') === '1'), 'ZFS Dataset Rewrite', 'Rewrite started', 'Unable to start the rewrite');
+			zfsmReturnAnswer(zfsmStartRewrite(zfsmPostString('directory') ?: zfsmPostString('zdataset'), zfsmPostString('physical') === '1'), 'ZFS Dataset Rewrite', 'Rewrite started', 'Unable to start the rewrite');
 			break;
 
 		case 'previewreplicate':
@@ -298,6 +314,11 @@ try {
 			echo zfsmJson(zfsmTakeOverPreview(zfsmPostString('zdataset'), $zfsm_cfg), JSON_UNESCAPED_SLASHES);
 			break;
 
+		case 'previewscheduleconvert':
+			// The Schedules dialog's Save with Convert New Folders ticked, when it needs a review (zfsmScheduleConvertAsks).
+			echo zfsmJson(zfsmRequireDestructiveMode($zfsm_cfg, zfsmPostString('zdataset')) ?? zfsmScheduleConvertReview(zfsmPostString('zdataset'), zfsmPostLeaveOut('convert_out'), zfsmPostString('convert_vms') === '1'));
+			break;
+
 		case 'takeover':
 			echo zfsmJson(zfsmTakeOver(zfsmPostString('zdataset'), zfsmPostString('plan'), $zfsm_cfg), JSON_UNESCAPED_SLASHES);
 			break;
@@ -312,8 +333,9 @@ try {
 			// The Schedules dialog: a dataset's own snapshot schedule and its own copies (copy_*, under, server) at once.
 			echo zfsmScheduleSavedJson(zfsmScheduleDialogSave(zfsmPostString('zdataset'),
 				array('every' => zfsmPostString('every'), 'time' => zfsmPostString('time'), 'days' => zfsmPostString('days'), 'keep' => zfsmPostKeep(), 'note' => zfsmPostString('note'),
-					'before' => zfsmPostString('before'), 'after' => zfsmPostString('after')),
-				array('every' => zfsmPostString('copy_every'), 'time' => zfsmPostString('copy_time'), 'days' => zfsmPostString('copy_days'), 'keep' => zfsmPostKeep('copy_keep'), 'copy_keeps' => zfsmPostCopyKeeps(), 'under' => zfsmPostString('under'), 'server' => zfsmPostString('server')), $zfsm_cfg), $zfsm_cfg);
+					'before' => zfsmPostString('before'), 'after' => zfsmPostString('after'), 'convert' => zfsmPostYes('convert', 'Convert New Folders'), 'convert_out' => zfsmPostLeaveOut('convert_out'),
+					'convert_vms' => zfsmPostYes('convert_vms', 'Shut Down VMs'), 'reviewed' => zfsmPostYes('reviewed', 'Convert New Folders'), 'turns_on' => zfsmPostString('turns_on')),
+				array('every' => zfsmPostString('copy_every'), 'time' => zfsmPostString('copy_time'), 'days' => zfsmPostString('copy_days'), 'keep' => zfsmPostKeep('copy_keep'), 'copy_keeps' => zfsmPostCopyKeeps(), 'under' => zfsmPostString('under'), 'server' => zfsmPostString('server'), 'sends' => zfsmPostString('sends')), $zfsm_cfg), $zfsm_cfg);
 			break;
 
 		case 'schedulefolder':
@@ -336,7 +358,7 @@ try {
 		case 'schedulecopies':
 			// Settings' Replicate Every Dataset.
 			echo zfsmScheduleSavedJson(zfsmScheduleCopiesSave(zfsmPostString('under'), zfsmPostString('every'), zfsmPostString('time'), zfsmPostString('days'), zfsmPostKeep(), $zfsm_cfg, zfsmPostCopyKeeps(),
-				zfsmPostString('server'), ZFSM_SCHEDULE_COUNT_WAIT, zfsmPostLeaveOut()), $zfsm_cfg);
+				zfsmPostString('server'), ZFSM_SCHEDULE_COUNT_WAIT, zfsmPostLeaveOut(), zfsmPostString('sends')), $zfsm_cfg);
 			break;
 
 		case 'scheduleremove':
@@ -357,13 +379,15 @@ try {
 		case 'schedulerepeat':
 			// Settings' Edit of a repeat set in Replicate.
 			echo zfsmScheduleSavedJson(zfsmScheduleRepeatChange(zfsmPostString('id'), zfsmPostString('when'), zfsmPostString('every'), zfsmPostString('time'), zfsmPostString('days'), zfsmPostKeep(),
-				zfsmPostCopyKeeps(), $zfsm_cfg) + array('said' => ''), $zfsm_cfg);
+				zfsmPostCopyKeeps(), $zfsm_cfg, zfsmPostString('sends')) + array('said' => ''), $zfsm_cfg);
 			break;
 
 		case 'convertdirectory':
 			$directory = zfsmPostString('directory');
 			$blocked = zfsmRequireDestructiveMode($zfsm_cfg, $directory);
-			zfsmReturnAnswer($blocked ?? convertDirectory($directory, zfsmPostString('pool'), zfsmPostString('clone', '1') !== '0'), 'ZFS Directory Convert', 'Directory converted successfully', 'Unable to convert directory', true);
+			$answer = $blocked ?? convertDirectory($directory, zfsmPostString('pool'), zfsmPostString('clone', '1') !== '0', zfsmPostString('stop'));
+			// What did not start again fails beside a convert that worked.
+			zfsmReturnAnswer($answer, ZFSM_CONVERT_TITLE, 'Directory converted successfully', $answer['succeeded'] ? 'Look at this after a convert' : 'Unable to convert directory', true);
 			break;
 
 		case 'deletedirectory':
@@ -375,7 +399,9 @@ try {
 		case 'rollbacksnapshot':
 			$snapshot = zfsmPostString('snapshot');
 			$blocked = zfsmPostString('destroy_newer') === '1' ? zfsmRequireDestructiveMode($zfsm_cfg, $snapshot) : null;
-			zfsmReturnAnswer($blocked ?? zfsmRollbackReviewed($snapshot, zfsmPostString('destroy_newer'), zfsmPostString('token')), 'ZFS Snapshot Rollback', 'Snapshot rolled back successfully', 'Unable to rollback snapshot');
+			$stop = zfsmPostString('stop');
+			$answer = $blocked ?? zfsmRollbackReviewed($snapshot, zfsmPostString('destroy_newer'), zfsmPostString('token'), $stop, zfsmPostString('in_use') === '1');
+			zfsmReturnStops($answer, 'the rollback', 'Snapshot rolled back successfully', 'Unable to rollback snapshot', $stop);
 			break;
 
 		case 'renamesnapshot':
@@ -403,17 +429,23 @@ try {
 
 		case 'switchsnapshot':
 			$snapshot = zfsmPostString('snapshot');
-			zfsmReturnAnswer(zfsmSwitchRun($snapshot, zfsmPostString('token'), time(), zfsmPostString('passphrase')), 'ZFS Snapshot Switch', 'Switched to the snapshot', 'Unable to switch to the snapshot');
+			$stop = zfsmPostString('stop');
+			$answer = zfsmSwitchRun($snapshot, zfsmPostString('token'), time(), zfsmPostString('passphrase'), $stop);
+			zfsmReturnStops($answer, 'the switch', 'Switched to the snapshot', 'Unable to switch to the snapshot', $stop);
 			break;
 
 		case 'switchback':
-			zfsmReturnAnswer(zfsmSwitchBackRun(zfsmPostString('zdataset'), zfsmPostString('token'), time(), zfsmPostString('passphrase')), 'ZFS Snapshot Switch Back', 'Switched back', 'Unable to switch back');
+			$stop = zfsmPostString('stop');
+			$answer = zfsmSwitchBackRun(zfsmPostString('zdataset'), zfsmPostString('token'), time(), zfsmPostString('passphrase'), $stop);
+			zfsmReturnStops($answer, 'the switch back', 'Switched back', 'Unable to switch back', $stop);
 			break;
 
 		case 'makepermanent':
 			$aside = zfsmPostString('zdataset');
 			$blocked = zfsmRequireDestructiveMode($zfsm_cfg, $aside);
-			zfsmReturnAnswer($blocked ?? zfsmSwitchPermanentRun($aside, zfsmPostString('token')), 'ZFS Make Permanent', 'Made permanent', 'Unable to make permanent');
+			$stop = zfsmPostString('stop');
+			$answer = $blocked ?? zfsmSwitchPermanentRun($aside, zfsmPostString('token'), $stop);
+			zfsmReturnStops($answer, 'Make Permanent', 'Made permanent', 'Unable to make permanent', $stop);
 			break;
 
 		case 'discardpreview':

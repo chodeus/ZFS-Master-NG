@@ -25,7 +25,7 @@ function zfsmKeepShownOf($zdataset, $jobs, $cfg, $areas) {
 	$keeps = array();
 	foreach ($jobs as $job) {
 		$from = zfsmKeepShownCopied($job, $jobs, $zdataset);
-		if ($from !== null) $keeps[] = array('keep' => $job['copy_keeps'], 'tag' => null, 'whose' => 'Copy Keeps of '.zfsmScheduleWhat($job), 'then' => 'run', 'twin' => false, 'job' => $job, 'from' => $from);
+		if ($from !== null) $keeps[] = array('keep' => $job['copy_keeps'], 'tag' => null, 'whose' => 'Snapshots to keep in '.($job['dataset'] === '' ? 'the copies of ' : '').zfsmScheduleWhat($job), 'then' => 'run', 'twin' => false, 'job' => $job, 'from' => $from);
 	}
 	if (zfsmUnderAny($zdataset, $areas) && !in_array($zdataset, $areas, true)) {
 		$keeps[] = array('keep' => $cfg['replica_keep'], 'tag' => null, 'whose' => 'Keep Replicas', 'then' => 'receive', 'twin' => false, 'job' => null, 'from' => null);
@@ -34,7 +34,7 @@ function zfsmKeepShownOf($zdataset, $jobs, $cfg, $areas) {
 		if (!zfsmKeepRules($job['keep'])) continue;
 		// As the job's runs tag them: a copy's by its schedule's dest, copies under a dataset (zfsmScheduleCopiesOne) by the one they share.
 		$tag = zfsmScheduleSnapshotsOnly($job) ? ZFSM_KEEP_SNAPSHOTS : zfsmKeepTag($job['server'], $job['dest']);
-		$keeps[] = array('keep' => $job['keep'], 'tag' => $tag, 'whose' => 'Snapshots to keep of '.zfsmScheduleWhat($job), 'then' => 'run', 'twin' => zfsmKeepShownTwin($job), 'job' => $job, 'from' => $zdataset);
+		$keeps[] = array('keep' => $job['keep'], 'tag' => $tag, 'whose' => zfsmScheduleKeepName($job).' of '.zfsmScheduleWhat($job), 'then' => 'run', 'twin' => zfsmKeepShownTwin($job), 'job' => $job, 'from' => $zdataset);
 	}
 	return $keeps;
 }
@@ -48,7 +48,7 @@ function zfsmKeepShownCopied($job, $jobs, $zdataset) {
 
 // Whether a source of $job stays while its copy is held or has a clone (zfsmKeepPruneSource): a copy here or on a ZFS host, without Copy Keeps.
 function zfsmKeepShownTwin($job) {
-	if (zfsmScheduleSnapshotsOnly($job) || ($job['copy_keeps'] ?? null) !== null) return false;
+	if (zfsmScheduleSnapshotsOnly($job) || zfsmScheduleSendsKeeps($job) !== null) return false;
 	return $job['server'] === '' || zfsmScheduleCopiesHost($job) === true;
 }
 

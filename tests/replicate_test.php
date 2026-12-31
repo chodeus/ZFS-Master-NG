@@ -312,9 +312,15 @@ same(0, zfsmRunReplicate('tank/data', 'b', 'backup/data'), 'a run whose bookmark
 putenv('ZFSM_TEST_BOOKMARK_FAIL');
 same(array(array(), array('warning: Replication of tank/data@b to backup/data finished (in full). The bookmark for the next run could not be made: zfs bookmark failed (exit 1). The next run needs the snapshot of this run to send only the changes.')),
 	array($names('tank/data', 'bookmark'), $read('notify-detail.log')), 'no bookmark, and the notification says so');
+same('', (string)@file_get_contents($work.'/pool/holds'), 'the run\'s own holds are off: only a copy of the newest snapshot keeps one then');
 same('warning: '.$wiki.'no-bookmark-for-the-next-run', $linked(), 'with its View link');
 same(1, substr_count((string)@file_get_contents(zfsmLogFile()), 'Replication of tank/data@b to backup/data finished (in full). The bookmark for the next run could not be made: zfs bookmark failed (exit 1). The next run needs the snapshot of this run to send only the changes.'."\n"),
 	'as does the log');
+file_put_contents($work.'/pool/marks', "tank/data@c\t13\t30\n", FILE_APPEND);
+@unlink($work.'/notify-detail.log');
+putenv('ZFSM_TEST_SEND_FAIL=1');
+same(array(1, '', array('warning: Replication of tank/data@c to backup/data failed: warning: cannot send \'tank/data@c\': Input/output error.')), array(zfsmRunReplicate('tank/data', 'c', 'backup/data'), (string)@file_get_contents($work.'/pool/holds'), $read('notify-detail.log')), 'nor does the next one that fails keep any');
+putenv('ZFSM_TEST_SEND_FAIL');
 
 // A copy whose newest snapshot was deleted there: Snapshots Admin marks that snapshot and Delete's review says so (zfsmCopyBases); the
 // next run fails and says what to do (Warnings), by hand or scheduled; once the copy is back at its newest snapshot left, a run lands.
@@ -324,7 +330,7 @@ runProcess('zfs', array('snapshot', 'tank/data@c'));
 same(array(array('backup/data' => 'backup/data@b'), array('backup/data' => 'backup/data@b'), array()), array(zfsmCopyBases('backup/data', false), zfsmCopyBases('backup', true), zfsmCopyBases('tank/data', false)),
 	'the Read Only copy has its newest snapshot marked, read alone or from the pool down; the dataset, not Read Only, has none');
 $deleting = zfsmDestroyPreview('backup/data@b', 0);
-same(array('', 'backup/data@b', true), array(zfsmDestroyPreview('backup/data@a', 0)['copy_base'], $deleting['copy_base'], $deleting['can_proceed']), 'only a review that deletes the newest names it, and may go ahead');
+same(array(array(), array('backup/data@b'), true), array(zfsmDestroyPreview('backup/data@a', 0)['copy_bases'], $deleting['copy_bases'], $deleting['can_proceed']), 'only a review that deletes the newest names it, and may go ahead');
 same(false, empty(zfsmDeleteSnapshotsReviewed('backup/data@b', 0, $deleting['token'])['succeeded']), 'deleted');
 $reset();
 same(1, zfsmRunReplicate('tank/data', 'c', 'backup/data'), 'the next run fails');
@@ -338,6 +344,18 @@ same(array('warning: Replication of tank/data@c to backup/data failed: cannot re
 same(false, empty(rollbackDatasetSnapshot('backup/data@a')['succeeded']), 'the copy rolled back to its newest snapshot left');
 same(0, zfsmRunReplicate('tank/data', 'c', 'backup/data'), 'and the next run lands');
 same(array('backup/data@a', 'backup/data@c'), $names('backup/data', 'snapshot'), 'with the changes since that snapshot');
+
+// Delete over several datasets: one review for all, which names each copy's newest; the one ZFS refuses stays, and the others still go.
+$fresh();
+foreach (array('backup/data', 'backup/two') as $copy) foreach (array('a', 'b') as $name) same(0, zfsmRunReplicate('tank/data', $name, $copy), "$copy has $name");
+$both = "backup/data@b\nbackup/two@b";
+$review = zfsmDestroyPreview($both, 0);
+same(array(array('backup/data@b', 'backup/two@b'), array('backup/data@b', 'backup/two@b'), true), array($review['objects'], $review['copy_bases'], $review['can_proceed']), 'the newest of each copy is named');
+same(array(), zfsmDestroyPreview("backup/data@a\nbackup/two@a", 0)['copy_bases'], 'not while a newer one stays in each');
+putenv('ZFSM_TEST_DESTROY_FAIL=backup/data@b');
+same(array('succeeded' => array('backup/two@b' => 0), 'failed' => array('backup/data@b' => "cannot destroy 'backup/data@b': Input/output error")), zfsmDeleteSnapshotsReviewed($both, 0, $review['token']), 'one refused: the answer says which stayed, and why');
+putenv('ZFSM_TEST_DESTROY_FAIL');
+same(array(array('backup/data@a', 'backup/data@b'), array('backup/two@a')), array($names('backup/data', 'snapshot'), $names('backup/two', 'snapshot')), 'and the other is gone');
 
 // After Make Permanent: the copy's newest snapshot went with the aside, and the dataset's mark for that copy (zfsmReplicaRollName) lets its next run
 // roll it back to the newest snapshot both hold, shown in the plan, told and logged; the mark then goes. Without the mark, today's refusal.
@@ -866,6 +884,13 @@ same(array('send -P -v -L -i tank/data@b tank/data@c'), $calls('send'), 'sends t
 same(array($remote_mark('c')), $names('tank/data', 'bookmark'), 'and the bookmark moves to c');
 same(array(1, 4, 1), $logins($ssh()), 'still one login: exists, token, snapshots and the stream ride it');
 same(array('backup/replicas/tower/data on server nas already holds tank/data@c'), array(zfsmReplicatePreview('tank/data', 'c', 'data', $cfg, 'nas')['error']), 'the copy there is read back through the checker');
+same(array('failed' => array('tank/data' => 'backup/replicas/tower/data on server nas already holds tank/data@c'), 'held' => true), array_diff_key(zfsmStartReplicate('tank/data', '', 'data', $cfg, 'nas', null, array('sends' => 'newest')), array('succeeded' => 1)),
+	'a schedule that sends the newest is told so of a server too (zfsmScheduleAdd saves it)');
+$marks_before = file_get_contents($work.'/pool/marks');
+file_put_contents($work.'/pool/marks', preg_replace('/^tank\/data#.*\n/m', '', $marks_before)."tank/data@autosnap_2026-12-01_00:00:00_daily\t991\t991\n");
+same(array('fact' => 'backup/replicas/tower/data on server nas may be a backup Syncoid made', 'impact' => 'Copies of the newest snapshot leave it as it is until tank/data is taken over', 'guide' => 'sanoid-or-syncoid-snapshots'),
+	zfsmReplicatePreview('tank/data', '', 'data', $cfg, 'nas', false, array('sends' => 'newest'))['refusal'] ?? null, 'nor does it go into one there that no run here made, while the dataset has Syncoid\'s');
+file_put_contents($work.'/pool/marks', $marks_before);
 same('backup/replicas/tower/data on server nas already holds tank/data@c, which is newer than tank/data@b; only a copy on this server or a host is replaced',
 	zfsmReplicatePreview('tank/data', 'b', 'data', $cfg, 'nas', false, array('replace' => true))['error'], 'and one there is never replaced');
 same($warning('backup/replicas/tower/data on server nas already holds c, which is newer than b', 'Replicate can\'t send an older snapshot to it', 'the-copy-holds-a-newer-snapshot'),
@@ -1018,6 +1043,14 @@ $target = zfsmReplicaTargetOpen('nas');
 $plan = zfsmReplicatePlan('tank/data', 'g', 'data', array('target' => $target, 'estimate' => false));
 zfsmReplicaDisconnect($target);
 same(array('incremental', 'tank/data@f'), array($plan['mode'] ?? $plan['error'], $plan['base'] ?? null), 'and the next run there is incremental from it');
+// Lost as an older one goes (Sends 'all'): the one the run took was not sent, so it goes, and nothing says it is kept.
+$reset();
+putenv('ZFSM_TEST_SSH_LOST=receive');
+$notes = array();
+same(1, zfsmRunReplicate('tank/data', 'g2', 'data', null, true, 'nas', array('notify' => function($title, $text, $type) use (&$notes) { $notes[] = $type.': '.$text; }), null, array('sends' => 'all')), 'a run whose end there is lost before its own');
+putenv('ZFSM_TEST_SSH_LOST');
+same(array(array('warning: Replication of tank/data@g to backup/replicas/tower/data on server nas failed: The connection to nas dropped.'), false, true), array($notes, in_array('tank/data@g2', $names('tank/data', 'snapshot'), true), in_array('tank/data@g', $names('tank/data', 'snapshot'), true)),
+	'the snapshot it took goes, not the one it sent');
 $ssh();
 // A scheduled run there whose copy is gone sends it in full no more than one here does (tests/schedule_test.php): it notifies through its schedule.
 $reset();

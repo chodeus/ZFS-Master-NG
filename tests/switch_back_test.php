@@ -29,6 +29,7 @@ putenv('ZFSM_TEST_CALL_LOG='.$work.'/calls.log');
 $GLOBALS['zfsm_root'] = $work.'/root';
 mkdir($work.'/root/boot/config/plugins/zfs.master', 0700, true);
 mkdir($work.'/root/var/log', 0700, true);
+symlink('/proc', $work.'/root/proc');
 $pool = function($file, $lines) use ($work) { file_put_contents($work.'/pool/'.$file, $lines ? implode("\n", $lines)."\n" : ''); };
 $add = function($file, $lines) use ($work) { file_put_contents($work.'/pool/'.$file, implode("\n", $lines)."\n", FILE_APPEND); };
 $read = function($name) use ($work) { return is_file($work.'/'.$name) ? file($work.'/'.$name, FILE_IGNORE_NEW_LINES) : array(); };
@@ -76,12 +77,12 @@ same(array('error' => '', 'dataset' => 'tank/data', 'snapshot' => 'tank/data@b',
 	'switched' => array('tank/data', 'tank/data/kid', 'tank/data/kid/deep'), 'across' => array('tank/data/layer', 'tank/data/nob', 'tank/data/shut', 'tank/data/vol'),
 	'unmark' => array(), 'mountpoints' => array('tank/data' => array(null, $path), 'tank/data/kid' => array('/mnt/kidplace', "$path/kid"), 'tank/data/kid/deep' => array(null, null)),
 	'mounted' => array('tank/data', 'tank/data/kid', 'tank/data/kid/deep', 'tank/data/nob', 'tank/data/nob/under', $aside, "$aside/kid", "$aside/kid/deep"), 'key' => '',
-	'keyed' => array(), 'sharing' => array()),
+	'keyed' => array(), 'sharing' => array(), 'tops' => array('tank/data', $aside), 'used' => '', 'stops' => array()),
 	$plan, 'the plan of a switch back');
 same(array(1, array()), array(preg_match('/^[0-9a-f]{64}$/', $token), array_values(preg_grep('/^(?!list |get )/', $read('calls.log')))), 'a token, and zfs only read');
 // The review: the plan but the mountpoints, the marks dropped, the mounts and what uses its key, which stay in the backend; its token is the plan's.
 $review = zfsmSwitchBackReview($aside);
-same(array(array('error', 'dataset', 'snapshot', 'aside', 'preview', 'switched', 'across', 'key', 'sharing', 'token'), $token), array(array_keys($review), $review['token']), 'the review');
+same(array(array('error', 'dataset', 'snapshot', 'aside', 'preview', 'switched', 'across', 'key', 'sharing', 'token', 'stop', 'vms', 'vm_seconds'), $token), array(array_keys($review), $review['token']), 'the review');
 // The token binds which go back, which stay with it, and the preview's name.
 $add('datasets', array("tank/data/new\tfilesystem"));
 $made = zfsmSwitchBackPlan($aside);

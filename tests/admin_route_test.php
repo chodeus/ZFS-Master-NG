@@ -24,6 +24,8 @@ $routes = array(
 	'destroydataset' => array('cmd' => 'destroydataset', 'zdataset' => 'tank/data', 'force' => '1'),
 	'previewrewrite' => array('cmd' => 'previewrewrite', 'zdataset' => 'tank/vol'),
 	'rewritedataset' => array('cmd' => 'rewritedataset', 'zdataset' => 'tank/vol'),
+	'previewrewritefolder' => array('cmd' => 'previewrewrite', 'directory' => '/no/dataset'),
+	'rewritefolder' => array('cmd' => 'rewritedataset', 'directory' => '/no/dataset'),
 	'previewreplicate' => array('cmd' => 'previewreplicate', 'zdataset' => 'tank/data', 'snapshot' => '', 'destination' => 'backup/data'),
 	'previewreplicateopen' => array('cmd' => 'previewreplicate', 'zdataset' => 'tank/data', 'snapshot' => '', 'destination' => '', 'opening' => '1'),
 	'replicatedataset' => array('cmd' => 'replicatedataset', 'zdataset' => 'tank/data', 'snapshot' => 'b', 'destination' => 'nowhere/data'),
@@ -58,6 +60,12 @@ $routes = array(
 	'schedulesnapshotswrong' => array('cmd' => 'schedulesnapshots', 'every' => 'days', 'time' => '', 'days' => '9', 'keep' => 'x5'),
 	'schedulesnapshotsown' => array('cmd' => 'schedulesnapshots', 'zdataset' => 'tank/data', 'every' => 'days', 'time' => '04:00', 'days' => '1', 'keep' => ''),
 	'schedulecopies' => array('cmd' => 'schedulecopies', 'under' => 'backup', 'every' => 'hourly', 'time' => '', 'days' => '', 'keep' => '3', 'copy_keeps' => ' 30D '),
+	'schedulesends' => array('cmd' => 'replicatedataset', 'zdataset' => 'tank/data', 'snapshot' => '', 'destination' => 'backup/data', 'every' => 'hourly', 'time' => '', 'days' => '', 'keep' => '', 'sends' => 'some'),
+	'previewsends' => array('cmd' => 'previewreplicate', 'zdataset' => 'tank/data', 'snapshot' => '', 'destination' => 'backup/data', 'sends' => 'all'),
+	'schedulerepeatsends' => array('cmd' => 'schedulerepeat', 'id' => '0a1b2c3d', 'when' => 'every day at 03:07', 'every' => 'days', 'time' => '04:30', 'days' => '1,3', 'keep' => '', 'copy_keeps' => '', 'sends' => 'all'),
+	'schedulecopiessends' => array('cmd' => 'schedulecopies', 'under' => 'backup', 'every' => 'hourly', 'time' => '', 'days' => '', 'keep' => '3', 'copy_keeps' => '', 'sends' => 'newest'),
+	'scheduledatasetsends' => array('cmd' => 'scheduledataset', 'zdataset' => 'tank/data', 'every' => 'default', 'time' => '', 'days' => '', 'keep' => '', 'before' => 'docker stop app',
+		'copy_every' => 'hourly', 'copy_time' => '', 'copy_days' => '', 'copy_keep' => '2', 'copy_keeps' => '30d', 'under' => 'backup', 'sends' => 'all'),
 	'schedulesnapshotsleaveout' => array('cmd' => 'schedulesnapshots', 'every' => 'hourly', 'time' => '', 'days' => '', 'keep' => '', 'leave_out' => ' data , x* , data'),
 	'schedulesnapshotsleaveoutshape' => array('cmd' => 'schedulesnapshots', 'every' => 'hourly', 'time' => '', 'days' => '', 'keep' => '', 'leave_out' => array('data')),
 	'schedulesnapshotsnote' => array('cmd' => 'schedulesnapshots', 'every' => 'hourly', 'time' => '', 'days' => '', 'keep' => '', 'note' => ' Hourly auto '),
@@ -69,6 +77,10 @@ $routes = array(
 		'copy_every' => 'hourly', 'copy_time' => '', 'copy_days' => '', 'copy_keep' => ' 24 7D ', 'copy_keeps' => 'all', 'under' => 'backup'),
 	'scheduledatasetnote' => array('cmd' => 'scheduledataset', 'zdataset' => 'tank/data', 'every' => 'days', 'time' => '04:00', 'days' => '1', 'keep' => '', 'note' => 'Before the update', 'before' => ' docker stop app', 'after' => 'docker start app',
 		'copy_every' => 'hourly', 'copy_time' => '', 'copy_days' => '', 'copy_keep' => '', 'copy_keeps' => 'all', 'under' => 'backup'),
+	'scheduledatasetconvert' => array('cmd' => 'scheduledataset', 'zdataset' => 'tank/data', 'every' => 'days', 'time' => '04:00', 'days' => '1', 'keep' => '', 'convert' => '1', 'convert_out' => 'films, tv_*', 'convert_vms' => '1', 'reviewed' => '1', 'turns_on' => '7.1',
+		'copy_every' => 'hourly', 'copy_time' => '', 'copy_days' => '', 'copy_keep' => '', 'copy_keeps' => 'all', 'under' => 'backup'),
+	'previewscheduleconvert' => array('cmd' => 'previewscheduleconvert', 'zdataset' => 'tank/data', 'convert_out' => 'films', 'convert_vms' => '1'),
+	'previewscheduleconvertwrong' => array('cmd' => 'previewscheduleconvert', 'zdataset' => 'tank/data', 'convert_out' => 'a/b'),
 	'scheduledatasetwrong' => array('cmd' => 'scheduledataset', 'zdataset' => 'tank/data', 'every' => 'days', 'time' => '', 'days' => '', 'keep' => '',
 		'copy_every' => 'hourly', 'copy_time' => '', 'copy_days' => '', 'copy_keep' => 'x5', 'under' => 'backup'),
 	'scheduledatasetserver' => array('cmd' => 'scheduledataset', 'zdataset' => 'tank/data', 'every' => 'default', 'time' => '', 'days' => '', 'keep' => '',
@@ -105,12 +117,12 @@ $routes = array(
 	'switchsnapshotwrong' => array('cmd' => 'switchsnapshot', 'snapshot' => 'tank/data@b', 'token' => 'stale'),
 	'switchsnapshotmarked' => array('cmd' => 'switchsnapshot', 'snapshot' => 'tank/data@b', 'token' => 'stale'),
 	'switchsnapshotkey' => array('cmd' => 'switchsnapshot', 'snapshot' => 'tank/data@b', 'passphrase' => 'secret'),
-	'takeover' => array('cmd' => 'takeover', 'zdataset' => 'tank/data', 'plan' => '3237e8a6cb2bbccb56e347a59d0cb0753497ea484361495586b74fa75823282d'),
+	'takeover' => array('cmd' => 'takeover', 'zdataset' => 'tank/data', 'plan' => '08a2b4f9d5d97e8e5c6805090b86fc671cd442437a6fba7b28620fc1a3aa3f55'),
 	'replicaremove' => array('cmd' => 'replicaremove', 'name' => 'old', 'list' => 'remotes', 'server' => 'old', 'folder_server' => ''),
 	'replicaremovehost' => array('cmd' => 'replicaremove', 'name' => 'box', 'list' => 'hosts', 'server' => '', 'folder_server' => 'box'),
 	'replicaremovewrong' => array('cmd' => 'replicaremove', 'name' => 'box', 'list' => 'keys', 'server' => ''),
 );
-$replication = array('schedulelist', 'scheduleremovesaid', 'previewreplicate', 'previewreplicateopen', 'replicatedataset', 'previewcryptopen', 'previewdecrypt', 'replicatedecrypt', 'scheduledecrypt', 'previewsendwrong', 'replicatesendwrong', 'schedulesendwrong', 'scheduleremake', 'previewreplace', 'previewremakewrong', 'previewreplacewrong', 'replicatereplacewrong', 'schedulereplace', 'scheduletickswrong', 'schedulepicked', 'schedulenowhere', 'schedulekeep', 'schedulecopykeeps', 'schedulerepeat', 'schedulerepeatwrong', 'schedulesnapshots', 'schedulesnapshotstiers', 'schedulesnapshotsleaveout', 'schedulesnapshotsleaveoutshape', 'schedulesnapshotsnote', 'schedulesnapshotsnotewrong', 'schedulecopiesleaveoutwrong', 'schedulesnapshotswrong', 'schedulesnapshotsown', 'schedulecopies', 'schedulecopiesnowhere', 'schedulecopiesserver', 'scheduledataset', 'scheduledatasetwrong', 'scheduledatasetserver', 'scheduledatasetnote', 'previewschedules', 'previewschedulesbad', 'schedulefolder', 'schedulefolderkeepwrong', 'schedulefolderout', 'schedulefolders', 'schedulefolderskeepwrong', 'schedulefoldersleaveoutwrong', 'schedulefolderhost', 'schedulefoldershost', 'schedulefolderouthost', 'schedulefoldersoff', 'previewtakeover', 'takeover', 'previewsnapshot', 'previewsnapshotwrong', 'discardpreview', 'keeppreview', 'previewswitch', 'previewswitchback', 'switchback', 'switchbackkey', 'previewpermanent', 'makepermanent', 'switchsnapshot', 'switchsnapshotbusy', 'switchsnapshotwrong', 'switchsnapshotmarked', 'switchsnapshotkey', 'replicaremove', 'replicaremovehost', 'replicaremovewrong', 'schedulerun', 'schedulerunsaved');
+$replication = array('schedulelist', 'scheduleremovesaid', 'previewreplicate', 'previewreplicateopen', 'replicatedataset', 'previewcryptopen', 'previewdecrypt', 'replicatedecrypt', 'scheduledecrypt', 'previewsendwrong', 'replicatesendwrong', 'schedulesendwrong', 'scheduleremake', 'previewreplace', 'previewremakewrong', 'previewreplacewrong', 'replicatereplacewrong', 'schedulereplace', 'scheduletickswrong', 'schedulepicked', 'schedulenowhere', 'schedulekeep', 'schedulecopykeeps', 'schedulerepeat', 'schedulerepeatwrong', 'schedulesends', 'previewsends', 'schedulerepeatsends', 'schedulecopiessends', 'scheduledatasetsends', 'schedulesnapshots', 'schedulesnapshotstiers', 'schedulesnapshotsleaveout', 'schedulesnapshotsleaveoutshape', 'schedulesnapshotsnote', 'schedulesnapshotsnotewrong', 'schedulecopiesleaveoutwrong', 'schedulesnapshotswrong', 'schedulesnapshotsown', 'schedulecopies', 'schedulecopiesnowhere', 'schedulecopiesserver', 'scheduledataset', 'scheduledatasetwrong', 'scheduledatasetserver', 'scheduledatasetnote', 'scheduledatasetconvert', 'previewscheduleconvert', 'previewscheduleconvertwrong', 'previewschedules', 'previewschedulesbad', 'schedulefolder', 'schedulefolderkeepwrong', 'schedulefolderout', 'schedulefolders', 'schedulefolderskeepwrong', 'schedulefoldersleaveoutwrong', 'schedulefolderhost', 'schedulefoldershost', 'schedulefolderouthost', 'schedulefoldersoff', 'previewtakeover', 'takeover', 'previewsnapshot', 'previewsnapshotwrong', 'discardpreview', 'keeppreview', 'previewswitch', 'previewswitchback', 'switchback', 'switchbackkey', 'previewpermanent', 'makepermanent', 'switchsnapshot', 'switchsnapshotbusy', 'switchsnapshotwrong', 'switchsnapshotmarked', 'switchsnapshotkey', 'replicaremove', 'replicaremovehost', 'replicaremovewrong', 'schedulerun', 'schedulerunsaved');
 
 $route = $argv[1] ?? '';
 // tests/run_http_inventory_tests.sh runs every route this names.
@@ -156,6 +168,12 @@ if (in_array($route, $replication, true)) {
 		file_put_contents($pool.'/datasets', "tank\tfilesystem\ntank/data-switched-2026-12-22\tfilesystem\n", FILE_APPEND);
 		file_put_contents($pool.'/props', "tank/data\tzfs.master:switch\tto\ntank/data-switched-2026-12-22\torigin\ttank/data@b\ntank/data-switched-2026-12-22\tzfs.master:switch\taway\n", FILE_APPEND);
 	}
+	// Convert New Folders' review reads the folders where tank/data is mounted.
+	if ($route === 'previewscheduleconvert') {
+		mkdir($pool.'/at/films', 0755, true);
+		mkdir($pool.'/at/music');
+		file_put_contents($pool.'/props', "tank/data\tmountpoint\t$pool/at\ntank/data\tmounted\tyes\n", FILE_APPEND);
+	}
 	putenv('ZFSM_TEST_REPL_DIR='.$pool);
 	if (in_array($route, array('previewswitch', 'previewswitchback', 'previewpermanent'), true)) putenv('ZFSM_TEST_CALL_LOG='.$pool.'/calls.log');
 	// scheduleremake's and schedulereplace's first run, and schedulerunsaved's run, start in the background, on this PHP.
@@ -164,12 +182,12 @@ if (in_array($route, $replication, true)) {
 
 // A schedule to remove, or a snapshot schedule saved (the default or a dataset's own), on the tmpfs the runner mounts on /boot/config. No update_cron here, so
 // Unraid's crontab is not rebuilt.
-if (in_array($route, array('scheduleremake', 'schedulereplace', 'schedulelist', 'scheduleremovesaved', 'schedulerepeat', 'schedulerepeatwrong', 'schedulesnapshots', 'schedulesnapshotstiers', 'schedulesnapshotsleaveout', 'schedulesnapshotsleaveoutshape', 'schedulesnapshotsnote', 'schedulesnapshotsown', 'schedulecopies', 'scheduledataset', 'scheduledatasetnote', 'scheduledatasetserver', 'schedulefolder', 'schedulefolderkeepwrong', 'schedulefolderout', 'schedulefolders', 'schedulefolderskeepwrong', 'schedulefoldersleaveoutwrong', 'schedulefolderhost', 'schedulefoldershost', 'schedulefolderouthost', 'schedulefoldersoff', 'replicaremove', 'replicaremovehost', 'replicaremovewrong', 'schedulerunsaved'), true)) {
+if (in_array($route, array('scheduleremake', 'schedulereplace', 'schedulelist', 'scheduleremovesaved', 'schedulerepeat', 'schedulerepeatwrong', 'schedulesends', 'previewsends', 'schedulerepeatsends', 'schedulecopiessends', 'scheduledatasetsends', 'schedulesnapshots', 'schedulesnapshotstiers', 'schedulesnapshotsleaveout', 'schedulesnapshotsleaveoutshape', 'schedulesnapshotsnote', 'schedulesnapshotsown', 'schedulecopies', 'scheduledataset', 'scheduledatasetnote', 'scheduledatasetconvert', 'scheduledatasetserver', 'schedulefolder', 'schedulefolderkeepwrong', 'schedulefolderout', 'schedulefolders', 'schedulefolderskeepwrong', 'schedulefoldersleaveoutwrong', 'schedulefolderhost', 'schedulefoldershost', 'schedulefolderouthost', 'schedulefoldersoff', 'replicaremove', 'replicaremovehost', 'replicaremovewrong', 'schedulerunsaved'), true)) {
 	zfsmTestScratch('/boot/config');
 	putenv('ZFSM_TEST_JOB_DIR='.sys_get_temp_dir().'/zfsm-route-jobs-'.getmypid());
 	@mkdir('/boot/config/plugins/zfs.master', 0700, true);
 	// schedulerunsaved's cron run is 12 hours off: Run Now refuses a press near one.
-	if (in_array($route, array('schedulelist', 'scheduleremovesaved', 'schedulerepeat', 'schedulerepeatwrong', 'schedulerunsaved'), true)) file_put_contents('/boot/config/plugins/zfs.master/schedules.json', json_encode(array(array('id' => '0a1b2c3d', 'dataset' => 'tank/data', 'dest' => 'backup/data', 'server' => '', 'every' => 'daily', 'hour' => $route === 'schedulerunsaved' ? ((int)date('G') + 12) % 24 : 3, 'day' => 0))));
+	if (in_array($route, array('schedulelist', 'scheduleremovesaved', 'schedulerepeat', 'schedulerepeatwrong', 'schedulerepeatsends', 'schedulerunsaved'), true)) file_put_contents('/boot/config/plugins/zfs.master/schedules.json', json_encode(array(array('id' => '0a1b2c3d', 'dataset' => 'tank/data', 'dest' => 'backup/data', 'server' => '', 'every' => 'daily', 'hour' => $route === 'schedulerunsaved' ? ((int)date('G') + 12) % 24 : 3, 'day' => 0))));
 	register_shutdown_function(function() { @unlink('/boot/config/plugins/zfs.master/schedules.json'); });
 }
 // tank/data's own Dated versions in a folder Copy Every Dataset to a Folder mirrors into, under a root of this test's own.
@@ -251,6 +269,9 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 	$shown = function($dataset) use ($answer) {
 		return array_map(function($row) { return preg_replace('/ at :[0-5][0-9]$/', ' at :MM', $row); }, zfsmTestScheduleRowsOf($answer['schedules_html'] ?? '', $dataset));
 	};
+	$sends = function() { return array_column(json_decode(file_get_contents('/boot/config/plugins/zfs.master/schedules.json'), true), 'sends'); };
+	// What a switch's review says when nobody uses what it unmounts.
+	$nobody = array('stop' => array(), 'vms' => array(), 'vm_seconds' => 60);
 	$ok = array(
 		'previewreplicate' => ($answer['snapshots'] ?? null) === array('b', 'a') && ($answer['can_proceed'] ?? null) === true && ($answer['mode'] ?? '') === 'full'
 			&& !array_key_exists('warning', $answer) && !array_key_exists('encrypted', $answer) && ($answer['how'] ?? null) === '',
@@ -274,18 +295,26 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 		'replicatedataset' => $failed === 'The copy goes inside nowhere, which doesn\'t exist',
 		'schedulepicked' => $failed === 'Nothing was scheduled: a schedule takes a new snapshot each run, so pick Take one now',
 		'schedulenowhere' => $failed === 'Nothing was scheduled: The copy goes inside nowhere, which doesn\'t exist' && !is_file('/boot/config/plugins/zfs.master/schedules.json'),
-		'schedulekeep' => $failed === 'Nothing was scheduled: under Snapshots to keep, give a number up to 9999, periods such as 7d 4w 12m (h, d, w, m or y, each once), both, or nothing to keep all' && !is_file('/boot/config/plugins/zfs.master/schedules.json'),
+		'schedulekeep' => $failed === 'Nothing was scheduled: under Snapshots to keep in the source, give a number up to 9999, periods such as 7d 4w 12m (h, d, w, m or y, each once), both, or nothing to keep all' && !is_file('/boot/config/plugins/zfs.master/schedules.json'),
 		'scheduleremove' => $answer === array('error' => 'No such schedule'),
 		'schedulerun' => $answer === array('error' => 'Not started: no such schedule; it may have been removed already. Reload the page'),
 		'schedulerunsaved' => $answer === array('said' => 'Started: a notification says when it is done.') && $copied(),
 		'schedulelist' => array_keys($answer) === array('schedules_html')
 			// A record from before minutes takes one from its id (ZFSMSchedule.php's reader): 0a1b, :07.
 			&& $shown('tank/data') === array(array('Copy', 'tank/data', 'backup/data', 'every day at 03:07', 'Not since the server started', 'all', '[Run Now] [Edit] [Remove]')),
-		'schedulecopykeeps' => $failed === 'Nothing was scheduled: under Copy Keeps, give all to keep every snapshot, or give a number up to 9999, periods such as 7d 4w 12m (h, d, w, m or y, each once), both, or nothing to keep what its source keeps' && !is_file('/boot/config/plugins/zfs.master/schedules.json'),
+		'schedulecopykeeps' => $failed === 'Nothing was scheduled: under Snapshots to keep in the copy, give all to keep every snapshot, or give a number up to 9999, periods such as 7d 4w 12m (h, d, w, m or y, each once), both, or nothing to keep what its source keeps' && !is_file('/boot/config/plugins/zfs.master/schedules.json'),
 		'schedulerepeat' => strpos($answer['error'] ?? '', 'The schedules were saved, but Unraid\'s crontab could not be rebuilt (') === 0
-			&& $shown('tank/data') === array(array('Copy', 'tank/data', 'backup/data', 'every Monday and Wednesday at 04:30', 'Not since the server started', '7 daily | Copy Keeps: all its snapshots', '[Run Now] [Edit] [Remove]'))
+			&& $shown('tank/data') === array(array('Copy', 'tank/data', 'backup/data', 'every Monday and Wednesday at 04:30', 'Not since the server started', '7 daily | In the copy: all its snapshots', '[Run Now] [Edit] [Remove]'))
 			&& array_map(null, ...array_map(function($key) { return array_column(json_decode(file_get_contents('/boot/config/plugins/zfs.master/schedules.json'), true), $key); }, array('id', 'keep', 'copy_keeps'))) === array(array('0a1b2c3d', '7d', 0)),
-		'schedulerepeatwrong' => $answer === array('error' => 'Nothing was saved: under Copy Keeps, give all to keep every snapshot, or give a number up to 9999, periods such as 7d 4w 12m (h, d, w, m or y, each once), both, or nothing to keep what its source keeps')
+		'schedulesends' => $failed === 'Nothing was scheduled: Sends has no such choice now; reload the page and pick again' && !is_file('/boot/config/plugins/zfs.master/schedules.json'),
+		// The two there go before the new one, oldest first.
+		'previewsends' => ($answer['can_proceed'] ?? null) === true && ($answer['snapshot'] ?? null) === 'tank/data@a' && array_key_exists('own', $answer) && $answer['own'] === null,
+		'schedulerepeatsends' => $shown('tank/data') === array(array('Copy, all snapshots', 'tank/data', 'backup/data', 'every Monday and Wednesday at 04:30', 'Not since the server started', 'all | In the copy: all its snapshots', '[Run Now] [Edit] [Remove]'))
+			&& strpos($answer['schedules_html'], ' data-sends="all" ') !== false && $sends() === array('all'),
+		'schedulecopiessends' => preg_match('/^Saved: a copy of each of 1 dataset\(s\) under backup every hour at :[0-5][0-9]; it sends each dataset\'s newest snapshot and takes none; each copy keeps all its snapshots$/D', $answer['said'] ?? '') === 1
+			&& $shown('Every dataset') === array(array('Copies, the newest snapshot', 'Every dataset', 'under backup', 'every hour at :MM', 'Not since the server started', 'In the copy: all its snapshots', '[Run Now] [Edit]')) && $sends() === array('newest'),
+		'scheduledatasetsends' => preg_match('/; it sends every snapshot since the last copy and keeps the newest 2 of the snapshots of each dataset it copies; each copy keeps 30 daily;? /', ($answer['said'] ?? '').' ') === 1 && $sends() === array('all'),
+		'schedulerepeatwrong' => $answer === array('error' => 'Nothing was saved: under Snapshots to keep in the copy, give all to keep every snapshot, or give a number up to 9999, periods such as 7d 4w 12m (h, d, w, m or y, each once), both, or nothing to keep what its source keeps')
 			&& array_keys(json_decode(file_get_contents('/boot/config/plugins/zfs.master/schedules.json'), true)[0]) === array('id', 'dataset', 'dest', 'server', 'every', 'hour', 'day'),
 		'scheduleremovesaved' => strpos($answer['error'] ?? '', 'The schedules were saved, but Unraid\'s crontab could not be rebuilt (') === 0 && ($answer['schedules_html'] ?? null) === 'None yet'
 			&& file_get_contents('/boot/config/plugins/zfs.master/schedules.json') === "[]\n",
@@ -303,7 +332,7 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 			&& $shown('tank/data and below') === array(array('Snapshots', 'tank/data and below', '', 'every Monday at 04:00', 'Not since the server started', 'all', '[Run Now] [Edit] [Remove]'))
 			&& array_column(json_decode(file_get_contents('/boot/config/plugins/zfs.master/schedules.json'), true), 'dataset') === array('tank/data'),
 		'schedulecopies' => preg_match('/^Saved: a copy of each of 1 dataset\(s\) under backup every hour at :[0-5][0-9]; it keeps the newest 3 of the snapshots of each dataset it copies; each copy keeps 30 daily$/D', $answer['said'] ?? '') === 1
-			&& $shown('Every dataset') === array(array('Copies', 'Every dataset', 'under backup', 'every hour at :MM', 'Not since the server started', 'the newest 3 | Copy Keeps: 30 daily', '[Run Now] [Edit]'))
+			&& $shown('Every dataset') === array(array('Copies', 'Every dataset', 'under backup', 'every hour at :MM', 'Not since the server started', 'the newest 3 | In the copy: 30 daily', '[Run Now] [Edit]'))
 			&& array_column(json_decode(file_get_contents('/boot/config/plugins/zfs.master/schedules.json'), true), 'dest') === array('backup/')
 			&& array_column(json_decode(file_get_contents('/boot/config/plugins/zfs.master/schedules.json'), true), 'copy_keeps') === array('30d'),
 		'schedulesnapshotsleaveout' => preg_match('/^Saved: a snapshot of each of 1 dataset\(s\) every hour at :[0-5][0-9]; it keeps all it takes\. Leave Out leaves out 1 dataset\(s\); nothing matches x\*$/D', $answer['said'] ?? '') === 1
@@ -321,17 +350,22 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 		'schedulecopiesserver' => $answer === array('error' => 'Nothing was saved: No server or host here is named gone') && !is_file('/boot/config/plugins/zfs.master/schedules.json'),
 		'scheduledataset' => preg_match('/^Saved: a snapshot of each of 1 dataset\(s\) \(tank\/data and below\) every Monday at 04:00; it keeps all it takes\. Saved: a copy of each of 1 dataset\(s\) \(tank\/data and below\) under backup every hour at :[0-5][0-9]; it keeps the newest 24 and 7 daily of the snapshots of each dataset it copies; each copy keeps all its snapshots$/D', $answer['said'] ?? '') === 1
 			&& $shown('tank/data and below') === array(array('Snapshots', 'tank/data and below', '', 'every Monday at 04:00', 'Not since the server started', 'all', '[Run Now] [Edit] [Remove]'),
-				array('Copies', 'tank/data and below', 'under backup', 'every hour at :MM', 'Not since the server started', 'the newest 24 and 7 daily | Copy Keeps: all its snapshots', '[Run Now] [Edit] [Remove]'))
+				array('Copies', 'tank/data and below', 'under backup', 'every hour at :MM', 'Not since the server started', 'the newest 24 and 7 daily | In the copy: all its snapshots', '[Run Now] [Edit] [Remove]'))
 			&& array_map(null, ...array_map(function($key) { return array_column(json_decode(file_get_contents('/boot/config/plugins/zfs.master/schedules.json'), true), $key); }, array('dest', 'keep'))) === array(array('', 0), array('backup/', '24 7d'))
 			&& array_column(json_decode(file_get_contents('/boot/config/plugins/zfs.master/schedules.json'), true), 'copy_keeps') === array(0),
 		'scheduledatasetnote' => strpos($answer['said'] ?? '', 'Saved: a snapshot of each of 1 dataset(s) (tank/data and below) every Monday at 04:00; it keeps all it takes. Saved: a copy') === 0
 			&& array_column(json_decode(file_get_contents('/boot/config/plugins/zfs.master/schedules.json'), true), 'note', 'dest') === array('' => 'Before the update')
 			&& array_map('zfsmScheduleCommandsOf', json_decode(file_get_contents('/boot/config/plugins/zfs.master/schedules.json'), true))[0] === array('before' => 'docker stop app', 'after' => 'docker start app'),
-		'scheduledatasetwrong' => $answer === array('error' => 'Nothing was saved: Snapshots: set the time it starts at; tick at least one day. Replication: under Snapshots to keep, give a number up to 9999, periods such as 7d 4w 12m (h, d, w, m or y, each once), both, or nothing to keep all')
+		'scheduledatasetconvert' => strpos($answer['said'] ?? '', 'Saved: a snapshot') === 0 && array_column(json_decode(file_get_contents('/boot/config/plugins/zfs.master/schedules.json'), true), 'convert', 'dest') === array('' => '7.1', 'backup/' => '7.1')
+			&& array_column(json_decode(file_get_contents('/boot/config/plugins/zfs.master/schedules.json'), true), 'convert_out', 'dest') === array('' => array('films', 'tv_*'), 'backup/' => array('films', 'tv_*'))
+			&& array_column(json_decode(file_get_contents('/boot/config/plugins/zfs.master/schedules.json'), true), 'convert_vms', 'dest') === array('' => true, 'backup/' => true),
+		'previewscheduleconvert' => array_diff_key($answer, array('blocker' => 0, 'turns_on' => 0)) === array('folders' => array('music'), 'stop' => array(), 'vms' => array(), 'vm_seconds' => 60, 'left' => array(), 'clones' => false),
+		'previewscheduleconvertwrong' => ($answer['failed'] ?? null) === array('tank/data' => 'Under Leave Out Folders, a/b is not the name of a folder; give names such as downloads or backup_*, split by commas'),
+		'scheduledatasetwrong' => $answer === array('error' => 'Nothing was saved: Snapshots: set the time it starts at; tick at least one day. Replication: under Snapshots to keep in the source, give a number up to 9999, periods such as 7d 4w 12m (h, d, w, m or y, each once), both, or nothing to keep all')
 			&& !is_file('/boot/config/plugins/zfs.master/schedules.json'),
 		'scheduledatasetserver' => $answer === array('error' => 'Nothing was saved: Replication: No server or host here is named gone') && !is_file('/boot/config/plugins/zfs.master/schedules.json'),
-		'previewschedules' => $answer === array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'date' => 1, 'keep' => '', 'note' => '', 'before' => '', 'after' => '', 'inherited' => 'Snapshot Every Dataset, which is off: no scheduled snapshots', 'warning' => null, 'skipped' => '', 'take_over' => false,
-			'copies' => array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'date' => 1, 'keep' => '', 'copy_keeps' => '', 'under' => '', 'server' => '', 'servers' => array(), 'hosts' => array(), 'inherited' => 'Replicate Every Dataset, which is off: no scheduled copies', 'skipped' => ''),
+		'previewschedules' => $answer === array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'date' => 1, 'keep' => '', 'note' => '', 'before' => '', 'after' => '', 'convert' => false, 'convert_vms' => false, 'convert_out' => '', 'inherited' => 'Snapshot Every Dataset, which is off: no scheduled snapshots', 'warning' => null, 'skipped' => '', 'take_over' => false, 'take_over_again' => false,
+			'copies' => array('every' => 'default', 'time' => '00:00', 'days' => range(0, 6), 'date' => 1, 'keep' => '', 'copy_keeps' => '', 'sends' => '', 'under' => '', 'server' => '', 'servers' => array(), 'hosts' => array(), 'inherited' => 'Replicate Every Dataset, which is off: no scheduled copies', 'skipped' => ''),
 			'folders' => array('own' => array(), 'above' => array(), 'servers' => array(), 'hosts' => array())),
 		'schedulefolder' => $answer === array('error' => 'Nothing was saved: the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/nowhere')
 			&& !is_file('/boot/config/plugins/zfs.master/schedules.json'),
@@ -353,8 +387,8 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 		'schedulefoldersoff' => ($answer['said'] ?? '') === 'Copy Every Dataset to a Folder is off; the copies it made stay'
 			&& strpos($answer['error'] ?? '', 'The schedules were saved, but Unraid\'s crontab could not be rebuilt (') === 0 && ($answer['schedules_html'] ?? null) === 'None yet',
 		'previewschedulesbad' => ($answer['failed'] ?? null) === array('request' => 'Invalid dataset name'),
-		'previewtakeover' => $answer === array('can_proceed' => true, 'below' => '', 'datasets' => array('tank/data'), 'read_only' => '', 'copies' => array(),
-			'keep' => 'Their 1 Sanoid or Syncoid snapshot joins the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes it as it ages past its rules: snapshot schedules (tank/data). None takes tank/data yet, so it stays until one does.', 'moves' => '', 'rollbacks' => '', 'stays' => '', 'along' => '', 'allow' => array(), 'moving' => array(), 'plan' => $routes['takeover']['plan']),
+		'previewtakeover' => $answer === array('can_proceed' => true, 'again' => false, 'below' => '', 'datasets' => array('tank/data'), 'marks' => array('tank/data'), 'read_only' => '', 'copies' => array(),
+			'keep' => 'Their 1 Sanoid or Syncoid snapshot joins the Keep of the copy schedule that takes snapshots of each dataset, else of its snapshot schedule, which removes it as it ages past its rules: snapshot schedules (tank/data). No snapshot schedule takes tank/data yet, so it stays until one does, or until a copy schedule takes snapshots of it and you press Take Over Again.', 'moves' => '', 'rollbacks' => '', 'stays' => '', 'unset' => '', 'along' => '', 'allow' => array(), 'moving' => array(), 'plan' => $routes['takeover']['plan']),
 		'takeover' => $answer === array('said' => 'tank/data taken over from Sanoid and Syncoid; 1 of their snapshots joins Keep', 'error' => '')
 			&& preg_match("/^tank\\/data\tzfs\\.master:takeover\t[0-9]+$/m", file_get_contents(getenv('ZFSM_TEST_REPL_DIR').'/props')) === 1
 			&& preg_match("/^tank\\/data@[^\t]+\tzfs\\.master:schedule\tsnapshots$/m", file_get_contents(getenv('ZFSM_TEST_REPL_DIR').'/props')) === 1,
@@ -374,17 +408,17 @@ if (in_array($route, $replication, true) || strpos($route, 'scheduleremove') ===
 			&& strpos(file_get_contents(getenv('ZFSM_TEST_REPL_DIR').'/datasets'), "tank/data-preview-b\tfilesystem\n") !== false,
 		// Switch's review: what goes back and where what it holds now goes, named for today; no properties, and nothing changed.
 		'previewswitch' => preg_match('/^[0-9a-f]{64}$/', (string)($answer['token'] ?? '')) === 1 && array_diff_key($answer, array('token' => true))
-			=== array('error' => '', 'dataset' => 'tank/data', 'aside' => 'tank/data-switched-'.date('Y-m-d'), 'switched' => array('tank/data'), 'across' => array(), 'key' => '', 'sharing' => array())
+			=== array('error' => '', 'dataset' => 'tank/data', 'aside' => 'tank/data-switched-'.date('Y-m-d'), 'switched' => array('tank/data'), 'across' => array(), 'key' => '', 'sharing' => array()) + $nobody
 			&& preg_grep('/^(?!list |get )/', file(getenv('ZFSM_TEST_CALL_LOG'), FILE_IGNORE_NEW_LINES)) === array(),
 		// Switch back's review: what goes back, and the preview that what it holds now becomes; nothing changed.
 		'previewswitchback' => preg_match('/^[0-9a-f]{64}$/', (string)($answer['token'] ?? '')) === 1 && array_diff_key($answer, array('token' => true))
 			=== array('error' => '', 'dataset' => 'tank/data', 'snapshot' => 'tank/data@b', 'aside' => 'tank/data-switched-2026-12-22', 'preview' => 'tank/data-preview-b',
-				'switched' => array('tank/data'), 'across' => array(), 'key' => '', 'sharing' => array())
+				'switched' => array('tank/data'), 'across' => array(), 'key' => '', 'sharing' => array()) + $nobody
 			&& preg_grep('/^(?!list |get )/', file(getenv('ZFSM_TEST_CALL_LOG'), FILE_IGNORE_NEW_LINES)) === array(),
 		// Make Permanent's review: the aside goes, what that frees; nothing changed.
 		'previewpermanent' => preg_match('/^[0-9a-f]{64}$/', (string)($answer['token'] ?? '')) === 1 && array_diff_key($answer, array('token' => true))
 			=== array('error' => '', 'dataset' => 'tank/data', 'snapshot' => 'tank/data@b', 'aside' => 'tank/data-switched-2026-12-22', 'datasets' => array('tank/data-switched-2026-12-22'),
-				'snapshots' => array(), 'reclaim' => 4096, 'copies' => array(), 'by_hand' => array())
+				'snapshots' => array(), 'reclaim' => 4096, 'copies' => array(), 'by_hand' => array()) + $nobody
 			&& preg_grep('/^(?!list |get )/', file(getenv('ZFSM_TEST_CALL_LOG'), FILE_IGNORE_NEW_LINES)) === array(),
 		// Switch back: what tank/data held before its switch back in its place, what it held until now a preview.
 		'switchback' => $answer === array('succeeded' => array('tank/data-switched-2026-12-22' => 'Switched tank/data back. What it held until now is in tank/data-preview-b, '
@@ -450,10 +484,11 @@ if (isset($_POST['note'])) {
 	echo $route." route passed\n";
 	exit(0);
 }
-// The rewrite routes on the fixture's volume, which has no files: each answers why instead of starting anything.
-if ($route === 'previewrewrite' || $route === 'rewritedataset') {
-	$said = $route === 'previewrewrite' ? ($answer['error'] ?? '') : ($answer['failed']['tank/vol'] ?? '');
-	if ($said !== 'Only an existing filesystem dataset has files to rewrite') {
+// The rewrite routes on the fixture's volume, which has no files, and on a folder in no dataset: each answers why instead of starting anything.
+if (in_array($route, array('previewrewrite', 'rewritedataset', 'previewrewritefolder', 'rewritefolder'), true)) {
+	$folder = substr($route, -6) === 'folder';
+	$said = $answer['error'] ?? $answer['failed'][$folder ? '/no/dataset' : 'tank/vol'] ?? '';
+	if ($said !== ($folder ? 'Directory is outside a mounted ZFS filesystem' : 'Only an existing filesystem dataset has files to rewrite')) {
 		fwrite(STDERR, $route.' answered: '.$output."\n");
 		exit(1);
 	}

@@ -54,9 +54,9 @@ assert.deepEqual([...labels].filter(([, by]) => by[0] === 'Add A Server').map(([
 // Each help under Schedules opens from the setting it is about, and no help is over 40 words.
 const section = [...$('#zfsm-snapsched-every').closest('details').find('blockquote.inline_help').get()];
 assert.deepEqual(section.map(help => [labels.get(help)[0] ?? null, words(help)]), [
-  ['Snapshot Every Dataset:', 'Snapshots every dataset in every'], ['Cron Line:', 'Five fields, as in the'], ['Snapshots To Keep:', 'A number keeps the newest'],
+  ['Snapshot Every Dataset:', 'Snapshots every dataset in every'], ['Cron Line:', 'Five fields, as in the'], ['Snapshots To Keep:', '10 keeps the newest 10;'],
   ['Leave Out:', 'Datasets at the top of'], ['Note:', 'Each snapshot this schedule takes'], ['Replicate Every Dataset:', 'Copies every dataset in every'], ['Copy Under:', 'The dataset the copies go'],
-  ['Cron Line:', 'Five fields, as in the'], ['Snapshots To Keep:', 'A number keeps the newest'], ['Copy Keeps:', 'What each copy keeps. Empty'],
+  ['Cron Line:', 'Five fields, as in the'], ['Sends:', 'What each run gives each'], ['Snapshots To Keep In The Source:', 'Which of the snapshots taken'], ['Snapshots To Keep In The Copy:', 'What each copy keeps. Empty:'],
   ['Leave Out:', 'Datasets at the top of'], ['Copy Every Dataset to a Folder:', 'Copies the files of every'], ['Folder:', 'A folder already there: under'],
   ['Copy:', 'Mirror: matches the dataset, but'], ['Cron Line:', 'Five fields, as in the'], ['Versions To Keep:', 'As Snapshots To Keep, counted'], ['Leave Out:', 'Datasets at the top of'],
   [null, 'Every schedule on this server,']], 'each Schedules help opens from its own setting');
@@ -73,6 +73,7 @@ for (const id of ['zfsm-snapsched-every', 'zfsm-copysched-every', 'zfsm-foldersc
 $('#zfsm-copysched-server').append('<option value=""></option><option value="nas"></option><option value="box" data-host></option>');
 $('#zfsm-foldersched-copy').append('<option value="mirror"></option><option value="versions"></option>');
 const from = settings.indexOf('// Replicate To Other Servers:');
+window.eval(fs.readFileSync(path.join(__dirname, '../zfs.master/frontend/ZFSMForm.js'), 'utf8'));
 window.eval(settings.slice(from, settings.indexOf('</script>', from)));
 const buttonPage = fs.readFileSync(path.join(dynamix, 'HelpButton.page'), 'utf8');
 const button = buttonPage.indexOf('function HelpButton()');
@@ -83,21 +84,21 @@ const seen = () => section.map(help => window.getComputedStyle(help).display !==
 const pick = (id, value) => $('#' + id).val(value).trigger('change');
 pick('zfsm-snapsched-every', 'hourly');
 window.HelpButton();
-assert.deepEqual(seen(), [true, false, true, true, true, true, false, false, false, false, false, true, false, false, false, false, false, true],
+assert.deepEqual(seen(), [true, false, true, true, true, true, false, false, false, false, false, false, true, false, false, false, false, false, true],
   'Help shows each shown row\'s help: Every hour leaves out Cron Line\'s, and Replicate Every Dataset and Copy Every Dataset to a Folder at Off all but their own');
 pick('zfsm-snapsched-every', 'cron');
 pick('zfsm-copysched-every', 'days');
-assert.deepEqual(seen(), [true, true, true, true, true, true, true, false, true, true, true, true, false, false, false, false, false, true], 'Custom (cron) shows Cron Line\'s, and On days all but Cron Line\'s');
+assert.deepEqual(seen(), [true, true, true, true, true, true, true, false, true, true, true, true, true, false, false, false, false, false, true], 'Custom (cron) shows Cron Line\'s, and On days all but Cron Line\'s');
 pick('zfsm-copysched-server', 'nas');
-assert.deepEqual(seen(), [true, true, true, true, true, true, true, false, true, false, true, true, false, false, false, false, false, true], 'another server hides Copy Keeps\' with its row');
+assert.deepEqual(seen(), [true, true, true, true, true, true, true, false, true, true, false, true, true, false, false, false, false, false, true], 'another server hides Copy Keeps\' with its row');
 pick('zfsm-copysched-server', 'box');
-assert.deepEqual(seen(), [true, true, true, true, true, true, true, false, true, true, true, true, false, false, false, false, false, true], 'a ZFS host shows it again, as this server does');
+assert.deepEqual(seen(), [true, true, true, true, true, true, true, false, true, true, true, true, true, false, false, false, false, false, true], 'a ZFS host shows it again, as this server does');
 pick('zfsm-foldersched-every', 'hourly');
-assert.deepEqual(seen().slice(11), [true, true, true, false, false, true, true], 'Copy Every Dataset to a Folder at Every hour shows Folder\'s, Copy\'s and Leave Out\'s, and as a Mirror no Versions To Keep\'s');
+assert.deepEqual(seen().slice(12), [true, true, true, false, false, true, true], 'Copy Every Dataset to a Folder at Every hour shows Folder\'s, Copy\'s and Leave Out\'s, and as a Mirror no Versions To Keep\'s');
 pick('zfsm-foldersched-copy', 'versions');
-assert.deepEqual(seen().slice(11), [true, true, true, false, true, true, true], 'Dated versions shows Versions To Keep\'s');
+assert.deepEqual(seen().slice(12), [true, true, true, false, true, true, true], 'Dated versions shows Versions To Keep\'s');
 pick('zfsm-foldersched-every', 'cron');
-assert.deepEqual(seen().slice(11), [true, true, true, true, true, true, true], 'and at Custom (cron) Cron Line\'s too');
+assert.deepEqual(seen().slice(12), [true, true, true, true, true, true, true], 'and at Custom (cron) Cron Line\'s too');
 window.HelpButton();
-assert.deepEqual(seen(), Array(18).fill(false), 'and Help again hides them all');
+assert.deepEqual(seen(), Array(19).fill(false), 'and Help again hides them all');
 console.log(`${helps.length - 2} Settings helps open from their own labels, the two lists' helps from none, and each hides with its row, on jQuery ${$.fn.jquery}`);

@@ -3,15 +3,15 @@
 
 // Of $aside: 'dataset' and 'snapshot' as zfsmSwitchBackPlan's; 'datasets', the aside and each below it, and 'snapshots', theirs, which it destroys;
 // 'reclaim', the bytes that frees (null unread); 'unmark' (zfsmSwitchPermanentUnmark); 'release' (zfsmSwitchPermanentHolds); 'marks', 'copies' and
-// 'by_hand' (zfsmSwitchPermanentMarks); 'token'. 'error' when it can't.
+// 'by_hand' (zfsmSwitchPermanentMarks); zfsmSwitchUse's; 'token'. 'error' when it can't.
 function zfsmSwitchPermanentPlan($aside) {
 	$found = zfsmSwitchPermanentFound($aside);
 	if ($found['error'] !== '') return $found;
 	list($zdataset, $snapshot, $away) = array($found['dataset'], $found['snapshot'], $found['away']);
 	$unmark = zfsmSwitchPermanentUnmark($zdataset, $aside, $away);
 	if (isset($unmark['error'])) return $unmark;
-	$why = zfsmSwitchUsersWhy($aside, 'Make Permanent');
-	if ($why !== '') return array('error' => $why);
+	$use = zfsmSwitchUse(array($aside), 'Make Permanent');
+	if (isset($use['error'])) return $use;
 	$snapshots = zfsmPreviewSnapshots($aside);
 	if ($snapshots['error'] !== '') return $snapshots;
 	$why = zfsmPreviewClonedWhy($snapshots);
@@ -28,12 +28,12 @@ function zfsmSwitchPermanentPlan($aside) {
 	$others = array_merge(array($snapshot), $unmark, array_map($pairs, $release), array_map($pairs, $marks['marks']), $marks['copies'], $by_hand);
 	return array('error' => '', 'dataset' => $zdataset, 'snapshot' => $snapshot, 'aside' => $aside, 'datasets' => $datasets, 'snapshots' => $snapshots['names'],
 		'reclaim' => zfsmDatasetUsed($aside), 'unmark' => $unmark, 'release' => $release, 'marks' => $marks['marks'], 'copies' => $marks['copies'],
-		'by_hand' => $marks['by_hand'], 'token' => zfsmImpactToken($aside, 'permanent', array_merge($datasets, $snapshots['names']), $others));
+		'by_hand' => $marks['by_hand']) + $use + array('token' => zfsmImpactToken($aside, 'permanent', array_merge($datasets, $snapshots['names']), $others));
 }
 
 // What Make Permanent's review shows of zfsmSwitchPermanentPlan: all but the switch marks it drops, the holds it releases and the copies' marks it makes.
 function zfsmSwitchPermanentReview($aside) {
-	return array_diff_key(zfsmSwitchPermanentPlan($aside), array('unmark' => true, 'release' => true, 'marks' => true));
+	return zfsmSwitchShown(zfsmSwitchPermanentPlan($aside), array('unmark', 'release', 'marks'));
 }
 
 // Of $aside: 'dataset', the one switched, 'snapshot', its origin, and 'away', the zfsmPreviewProps of $aside; 'error' when unread or no aside to make permanent.
@@ -46,24 +46,15 @@ function zfsmSwitchPermanentFound($aside) {
 	return array('error' => '', 'dataset' => explode('@', $snapshot, 2)[0], 'snapshot' => $snapshot, 'away' => $away['props']);
 }
 
-// Make Permanent: zfsmSwitchPermanentSteps under zfsmScheduleCopiesHold's replication locks of the dataset and $aside, while $token is still the
-// review's; then the schedules of $aside go, as Destroy's do.
-function zfsmSwitchPermanentRun($aside, $token) {
+// Make Permanent: zfsmSwitchPermanentSteps, as zfsmSwitchReviewed runs them with $token and $stop; then the schedules of $aside go, as Destroy's do.
+function zfsmSwitchPermanentRun($aside, $token, $stop = '') {
 	$found = zfsmSwitchPermanentFound($aside);
 	if ($found['error'] !== '') return zfsmFailure($aside, 'Nothing was made permanent: '.$found['error']);
-	$held = array();
-	try {
-		$why = zfsmSwitchBackHold(array($found['dataset'], $aside), $held);
-		if ($why !== '') return zfsmFailure($aside, 'Nothing was made permanent: '.$why);
-		$plan = zfsmSwitchPermanentPlan($aside);
-		if ($plan['error'] !== '') return zfsmFailure($aside, 'Nothing was made permanent: '.$plan['error']);
-		if (!is_string($token) || !hash_equals($plan['token'], $token)) return zfsmFailure($aside, 'What Make Permanent would do has changed since you reviewed it. Nothing was made permanent; please review it again.');
-		$answer = zfsmSwitchPermanentSteps($plan);
-	} finally {
-		array_map('zfsmJobUnlock', $held);
-	}
-	// Only once the aside is gone: a failed answer keeps them (zfsmScheduleOwnFollow).
-	return zfsmScheduleOwnFollow($answer, $aside, '');
+	$words = array('what' => 'Make Permanent', 'undone' => 'Nothing was made permanent', 'would' => 'Make Permanent would do');
+	return zfsmSwitchReviewed($aside, array($found['dataset'], $aside), function() use ($aside) { return zfsmSwitchPermanentPlan($aside); }, $token, $stop, $words, function($plan) use ($aside) {
+		// Only once the aside is gone: a failed answer keeps them (zfsmScheduleOwnFollow).
+		return zfsmScheduleOwnFollow(zfsmSwitchPermanentSteps($plan), $aside, '');
+	});
 }
 
 // $plan's holds released, its copies' marks made, its switch marks dropped deepest first, then its aside destroyed deepest first (zfsmPreviewRemove).
@@ -84,13 +75,9 @@ function zfsmSwitchPermanentSteps($plan) {
 		$result = runProcess('zfs', array('inherit', ZFSM_SWITCH_MARK, $name));
 		if (($result['code'] ?? 1) !== 0) return zfsmFailure($name, zfsmCommandError($result, 'zfs inherit failed').$again);
 	}
-	$removed = zfsmPreviewRemove(array_merge($plan['datasets'], $plan['snapshots']));
-	if ($removed['stopped'] === null) return array('succeeded' => array($plan['aside'] => 'Made the switch to '.$plan['snapshot'].' permanent: '.$plan['aside'].' is destroyed, '
+	$stopped = zfsmPreviewRemoveWhy($plan['aside'], array_merge($plan['datasets'], $plan['snapshots']), $again, 'not destroyed');
+	return $stopped ?? array('succeeded' => array($plan['aside'] => 'Made the switch to '.$plan['snapshot'].' permanent: '.$plan['aside'].' is destroyed, '
 		.'and with it what '.$plan['dataset'].' held before the switch.'), 'failed' => array());
-	// zfs's words only, for who uses it (zfsmBusyExplained).
-	$answer = zfsmExplainBusy(zfsmFailure($removed['stopped'], $removed['why']), $removed['stopped']);
-	$answer['failed'][$removed['stopped']] = rtrim($answer['failed'][$removed['stopped']], '. ').$again;
-	return $answer;
 }
 
 // Each marked switched ('to' set on itself) in $zdataset's tree, less another switch's (zfsmSwitchBackTheirs); 'error' when unread, when a part of $aside

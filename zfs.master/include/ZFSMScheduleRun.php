@@ -38,7 +38,8 @@ function zfsmScheduleNotifyHow($level, $hand) {
 	return array($hand || $level === 'all', !$hand && $level === 'none');
 }
 
-// $type 'skipped': a run that did not start, had nothing to do, or had its send held by a check; told only when every result is, as is 'unchanged'.
+// $type 'skipped': a run that did not start, had nothing to do, or had its send held by a check; told only when every result is, as is 'unchanged',
+// but after a problem that one tells that the schedule works again.
 // Each result is saved as the Last Run of the run that started at $now, else when this is called (zfsmScheduleLastSave).
 function zfsmScheduleNotifier($id, $hand = false, $now = null) {
 	$level = zfsmScheduleNotifyLevel();
@@ -47,8 +48,9 @@ function zfsmScheduleNotifier($id, $hand = false, $now = null) {
 	// A check that holds a send or folder copy tells it as 'skipped' in this run's process before the result (zfsmReplicateHeld, ZFSMFolder.php).
 	$told = count(zfsmJobToldTypes());
 	return function($title, $text, $type, $news = false, $notice = null) use ($id, $level, $hand, $every, $quiet, $started, $told) {
-		// A problem told while its run goes on (zfsmScheduleCommandsTellNow), so no result: whether it needs no more telling.
-		if ($type === 'now') return $quiet || zfsmScheduleNotice($title, $text, 'warning', $notice);
+		// Told while its run goes on, a problem unless $news (zfsmScheduleCommandsTellNow, zfsmScheduleConvertRun), so no result: whether it needs no more telling.
+		// Its callers decide what an array stop leaves to the log.
+		if ($type === 'now') return $quiet || zfsmScheduleNotice($title, $text, $news ? 'normal' : 'warning', $notice, '', 'zfsmNotifySend');
 		// An array stop's run (zfsmJobsStop) logs its own result: none is told or counted.
 		if (zfsmJobStopping()) {
 			zfsmScheduleLastSave($id, $started, 'stopped');
@@ -56,12 +58,12 @@ function zfsmScheduleNotifier($id, $hand = false, $now = null) {
 		}
 		zfsmScheduleLastSave($id, $started, zfsmScheduleLastResult($type, in_array('skipped', array_slice(zfsmJobToldTypes(), $told), true)));
 		zfsmJobTold($type);
-		if ($type === 'skipped' || $type === 'unchanged') {
+		$state = zfsmScheduleState($id);
+		if ($type === 'skipped' || ($type === 'unchanged' && $state['failures'] === 0)) {
 			if ($every) zfsmScheduleNotice($title, $text, 'normal', $notice);
 			return;
 		}
-		$state = zfsmScheduleState($id);
-		if ($type !== 'normal') {
+		if ($type !== 'normal' && $type !== 'unchanged') {
 			zfsmScheduleProblem($id, $state, $level, $hand, array($title, $text, $type, $notice));
 			return;
 		}
@@ -74,12 +76,12 @@ function zfsmScheduleNotifier($id, $hand = false, $now = null) {
 
 // Tells a run's $text, or its $notice instead: array(a short text, its lines, each told after "- ", as Unraid's notify drops what isn't ASCII on its
 // way to an agent; whether a problem is told each time, or 'told' already: zfsmScheduleProblem). $more ends the text, or the short one, which is all most agents show. Whether Unraid took it.
-function zfsmScheduleNotice($title, $text, $type, $notice, $more = '') {
+function zfsmScheduleNotice($title, $text, $type, $notice, $more = '', $send = 'zfsnotify') {
 	$said = $notice === null ? $text : zfsmNotifyText($notice[0].'.');
 	$lines = implode("\n", array_map(function($line) { return '- '.zfsmNotifyText($line); }, $notice[1] ?? array()));
 	if ($more !== '') $said .= (substr($said, -1) === '.' ? ' ' : '. ').$more;
 	// Its link goes by the lines too, as $text may be cut before a problem they say.
-	return zfsnotify($title, $said, $lines, $type, $text."\n".$lines);
+	return $send($title, $said, $lines, $type, $text."\n".$lines);
 }
 
 // A run's notification (zfsmScheduleNotice). Its short text, all that Unraid's page and most agents show: $count, whether some could not be read,
@@ -160,8 +162,9 @@ function zfsmScheduleRun($id, $cfg, $now, $wait = ZFSM_SCHEDULE_WAIT, $notify = 
 	$what = $copy ? 'Replication of '.$job['dataset'].' to '.zfsmReplicaTargetWhere(array('server' => $job['server']), $job['dest'])
 		: (zfsmScheduleSnapshotsOnly($job) ? 'Scheduled snapshots' : (zfsmScheduleFolders($job) ? zfsmFolderHead($job) : 'Scheduled copies'));
 	try {
+		zfsmScheduleConvertLeft($id, $notify);
 		// As zfsmScheduleTakenBefore, for the one dataset a copy's run takes.
-		if ($copy && zfsmNewSnapshotNameRepeats($cfg, $now) && zfsmSnapshotExists($job['dataset'].'@'.zfsmNewSnapshotName($cfg, $now))) {
+		if ($copy && zfsmSchedulePatterned($job) && zfsmNewSnapshotNameRepeats($cfg, $now) && zfsmSnapshotExists($job['dataset'].'@'.zfsmNewSnapshotName($cfg, $now))) {
 			$not = 'Schedule '.$id.' not started: its dataset has a snapshot of the name this run gives, from before the clock went back';
 			zfsmLog($not, LOG_NOTICE);
 			$notify('ZFS Replication', $not, 'skipped');
@@ -193,14 +196,15 @@ function zfsmScheduleRepeatRun($job, $jobs, $cfg, $now, $notify, $wait, $not) {
 		zfsmUnchangedKeep($job, $jobs, $cfg, $left);
 		return zfsmScheduleSnapshotTell($job, $not.'the dataset did not change since its last copy', 'unchanged', $notify, 'ZFS Replication');
 	}
-	$name = zfsmNewSnapshotName($cfg, $now);
+	$take = zfsmSchedulePatterned($job);
+	$name = $take ? zfsmNewSnapshotName($cfg, $now) : '';
 	$type = '';
 	$tell = function(...$said) use ($notify, &$type) {
 		$type = $said[2];
 		$notify(...$said);
 	};
-	$code = zfsmRunReplicate($job['dataset'], $name, $job['dest'], null, true, $job['server'], array('notify' => $tell, 'wait' => $wait, 'gone' => 'remove its schedule in Settings', 'copy_keeps' => $job['copy_keeps'] ?? null, 'remake' => ($job['remake'] ?? false) === true), $job['keep'],
-		array('decrypt' => ($job['decrypted'] ?? false) === true, 'replace' => ($job['replace'] ?? false) === true));
+	$code = zfsmRunReplicate($job['dataset'], $name, $job['dest'], null, $take, $job['server'], array('notify' => $tell, 'wait' => $wait, 'gone' => 'remove its schedule in Settings', 'copy_keeps' => zfsmScheduleSendsKeeps($job), 'remake' => ($job['remake'] ?? false) === true), $job['keep'],
+		array('decrypt' => ($job['decrypted'] ?? false) === true, 'replace' => ($job['replace'] ?? false) === true, 'sends' => $job['sends'] ?? ''));
 	// A check that held it told 'skipped'.
 	zfsmUnchangedKeep($job, $jobs, $cfg, zfsmUnchangedDid($pools, $type === 'normal' ? array($job['dataset']) : array(), $now, '@'.$name));
 	return $code;
@@ -208,8 +212,8 @@ function zfsmScheduleRepeatRun($job, $jobs, $cfg, $now, $notify, $wait, $not) {
 
 // Why the run of $job, a dataset's own copy, does not start, and whether that is a problem (as zfsmScheduleSnapshotTell takes it); '' when it does.
 function zfsmScheduleRepeatNot($job, $cfg) {
-	$repeat = zfsmScheduleRepeatRead($job['dataset'], $cfg, ZFSM_SCHEDULE_COVER_WAIT);
-	if ($repeat['warning'] !== null) return array(zfsmScheduleSkippedText($repeat['warning']).'. Remove its schedule in Settings', true);
+	$repeat = zfsmScheduleRepeatRead($job['dataset'], $cfg, ZFSM_SCHEDULE_COVER_WAIT, $job);
+	if ($repeat['warning'] !== null) return array(zfsmScheduleSkippedText($repeat['warning']).'. '.zfsmTakeOverFix(zfsmTakeOverLifts($job['dataset'], $repeat['row'])), true);
 	return $repeat['unread'] !== null ? array($repeat['unread'], true) : zfsmSwitchCopyWaits($job['dataset'], $repeat['row'] ?? array());
 }
 
@@ -267,7 +271,6 @@ function zfsmScheduleStartWhyNot($id, $cfg, $now, $by, &$clashed = false) {
 	if (!zfsmScheduleRepeats($job['every'])) return ZFSM_SCHEDULE_BY[$by]['none'];
 	$array = zfsmScheduleArrayWhyNot($job);
 	if ($array !== '') return 'the array '.$array;
-	// A folder copy's snapshot has a name of its own.
 	$named = zfsmSchedulePatterned($job);
 	if ($named && !zfsmNewSnapshotNameHasSeconds($cfg, $now)) return 'Snapshots Pattern has no seconds, so this run could take the snapshot name a scheduled run needs: add the seconds (s) to Snapshots Pattern';
 	$theirs = array_filter($read['valid'], function($other) use ($job, $read, $named) { return $named && ($other['id'] === $job['id'] || zfsmScheduleShare($job, $other, $read['valid'])); });
@@ -337,6 +340,7 @@ function zfsmSnapshotByHand($zdataset, $recursive, $cfg, $now, $note = '') {
 function zfsmScheduleRunByHand($id, $cfg, $now) {
 	zfsmLog('Schedule '.$id.': started by Run Now in Settings', LOG_NOTICE);
 	zfsmUnchangedForget($id);
+	zfsmScheduleConvertForget(zfsmScheduleRead()['valid'][$id]['dataset'] ?? '');
 	return zfsmScheduleRun($id, $cfg, $now, ZFSM_SCHEDULE_WAIT, zfsmScheduleNotifier($id, true, $now));
 }
 

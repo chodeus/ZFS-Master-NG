@@ -12,7 +12,7 @@ mount -t tmpfs tmpfs /tmp
 # impact_test.php writes under /mnt/user, which on an Unraid host holds the user shares.
 mkdir -p /mnt/user
 mount -t tmpfs tmpfs /mnt/user
-# preview_test.php, discard_preview_test.php, switch_test.php, switch_key_test.php, switch_back_test.php, switch_back_key_test.php and switch_permanent_test.php make folders under /mnt/zfsm-preview, where on an Unraid host snapshot previews mount.
+# preview_test.php, discard_preview_test.php, switch_test.php, switch_key_test.php, switch_back_test.php, switch_back_key_test.php, switch_permanent_test.php and dataset_stops_test.php make folders under /mnt/zfsm-preview, where on an Unraid host snapshot previews mount.
 mkdir -p /mnt/zfsm-preview
 mount -t tmpfs tmpfs /mnt/zfsm-preview
 # Every zfsmLog call, and each script a test starts, appends to /var/log/zfs.master.log: never the host's.
@@ -38,10 +38,13 @@ for mode in full lazy pool invalid missing gone pool_failure snapshot_failure re
 done
 "$zfsm_php" -n "$zfsm_repo/tests/inventory_timeout_test.php"
 ZFSM_TEST_LOG=/tmp/zfsm-backend-commands.log "$zfsm_php" -n ${ZFSM_TEST_POSIX:+-d "extension=$ZFSM_TEST_POSIX"} "$zfsm_repo/tests/backend_logic_test.php"
-for gate in rollback_newer destroy_recursive destroy_dataset rename_dataset edit_property make_permanent edit_with_mode rename_snapshot note_snapshot rollback_plain destroy_plain destroy_unreviewed snapshot_route_dataset newer_with_mode invalid_exclusion lua_exclusion encrypt_no_passphrase encrypt_other_value encrypt_inherit_passphrase preview_destroy preview_rollback diff_snapshot preview_convert accept_inside_pool accept_pool_top accept_padded accept_missing accept_unread keep_read keep_unread snapname_refused snapname_read snapname_blank; do
+for gate in rollback_newer destroy_recursive destroy_dataset rename_dataset edit_property make_permanent convert preview_schedule_convert edit_with_mode rename_snapshot note_snapshot rollback_plain destroy_plain destroy_several destroy_several_dataset destroy_unreviewed snapshot_route_dataset newer_with_mode invalid_exclusion lua_exclusion encrypt_no_passphrase encrypt_other_value encrypt_inherit_passphrase preview_destroy preview_rollback diff_snapshot preview_convert accept_inside_pool accept_pool_top accept_padded accept_missing accept_unread keep_read keep_unread snapname_refused snapname_read snapname_blank; do
     "$zfsm_php" -n "$zfsm_repo/tests/admin_gate_test.php" "$gate"
 done
 "$zfsm_php" -n "$zfsm_repo/tests/impact_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/containers_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/vms_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/rollback_use_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/encoding_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/snapshot_files_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/snapshot_notes_test.php"
@@ -63,7 +66,9 @@ done
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_downgrade_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_snapshot_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_commands_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/schedule_convert_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_unchanged_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/schedule_sends_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_copies_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_leave_out_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_run_now_test.php"
@@ -79,7 +84,9 @@ done
 "$zfsm_php" -n "$zfsm_repo/tests/switch_key_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/switch_back_key_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/switch_permanent_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/dataset_stops_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/take_over_host_test.php"
+"$zfsm_php" -n "$zfsm_repo/tests/take_over_again_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/array_checks_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/schedule_notify_test.php"
 "$zfsm_php" -n "$zfsm_repo/tests/notify_guide_test.php"

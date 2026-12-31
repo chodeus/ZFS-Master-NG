@@ -46,9 +46,9 @@ function zfsmScheduleOwn($jobs, $zdataset, $kind = 'zfsmScheduleSnapshotsOnly') 
 }
 
 // Whether $job, a dataset's own schedule, is the one of its kind $jobs hold, but for what Save sets (the id, an hourly one's minute) and what
-// changes nothing a run can take: its note and commands.
+// changes nothing a run can take: its note, commands and Convert New Folders.
 function zfsmScheduleAsSaved($job, $jobs) {
-	$set = array('id' => 0, 'note' => 0, 'before' => 0, 'after' => 0) + ($job['every'] === 'hourly' ? array('minute' => 0) : array());
+	$set = array('id' => 0, 'note' => 0, 'before' => 0, 'after' => 0) + ZFSM_SCHEDULE_CONVERT + ($job['every'] === 'hourly' ? array('minute' => 0) : array());
 	foreach (zfsmScheduleOwn($jobs, $job['dataset'], zfsmScheduleKindOf($job)) as $was) return array_diff_key($was, $set) == array_diff_key($job, $set);
 	return false;
 }
@@ -185,7 +185,7 @@ function zfsmScheduleOwnFollow($answer, $from, $to, $cfg = array()) {
 function zfsmScheduleSnapshotPut($jobs, &$job, $remove, $cfg) {
 	$jobs = zfsmScheduleSnapshotPlace($jobs, $job, $remove);
 	$why = $remove ? '' : zfsmScheduleSnapshotCheck($jobs, $job, $cfg);
-	if ($why === '' && !$remove && zfsmScheduleRepeats($job['every']) && zfsmSchedulePatterned($job)) $why = zfsmNewSnapshotNamesWhy($cfg, time());
+	if ($why === '' && !$remove && zfsmScheduleRepeats($job['every'])) $why = zfsmSchedulePatternWhy($job, $cfg, time());
 	return $why === '' ? $jobs : 'Nothing was saved: '.$why;
 }
 
@@ -279,6 +279,7 @@ define('ZFSM_SCHEDULE_SNAPSHOT_GRACE', 3600);
 // Keep; logged, and given to $notify. 0, or 1 after a problem.
 function zfsmScheduleSnapshotRun($job, $jobs, $cfg, $now, $notify, $wait = ZFSM_SCHEDULE_COVER_WAIT) {
 	return zfsmScheduleLockedRun($job, 'ZFS Snapshot', 'Scheduled snapshots not taken: ', $notify, function() use ($job, $jobs, $cfg, $now, $notify, $wait) {
+		zfsmScheduleConvertRun($job, $notify);
 		$made = zfsmScheduleSnapshotsTaken($job, $jobs, $cfg, $now, $wait);
 		return zfsmScheduleSnapshotTell($job, $made[0], $made[1], $notify, 'ZFS Snapshot', false, $made[2] ?? null);
 	}, ZFSM_SCHEDULE_SNAPSHOT_GRACE, $now);
@@ -392,8 +393,7 @@ function zfsmScheduleSnapshotNone($job, $listed, $unread) {
 	if ($job['dataset'] === '') return array('Scheduled snapshots not taken: no pool has a dataset it takes', null);
 	// A stopped array exports its pools: no problem, as for the default.
 	if (!isset(zfsmScheduleListed($listed)[0][explode('/', $job['dataset'])[0]])) return array('Scheduled snapshots of '.$job['dataset'].' not taken: its pool is not imported', null);
-	$fix = zfsmTakeOverLiftsListed($job['dataset'], $listed) ? 'Take it over in its Schedules, or remove' : 'Remove';
-	return array('Scheduled snapshots of '.$job['dataset'].' not taken: '.zfsmScheduleSnapshotNot($job['dataset'], $listed).'. '.$fix.' its schedule in Settings', true);
+	return array('Scheduled snapshots of '.$job['dataset'].' not taken: '.zfsmScheduleSnapshotNot($job['dataset'], $listed).'. '.zfsmTakeOverFix(zfsmTakeOverLiftsListed($job['dataset'], $listed)), true);
 }
 
 // Logs a run's $text and has $notify tell it, or $notice, under $title, as $news (zfsmScheduleNotifier); 1 for a problem. A null $problem (each caller says

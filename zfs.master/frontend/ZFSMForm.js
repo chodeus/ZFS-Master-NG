@@ -24,9 +24,9 @@ function zfsmWarningHtml(warning, id) {
 	return zfsmAmberHtml(id, warning.fact, '<br>'+zfsmEscape(warning.impact)+'. '+zfsmGuideLink(zfsmEscape(warning.guide), 'Warnings'));
 }
 
-// A field's one-line hint, with the guide's section on it; the field names it in aria-describedby.
-function zfsmHint(id, text, section) {
-	return '<span id="'+id+'" style="display:block;font-size:.9em;opacity:.8;margin-top:.2em">'+text+' '+zfsmGuideLink(section)+'</span>';
+// A field's one-line hint, with the guide's section on it (on page, Schedules without one); the field names it in aria-describedby.
+function zfsmHint(id, text, section, page) {
+	return '<span id="'+id+'" style="display:block;font-size:.9em;opacity:.8;margin-top:.2em">'+text+' '+zfsmGuideLink(section, page)+'</span>';
 }
 
 // The Schedules, Folder Copy and Replicate forms: wider than a message, for their fields and hints; a phone's screen still caps it.
@@ -51,17 +51,20 @@ function zfsmRepeatHtml(prefix, label, choices, start = {}, after = '') {
 		+'<p id="'+prefix+'-date-row" style="margin:.5em 0;display:none"><label style="display:block">Day:<select id="'+prefix+'-date" style="width:100%">'+dates+'</select></label></p>'
 		+'<p id="'+prefix+'-time-row" style="margin:.5em 0;display:none"><label style="display:block">Starts at (this server\'s time):<input id="'+prefix+'-time" type="time" value="'+esc(cron ? '00:00' : start.time || '00:00')+'" style="width:100%"></label></p>'
 		+'<p id="'+prefix+'-cron-row" style="margin:.5em 0;display:none"><label style="display:block">Cron line:<input id="'+prefix+'-cron" type="text" maxlength="255" style="width:100%" placeholder="*/15 * * * *" value="'+esc(cron ? start.time : '')+'" aria-describedby="'+prefix+'-cron-hint"></label>'
-		+zfsmHint(prefix+'-cron-hint', 'Minute, hour, day of the month, month and day of the week, as in the User Scripts plugin\'s Custom schedule: <code>*/15 * * * *</code> runs every 15 minutes.', 'custom-times')+'</p>';
+		+zfsmHint(prefix+'-cron-hint', 'Minute, hour, day of the month, month and day of the week, as in User Scripts\' Custom schedule: <code>*/15 * * * *</code> runs every 15 minutes.', 'custom-times')+'</p>';
 }
 
-// Snapshots to keep, then with copies Copy Keeps: Repeat's rows (zfsmRepeatSync shows them).
-function zfsmKeepRowsHtml(prefix, keep, copyKeeps, copies) {
+// Snapshots to keep; with copies, Sends, then those to keep in the source and in the copy (Copy Keeps): Repeat's rows (zfsmRepeatSync shows them).
+function zfsmKeepRowsHtml(prefix, keep, copyKeeps, copies, sends = '') {
 	const esc = zfsmEscape;
 	const style = 'margin:.5em 0;display:none';
-	return '<p id="'+prefix+'-keep-row" style="'+style+'"><label style="display:block">Snapshots to keep:<input id="'+prefix+'-keep" type="text" maxlength="40" style="width:100%" placeholder="all" value="'+esc(keep)+'" aria-describedby="'+prefix+'-keep-hint"></label>'
-		+zfsmHint(prefix+'-keep-hint', 'A number keeps the newest that many; 7d 4w 12m keep the newest of each of the last 7 days, 4 weeks and 12 months that have one. Empty keeps all.', 'snapshots-to-keep')+'</p>'
-		+(copies ? '<p id="'+prefix+'-copy-keeps-row" style="'+style+'"><label style="display:block">Copy Keeps:<input id="'+prefix+'-copy-keeps" type="text" maxlength="40" style="width:100%" placeholder="same as source" value="'+esc(copyKeeps)+'" aria-describedby="'+prefix+'-copy-keeps-hint"></label>'
-			+zfsmHint(prefix+'-copy-keeps-hint', 'Empty: the copy loses what Snapshots to keep removes here. Type all to keep every snapshot in it, or rules such as 30d 12m, which count every snapshot in it.', 'copy-keeps')+'</p>' : '');
+	const given = [['', 'A new snapshot'], ['all', 'A new snapshot, and all since the last copy'], ['newest', 'The newest snapshot, taking none']]
+		.map(([value, text]) => '<option value="'+value+'"'+(value === sends ? ' selected' : '')+'>'+text+'</option>').join('');
+	return (copies ? '<p id="'+prefix+'-sends-row" style="'+style+'"><label style="display:block">Sends:<select id="'+prefix+'-sends" style="width:100%">'+given+'</select></label></p>' : '')
+		+'<p id="'+prefix+'-keep-row" style="'+style+'"><label style="display:block">Snapshots to keep'+(copies ? ' in the source' : '')+':<input id="'+prefix+'-keep" type="text" maxlength="40" style="width:100%" placeholder="all" value="'+esc(keep)+'" aria-describedby="'+prefix+'-keep-hint"></label>'
+		+zfsmHint(prefix+'-keep-hint', '<code>10</code> keeps the newest 10; <code>7d 4w 12m</code> the newest of each of the last 7 days, 4 weeks and 12 months that have one. One snapshot can count for several. Empty keeps all.'+(copies ? ' Only those taken for copies, or taken over, count.' : ''), 'snapshots-to-keep')+'</p>'
+		+(copies ? '<p id="'+prefix+'-copy-keeps-row" style="'+style+'"><label style="display:block">Snapshots to keep in the copy:<input id="'+prefix+'-copy-keeps" type="text" maxlength="40" style="width:100%" placeholder="same as source" value="'+esc(copyKeeps)+'" aria-describedby="'+prefix+'-copy-keeps-hint"></label>'
+			+zfsmHint(prefix+'-copy-keeps-hint', '<span id="'+prefix+'-copy-keeps-same">Empty: loses what the rules above remove.</span><span id="'+prefix+'-copy-keeps-every">Empty: keeps all.</span> <code>all</code> keeps every snapshot; <code>30d 12m</code> counts every one.', 'copy-keeps')+'</p>' : '');
 }
 
 // Repeat's choices that run, as [value, text], after a form's own first ones (Default and None, Once).
@@ -74,15 +77,26 @@ function zfsmRepeats(every) {
 	return zfsmRepeatChoicesThatRun().some(([value]) => value === every);
 }
 
-// Shows the rows that fit Repeat's choice: Days for days of the week, Day for Monthly, Starts at for both, Cron line for Custom (cron), Snapshots to keep for
-// any repeat, and Copy Keeps with it while this server keeps the copy (local: here or on a ZFS host); a row the form lacks is passed over. Its value.
+// What Snapshots to keep in the copy shows while empty: what that means with Sends' choice sends (zfsmScheduleSendsKeeps).
+function zfsmCopyKeepsEmpty(sends) {
+	return sends === '' ? 'same as source' : 'all';
+}
+
+// Shows the rows that fit Repeat's choice and Sends', those the form has; local: this server keeps the copy (here or on a ZFS host), so Copy
+// Keeps shows too. Repeat's value.
 function zfsmRepeatSync(root, prefix, local = true) {
 	const every = root.querySelector('#'+prefix+'-every').value;
 	const show = (id, shown) => { const row = root.querySelector('#'+prefix+id); if (row) row.style.display = shown ? '' : 'none'; };
 	const repeats = zfsmRepeats(every);
+	const sends = zfsmRepeatSends(root, prefix);
+	const keeps = root.querySelector('#'+prefix+'-copy-keeps');
 	show('-cron-row', every === 'cron');
-	show('-keep-row', repeats);
+	show('-sends-row', repeats);
+	show('-keep-row', repeats && sends !== 'newest');
 	show('-copy-keeps-row', local && repeats);
+	show('-copy-keeps-same', sends === '');
+	show('-copy-keeps-every', sends !== '');
+	if (keeps) keeps.placeholder = zfsmCopyKeepsEmpty(sends);
 	show('-days-row', every === 'days');
 	show('-date-row', every === 'monthly');
 	show('-time-row', every === 'days' || every === 'monthly');
@@ -97,11 +111,19 @@ function zfsmRepeatSent(every, field, days) {
 	return minute === undefined ? {every: 'days', time: '', days: '0'} : {every: 'cron', time: [minute, hour, field('-date'), '*', '*'].join(' '), days: days};
 }
 
-// What Repeat's rows hold, as the server reads them (zfsmRepeatSent): a cron line as time; Keep '' in a form without it, Copy Keeps only while it shows, else '' (none).
+// What Repeat's rows hold, as the server reads them (zfsmRepeatSent): a cron line as time; Keep '' in a form without it, Copy Keeps only while it shows, else '' (none);
+// and Sends for a repeat with another than a new snapshot.
 function zfsmRepeatChoices(root, prefix) {
 	const field = id => root.querySelector('#'+prefix+id);
 	const copy = field('-copy-keeps-row');
 	const days = Array.from(root.querySelectorAll('.'+prefix+'-day:checked'), box => box.value).join(',');
+	const sends = zfsmRepeatSends(root, prefix);
 	return {...zfsmRepeatSent(field('-every').value, id => field(id).value, days), keep: field('-keep') ? field('-keep').value.trim() : '',
-		copy_keeps: copy && copy.style.display !== 'none' ? field('-copy-keeps').value.trim() : ''};
+		copy_keeps: copy && copy.style.display !== 'none' ? field('-copy-keeps').value.trim() : '', ...(sends ? {sends: sends} : {})};
+}
+
+// Sends' choice for a repeat of copies; '' for a new snapshot, with no repeat and in a form without it.
+function zfsmRepeatSends(root, prefix) {
+	const sends = root.querySelector('#'+prefix+'-sends');
+	return sends && zfsmRepeats(root.querySelector('#'+prefix+'-every').value) ? sends.value : '';
 }

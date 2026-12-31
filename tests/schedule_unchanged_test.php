@@ -386,5 +386,11 @@ $held = $run();
 $check(false);
 same(array(array(), array('backup/own')), array($landed($held), $landed($run())), 'its own, held');
 unlink($ini);
+// Sends' 'newest': no record, as each run asks the copy what it holds.
+$holds(array(array('sends' => 'newest') + $own));
+$pool('marks', array("tank/data@a\t9100\t10"));
+same(array('worked', array('backup/own'), false), array(($made = $run())['last'], $landed($made), file_exists(zfsmUnchangedFile('0a1b2c3d'))), 'the newest');
+file_put_contents($work.'/pool/marks', "tank/data@b\t9200\t9200\n", FILE_APPEND);
+same(array('worked', array('backup/own')), array(($made = $run())['last'], $landed($made)), 'a newer one with no write that a disk counts');
 
 echo "schedule unchanged tests passed\n";

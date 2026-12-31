@@ -15,6 +15,8 @@ $cases = array(
 	'destroy_dataset' => array(array('cmd' => 'destroydataset', 'zdataset' => 'tank/data', 'force' => '0'), '0', '', 'blocked'),
 	'rename_dataset' => array(array('cmd' => 'renamedataset', 'zdataset' => 'tank/data', 'newname' => 'tank/data2', 'force' => '0'), '0', '', 'blocked'),
 	'edit_property' => array(array('cmd' => 'editdatasetproperty', 'zdataset' => 'tank/data', 'property' => 'compression', 'value' => 'lz4'), '0', '', 'blocked'),
+	'convert' => array(array('cmd' => 'convertdirectory', 'directory' => '/mnt/tank/data', 'pool' => 'tank', 'clone' => '1', 'stop' => ''), '0', '', 'blocked'),
+	'preview_schedule_convert' => array(array('cmd' => 'previewscheduleconvert', 'zdataset' => 'tank/data'), '0', '', 'blocked'),
 	'make_permanent' => array(array('cmd' => 'makepermanent', 'zdataset' => 'tank/data', 'token' => 'stale'), '0', '', 'blocked'),
 	'edit_with_mode' => array(array('cmd' => 'editdatasetproperty', 'zdataset' => 'tank/data', 'property' => 'compression', 'value' => 'lz4'), '1', '', 'allowed'),
 	'rename_snapshot' => array(array('cmd' => 'renamesnapshot', 'snapshot' => 'tank/data@daily', 'newname' => 'weekly'), '0', '', 'allowed'),
@@ -28,6 +30,8 @@ $cases = array(
 	'encrypt_inherit_passphrase' => array(array('cmd' => 'createdataset', 'data' => array('zpool' => 'tank', 'name' => 'secure', 'mount' => 'yes', 'encryption' => 'yes', 'passphrase' => 'inherit')), '0', '', 'refused'),
 	'encrypt_no_passphrase' => array(array('cmd' => 'createdataset', 'data' => array('zpool' => 'tank', 'name' => 'secure', 'mount' => 'yes', 'encryption' => 'yes', 'passphrase' => '')), '0', '', 'refused'),
 	'snapshot_route_dataset' => array(array('cmd' => 'destroysnapshot', 'snapshot' => 'tank/data', 'recursive' => '0'), '0', '', 'not_snapshot'),
+	'destroy_several' => array(array('cmd' => 'destroysnapshot', 'snapshot' => "tank/data@daily\ntank/data/child@daily", 'recursive' => '0'), '0', '', 'allowed'),
+	'destroy_several_dataset' => array(array('cmd' => 'destroysnapshot', 'snapshot' => "tank/data@daily\ntank/data/child", 'recursive' => '0', 'token' => 'any'), '0', '', 'not_list'),
 	'destroy_unreviewed' => array(array('cmd' => 'destroysnapshot', 'snapshot' => 'tank/data@daily', 'recursive' => '0', 'token' => 'stale'), '0', '', 'unreviewed'),
 	'preview_destroy' => array(array('cmd' => 'previewdestroy', 'target' => 'tank/data', 'force' => '0'), '0', '', 'previewed'),
 	'preview_rollback' => array(array('cmd' => 'previewrollback', 'snapshot' => 'tank/data@daily'), '0', '', 'previewed'),
@@ -73,6 +77,7 @@ if ($expected === 'previewed') $passed = !empty($answer['can_proceed']) && !empt
 if ($expected === 'review_refused') $passed = ($answer['can_proceed'] ?? null) === false && ($answer['error'] ?? '') !== '';
 if ($expected === 'diffed') $passed = count($answer['changes'] ?? array()) === 5 && ($answer['truncated'] ?? null) === false && ($answer['changes'][1]['path'] ?? '') === '/mnt/tank/data/café';
 if ($expected === 'not_snapshot') $passed = empty($answer['succeeded']) && strpos(implode(' ', $answer['failed'] ?? array()), 'Snapshot does not exist') !== false;
+if ($expected === 'not_list') $passed = $answer['succeeded'] === array() && $answer['failed'] === array('Snapshots of 2 datasets' => 'Invalid list of snapshots');
 if ($expected === 'unreviewed') $passed = empty($answer['succeeded']) && strpos(implode(' ', $answer['failed'] ?? array()), 'please review') !== false;
 if ($expected === 'allowed') $passed = !empty($answer['succeeded']) && empty($answer['failed']);
 $accept = array('accept_valid' => array('valid' => true, 'missing' => false), 'accept_invalid' => array('valid' => false, 'missing' => null),

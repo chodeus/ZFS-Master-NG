@@ -35,10 +35,15 @@ function zfsmUnchangedOn($cfg) {
 	return (int)($cfg['skip_unchanged'] ?? 0) === 1;
 }
 
+// Whether it is on for $job: never with Sends' 'newest', whose runs ask the copy what it holds.
+function zfsmUnchangedFor($job, $cfg) {
+	return zfsmUnchangedOn($cfg) && ($job['sends'] ?? '') !== 'newest';
+}
+
 // By pool, what $job's last run kept (zfsmUnchangedDid) that still holds: none with the setting off, after a run with a problem, or for one with
 // commands, as its Before may write what it covers.
 function zfsmUnchangedRead($job, $jobs, $cfg, $now) {
-	if (!zfsmUnchangedOn($cfg) || zfsmScheduleCommandsOf($job) || zfsmScheduleFailures($job['id']) > 0) return array();
+	if (!zfsmUnchangedFor($job, $cfg) || zfsmScheduleCommandsOf($job) || zfsmScheduleFailures($job['id']) > 0) return array();
 	$kept = json_decode((string)@file_get_contents(zfsmUnchangedFile($job['id'])), true);
 	$mounts = zfsmScheduleFolders($job) ? zfsmFolderMounts() ?? array() : array();
 	if (!isset($kept['as']) || $kept['as'] !== zfsmUnchangedAs($job, $jobs, $cfg, $mounts)) return array();
@@ -54,7 +59,7 @@ function zfsmUnchangedRead($job, $jobs, $cfg, $now) {
 // Keeps $pools for $job's next run; with the setting off, forgets them. When it can't be written the older record stays: nothing written since its
 // snapshots is nothing written since the last ones either. $mounts: as a folder copy's run found them.
 function zfsmUnchangedKeep($job, $jobs, $cfg, $pools, $mounts = null) {
-	if (!zfsmUnchangedOn($cfg)) zfsmUnchangedForget($job['id']);
+	if (!zfsmUnchangedFor($job, $cfg)) zfsmUnchangedForget($job['id']);
 	else zfsmWriteFileAtomic(zfsmUnchangedFile($job['id']), zfsmJson(array('as' => zfsmUnchangedAs($job, $jobs, $cfg, $mounts), 'pools' => $pools))."\n");
 }
 

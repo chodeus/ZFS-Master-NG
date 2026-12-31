@@ -96,7 +96,7 @@ $wrong = array(
 	array('copies', null, 'gone', 'Nothing was saved: No server or host here is named gone'),
 	array('copies', null, 'bad name!', 'Nothing was saved: A server\'s name is '.ZFSM_REPLICA_NAME_RULE),
 	array('', null, 'nas', 'Nothing was saved: under Copy Under, name a dataset to hold them inside the area nas gives this server, such as backup'),
-	array('copies', 0, 'nas', 'Nothing was saved: leave Copy Keeps empty: what a copy on a server with ZFS Master NG keeps, its Keep Replicas decides'),
+	array('copies', 0, 'nas', 'Nothing was saved: leave Snapshots to keep in the copy empty: what a copy on a server with ZFS Master NG keeps, its Keep Replicas decides'),
 );
 same(array_column($wrong, 3), array_map(function($try) use ($cfg) { return zfsmScheduleCopiesSave($try[0], 'hourly', '', '', 1, $cfg, $try[1], $try[2])['why']; }, $wrong), 'what is wrong is said');
 same(null, $stored(), 'and nothing is saved');
@@ -141,6 +141,9 @@ $reset();
 same(0, zfsmScheduleRun($id, $cfg, $t + 3600), 'a run of changes');
 same(array(array(), 2), array(preg_grep('/holder=on/', $calls('create')), count(preg_grep('/^send -P -v -L -i /', $read('calls.log')))), 'each sends its changes, no holder made');
 same(array("tank/data@".$name($t + 3600) => zfsmKeepTag('nas', 'copies/')), $snaps('tank/data'), 'Keep leaves the newest');
+// With Sends an empty Snapshots to keep in the copy keeps all, but nas's Keep Replicas decides what its copies keep: nothing is said of it.
+$each = array('sends' => 'all') + array_values($stored())[0];
+same(array(array('the newest 1'), '', array('the newest 1', 'In the copy: all its snapshots')), array(zfsmScheduleCells($each)[4], zfsmScheduleCopyKeepsText($each), zfsmScheduleCells(array('server' => '', 'dest' => 'backup/copies/') + $each)[4]), 'Settings says no Keep of nas\'s copies');
 
 // tank/san no longer Sanoid's: its copy would go where the holder stands on nas, over which nothing is received, so it is not copied
 // and the run says why; the copy below it goes on. Sanoid's again after.
@@ -311,7 +314,7 @@ $dialog = function($copies, $snapshots = 'default') use ($cfg) {
 $solo = function() use ($stored) { return array_values(array_filter($stored(), function($job) { return $job['dataset'] === 'tank/solo' && zfsmScheduleCopiesUnder($job); })); };
 $before = $stored();
 $reset();
-same(array('Nothing was saved: Replication: No server or host here is named gone', 'Nothing was saved: Replication: leave Copy Keeps empty: what a copy on a server with ZFS Master NG keeps, its Keep Replicas decides',
+same(array('Nothing was saved: Replication: No server or host here is named gone', 'Nothing was saved: Replication: leave Snapshots to keep in the copy empty: what a copy on a server with ZFS Master NG keeps, its Keep Replicas decides',
 	'Nothing was saved: Replication: under Copy Under, name a dataset to hold them inside the area nas gives this server, such as backup'),
 	array($dialog(array('server' => 'gone'))['why'], $dialog(array('copy_keeps' => 0))['why'], $dialog(array('under' => ''))['why']), 'what is wrong is said');
 same($before, $stored(), 'and nothing is saved');
@@ -334,6 +337,17 @@ same(1, zfsmScheduleRun($solo()[0]['id'], $cfg, $t + 30600), 'a run whose copy f
 putenv('ZFSM_TEST_RECV_FAIL');
 same(array('- tank/solo: failed: cannot receive new filesystem stream: out of space'),
 	$read('notify-message.log'), 'its line says why, naming neither the dataset again nor its copy inside the area');
+
+// The newest snapshot there: a dataset with none gets no holder on nas, which would take no copy over it later. Those below it wait, and both go once it has one.
+$saved = file_get_contents(zfsmScheduleFile());
+file_put_contents(zfsmScheduleFile(), json_encode(array(array('id' => '0b0b0b0b', 'dataset' => 'tank/bare', 'dest' => 'bare/', 'keep' => 0, 'sends' => 'newest') + $solo()[0])));
+$pool('datasets', array_merge($read('pool/datasets'), array("tank/bare\tfilesystem", "tank/bare/kid\tfilesystem")));
+runProcess('zfs', array('snapshot', 'tank/bare/kid@a'));
+same(array(1, array('backup/replicas/tower/bare', 'backup/replicas/tower/bare/tank')), array(zfsmScheduleRun('0b0b0b0b', $cfg, $t + 31000), array_values(preg_grep('~/bare~', $area()))), 'no holder for tank/bare');
+same(1, $logged('/ Schedule 0b0b0b0b: Scheduled copies under bare on server nas: 0 of 2 dataset\(s\) copied\. Not copied yet, because the copy of the dataset above each is missing \(tank\/bare\/kid\)\. Replication of tank\/bare to bare\/tank\/bare on server nas not started: The dataset has no snapshot to send$/'), 'and why is said');
+runProcess('zfs', array('snapshot', 'tank/bare@a'));
+same(array(0, array('backup/replicas/tower/bare/tank/bare', 'backup/replicas/tower/bare/tank/bare/kid')), array(zfsmScheduleRun('0b0b0b0b', $cfg, $t + 31600), array_values(preg_grep('~/bare/tank/bare~', $area()))), 'both copied once it has one');
+file_put_contents(zfsmScheduleFile(), $saved);
 
 // nas's array stopped: nas says so, and the run counts a problem, notified once.
 $nas = $work.'/nas';
