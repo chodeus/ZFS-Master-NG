@@ -35,12 +35,12 @@ function zfsmPostYes($key, $field) {
 	return array('' => false, '1' => true)[zfsmPostString($key)] ?? $field.' has no such choice now; reload the page';
 }
 
-// Replicate's ticks: 'decrypt', 'remake' and 'replace', each true or false (one not sent is false); why not, as zfsmPostYes says it.
+// Replicate's ticks: 'decrypt', 'remake' and 'replace', each true or false (one not sent is false); why not, as zfsmPostYes says it. And 'sends', which zfsmScheduleWrong checks for a repeat it saves.
 function zfsmPostChoices() {
 	$choices = array();
 	foreach (array('decrypt' => 'Send', 'remake' => 'If the copy is gone, make it again', 'replace' => 'Replace a copy that no longer matches') as $key => $field) $choices[$key] = zfsmPostYes($key, $field);
 	$wrong = implode('; ', array_filter($choices, 'is_string'));
-	return $wrong !== '' ? $wrong : $choices;
+	return $wrong !== '' ? $wrong : $choices + array('sends' => zfsmPostString('sends'));
 }
 
 // Copy Keeps as zfsmCopyKeepsParse saves it.
@@ -335,7 +335,7 @@ try {
 				array('every' => zfsmPostString('every'), 'time' => zfsmPostString('time'), 'days' => zfsmPostString('days'), 'keep' => zfsmPostKeep(), 'note' => zfsmPostString('note'),
 					'before' => zfsmPostString('before'), 'after' => zfsmPostString('after'), 'convert' => zfsmPostYes('convert', 'Convert New Folders'), 'convert_out' => zfsmPostLeaveOut('convert_out'),
 					'convert_vms' => zfsmPostYes('convert_vms', 'Shut Down VMs'), 'reviewed' => zfsmPostYes('reviewed', 'Convert New Folders'), 'turns_on' => zfsmPostString('turns_on')),
-				array('every' => zfsmPostString('copy_every'), 'time' => zfsmPostString('copy_time'), 'days' => zfsmPostString('copy_days'), 'keep' => zfsmPostKeep('copy_keep'), 'copy_keeps' => zfsmPostCopyKeeps(), 'under' => zfsmPostString('under'), 'server' => zfsmPostString('server')), $zfsm_cfg), $zfsm_cfg);
+				array('every' => zfsmPostString('copy_every'), 'time' => zfsmPostString('copy_time'), 'days' => zfsmPostString('copy_days'), 'keep' => zfsmPostKeep('copy_keep'), 'copy_keeps' => zfsmPostCopyKeeps(), 'under' => zfsmPostString('under'), 'server' => zfsmPostString('server'), 'sends' => zfsmPostString('sends')), $zfsm_cfg), $zfsm_cfg);
 			break;
 
 		case 'schedulefolder':
@@ -358,7 +358,7 @@ try {
 		case 'schedulecopies':
 			// Settings' Replicate Every Dataset.
 			echo zfsmScheduleSavedJson(zfsmScheduleCopiesSave(zfsmPostString('under'), zfsmPostString('every'), zfsmPostString('time'), zfsmPostString('days'), zfsmPostKeep(), $zfsm_cfg, zfsmPostCopyKeeps(),
-				zfsmPostString('server'), ZFSM_SCHEDULE_COUNT_WAIT, zfsmPostLeaveOut()), $zfsm_cfg);
+				zfsmPostString('server'), ZFSM_SCHEDULE_COUNT_WAIT, zfsmPostLeaveOut(), zfsmPostString('sends')), $zfsm_cfg);
 			break;
 
 		case 'scheduleremove':
@@ -379,7 +379,7 @@ try {
 		case 'schedulerepeat':
 			// Settings' Edit of a repeat set in Replicate.
 			echo zfsmScheduleSavedJson(zfsmScheduleRepeatChange(zfsmPostString('id'), zfsmPostString('when'), zfsmPostString('every'), zfsmPostString('time'), zfsmPostString('days'), zfsmPostKeep(),
-				zfsmPostCopyKeeps(), $zfsm_cfg) + array('said' => ''), $zfsm_cfg);
+				zfsmPostCopyKeeps(), $zfsm_cfg, zfsmPostString('sends')) + array('said' => ''), $zfsm_cfg);
 			break;
 
 		case 'convertdirectory':

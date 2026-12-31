@@ -33,7 +33,7 @@ const dom = new JSDOM('<!doctype html><body><span id="zfsm-send-key"></span><spa
   + '<dt>Server:</dt><dd><select id="zfsm-copysched-server"><option value="" selected>This server</option><option value="nas">nas</option></select></dd>'
   + '<dt>Copy Under:</dt><dd><input id="zfsm-copysched-under" value="backup"></dd>'
   + '<dt>Days:</dt><dd><span id="zfsm-copysched-days"><input type="checkbox" class="zfsm-copysched-day" value="3" checked><input type="checkbox" class="zfsm-copysched-day" value="5"></span></dd>'
-  + '<dt>Day:</dt><dd><select id="zfsm-copysched-date"><option value="1" selected>1</option><option value="28">28</option></select></dd><dt>Starts At:</dt><dd><input id="zfsm-copysched-time" value="02:30"></dd><dt>Cron Line:</dt><dd><input id="zfsm-copysched-cron" value=""></dd><dt>Snapshots To Keep In The Source:</dt><dd><input id="zfsm-copysched-keep" value="7d"></dd>'
+  + '<dt>Day:</dt><dd><select id="zfsm-copysched-date"><option value="1" selected>1</option><option value="28">28</option></select></dd><dt>Starts At:</dt><dd><input id="zfsm-copysched-time" value="02:30"></dd><dt>Cron Line:</dt><dd><input id="zfsm-copysched-cron" value=""></dd><dt>Sends:</dt><dd><select id="zfsm-copysched-sends"><option value="" selected>A new snapshot</option><option value="all">All</option><option value="newest">The newest</option></select></dd><dt>Snapshots To Keep In The Source:</dt><dd><input id="zfsm-copysched-keep" value="7d"></dd>'
   + '<dt>Snapshots To Keep In The Copy:</dt><dd><input id="zfsm-copysched-copy-keeps" value=" 30D "></dd><dt>Leave Out:</dt><dd><input id="zfsm-copysched-leave-out" value=" appdata, backup_* "></dd>'
   + '<dt>&nbsp;</dt><dd><input type="button" id="zfsm-copysched-save"> <span id="zfsm-copysched-status"></span></dd>'
   + '<dt>Copy Every Dataset to a Folder:</dt><dd><select id="zfsm-foldersched-every"><option value="off" selected>Off</option><option value="hourly">Every hour</option><option value="days">On days</option><option value="monthly">Monthly</option><option value="cron">Custom (cron)</option></select></dd>'
@@ -501,16 +501,29 @@ window.zfsmEverySave('zfsm-copysched', 'schedulecopies');
 dropFocus($('#zfsm-copysched-save').get(0));
 const copies = posts.pop();
 assert.deepEqual([$('#zfsm-row-remove').prop('disabled'), $('#zfsm-snapsched-save').prop('disabled')], [true, true], 'the list\'s buttons and the other Save are off while it saves: its answer redraws the list');
-assert.deepEqual({...copies.data}, {cmd: 'schedulecopies', every: 'days', time: '02:30', days: '3', keep: '7d', under: 'backup', server: '', copy_keeps: ' 30D ', leave_out: ' appdata, backup_* '});
+assert.deepEqual({...copies.data}, {cmd: 'schedulecopies', every: 'days', time: '02:30', days: '3', keep: '7d', under: 'backup', server: '', copy_keeps: ' 30D ', leave_out: ' appdata, backup_* ', sends: ''});
 assert.deepEqual([$('#zfsm-copysched-save').prop('disabled'), text('zfsm-copysched-status'), text('zfsm-snapsched-status')], [true, 'Saving…', 'Unknown or missing command'], 'its Save and answer are its own');
 copies.done({said: 'Saved: a copy of each of 4 dataset(s) under backup', schedules_html: 'w'});
 assert.equal(window.document.activeElement.id, 'zfsm-copysched-save', 'its answer gives focus back to its Save, which a browser takes from a button it turns off');
 assert.deepEqual([$('#zfsm-copysched-save').prop('disabled'), $('#zfsm-snapsched-save').prop('disabled'), text('zfsm-copysched-status'), text('zfsm-schedules')], [false, false, 'Saved: a copy of each of 4 dataset(s) under backup', 'w']);
+// Sends: the newest takes no snapshot, so has none to keep in the source; an empty Copy Keeps then keeps all; Off hides it.
+const sendsRows = value => {
+  $('#zfsm-copysched-sends').val(value).trigger('change');
+  return [...['sends', 'keep', 'copy-keeps'].map(row => window.document.getElementById('zfsm-copysched-' + row).closest('dd').style.display), $('#zfsm-copysched-copy-keeps').attr('placeholder')];
+};
+assert.deepEqual(['all', 'newest', ''].map(sendsRows), [['', '', '', 'all'], ['', 'none', '', 'all'], ['', '', '', 'same as source']], 'each Sends shows the keeps it has, and what an empty one in the copy means');
+$('#zfsm-copysched-sends').val('newest');
+window.zfsmEverySave('zfsm-copysched', 'schedulecopies');
+assert.equal(posts.pop().data.sends, 'newest', 'and Save sends it');
+$('#zfsm-copysched-every').val('off').trigger('change');
+assert.equal(window.document.getElementById('zfsm-copysched-sends').closest('dd').style.display, 'none', 'Off has no Sends');
+$('#zfsm-copysched-sends').val('');
+$('#zfsm-copysched-every').val('days').trigger('change');
 // Another server: Copy Keeps is hidden, and none is sent, as its Keep Replicas decides; This server shows it again.
 $('#zfsm-copysched-server').val('nas').trigger('change');
 assert.deepEqual(copyShown(), ['', '', '', '', '', 'none', '', 'none'], 'a server hides Copy Keeps, not Leave Out');
 window.zfsmEverySave('zfsm-copysched', 'schedulecopies');
-assert.deepEqual({...posts.pop().data}, {cmd: 'schedulecopies', every: 'days', time: '02:30', days: '3', keep: '7d', under: 'backup', server: 'nas', copy_keeps: '', leave_out: ' appdata, backup_* '},
+assert.deepEqual({...posts.pop().data}, {cmd: 'schedulecopies', every: 'days', time: '02:30', days: '3', keep: '7d', under: 'backup', server: 'nas', copy_keeps: '', leave_out: ' appdata, backup_* ', sends: ''},
   'Save sends the server, Leave Out and no Copy Keeps');
 // A ZFS host, its option marked as zfsmReplicaServerOptions marks it: Copy Keeps shows and is sent, as this server keeps that copy.
 $('#zfsm-copysched-server').append('<option value="box" data-host>box</option>').val('box').trigger('change');
@@ -524,7 +537,7 @@ $('#zfsm-copysched-every').val('cron').trigger('change');
 $('#zfsm-copysched-cron').val('5 3 1 * *');
 assert.deepEqual(copyShown(), ['', '', 'none', 'none', '', '', '', ''], 'Custom (cron) shows Cron Line in place of Days and Starts At');
 window.zfsmEverySave('zfsm-copysched', 'schedulecopies');
-assert.deepEqual({...posts.pop().data}, {cmd: 'schedulecopies', every: 'cron', time: '5 3 1 * *', days: '3', keep: '7d', under: 'backup', server: '', copy_keeps: ' 30D ', leave_out: ' appdata, backup_* '},
+assert.deepEqual({...posts.pop().data}, {cmd: 'schedulecopies', every: 'cron', time: '5 3 1 * *', days: '3', keep: '7d', under: 'backup', server: '', copy_keeps: ' 30D ', leave_out: ' appdata, backup_* ', sends: ''},
   'and its Save sends the Cron Line as the time');
 $('#zfsm-copysched-every').val('start').trigger('change');
 assert.deepEqual(copyShown(), ['', '', 'none', 'none', '', '', '', 'none'], 'When the array starts shows Server, Copy Under, Keep, Copy Keeps and Leave Out only');
@@ -589,6 +602,9 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
   + ' echo zfsmScheduleRepeatButton($job, "backup/data", "every hour at :05"), zfsmScheduleRepeatButton(array("id" => "0b0b0b0b", "server" => "nas", "dest" => "data", "keep" => 3, "every" => "cron", "cron" => "15 4 * * 1") + $job, "data on server nas", "on the cron line 15 4 * * 1");',
   path.join(__dirname, '../zfs.master/backend/ZFSMOperations.php'), JSON.stringify({id: '0a1b2c3d', dataset: 'tank/data', dest: 'backup/data', server: '', every: 'hourly', minute: 5, hour: 0,
     days: [0, 1, 2, 3, 4, 5, 6], keep: '7d', copy_keeps: '30d 12m'})], {encoding: 'utf8'});
+const sendsButton = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {} require $argv[1]; echo zfsmScheduleRepeatButton(json_decode($argv[2], true), "backup/data", "every hour at :05");',
+  path.join(__dirname, '../zfs.master/backend/ZFSMOperations.php'), JSON.stringify({id: '0a1b2c3d', dataset: 'tank/data', dest: 'backup/data', server: '', every: 'hourly', minute: 5, hour: 0,
+    days: [0, 1, 2, 3, 4, 5, 6], keep: 0, sends: 'all'})], {encoding: 'utf8'});
 (async () => {
   // jsdom 31 reads the library's CSS but runs no animation: end a closing dialog's, as a browser does, or it never closes.
   const settle = async () => {
@@ -671,25 +687,35 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
   remote.done({schedules_html: 'saved'});
   await settle();
   // Repeat shows the rows that fit it, as the row saved them, and Save sends the new time.
-  const rows = () => ['days-row', 'time-row', 'cron-row', 'keep-row', 'copy-keeps-row'].filter(id => field(id) && field(id).style.display !== 'none');
+  const rows = () => ['days-row', 'time-row', 'cron-row', 'sends-row', 'keep-row', 'copy-keeps-row'].filter(id => field(id) && field(id).style.display !== 'none');
   const pick = every => { field('every').value = every; field('every').dispatchEvent(new window.Event('change', {bubbles: true})); };
   await open(1);
-  assert.deepEqual([field('every').value, field('cron').value, rows()], ['cron', '15 4 * * 1', ['cron-row', 'keep-row']], 'a cron line opens in its field');
+  assert.deepEqual([field('every').value, field('cron').value, rows()], ['cron', '15 4 * * 1', ['cron-row', 'sends-row', 'keep-row']], 'a cron line opens in its field');
   window.Swal2.clickCancel();
   await settle();
   await open(0);
-  assert.deepEqual([field('every').value, rows()], ['hourly', ['keep-row', 'copy-keeps-row']], 'every hour has no time to set');
+  assert.deepEqual([field('every').value, rows()], ['hourly', ['sends-row', 'keep-row', 'copy-keeps-row']], 'every hour has no time to set');
   assert.deepEqual([...field('every').options].map(option => option.value), ['hourly', 'days', 'monthly', 'cron', 'start', 'called'], 'Repeat has each choice that runs, and no Once or None');
   pick('days');
-  assert.deepEqual(rows(), ['days-row', 'time-row', 'keep-row', 'copy-keeps-row'], 'On days of the week shows Days and Starts at');
+  assert.deepEqual(rows(), ['days-row', 'time-row', 'sends-row', 'keep-row', 'copy-keeps-row'], 'On days of the week shows Days and Starts at');
   for (const box of popup().querySelectorAll('.zfsm-change-day')) box.checked = ['1', '3'].includes(box.value);
   field('time').value = '03:15';
   const later = await save();
   assert.deepEqual({...later.data}, {cmd: 'schedulerepeat', id: '0a1b2c3d', when: 'every hour at :05', every: 'days', time: '03:15', days: '1,3', keep: '7d', copy_keeps: '30d 12m'}, 'Save sends its new time with the rest as it was');
   later.done({error: 'Nothing was saved: tick at least one day'});
   await settle();
-  assert.deepEqual([refusal(), field('every').value, field('time').value, rows()], ['Nothing was saved: tick at least one day', 'days', '03:15', ['days-row', 'time-row', 'keep-row', 'copy-keeps-row']],
+  assert.deepEqual([refusal(), field('every').value, field('time').value, rows()], ['Nothing was saved: tick at least one day', 'days', '03:15', ['days-row', 'time-row', 'sends-row', 'keep-row', 'copy-keeps-row']],
     'a refusal keeps the time picked');
+  const give = value => { field('sends').value = value; field('sends').dispatchEvent(new window.Event('change', {bubbles: true})); };
+  give('newest');
+  assert.deepEqual([rows(), field('copy-keeps').placeholder], [['days-row', 'time-row', 'sends-row', 'copy-keeps-row'], 'all'], 'Sends of the newest: none to keep in the source, and an empty copy keeps all');
+  assert.equal((await save()).data.sends, 'newest', 'and Save sends it');
+  window.Swal2.clickCancel();
+  await settle();
+  $('#zfsm-schedules').html(sendsButton);
+  window.zfsmScheduleRepeatDialog($('#zfsm-schedules button').get(0));
+  await settle();
+  assert.deepEqual([field('sends').value, rows()], ['all', ['sends-row', 'keep-row', 'copy-keeps-row']], 'a saved Sends opens picked');
   window.Swal2.clickCancel();
   await settle();
   await open(0);

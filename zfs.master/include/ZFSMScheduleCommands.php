@@ -13,9 +13,9 @@ define('ZFSM_SCHEDULE_COMMAND_SHELL', 'for fd in /proc/self/fd/*; do fd=${fd##*/
 	.'export HOME=/root PATH=/usr/local/sbin:/usr/sbin:/sbin:/usr/local/bin:/usr/bin:/bin; cd /root 2>/dev/null || cd /; '
 	.'exec > >(exec tee -p /dev/null) 2>&1; exec timeout -k 5 "$1" bash -c "$2"');
 
-// $job with the commands Save got ($lines: before, after); an empty one is none, as each is with no repeat.
+// $job with the commands Save got ($lines: before, after); an empty one is none, as each is with no repeat or one that takes no snapshots.
 function zfsmScheduleCommandsSet($job, $lines) {
-	if (!zfsmScheduleRepeats($job['every'])) return $job;
+	if (!zfsmScheduleRepeats($job['every']) || !zfsmSchedulePatterned($job)) return $job;
 	return $job + array_filter(array('before' => trim($lines['before'] ?? ''), 'after' => trim($lines['after'] ?? '')), 'strlen');
 }
 

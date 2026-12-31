@@ -941,6 +941,52 @@ async function confirm() {
     assert.deepEqual(posts.at(-1), {cmd: 'replicatedataset', zdataset: 'tank/new', snapshot: '', destination: 'backup/data', server: '', every: 'called', time: '00:00', days: '1,2,3,4,5,6,0', keep: '7', copy_keeps: ''},
       'When a script starts it sends its choice and Keep');
     window.Swal2.close();
+    // Sends: any repeat shows it; its choice is planned, and a repeat of the newest takes no snapshot, so has none to keep in the source.
+    window.addDatasetContext('tank', 'tank/new', 0, 'menu', 0, 'none', '', 'volume');
+    menu.find(option => option.text === 'Replicate').action({preventDefault() {}});
+    await settle();
+    const sends = () => window.document.getElementById('zfsm-replicate-sends');
+    const give = async value => { sends().value = value; sends().dispatchEvent(new window.Event('change')); await settle(); };
+    const empty = () => [copyKeeps().placeholder, ['same', 'every'].filter(which => shown('zfsm-replicate-copy-keeps-' + which)).join()];
+    const now = () => Array.from(window.document.querySelectorAll('.zfsm-replicate-now')).filter(line => line.style.display !== 'none').map(line => line.textContent);
+    const starts = ['It runs in the background: the row shows how far it got, and a notification says when it finishes.', 'A repeat runs now, then as Repeat says.'];
+    assert.equal(shown('zfsm-replicate-sends-row'), false, 'Once has no Sends');
+    await repeat('hourly');
+    assert.deepEqual([shown('zfsm-replicate-sends-row'), sends().labels[0].firstChild.textContent, sends().value, empty()], [true, 'Sends:', '', ['same as source', 'same']], 'a repeat shows it, on a new snapshot, whose copy keeps the same as its source');
+    const sent = {cmd: 'previewreplicate', zdataset: 'tank/new', destination: 'backup/data', server: ''};
+    let asked = posts.length;
+    await give('all');
+    assert.deepEqual([posts.length - asked, posts.at(-1), snap().value, shown('zfsm-replicate-keep-row'), empty()], [1, {...sent, snapshot: '', sends: 'all'}, '', true, ['all', 'every']],
+      'all since the last copy: planned once, with Take one now, Keep, and a copy that keeps all while its Keep is empty');
+    asked = posts.length;
+    await repeat('start');
+    assert.equal(posts.length, asked, 'another time for it plans nothing again');
+    const answered = replicateAnswer;
+    replicateAnswer = data => data.sends === 'newest' ? {...options, can_proceed: false, held: true, error: 'backup/data already holds tank/new@b'} : answered(data);
+    await give('newest');
+    assert.deepEqual([posts.at(-1), snap().value, snap().disabled, shown('zfsm-replicate-keep-row'), shown('zfsm-replicate-copy-keeps-row'), planText(), held()],
+      [{...sent, snapshot: 'b', sends: 'newest'}, 'b', true, false, true, 'backup/data already holds tank/new@b, so nothing is sent now.', false],
+      'the newest: Snapshot shows it, no Keep in the source, and a copy that has it can start all the same');
+    assert.deepEqual(now(), [], 'with nothing to send now, no line says a run starts');
+    await give('all');
+    assert.deepEqual(now(), starts, 'one that starts says so again');
+    await give('newest');
+    window.Swal2.clickConfirm();
+    await settle();
+    assert.deepEqual(posts.at(-1), {cmd: 'replicatedataset', zdataset: 'tank/new', snapshot: 'b', destination: 'backup/data', server: '', every: 'start', time: '00:00', days: '1,2,3,4,5,6,0', keep: '', copy_keeps: '', sends: 'newest'}, 'Replicate sends it');
+    window.Swal2.close();
+    window.addDatasetContext('tank', 'tank/new', 0, 'menu', 0, 'none', '', 'volume');
+    menu.find(option => option.text === 'Replicate').action({preventDefault() {}});
+    await settle();
+    await repeat('hourly');
+    await give('newest');
+    await repeat('');
+    assert.deepEqual([posts.at(-1), snap().disabled, held()], [{...sent, snapshot: 'b'}, false, false], 'back to Once: planned without it, on the snapshot it showed');
+    window.Swal2.clickConfirm();
+    await settle();
+    assert.equal('sends' in posts.at(-1), false, 'and sent without it, though it stayed picked');
+    window.Swal2.close();
+    replicateAnswer = answered;
   }
   // Schedules: starts at the dataset's own, shows the rows that fit its choice, and Save sends what is on screen and says the answer.
   {
@@ -1015,7 +1061,21 @@ async function confirm() {
     assert.deepEqual([rows(), copy('skipped')], [[true, true, true, true, false, false], null], 'Snapshots\' rows stay as they were, and one it copies says nothing of it');
     await pickCopies('default');
     assert.deepEqual([copyRows(), copy('default').textContent], [[false, false, false, false, false, true, false], 'Default follows Replicate Every Dataset, under backup every hour at :30; it keeps all its snapshots.'], 'Default says what it follows');
+    // Sends, for copies only: the newest takes no snapshot, so has none to keep in the source, nor a command to run about one.
+    await pickCopies('hourly');
+    const pickSends = async value => { copy('sends').value = value; copy('sends').dispatchEvent(new window.Event('change')); await settle(); };
+    assert.deepEqual([visible('zfsm-copies-sends-row'), copy('sends').value, copy('copy-keeps').placeholder, field('sends')], [true, '', 'same as source', null], 'copies have Sends, on a new snapshot');
+    await pick('none');
+    await pickSends('newest');
+    assert.deepEqual([copyRows(), visible('zfsm-copies-copy-keeps-row'), copy('copy-keeps').placeholder, commands()[0]], [[false, false, false, true, true, false, false], true, 'all', false], 'the newest: no Keep in the source and no commands');
+    await pickSends('all');
+    assert.deepEqual([copyRows()[2], commands()[0]], [true, true], 'all since the last copy has both');
+    await pickSends('newest');
+    await pick('days');
+    assert.equal(commands()[0], true, 'and Snapshots\' repeat has its commands with either');
     await pickCopies('none');
+    assert.equal(visible('zfsm-copies-sends-row'), false, 'no copies, no Sends');
+    await pickSends('');
     assert.deepEqual([copyRows(), copy('none').textContent], [[false, false, false, false, false, false, true], 'None: no scheduled copies of this dataset, or of those below that follow it. A repeat set in Replicate still runs.'], 'None has no rows, and says what it stops');
     assert.equal(commands()[0], true, 'the commands stay with Snapshots\' repeat');
     await pick('default');
@@ -1036,6 +1096,12 @@ async function confirm() {
     const text = () => window.Swal2.getHtmlContainer().textContent;
     const result = () => [window.Swal2.getTitle().textContent, window.Swal2.getIcon().classList.contains('swal2-error'), text()];
     assert.deepEqual(result(), ['Schedules Result', false, 'Saved: <b>tank/data</b>'], 'and shows what was saved, as text');
+    schedulePreview = Object.assign({}, schedulePreview, {copies: Object.assign({}, schedulePreview.copies, {sends: 'all'})});
+    await schedules();
+    assert.equal(copy('sends').value, 'all', 'a saved Sends opens picked');
+    await confirm();
+    assert.equal(posts.at(-1).sends, 'all', 'and Save sends it');
+    schedulePreview = Object.assign({}, schedulePreview, {copies: Object.assign({}, schedulePreview.copies, {sends: ''})});
     await schedules();
     await server('nas');
     await confirm();

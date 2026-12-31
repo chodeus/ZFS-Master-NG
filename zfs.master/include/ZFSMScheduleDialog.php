@@ -31,7 +31,7 @@ function zfsmScheduleDialogPreview($zdataset, $cfg, $wait = ZFSM_SCHEDULE_COUNT_
 		'copies' => zfsmScheduleDialogCopies($zdataset, $read['valid'], $listed), 'folders' => zfsmScheduleDialogFolders($zdataset, $read['valid'], $row, $cfg, $wait));
 }
 
-// The dialog's Replication: $zdataset's own copies, their Copy Keeps, Copy Under and Server (its own, else what Default follows), the servers
+// The dialog's Replication: $zdataset's own copies, their Copy Keeps, Sends, Copy Under and Server (its own, else what Default follows), the servers
 // then the ZFS hosts (zfsmReplicaServerLists), what Default follows, and why what runs leaves it out past Snapshots' reasons, its server too.
 function zfsmScheduleDialogCopies($zdataset, $jobs, $listed) {
 	$own = zfsmScheduleOwn($jobs, $zdataset, 'zfsmScheduleCopiesUnder');
@@ -43,7 +43,7 @@ function zfsmScheduleDialogCopies($zdataset, $jobs, $listed) {
 	$row = zfsmScheduleListed($listed)[0][$zdataset] ?? null;
 	$skipped = $runs !== null && $runs['every'] !== 'none' && $row !== null ? (zfsmScheduleCopiesServerNot($runs) ?: zfsmScheduleCopiesNot($runs, $jobs, $zdataset, $row, $listed['name'])) : '';
 	$lists = zfsmReplicaServerLists($where['server']);
-	return zfsmScheduleDialogFields($job) + array('copy_keeps' => zfsmCopyKeepsField($job['copy_keeps'] ?? null), 'under' => substr($where['dest'], 0, -1),
+	return zfsmScheduleDialogFields($job) + array('copy_keeps' => zfsmCopyKeepsField($job['copy_keeps'] ?? null), 'sends' => $job['sends'] ?? '', 'under' => substr($where['dest'], 0, -1),
 		'server' => $where['server'], 'servers' => $lists['servers'], 'hosts' => $lists['hosts'], 'inherited' => zfsmScheduleCopiesFollowedText($followed, $zdataset), 'skipped' => $skipped) + $lists;
 }
 
@@ -88,14 +88,14 @@ function zfsmScheduleDialogFolderAbove($zdataset, $in, $jobs, $row, $mounts, $cf
 }
 
 // Saves $zdataset's own snapshots ($snapshots: every, time, days, keep, note; before, after, and zfsmScheduleConvertPosted's, for both) and copies
-// ($copies: those, copy_keeps, under, server) in one change, 'default' removing either; nothing runs now. As zfsmScheduleChange answers, and 'said' of both.
+// ($copies: those, copy_keeps, under, server, sends) in one change, 'default' removing either; nothing runs now. As zfsmScheduleChange answers, and 'said' of both.
 function zfsmScheduleDialogSave($zdataset, $snapshots, $copies, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT) {
 	if (!zfsmValidDatasetName($zdataset)) return array('saved' => false, 'why' => 'Nothing was saved: that is no dataset name', 'said' => '');
 	list($convert, $not) = zfsmScheduleConvertPosted($zdataset, $snapshots, $cfg);
 	if ($not !== '') return array('saved' => false, 'why' => 'Nothing was saved: '.$not, 'said' => '');
 	$snap = zfsmScheduleCommandsSet(zfsmScheduleSnapshotRecord($zdataset, $snapshots['every'], $snapshots['time'], $snapshots['days'], $snapshots['keep'], $snapshots['note'] ?? ''), $snapshots);
 	$snap = zfsmScheduleConvertSet($snap, $convert);
-	$copy = zfsmScheduleCommandsSet(zfsmScheduleCopiesRecord($zdataset, $copies['every'], $copies['under'], $copies['time'], $copies['days'], $copies['keep'], $copies['copy_keeps'], $copies['server']), $snapshots);
+	$copy = zfsmScheduleCommandsSet(zfsmScheduleCopiesRecord($zdataset, $copies['every'], $copies['under'], $copies['time'], $copies['days'], $copies['keep'], $copies['copy_keeps'], $copies['server'], $copies['sends'] ?? ''), $snapshots);
 	$copy = zfsmScheduleConvertSet($copy, $convert);
 	$drop = array($snapshots['every'] === 'default', $copies['every'] === 'default');
 	$wrong = zfsmScheduleDialogWhy(zfsmScheduleSnapshotWrong($snap, $drop[0]), zfsmScheduleCopiesWrong($copy, $drop[1]));

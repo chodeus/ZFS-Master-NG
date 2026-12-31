@@ -240,9 +240,9 @@ function zfsmDiagCronLine($lines, $command) {
 	return (bool)preg_grep('~^\s*[^#\s].*plugins/zfs\.master/scripts/'.$command.'(\s|$)~', $lines);
 }
 
-// A schedule's keep (0: all), and its Copy Keeps when it has one.
+// A schedule's keep (0: all), its Copy Keeps when it has one, and its Sends.
 function zfsmDiagKeepCell($job) {
-	return $job['keep'].(isset($job['copy_keeps']) ? ', copy '.$job['copy_keeps'] : '');
+	return $job['keep'].(isset($job['copy_keeps']) ? ', copy '.$job['copy_keeps'] : '').(isset($job['sends']) ? ', sends '.$job['sends'] : '');
 }
 
 // Schedules of copies and of snapshots: Unraid builds the live crontab from schedules.cron, whose lines name only each schedule's id.
@@ -286,7 +286,7 @@ function zfsmDiagReplicaSchedules($ctx) {
 	if ($unused > 0) zfsmDiagFinding($unused.' record(s) in schedules.json are not schedules the plugin can use');
 	$listed = $read === null ? ($unread ? zfsmDiagUnread('(schedules.json could not be read)') : '(schedules.json is not a list of schedules)') : ($rows !== '' ? $rows : '(none)');
 	return 'records in schedules.json the plugin does not use: '.$unused."\n".$covers."\n"
-		.zfsmDiagSection('schedules (id, dataset, copy, when, keep (0: all) and copy keeps if set, runs in a row with a problem, last run)', $listed)
+		.zfsmDiagSection('schedules (id, dataset, copy, when, keep (0: all), copy keeps and sends if set, runs in a row with a problem, last run)', $listed)
 		.zfsmDiagSection($cron, zfsmDiagFile($cron))
 		.zfsmDiagSection('their lines in the live crontab', $live_unread ? '(unreadable)' : ($live ? implode("\n", $live) : '(none)'));
 }

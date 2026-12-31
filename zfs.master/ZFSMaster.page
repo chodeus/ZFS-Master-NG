@@ -839,11 +839,14 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 		}
 		let asked = 0;
 		let timer = null;
+		let planned = '';
 		// Without trusted servers there is no Server select: the copy stays on this server. Send shows only for an encrypted dataset.
 		const send = (popup) => { const select = popup.querySelector('#zfsm-replicate-send'); return select ? {decrypt: select.value} : {}; };
 		const choices = (popup) => Object.assign({snapshot: popup.querySelector('#zfsm-replicate-snapshot').value, destination: popup.querySelector('#zfsm-replicate-dest').value,
 			server: (popup.querySelector('#zfsm-replicate-server') || {value: ''}).value}, send(popup), zfsmRepeatChoices(popup, 'zfsm-replicate'), zfsmReplicateRemake(popup),
 			zfsmReplicateReplace(popup));
+		// What of Repeat's rows a plan depends on: the snapshot they pick, and Sends.
+		const picks = (popup) => popup.querySelector('#zfsm-replicate-snapshot').value+'\n'+zfsmRepeatSends(popup, 'zfsm-replicate');
 		zfsmFormDialog({
 			title: '<strong>Replicate<br>'+escapeHtml(zdataset)+'</strong>',
 			html: zfsmReplicateHtml(options, zdataset),
@@ -854,11 +857,12 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 				const plan = () => {
 					const ask = ++asked;
 					const chosen = choices(popup);
+					planned = picks(popup);
 					confirm.disabled = true;
-					zfsmFetchReview('<?=$urlzmadmin?>', Object.assign({cmd: 'previewreplicate', zdataset: zdataset, snapshot: chosen.snapshot, destination: chosen.destination, server: chosen.server}, send(popup), zfsmReplicateReplace(popup)), function(answer) {
+					zfsmFetchReview('<?=$urlzmadmin?>', Object.assign({cmd: 'previewreplicate', zdataset: zdataset, snapshot: chosen.snapshot, destination: chosen.destination, server: chosen.server}, send(popup), chosen.sends ? {sends: chosen.sends} : {}, zfsmReplicateReplace(popup)), function(answer) {
 						if (ask !== asked) return;
-						popup.querySelector('#zfsm-replicate-plan').innerHTML = zfsmReplicatePlanHtml(answer);
-						confirm.disabled = answer.can_proceed !== true;
+						zfsmReplicatePlanShow(popup, answer);
+						confirm.disabled = answer.can_proceed !== true && !answer.held;
 					});
 				};
 				popup.querySelector('#zfsm-replicate-dest').addEventListener('input', () => { ++asked; confirm.disabled = true; clearTimeout(timer); timer = setTimeout(plan, 400); });
@@ -866,11 +870,10 @@ $is_unraid7 = version_compare($zfsm_cfg['version'], '7.0.0', '>=');
 				const decrypt = popup.querySelector('#zfsm-replicate-send');
 				if (decrypt) decrypt.addEventListener('change', plan);
 				popup.querySelector('#zfsm-replicate-replace').addEventListener('change', plan);
-				popup.querySelector('#zfsm-replicate-every').addEventListener('change', () => {
-					const snapshot = popup.querySelector('#zfsm-replicate-snapshot').value;
-					// Repeat sets Snapshot to Take one now: the plan changes only when Snapshot did.
-					if (zfsmReplicateRepeatSync(popup, options.hosts) !== '' && snapshot !== '') plan();
-				});
+				popup.querySelectorAll('#zfsm-replicate-every, #zfsm-replicate-sends').forEach(field => field.addEventListener('change', () => {
+					zfsmReplicateRepeatSync(popup, options.hosts);
+					if (picks(popup) !== planned) plan();
+				}));
 				const server = popup.querySelector('#zfsm-replicate-server');
 				let filled = popup.querySelector('#zfsm-replicate-dest').value;
 				if (server) server.addEventListener('change', () => {

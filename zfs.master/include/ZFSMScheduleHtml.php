@@ -46,11 +46,16 @@ function zfsmScheduleCells($job) {
 	$covers = zfsmScheduleCovers($job);
 	$dataset = $job['dataset'] === '' ? 'Every dataset' : $job['dataset'].($covers ? ' and below' : '');
 	if ($job['every'] === 'none') return array($snapshots ? 'No snapshots' : 'No copies', $dataset, '', '', array());
-	$keep = array(zfsmKeepWords($job['keep']) ?: 'all');
-	$copy_keeps = zfsmCopyKeepsWords(zfsmScheduleSendsKeeps($job));
-	if ($copy_keeps !== '') $keep[] = 'In the copy: '.$copy_keeps;
 	$to = $snapshots ? '' : ($covers ? 'under '.zfsmScheduleCopiesUnderText($job) : zfsmReplicaTargetWhere(array('server' => $job['server']), $job['dest']));
-	return array($snapshots ? 'Snapshots' : ($covers ? 'Copies' : 'Copy'), $dataset, $to, zfsmScheduleWhen($job), $keep);
+	$what = $snapshots ? 'Snapshots' : ($covers ? 'Copies' : 'Copy');
+	return array($what.(array('all' => ', all snapshots', 'newest' => ', the newest snapshot')[$job['sends'] ?? ''] ?? ''), $dataset, $to, zfsmScheduleWhen($job), zfsmScheduleKeepLines($job));
+}
+
+// The Keep of $job, snapshots or copies, as lines: its own, but none for Sends' 'newest', which takes none; then its copy's.
+function zfsmScheduleKeepLines($job) {
+	$keep = ($job['sends'] ?? '') === 'newest' ? array() : array(zfsmKeepWords($job['keep']) ?: 'all');
+	$copy_keeps = zfsmCopyKeepsWords(zfsmScheduleSendsKeeps($job));
+	return $copy_keeps === '' ? $keep : array_merge($keep, array('In the copy: '.$copy_keeps));
 }
 
 // Last Run's lines for $job: since when its run goes, else when its last since the server started began (zfsmScheduleLast) and how it
@@ -83,10 +88,10 @@ function zfsmScheduleRunWhat($job, $to, $when) {
 }
 
 // Run Now in the row of a repeat in Settings' list, with what its dialog shows: the row's $dataset, zfsmScheduleRunWhat's, and 'with-keep'
-// unless it is a mirror, which has no Keep.
+// unless it has no Keep: a mirror, or Sends' 'newest' without rules for its copy.
 function zfsmScheduleRunButton($job, $dataset, $to, $when) {
 	$data = array('id' => $job['id'], 'dataset' => $dataset, 'what' => zfsmScheduleRunWhat($job, $to, $when));
-	if (!zfsmScheduleFolders($job) || $job['folder'] === 'versions') $data['with-keep'] = '1';
+	if (zfsmScheduleFolders($job) ? $job['folder'] === 'versions' : ($job['sends'] ?? '') !== 'newest' || zfsmKeepRules($job['copy_keeps'] ?? 0)) $data['with-keep'] = '1';
 	return zfsmScheduleIconButton('Run Now', 'play', $data, 'zfsmScheduleRunDialog');
 }
 
