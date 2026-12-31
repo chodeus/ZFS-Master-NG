@@ -1394,8 +1394,16 @@ async function confirm() {
     // One taken over before: no warning, Take Over Again under Replication, and what it did is shown before Schedules opens again.
     schedulePreview = Object.assign(warned(false), {warning: null, take_over_again: true});
     await schedules();
-    assert.deepEqual([takeOverButton().textContent, takeOverButton().closest('[role=group]').getAttribute('aria-label'), window.document.getElementById(takeOverButton().getAttribute('aria-describedby')).textContent.startsWith('If a backup Syncoid made')],
+    assert.deepEqual([takeOverButton().textContent, takeOverButton().closest('[role=group]').getAttribute('aria-label'), window.document.getElementById(takeOverButton().getAttribute('aria-describedby')).textContent.startsWith('Use it after you set or change Replication. ')],
       ['Take Over Again', 'Replication', true], 'one taken over before offers it again under Replication, saying what for');
+    takeOverPreview = {can_proceed: true, again: true, below: '', datasets: ['tank/data'], read_only: '', copies: [], keep: 'Their 15 Sanoid and Syncoid snapshots join the Keep.', unset: '', moves: '', allow: [], plan: plan};
+    takeOverButton().click();
+    await settle();
+    assert.deepEqual([text().startsWith('tank/data was taken over before.Their 15 Sanoid and Syncoid snapshots join the Keep. Stop whatever takes them first'), text().includes('move to where'), shown(window.Swal2.getConfirmButton())],
+      [true, false, 'Take Over'], 'with no copy to move its review says that their snapshots join the Keep, and can be confirmed');
+    window.Swal2.close();
+    await settle();
+    await schedules();
     takeOverPreview = {can_proceed: true, again: true, below: '', datasets: ['tank/data'], read_only: '', copies: [], keep: '', unset: '', moves: 'backup/tank_data to backup/tank/data', allow: [], plan: plan};
     takeOverButton().click();
     await settle();

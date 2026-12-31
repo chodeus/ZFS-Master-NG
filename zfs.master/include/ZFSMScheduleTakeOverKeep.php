@@ -3,7 +3,7 @@
 // schedule that copies it, else of the snapshot schedules, so that schedule's Keep (ZFSMKeep.php) removes them as they age past its rules once it runs.
 
 // Of $datasets, listed as $rows in $listed (zfsmScheduleCoverRead), each => array(the Keep tag its Sanoid and Syncoid snapshots get, those
-// snapshots, those of them to bookmark: $held's (zfsmTakeOverHeld) and Syncoid's newest), and the review's words; why not when the schedules can't be read.
+// snapshots, those of them to bookmark: $held's (zfsmTakeOverHeld) and Syncoid's newest, whether that Keep has rules), and the review's words; why not when the schedules can't be read.
 function zfsmTakeOverKeep($listed, $rows, $datasets, $held) {
 	$read = zfsmScheduleRead();
 	if ($read === null) return 'Where this dataset\'s scheduled copies go could not be read: '.zfsmScheduleUnreadable();
@@ -15,9 +15,46 @@ function zfsmTakeOverKeep($listed, $rows, $datasets, $held) {
 		$owner = $owners[$zdataset] = zfsmTakeOverKeepOwner($zdataset, $rows[$zdataset], $read['valid'], $listed['name']);
 		$runs[$zdataset] = $owner ?? zfsmTakeOverKeepSnapshots($zdataset, $rows[$zdataset], $read['valid'], $listed['name']);
 		$marks[$zdataset] = array_values(array_unique(array_merge(array_intersect($held[$zdataset] ?? array(), $theirs[$zdataset]), zfsmTakeOverSyncoidNewest($theirs[$zdataset]))));
-		$by[$zdataset] = array($owner === null ? ZFSM_KEEP_SNAPSHOTS : zfsmKeepTag($owner['server'], $owner['dest']), $theirs[$zdataset], $marks[$zdataset]);
+		$by[$zdataset] = array(zfsmTakeOverKeepTag($owner), $theirs[$zdataset], $marks[$zdataset], (bool)zfsmKeepRules($runs[$zdataset]['keep'] ?? 0));
 	}
 	return array($by, !$by ? '' : zfsmTakeOverKeepSaid(count(array_merge(...array_column($by, 1))), $owners, $runs, array_filter($marks) !== array()));
+}
+
+// The Keep tag of $owner (zfsmTakeOverKeepOwner's).
+function zfsmTakeOverKeepTag($owner) {
+	return $owner === null ? ZFSM_KEEP_SNAPSHOTS : zfsmKeepTag($owner['server'], $owner['dest']);
+}
+
+// Whether a snapshot in $by (zfsmTakeOverKeep's) has another tag than it gets, whose Keep has rules, as after a Take Over before Replication was set; why
+// not when they can't be read.
+function zfsmTakeOverKeepElsewhere($by) {
+	$by = array_filter($by, function($of) { return $of[3]; });
+	$unread = 'Which schedule removes the Sanoid and Syncoid snapshots now could not be read';
+	$read = !$by ? array() : zfsmTakeOverRead(function() use ($by, $unread) {
+		$read = zfsmKeepSnapshotsOf(array_keys($by));
+		return is_string($read) ? $unread.': '.$read : $read;
+	}, $unread);
+	if (is_string($read)) return $read;
+	foreach ($by as $zdataset => list($tag, $snapshots)) {
+		$tags = array_column($read[$zdataset], 'tag', 'name');
+		foreach ($snapshots as $snapshot) if (($tags[$snapshot] ?? $tag) !== $tag) return true;
+	}
+	return false;
+}
+
+// The Keep tag Take Over again gives the leftovers of $zdataset, listed as $row, when a schedule of $jobs that copies it has Keep rules; else null.
+function zfsmTakeOverKeepCounts($zdataset, $row, $jobs, $name) {
+	$owner = zfsmTakeOverTaken($zdataset, $row) ? zfsmTakeOverKeepOwner($zdataset, $row, $jobs, $name) : null;
+	return $owner !== null && zfsmKeepRules($owner['keep'] ?? 0) ? zfsmTakeOverKeepTag($owner) : null;
+}
+
+// Whether Take Over again gives leftovers of $zdataset, or of one below it taken over too, another Keep as $listed lists them; true when that can't be read, as
+// a press then says why.
+function zfsmTakeOverKeepWaits($zdataset, $listed) {
+	$rows = zfsmScheduleListed($listed)[0];
+	$taken = array_filter(array_keys($rows), function($name) use ($zdataset, $rows) { return zfsmUnderAny($name, array($zdataset)) && zfsmTakeOverTaken($name, $rows[$name]); });
+	$keep = zfsmTakeOverKeep($listed, $rows, $taken, array());
+	return is_string($keep) || zfsmTakeOverKeepElsewhere($keep[0]) !== false;
 }
 
 // The newest snapshot each of $copies (copy => source; $seen: zfsmTakeOverSeen's of both) shares with its source, as the source names it, by source.
@@ -82,7 +119,7 @@ function zfsmTakeOverKeepSaid($count, $owners, $runs, $marked) {
 	$one = $count === 1;
 	$stay = $one ? 'it stays' : 'they stay';
 	return 'Their '.$count.' Sanoid '.($one ? 'or Syncoid snapshot joins' : 'and Syncoid snapshots join').' the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes '
-		.($one ? 'it as it ages' : 'them as they age').' past its rules: '.implode('; ', $said).'.'.($untaken ? ' None takes '.zfsmKeepFirst($untaken, ', ').' yet, so '.$stay.' until one does.' : '')
+		.($one ? 'it as it ages' : 'them as they age').' past its rules: '.implode('; ', $said).'.'.($untaken ? ' No snapshot schedule takes '.zfsmKeepFirst($untaken, ', ').' yet, so '.$stay.' until one does, or until a schedule copies it and you press Take Over Again.' : '')
 		.($all ? ' Snapshots to keep is empty in the schedule of '.(count($all) > 1 ? 'each of ' : '').zfsmKeepFirst($all, ', ').', so '.$stay.' until it is set.' : '')
 		.($marked ? ' The newest of them on each copy here, and Syncoid\'s newest syncoid_ snapshot for each copy it made, get a bookmark first, so that copy can still take only the changes once they go.' : '');
 }

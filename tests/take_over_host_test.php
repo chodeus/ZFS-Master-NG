@@ -123,7 +123,7 @@ same(array(1, 1, 2), array(count(preg_grep('/ -i '.preg_quote('tank/data'.$sync(
 // Taken over again once the runs also made a copy on box of one Syncoid never copied: nothing is left to move, and none of the scheduled copies is named.
 file_put_contents($work.'/pool/datasets', "tank/data/plain\tfilesystem\n", FILE_APPEND);
 $made = zfsmScheduleCopiesMade($saved['0a0a0a0a'], $saved, $cfg, time() + 60, 30);
-same(array(true, 'No backup Syncoid made of tank/data or those below it is left to move, so there is nothing to take over again'),
+same(array(true, 'No backup Syncoid made of tank/data or those below it is left to move, and no Sanoid or Syncoid snapshot there has to join another Keep, so there is nothing to take over again'),
 	array(in_array('backup/cu/tank/data/plain', $box_names(), true), $review()['error'] ?? ''), 'again, it names none of the scheduled copies on box ('.$made[0].')');
 
 // The first time, a host only one below taken over before copies to is not asked: off now, it would refuse the rest.
