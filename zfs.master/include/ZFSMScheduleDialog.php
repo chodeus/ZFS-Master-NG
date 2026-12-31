@@ -161,11 +161,16 @@ function zfsmScheduleDialogWaits($zdataset, $row, $was, $after, $name) {
 		return $copied ? array(zfsmTakeOverTo($zdataset, $row, $jobs, $name)) : null;
 	};
 	$to = $goes($after);
+	$copiers = array_filter(zfsmTakeOverCopiers($zdataset, $row, $after, $name), function($job) { return zfsmScheduleRepeats($job['every']); });
+	$waiting = array_filter($copiers, 'zfsmSchedulePatterned');
 	$skip = array_unique(array_map(function($job) { return zfsmScheduleFolders($job) ? 'folder copies' : 'scheduled snapshots'; }, array_filter($after, function($job) use ($zdataset, $row, $after, $name) {
 		return zfsmScheduleRepeats($job['every']) && !zfsmScheduleCopiesUnder($job) && zfsmScheduleTakes($job, $after, $zdataset, zfsmTakeOverRow($row), $name);
 	})));
 	rsort($skip);
-	$skips = $to !== null && !$skip ? '' : '. '.($to === null ? 'Runs' : ucfirst(implode(' and ', $skip))).' skip '.$zdataset.' until you take it over';
+	if ($waiting) $skip[] = 'copies that take a snapshot';
+	// None that sends the newest: all of them skip it.
+	$all = count($waiting) === count($copiers);
+	$skips = $all || $skip ? '. '.($all ? 'Runs' : ucfirst(implode(' and ', $skip))).' skip '.$zdataset.' until you take it over' : '';
 	if (($to[0] ?? null) === null || $to === $goes($was)) return $skips === '' ? '' : $skips.'. Open its Schedules again and press Take Over';
 	return $skips.'. If you stopped Syncoid and it made a backup of '.$zdataset.', open its Schedules again and press Take Over before the first run, or that run may send everything again';
 }

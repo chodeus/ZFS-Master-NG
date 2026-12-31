@@ -880,6 +880,11 @@ same(array(1, 4, 1), $logins($ssh()), 'still one login: exists, token, snapshots
 same(array('backup/replicas/tower/data on server nas already holds tank/data@c'), array(zfsmReplicatePreview('tank/data', 'c', 'data', $cfg, 'nas')['error']), 'the copy there is read back through the checker');
 same(array('failed' => array('tank/data' => 'backup/replicas/tower/data on server nas already holds tank/data@c'), 'held' => true), array_diff_key(zfsmStartReplicate('tank/data', '', 'data', $cfg, 'nas', null, array('sends' => 'newest')), array('succeeded' => 1)),
 	'a schedule that sends the newest is told so of a server too (zfsmScheduleAdd saves it)');
+$marks_before = file_get_contents($work.'/pool/marks');
+file_put_contents($work.'/pool/marks', preg_replace('/^tank\/data#.*\n/m', '', $marks_before)."tank/data@autosnap_2026-12-01_00:00:00_daily\t991\t991\n");
+same(array('fact' => 'backup/replicas/tower/data on server nas may be a backup Syncoid made', 'impact' => 'Copies of the newest snapshot leave it as it is until tank/data is taken over', 'guide' => 'sanoid-or-syncoid-snapshots'),
+	zfsmReplicatePreview('tank/data', '', 'data', $cfg, 'nas', false, array('sends' => 'newest'))['refusal'] ?? null, 'nor does it go into one there that no run here made, while the dataset has Syncoid\'s');
+file_put_contents($work.'/pool/marks', $marks_before);
 same('backup/replicas/tower/data on server nas already holds tank/data@c, which is newer than tank/data@b; only a copy on this server or a host is replaced',
 	zfsmReplicatePreview('tank/data', 'b', 'data', $cfg, 'nas', false, array('replace' => true))['error'], 'and one there is never replaced');
 same($warning('backup/replicas/tower/data on server nas already holds c, which is newer than b', 'Replicate can\'t send an older snapshot to it', 'the-copy-holds-a-newer-snapshot'),

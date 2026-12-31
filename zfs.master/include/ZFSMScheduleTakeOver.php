@@ -28,6 +28,17 @@ function zfsmTakeOverTaken($zdataset, $row) {
 	return $row[5] && zfsmScheduleSkipped($zdataset, $row) === '';
 }
 
+// Whether $zdataset was taken over after $base was taken, the one of its marks that a copy's newest snapshot came from (null: none): that copy is as Take Over saw it.
+function zfsmTakeOverSaw($zdataset, $base) {
+	if ($base === null) return false;
+	$read = function($property, $name) {
+		$result = runProcess('zfs', array('get', '-H', '-p', '-o', 'value', $property, $name));
+		return ($result['code'] ?? 1) === 0 && ctype_digit(trim($result['output'])) ? (int)$result['output'] : null;
+	};
+	$taken = $read('creation', $base['name']);
+	return $taken !== null && $taken <= ($read(ZFSM_TAKE_OVER_MARK, $zdataset) ?? 0);
+}
+
 // Whether Schedules offers Take Over again for $zdataset, listed as $row: it was taken over and a schedule copies it, so a copy Syncoid made may have
 // stayed behind, or its snapshots in another Keep.
 function zfsmTakeOverOffered($zdataset, $row, $jobs, $name) {

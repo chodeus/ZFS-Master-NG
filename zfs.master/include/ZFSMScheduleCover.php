@@ -178,7 +178,7 @@ function zfsmScheduleSkippedWarning($zdataset, $row) {
 }
 
 // From a read of $zdataset with the saved settings: 'until', what must hold before a run of $job takes it (every zfsmScheduleSkipReasons), and 'unread',
-// what could not be read; '' for none. Read once for each request, so a refusal that names it reads the same each time (zfsmScheduleNewClash).
+// what could not be read; '' for none. Read once for each Sends in a request, so a refusal that names it reads the same each time (zfsmScheduleNewClash).
 function zfsmScheduleSkippedUntil($job, $zdataset) {
 	$sends = $job['sends'] ?? '';
 	if (!isset($GLOBALS['zfsm_skipped'][$zdataset][$sends])) {

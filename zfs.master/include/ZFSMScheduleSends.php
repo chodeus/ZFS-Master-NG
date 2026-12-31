@@ -19,6 +19,22 @@ function zfsmScheduleSendsRow($job, $row) {
 	return ($job['sends'] ?? '') === 'newest' ? zfsmTakeOverRow($row) : $row;
 }
 
+// The refusal of a 'newest' run to a copy at $dest that may be Syncoid's: it holds snapshots, no run here made or updated it ($marks, $zdataset's), and theirs
+// wait for Take Over. Snapshots to keep in the copy would delete Syncoid's there. Null when the run may go on, also to a copy as Take Over saw it.
+function zfsmScheduleSendsOnto($target, $zdataset, $dest, $marks) {
+	if (zfsmReplicaMadeBefore($marks, $zdataset, zfsmReplicaTargetMark($target, $dest))) return null;
+	$where = zfsmReplicaTargetWhere($target, $dest);
+	list($held, $why) = zfsmReplicaTargetSnapshots($target, $dest);
+	if ($held === null) return zfsmReplicaRefusal(zfsmReplicaUnread($where, $why));
+	if (!$held) return null;
+	$repeat = zfsmScheduleRepeatRead($zdataset, zfsmSavedConfig(), ZFSM_SCHEDULE_COVER_WAIT);
+	$row = $repeat['row'];
+	if ($row !== null && ($row[2] === false || $row[5] && zfsmTakeOverSaw($zdataset, zfsmReplicaPlanBase($marks, end($held))))) return null;
+	if ($repeat['unread'] !== null) return zfsmReplicaRefusal(ucfirst($repeat['unread']));
+	return zfsmReplicaRefusal($where.' was not made here, so it may be a backup Syncoid made. To add to it, open the Schedules of '.$zdataset.' and press Take Over; to leave it as it is, have this copy go to another place',
+		$where.' may be a backup Syncoid made', 'Copies of the newest snapshot leave it as it is until '.$zdataset.' is taken over', 'sanoid-or-syncoid-snapshots');
+}
+
 // What the user fixes in $job's Sends, as zfsmScheduleWrong says it; '' when nothing.
 function zfsmScheduleSendsWrong($job) {
 	return in_array($job['sends'] ?? 'all', array('all', 'newest'), true) ? '' : 'Sends has no such choice now; reload the page and pick again';
