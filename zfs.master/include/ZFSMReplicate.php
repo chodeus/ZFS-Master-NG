@@ -441,7 +441,9 @@ function zfsmReplicateSent($plan, $zdataset, $snapshot, $take, $target, $tag, $s
 	}
 	$marked = zfsmReplicaMark($zdataset, $plan);
 	$unmarked = $marked === '' ? '' : 'The bookmark for the next run could not be made: '.rtrim($marked, '.').'. The next run needs the snapshot of this run to send only the changes';
-	$note = implode('. ', array_filter(array($unmarked, zfsmReplicaTargetHeld($target, $plan), $plan['holder'] ? zfsmReplicaHolderClear($target, $plan['dest']) : '', zfsmReplicaNoteCarry($target, $plan, $zdataset, $notes), zfsmKeepRelease($zdataset, $tag),
+	// Without its bookmark a copy of the newest snapshot (Sends; $snapshot '') is known as made here by its hold (zfsmScheduleSendsOnto), so that stays until the next lands.
+	$stays = $unmarked !== '' && $snapshot === '' ? $plan['snapshot'] : null;
+	$note = implode('. ', array_filter(array($unmarked, zfsmReplicaTargetHeld($target, $plan), $plan['holder'] ? zfsmReplicaHolderClear($target, $plan['dest']) : '', zfsmReplicaNoteCarry($target, $plan, $zdataset, $notes), zfsmKeepRelease($zdataset, $tag, $stays),
 		zfsmReplicaRollDrop($plan)), 'strlen'));
 	zfsmLog('Replication of '.$what.' finished'.$how.'.'.($note !== '' ? ' '.$note.'.' : ''), LOG_NOTICE);
 	return array(0, 'Replication of '.$what.' finished'.$how.'.'.($note !== '' ? ' '.zfsmNotifyText($note.'.') : ''), $note === '' ? 'normal' : 'warning');

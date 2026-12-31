@@ -312,6 +312,7 @@ same(0, zfsmRunReplicate('tank/data', 'b', 'backup/data'), 'a run whose bookmark
 putenv('ZFSM_TEST_BOOKMARK_FAIL');
 same(array(array(), array('warning: Replication of tank/data@b to backup/data finished (in full). The bookmark for the next run could not be made: zfs bookmark failed (exit 1). The next run needs the snapshot of this run to send only the changes.')),
 	array($names('tank/data', 'bookmark'), $read('notify-detail.log')), 'no bookmark, and the notification says so');
+same('', (string)@file_get_contents($work.'/pool/holds'), 'the run\'s own holds are off: only a copy of the newest snapshot keeps one then');
 same('warning: '.$wiki.'no-bookmark-for-the-next-run', $linked(), 'with its View link');
 same(1, substr_count((string)@file_get_contents(zfsmLogFile()), 'Replication of tank/data@b to backup/data finished (in full). The bookmark for the next run could not be made: zfs bookmark failed (exit 1). The next run needs the snapshot of this run to send only the changes.'."\n"),
 	'as does the log');

@@ -19,9 +19,9 @@ function zfsmScheduleSendsRow($job, $row) {
 	return ($job['sends'] ?? '') === 'newest' ? zfsmTakeOverRow($row) : $row;
 }
 
-// The refusal of a 'newest' run to a copy at $dest that may be Syncoid's: it holds snapshots, no run here made or updated it ($marks, $zdataset's), and theirs
-// wait for Take Over. Snapshots to keep in the copy would delete Syncoid's there. Null when the run may go on, also to a copy as Take Over saw it.
-function zfsmScheduleSendsOnto($target, $zdataset, $dest, $marks) {
+// The refusal of a 'newest' run to a copy at $dest that may be Syncoid's: it holds snapshots, no run here made or updated it (by $marks, $zdataset's, or $tag's hold),
+// and theirs wait for Take Over. Snapshots to keep in the copy would delete Syncoid's there. Null when the run may go on, also to a copy as Take Over saw it.
+function zfsmScheduleSendsOnto($target, $zdataset, $dest, $marks, $tag) {
 	if (zfsmReplicaMadeBefore($marks, $zdataset, zfsmReplicaTargetMark($target, $dest))) return null;
 	$where = zfsmReplicaTargetWhere($target, $dest);
 	list($held, $why) = zfsmReplicaTargetSnapshots($target, $dest);
@@ -29,7 +29,11 @@ function zfsmScheduleSendsOnto($target, $zdataset, $dest, $marks) {
 	if (!$held) return null;
 	$repeat = zfsmScheduleRepeatRead($zdataset, zfsmSavedConfig(), ZFSM_SCHEDULE_COVER_WAIT);
 	$row = $repeat['row'];
-	if ($row !== null && ($row[2] === false || $row[5] && zfsmTakeOverSaw($zdataset, zfsmReplicaPlanBase($marks, end($held))))) return null;
+	$base = zfsmReplicaPlanBase($marks, end($held));
+	if ($row !== null && ($row[2] === false || $row[5] && zfsmTakeOverSaw($zdataset, $base))) return null;
+	$holds = $base !== null && strpos($base['name'], '@') !== false ? zfsmKeepHolds(array($base['name'])) : array();
+	if (is_string($holds)) return zfsmReplicaRefusal('The holds of '.$base['name'].' could not be read, so whether '.$where.' was made here is not known: '.$holds);
+	if (in_array(array($base['name'] ?? '', zfsmKeepHoldTag($tag)), $holds, true)) return null;
 	if ($repeat['unread'] !== null) return zfsmReplicaRefusal(ucfirst($repeat['unread']));
 	return zfsmReplicaRefusal($where.' was not made here, so it may be a backup Syncoid made. To add to it, open the Schedules of '.$zdataset.' and press Take Over; to leave it as it is, have this copy go to another place',
 		$where.' may be a backup Syncoid made', 'Copies of the newest snapshot leave it as it is until '.$zdataset.' is taken over', 'sanoid-or-syncoid-snapshots');

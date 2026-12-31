@@ -181,6 +181,7 @@ function zfsmReplicatePlan($zdataset, $snapshot, $zdest, $with = array()) {
 	if ($from !== null && !zfsmValidSnapshotName($from)) return zfsmReplicaRefusal('Pick one of the dataset\'s snapshots');
 	list($named, $why) = zfsmReplicaTargetDest($target, $zdataset, $zdest, $with['under'] ?? false);
 	if ($named === null) return zfsmReplicaRefusal($why);
+	$tag = zfsmKeepTag($target['server'], $zdest);
 	$zdest = $named;
 	$marks = $with['marks'] ?? zfsmReplicaMarks($zdataset);
 	if ($marks === null) return zfsmReplicaRefusal('The dataset\'s snapshots could not be read');
@@ -198,7 +199,7 @@ function zfsmReplicatePlan($zdataset, $snapshot, $zdest, $with = array()) {
 	list($missing, $why) = zfsmReplicaTargetMissing($target, $zdest);
 	if ($missing === null) return zfsmReplicaRefusal('Could not check whether '.$where.' exists'.$because($why));
 	$key = zfsmReplicaTargetMark($target, $zdest);
-	$refused = $sends === 'newest' && !$missing ? zfsmScheduleSendsOnto($target, $zdataset, $zdest, $marks) : null;
+	$refused = $sends === 'newest' && !$missing ? zfsmScheduleSendsOnto($target, $zdataset, $zdest, $marks, $tag) : null;
 	if ($refused !== null) return $refused;
 	$plan = array('can_proceed' => true, 'mode' => 'full', 'snapshot' => $from, 'own' => $from, 'dest' => $zdest, 'server' => $target['server'], 'mark' => $key, 'raw' => $encryption !== 'off' && !($with['decrypt'] ?? false),
 		'how' => $encryption !== 'off' ? 'choice' : '', 'type' => $type, 'base' => null, 'origin' => null, 'restart' => false, 'token' => null, 'holder' => false, 'replace' => null,

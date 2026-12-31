@@ -417,6 +417,29 @@ $made = $run();
 $cut('');
 same(array(1, array(), array('t:'.$daily), array($daily)), array($made['code'], $holds('backup/data'), $run()['sent'], $holds('backup/data')), 'a first run that stopped');
 
+// A copy made here whose bookmark failed: the run's hold stays and says so, so the next adds to it, Copy Keeps counts and the hold goes. A hold for another copy says nothing.
+$holding = function() use ($read) { return array_values(array_filter($read('pool/holds'))); };
+$unmarked = function() use ($fresh, $theirs, $run, $make, $syncoid) {
+	$fresh('newest', array('copy_keeps' => 1), $theirs);
+	putenv('ZFSM_TEST_BOOKMARK_FAIL=1');
+	$made = $run();
+	putenv('ZFSM_TEST_BOOKMARK_FAIL');
+	$make('tank/data@'.$syncoid('09'));
+	return $made;
+};
+$ours = 'zfsm-resume-'.zfsmKeepTag('', 'backup/data');
+same(array(0, array('>'.$daily), array('tank/data@'.$daily."\t".$ours)), array_merge(array_values(array_intersect_key($unmarked(), array('code' => 1, 'sent' => 1))), array($holding())), 'a bookmark that fails: the hold stays');
+$made = $run();
+same(array(0, array($daily.'>'.$syncoid('09')), array($syncoid('09')), array()), array($made['code'], $made['sent'], $holds('backup/data'), $holding()), 'the next adds to it');
+$unmarked();
+$pool('holds', array('tank/data@'.$daily."\tzfsm-resume-".zfsmKeepTag('', 'usb/data')));
+same(array(1, array($daily)), array($run()['code'], $holds('backup/data')), 'held for another copy');
+$unmarked();
+putenv('ZFSM_TEST_HOLDS_READ_FAIL=1');
+$made = $run();
+putenv('ZFSM_TEST_HOLDS_READ_FAIL');
+same(array(1, array(), 1), array($made['code'], $made['sent'], preg_match('/ not started: The holds of tank\/data@\S+ could not be read, so whether backup\/data was made here is not known: .*permission denied/', $made['told'][0])), 'its holds unread');
+
 // Schedule in Replicate and Settings' Edit take it with 'newest' alone: Edit to a choice that takes snapshots is refused as a new one is.
 $fresh('newest', array(), $theirs);
 file_put_contents(zfsmScheduleFile(), '[]');
