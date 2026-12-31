@@ -6,13 +6,32 @@
 <!ENTITY launch "Settings/ZFSMasterSettings">
 <!ENTITY plugdir "/usr/local/emhttp/plugins/&name;">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/main/&name;.plg">
-<!ENTITY version "2026.12.29">
-<!ENTITY md5 "e2f9f75ee21cfc7c785bd87527921eec">
+<!ENTITY version "2027.01.01">
+<!ENTITY md5 "d5491e50109c1d4a98e40dca4cd17352">
 <!ENTITY pkgname "&name;-&version;-x86_64-1">
 ]>
 
 <PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" support="https://forums.unraid.net/topic/122261-plugin-zfs-master/" icon="database" min="6.9.2">
 <CHANGES>
+
+###2027.01.01
+- New: Convert New Folders, in a dataset's Schedules, turns new folders into datasets before each run's snapshots
+- New: Convert, Rollback, Switch, Lock and Destroy can stop the containers and VMs that use the dataset or folder
+- New: Sends lets a copy schedule send every snapshot since the last copy too, or only the newest one, taking none
+- New: Copies of only the newest snapshot also work on datasets with Sanoid or Syncoid snapshots
+- New: Take Over Again moves a Sanoid/Syncoid script's copies once Replication is set, and Keep counts its old snapshots
+- New: Rewrite Files works on a folder, and shows how much is done and about how long is left
+- New: In Snapshots Admin, Delete takes snapshots of several datasets, and the list can show only Sanoid's and Syncoid's
+- Improved: Rewrite Files lists the files it could not rewrite, and the free space before and after
+- Improved: Convert to Dataset leaves the folder in place until its copy is checked
+- Improved: Take Over says first which copies would stay behind
+- Improved: Schedules, Replicate and Settings name the Snapshots to keep fields alike, and their hints say what counts
+- Fixed: Convert to Dataset refuses a folder that is in use, and names what uses it
+- Fixed: A forced Destroy looks first for what uses the datasets, and destroys nothing when something does
+- Fixed: A Destroy or Lock that fails mounts what it unmounted again
+- Fixed: Rollback names what uses the dataset before it starts
+- Fixed: Delete, Move/Rename and Convert refuse a folder that is a link
+- Fixed: A volume or disk image open for iSCSI counts as in use
 
 ###2026.12.29
 - New: Folder copies can go to another Linux server over SSH, with or without ZFS: add it in Settings as a Host (SSH)
