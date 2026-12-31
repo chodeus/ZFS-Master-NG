@@ -68,7 +68,7 @@ function zfsmScheduleKeepName($job) {
 
 // What $job's copy keeps by its Copy Keeps, after what Settings says it keeps; '' with none.
 function zfsmScheduleCopyKeepsText($job) {
-	$kept = zfsmCopyKeepsWords($job['copy_keeps'] ?? null);
+	$kept = zfsmCopyKeepsWords(zfsmScheduleSendsKeeps($job));
 	return $kept === '' ? '' : '; '.(zfsmScheduleCopiesUnder($job) ? 'each copy' : 'its copy').' keeps '.$kept;
 }
 

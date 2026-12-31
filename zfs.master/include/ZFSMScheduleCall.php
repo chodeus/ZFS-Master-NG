@@ -67,6 +67,6 @@ function zfsmScheduleRunByScript($id, $cfg, $now) {
 	if (zfsmJobStopping()) return ZFSM_SCHEDULE_CALL_STOPPED;
 	if ($code !== 0) return $code;
 	$told = zfsmJobToldTypes();
-	if (array_diff($told, array('normal', 'skipped'))) return 1;
+	if (array_diff($told, array('normal', 'skipped', 'unchanged'))) return 1;
 	return in_array('skipped', $told, true) ? ZFSM_SCHEDULE_CALL_UNDONE : 0;
 }

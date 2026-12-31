@@ -185,7 +185,7 @@ function zfsmScheduleOwnFollow($answer, $from, $to, $cfg = array()) {
 function zfsmScheduleSnapshotPut($jobs, &$job, $remove, $cfg) {
 	$jobs = zfsmScheduleSnapshotPlace($jobs, $job, $remove);
 	$why = $remove ? '' : zfsmScheduleSnapshotCheck($jobs, $job, $cfg);
-	if ($why === '' && !$remove && zfsmScheduleRepeats($job['every']) && zfsmSchedulePatterned($job)) $why = zfsmNewSnapshotNamesWhy($cfg, time());
+	if ($why === '' && !$remove && zfsmScheduleRepeats($job['every'])) $why = zfsmSchedulePatternWhy($job, $cfg, time());
 	return $why === '' ? $jobs : 'Nothing was saved: '.$why;
 }
 

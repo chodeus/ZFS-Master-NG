@@ -878,6 +878,8 @@ same(array('send -P -v -L -i tank/data@b tank/data@c'), $calls('send'), 'sends t
 same(array($remote_mark('c')), $names('tank/data', 'bookmark'), 'and the bookmark moves to c');
 same(array(1, 4, 1), $logins($ssh()), 'still one login: exists, token, snapshots and the stream ride it');
 same(array('backup/replicas/tower/data on server nas already holds tank/data@c'), array(zfsmReplicatePreview('tank/data', 'c', 'data', $cfg, 'nas')['error']), 'the copy there is read back through the checker');
+same(array('failed' => array('tank/data' => 'backup/replicas/tower/data on server nas already holds tank/data@c'), 'held' => true), array_diff_key(zfsmStartReplicate('tank/data', '', 'data', $cfg, 'nas', null, array('sends' => 'newest')), array('succeeded' => 1)),
+	'a schedule that sends the newest is told so of a server too (zfsmScheduleAdd saves it)');
 same('backup/replicas/tower/data on server nas already holds tank/data@c, which is newer than tank/data@b; only a copy on this server or a host is replaced',
 	zfsmReplicatePreview('tank/data', 'b', 'data', $cfg, 'nas', false, array('replace' => true))['error'], 'and one there is never replaced');
 same($warning('backup/replicas/tower/data on server nas already holds c, which is newer than b', 'Replicate can\'t send an older snapshot to it', 'the-copy-holds-a-newer-snapshot'),
@@ -1030,6 +1032,14 @@ $target = zfsmReplicaTargetOpen('nas');
 $plan = zfsmReplicatePlan('tank/data', 'g', 'data', array('target' => $target, 'estimate' => false));
 zfsmReplicaDisconnect($target);
 same(array('incremental', 'tank/data@f'), array($plan['mode'] ?? $plan['error'], $plan['base'] ?? null), 'and the next run there is incremental from it');
+// Lost as an older one goes (Sends 'all'): the one the run took was not sent, so it goes, and nothing says it is kept.
+$reset();
+putenv('ZFSM_TEST_SSH_LOST=receive');
+$notes = array();
+same(1, zfsmRunReplicate('tank/data', 'g2', 'data', null, true, 'nas', array('notify' => function($title, $text, $type) use (&$notes) { $notes[] = $type.': '.$text; }), null, array('sends' => 'all')), 'a run whose end there is lost before its own');
+putenv('ZFSM_TEST_SSH_LOST');
+same(array(array('warning: Replication of tank/data@g to backup/replicas/tower/data on server nas failed: The connection to nas dropped.'), false, true), array($notes, in_array('tank/data@g2', $names('tank/data', 'snapshot'), true), in_array('tank/data@g', $names('tank/data', 'snapshot'), true)),
+	'the snapshot it took goes, not the one it sent');
 $ssh();
 // A scheduled run there whose copy is gone sends it in full no more than one here does (tests/schedule_test.php): it notifies through its schedule.
 $reset();
