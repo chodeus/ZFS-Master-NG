@@ -6,6 +6,7 @@ require_once __ROOT__."/include/ZFSMBase.php";
 require_once __ROOT__."/include/ZFSMError.php";
 require_once __ROOT__."/include/ZFSMHelpers.php";
 require_once __ROOT__."/include/ZFSMImpact.php";
+require_once __ROOT__."/include/ZFSMUsers.php";
 require_once __ROOT__."/include/ZFSMSnapshotFiles.php";
 require_once __ROOT__."/include/ZFSMSnapshotNotes.php";
 require_once __ROOT__."/include/ZFSMAlerts.php";
