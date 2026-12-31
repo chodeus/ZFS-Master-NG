@@ -29,7 +29,7 @@ function zfsmReplicateHtml(options, zdataset) {
 }
 
 // Repeat's rows, Copy Keeps and Replace a copy only for This server and a ZFS host (hosts), and its help and If the copy is gone for any
-// repeat. A repeat picks its own snapshot, so Snapshot shows Take one now, or the newest (its first) when Sends says that.
+// repeat. A repeat picks its own snapshot, so Snapshot shows Take one now, and hides when Sends takes none.
 function zfsmReplicateRepeatSync(root, hosts = []) {
 	const server = root.querySelector('#zfsm-replicate-server');
 	const here = !server || server.value === '';
@@ -39,8 +39,9 @@ function zfsmReplicateRepeatSync(root, hosts = []) {
 	root.querySelector('#zfsm-replicate-repeat-help').style.display = every !== '' ? '' : 'none';
 	root.querySelector('#zfsm-replicate-remake-row').style.display = every !== '' ? '' : 'none';
 	const snapshot = root.querySelector('#zfsm-replicate-snapshot');
-	if (every !== '') snapshot.value = zfsmRepeatSends(root, 'zfsm-replicate') === 'newest' ? snapshot.options[0].value : '';
+	if (every !== '') snapshot.value = '';
 	snapshot.disabled = every !== '';
+	snapshot.closest('p').style.display = zfsmRepeatSends(root, 'zfsm-replicate') === 'newest' ? 'none' : '';
 	return every;
 }
 

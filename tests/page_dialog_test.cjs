@@ -949,6 +949,7 @@ async function confirm() {
     const give = async value => { sends().value = value; sends().dispatchEvent(new window.Event('change')); await settle(); };
     const empty = () => [copyKeeps().placeholder, ['same', 'every'].filter(which => shown('zfsm-replicate-copy-keeps-' + which)).join()];
     const now = () => Array.from(window.document.querySelectorAll('.zfsm-replicate-now')).filter(line => line.style.display !== 'none').map(line => line.textContent);
+    const picking = () => snap().closest('p').style.display !== 'none';
     const starts = ['It runs in the background: the row shows how far it got, and a notification says when it finishes.', 'A repeat runs now, then as Repeat says.'];
     assert.equal(shown('zfsm-replicate-sends-row'), false, 'Once has no Sends');
     await repeat('hourly');
@@ -964,16 +965,16 @@ async function confirm() {
     const answered = replicateAnswer;
     replicateAnswer = data => data.sends === 'newest' ? {...options, can_proceed: false, held: true, error: 'backup/data already holds tank/new@b'} : answered(data);
     await give('newest');
-    assert.deepEqual([posts.at(-1), snap().value, snap().disabled, shown('zfsm-replicate-keep-row'), shown('zfsm-replicate-copy-keeps-row'), planText(), held()],
-      [{...sent, snapshot: 'b', sends: 'newest'}, 'b', true, false, true, 'backup/data already holds tank/new@b, so nothing is sent now.', false],
-      'the newest: Snapshot shows it, no Keep in the source, and a copy that has it can start all the same');
+    assert.deepEqual([posts.at(-1), picking(), shown('zfsm-replicate-keep-row'), shown('zfsm-replicate-copy-keeps-row'), planText(), held()],
+      [{...sent, snapshot: '', sends: 'newest'}, false, false, true, 'backup/data already holds tank/new@b, so nothing is sent now.', false],
+      'the newest: no Snapshot to pick, no Keep in the source, and a copy that has it can start all the same');
     assert.deepEqual(now(), [], 'with nothing to send now, no line says a run starts');
     await give('all');
-    assert.deepEqual(now(), starts, 'one that starts says so again');
+    assert.deepEqual([now(), picking()], [starts, true], 'one that starts says so again, and shows Snapshot');
     await give('newest');
     window.Swal2.clickConfirm();
     await settle();
-    assert.deepEqual(posts.at(-1), {cmd: 'replicatedataset', zdataset: 'tank/new', snapshot: 'b', destination: 'backup/data', server: '', every: 'start', time: '00:00', days: '1,2,3,4,5,6,0', keep: '', copy_keeps: '', sends: 'newest'}, 'Replicate sends it');
+    assert.deepEqual(posts.at(-1), {cmd: 'replicatedataset', zdataset: 'tank/new', snapshot: '', destination: 'backup/data', server: '', every: 'start', time: '00:00', days: '1,2,3,4,5,6,0', keep: '', copy_keeps: '', sends: 'newest'}, 'Replicate sends it');
     window.Swal2.close();
     window.addDatasetContext('tank', 'tank/new', 0, 'menu', 0, 'none', '', 'volume');
     menu.find(option => option.text === 'Replicate').action({preventDefault() {}});
@@ -981,7 +982,7 @@ async function confirm() {
     await repeat('hourly');
     await give('newest');
     await repeat('');
-    assert.deepEqual([posts.at(-1), snap().disabled, held()], [{...sent, snapshot: 'b'}, false, false], 'back to Once: planned without it, on the snapshot it showed');
+    assert.deepEqual([posts.at(-1), snap().disabled, picking(), held()], [{...sent, snapshot: ''}, false, true, false], 'back to Once: planned without it, and Snapshot can be picked again');
     window.Swal2.clickConfirm();
     await settle();
     assert.equal('sends' in posts.at(-1), false, 'and sent without it, though it stayed picked');
