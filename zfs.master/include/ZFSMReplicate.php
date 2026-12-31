@@ -432,8 +432,8 @@ function zfsmReplicateSent($plan, $zdataset, $snapshot, $take, $target, $tag, $s
 		// Only a copy read as holding no token, after a failure the other end saw or a send of another one, frees the snapshot this run took.
 		$lost = ($result['lost'] ?? false) && $plan['snapshot'] === $zdataset.'@'.$snapshot;
 		$then = zfsmReplicateFailedThen($why, $token, $take, $lost, $stopping, $scheduled);
-		// Before the snapshot it took goes, which its hold would refuse.
-		$unheld = zfsmKeepStopped($zdataset, $tag, $token, $held);
+		// Before the snapshot it took goes, which its hold would refuse. Without a bookmark the hold on the copy's newest stays, as below.
+		$unheld = zfsmKeepStopped($zdataset, $tag, $token, $held, $snapshot === '' && !$plan['marked'] ? $plan['snapshot'] : null);
 		if ($take && $token === '' && !$lost) runProcess('zfs', array('destroy', $zdataset.'@'.$snapshot));
 		$verb = $stopping ? ' stopped: ' : ' failed: ';
 		zfsmLog('Replication of '.$what.$how.$verb.$why.($stopping ? $then.$unheld : ($unheld !== '' ? '.'.$unheld : '')), $stopping ? LOG_NOTICE : LOG_ERR);

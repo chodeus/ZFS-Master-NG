@@ -431,6 +431,18 @@ $ours = 'zfsm-resume-'.zfsmKeepTag('', 'backup/data');
 same(array(0, array('>'.$daily), array('tank/data@'.$daily."\t".$ours)), array_merge(array_values(array_intersect_key($unmarked(), array('code' => 1, 'sent' => 1))), array($holding())), 'a bookmark that fails: the hold stays');
 $made = $run();
 same(array(0, array($daily.'>'.$syncoid('09')), array($syncoid('09')), array()), array($made['code'], $made['sent'], $holds('backup/data'), $holding()), 'the next adds to it');
+// Runs that fail before anything arrives take off only the hold of what they sent, until one lands.
+$unmarked();
+putenv('ZFSM_TEST_SEND_FAIL=1');
+same(array(1, 1, array('tank/data@'.$daily."\t".$ours)), array($run()['code'], $run()['code'], $holding()), 'a send that fails after it');
+putenv('ZFSM_TEST_SEND_FAIL');
+same(array(array($daily.'>'.$syncoid('09')), array()), array($run()['sent'], $holding()), 'and the run that lands');
+$fresh('newest', array(), $theirs);
+$run();
+$make('tank/data@'.$syncoid('09'));
+putenv('ZFSM_TEST_SEND_FAIL=1');
+same(array(1, array()), array($run()['code'], $holding()), 'with its bookmark none stays');
+putenv('ZFSM_TEST_SEND_FAIL');
 $unmarked();
 $pool('holds', array('tank/data@'.$daily."\tzfsm-resume-".zfsmKeepTag('', 'usb/data')));
 same(array(1, array($daily)), array($run()['code'], $holds('backup/data')), 'held for another copy');

@@ -203,7 +203,7 @@ function zfsmReplicatePlan($zdataset, $snapshot, $zdest, $with = array()) {
 	if ($refused !== null) return $refused;
 	$plan = array('can_proceed' => true, 'mode' => 'full', 'snapshot' => $from, 'own' => $from, 'dest' => $zdest, 'server' => $target['server'], 'mark' => $key, 'raw' => $encryption !== 'off' && !($with['decrypt'] ?? false),
 		'how' => $encryption !== 'off' ? 'choice' : '', 'type' => $type, 'base' => null, 'origin' => null, 'restart' => false, 'token' => null, 'holder' => false, 'replace' => null,
-		'roll_mark' => zfsmReplicaRollHeld($marks, $zdataset, $key), 'rollback' => null, 'may_roll' => $with['may_roll'] ?? true);
+		'marked' => zfsmReplicaMadeBefore($marks, $zdataset, $key), 'roll_mark' => zfsmReplicaRollHeld($marks, $zdataset, $key), 'rollback' => null, 'may_roll' => $with['may_roll'] ?? true);
 	list($token, $why) = $missing ? array('', '') : zfsmReplicaTargetToken($target, $zdest);
 	if ($token === null) return zfsmReplicaRefusal('Could not check whether '.$where.' holds a part-received replication'.$because($why));
 	if ($token !== '') {
@@ -222,7 +222,7 @@ function zfsmReplicatePlan($zdataset, $snapshot, $zdest, $with = array()) {
 	if ($refused !== null) return $refused;
 	// A bookmark for this copy means a run made it before: a schedule's full send there, or onto a holder made there since, would
 	// refill what someone removed.
-	if (($missing || $plan['holder']) && ($with['scheduled'] ?? false) && zfsmReplicaMadeBefore($marks, $zdataset, $key)) {
+	if (($missing || $plan['holder']) && ($with['scheduled'] ?? false) && $plan['marked']) {
 		$now = $missing ? $where.' is gone' : zfsmReplicaHolderSaid($where);
 		return zfsmReplicaRefusal($now.', though this dataset made a copy there before; this schedule sends only changes, so replicate it once by hand to make a new copy');
 	}

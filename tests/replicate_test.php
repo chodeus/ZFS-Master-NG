@@ -316,6 +316,11 @@ same('', (string)@file_get_contents($work.'/pool/holds'), 'the run\'s own holds 
 same('warning: '.$wiki.'no-bookmark-for-the-next-run', $linked(), 'with its View link');
 same(1, substr_count((string)@file_get_contents(zfsmLogFile()), 'Replication of tank/data@b to backup/data finished (in full). The bookmark for the next run could not be made: zfs bookmark failed (exit 1). The next run needs the snapshot of this run to send only the changes.'."\n"),
 	'as does the log');
+file_put_contents($work.'/pool/marks', "tank/data@c\t13\t30\n", FILE_APPEND);
+@unlink($work.'/notify-detail.log');
+putenv('ZFSM_TEST_SEND_FAIL=1');
+same(array(1, '', array('warning: Replication of tank/data@c to backup/data failed: warning: cannot send \'tank/data@c\': Input/output error.')), array(zfsmRunReplicate('tank/data', 'c', 'backup/data'), (string)@file_get_contents($work.'/pool/holds'), $read('notify-detail.log')), 'nor does the next one that fails keep any');
+putenv('ZFSM_TEST_SEND_FAIL');
 
 // A copy whose newest snapshot was deleted there: Snapshots Admin marks that snapshot and Delete's review says so (zfsmCopyBases); the
 // next run fails and says what to do (Warnings), by hand or scheduled; once the copy is back at its newest snapshot left, a run lands.
