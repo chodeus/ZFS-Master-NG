@@ -324,7 +324,7 @@ runProcess('zfs', array('snapshot', 'tank/data@c'));
 same(array(array('backup/data' => 'backup/data@b'), array('backup/data' => 'backup/data@b'), array()), array(zfsmCopyBases('backup/data', false), zfsmCopyBases('backup', true), zfsmCopyBases('tank/data', false)),
 	'the Read Only copy has its newest snapshot marked, read alone or from the pool down; the dataset, not Read Only, has none');
 $deleting = zfsmDestroyPreview('backup/data@b', 0);
-same(array('', 'backup/data@b', true), array(zfsmDestroyPreview('backup/data@a', 0)['copy_base'], $deleting['copy_base'], $deleting['can_proceed']), 'only a review that deletes the newest names it, and may go ahead');
+same(array(array(), array('backup/data@b'), true), array(zfsmDestroyPreview('backup/data@a', 0)['copy_bases'], $deleting['copy_bases'], $deleting['can_proceed']), 'only a review that deletes the newest names it, and may go ahead');
 same(false, empty(zfsmDeleteSnapshotsReviewed('backup/data@b', 0, $deleting['token'])['succeeded']), 'deleted');
 $reset();
 same(1, zfsmRunReplicate('tank/data', 'c', 'backup/data'), 'the next run fails');
@@ -338,6 +338,18 @@ same(array('warning: Replication of tank/data@c to backup/data failed: cannot re
 same(false, empty(rollbackDatasetSnapshot('backup/data@a')['succeeded']), 'the copy rolled back to its newest snapshot left');
 same(0, zfsmRunReplicate('tank/data', 'c', 'backup/data'), 'and the next run lands');
 same(array('backup/data@a', 'backup/data@c'), $names('backup/data', 'snapshot'), 'with the changes since that snapshot');
+
+// Delete over several datasets: one review for all, which names each copy's newest; the one ZFS refuses stays, and the others still go.
+$fresh();
+foreach (array('backup/data', 'backup/two') as $copy) foreach (array('a', 'b') as $name) same(0, zfsmRunReplicate('tank/data', $name, $copy), "$copy has $name");
+$both = "backup/data@b\nbackup/two@b";
+$review = zfsmDestroyPreview($both, 0);
+same(array(array('backup/data@b', 'backup/two@b'), array('backup/data@b', 'backup/two@b'), true), array($review['objects'], $review['copy_bases'], $review['can_proceed']), 'the newest of each copy is named');
+same(array(), zfsmDestroyPreview("backup/data@a\nbackup/two@a", 0)['copy_bases'], 'not while a newer one stays in each');
+putenv('ZFSM_TEST_DESTROY_FAIL=backup/data@b');
+same(array('succeeded' => array('backup/two@b' => 0), 'failed' => array('backup/data@b' => "cannot destroy 'backup/data@b': Input/output error")), zfsmDeleteSnapshotsReviewed($both, 0, $review['token']), 'one refused: the answer says which stayed, and why');
+putenv('ZFSM_TEST_DESTROY_FAIL');
+same(array(array('backup/data@a', 'backup/data@b'), array('backup/two@a')), array($names('backup/data', 'snapshot'), $names('backup/two', 'snapshot')), 'and the other is gone');
 
 // After Make Permanent: the copy's newest snapshot went with the aside, and the dataset's mark for that copy (zfsmReplicaRollName) lets its next run
 // roll it back to the newest snapshot both hold, shown in the plan, told and logged; the mark then goes. Without the mark, today's refusal.

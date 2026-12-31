@@ -33,8 +33,8 @@ const dom = new JSDOM('<!doctype html><body><span id="zfsm-send-key"></span><spa
   + '<dt>Server:</dt><dd><select id="zfsm-copysched-server"><option value="" selected>This server</option><option value="nas">nas</option></select></dd>'
   + '<dt>Copy Under:</dt><dd><input id="zfsm-copysched-under" value="backup"></dd>'
   + '<dt>Days:</dt><dd><span id="zfsm-copysched-days"><input type="checkbox" class="zfsm-copysched-day" value="3" checked><input type="checkbox" class="zfsm-copysched-day" value="5"></span></dd>'
-  + '<dt>Day:</dt><dd><select id="zfsm-copysched-date"><option value="1" selected>1</option><option value="28">28</option></select></dd><dt>Starts At:</dt><dd><input id="zfsm-copysched-time" value="02:30"></dd><dt>Cron Line:</dt><dd><input id="zfsm-copysched-cron" value=""></dd><dt>Snapshots To Keep:</dt><dd><input id="zfsm-copysched-keep" value="7d"></dd>'
-  + '<dt>Copy Keeps:</dt><dd><input id="zfsm-copysched-copy-keeps" value=" 30D "></dd><dt>Leave Out:</dt><dd><input id="zfsm-copysched-leave-out" value=" appdata, backup_* "></dd>'
+  + '<dt>Day:</dt><dd><select id="zfsm-copysched-date"><option value="1" selected>1</option><option value="28">28</option></select></dd><dt>Starts At:</dt><dd><input id="zfsm-copysched-time" value="02:30"></dd><dt>Cron Line:</dt><dd><input id="zfsm-copysched-cron" value=""></dd><dt>Snapshots To Keep In The Source:</dt><dd><input id="zfsm-copysched-keep" value="7d"></dd>'
+  + '<dt>Snapshots To Keep In The Copy:</dt><dd><input id="zfsm-copysched-copy-keeps" value=" 30D "></dd><dt>Leave Out:</dt><dd><input id="zfsm-copysched-leave-out" value=" appdata, backup_* "></dd>'
   + '<dt>&nbsp;</dt><dd><input type="button" id="zfsm-copysched-save"> <span id="zfsm-copysched-status"></span></dd>'
   + '<dt>Copy Every Dataset to a Folder:</dt><dd><select id="zfsm-foldersched-every"><option value="off" selected>Off</option><option value="hourly">Every hour</option><option value="days">On days</option><option value="monthly">Monthly</option><option value="cron">Custom (cron)</option></select></dd>'
   + '<dt>Server:</dt><dd><select id="zfsm-foldersched-server"><option value="" selected>This server</option><option value="box" data-host>box</option></select></dd>'
@@ -621,9 +621,9 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
   field('copy-keeps').value = 'all';
   const change = await save();
   assert.deepEqual({...change.data}, {cmd: 'schedulerepeat', id: '0a1b2c3d', when: 'every hour at :05', every: 'hourly', time: '00:00', days: '1,2,3,4,5,6,0', keep: '7D', copy_keeps: 'all'}, 'Save sends both, and its time as it was');
-  change.done({error: 'Nothing was saved: under Copy Keeps, <b>x</b>'});
+  change.done({error: 'Nothing was saved: under Snapshots to keep in the copy, <b>x</b>'});
   await settle();
-  assert.deepEqual([refusal(), field('keep')?.value, $('#zfsm-schedules button').length, text('zfsm-schedules-status')], ['Nothing was saved: under Copy Keeps, <b>x</b>', ' 7D ', 2, ''],
+  assert.deepEqual([refusal(), field('keep')?.value, $('#zfsm-schedules button').length, text('zfsm-schedules-status')], ['Nothing was saved: under Snapshots to keep in the copy, <b>x</b>', ' 7D ', 2, ''],
     'a refusal shows in the dialog as text, with what was typed, and the list stays');
   (await save()).done({succeeded: {}, failed: {request: 'Unknown or missing command'}});
   await settle();
@@ -664,8 +664,8 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
       'and its answer then closes it, shows the list and clears the line under it');
   }
   await open(1);
-  assert.deepEqual([popup().querySelector('.swal2-html-container p').textContent, field('keep').value, field('copy-keeps')], ['Copied to data on server nas, on the cron line 15 4 * * 1.', '3', null],
-    'one on a server has no Copy Keeps');
+  assert.deepEqual([popup().querySelector('.swal2-html-container p').textContent, field('keep').value, field('keep').labels[0].firstChild.textContent, field('copy-keeps-row').style.display],
+    ['Copied to data on server nas, on the cron line 15 4 * * 1.', '3', 'Snapshots to keep in the source:', 'none'], 'one on a server has its Keep, named as a refusal names it, and no row for the copy');
   const remote = await save();
   assert.deepEqual({...remote.data}, {cmd: 'schedulerepeat', id: '0b0b0b0b', when: 'on the cron line 15 4 * * 1', every: 'cron', time: '15 4 * * 1', days: '1,2,3,4,5,6,0', keep: '3', copy_keeps: ''}, 'and sends it empty');
   remote.done({schedules_html: 'saved'});

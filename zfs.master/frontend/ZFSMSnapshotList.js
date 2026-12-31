@@ -7,21 +7,24 @@ function updateStatus(text) {
 	$('#zfs_status').text(text);
 }
 
-// The one dataset every ticked snapshot belongs to, or null: zfs destroys one dataset's snapshots per call, all or none.
-function zfsmTickedDataset() {
-	const datasets = new Set($('.snapl-check:checked').map(function() { return this.value.split('@')[0]; }).get());
-	return datasets.size === 1 ? datasets.values().next().value : null;
+// The ticked snapshots, each dataset's as ds@a,b: zfs destroys one dataset's per call, all or none.
+function zfsmTickedSnapshots() {
+	const names = new Map();
+	$('.snapl-check:checked').each(function() {
+		const [dataset, name] = this.value.split('@');
+		names.set(dataset, (names.get(dataset) || []).concat(name));
+	});
+	return Array.from(names, ([dataset, list]) => dataset+'@'+list.join(','));
 }
 
 // Counts what is ticked now, so Delete and Select all stay right with no rows, after a change or under a filter.
 function syncSelection() {
 	const shown = zfsmSnapshotsShown();
 	const ticked = $('.snapl-check:checked').length;
-	const mixed = ticked > 0 && zfsmTickedDataset() === null;
-	$('#delete-snaps').prop('disabled', ticked === 0 || mixed).text(ticked ? 'Delete selected ('+ticked+')' : 'Delete selected');
+	const datasets = zfsmTickedSnapshots().length;
+	$('#delete-snaps').prop('disabled', ticked === 0).text(ticked ? 'Delete selected ('+ticked+')' : 'Delete selected');
 	$('#checkAll').prop({checked: shown.length > 0 && ticked === shown.length, disabled: shown.length === 0});
-	if (mixed) updateStatus('Delete works on one dataset at a time. Tick snapshots of one dataset, or filter by its name.');
-	else updateStatus(ticked ? ticked+' selected' : (shown.length ? 'Tick snapshots to delete them together.' : ''));
+	updateStatus(ticked ? ticked+' selected'+(datasets > 1 ? ' in '+datasets+' datasets' : '') : (shown.length ? 'Tick snapshots to delete them together.' : ''));
 }
 
 // The same list with or without the child datasets' snapshots.
@@ -42,14 +45,14 @@ function zfsmFilterSnapshots() {
 	const typed = String($('#zfsm-snap-filter').val() || '');
 	const exact = /[\/@]/.test(typed);
 	const text = exact ? typed : typed.toLowerCase();
-	const hideAutomatic = $('#zfsm-hide-auto').prop('checked') === true;
+	const automatic = String($('#zfsm-automatic').val() || '');
 	const rows = $('#zpools tr[data-snapshot]');
 	let shown = 0;
 	rows.each(function() {
 		const row = $(this);
 		const name = String(row.attr('data-snapshot'));
 		const found = (exact ? name : name.toLowerCase()).indexOf(text) !== -1 || String(row.attr('data-note') || '').replace(/\s+/g, ' ').toLowerCase().indexOf(typed.toLowerCase()) !== -1;
-		const hide = (text !== '' && !found) || (hideAutomatic && row.attr('data-automatic') === '1');
+		const hide = (text !== '' && !found) || (automatic !== '' && row.attr('data-automatic') !== automatic);
 		row.toggleClass('zfsm-hidden', hide);
 		if (hide) row.find('.snapl-check').prop('checked', false);
 		else shown++;
@@ -67,7 +70,7 @@ function zfsmInitSnapshotList() {
 	});
 	$(document).on('change', '.snapl-check', syncSelection);
 	$('#zfsm-snap-filter').on('input', zfsmFilterSnapshots);
-	$('#zfsm-hide-auto').on('change', zfsmFilterSnapshots);
+	$('#zfsm-automatic').on('change', zfsmFilterSnapshots);
 	$('#zfsm-children').on('change', function() { zfsmShowChildren(this.checked); });
 	if ($.fn.tablesorter && $('#zpools tr[data-snapshot]').length) {
 		// Created, then Actions, end each row; whether Kept as is there moves both.

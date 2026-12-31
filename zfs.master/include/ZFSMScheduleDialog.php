@@ -147,7 +147,7 @@ function zfsmScheduleDialogTakeOver($zdataset, $listed, $was, $after, $wait) {
 	$counts = zfsmTakeOverKeepCounts($zdataset, $row, $after, $listed['name']);
 	$counts = $counts !== null && $counts !== zfsmTakeOverKeepCounts($zdataset, $row, $was, $listed['name'])
 		&& zfsmWithDeadline($wait, function() use ($zdataset, $listed) { return zfsmTakeOverKeepWaits($zdataset, $listed); });
-	$keep = 'Snapshots to keep count the old Sanoid and Syncoid snapshots';
+	$keep = 'Snapshots to keep in the source count the old Sanoid and Syncoid snapshots';
 	if (!$moves) return $counts ? '. To have '.$keep.' too, open the Schedules of '.$zdataset.' again and press Take Over Again' : '';
 	return '. If Syncoid made a backup of '.$zdataset.', open its Schedules again and press Take Over Again before the first run, or that run may send everything again'
 		.($counts ? '. Take Over Again also has '.$keep : '');

@@ -51,17 +51,17 @@ function zfsmRepeatHtml(prefix, label, choices, start = {}, after = '') {
 		+'<p id="'+prefix+'-date-row" style="margin:.5em 0;display:none"><label style="display:block">Day:<select id="'+prefix+'-date" style="width:100%">'+dates+'</select></label></p>'
 		+'<p id="'+prefix+'-time-row" style="margin:.5em 0;display:none"><label style="display:block">Starts at (this server\'s time):<input id="'+prefix+'-time" type="time" value="'+esc(cron ? '00:00' : start.time || '00:00')+'" style="width:100%"></label></p>'
 		+'<p id="'+prefix+'-cron-row" style="margin:.5em 0;display:none"><label style="display:block">Cron line:<input id="'+prefix+'-cron" type="text" maxlength="255" style="width:100%" placeholder="*/15 * * * *" value="'+esc(cron ? start.time : '')+'" aria-describedby="'+prefix+'-cron-hint"></label>'
-		+zfsmHint(prefix+'-cron-hint', 'Minute, hour, day of the month, month and day of the week, as in the User Scripts plugin\'s Custom schedule: <code>*/15 * * * *</code> runs every 15 minutes.', 'custom-times')+'</p>';
+		+zfsmHint(prefix+'-cron-hint', 'Minute, hour, day of the month, month and day of the week, as in User Scripts\' Custom schedule: <code>*/15 * * * *</code> runs every 15 minutes.', 'custom-times')+'</p>';
 }
 
-// Snapshots to keep, then with copies Copy Keeps: Repeat's rows (zfsmRepeatSync shows them).
+// Snapshots to keep; with copies, those in the source, then those in the copy (Copy Keeps): Repeat's rows (zfsmRepeatSync shows them).
 function zfsmKeepRowsHtml(prefix, keep, copyKeeps, copies) {
 	const esc = zfsmEscape;
 	const style = 'margin:.5em 0;display:none';
-	return '<p id="'+prefix+'-keep-row" style="'+style+'"><label style="display:block">Snapshots to keep:<input id="'+prefix+'-keep" type="text" maxlength="40" style="width:100%" placeholder="all" value="'+esc(keep)+'" aria-describedby="'+prefix+'-keep-hint"></label>'
-		+zfsmHint(prefix+'-keep-hint', 'A number keeps the newest that many; 7d 4w 12m keep the newest of each of the last 7 days, 4 weeks and 12 months that have one. Empty keeps all.', 'snapshots-to-keep')+'</p>'
-		+(copies ? '<p id="'+prefix+'-copy-keeps-row" style="'+style+'"><label style="display:block">Copy Keeps:<input id="'+prefix+'-copy-keeps" type="text" maxlength="40" style="width:100%" placeholder="same as source" value="'+esc(copyKeeps)+'" aria-describedby="'+prefix+'-copy-keeps-hint"></label>'
-			+zfsmHint(prefix+'-copy-keeps-hint', 'Empty: the copy loses what Snapshots to keep removes here. Type all to keep every snapshot in it, or rules such as 30d 12m, which count every snapshot in it.', 'copy-keeps')+'</p>' : '');
+	return '<p id="'+prefix+'-keep-row" style="'+style+'"><label style="display:block">Snapshots to keep'+(copies ? ' in the source' : '')+':<input id="'+prefix+'-keep" type="text" maxlength="40" style="width:100%" placeholder="all" value="'+esc(keep)+'" aria-describedby="'+prefix+'-keep-hint"></label>'
+		+zfsmHint(prefix+'-keep-hint', '<code>10</code> keeps the newest 10; <code>7d 4w 12m</code> the newest of each of the last 7 days, 4 weeks and 12 months that have one. One snapshot can count for several. Empty keeps all.'+(copies ? ' Only those taken for copies, or taken over, count.' : ''), 'snapshots-to-keep')+'</p>'
+		+(copies ? '<p id="'+prefix+'-copy-keeps-row" style="'+style+'"><label style="display:block">Snapshots to keep in the copy:<input id="'+prefix+'-copy-keeps" type="text" maxlength="40" style="width:100%" placeholder="same as source" value="'+esc(copyKeeps)+'" aria-describedby="'+prefix+'-copy-keeps-hint"></label>'
+			+zfsmHint(prefix+'-copy-keeps-hint', 'Empty: loses what the rules above remove. <code>all</code> keeps every snapshot; <code>30d 12m</code> counts every one.', 'copy-keeps')+'</p>' : '');
 }
 
 // Repeat's choices that run, as [value, text], after a form's own first ones (Default and None, Once).

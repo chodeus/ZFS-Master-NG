@@ -1054,6 +1054,8 @@ fi
 
 if [ "$1" = "list" ] && contains_arg 'name,userrefs' "$@"; then
 	printf '%s@daily\t%s\n' "$last_arg" "${ZFSM_TEST_HOLDS:-0}"
+	# ZFSM_TEST_HELD_BELOW: a snapshot of a dataset below the one asked for, held.
+	case "${ZFSM_TEST_HELD_BELOW:-}" in "$last_arg"/*) printf '%s\t1\n' "$ZFSM_TEST_HELD_BELOW" ;; esac
 	exit 0
 fi
 

@@ -96,7 +96,7 @@ $wrong = array(
 	array('copies', null, 'gone', 'Nothing was saved: No server or host here is named gone'),
 	array('copies', null, 'bad name!', 'Nothing was saved: A server\'s name is '.ZFSM_REPLICA_NAME_RULE),
 	array('', null, 'nas', 'Nothing was saved: under Copy Under, name a dataset to hold them inside the area nas gives this server, such as backup'),
-	array('copies', 0, 'nas', 'Nothing was saved: leave Copy Keeps empty: what a copy on a server with ZFS Master NG keeps, its Keep Replicas decides'),
+	array('copies', 0, 'nas', 'Nothing was saved: leave Snapshots to keep in the copy empty: what a copy on a server with ZFS Master NG keeps, its Keep Replicas decides'),
 );
 same(array_column($wrong, 3), array_map(function($try) use ($cfg) { return zfsmScheduleCopiesSave($try[0], 'hourly', '', '', 1, $cfg, $try[1], $try[2])['why']; }, $wrong), 'what is wrong is said');
 same(null, $stored(), 'and nothing is saved');
@@ -311,7 +311,7 @@ $dialog = function($copies, $snapshots = 'default') use ($cfg) {
 $solo = function() use ($stored) { return array_values(array_filter($stored(), function($job) { return $job['dataset'] === 'tank/solo' && zfsmScheduleCopiesUnder($job); })); };
 $before = $stored();
 $reset();
-same(array('Nothing was saved: Replication: No server or host here is named gone', 'Nothing was saved: Replication: leave Copy Keeps empty: what a copy on a server with ZFS Master NG keeps, its Keep Replicas decides',
+same(array('Nothing was saved: Replication: No server or host here is named gone', 'Nothing was saved: Replication: leave Snapshots to keep in the copy empty: what a copy on a server with ZFS Master NG keeps, its Keep Replicas decides',
 	'Nothing was saved: Replication: under Copy Under, name a dataset to hold them inside the area nas gives this server, such as backup'),
 	array($dialog(array('server' => 'gone'))['why'], $dialog(array('copy_keeps' => 0))['why'], $dialog(array('under' => ''))['why']), 'what is wrong is said');
 same($before, $stored(), 'and nothing is saved');

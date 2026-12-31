@@ -1,5 +1,6 @@
 <?php
 // Keep's rules (Snapshots to keep, Copy Keeps, Keep Replicas): as saved, shown and said. ZFSMKeep.php applies them; loadConfig reads Keep Replicas.
+// Copy Keeps (copy_keeps) is what the pages call Snapshots to keep in the copy.
 require_once __DIR__.'/ZFSMHelpers.php';
 
 define('ZFSM_KEEP_MAX', 9999);

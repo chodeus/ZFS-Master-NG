@@ -319,7 +319,7 @@ switch ($check) {
 		if (!$row_has('Snapshot Time', '<select name="snap_utc">')) { fwrite(STDERR, "settings page lost the Snapshot Time row\n"); exit(1); }
 		// Markdown leaves Keep Replicas' pattern whole.
 		if (!$row_has('Keep Replicas', 'name="replica_keep" maxlength="40" pattern="[ \\t,]*([0-9]+[hdwmyHDWMY]?([ \\t,]+[0-9]+[hdwmyHDWMY]?)*[ \\t,]*)?" value="" placeholder="all">')) { fwrite(STDERR, "settings page lost the Keep Replicas row or its pattern\n"); exit(1); }
-		foreach (array('Snapshot Every Dataset' => '<select id="zfsm-snapsched-every">', 'Snapshots To Keep' => 'id="zfsm-snapsched-keep"', 'Replicate Every Dataset' => '<select id="zfsm-copysched-every">', 'Copy Under' => 'id="zfsm-copysched-under"', 'Copy Keeps' => 'id="zfsm-copysched-copy-keeps"',
+		foreach (array('Snapshot Every Dataset' => '<select id="zfsm-snapsched-every">', 'Snapshots To Keep' => 'id="zfsm-snapsched-keep"', 'Replicate Every Dataset' => '<select id="zfsm-copysched-every">', 'Copy Under' => 'id="zfsm-copysched-under"', 'Snapshots To Keep In The Source' => 'id="zfsm-copysched-keep"', 'Snapshots To Keep In The Copy' => 'id="zfsm-copysched-copy-keeps"',
 			'Copy Every Dataset to a Folder' => '<select id="zfsm-foldersched-every">', 'Server' => '<select id="zfsm-foldersched-server">', 'Folder' => '<input type="text" id="zfsm-foldersched-folder" maxlength="4095" placeholder="/mnt/disk1/backup" value="">',
 			'Copy' => '<select id="zfsm-foldersched-copy">',
 			'Versions To Keep' => '<input type="text" id="zfsm-foldersched-keep" maxlength="40" placeholder="all" value="">') as $label => $control) {
@@ -525,7 +525,7 @@ switch ($check) {
 		if (strpos($html, 'onclick="releaseSnapshot(') !== false) { fwrite(STDERR, "a snapshot with no hold offers to release one\n"); exit(1); }
 		if (strpos($html, '<td class="zfsm-snap-name" title="tank/data@daily" data-text="daily">daily</td>') === false) { fwrite(STDERR, "the opened dataset's own snapshot does not show its name alone, whole in its title\n"); exit(1); }
 		if (strpos($html, 'id="zfsm-snap-filter"') === false || strpos($html, 'ZFSMSnapshotList.js') === false) { fwrite(STDERR, "snapshot popup lost its filter box or list script\n"); exit(1); }
-		if (strpos($html, 'id="zfsm-hide-auto"') !== false) { fwrite(STDERR, "snapshot popup offers to hide automatic snapshots it does not have\n"); exit(1); }
+		if (strpos($html, 'id="zfsm-automatic"') !== false) { fwrite(STDERR, "snapshot popup offers to filter by automatic snapshots it does not have\n"); exit(1); }
 		if (strpos($html, '<a title="Browse files in this snapshot" href="/Main/Browse?dir=%2Fmnt%2Ftank%2Fdata%2F.zfs%2Fsnapshot%2Fdaily" target="_blank" rel="noopener">') === false) { fwrite(STDERR, "snapshot row does not open the snapshot in the file browser\n"); exit(1); }
 		if (strpos($html, 'onclick="diffSnapshot(') === false || strpos($html, 'ZFSMSnapshotDiff.js') === false) { fwrite(STDERR, "snapshot row does not offer its changes\n"); exit(1); }
 		if (strpos($html, '<a title="Preview: a copy you can look through or try, then discard" role="button" tabindex="0" onclick="previewSnapshot(&quot;tank\\/data@daily&quot;, false)"><i class="fa fa-eye"></i></a>') === false) { fwrite(STDERR, "a filesystem's snapshot does not offer Preview, or offers a child datasets box it has none for\n"); exit(1); }
@@ -734,7 +734,7 @@ switch ($check) {
 		require $docroot.'/plugins/zfs.master/frontend/ZFSMAdminDatasetSnaps.php';
 		$html = ob_get_clean();
 		if (strpos($html, 'data-snapshot="autosnap_2023-11-14_22:15:00_hourly" data-automatic="1"') === false) { fwrite(STDERR, "a Sanoid snapshot is not marked automatic\n"); exit(1); }
-		if (strpos($html, 'id="zfsm-hide-auto"') === false) { fwrite(STDERR, "snapshot popup does not offer to hide its Sanoid snapshot\n"); exit(1); }
+		if (strpos($html, 'id="zfsm-automatic"') === false) { fwrite(STDERR, "snapshot popup does not offer to filter by its Sanoid snapshot\n"); exit(1); }
 		break;
 
 	case 'snapshot_popup_stuck_zfs':

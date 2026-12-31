@@ -77,7 +77,7 @@ same(array(array('send -P -v -L -i tank/keep@k tank/keep@l'), array('receive -s 
 
 // The copy keeps that snapshot while the clone's copy is there, though Copy Keeps would remove it; the next one goes on it as before.
 same(0, $run('tank/data', 'b', 'backup/data'), 'tank/data@b is copied');
-same(array('', array('backup/data@a', 'backup/data@b')), array(zfsmKeepEvery('backup/data', '1', 'Keep Replicas', 'receive'), $names('backup/data', 'snapshot')), 'Keep Replicas 1 leaves a, with nothing to report');
+same(array('', array('backup/data@a', 'backup/data@b')), array(zfsmKeepEvery('backup/data', '1', 'Keep Replicas', '', 'receive'), $names('backup/data', 'snapshot')), 'Keep Replicas 1 leaves a, with nothing to report');
 // Another copy of tank/data, newer but without a: the one that holds it is found.
 same(0, $run('tank/data', 'b', 'backup/newer'), 'a second copy, of b alone');
 same('backup/data@a', zfsmReplicatePlan('tank/keep', 'k', 'backup/keep2')['origin'], 'the copy that holds a is the one used');

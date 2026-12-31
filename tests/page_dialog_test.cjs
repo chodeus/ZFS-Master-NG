@@ -860,8 +860,8 @@ async function confirm() {
       [['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], true, true, '00:00'], 'its days Monday first, all ticked, and a start time');
     const planned = posts.length;
     await repeat('hourly');
-    assert.deepEqual([rows(), posts.length, keep().labels[0].textContent.startsWith('Snapshots to keep:'), keep().placeholder], [[false, false, true, true, '', true], planned, true, 'all'], 'Every hour: Keep, empty for all, with no days or time, and no new plan, as Snapshot did not change');
-    assert.deepEqual([shown('zfsm-replicate-copy-keeps-row'), copyKeeps().labels[0].textContent.startsWith('Copy Keeps:'), copyKeeps().placeholder], [true, true, 'same as source'], 'and Copy Keeps, empty for the same as its source');
+    assert.deepEqual([rows(), posts.length, keep().labels[0].textContent.startsWith('Snapshots to keep in the source:'), keep().placeholder], [[false, false, true, true, '', true], planned, true, 'all'], 'Every hour: Keep, empty for all, with no days or time, and no new plan, as Snapshot did not change');
+    assert.deepEqual([shown('zfsm-replicate-copy-keeps-row'), copyKeeps().labels[0].textContent.startsWith('Snapshots to keep in the copy:'), copyKeeps().placeholder], [true, true, 'same as source'], 'and Copy Keeps, empty for the same as its source');
     assert.deepEqual([shown('zfsm-replicate-remake-row'), remake().checked], [true, false], 'and If the copy is gone, unticked');
     assert.equal(shown('zfsm-replicate-cron-row'), false, 'and no Cron line');
     const cronLine = () => window.document.getElementById('zfsm-replicate-cron');
@@ -977,7 +977,7 @@ async function confirm() {
     assert.equal(commands()[0], true, 'Default keeps the commands shown, as Replication repeats');
     assert.deepEqual([rows(), field('default').textContent], [[false, false, false, false, true, false], 'Default follows the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes.'], 'Default says what it follows');
     await pick('none');
-    assert.deepEqual([rows(), field('none').textContent], [[false, false, false, false, false, true], 'None: no scheduled snapshots of this dataset, or of those below it that follow it. A repeat set in Replicate still runs.'], 'None has no rows, and says what it stops');
+    assert.deepEqual([rows(), field('none').textContent], [[false, false, false, false, false, true], 'None: no scheduled snapshots of this dataset, or of those below that follow it. A repeat set in Replicate still runs.'], 'None has no rows, and says what it stops');
     field('commands-row').open = false;
     await pick('hourly');
     assert.deepEqual([rows(), visible('zfsm-schedules-cron-row')], [[false, false, true, true, false, false], false], 'Every hour has Keep and Note');
@@ -1016,7 +1016,7 @@ async function confirm() {
     await pickCopies('default');
     assert.deepEqual([copyRows(), copy('default').textContent], [[false, false, false, false, false, true, false], 'Default follows Replicate Every Dataset, under backup every hour at :30; it keeps all its snapshots.'], 'Default says what it follows');
     await pickCopies('none');
-    assert.deepEqual([copyRows(), copy('none').textContent], [[false, false, false, false, false, false, true], 'None: no scheduled copies of this dataset, or of those below it that follow it. A repeat set in Replicate still runs.'], 'None has no rows, and says what it stops');
+    assert.deepEqual([copyRows(), copy('none').textContent], [[false, false, false, false, false, false, true], 'None: no scheduled copies of this dataset, or of those below that follow it. A repeat set in Replicate still runs.'], 'None has no rows, and says what it stops');
     assert.equal(commands()[0], true, 'the commands stay with Snapshots\' repeat');
     await pick('default');
     assert.equal(commands()[0], false, 'and go when neither repeats');
@@ -1396,6 +1396,8 @@ async function confirm() {
     await schedules();
     assert.deepEqual([takeOverButton().textContent, takeOverButton().closest('[role=group]').getAttribute('aria-label'), window.document.getElementById(takeOverButton().getAttribute('aria-describedby')).textContent.startsWith('Use it after you set or change Replication. ')],
       ['Take Over Again', 'Replication', true], 'one taken over before offers it again under Replication, saying what for');
+    const keepsIn = window.document.getElementById('zfsm-copies-keep').closest('label').firstChild.textContent.replace(/:$/, '');
+    assert.ok(window.document.getElementById('zfsm-schedules-again-hint').textContent.includes('has '+keepsIn+' count the old'), 'by the label of the field that counts them: '+keepsIn);
     takeOverPreview = {can_proceed: true, again: true, below: '', datasets: ['tank/data'], read_only: '', copies: [], keep: 'Their 15 Sanoid and Syncoid snapshots join the Keep.', unset: '', moves: '', allow: [], plan: plan};
     takeOverButton().click();
     await settle();

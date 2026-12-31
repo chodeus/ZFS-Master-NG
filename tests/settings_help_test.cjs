@@ -54,9 +54,9 @@ assert.deepEqual([...labels].filter(([, by]) => by[0] === 'Add A Server').map(([
 // Each help under Schedules opens from the setting it is about, and no help is over 40 words.
 const section = [...$('#zfsm-snapsched-every').closest('details').find('blockquote.inline_help').get()];
 assert.deepEqual(section.map(help => [labels.get(help)[0] ?? null, words(help)]), [
-  ['Snapshot Every Dataset:', 'Snapshots every dataset in every'], ['Cron Line:', 'Five fields, as in the'], ['Snapshots To Keep:', 'A number keeps the newest'],
+  ['Snapshot Every Dataset:', 'Snapshots every dataset in every'], ['Cron Line:', 'Five fields, as in the'], ['Snapshots To Keep:', '10 keeps the newest 10;'],
   ['Leave Out:', 'Datasets at the top of'], ['Note:', 'Each snapshot this schedule takes'], ['Replicate Every Dataset:', 'Copies every dataset in every'], ['Copy Under:', 'The dataset the copies go'],
-  ['Cron Line:', 'Five fields, as in the'], ['Snapshots To Keep:', 'A number keeps the newest'], ['Copy Keeps:', 'What each copy keeps. Empty'],
+  ['Cron Line:', 'Five fields, as in the'], ['Snapshots To Keep In The Source:', 'Which of the snapshots taken'], ['Snapshots To Keep In The Copy:', 'What each copy keeps. Empty'],
   ['Leave Out:', 'Datasets at the top of'], ['Copy Every Dataset to a Folder:', 'Copies the files of every'], ['Folder:', 'A folder already there: under'],
   ['Copy:', 'Mirror: matches the dataset, but'], ['Cron Line:', 'Five fields, as in the'], ['Versions To Keep:', 'As Snapshots To Keep, counted'], ['Leave Out:', 'Datasets at the top of'],
   [null, 'Every schedule on this server,']], 'each Schedules help opens from its own setting');

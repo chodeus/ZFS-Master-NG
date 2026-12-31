@@ -262,7 +262,7 @@ $jobs(array());
 $setup();
 same('', $take()['error'], 'taken over before Replication was set');
 $gone();
-$counts = 'Snapshots to keep count the old Sanoid and Syncoid snapshots';
+$counts = 'Snapshots to keep in the source count the old Sanoid and Syncoid snapshots';
 $press = array();
 foreach (array(array(0, '03:00'), array('1', '03:00'), array('1', '04:00')) as list($keep, $time)) {
 	$saved = zfsmScheduleDialogSave('tank/data', $part('default'), array('keep' => $keep) + $part('days', $time, 'backup'), $cfg);

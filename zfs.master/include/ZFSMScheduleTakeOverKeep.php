@@ -120,7 +120,7 @@ function zfsmTakeOverKeepSaid($count, $owners, $runs, $marked) {
 	$stay = $one ? 'it stays' : 'they stay';
 	return 'Their '.$count.' Sanoid '.($one ? 'or Syncoid snapshot joins' : 'and Syncoid snapshots join').' the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes '
 		.($one ? 'it as it ages' : 'them as they age').' past its rules: '.implode('; ', $said).'.'.($untaken ? ' No snapshot schedule takes '.zfsmKeepFirst($untaken, ', ').' yet, so '.$stay.' until one does, or until a schedule copies it and you press Take Over Again.' : '')
-		.($all ? ' Snapshots to keep is empty in the schedule of '.(count($all) > 1 ? 'each of ' : '').zfsmKeepFirst($all, ', ').', so '.$stay.' until it is set.' : '')
+		.($all ? ' '.implode(' or ', array_unique(array_map(function($zdataset) use ($runs) { return zfsmScheduleKeepName($runs[$zdataset]); }, $all))).' is empty in the schedule of '.(count($all) > 1 ? 'each of ' : '').zfsmKeepFirst($all, ', ').', so '.$stay.' until it is set.' : '')
 		.($marked ? ' The newest of them on each copy here, and Syncoid\'s newest syncoid_ snapshot for each copy it made, get a bookmark first, so that copy can still take only the changes once they go.' : '');
 }
 

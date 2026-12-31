@@ -378,7 +378,7 @@ function zfsmScheduleWrong($job) {
 	if (is_string($cron)) $fix[] = 'under Cron line, '.$cron;
 	if ($job['minute'] < 0) $fix[] = 'set the time it starts at';
 	if ($job['days'] === array()) $fix[] = 'tick at least one day';
-	if (!zfsmKeepValid($job['keep'])) $fix[] = 'under Snapshots to keep, '.zfsmKeepFix();
+	if (!zfsmKeepValid($job['keep'])) $fix[] = 'under '.zfsmScheduleKeepName($job).', '.zfsmKeepFix();
 	$parts = array(zfsmScheduleCopyKeepsWrong($job), zfsmScheduleLeaveOutWrong($job), zfsmScheduleNoteWrong($job), zfsmScheduleCommandsWrong($job));
 	$fix = array_merge($fix, array_values(array_filter($parts, 'strlen')));
 	if (isset($job['replace']) && !zfsmScheduleCopyKept($job)) $fix[] = 'Replace a copy that no longer matches is only for a copy on this server or a host';

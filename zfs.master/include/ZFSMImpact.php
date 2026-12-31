@@ -52,9 +52,15 @@ function zfsmDatasetUsed($dataset) {
 	return ($result['code'] ?? 1) === 0 && ctype_digit($used) ? (float)$used : null;
 }
 
-// Why a destroy target can't be previewed; '' when it can.
+// Why a destroy target can't be previewed; '' when it can. One dataset, or snapshots: ds@a,b, each dataset's on its own line, all of one pool.
 function zfsmDestroyTargetRefusal($target) {
-	if (!zfsmValidDestroyTarget($target)) return 'Invalid dataset or snapshot name';
+	$targets = is_string($target) ? explode("\n", $target) : array('');
+	if (array_filter($targets, 'zfsmValidDestroyTarget') !== $targets) return 'Invalid dataset or snapshot name';
+	if (count($targets) > 1) {
+		$datasets = array_map(function($one) { return (string)strstr($one, '@', true); }, $targets);
+		if (in_array('', $datasets, true) || array_unique($datasets) !== $datasets) return 'Invalid list of snapshots';
+		if (zfsmCommonDataset($datasets) === '') return 'These snapshots are not all of one pool';
+	}
 	if (strpos($target, '@') === false && strpos($target, '/') === false) return 'A pool\'s root dataset cannot be destroyed here';
 	return '';
 }
@@ -136,39 +142,63 @@ function zfsmCopyBases($zdataset, $children) {
 	return $bases;
 }
 
-// $preview of deleting snapshots of $dataset with 'copy_base', the one of them a copy may build on (zfsmCopyBases); its error set when unread.
-function zfsmPreviewCopyBase($preview, $dataset) {
+// $preview of deleting snapshots of $dataset, or with $children of those below it too, with 'copy_bases', those a copy may build on (zfsmCopyBases);
+// its error set when unread.
+function zfsmPreviewCopyBases($preview, $dataset, $children) {
 	if ($preview['error'] !== '') return $preview;
-	$bases = zfsmCopyBases($dataset, false);
-	if ($bases === null) return array_merge($preview, array('error' => 'Unable to check whether this is the newest snapshot of a copy', 'can_proceed' => false, 'token' => ''));
-	$preview['copy_base'] = in_array($bases[$dataset] ?? '', $preview['objects'], true) ? $bases[$dataset] : '';
+	$bases = zfsmCopyBases($dataset, $children);
+	if ($bases === null) return array_merge($preview, array('error' => 'Unable to check whether this deletes the newest snapshot of a copy', 'can_proceed' => false, 'token' => ''));
+	$preview['copy_bases'] = array_values(array_intersect($bases, $preview['objects']));
 	return $preview;
 }
 
+// The dataset at or above each of $datasets, the lowest; '' when they are not all of one pool.
+function zfsmCommonDataset($datasets) {
+	$common = explode('/', array_shift($datasets));
+	foreach ($datasets as $dataset) {
+		$parts = explode('/', $dataset);
+		for ($same = 0; isset($common[$same], $parts[$same]) && $common[$same] === $parts[$same];) $same++;
+		$common = array_slice($common, 0, $same);
+	}
+	return implode('/', $common);
+}
+
+// The dry run of $target, one dataset or one's snapshots: what it would destroy and reclaim (null: unknown), the clones that made zfs refuse it, or why it failed.
+function zfsmDestroyDry($target, $force) {
+	$result = runProcess('zfs', array_merge(array('destroy', '-n', '-v', '-p'), $force ? array('-r') : array(), array($target)));
+	list($objects, $reclaim, $said) = zfsmDestroyDryRun($result['output'] ?? '');
+	$dry = array('objects' => $objects, 'reclaim' => $reclaim, 'clones' => array(), 'error' => '');
+	if (($result['code'] ?? 1) !== 0) {
+		$dry['clones'] = zfsmRefusedByClones($said);
+		if (!$dry['clones']) $dry['error'] = zfsmCommandError(array_merge($result, array('output' => implode("\n", $said))), 'ZFS refused the dry run');
+	} elseif (!$objects) $dry['error'] = 'ZFS reported nothing to destroy';
+	elseif ($reclaim === null) $dry['reclaim'] = zfsmDatasetUsed($target);
+	return $dry;
+}
+
+// The review of $target (zfsmDestroyTargetRefusal says which it takes); $recursive '1' takes what is below it too.
 function zfsmDestroyPreview($target, $recursive) {
-	$preview = array('objects' => array(), 'reclaim' => null, 'clones' => array(), 'held' => array(), 'automatic' => 0, 'boot_pool' => '', 'copy_base' => '', 'error' => '', 'can_proceed' => false, 'token' => '');
+	$preview = array('objects' => array(), 'reclaim' => null, 'clones' => array(), 'held' => array(), 'automatic' => 0, 'boot_pool' => '', 'copy_bases' => array(), 'error' => '', 'can_proceed' => false, 'token' => '');
 	// A snapshot needs none: its review stops at its clones, and the aside is a clone of the one a switch went to.
 	$preview['error'] = zfsmDestroyTargetRefusal($target) ?: (strpos($target, '@') === false ? zfsmSwitchDestroyWhy($target) : '');
 	if ($preview['error'] !== '') return $preview;
 	$force = (string)$recursive === '1';
-	$args = array('destroy', '-n', '-v', '-p');
-	if ($force) $args[] = '-r';
-	$args[] = $target;
-	$result = runProcess('zfs', $args);
-	list($preview['objects'], $preview['reclaim'], $said) = zfsmDestroyDryRun($result['output'] ?? '');
-	if (($result['code'] ?? 1) !== 0) {
-		$preview['clones'] = zfsmRefusedByClones($said);
-		if (!$preview['clones']) $preview['error'] = zfsmCommandError(array_merge($result, array('output' => implode("\n", $said))), 'ZFS refused the dry run');
-		return $preview;
+	$targets = explode("\n", $target);
+	$reclaims = array();
+	foreach ($targets as $one) {
+		$dry = zfsmDestroyDry($one, $force);
+		if ($dry['error'] !== '') return array_merge($preview, array('error' => count($targets) > 1 ? 'The dry run of '.strstr($one, '@', true).' failed: '.$dry['error'] : $dry['error']));
+		$preview['objects'] = array_merge($preview['objects'], $dry['objects']);
+		$preview['clones'] = array_values(array_unique(array_merge($preview['clones'], $dry['clones'])));
+		$reclaims[] = $dry['reclaim'];
 	}
-	if (!$preview['objects']) {
-		$preview['error'] = 'ZFS reported nothing to destroy';
-		return $preview;
-	}
-	if ($preview['reclaim'] === null) $preview['reclaim'] = zfsmDatasetUsed($target);
+	// One dataset's clones block them all: the others' snapshots alone would read as all this deletes.
+	if ($preview['clones']) return array_merge($preview, array('objects' => array()));
+	$preview['reclaim'] = in_array(null, $reclaims, true) ? null : array_sum($reclaims);
+	$dataset = zfsmCommonDataset(array_map(function($one) { return explode('@', $one, 2)[0]; }, $targets));
 	// A leaf lists the same with or without force, but force also unmounts: the mode is part of what was reviewed.
-	$preview = zfsmPreviewFinish($preview, $target, $force ? 'force' : 'plain', $preview['objects'], explode('@', $target, 2)[0]);
-	return strpos($target, '@') === false ? $preview : zfsmPreviewCopyBase($preview, explode('@', $target, 2)[0]);
+	$preview = zfsmPreviewFinish($preview, $target, $force ? 'force' : 'plain', $preview['objects'], $dataset);
+	return strpos($target, '@') === false ? $preview : zfsmPreviewCopyBases($preview, $dataset, count($targets) > 1);
 }
 
 // zfsmDestroyPreview with what the dialog offers to stop (zfsmStopsOffer), as it uses the dataset or one below it; in 'users' who does when something that
@@ -271,11 +301,14 @@ function zfsmDestroyGone($dataset, $objects) {
 	return $gone ? array('Destroyed before it failed' => zfsmKeepFirst($gone, ', ', 10)) : array();
 }
 
-// Snapshots only (ds@a or ds@a,b): the route's gate assumes no dataset can be destroyed through it.
+// Snapshots only (ds@a or ds@a,b, each dataset's on its own line): the route's gate assumes no dataset can be destroyed through it. zfs deletes
+// one dataset's all or none; when it refuses one's, the others' still go.
 function zfsmDeleteSnapshotsReviewed($snapshots, $recursive, $token) {
 	$refusal = zfsmReviewRefusal(zfsmDestroyPreview($snapshots, $recursive), $token, 'The snapshots this would delete have changed since you reviewed them. Nothing was deleted; please review them again.');
-	if ($refusal !== '') return zfsmFailure($snapshots, $refusal);
-	return zfsmExplainBusy(deleteDatasetSnapshot($snapshots, $recursive), explode('@', $snapshots, 2)[0], false);
+	$targets = explode("\n", $snapshots);
+	if ($refusal !== '') return zfsmFailure(count($targets) > 1 ? 'Snapshots of '.count($targets).' datasets' : $snapshots, $refusal);
+	$answers = array_map(function($one) use ($recursive) { return zfsmExplainBusy(deleteDatasetSnapshot($one, $recursive), explode('@', $one, 2)[0], false); }, $targets);
+	return array_replace_recursive(...$answers);
 }
 
 function zfsmUnescapeMount($field) {
