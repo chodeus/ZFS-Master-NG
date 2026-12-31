@@ -152,7 +152,7 @@ assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'full', siz
   /^<p[^>]*>b\/d already holds t\/d@&lt;b&gt;, which is newer than t\/d@a\. It is renamed to /, 'one only ahead of the snapshot says that instead, escaped');
 assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'resume', size: 0, raw: false}), /Carries on from where the last run to this copy stopped, about 0 B\./);
 // Sends: the snapshots since the last copy go first, the plan's size is only the first one's; those left out for their name; and a copy that has the newest.
-const sending = plan => context.zfsmReplicatePlanHtml({can_proceed: true, size: 2048, raw: false, ...plan}).match(/<p[^>]*>[^<]*<\/p>/g).slice(0, -1).map(line => line.replace(/<[^>]+>/g, ''));
+const sending = plan => Array.from(context.zfsmReplicatePlanHtml({can_proceed: true, size: 2048, raw: false, ...plan}).matchAll(/<p[^>]*>([^<]*)<\/p>/g), line => line[1]).slice(0, -1);
 assert.deepEqual([{mode: 'incremental', since: 'a', base: 't/d@a', snapshot: 'b', own: 'n'}, {mode: 'full', snapshot: 'b', own: null, twins: ['x<y', 'z']}, {mode: 'incremental', since: 'a', base: 't/d@a', snapshot: null, own: null, twins: []}, {mode: 'resume', snapshot: 'b', own: 'n'}].map(sending),
   [['Sends only the changes since a.', 'Every snapshot since then that the copy is to keep goes before the new one, oldest to newest.'],
     ['The first replication sends everything.', 'Every snapshot that the copy is to keep goes before the new one, oldest to newest.', 'Left out, as the copy has another snapshot of that name: x&lt;y, z.'],
