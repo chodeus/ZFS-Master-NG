@@ -664,8 +664,8 @@ const keepButtons = execFileSync('php', ['-n', '-r', 'function publish($c, $m) {
       'and its answer then closes it, shows the list and clears the line under it');
   }
   await open(1);
-  assert.deepEqual([popup().querySelector('.swal2-html-container p').textContent, field('keep').value, field('copy-keeps')], ['Copied to data on server nas, on the cron line 15 4 * * 1.', '3', null],
-    'one on a server has no Copy Keeps');
+  assert.deepEqual([popup().querySelector('.swal2-html-container p').textContent, field('keep').value, field('keep').labels[0].firstChild.textContent, field('copy-keeps-row').style.display],
+    ['Copied to data on server nas, on the cron line 15 4 * * 1.', '3', 'Snapshots to keep in the source:', 'none'], 'one on a server has its Keep, named as a refusal names it, and no row for the copy');
   const remote = await save();
   assert.deepEqual({...remote.data}, {cmd: 'schedulerepeat', id: '0b0b0b0b', when: 'on the cron line 15 4 * * 1', every: 'cron', time: '15 4 * * 1', days: '1,2,3,4,5,6,0', keep: '3', copy_keeps: ''}, 'and sends it empty');
   remote.done({schedules_html: 'saved'});

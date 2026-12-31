@@ -977,7 +977,7 @@ async function confirm() {
     assert.equal(commands()[0], true, 'Default keeps the commands shown, as Replication repeats');
     assert.deepEqual([rows(), field('default').textContent], [[false, false, false, false, true, false], 'Default follows the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes.'], 'Default says what it follows');
     await pick('none');
-    assert.deepEqual([rows(), field('none').textContent], [[false, false, false, false, false, true], 'None: no scheduled snapshots of this dataset, or of those below it that follow it. A repeat set in Replicate still runs.'], 'None has no rows, and says what it stops');
+    assert.deepEqual([rows(), field('none').textContent], [[false, false, false, false, false, true], 'None: no scheduled snapshots of this dataset, or of those below that follow it. A repeat set in Replicate still runs.'], 'None has no rows, and says what it stops');
     field('commands-row').open = false;
     await pick('hourly');
     assert.deepEqual([rows(), visible('zfsm-schedules-cron-row')], [[false, false, true, true, false, false], false], 'Every hour has Keep and Note');
@@ -1016,7 +1016,7 @@ async function confirm() {
     await pickCopies('default');
     assert.deepEqual([copyRows(), copy('default').textContent], [[false, false, false, false, false, true, false], 'Default follows Replicate Every Dataset, under backup every hour at :30; it keeps all its snapshots.'], 'Default says what it follows');
     await pickCopies('none');
-    assert.deepEqual([copyRows(), copy('none').textContent], [[false, false, false, false, false, false, true], 'None: no scheduled copies of this dataset, or of those below it that follow it. A repeat set in Replicate still runs.'], 'None has no rows, and says what it stops');
+    assert.deepEqual([copyRows(), copy('none').textContent], [[false, false, false, false, false, false, true], 'None: no scheduled copies of this dataset, or of those below that follow it. A repeat set in Replicate still runs.'], 'None has no rows, and says what it stops');
     assert.equal(commands()[0], true, 'the commands stay with Snapshots\' repeat');
     await pick('default');
     assert.equal(commands()[0], false, 'and go when neither repeats');

@@ -187,13 +187,14 @@ function zfsmDestroyPreview($target, $recursive) {
 	$reclaims = array();
 	foreach ($targets as $one) {
 		$dry = zfsmDestroyDry($one, $force);
-		if ($dry['error'] !== '') return array_merge($preview, array('error' => count($targets) > 1 ? strstr($one, '@', true).': '.$dry['error'] : $dry['error']));
+		if ($dry['error'] !== '') return array_merge($preview, array('error' => count($targets) > 1 ? 'The dry run of '.strstr($one, '@', true).' failed: '.$dry['error'] : $dry['error']));
 		$preview['objects'] = array_merge($preview['objects'], $dry['objects']);
 		$preview['clones'] = array_values(array_unique(array_merge($preview['clones'], $dry['clones'])));
 		$reclaims[] = $dry['reclaim'];
 	}
+	// One dataset's clones block them all: the others' snapshots alone would read as all this deletes.
+	if ($preview['clones']) return array_merge($preview, array('objects' => array()));
 	$preview['reclaim'] = in_array(null, $reclaims, true) ? null : array_sum($reclaims);
-	if ($preview['clones']) return $preview;
 	$dataset = zfsmCommonDataset(array_map(function($one) { return explode('@', $one, 2)[0]; }, $targets));
 	// A leaf lists the same with or without force, but force also unmounts: the mode is part of what was reviewed.
 	$preview = zfsmPreviewFinish($preview, $target, $force ? 'force' : 'plain', $preview['objects'], $dataset);

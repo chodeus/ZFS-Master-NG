@@ -302,6 +302,7 @@ $log_lines = array(
 	'ZFS Master NG dataset inventory failed for otherpool: zfs timed out',
 	$action('ZFS Snapshot Destroy', 'tank/CanaryDs One@CanaryA,CanaryB,CanaryC'),
 	$action('ZFS Snapshot Destroy', 'Snapshots of 2 datasets', 'The snapshots this would delete have changed since you reviewed them'),
+	$action('ZFS Snapshot Destroy', 'Snapshots of 3 datasets', 'The dry run of tank/CanaryDryGone failed: ZFS reported nothing to destroy'),
 	$action('ZFS Dataset Destroy', 'tank/Canary Gone finished movies'),
 	'Replication of exportedpool/CanaryVol@CanaryA to exportedpool/CanaryCopy (in full) started: zfs send -P -v -L exportedpool/CanaryVol@CanaryA | zfs receive -s -u -o volmode=none exportedpool/CanaryCopy',
 	'Replication of tank/CanaryDs One@CanarySnapA to tank/CanaryCopy (carried on from where it stopped) started: zfs send -P -v -t '.$resume.' | zfs receive -s tank/CanaryCopy',
@@ -755,6 +756,7 @@ has("ZFS Master NG dataset inventory failed for otherpool: zfs timed out\n", $lo
 has('ssh: connect to host '.$token('canarynas').' port 22: Connection refused, as '.$token('root@canaryhost:backup/CanaryRemote')."\n", $log, 'this server\'s name as Unraid has it is a token; another server, its user and its dataset are one token, the one they have as a property\'s value');
 has("ZFS Snapshot Destroy: tank/$ds@".$token('CanaryA').','.$token('CanaryB').','.$token('CanaryC')." succeeded\n", $log, 'each snapshot of a list is a token');
 has("ZFS Snapshot Destroy: Snapshots of 2 datasets failed: The snapshots this would delete have changed since you reviewed them\n", $log, 'several datasets\' refusal names none');
+has('ZFS Snapshot Destroy: Snapshots of 3 datasets failed: The dry run of tank/'.$token('CanaryDryGone')." failed: ZFS reported nothing to destroy\n", $log, 'or the one whose dry run failed, with why');
 $exported = 'exportedpool/'.$token('CanaryVol').'@'.zfsmDiagToken('CanaryA');
 has("Replication of $exported to exportedpool/".$token('CanaryCopy')." (in full) started: zfs send -P -v -L $exported | zfs receive -s -u -o volmode=none exportedpool/".zfsmDiagToken('CanaryCopy')."\n", $log, 'a pool nothing lists is known once a log line names its dataset, in the command the line repeats too');
 has(' started: zfs send -P -v -t (a resume token, left out) | zfs receive -s tank/'.zfsmDiagToken('CanaryCopy')."\n", $log, 'a resume token is left out');

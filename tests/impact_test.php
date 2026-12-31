@@ -122,9 +122,9 @@ env(array('ZFSM_TEST_HOLDS' => '1'));
 same(array(array('tank/data@daily'), false), array(zfsmDestroyPreview($several, 0)['held'], zfsmDestroyPreview($several, 0)['can_proceed']), 'a hold in one blocks all');
 env(array('ZFSM_TEST_HOLDS' => '0', 'ZFSM_TEST_CLONE' => 'tank/data@a'));
 $cloned = zfsmDestroyPreview("tank/data@a\ntank/data/child@a", 0);
-same(array(array('tank/clone'), false, ''), array($cloned['clones'], $cloned['can_proceed'], $cloned['token']), 'so does a clone, whichever has it');
+same(array(array('tank/clone'), array(), false, ''), array($cloned['clones'], $cloned['objects'], $cloned['can_proceed'], $cloned['token']), 'so does a clone, whichever has it, and the others\' snapshots are not said to be all it deletes');
 env(array('ZFSM_TEST_CLONE' => '', 'ZFSM_TEST_DESTROY_REFUSED' => '1'));
-same(0, strpos(zfsmDestroyPreview($several, 0)['error'], "tank/data: cannot destroy 'tank/data@a,daily'"), 'a dry run that fails says whose');
+same(0, strpos(zfsmDestroyPreview($several, 0)['error'], "The dry run of tank/data failed: cannot destroy 'tank/data@a,daily'"), 'a dry run that fails says whose');
 env(array('ZFSM_TEST_DESTROY_REFUSED' => '0'));
 @unlink($log);
 same(array('Snapshots of 2 datasets' => 'The snapshots this would delete have changed since you reviewed them. Nothing was deleted; please review them again.'), zfsmDeleteSnapshotsReviewed($several, 0, $bulk['token'])['failed'],

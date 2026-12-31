@@ -301,7 +301,7 @@ _(Snapshots To Keep)_:
 : <input type="text" id="zfsm-snapsched-keep" maxlength="40" placeholder="all" value="<?=zfsmHtml(zfsmKeepField($zfsm_snapsched['keep']))?>">
 
 :zc_settings_snapsched_keep_plug:
-> `10` keeps the newest 10; `7d 4w 12m` the newest of each of the last 7 days, 4 weeks and 12 months. One snapshot can count for several. Empty keeps all. [Snapshots to keep](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#snapshots-to-keep)
+> `10` keeps the newest 10; `7d 4w 12m` the newest of each of the last 7 days, 4 weeks and 12 months that have one. One snapshot can count for several. Empty keeps all. [Snapshots to keep](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#snapshots-to-keep)
 :end
 
 _(Leave Out)_:
@@ -369,7 +369,7 @@ _(Snapshots To Keep In The Source)_:
 : <input type="text" id="zfsm-copysched-keep" maxlength="40" placeholder="all" value="<?=zfsmHtml(zfsmKeepField($zfsm_copysched['keep']))?>">
 
 :zc_settings_copysched_keep_plug:
-> Which of the snapshots taken for the copies stay in each dataset, by the rules of **Snapshots To Keep**, such as `24 7d 4w 12m`. Empty keeps all. [Snapshots to keep](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#snapshots-to-keep)
+> Which of the snapshots taken for the copies, or taken over, stay in each dataset, by the rules of **Snapshots To Keep**, such as `24 7d 4w 12m`. Empty keeps all. [Snapshots to keep](https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#snapshots-to-keep)
 :end
 
 _(Snapshots To Keep In The Copy)_:
@@ -725,7 +725,7 @@ function zfsmScheduleEdit(button) {
 		});
 	});
 }
-// Edit of a repeat set in Replicate, from its button's data (zfsmScheduleRepeatButton); one on a trusted server has no Copy Keeps.
+// Edit of a repeat set in Replicate, from its button's data (zfsmScheduleRepeatButton); one on a trusted server hides Snapshots to keep in the copy.
 // Open until its answer lands; a refusal shows in it, with what was typed; one saved whose crontab was not rebuilt says so under the list.
 function zfsmScheduleRepeatDialog(button) {
 	var data = button.dataset, esc = zfsmEscape, copies = 'copyKeeps' in data;
@@ -734,10 +734,10 @@ function zfsmScheduleRepeatDialog(button) {
 		title: '<strong>Edit Schedule<br>' + esc(data.dataset) + '</strong>',
 		html: '<div style="text-align:left"><p style="margin:.2em 0 .8em">Copied to ' + esc(data.to) + ', ' + esc(data.when) + '.</p>'
 			+ zfsmRepeatHtml('zfsm-change', 'Repeat:', zfsmRepeatChoicesThatRun(), {every: data.every, time: data.time, days: data.days.split(',').map(Number), date: Number(data.date)})
-			+ zfsmKeepRowsHtml('zfsm-change', data.keep, data.copyKeeps, copies) + '</div>',
+			+ zfsmKeepRowsHtml('zfsm-change', data.keep, data.copyKeeps || '', true) + '</div>',
 		didOpen: function(popup) {
-			popup.querySelector('#zfsm-change-every').addEventListener('change', function() { zfsmRepeatSync(popup, 'zfsm-change'); });
-			zfsmRepeatSync(popup, 'zfsm-change');
+			popup.querySelector('#zfsm-change-every').addEventListener('change', function() { zfsmRepeatSync(popup, 'zfsm-change', copies); });
+			zfsmRepeatSync(popup, 'zfsm-change', copies);
 		},
 		showCancelButton: true, confirmButtonText: 'Save', focusConfirm: false, showLoaderOnConfirm: true, allowEscapeKey: idle, allowOutsideClick: idle,
 		preConfirm: function() {
