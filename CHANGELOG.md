@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+- fix: folder actions refuse a link, and Rewrite Files counts and reports truthfully (#267)
+- feat: Rewrite Files lists every file it could not rewrite, and says how much space was free before and after (#269)
+- feat: Rewrite Files shows how much is done and about how long is left (#270)
+- feat: Rewrite Files on a folder (#271)
+- fix: Convert to Dataset refuses a folder that is in use, and names what uses it (#272)
+- fix: Convert to Dataset leaves the folder in place until its copy is checked (#273)
+- fix: Take Over can be used again once Replication is set, and says first when a copy would stay behind (#274)
+- fix: a Destroy or Lock that fails no longer costs snapshots or leaves datasets unmounted (#275)
+- feat: Convert to Dataset can stop the containers that use a folder, and starts them again (#276)
+- feat: Convert New Folders in a dataset's Schedules (#277)
+- feat: Convert New Folders can leave folders out, and stops a shared container once (#278)
+- feat: Convert to Dataset can shut down the VMs that use a folder, and starts them again (#279)
+- feat: Convert New Folders can shut down VMs, and a disk open for iSCSI counts as in use (#280)
+- feat: Rollback says what uses the dataset, and can stop its containers and VMs and start them again (#281)
+- feat: Switch, Switch Back and Make Permanent can stop the containers and VMs that use the dataset, and start them again (#282)
+- feat: Lock and Destroy can stop the containers and VMs that use the dataset (#283)
+- fix: Take Over Again has Snapshots to keep count the old Sanoid and Syncoid snapshots (#284)
+- feat: Delete takes snapshots of several datasets, and Snapshots to keep says what it counts (#285)
+- feat: a copy schedule can send every snapshot since the last copy, or only the newest one there (#286)
+- feat: Sends picks what each run of a copy schedule gives the copy (#287)
+- refactor: who uses a dataset or folder has its own file, ZFSMUsers.php (#288)
+- feat: a copy schedule that sends the newest snapshot takes datasets with Sanoid or Syncoid snapshots (#289)
+
 ## 2026.12.29.1 (beta)
 
 - Fixed: In Settings on a phone, This Server's Host Key and long server names stay inside their section
