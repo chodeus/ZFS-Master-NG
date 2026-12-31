@@ -304,11 +304,11 @@ same(array(array('before' => 'x'), array()), array_map(function($sends) use ($jo
 // A dataset with Sanoid's or Syncoid's snapshots: 'newest' takes none for Syncoid to copy, so it sends the newest, theirs too; the others leave it out until taken over.
 $daily = 'autosnap_2026-12-01_00:00:00_daily';
 $theirs = array('tank/data@a', 'tank/data@'.$daily);
-$skips = 'tank/data has Sanoid or Syncoid snapshots. Scheduled snapshots skip it, and so do copies unless Sends is The newest snapshot';
+$skips = 'tank/data has Sanoid or Syncoid snapshots. Scheduled snapshots and folder copies skip it, and so does Replication unless its Sends is The newest snapshot';
 foreach (array('', 'all') as $sends) {
 	$fresh($sends, array(), $theirs);
 	$made = $run();
-	same(array(1, array(), 0, array('warning: Replication of tank/data to backup/data not started: '.$skips.'. Remove its schedule in Settings.')), array($made['code'], $made['sent'], $made['took'], $made['told']), 'a repeat with Sends "'.$sends.'" skips it');
+	same(array(1, array(), 0, array('warning: Replication of tank/data to backup/data not started: '.$skips.'. Take it over in its Schedules, or remove its schedule in Settings.')), array($made['code'], $made['sent'], $made['took'], $made['told']), 'a repeat with Sends "'.$sends.'" skips it');
 }
 $fresh('newest', array(), $theirs);
 $made = $run();
@@ -387,16 +387,26 @@ $until = function($sends) use ($job) { return zfsmScheduleSkippedUntil(zfsmSched
 $lifted = 'tank/data no longer has Sanoid or Syncoid snapshots (or is taken over)';
 same(array($lifted, '', $lifted), array($until('all'), $until('newest'), $until('')), 'two schedules of one dataset');
 
-// Schedules' Save says what still skips it: every run, the snapshots alone, or nothing.
-$waits = function($snapshots, $sends, $props = '') use (&$cfg, $theirs, $fresh, $work) {
+// Schedules' Save says what still skips it, and that newest copies new there send all again beside Syncoid's. $jobs: what is saved before.
+$waits = function($snapshots, $sends, $props = '', $jobs = array()) use (&$cfg, $theirs, $fresh, $work) {
 	$fresh('', array(), $theirs);
 	file_put_contents($work.'/pool/props', $props, FILE_APPEND);
-	file_put_contents(zfsmScheduleFile(), '[]');
+	file_put_contents(zfsmScheduleFile(), json_encode($jobs));
 	$part = function($every, $under = '', $sends = '') { return array('every' => $every, 'time' => '', 'days' => '', 'keep' => 0, 'note' => '', 'copy_keeps' => null, 'under' => $under, 'server' => '', 'sends' => $sends); };
 	$answer = zfsmScheduleDialogSave('tank/data', $part($snapshots), $part('hourly', 'backup', $sends), $cfg);
-	return array($answer['saved'], preg_match('/\. ([A-Za-z ]+) skip tank\/data until you take it over\. Open its Schedules again and press Take Over$/D', $answer['said'], $found) ? $found[1] : '', preg_match('/a copy of each of (\d+) dataset/', $answer['said'], $found) ? $found[1] : '');
+	return array($answer['saved'], preg_match('/\(tank\/data and below\) under backup[^.]*\.? ?(.*)$/D', $answer['said'], $found) ? $found[1] : $answer['said'].$answer['why'], preg_match('/a copy of each of (\d+) dataset/', $answer['said'], $found) ? $found[1] : '');
 };
-same(array(array(true, 'Runs', '0'), array(true, 'Runs', '0'), array(true, 'Scheduled snapshots', '1'), array(true, '', '1')), array($waits('default', 'all'), $waits('hourly', ''), $waits('hourly', 'newest'), $waits('default', 'newest')), 'Save');
+$press = 'pen its Schedules again and press Take Over';
+$until = function($what) { return $what.' skip tank/data until you take it over. '; };
+$first = 'If you stopped Syncoid and it made a backup of tank/data, o'.$press.' before the first run, or that run may send everything again';
+same(array(array(true, $until('Runs').'O'.$press, '0'), array(true, $until('Runs').'O'.$press, '0'), array(true, $until('Scheduled snapshots').$first, '1'), array(true, $first, '1')),
+	array($waits('default', 'all'), $waits('hourly', ''), $waits('hourly', 'newest'), $waits('default', 'newest')), 'Save');
+$under = array('id' => '0b0b0b0b', 'every' => 'hourly', 'minute' => 7) + zfsmScheduleSendsSet(array('dest' => 'backup/') + $job, 'newest');
+$folder = array('id' => '0c0c0c0c') + zfsmScheduleFolderRecord('tank/data', 'hourly', '/mnt/user/copies', '', '', 'versions', 0);
+same(array($until('Scheduled snapshots').'O'.$press, $first, $first, $until('Folder copies').$first, $until('Scheduled snapshots and folder copies').$first),
+	array_map(function($of) { return $of[1]; }, array($waits('hourly', 'newest', '', array($under)), $waits('default', 'newest', '', array(array_diff_key($under, array('sends' => 0)))), $waits('default', 'newest', '', array(array('dest' => 'usb/') + $under)),
+		$waits('default', 'newest', '', array($folder)), $waits('hourly', 'newest', '', array($folder)))),
+	'Save beside copies that went there already, that took a snapshot, that went elsewhere, and beside folder copies');
 foreach (array('ZFSM_TEST_NAMES_FAIL' => '', 'ZFSM_TEST_SINCE_FAIL' => "tank/data\tzfs.master:takeover\t1700000000\n") as $fail => $props) {
 	putenv($fail.'=1');
 	same(array(false, true), array($waits('default', 'all', $props)[0], $waits('default', 'newest', $props)[0]), 'Save with '.$fail);

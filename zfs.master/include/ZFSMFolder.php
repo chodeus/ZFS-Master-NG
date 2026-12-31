@@ -237,8 +237,7 @@ function zfsmFolderNone($job, $listed, $unread) {
 	if ($unread !== '') return array($not.'the datasets could not be read: '.$unread, true);
 	if ($job['dataset'] === '') return array($not.'no pool has a dataset it copies', null);
 	if (!isset(zfsmScheduleListed($listed)[0][explode('/', $job['dataset'])[0]])) return array($not.'its pool is not imported', null);
-	$fix = zfsmTakeOverLiftsListed($job['dataset'], $listed) ? 'Take it over in its Schedules, or remove' : 'Remove';
-	return array($not.zfsmScheduleSnapshotNot($job['dataset'], $listed).'. '.$fix.' its schedule in Settings', true);
+	return array($not.zfsmScheduleSnapshotNot($job['dataset'], $listed).'. '.zfsmTakeOverFix(zfsmTakeOverLiftsListed($job['dataset'], $listed)), true);
 }
 
 // What a run of $job does with $pools (zfsmScheduleCovered) of $rows: those left out and why (zfsmFolderLeft), those it would copy, by name so a

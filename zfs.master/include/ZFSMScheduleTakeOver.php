@@ -18,6 +18,11 @@ function zfsmTakeOverLiftsListed($zdataset, $listed) {
 	return $row !== null && zfsmTakeOverLifts($zdataset, $row);
 }
 
+// What to do about a dataset's own schedule whose runs skip it, as its run says it; $lifts: zfsmTakeOverLifts of it.
+function zfsmTakeOverFix($lifts) {
+	return ($lifts ? 'Take it over in its Schedules, or remove' : 'Remove').' its schedule in Settings';
+}
+
 // Whether $zdataset, listed as $row (zfsmScheduleListed), was taken over, itself or with one above it, and nothing leaves it out now.
 function zfsmTakeOverTaken($zdataset, $row) {
 	return $row[5] && zfsmScheduleSkipped($zdataset, $row) === '';
@@ -26,13 +31,13 @@ function zfsmTakeOverTaken($zdataset, $row) {
 // Whether Schedules offers Take Over again for $zdataset, listed as $row: it was taken over and a schedule copies it, so a copy Syncoid made may have
 // stayed behind, or its snapshots in another Keep.
 function zfsmTakeOverOffered($zdataset, $row, $jobs, $name) {
-	return zfsmTakeOverTaken($zdataset, $row) && zfsmTakeOverKeepOwner($zdataset, $row, $jobs, $name) !== null;
+	return zfsmTakeOverTaken($zdataset, $row) && zfsmTakeOverCopiers($zdataset, $row, $jobs, $name) !== array();
 }
 
-// Where $jobs copy $zdataset, listed as $row, with a snapshot named $name: array(server, where) when it was taken over and goes here or to a ZFS host, where a copy
-// Syncoid made may have stayed behind; null otherwise.
-function zfsmTakeOverAgain($zdataset, $row, $jobs, $name) {
-	$job = zfsmTakeOverTaken($zdataset, $row) ? zfsmScheduleFollowed($zdataset, $jobs, 'zfsmScheduleCopiesUnder') : null;
+// Where $jobs copy $zdataset, listed as $row, once taken over, with a snapshot named $name: array(server, where) when that is here or on a ZFS host,
+// where Take Over can move a copy Syncoid made; null otherwise.
+function zfsmTakeOverTo($zdataset, $row, $jobs, $name) {
+	$job = zfsmScheduleFollowed($zdataset, $jobs, 'zfsmScheduleCopiesUnder');
 	$place = $job === null ? null : zfsmTakeOverMovePlace($zdataset, $row, $jobs, $name, $job['server']);
 	return is_array($place) && ($job['server'] === '' || zfsmScheduleCopiesHost($job) === true) ? array($job['server'], $place[0]) : null;
 }

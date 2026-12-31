@@ -1,6 +1,6 @@
 <?php
 // Take Over's leftovers (include/ZFSMScheduleTakeOver.php): Sanoid's and Syncoid's snapshots of each dataset it marks get the Keep tag of the
-// schedule that copies it, else of the snapshot schedules, so that schedule's Keep (ZFSMKeep.php) removes them as they age past its rules once it runs.
+// copy schedule that takes snapshots of it, else of the snapshot schedules, so that schedule's Keep (ZFSMKeep.php) removes them as they age past its rules once it runs.
 
 // Of $datasets, listed as $rows in $listed (zfsmScheduleCoverRead), each => array(the Keep tag its Sanoid and Syncoid snapshots get, those
 // snapshots, those of them to bookmark: $held's (zfsmTakeOverHeld) and Syncoid's newest, whether that Keep has rules), and the review's words; why not when the schedules can't be read.
@@ -89,14 +89,19 @@ function zfsmTakeOverSyncoidNewest($snapshots) {
 	return array_values($newest);
 }
 
-// The schedule of $jobs whose Keep counts the leftovers of $zdataset, listed as $row, once taken over: the copies job it follows when that
-// takes it, else a repeat of it, its own into that job's place first (zfsmScheduleCopiesOwnRepeat); null for the snapshot schedules.
-function zfsmTakeOverKeepOwner($zdataset, $row, $jobs, $name) {
+// The schedules of $jobs that copy $zdataset, listed as $row, once taken over: the copies job it follows when that takes it, then the repeats
+// of it, its own into that job's place first (zfsmScheduleCopiesOwnRepeat).
+function zfsmTakeOverCopiers($zdataset, $row, $jobs, $name) {
 	$job = zfsmScheduleFollowed($zdataset, $jobs, 'zfsmScheduleCopiesUnder');
-	if ($job !== null && zfsmScheduleRepeats($job['every']) && zfsmScheduleTakes($job, $jobs, $zdataset, zfsmTakeOverRow($row), $name)) return $job;
-	$repeats = array_values(array_filter($jobs, function($other) use ($zdataset) { return !zfsmScheduleCovers($other) && $other['dataset'] === $zdataset; }));
-	foreach ($repeats as $other) if ($job !== null && zfsmScheduleCopiesOwnRepeat($job, $other, $zdataset)) return $other;
-	return $repeats[0] ?? null;
+	$takes = $job !== null && zfsmScheduleRepeats($job['every']) && zfsmScheduleTakes($job, $jobs, $zdataset, zfsmTakeOverRow($row), $name);
+	$repeats = array_filter($jobs, function($other) use ($zdataset) { return !zfsmScheduleCovers($other) && $other['dataset'] === $zdataset; });
+	$own = array_filter($repeats, function($other) use ($job, $zdataset) { return $job !== null && zfsmScheduleCopiesOwnRepeat($job, $other, $zdataset); });
+	return array_values(($takes ? array($job['id'] => $job) : array()) + $own + $repeats);
+}
+
+// The first zfsmTakeOverCopiers whose Keep counts the leftovers: not one that takes no snapshots, as it has none; null for the snapshot schedules.
+function zfsmTakeOverKeepOwner($zdataset, $row, $jobs, $name) {
+	return array_values(array_filter(zfsmTakeOverCopiers($zdataset, $row, $jobs, $name), 'zfsmSchedulePatterned'))[0] ?? null;
 }
 
 // The snapshot schedule whose runs take $zdataset, listed as $row, once taken over; null when none does yet. $name: a run's snapshot.
@@ -118,8 +123,8 @@ function zfsmTakeOverKeepSaid($count, $owners, $runs, $marked) {
 	$all = array_keys(array_filter($runs, function($job) { return $job !== null && !zfsmKeepRules($job['keep'] ?? 0); }));
 	$one = $count === 1;
 	$stay = $one ? 'it stays' : 'they stay';
-	return 'Their '.$count.' Sanoid '.($one ? 'or Syncoid snapshot joins' : 'and Syncoid snapshots join').' the Keep of the schedule that copies each dataset, else of its snapshot schedule, which removes '
-		.($one ? 'it as it ages' : 'them as they age').' past its rules: '.implode('; ', $said).'.'.($untaken ? ' No snapshot schedule takes '.zfsmKeepFirst($untaken, ', ').' yet, so '.$stay.' until one does, or until a schedule copies it and you press Take Over Again.' : '')
+	return 'Their '.$count.' Sanoid '.($one ? 'or Syncoid snapshot joins' : 'and Syncoid snapshots join').' the Keep of the copy schedule that takes snapshots of each dataset, else of its snapshot schedule, which removes '
+		.($one ? 'it as it ages' : 'them as they age').' past its rules: '.implode('; ', $said).'.'.($untaken ? ' No snapshot schedule takes '.zfsmKeepFirst($untaken, ', ').' yet, so '.$stay.' until one does, or until a copy schedule takes snapshots of it and you press Take Over Again.' : '')
 		.($all ? ' '.implode(' or ', array_unique(array_map(function($zdataset) use ($runs) { return zfsmScheduleKeepName($runs[$zdataset]); }, $all))).' is empty in the schedule of '.(count($all) > 1 ? 'each of ' : '').zfsmKeepFirst($all, ', ').', so '.$stay.' until it is set.' : '')
 		.($marked ? ' The newest of them on each copy here, and Syncoid\'s newest syncoid_ snapshot for each copy it made, get a bookmark first, so that copy can still take only the changes once they go.' : '');
 }

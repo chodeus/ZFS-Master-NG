@@ -174,7 +174,7 @@ function zfsmScheduleSkippedWarning($zdataset, $row) {
 	if ($why === array()) return null;
 	$guide = array_keys($why)[0];
 	$theirs = $row[2] && zfsmScheduleSkipReasons(zfsmTakeOverRow($row)) === array();
-	return array('fact' => $zdataset.' '.$why[$guide]['fact'], 'impact' => $theirs ? 'Scheduled snapshots skip it, and so do copies unless Sends is The newest snapshot' : 'Scheduled snapshots and copies skip it', 'guide' => $guide);
+	return array('fact' => $zdataset.' '.$why[$guide]['fact'], 'impact' => $theirs ? 'Scheduled snapshots and folder copies skip it, and so does Replication unless its Sends is The newest snapshot' : 'Scheduled snapshots and copies skip it', 'guide' => $guide);
 }
 
 // From a read of $zdataset with the saved settings: 'until', what must hold before a run of $job takes it (every zfsmScheduleSkipReasons), and 'unread',

@@ -393,8 +393,7 @@ function zfsmScheduleSnapshotNone($job, $listed, $unread) {
 	if ($job['dataset'] === '') return array('Scheduled snapshots not taken: no pool has a dataset it takes', null);
 	// A stopped array exports its pools: no problem, as for the default.
 	if (!isset(zfsmScheduleListed($listed)[0][explode('/', $job['dataset'])[0]])) return array('Scheduled snapshots of '.$job['dataset'].' not taken: its pool is not imported', null);
-	$fix = zfsmTakeOverLiftsListed($job['dataset'], $listed) ? 'Take it over in its Schedules, or remove' : 'Remove';
-	return array('Scheduled snapshots of '.$job['dataset'].' not taken: '.zfsmScheduleSnapshotNot($job['dataset'], $listed).'. '.$fix.' its schedule in Settings', true);
+	return array('Scheduled snapshots of '.$job['dataset'].' not taken: '.zfsmScheduleSnapshotNot($job['dataset'], $listed).'. '.zfsmTakeOverFix(zfsmTakeOverLiftsListed($job['dataset'], $listed)), true);
 }
 
 // Logs a run's $text and has $notify tell it, or $notice, under $title, as $news (zfsmScheduleNotifier); 1 for a problem. A null $problem (each caller says

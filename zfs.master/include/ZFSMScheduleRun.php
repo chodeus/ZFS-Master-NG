@@ -213,7 +213,7 @@ function zfsmScheduleRepeatRun($job, $jobs, $cfg, $now, $notify, $wait, $not) {
 // Why the run of $job, a dataset's own copy, does not start, and whether that is a problem (as zfsmScheduleSnapshotTell takes it); '' when it does.
 function zfsmScheduleRepeatNot($job, $cfg) {
 	$repeat = zfsmScheduleRepeatRead($job['dataset'], $cfg, ZFSM_SCHEDULE_COVER_WAIT, $job);
-	if ($repeat['warning'] !== null) return array(zfsmScheduleSkippedText($repeat['warning']).'. Remove its schedule in Settings', true);
+	if ($repeat['warning'] !== null) return array(zfsmScheduleSkippedText($repeat['warning']).'. '.zfsmTakeOverFix(zfsmTakeOverLifts($job['dataset'], $repeat['row'])), true);
 	return $repeat['unread'] !== null ? array($repeat['unread'], true) : zfsmSwitchCopyWaits($job['dataset'], $repeat['row'] ?? array());
 }
 
