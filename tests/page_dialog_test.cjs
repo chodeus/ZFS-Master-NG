@@ -1396,6 +1396,8 @@ async function confirm() {
     await schedules();
     assert.deepEqual([takeOverButton().textContent, takeOverButton().closest('[role=group]').getAttribute('aria-label'), window.document.getElementById(takeOverButton().getAttribute('aria-describedby')).textContent.startsWith('Use it after you set or change Replication. ')],
       ['Take Over Again', 'Replication', true], 'one taken over before offers it again under Replication, saying what for');
+    const keepsIn = window.document.getElementById('zfsm-copies-keep').closest('label').firstChild.textContent.replace(/:$/, '');
+    assert.ok(window.document.getElementById('zfsm-schedules-again-hint').textContent.includes('has '+keepsIn+' count the old'), 'by the label of the field that counts them: '+keepsIn);
     takeOverPreview = {can_proceed: true, again: true, below: '', datasets: ['tank/data'], read_only: '', copies: [], keep: 'Their 15 Sanoid and Syncoid snapshots join the Keep.', unset: '', moves: '', allow: [], plan: plan};
     takeOverButton().click();
     await settle();
