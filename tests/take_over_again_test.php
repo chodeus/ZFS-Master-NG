@@ -282,6 +282,15 @@ same(array(true, true, '', '', '', true), array_merge($only($again, 'can_proceed
 same(array('said' => 'tank/data taken over from Sanoid and Syncoid; 3 of their snapshots join Keep', 'error' => ''), $take(), 'it says what joined');
 same(array('tank/data' => array($backup, $backup), 'tank/data/kid' => array($backup)), $tags(), 'each now has the tag of the copies');
 same($none, $review()['error'] ?? '', 'then nothing is left');
+// Snapshots to keep emptied, then set again: they count already, so Save has nothing to press for; one it can't read is said, as a press says why.
+$press = array();
+foreach (array(array(0, ''), array('1', ''), array(0, ''), array('1', 'tank/data')) as list($keep, $fails)) {
+	putenv('ZFSM_TEST_KEEP_LIST_FAIL='.$fails);
+	$saved = zfsmScheduleDialogSave('tank/data', $part('default'), array('keep' => $keep) + $part('days', '04:00', 'backup'), $cfg);
+	$press[] = array($saved['saved'], strpos($saved['said'], 'Take Over Again') !== false);
+}
+putenv('ZFSM_TEST_KEEP_LIST_FAIL');
+same(array(array(true, false), array(true, false), array(true, false), array(true, true)), $press, 'with Snapshots to keep emptied and set again Save does not send to Take Over Again');
 $run = $copies();
 same(array(false, 0), array($run[1], $theirs()), 'and the next run removes them ('.$run[0].')');
 

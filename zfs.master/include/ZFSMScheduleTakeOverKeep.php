@@ -48,6 +48,15 @@ function zfsmTakeOverKeepCounts($zdataset, $row, $jobs, $name) {
 	return $owner !== null && zfsmKeepRules($owner['keep'] ?? 0) ? zfsmTakeOverKeepTag($owner) : null;
 }
 
+// Whether Take Over again gives leftovers of $zdataset, or of one below it taken over too, another Keep as $listed lists them; true when that can't be read, as
+// a press then says why.
+function zfsmTakeOverKeepWaits($zdataset, $listed) {
+	$rows = zfsmScheduleListed($listed)[0];
+	$taken = array_filter(array_keys($rows), function($name) use ($zdataset, $rows) { return zfsmUnderAny($name, array($zdataset)) && zfsmTakeOverTaken($name, $rows[$name]); });
+	$keep = zfsmTakeOverKeep($listed, $rows, $taken, array());
+	return is_string($keep) || zfsmTakeOverKeepElsewhere($keep[0]) !== false;
+}
+
 // The newest snapshot each of $copies (copy => source; $seen: zfsmTakeOverSeen's of both) shares with its source, as the source names it, by source.
 function zfsmTakeOverHeld($copies, $seen) {
 	$held = array();
@@ -67,12 +76,6 @@ function zfsmTakeOverLeftovers($listed, $datasets) {
 		if (isset($of[$zdataset]) && zfsmValidSnapshotName($line) && zfsmScheduleTheirs($line, $zdataset, $own)) $of[$zdataset][] = $line;
 	}
 	return $of;
-}
-
-// Whether $zdataset or one below it has leftovers in $listed (zfsmTakeOverLeftovers).
-function zfsmTakeOverLeftoversBelow($zdataset, $listed) {
-	$below = array_filter(array_keys(zfsmScheduleListed($listed)[0]), function($name) use ($zdataset) { return zfsmUnderAny($name, array($zdataset)); });
-	return array_filter(zfsmTakeOverLeftovers($listed, $below)) !== array();
 }
 
 // Of $snapshots (one dataset's, in name order), Syncoid's newest for each copy it makes: the last of those whose names differ only in the
