@@ -570,7 +570,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		# ZFSM_TEST_SEND_HANG: the stream stops part-way until a signal ends the send (1), or only a kill does (stubborn).
 		[ "${ZFSM_TEST_SEND_HANG:-0}" = stubborn ] && trap '' TERM USR1
 		[ "${ZFSM_TEST_SEND_HANG:-0}" = 0 ] || exec sleep 30
-		[ "${ZFSM_TEST_SEND_CUT:-0}" = 1 ] || printf 'ZFSMEND\n'
+		# ZFSM_TEST_SEND_CUT: 1 cuts each stream off, a snapshot's name that one's.
+		case "${ZFSM_TEST_SEND_CUT:-0}" in 1|"$snap") ;; *) printf 'ZFSMEND\n' ;; esac
 		# ZFSM_TEST_SEND_PAD: that many bytes more, past a pipe's buffer; a pipe that never breaks costs 10 seconds, not the suite.
 		[ -z "${ZFSM_TEST_SEND_PAD:-}" ] || timeout 10 head -c "$ZFSM_TEST_SEND_PAD" /dev/zero || exit 1
 		exit 0 ;;
@@ -618,6 +619,7 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		if [ "$base" != - ] && [ "$base" != RESUME ] && [ "$force" = 0 ] && [ "$(prop "$dest" written 0)" != "$(prop "$dest" zfsm_test_zil 0)" ]; then
 			printf 'cannot receive incremental stream: destination %s has been modified\nsince most recent snapshot\n' "$dest" >&2; exit 1
 		fi
+		if [ "$base" != RESUME ] && [ -n "$(mark "$dest@${snap#*@}" 2)" ]; then printf 'cannot restore to %s: destination already exists\n' "$dest@${snap#*@}" >&2; exit 1; fi
 		type=$(printf '%s' "$header" | cut -f7); [ -n "$type" ] || type=$(awk -F'\t' -v n="${snap%@*}" '$1 == n { print $2 }' "$R/datasets")
 		# Without -s a stream cut off leaves nothing.
 		if ! contains_arg -s "$@" && ! printf '%s\n' "$stream" | grep -q '^ZFSMEND$'; then printf 'cannot receive new filesystem stream: incomplete stream\n' >&2; exit 1; fi
@@ -807,7 +809,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 	bookmark)
 		guid=$(mark "$2" 2); txg=$(mark "$2" 3)
 		[ -n "$guid" ] || { printf "cannot open '%s': dataset does not exist\n" "$2" >&2; exit 1; }
-		[ "${ZFSM_TEST_BOOKMARK_FAIL:-0}" = 1 ] && { printf "cannot create bookmark '%s': permission denied\n" "$3" >&2; exit 1; }
+		# ZFSM_TEST_BOOKMARK_FAIL: 1 or quiet fails each, a snapshot's name that one's.
+		case "${ZFSM_TEST_BOOKMARK_FAIL:-0}" in 1|"$2") true ;; *) false ;; esac && { printf "cannot create bookmark '%s': permission denied\n" "$3" >&2; exit 1; }
 		[ "${ZFSM_TEST_BOOKMARK_FAIL:-0}" = quiet ] && exit 1
 		[ -n "$(mark "$3" 1)" ] && { printf "cannot create bookmark '%s': bookmark exists\n" "$3" >&2; exit 1; }
 		printf '%s\t%s\t%s\n' "$3" "$guid" "$txg" >> "$R/marks"

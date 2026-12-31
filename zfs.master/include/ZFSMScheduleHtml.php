@@ -47,7 +47,7 @@ function zfsmScheduleCells($job) {
 	$dataset = $job['dataset'] === '' ? 'Every dataset' : $job['dataset'].($covers ? ' and below' : '');
 	if ($job['every'] === 'none') return array($snapshots ? 'No snapshots' : 'No copies', $dataset, '', '', array());
 	$keep = array(zfsmKeepWords($job['keep']) ?: 'all');
-	$copy_keeps = zfsmCopyKeepsWords($job['copy_keeps'] ?? null);
+	$copy_keeps = zfsmCopyKeepsWords(zfsmScheduleSendsKeeps($job));
 	if ($copy_keeps !== '') $keep[] = 'In the copy: '.$copy_keeps;
 	$to = $snapshots ? '' : ($covers ? 'under '.zfsmScheduleCopiesUnderText($job) : zfsmReplicaTargetWhere(array('server' => $job['server']), $job['dest']));
 	return array($snapshots ? 'Snapshots' : ($covers ? 'Copies' : 'Copy'), $dataset, $to, zfsmScheduleWhen($job), $keep);
@@ -61,7 +61,7 @@ function zfsmScheduleLastLines($job, $now) {
 	$started = @filemtime($lock);
 	if ($started !== false && zfsmJobRunning($lock)) return array('Running since '.zfsmScheduleDateText($started, $now));
 	$last = zfsmScheduleLast($job['id']);
-	return $last === null ? array('Not since the server started') : array(zfsmScheduleDateText($last['at'], $now), ZFSM_SCHEDULE_LAST_SAID[$last['result']]);
+	return $last === null ? array('Not since the server started') : array(zfsmScheduleDateText($last['at'], $now), zfsmScheduleLastSaid($job, $last));
 }
 
 function zfsmHtmlData($data) {

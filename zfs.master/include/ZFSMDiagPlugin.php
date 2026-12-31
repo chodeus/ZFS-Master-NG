@@ -270,7 +270,7 @@ function zfsmDiagReplicaSchedules($ctx) {
 		$runs = zfsmScheduleTimed($job['every']);
 		$failures = zfsmScheduleProblems($job);
 		$last = zfsmScheduleLast($id);
-		$last = $last === null ? '(none since the server started)' : date('Y-m-d H:i', $last['at']).' '.ZFSM_SCHEDULE_LAST_SAID[$last['result']];
+		$last = $last === null ? '(none since the server started)' : date('Y-m-d H:i', $last['at']).' '.zfsmScheduleLastSaid($job, $last);
 		$rows .= implode("\t", array_merge(array($id), $what, array(zfsmScheduleWhen($job), zfsmDiagKeepCell($job), $failures, $last)))."\n";
 		$wrong = array(
 			'schedule '.$id.' has no line in the live crontab, so it does not run' => $runs && !$live_unread && !zfsmDiagCronLine($live, 'schedule\.php run '.$id),

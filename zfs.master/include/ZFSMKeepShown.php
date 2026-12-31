@@ -48,7 +48,7 @@ function zfsmKeepShownCopied($job, $jobs, $zdataset) {
 
 // Whether a source of $job stays while its copy is held or has a clone (zfsmKeepPruneSource): a copy here or on a ZFS host, without Copy Keeps.
 function zfsmKeepShownTwin($job) {
-	if (zfsmScheduleSnapshotsOnly($job) || ($job['copy_keeps'] ?? null) !== null) return false;
+	if (zfsmScheduleSnapshotsOnly($job) || zfsmScheduleSendsKeeps($job) !== null) return false;
 	return $job['server'] === '' || zfsmScheduleCopiesHost($job) === true;
 }
 

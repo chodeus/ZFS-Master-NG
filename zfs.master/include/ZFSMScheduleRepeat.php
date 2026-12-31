@@ -15,7 +15,7 @@ function zfsmScheduleRepeatChange($id, $when, $every, $time, $days, $keep, $copy
 		$why = zfsmScheduleWrong($job);
 		$jobs[$id] = $job;
 		// A time as saved isn't checked again, so what clashes with it since doesn't stop a change of Keep.
-		if ($why === '' && zfsmScheduleWhen($job) !== zfsmScheduleWhen($was)) $why = zfsmScheduleSnapshotCheck($jobs, $job, $cfg) ?: zfsmNewSnapshotNamesWhy($cfg, time());
+		if ($why === '' && zfsmScheduleWhen($job) !== zfsmScheduleWhen($was)) $why = zfsmScheduleSnapshotCheck($jobs, $job, $cfg) ?: zfsmSchedulePatternWhy($job, $cfg, time());
 		return $why === '' ? $jobs : 'Nothing was saved: '.$why;
 	});
 }

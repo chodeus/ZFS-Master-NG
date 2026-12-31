@@ -477,6 +477,15 @@ $log_lines = array(
 	// A copy a check on the array held (zfsmReplicateHeld), and copies under a dataset it held.
 	'Replication of tank/CanaryDs One to tank/CanaryCopy: snapshot taken, not sent while a Parity-Check runs; the first run after the check sends the changes',
 	'Schedule 0a1b2c40: Scheduled copies under tank/CanaryUnder: 1 of 8 dataset(s) copied. Snapshot taken, not sent while a parity operation runs; the first run after the check sends the changes (tank/CanaryWaitA, tank/CanaryWait B)',
+	// Of a schedule whose Sends is the newest snapshot: held too, nothing to send, and a snapshot whose name is too long.
+	'Replication of tank/CanaryDs One to tank/CanaryCopy: not sent while a Parity-Check runs; the first run after the check sends the changes',
+	'Replication of tank/CanaryDs One to tank/CanaryCopy not started: tank/CanaryCopy already holds tank/CanaryDs One@CanarySendsHeld',
+	'Replication of tank/CanaryDs One to tank/CanaryCopy not started: '.ZFSM_REPLICA_TOO_LONG.': tank/CanaryDs One@CanarySendsLong',
+	// Names the copy has of others: one the run is for, and those Sends leaves out.
+	'Replication of tank/CanaryDs One to tank/CanaryCopy not started: tank/CanaryCopy already holds another snapshot by the name of tank/CanaryDs One@CanarySendsTwin; rename or destroy one of the two',
+	'Replication of tank/CanaryDs One to tank/CanaryCopy leaves out, as the copy already holds another snapshot by the name of each (tank/CanaryDs One@CanarySendsOut, tank/CanaryDs One@CanarySends Out2)',
+	'Schedule 0a1b2c40: Scheduled copies under tank/CanaryUnder: 1 of 1 dataset(s) copied. Left out, as each copy already holds the newest snapshot of its dataset (tank/CanaryWaitA, tank/CanaryWait B). '
+		.'Not sent while a parity operation runs; the first run after the check sends the changes (tank/CanaryWaitC)',
 	// With their schedule's commands failed, alone and before a reason that names datasets.
 	'Schedule 0a1b2c40: Scheduled copies under tank/CanaryUnder: 8 of 8 dataset(s) copied'.ZFSM_TEST_COMMANDS_SAID,
 	'Schedule 0a1b2c40: Scheduled copies of tank/CanaryCmd Own and below: still running'.ZFSM_TEST_COMMANDS_SAID,
@@ -828,6 +837,11 @@ has("Removed tank/$ds@".zfsmDiagToken('CanaryKeepOld')." (not among the newest 3
 has("Removed tank/$ds@".zfsmDiagToken('CanaryPfx: cannot destroy private 1 stays too')." (not among the newest 3, 7 daily and 4 weekly its schedule keeps)\n", $log, 'and a snapshot named with Keep\'s words stays one name');
 has("Replication of tank/$ds to $copy: Keep could not read the snapshots of $copy\n", $log, 'a read that failed keeps what failed');
 has("Replication of tank/$ds to $copy: snapshot taken, not sent while a Parity-Check runs; the first run after the check sends the changes\n", $log, 'a held copy keeps its name and why');
+has("Replication of tank/$ds to $copy: not sent while a Parity-Check runs; the first run after the check sends the changes\n", $log, 'one of a run that takes no snapshot too');
+has("Replication of tank/$ds to $copy not started: $copy already holds tank/$ds@".zfsmDiagToken('CanarySendsHeld')."\n", $log, 'a copy that holds the newest snapshot keeps its name and why');
+has("Replication of tank/$ds to $copy not started: $copy already holds another snapshot by the name of tank/$ds@".zfsmDiagToken('CanarySendsTwin')."; rename or destroy one of the two\n", $log, 'a snapshot whose name the copy has');
+has("Replication of tank/$ds to $copy leaves out, as the copy already holds another snapshot by the name of each (tank/$ds@".zfsmDiagToken('CanarySendsOut').", tank/$ds@".zfsmDiagToken('CanarySends Out2').")\n", $log, 'and those left out for it');
+has("Replication of tank/$ds to $copy not started: ".ZFSM_REPLICA_TOO_LONG.": tank/$ds@".zfsmDiagToken('CanarySendsLong')."\n", $log, 'and a snapshot whose name is too long');
 has("Replication of tank/$ds to $copy: Keep could not remove $copy@".zfsmDiagToken('CanaryKeepCopy')." (cannot destroy ?$copy@".zfsmDiagToken('CanaryKeepCopy')."?: Input/output error), so its source stays too: tank/$ds@".zfsmDiagToken('CanaryKeepCopy').". They stay, and the next run tries again\n", $log,
 	'a removal that failed keeps what stayed and why');
 has("Replication of tank/$ds to $copy: Copy Keeps could not remove $copy@".zfsmDiagToken('CanaryCopyKept')." (cannot destroy ?$copy@".zfsmDiagToken('CanaryCopyKept')."?: Input/output error). It stays, and the next run tries again\n", $log,
@@ -1066,6 +1080,8 @@ has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 0 of
 has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 8 dataset(s) copied, 2 left out by Leave Out. Not copied yet, because the copy of the dataset above each is missing (tank/".$token('CanaryLeaveWait').")\n",
 	$log, 'and in a run of copies\' line');
 has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 8 dataset(s) copied. Snapshot taken, not sent while a parity operation runs; the first run after the check sends the changes (tank/".$token('CanaryWaitA').', tank/'.$token('CanaryWait B').")\n", $log, 'copies under it a check held');
+has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 1 of 1 dataset(s) copied. Left out, as each copy already holds the newest snapshot of its dataset (tank/".$token('CanaryWaitA').', tank/'.$token('CanaryWait B')
+	.'). Not sent while a parity operation runs; the first run after the check sends the changes (tank/'.$token('CanaryWaitC').")\n", $log, 'copies under it with nothing newer to send');
 has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 8 of 8 dataset(s) copied".ZFSM_TEST_COMMANDS_SAID."\n", $log, 'which of the commands around them failed');
 has('Schedule '.zfsmDiagToken('0a1b2c40').': Scheduled copies of tank/'.$token('CanaryCmd Own').' and below: still running'.ZFSM_TEST_COMMANDS_SAID."\n", $log, 'and before the copies are sent');
 has('Schedule '.zfsmDiagToken('0a1b2c40').": Scheduled copies under $under: 0 of 8 dataset(s) copied".ZFSM_TEST_COMMANDS_SAID.'. Snapshot taken, not sent while a parity operation runs; the first run after the check sends the changes (tank/'.$token('CanaryCmdA').', tank/'.$token('CanaryCmd B').")\n", $log, 'and the datasets named after that');

@@ -15,8 +15,9 @@ define('ZFSM_DIAG_FAILED', 'not started: |stopped: |failed(?:: | after | with ex
 // Keep's and Copy Keeps' words after a name (ZFSMKeep.php); in their lines a snapshot's name ends at ( or ;, which no name holds, or
 // before the sentence that says it stays (zfsmKeepStayed).
 define('ZFSM_DIAG_KEEP', '(?<=: |\. )(?:Keep|Copy Keeps) could not |(?<=\. )(?:It stays|They stay)$');
-// A copy's words after its name when a check on the array holds it (zfsmReplicateHeld).
-define('ZFSM_DIAG_HELD', '(?<=: )snapshot taken(?:, not sent while |$)');
+// A copy's words after its name when a check on the array holds it (zfsmReplicateHeld), and when it has the snapshot, or one of its name
+// (zfsmReplicaPlanOnto, zfsmReplicaTwinsSaid).
+define('ZFSM_DIAG_HELD', '(?<=: )(?:snapshot taken(?:, not sent while |$)|not sent while )|already holds |leaves out$');
 // What a Destroy, a Discard Preview or a Lock that failed could not mount again (zfsmMountBack).
 define('ZFSM_DIAG_BACK', 'not (?:destroyed|discarded|locked|mounted)$|not mounted while |cannot mount ');
 // Schedules' runs: why one leaves a dataset out (zfsmScheduleSkipped; read-only in older logs), when it no longer does (zfsmScheduleSkippedUntil)

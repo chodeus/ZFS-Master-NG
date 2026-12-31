@@ -7,7 +7,7 @@
 // schedule's first run (zfsmScheduleAdd), as zfsmRunReplicate takes it; $choices: Replicate's ticks, of which it takes zfsmReplicateTicks'.
 function zfsmStartReplicate($zdataset, $snapshot, $zdest, $cfg, $server = '', $keep = null, $choices = array(), $now = null) {
 	$now = $now ?? time();
-	$new_name = $snapshot === '' ? zfsmNewSnapshotName($cfg, $now) : '';
+	$new_name = $snapshot === '' && ($choices['sends'] ?? '') !== 'newest' ? zfsmNewSnapshotName($cfg, $now) : '';
 	// A rollback by hand needs Destructive Mode, as the README says, here and in the job; a scheduled run's is Make Permanent's own, which needed it.
 	$ticks = zfsmReplicateTicks(array('may_roll' => zfsmDestructiveMode($cfg)) + $choices);
 	$target = zfsmReplicaTargetOpen($server);
@@ -16,6 +16,7 @@ function zfsmStartReplicate($zdataset, $snapshot, $zdest, $cfg, $server = '', $k
 	} finally {
 		zfsmReplicaDisconnect($target);
 	}
+	if ($plan['held'] ?? false) return zfsmFailure($zdataset, $plan['error']) + array('held' => true);
 	// A server's failure names it as a run's does (zfsmDiagLearnPools): by the time diagnostics are made it may be gone from remotes.json.
 	if (!$plan['can_proceed'] && zfsmReplicaSenderName($server)) {
 		return zfsmFailure($zdataset, 'Replication'.(zfsmValidDatasetName($zdest) ? ' to '.$zdest : '').' on server '.$server.' not started: '.$plan['error']);
@@ -24,8 +25,9 @@ function zfsmStartReplicate($zdataset, $snapshot, $zdest, $cfg, $server = '', $k
 	$resume = $plan['mode'] === 'resume';
 	$clash = !$resume && $new_name !== '' ? zfsmScheduleHandClash($zdataset, false, $cfg, $now, 'this run') : '';
 	if ($clash !== '') return zfsmFailure($zdataset, $clash);
-	$from = $resume ? substr($plan['snapshot'], strlen($zdataset) + 1) : ($new_name !== '' ? $new_name : $snapshot);
-	$args = array($zdataset, $from, $zdest, !$resume && $new_name !== '' ? 'new' : 'existing', $server, (string)$keep, $ticks['decrypt'] ? 'decrypted' : '', $ticks['replace'] ? 'replace' : '', $ticks['may_roll'] ? 'roll' : '');
+	$from = !$resume && $new_name !== '' ? $new_name : substr($plan['snapshot'], strlen($zdataset) + 1);
+	$args = array($zdataset, $from, $zdest, !$resume && $new_name !== '' ? 'new' : 'existing', $server, (string)$keep, $ticks['decrypt'] ? 'decrypted' : '', $ticks['replace'] ? 'replace' : '', $ticks['may_roll'] ? 'roll' : '',
+		$ticks['sends'] === 'all' ? 'all' : '', zfsmCopyKeepsField($ticks['copy_keeps']));
 	list($state, $why) = zfsmStartJob('replicate.php', $args, zfsmJobLockFile($zdataset, 'replicate'));
 	if ($state === 'running') return zfsmFailure($zdataset, 'A replication of this dataset is already running');
 	if ($state !== 'started') return zfsmFailure($zdataset, 'The replication could not be started'.($why !== '' ? ': '.$why : ''));
@@ -188,6 +190,7 @@ function zfsmReplicateLevels($schedule, $target, $zdataset, $zdest) {
 // 'takes'($zdataset) what takes $snapshot instead: '' or why it could not (zfsmScheduleCommandsTaker).
 // $keep, for any run of a schedule: the snapshot it takes is tagged for the copy (zfsmKeepTag), and once it lands only those of
 // them $keep keeps stay (0: all, zfsmKeepPrune). $choices: Replicate's ticks, of which it takes zfsmReplicateTicks'; a schedule's remake comes in $schedule.
+// With 'sends' 'newest' the plan picks the snapshot: $snapshot is '' and $take false.
 function zfsmRunReplicate($zdataset, $snapshot, $zdest, $started = null, $take = false, $server = '', $schedule = null, $keep = null, $choices = array()) {
 	$run = array('dataset' => $zdataset, 'snapshot' => $snapshot, 'dest' => $zdest, 'server' => $server, 'take' => $take, 'started' => $started, 'schedule' => $schedule,
 		'keep' => $keep, 'tag' => $schedule['tag'] ?? zfsmKeepTag($server, $zdest), 'notify' => $schedule['notify'] ?? function($title, $text, $type) { zfsnotify($title, $text, '', $type); },
@@ -200,14 +203,14 @@ function zfsmRunReplicate($zdataset, $snapshot, $zdest, $started = null, $take =
 			if ($untaken !== '') return zfsmReplicateNotStarted($run, $untaken);
 		}
 		// Asked again after the lock and the snapshot: a check may have started since.
-		$check = $take && $schedule !== null ? (isset($schedule['hold']) ? $schedule['hold']() : zfsmArrayHold($zdataset, $zdest, $server)) : '';
+		$check = $schedule !== null ? (isset($schedule['hold']) ? $schedule['hold']() : zfsmArrayHold($zdataset, $zdest, $server)) : '';
 		if ($check !== '') return zfsmReplicateHeld($run, $check);
 		$target = zfsmReplicaTargetOpen($server);
 		$target = zfsmReplicaTargetZstd($target);
 		list($why, $made) = zfsmReplicateLevels($schedule, $target, $zdataset, $zdest);
 		if ($why !== '') return zfsmReplicateRefused($run, $made, $why, array('', 'normal'));
 		return zfsmReplicatePasses($run, $made, array('estimate' => false, 'target' => $target, 'scheduled' => $schedule !== null && !($schedule['remake'] ?? false),
-			'under' => $schedule['under'] ?? false) + zfsmReplicateTicks($choices));
+			'under' => $schedule['under'] ?? false) + zfsmReplicateTicks($choices + array('copy_keeps' => $schedule['copy_keeps'] ?? null)));
 	} finally {
 		zfsmReplicaDisconnect($target ?? array());
 		zfsmJobUnlock($lock);
@@ -223,12 +226,20 @@ function zfsmReplicateNotStarted($run, $why, $first = array('', 'normal')) {
 	return 1;
 }
 
-// A scheduled run that a check on the array holds (zfsmArrayHold): its snapshot stays, told as 'skipped'; exit code 0.
+// A scheduled run that a check on the array holds (zfsmArrayHold): a snapshot it took stays, told as 'skipped'; exit code 0.
 function zfsmReplicateHeld($run, $check) {
-	$said = 'Replication of '.$run['dataset'].' to '.$run['to'].': snapshot taken, not sent while a '.$check.' runs; the first run after the check sends the changes';
+	$said = 'Replication of '.$run['dataset'].' to '.$run['to'].': '.($run['take'] ? 'snapshot taken, ' : '').'not sent while a '.$check.' runs; the first run after the check sends the changes';
 	zfsmLog($said, LOG_NOTICE);
 	zfsmJobTold('skipped');
 	$run['notify']('ZFS Replication', zfsmNotifyText($said), 'skipped');
+	return 0;
+}
+
+// A run of the newest snapshot (Sends) to a copy that holds it: no problem, told as 'unchanged' unless a step it carried on before says more; exit code 0.
+function zfsmReplicateNothing($run, $why, $first) {
+	$said = 'Replication of '.$run['dataset'].' to '.$run['to'].' not started: '.$why;
+	zfsmLog($said, LOG_NOTICE);
+	$run['notify']('ZFS Replication', ...zfsmReplicateTold($first, zfsmNotifyText($said), $first[0] === '' ? 'unchanged' : 'normal'));
 	return 0;
 }
 
@@ -265,31 +276,43 @@ function zfsmReplicateLockFor($run) {
 	return $lock;
 }
 
-// $run's sends with the plan's $with (zfsmReplicatePlan); its exit code.
+// $run's sends with the plan's $with (zfsmReplicatePlan); its exit code. A schedule's go on until the snapshot the run is for lands ('own'): after a
+// stopped run it carried on, and with Sends 'all' after each older one. Only the last step prunes and notifies.
 function zfsmReplicatePasses($run, $made, $with) {
 	$schedule = $run['schedule'];
-	$first = array('', 'normal');
-	for ($pass = 1; ; $pass++) {
+	$first = array('', 'normal', 0);
+	$news = false;
+	$told = array();
+	while (true) {
 		// A stop since the lock (zfsmJobStopNow) or during a first pass that landed: no pass begins, and a snapshot the run took goes.
 		if (zfsmJobStopping()) return zfsmReplicateRefused($run, $made, ZFSM_JOBS_STOP_WHY, $first);
 		$plan = zfsmReplicatePlan($run['dataset'], $run['snapshot'], $run['dest'], $with);
+		if ($plan['held'] ?? false) return zfsmReplicateNothing($run, $plan['error'], $first);
 		if (!$plan['can_proceed']) return zfsmReplicateRefused($run, $made, $plan['error'], $first);
+		// Each pass plans the ones it has not come past again.
+		$twins = array_diff($plan['twins'] ?? array(), $told);
+		$told = array_merge($told, $twins);
+		if ($twins) $first = array_replace($first, zfsmReplicateTold(array_slice($first, 0, 2), zfsmReplicaTwinsSaid($run, $twins), 'warning'));
 		$before = zfsmReplicateAside($plan, $run['dataset'], $with['target']);
 		if ($before === '') $before = zfsmReplicateRollBack($plan, $run['dataset'], $with['target']);
 		if ($before !== '') return zfsmReplicateRefused($run, $made, $before, $first);
+		// Said once: it closes the pipe it says it on (zfsmJobStarted).
 		if ($run['started'] !== null) $run['started']();
+		$run['started'] = null;
 		// Holds go by the copy, so a run by hand carries on a scheduled one and takes its holds off.
 		list($code, $text, $type) = zfsmReplicateSent($plan, $run['dataset'], $run['snapshot'], $run['take'], $with['target'], zfsmKeepTag($run['server'], $run['dest']), $schedule !== null);
 		$text = zfsmReplicateRolledAfter($plan, zfsmReplicateAsideAfter($plan, $run['dataset'], $with['target'], $code, $text));
-		// A scheduled run that carried on a stopped one then sends the snapshot it took (help: Schedules); only its last step notifies.
-		if ($code === 0 && $schedule !== null && $plan['mode'] === 'resume' && $pass === 1) {
-			$first = array($text, $type);
+		$news = $news || $plan['replace'] !== null || $plan['rollback'] !== null;
+		if ($code === 0 && $plan['snapshot'] !== $plan['own'] && ($schedule !== null || $with['sends'] === 'all')) {
+			// The last step says the first of these that warned or changed the copy.
+			if ($first[1] === 'normal' && ($type !== 'normal' || $plan['replace'] !== null || $plan['rollback'] !== null)) $first = array_replace($first, zfsmReplicateTold(array_slice($first, 0, 2), $text, $type));
+			if ($with['sends'] === 'all') $first[2]++;
 			continue;
 		}
 		list($text, $type) = zfsmKeepAfter($code, $run['dataset'], $plan, $run['keep'], $run['tag'], $run['to'], $text, $type, $schedule['copy_keeps'] ?? null, $with['target']);
 		list($text, $type) = zfsmReplicateTold($first, zfsmReplicateMade($made, $text), $type);
 		// One that made datasets, replaced the copy or rolled it back is news, told even while its schedule works, unless Off (zfsmScheduleNotifier).
-		$run['notify']('ZFS Replication', $text, $type, $made !== array() || $plan['replace'] !== null || $plan['rollback'] !== null);
+		$run['notify']('ZFS Replication', $text, $type, $made !== array() || $news);
 		return $code;
 	}
 }
@@ -366,11 +389,12 @@ function zfsmReplicateRolledAfter($plan, $text) {
 	return rtrim($text, '.').'. The copy was first rolled back to '.$plan['rollback']['to'].', destroying '.$plan['rollback']['gone'].'.';
 }
 
-// A run's last step's $text and $type, with the first's when that one carried on a stopped run and warned ($first: its text, type);
-// a last step with a problem goes first, so a notification cut short still says it.
+// A run's last step's $text and $type, with what an earlier one had to say ($first: its text, its type, how many older snapshots
+// landed before); a last step with a problem goes first, so a notification cut short still says it.
 function zfsmReplicateTold($first, $text, $type) {
-	if ($first[1] === 'normal') return array($text, $type);
-	if ($type === 'normal') return array(rtrim($first[0], '.').'. '.$text, 'warning');
+	if (($first[2] ?? 0) > 0) $text = rtrim($text, '.').'. Before it, '.$first[2].' older snapshot(s) were sent.';
+	if ($first[0] === '') return array($text, $type);
+	if ($type === 'normal') return array(rtrim($first[0], '.').'. '.$text, $first[1]);
 	return array(rtrim($text, '.').'. Before it: '.$first[0], $type);
 }
 
@@ -405,8 +429,8 @@ function zfsmReplicateSent($plan, $zdataset, $snapshot, $take, $target, $tag, $s
 		$stopping = zfsmJobStopping();
 		$why = $stopping ? ZFSM_JOBS_STOP_WHY : rtrim($result['errors'] !== '' ? $result['errors'] : 'exit code '.$result['code'], '.');
 		list($token) = zfsmReplicaTargetToken($target, $plan['dest']);
-		// Only a copy read as holding no token, after a failure the other end saw, frees the snapshot this run took.
-		$lost = $result['lost'] ?? false;
+		// Only a copy read as holding no token, after a failure the other end saw or a send of another one, frees the snapshot this run took.
+		$lost = ($result['lost'] ?? false) && $plan['snapshot'] === $zdataset.'@'.$snapshot;
 		$then = zfsmReplicateFailedThen($why, $token, $take, $lost, $stopping, $scheduled);
 		// Before the snapshot it took goes, which its hold would refuse.
 		$unheld = zfsmKeepStopped($zdataset, $tag, $token, $held);
