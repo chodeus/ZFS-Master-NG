@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+- New: Datasets, in a dataset's Schedules, picks what its own schedule takes: it and those below, it alone, or only those below
+- New: Copy Under and Replicate's Copy goes to offer this server's datasets to pick from
+- New: Folder, for folder copies, opens Unraid's folder picker
+- Improved: A dataset's own schedule starts with the time, days, Sends and Snapshots to keep of the one it follows now
+- Fixed: Remove no longer says datasets will follow a schedule that leaves them out
+- Fixed: Folder accepts a path that ends in /
+- Fixed: Copy schedules that start in the same minute no longer fail with "dataset already exists"
+- Fixed: Starts At in Settings follows Unraid's theme
+- Improved: Replicate, Rollback and Rewrite Files say that they leave out the datasets below
+- Improved: A dataset's own schedule says which of its values are filled in, and from which schedule
+- New: Copy from, in a dataset's Schedules, fills in the schedule that another dataset has of its own
+- Fixed: Rewrite Files no longer starts when the array stops while it still counts the files
+
 ## 2027.01.02.1 (beta)
 
 - New: Copy from, in a dataset's Schedules, fills in the schedule that another dataset has of its own
