@@ -338,6 +338,16 @@ putenv('ZFSM_TEST_RECV_FAIL');
 same(array('- tank/solo: failed: cannot receive new filesystem stream: out of space'),
 	$read('notify-message.log'), 'its line says why, naming neither the dataset again nor its copy inside the area');
 
+// Two that start in the same minute both make Copy Under on nas: the one that comes second uses it, and copies.
+$saved = file_get_contents(zfsmScheduleFile());
+file_put_contents(zfsmScheduleFile(), json_encode(array(array('id' => '0c0c0c0c', 'dest' => 'raced/') + $solo()[0])));
+$reset();
+putenv('ZFSM_TEST_CREATE_RACE=backup/replicas/tower/raced');
+same(array(0, array('backup/replicas/tower/raced', 'backup/replicas/tower/raced/tank', 'backup/replicas/tower/raced/tank/solo'), array()),
+	array(zfsmScheduleRun('0c0c0c0c', $cfg, $t + 30800), array_values(preg_grep('~/raced~', $area())), $read('notify-message.log')), 'a level another run makes first on nas holds the copy');
+putenv('ZFSM_TEST_CREATE_RACE');
+file_put_contents(zfsmScheduleFile(), $saved);
+
 // The newest snapshot there: a dataset with none gets no holder on nas, which would take no copy over it later. Those below it wait, and both go once it has one.
 $saved = file_get_contents(zfsmScheduleFile());
 file_put_contents(zfsmScheduleFile(), json_encode(array(array('id' => '0b0b0b0b', 'dataset' => 'tank/bare', 'dest' => 'bare/', 'keep' => 0, 'sends' => 'newest') + $solo()[0])));

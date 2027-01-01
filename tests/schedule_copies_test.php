@@ -555,6 +555,15 @@ same(array(1, array('backup/tank'), array("create -o canmount=off -o readonly=on
 same(array(0, 0, array('backup/tank', 'backup/tank/data', 'backup/tank/data/sub'), array('create -o canmount=off -o readonly=on -o zfs.master:holder=on backup/tank')),
 	array(zfsmScheduleRun($id, $cfg, $t + 36000), zfsmScheduleRun('cccc0000', $cfg, $t + 36060), array_values(preg_grep('~^backup/~', $datasets())), array_values(preg_grep('/^create /', $read('calls.log')))),
 	'its copy of tank/data, then the copy below, and no holder but tank\'s');
+// Two that start in the same minute both make tank's level: the one that comes second uses it, and copies.
+$pool('datasets', array("tank\tfilesystem", "tank/data\tfilesystem", "tank/data/sub\tfilesystem", "backup\tfilesystem"));
+$pool('marks', array());
+$reset();
+putenv('ZFSM_TEST_CREATE_RACE=backup/tank');
+same(array(0, array('backup/tank', 'backup/tank/data'), array('create -o canmount=off -o readonly=on -o zfs.master:holder=on backup/tank'), array()),
+	array(zfsmScheduleRun($id, $cfg, $t + 37000), array_values(preg_grep('~^backup/~', $datasets())), array_values(preg_grep('/^create /', $read('calls.log'))), $notices()[0]),
+	'a level another run makes first holds the copy: '.implode(' | ', $notices()[1]));
+putenv('ZFSM_TEST_CREATE_RACE');
 
 // An error that names one dataset (tank/bad) blames that one alone: tank/data, which has no snapshots, is read, so it and the one
 // below are copied; the run says what failed.
