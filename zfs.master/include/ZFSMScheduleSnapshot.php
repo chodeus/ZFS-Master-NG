@@ -1,6 +1,6 @@
 <?php
 // Snapshot schedules: schedules.json records with no copy (dest, server ''). Dataset '' is Settings' Snapshot Every Dataset; a
-// dataset's own (Main, Actions, Schedules) or None covers it and those below with none of their own (zfsmScheduleFollowed).
+// dataset's own (Main, Actions, Schedules; Datasets: ZFSMScheduleScope.php) or None covers it and those below with none of their own (zfsmScheduleFollowed).
 // Own, Followed, Covered (ZFSMScheduleCover.php), Put, the rename move and the locked run serve copies under a dataset (ZFSMScheduleCopies.php) too, by kind.
 
 function zfsmScheduleSnapshotsOnly($job) {

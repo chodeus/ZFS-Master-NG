@@ -225,6 +225,40 @@ same('', zfsmScheduleChange(function($jobs) use ($job) { return array($job('tank
 @unlink(zfsmLogFile());
 same(array(1, 'Scheduled snapshots of tank/gone not taken: tank/gone is gone. Remove its schedule in Settings'), array(zfsmScheduleRun($job('tank/gone')['id'], $cfg, $t + 120), $log()), 'a run of one that is gone');
 
+// A saved schedule changed to This dataset only hands those below to the one above, which may then start with the other part, in either part.
+foreach (array(array('06:00', '05:00', 'below', ''), array('05:00', '06:00', '', 'below')) as list($snapshots, $copies, $snap_out, $copy_out)) {
+	$fresh();
+	if ($snap_out !== '') zfsmScheduleSnapshotSave('', 'days', '05:00', '0,1,2,3,4,5,6', 0, $cfg);
+	else zfsmScheduleCopiesSave('backup', 'days', '05:00', '0,1,2,3,4,5,6', 0, $cfg);
+	$saved('tank/a', $part('days', $snapshots), $part('days', $copies, '', 'usb'));
+	$before = file_get_contents(zfsmScheduleFile());
+	$why = $save('tank/a', $part('days', $snapshots, $snap_out), $part('days', $copies, $copy_out, 'usb'))['why'];
+	$pair = $snap_out !== '' ? array('Snapshot Every Dataset', 'the copies of tank/a and below') : array('Replicate Every Dataset', 'the snapshot schedule of tank/a');
+	same(true, in_array($why, array('Nothing was saved: for '.$pair[0].', '.$pair[1].' (every day at 05:00) starts then too; pick another time', 'Nothing was saved: for '.$pair[1].', '.$pair[0].' (every day at 05:00) starts then too; pick another time'), true), 'handed to one that starts with the other part: '.$why);
+	same($before, file_get_contents(zfsmScheduleFile()), 'and the file stays as it was');
+}
+
+// Two whose copies meet only below a dataset that takes This dataset only: refused whichever is saved second, or when that choice is made on the one
+// between them.
+$fresh(array('a', 'a/x'));
+$set = function($jobs) { $by = array(); foreach ($jobs as $n => $one) $by['bbbb000'.$n] = $one + array('id' => 'bbbb000'.$n, 'server' => '', 'every' => 'days', 'minute' => $n, 'hour' => 5, 'days' => range(0, 6), 'keep' => 0); return $by; };
+$meet = function(...$jobs) use ($set) { $by = $set($jobs); $last = array_pop($by); return zfsmScheduleSame($by, $last); };
+$every = array('dataset' => '', 'dest' => 'usb/');
+$takes = array('dataset' => 'tank/a', 'dest' => 'backup/');
+$only = $takes + array('leave_out' => 'below');
+$pool = array('dataset' => 'a', 'dest' => 'usb/tank/');
+$names = function($theirs, $what, $mine) { return 'copies of datasets below '.$theirs.' ('.$what.', every day at 05:00) have the names this would give those of datasets below '.$mine.'; remove that schedule in Settings first, or pick another Copy Under'; };
+$first = $names('tank/a', 'Replicate Every Dataset', 'a');
+same(array($first, $names('a', 'the copies of a and below', 'tank/a'), '', ''),
+	array($meet($every, $only, $pool), $meet($pool, $only, $every), $meet($every, $only, array('leave_out' => 'below') + $pool), $meet($every, $takes, $pool)), 'where copies meet below This dataset only');
+same(array(1, ''), array(preg_match('/^for .*, copies of datasets below (tank\/)?a \(.* have the names this would give/', zfsmScheduleNewClash($set(array($every, $takes, $pool)), $set(array($every, $only, $pool)), $cfg)),
+	zfsmScheduleNewClash($set(array($every, $only, $pool)), $set(array($every, $takes, $pool)), $cfg)), 'nor made on the one between them');
+// Replicate Every Dataset may copy under the copy of a pool's own dataset that takes This dataset only, as nothing below it is copied there.
+$own = array('dataset' => 'tank', 'dest' => 'usb/');
+$into = array('dataset' => '', 'dest' => 'usb/tank/');
+same(array('', '', 1, 1), array($meet($own + array('leave_out' => 'below'), $into), $meet($into, $own + array('leave_out' => 'below')), preg_match('/^Copy Under usb\/tank is the copy of tank /', $meet($own, $into)),
+	preg_match('/^Replicate Every Dataset copies under usb\/tank /', $meet($into, $own))), 'under the copy of one');
+
 // A new name too long for the bookmark a copy keeps is refused only where the dataset is copied.
 $long = 'tank/'.str_repeat('n', 225);
 $renamed = array();

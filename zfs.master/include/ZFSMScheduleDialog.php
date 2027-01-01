@@ -119,8 +119,8 @@ function zfsmScheduleDialogSave($zdataset, $snapshots, $copies, $cfg, $wait = ZF
 		// Both placed, so the pair is checked as saved: by the copies when they are checked.
 		$why = zfsmScheduleDialogWhy($check[0] ? zfsmScheduleSnapshotCheck($all, $snap, $cfg, $check[1] ? array($copy['id'] => 0) : array()) : '',
 			$check[1] ? zfsmScheduleSnapshotCheck($all, $copy, $cfg) : '');
-		// A part set to Default hands its datasets to the one above, which may then clash with one as saved.
-		if ($why === '' && ($drop[0] || $drop[1])) $why = zfsmScheduleNewClash($was, $all, $cfg);
+		// A part set to Default hands its datasets to the one above, as This dataset only does those below; it may then clash with one as saved.
+		if ($why === '' && ($drop[0] || $drop[1] || zfsmScheduleOutPart($snap) === 'below' || zfsmScheduleOutPart($copy) === 'below')) $why = zfsmScheduleNewClash($was, $all, $cfg);
 		return $why === '' ? $all : 'Nothing was saved: '.$why;
 	}, $after);
 	if (!$changed['saved']) return $changed + array('said' => '');
