@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2027.01.02.1 (beta)
 
 - New: Copy from, in a dataset's Schedules, fills in the schedule that another dataset has of its own
 - Fixed: Rewrite Files no longer starts when the array stops while it still counts the files
