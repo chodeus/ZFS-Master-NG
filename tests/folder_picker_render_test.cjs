@@ -19,9 +19,10 @@ const link = files => files.map(file => file.endsWith('.js') ? `<script src="fil
 const own = ['styles/zfsm-forms.css', 'assets/sweetalert2.min.css', 'styles/zfsm-dialogs.css', 'assets/sweetalert2.all.min.js', ...['ZFSMDialogs.js', ...require('./dialog_files.cjs')].map(file => 'frontend/' + file)];
 const head = theme => link([...sheetFiles(styles, theme, 'main'), path.join(styles, 'jquery.filetree.css'), ...['dynamix.js', 'jquery.filetree.js'].map(file => path.join(dynamix, 'javascript', file)), ...own.map(file => path.join(plugin, file))]);
 
-// Clicks as a person does, and says what each left. $.post answers as Unraid's FileTree.php does; disk1 has no name, as 6.9's leaves one it cut part-way through a letter.
+// Clicks as a person does, and says what each left. $.post answers as Unraid's FileTree.php does; the second has no name, as 6.9's leaves one it cut part-way through a letter.
+const unnamed = 'Family Photos/International Trips/ФотографииПутешествий';
 const script = place => `$.fx.off = true;
-$.post = (url, data) => $.Deferred().resolve('<ul class="jqueryFileTree">' + Array.from({length: 15}, (none, at) => '<li class="directory collapsed"><a href="#" rel="' + data.dir + 'disk' + at + '/">' + (at === 1 ? '' : 'disk' + at) + '</a></li>').join('') + '</ul>');
+$.post = (url, data) => $.Deferred().resolve('<ul class="jqueryFileTree">' + Array.from({length: 15}, (none, at) => '<li class="directory collapsed"><a href="#" rel="' + data.dir + (at === 1 ? '${unnamed}' : 'disk' + at) + '/">' + (['disk0', '', 'appdata-backup-of-the-old-server1'][at] ?? 'disk' + at) + '</a></li>').join('') + '</ul>');
 const press = at => ['mousedown', 'mouseup', 'click'].forEach(type => at.dispatchEvent(new MouseEvent(type, {bubbles: true, cancelable: true, view: window})));
 window.addEventListener('load', () => setTimeout(() => {
   if (${place === 'Folder Copy'}) zfsmFormDialog({title: 'Folder Copy', html: zfsmFolderCopyHtml(null, ['box'], ''), showCancelButton: true});
@@ -34,13 +35,16 @@ window.addEventListener('load', () => setTimeout(() => {
   out.fits = at.right <= innerWidth && at.width >= 200 && at.height >= 100 && at.height <= 200;
   out.hit = document.elementFromPoint(row.left + 3, row.top + 3) === first && document.elementFromPoint(at.left + 20, at.bottom - 5).closest('.fileTree') === tree;
   out.seen = getComputedStyle(tree).backgroundColor !== getComputedStyle(first).color && !/^rgba\\(.*, 0\\)$/.test(getComputedStyle(tree).backgroundColor);
-  out.unnamed = getComputedStyle(tree.querySelectorAll('a')[1], '::after').content;
+  const unnamed = tree.querySelectorAll('a')[1];
+  out.unnamed = [getComputedStyle(unnamed, '::after').content, unnamed.getBoundingClientRect().right <= at.left + tree.clientWidth];
   press(first);
   out.picked = [field.value, open()];
   press(tree.querySelector('ul ul a'));
   out.inside = [field.value, open()];
   press(tree.querySelector('li'));
   out.between = open();
+  for (const deep of [3, 4, 5]) press(tree.querySelector('ul '.repeat(deep) + 'a'));
+  out.sideways = [tree.scrollWidth > tree.clientWidth, getComputedStyle(tree).overflowX];
   press(root.querySelector('.swal2-title, summary'));
   out.outside = [open(), ${place === 'Folder Copy'} === Swal2.isVisible()];
   press(field);
@@ -63,8 +67,8 @@ try {
       `--window-size=${width},900`, '--virtual-time-budget=3000', '--dump-dom', `file://${file}`], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 50 * 1024 * 1024});
     const match = dom.match(/<pre id="zfsm-result">([^<]+)<\/pre>/);
     assert.ok(match, `${where}: the page did not render`);
-    assert.deepEqual(JSON.parse(match[1]), {offset: [0, 0], fits: true, hit: true, seen: true, unnamed: '"/mnt/disk1/"', picked: ['/mnt/disk0/', true], inside: ['/mnt/disk0/disk0/', true], between: true, outside: [false, true], again: true, tab: false},
-      `${where}: under the field, on top, readable, one with no name by its path; a folder clicked fills the field and opens; a click between folders keeps it open, one outside closes only it, as Tab does`);
+    assert.deepEqual(JSON.parse(match[1]), {offset: [0, 0], fits: true, hit: true, seen: true, unnamed: [`"/mnt/${unnamed}/"`, true], sideways: [true, 'auto'], picked: ['/mnt/disk0/', true], inside: ['/mnt/disk0/disk0/', true], between: true, outside: [false, true], again: true, tab: false},
+      `${where}: under the field, on top, readable, one with no name by its path, all in view; a name too deep to fit scrolls into view; a folder clicked fills the field and opens; a click between folders keeps it open, one outside closes only it, as Tab does`);
     checked++;
   }
 } finally {
