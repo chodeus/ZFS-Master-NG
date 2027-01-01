@@ -6,13 +6,17 @@
 <!ENTITY launch "Settings/ZFSMasterSettings">
 <!ENTITY plugdir "/usr/local/emhttp/plugins/&name;">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/beta/&name;.plg">
-<!ENTITY version "2027.01.01.2">
-<!ENTITY md5 "91e1981e8d549844fbe066b726199dce">
+<!ENTITY version "2027.01.01.3">
+<!ENTITY md5 "a47b0755c91a2f8d11c30d0dd38baebf">
 <!ENTITY pkgname "&name;-&version;-x86_64-1">
 ]>
 
 <PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" support="https://forums.unraid.net/topic/122261-plugin-zfs-master/" icon="database" min="6.9.2">
 <CHANGES>
+
+###2027.01.01.3
+- Improved: Replicate, Rollback and Rewrite Files say that they leave out the datasets below
+- Improved: A dataset's own schedule says which of its values are filled in, and from which schedule
 
 ###2027.01.01.2
 - Fixed: Copy schedules that start in the same minute no longer fail with "dataset already exists"
