@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- fix(ui): say what Replicate, Rollback and Rewrite Files leave out, and where a new schedule's values come from (#299)
+- Improved: Replicate, Rollback and Rewrite Files say that they leave out the datasets below
+- Improved: A dataset's own schedule says which of its values are filled in, and from which schedule
 
 ## 2027.01.01.2 (beta)
 
