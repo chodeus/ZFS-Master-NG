@@ -1144,6 +1144,19 @@ async function confirm() {
     scheduleAnswer = JSON.stringify({said: 'Saved', schedules_html: '<span>x</span>'});
     await confirm();
     assert.deepEqual([posts.at(-1).datasets, posts.at(-1).copy_datasets], ['', ''], 'and send none');
+    // A part that what Default follows filled in names that schedule, once a repeat is picked.
+    const scoped = schedulePreview;
+    schedulePreview = Object.assign({}, scoped, {every: 'default', filled: true, copies: Object.assign({}, scoped.copies, {every: 'none', filled: true, below: 'the copies of tank'})});
+    await schedules();
+    const filled = () => ['schedules', 'copies'].map(part => visible('zfsm-'+part+'-datasets-row') && window.document.getElementById('zfsm-'+part+'-filled').textContent);
+    assert.deepEqual(filled(), [false, false], 'Default and None have nothing filled in to show');
+    await pick('days');
+    assert.deepEqual(filled(), ['Snapshots to keep, and when it runs if that fits the choice above, are filled in from the snapshot schedule of <b>tank</b>.', false], 'Snapshots says which fields and whose, as text');
+    await pickCopies('hourly');
+    assert.equal(filled()[1], 'Sends, what to keep, where the copies go, and when it runs if that fits the choice above, are filled in from the copies of tank.', 'so does Replication');
+    schedulePreview = Object.assign({}, scoped, {filled: false, copies: Object.assign({}, scoped.copies, {filled: false})});
+    await schedules();
+    assert.deepEqual([visible('zfsm-schedules-datasets-row'), field('filled'), copy('filled')], [true, null, null], 'a schedule of its own was filled in from nothing');
     schedulePreview = Object.assign({}, schedulePreview, {datasets: '', copies: Object.assign({}, schedulePreview.copies, {sends: 'all'})});
     await schedules();
     assert.equal(copy('sends').value, 'all', 'a saved Sends opens picked');
@@ -1901,7 +1914,7 @@ async function confirm() {
   await settle();
   assert.deepEqual(posts.at(-1), {cmd: 'previewrewrite', zdataset: 'tank/new'}, 'the dialog asks for its review first');
   const review = window.document.querySelector('.swal2-html-container').textContent;
-  assert.match(review, /record size is not applied/, 'the review says a record size change is not applied');
+  assert.match(review, /record size is not applied\. Any datasets below it are left out\.Snapshots and clones/, 'the review says a record size change is not applied, and that datasets below are left out');
   assert.match(review, /snapshots hold 1 GiB now/, 'the review shows the snapshot space');
   assert.deepEqual([box().checked, shown('zfsm-rewrite-resend'), shown('zfsm-rewrite-activate')], [false, true, false], 'with the feature only enabled, -P starts off and the full-send warning shows');
   box().checked = true;

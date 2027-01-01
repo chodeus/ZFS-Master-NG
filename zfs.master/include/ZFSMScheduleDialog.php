@@ -17,9 +17,9 @@ function zfsmScheduleDialogFrom($job, $followed, $zdataset) {
 	return zfsmScheduleRepeats($job['every'] ?? '') || !zfsmScheduleRepeats($followed['every'] ?? '') || zfsmScheduleOutWhole($followed, $zdataset) ? $job : $followed;
 }
 
-// zfsmScheduleDialogFields of $from (zfsmScheduleDialogFrom), with $job's own Repeat.
+// zfsmScheduleDialogFields of $from (zfsmScheduleDialogFrom), with $job's own Repeat, and whether $from is what Default follows.
 function zfsmScheduleDialogStart($job, $from) {
-	return array('every' => zfsmScheduleDialogFields($job)['every']) + zfsmScheduleDialogFields($from);
+	return array('every' => zfsmScheduleDialogFields($job)['every'], 'filled' => $from !== $job) + zfsmScheduleDialogFields($from);
 }
 
 // The dialog's start: $zdataset's own snapshot schedule with its note, both parts' commands and Convert New Folders, what Default follows, Datasets with what those below

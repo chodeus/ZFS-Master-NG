@@ -282,7 +282,7 @@ $has_below = function($dataset) use ($with_children, $access_unread, $children_f
 		const newer = preview.newer || [];
 		const destructive = <?=$destructive_mode ? 'true' : 'false'?>;
 		const blocked = preview.error || !preview.can_proceed || (newer.length > 0 && !destructive);
-		let heading = 'This discards every change made after the snapshot and cannot be undone.';
+		let heading = 'This discards every change made after the snapshot and cannot be undone. Only this dataset goes back: any below it keep their files.';
 		if (newer.length) heading += destructive ? ' Rolling back also destroys these newer items:' : ' These newer items block it. Turn on Destructive Mode in ZFS Master NG settings to destroy them as part of the rollback:';
 		const use = blocked ? {html: '', options: {}, send: {}} : zfsmRollbackUse(preview);
 		const options = {

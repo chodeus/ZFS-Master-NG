@@ -343,6 +343,8 @@ const rollDialog = () => {
   return {stops: find('#zfsm-stops')?.textContent, vms: find('#zfsm-stops-vms')?.textContent.trim(), used: find('#zfsm-rollback-used')?.textContent.trim(),
     box: rolling.window.getComputedStyle(row).display !== 'none' && row.textContent.trim(), ticked: row.querySelector('input').checked, off: rolling.window.Swal2.getConfirmButton().disabled};
 };
+const rollText = () => rolling.window.Swal2.getHtmlContainer().textContent;
+const rollSays = 'This discards every change made after the snapshot and cannot be undone. Only this dataset goes back: any below it keep their files.';
 const rollSent = {cmd: 'rollbacksnapshot', snapshot: 'tank/data@a', destroy_newer: 0, token: 't', csrf_token: 'token'};
 const vmRisk = 'A VM is asked to shut down. One that still runs after 60 seconds is forced off, as if its power was cut: it loses what it has not saved, and its disk can be damaged. It starts again after the rollback, if its files are still there.';
 const openRisk = 'A rollback puts back older content while a program uses it, and the program does not notice. What it writes after that can be lost or mixed with the older content. That damages a database, or the disk in a volume. Stop what uses the dataset first.';
@@ -358,6 +360,7 @@ for (const [use, dialog, sends, waits] of [
   rolling.window.rollbackSnapshot('tank/data@a');
   await rollSettle();
   assert.deepEqual(rollDialog(), {...idle, ...dialog, off: 'box' in dialog}, 'the dialog, whose button waits for its tick');
+  assert.ok(rollText().startsWith(rollSays), 'what goes back and what does not');
   const sentBefore = rolled.length;
   if ('box' in dialog) {
     rolling.window.Swal2.clickConfirm();
@@ -378,6 +381,7 @@ rollReview = {newer: ['tank/data@b'], clones: [], held: [], error: '', can_proce
 rolling.window.rollbackSnapshot('tank/data@a');
 await rollSettle();
 assert.deepEqual([rollDialog().stops, rollDialog().box, rolling.window.Swal2.getConfirmButton().style.display], [undefined, false, 'none'], 'one that newer snapshots block, without Destructive Mode, offers to stop nothing');
+assert.ok(rollText().startsWith(rollSays + ' These newer items block it.'), 'and says what blocks it');
 
 // Its result as the route answers it: the sentence, the path to copy and browse, what was left out; a refusal as any other answer.
 results.window.eval(pageFunction('function previewAnswer('));

@@ -90,6 +90,7 @@ delete context.zfsm_config;
 const replicate = context.zfsmReplicateHtml({snapshots: ['new<b>', 'old'], last_destination: {server: '', dest: 'backup/"data'}, servers: []}, 'tank/data');
 assert.doesNotMatch(replicate, /new<b>/, 'a snapshot name cannot inject markup');
 assert.match(replicate, /<option value="new&lt;b&gt;">[\s\S]*<option value="old">[\s\S]*<option value="">Take one now<\/option>/, 'newest snapshot first, Take one now last');
+assert.match(replicate, /^<div style="text-align:left"><p style="margin:\.5em 0">Only this dataset is copied, not any below it\. To copy those too, use Replication in Schedules\.<\/p><p/, 'it opens with what it does not copy, and what does');
 assert.match(replicate, /id="zfsm-replicate-dest"[^>]*placeholder="pool\/dataset"[^>]*value="backup\/&quot;data"/, 'the last destination is filled in');
 assert.doesNotMatch(replicate, /zfsm-replicate-server/, 'with no trusted servers there is no Server select');
 assert.doesNotMatch(replicate, /zfsm-replicate-send"/, 'nor Send for a dataset that is not encrypted');
@@ -172,7 +173,7 @@ const schedules = context.zfsmScheduleDialogHtml({every: 'default', time: '', da
 const folderCopy = context.zfsmFolderCopyHtml({every: 'days', time: '03:00', days: [1], keep: '"<b>', id: 'a1b2c3d4', folder: '/mnt/"<b>\'', server: 'b"<b>', copy: 'versions', text: '', skipped: ''}, ['box'], '<i>unread</i>');
 const words = html => html.replace(/<select[\s\S]*?<\/select>/g, '').replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
 // Folder Copy: Server, Folder with a hint for here and one for a host, Copy, Repeat and Versions to keep, each with its one-line hint.
-assert.ok(words(schedules) < 465 && words(encrypted) < 205 && words(folderCopy) < 150, `the forms read in a glance, hidden lines too: ${words(schedules)}, ${words(encrypted)} and ${words(folderCopy)} words`);
+assert.ok(words(schedules) < 465 && words(encrypted) < 220 && words(folderCopy) < 150, `the forms read in a glance, hidden lines too: ${words(schedules)}, ${words(encrypted)} and ${words(folderCopy)} words`);
 // A copy of the wiki headings these link to, as GitHub names them: change the wiki's Schedules page and this together.
 const sections = ['replication', 'snapshots-to-keep', 'copy-keeps', 'custom-times', 'datasets-left-out', 'replicate-repeats', 'copies-on-another-server', 'encrypted-datasets', 'snapshot-notes', 'snapshots', 'folder-copies', 'folder-copies-to-a-host', 'dated-versions', 'convert-new-folders', 'default-and-none'];
 const guides = (schedules + encrypted + folderCopy).match(/<a [^>]*>Guide<\/a>/g);
@@ -194,7 +195,8 @@ const box = id => '<div id="' + id + '" style="border-left:4px solid #f0a30a;pad
   + '<br>Scheduled snapshots and copies skip it. <a href="https://github.com/chodeus/ZFS-Master-NG/wiki/Warnings#read-only" target="_blank" rel="noopener noreferrer">Guide</a></div>';
 assert.ok(context.zfsmScheduleDialogHtml({every: 'default', time: '', days: [], keep: '', inherited: 'x', skipped: '', warning,
   copies: {every: 'default', time: '', days: [], keep: '', under: '', server: '', servers: [], inherited: 'y', skipped: ''}, folders: {own: [], above: []}}).startsWith('<div style="text-align:left">' + box('zfsm-schedules-skipped')), 'the Schedules dialog');
-assert.ok(context.zfsmReplicateHtml({snapshots: [], servers: [], warning}, 'tank/x').startsWith('<div style="text-align:left">' + box('zfsm-replicate-warning')), 'and the Replicate dialog');
+assert.ok(context.zfsmReplicateHtml({snapshots: [], servers: [], warning}, 'tank/x').startsWith('<div style="text-align:left">' + box('zfsm-replicate-warning')
+  + '<p style="margin:.5em 0">Only this dataset is copied, not any below it.</p><p'), 'and the Replicate dialog, which then does not point to Schedules, as it skips this dataset');
 assert.ok(context.zfsmScheduleDialogHtml({every: 'default', time: '', days: [], keep: '', inherited: 'x', warning: null, skipped: 'tank/<i>x</i> is gone',
   copies: {every: 'default', time: '', days: [], keep: '', under: '', server: '', servers: [], inherited: 'y', skipped: ''}, folders: {own: [], above: []}})
   .startsWith('<div style="text-align:left"><p id="zfsm-schedules-skipped" style="margin:.5em 0"><b>tank/&lt;i&gt;x&lt;/i&gt; is gone.</b></p>'), 'and why not, as text, of one gone or unread');

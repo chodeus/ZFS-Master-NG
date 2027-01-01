@@ -56,7 +56,7 @@ $pool('marks', array());
 $pool('props', array("tank/docker/0a1b\tmountpoint\tlegacy"));
 $pool('holds', array());
 $copies = function($zdataset) use ($cfg) { return zfsmScheduleDialogPreview($zdataset, $cfg)['copies']; };
-$fields = function($every, $time = '00:00', $days = null, $keep = '', $copy_keeps = '') { return array('every' => $every, 'time' => $time, 'days' => $days ?? range(0, 6), 'date' => 1, 'keep' => $keep, 'copy_keeps' => $copy_keeps, 'sends' => ''); };
+$fields = function($every, $time = '00:00', $days = null, $keep = '', $copy_keeps = '', $filled = false) { return array('every' => $every, 'filled' => $filled, 'time' => $time, 'days' => $days ?? range(0, 6), 'date' => 1, 'keep' => $keep, 'copy_keeps' => $copy_keeps, 'sends' => ''); };
 
 // The dialog's start: Replication follows Replicate Every Dataset, off at first.
 same($fields('default') + array('under' => '', 'server' => '', 'servers' => array(), 'hosts' => array(), 'inherited' => 'Replicate Every Dataset, which is off: no scheduled copies', 'datasets' => '', 'below' => 'Replicate Every Dataset, which is off: no scheduled copies', 'skipped' => ''), $copies('tank/data'), 'nothing to follow');
@@ -67,7 +67,7 @@ $minute = sprintf(':%02d', $m);
 $clash = sprintf('05:%02d', $m);
 $free = sprintf('05:%02d', ($m + 10) % 60);
 $every = 'Replicate Every Dataset, under backup every hour at '.$minute.'; it keeps all its snapshots';
-same($fields('default') + array('under' => 'backup', 'server' => '', 'servers' => array(), 'hosts' => array(), 'inherited' => $every, 'datasets' => '', 'below' => $every, 'skipped' => ''), $copies('tank/data'), 'Default shows what it follows, and Copy Under starts at its');
+same($fields('default', '00:00', null, '', '', true) + array('under' => 'backup', 'server' => '', 'servers' => array(), 'hosts' => array(), 'inherited' => $every, 'datasets' => '', 'below' => $every, 'skipped' => ''), $copies('tank/data'), 'Default shows what it follows, and Copy Under starts at its');
 same(array('backup is in pool backup, where its copy would go', ''), array($copies('backup')['skipped'], $copies('tank/docker/0a1b')['skipped']),
 	'why what it follows leaves it out, past what Snapshots says');
 
@@ -293,6 +293,8 @@ same(array('', array()), array($save('tank/data', $part('default'), $part('defau
 $before = $stored();
 $start = array('every' => 0, 'time' => 0, 'days' => 0, 'date' => 0, 'keep' => 0, 'copy_keeps' => 0, 'sends' => 0);
 $shown = function($zdataset) use ($cfg, $start) { $preview = zfsmScheduleDialogPreview($zdataset, $cfg); return array(array_intersect_key($preview, $start), array_intersect_key($preview['copies'], $start)); };
+// Whether Snapshots and Replication start as what Default follows.
+$filled = function($zdataset) use ($cfg) { $preview = zfsmScheduleDialogPreview($zdataset, $cfg); return array($preview['filled'], $preview['copies']['filled']); };
 $resaved = function($zdataset) use ($shown, $save, $stored) {
 	$was = $stored();
 	$sent = array_map(function($part) { return array('days' => implode(',', $part['days']), 'keep' => zfsmKeepParse($part['keep']), 'copy_keeps' => zfsmCopyKeepsParse($part['copy_keeps'] ?? ''), 'under' => 'backup', 'server' => '') + $part; }, $shown($zdataset));
@@ -305,15 +307,17 @@ $snaps = array('time' => '30 4 * * 1', 'days' => range(0, 6), 'date' => 1, 'keep
 $sent = array('time' => '06:10', 'days' => array(2, 4), 'date' => 1, 'keep' => '9', 'copy_keeps' => '30d', 'sends' => 'all');
 $empty = array('time' => '00:00', 'days' => range(0, 6), 'date' => 1, 'keep' => '');
 $both = function($every, $first, $second) { return array(array('every' => $every) + $first, array('every' => $every) + $second); };
-same(array($both('default', $snaps, $sent), array(true, true)), array($shown('tank/data'), $resaved('tank/data')), 'Default starts as both defaults, and saved as shown stays Default');
-same(array(true, $both('none', $snaps, $sent), array(true, true)), array($save('tank/data', $part('none'), $part('none'))['saved'], $shown('tank/data'), $resaved('tank/data')), 'None too, and stays None');
-same($both('default', $empty, $empty + array('copy_keeps' => '', 'sends' => '')), $shown('tank/data/sub'), 'one that follows None starts empty');
+same(array($both('default', $snaps, $sent), array(true, true), array(true, true)), array($shown('tank/data'), $resaved('tank/data'), $filled('tank/data')), 'Default starts as both defaults and says so, and saved as shown stays Default');
+same(array(true, $both('none', $snaps, $sent), array(true, true), array(true, true)), array($save('tank/data', $part('none'), $part('none'))['saved'], $shown('tank/data'), $resaved('tank/data'), $filled('tank/data')), 'None too, and stays None');
+same(array($both('default', $empty, $empty + array('copy_keeps' => '', 'sends' => '')), array(false, false)), array($shown('tank/data/sub'), $filled('tank/data/sub')), 'one that follows None starts empty');
 same(array(true, $both('days', array('time' => $free, 'days' => array(1)) + $empty, array('time' => $clash, 'days' => array(3)) + $empty + array('copy_keeps' => '', 'sends' => ''))),
 	array($save('tank/data', $part('days', $free, '1'), $part('days', $clash, '3', 0, 'usb'))['saved'], $shown('tank/data')), 'its own stays as it is, an empty Keep too');
+same(array(false, false), $filled('tank/data'), 'and doesn\'t say so');
 same(array(true, array('every' => 'default', 'time' => '02:20', 'days' => range(0, 6), 'date' => 9, 'keep' => '3')), array($save('tank/data', $part('cron', '20 2 9 * *', '', 3), $part('default'))['saved'], $shown('tank/data/sub')[0]), 'a monthly one above gives its day and time');
 same(array(true, true, true), array($save('tank/data', $part('default'), $part('default'))['saved'], $every_snap(array('data')), $every_copy(array('data'))), 'both defaults leave tank/data out');
 same(array($both('default', $empty, $empty + array('copy_keeps' => '', 'sends' => '')), array('every' => 'default') + $snaps, array('every' => 'default') + $empty + array('copy_keeps' => '', 'sends' => '')),
 	array($shown('tank/data/sub'), $shown('tank')[0], $shown('backup')[1]), 'one left out starts empty, a pool\'s own as those below it have it, and the pool the copies go to has none');
+same(array(array(false, false), array(true, true), array(true, false)), array_map($filled, array('tank/data/sub', 'tank', 'backup')), 'and each says so');
 zfsmScheduleChange(function() use ($before) { return array_column($before, null, 'id'); });
 same($before, $stored(), 'as before');
 
