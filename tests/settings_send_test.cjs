@@ -520,7 +520,7 @@ assert.equal(window.document.getElementById('zfsm-copysched-sends').closest('dd'
 $('#zfsm-copysched-sends').val('');
 $('#zfsm-copysched-every').val('days').trigger('change');
 // Copy Under offers this server's datasets, asked for the first time the field is used; none for another server.
-const offered = () => { $('#zfsm-copysched-server').trigger('focus'); $('#zfsm-copysched-under').trigger('focus'); const list = window.document.getElementById($('#zfsm-copysched-under').attr('list')); return list && [...list.options].map(option => option.value); };
+const offered = () => { $('#zfsm-copysched-server')[0].focus(); $('#zfsm-copysched-under')[0].focus(); const list = window.document.getElementById($('#zfsm-copysched-under').attr('list')); return list && [...list.options].map(option => option.value); };
 const quiet = posts.length;
 assert.deepEqual([offered(), offered(), posts.slice(quiet).map(post => [post.url, post.data.cmd])], [null, null, [['/plugins/zfs.master/backend/ZFSMAdmin.php', 'datasetnames']]], 'asked for once');
 posts.pop().done(JSON.stringify({names: ['tank', 'backup/My copies']}));
