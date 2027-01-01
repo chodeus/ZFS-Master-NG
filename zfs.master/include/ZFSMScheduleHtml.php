@@ -112,7 +112,7 @@ function zfsmScheduleEditButton($job) {
 function zfsmScheduleRemoveNext($job, $jobs) {
 	if (!zfsmScheduleCovers($job)) return null;
 	$next = zfsmScheduleFollowed($job['dataset'], array_diff_key($jobs, array($job['id'] => 0)), zfsmScheduleKindOf($job));
-	if ($next === null || !zfsmScheduleRepeats($next['every']) || zfsmScheduleLeaveOutBy($next, $job['dataset']) !== null) return null;
+	if ($next === null || !zfsmScheduleRepeats($next['every']) || zfsmScheduleOutWhole($next, $job['dataset'])) return null;
 	return zfsmScheduleOutPart($job) === 'below' && zfsmScheduleRootOut($next, $job['dataset']) ? null : $next;
 }
 
@@ -130,7 +130,7 @@ function zfsmScheduleRemoveThen($job, $jobs) {
 	$next = zfsmScheduleRemoveNext($job, $jobs);
 	if ($next === null) return $stays ?: 'No other schedule takes the datasets it covers, so nothing changes.';
 	$keeps = zfsmScheduleFolders($next) ? zfsmFolderKindWords($next)[1] : '; it '.zfsmScheduleKeepText($next);
-	$then = 'With it removed, '.zfsmScheduleRemoveWho($job, $next).' '.zfsmScheduleWhat($next).', '.zfsmScheduleWhen($next).$keeps.'.';
+	$then = 'With it removed, '.zfsmScheduleRemoveWho($job, $next).' '.zfsmScheduleWhat($next).', '.zfsmScheduleWhen($next).$keeps.zfsmScheduleLeaveOutBelow($next, $job['dataset']).'.';
 	// A mirror made no versions for Versions to keep to remove.
 	$removes = zfsmKeepWords($next['keep']).zfsmKeepWords($next['copy_keeps'] ?? 0) !== '' && ($job['folder'] ?? '') !== 'mirror';
 	if (!$removes) return ltrim($stays.' '.$then);

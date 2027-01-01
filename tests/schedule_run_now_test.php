@@ -113,6 +113,9 @@ foreach (array(
 	'snapshots, left out of the default' => array($stays, $own + $snaps, array(array('keep' => 1, 'leave_out' => array('da*')) + $snaps)),
 	'a pool\'s own, which the default leaves out' => array($now.' With it removed, the datasets it covers below tank follow Snapshot Every Dataset, every hour at :30; it keeps the newest 1 of each dataset\'s scheduled snapshots.'.$lost,
 		array('dataset' => 'tank') + $snaps, array(array('keep' => 1) + $snaps)),
+	'a pool\'s own, then a default that leaves some of its datasets out' => array($stays.' With it removed, the datasets it covers below tank follow Snapshot Every Dataset, every hour at :30; it keeps all it takes. Its Leave Out leaves out data, x*.',
+		array('dataset' => 'tank') + $snaps, array(array('leave_out' => array('data', 'x*')) + $snaps)),
+	'copies elsewhere, of a dataset in the pool the default copies into' => array($stays, array('dataset' => 'backup/data', 'dest' => 'usb/'), array($unders)),
 	// Datasets: This dataset only hands on just itself, Only those below itself too.
 	'this dataset only, then a default with a Keep' => array($now.' With it removed, tank/data follows Snapshot Every Dataset, every hour at :30; it keeps the newest 1 of each dataset\'s scheduled snapshots.'.$lost,
 		array('leave_out' => 'below') + $own + $snaps, array(array('keep' => 1) + $snaps)),

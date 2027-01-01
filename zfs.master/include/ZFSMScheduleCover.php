@@ -374,10 +374,14 @@ function zfsmScheduleTaking($jobs, $zdataset, $below, $name) {
 	});
 }
 
-// Whether a run of $job, one that covers, can take a dataset below $zdataset: a new one there follows it, unless Leave Out, or
-// the pool it copies into, leaves out $zdataset and all below (zfsmScheduleLeftOut).
+// Whether $job, one that covers, leaves out $zdataset and all below it: by Leave Out, or as they are in the pool it copies into (zfsmScheduleLeftOut).
+function zfsmScheduleOutWhole($job, $zdataset) {
+	return zfsmScheduleLeaveOutBy($job, $zdataset) !== null || (zfsmScheduleCopiesUnder($job) && zfsmScheduleCopiesInPool($job, $zdataset));
+}
+
+// Whether a run of $job, one that covers, can take a dataset below $zdataset: a new one there follows it, unless zfsmScheduleOutWhole.
 function zfsmScheduleTakesBelow($job, $jobs, $zdataset) {
-	if (zfsmScheduleLeaveOutBy($job, $zdataset) !== null || (zfsmScheduleCopiesUnder($job) && zfsmScheduleCopiesInPool($job, $zdataset))) return false;
+	if (zfsmScheduleOutWhole($job, $zdataset)) return false;
 	return (zfsmScheduleFollowed($zdataset, $jobs, zfsmScheduleKindOf($job), true)['id'] ?? null) === $job['id'];
 }
 
