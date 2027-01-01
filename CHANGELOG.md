@@ -2,8 +2,8 @@
 
 ## Unreleased
 
-- feat(schedules): Copy from fills in a dataset's Schedules from another's own (#301)
-- fix(rewrite): Rewrite Files does not start once the array is stopping (#303)
+- New: Copy from, in a dataset's Schedules, fills in the schedule that another dataset has of its own
+- Fixed: Rewrite Files no longer starts when the array stops while it still counts the files
 
 ## 2027.01.01.3 (beta)
 
