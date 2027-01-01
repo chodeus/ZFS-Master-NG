@@ -1,5 +1,10 @@
 # Changelog
 
+## 2027.01.01.3 (beta)
+
+- Improved: Replicate, Rollback and Rewrite Files say that they leave out the datasets below
+- Improved: A dataset's own schedule says which of its values are filled in, and from which schedule
+
 ## 2027.01.01.2 (beta)
 
 - Fixed: Copy schedules that start in the same minute no longer fail with "dataset already exists"
