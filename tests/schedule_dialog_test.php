@@ -289,6 +289,34 @@ same(array(array('c0ffee00', ''), 1), array($check($old), preg_match('/^Snapshot
 same(array('', array()), array($save('tank/data', $part('default'), $part('default'))['why'], array_values(array_filter($stored(), function($job) { return $job['dataset'] === 'tank/data'; }))),
 	'back to Default');
 
+// An own schedule starts as what Default follows, under its own Repeat; so Default and None, saved as the dialog shows them, change nothing.
+$before = $stored();
+$start = array('every' => 0, 'time' => 0, 'days' => 0, 'date' => 0, 'keep' => 0, 'copy_keeps' => 0, 'sends' => 0);
+$shown = function($zdataset) use ($cfg, $start) { $preview = zfsmScheduleDialogPreview($zdataset, $cfg); return array(array_intersect_key($preview, $start), array_intersect_key($preview['copies'], $start)); };
+$resaved = function($zdataset) use ($shown, $save, $stored) {
+	$was = $stored();
+	$sent = array_map(function($part) { return array('days' => implode(',', $part['days']), 'keep' => zfsmKeepParse($part['keep']), 'copy_keeps' => zfsmCopyKeepsParse($part['copy_keeps'] ?? ''), 'under' => 'backup', 'server' => '') + $part; }, $shown($zdataset));
+	return array($save($zdataset, $sent[0], $sent[1])['saved'], $stored() === $was);
+};
+$every_snap = function($leave = array()) use ($cfg) { return zfsmScheduleSnapshotSave('', 'cron', '30 4 * * 1', '', zfsmKeepParse('7d 4w'), $cfg, ZFSM_SCHEDULE_COUNT_WAIT, $leave)['saved']; };
+$every_copy = function($leave = array()) use ($cfg) { return zfsmScheduleCopiesSave('backup', 'days', '06:10', '2,4', 9, $cfg, zfsmCopyKeepsParse('30d'), '', ZFSM_SCHEDULE_COUNT_WAIT, $leave, 'all')['saved']; };
+same(array(true, true), array($every_snap(), $every_copy()), 'both defaults');
+$snaps = array('time' => '30 4 * * 1', 'days' => range(0, 6), 'date' => 1, 'keep' => '7d 4w');
+$sent = array('time' => '06:10', 'days' => array(2, 4), 'date' => 1, 'keep' => '9', 'copy_keeps' => '30d', 'sends' => 'all');
+$empty = array('time' => '00:00', 'days' => range(0, 6), 'date' => 1, 'keep' => '');
+$both = function($every, $first, $second) { return array(array('every' => $every) + $first, array('every' => $every) + $second); };
+same(array($both('default', $snaps, $sent), array(true, true)), array($shown('tank/data'), $resaved('tank/data')), 'Default starts as both defaults, and saved as shown stays Default');
+same(array(true, $both('none', $snaps, $sent), array(true, true)), array($save('tank/data', $part('none'), $part('none'))['saved'], $shown('tank/data'), $resaved('tank/data')), 'None too, and stays None');
+same($both('default', $empty, $empty + array('copy_keeps' => '', 'sends' => '')), $shown('tank/data/sub'), 'one that follows None starts empty');
+same(array(true, $both('days', array('time' => $free, 'days' => array(1)) + $empty, array('time' => $clash, 'days' => array(3)) + $empty + array('copy_keeps' => '', 'sends' => ''))),
+	array($save('tank/data', $part('days', $free, '1'), $part('days', $clash, '3', 0, 'usb'))['saved'], $shown('tank/data')), 'its own stays as it is, an empty Keep too');
+same(array(true, array('every' => 'default', 'time' => '02:20', 'days' => range(0, 6), 'date' => 9, 'keep' => '3')), array($save('tank/data', $part('cron', '20 2 9 * *', '', 3), $part('default'))['saved'], $shown('tank/data/sub')[0]), 'a monthly one above gives its day and time');
+same(array(true, true, true), array($save('tank/data', $part('default'), $part('default'))['saved'], $every_snap(array('data')), $every_copy(array('data'))), 'both defaults leave tank/data out');
+same(array($both('default', $empty, $empty + array('copy_keeps' => '', 'sends' => '')), array('every' => 'default') + $snaps, array('every' => 'default') + $empty + array('copy_keeps' => '', 'sends' => '')),
+	array($shown('tank/data/sub'), $shown('tank')[0], $shown('backup')[1]), 'one left out starts empty, a pool\'s own as those below it have it, and the pool the copies go to has none');
+zfsmScheduleChange(function() use ($before) { return array_column($before, null, 'id'); });
+same($before, $stored(), 'as before');
+
 // Leave Out: Default names the rule for a dataset a default leaves out and those below, not where an own schedule above decides.
 $before = $stored();
 same(array(true, true), array(zfsmScheduleSnapshotSave('', 'hourly', '', '', 0, $cfg, ZFSM_SCHEDULE_COUNT_WAIT, array('dat*'))['saved'],

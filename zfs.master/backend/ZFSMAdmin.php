@@ -188,6 +188,10 @@ try {
 			echo zfsmJson(array('valid' => $valid, 'missing' => $missing));
 			break;
 
+		case 'datasetnames':
+			echo zfsmJson(array('names' => zfsmWithReadLimit(function() use ($zfsm_cfg) { return zfsmDatasetNames($zfsm_cfg['dataset_exclusion']); })), JSON_UNESCAPED_SLASHES);
+			break;
+
 		case 'validatekeep':
 			echo zfsmJson(array('warning' => zfsmKeepReplicaWarning(zfsmPostString('keep'))));
 			break;

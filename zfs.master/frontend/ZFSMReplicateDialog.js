@@ -32,7 +32,7 @@ function zfsmReplicateHtml(options, zdataset) {
 // repeat. A repeat picks its own snapshot, so Snapshot shows Take one now, and hides when Sends takes none.
 function zfsmReplicateRepeatSync(root, hosts = []) {
 	const server = root.querySelector('#zfsm-replicate-server');
-	const here = !server || server.value === '';
+	const here = zfsmServerHere(server);
 	const whole = here || zfsmReplicateWhole(server.value, hosts);
 	const every = zfsmRepeatSync(root, 'zfsm-replicate', whole);
 	root.querySelector('#zfsm-replicate-replace-row').style.display = whole ? '' : 'none';
@@ -61,6 +61,12 @@ function zfsmReplicateName(last, server, zdataset, hosts = []) {
 	const whole = zfsmReplicateWhole(server, hosts);
 	const dest = last && last.server === server ? last.dest : (whole ? '' : String(zdataset || ''));
 	return whole ? dest : dest.slice(dest.lastIndexOf('/') + 1);
+}
+
+// What Copy goes to offers of this server's datasets: each with zdataset's last part added, but none in zdataset, and not it or one above it.
+function zfsmReplicateOffered(names, zdataset) {
+	const last = zdataset.slice(zdataset.lastIndexOf('/') + 1);
+	return names.filter(name => !(name+'/').startsWith(zdataset+'/')).map(name => name+'/'+last).filter(name => !(zdataset+'/').startsWith(name+'/'));
 }
 
 // Whether Copy goes to takes a whole dataset name: here and on a ZFS host; a trusted server takes one name inside its area.

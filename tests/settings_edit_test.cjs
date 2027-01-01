@@ -15,7 +15,8 @@ const source = fs.readFileSync(path.join(root, 'ZFSMasterSettings.page'), 'utf8'
 const page = new JSDOM('<!doctype html><body>' + source.replace(/<\?php autov\('([^']+)'\); \?>/g, '$1').replace(/<\?[\s\S]*?\?>/g, '{}')).window.document;
 const scripts = [...page.scripts].map(script => {
   script.remove();
-  return script.src ? fs.readFileSync(path.join(root, script.getAttribute('src').replace('/plugins/zfs.master/', '')), 'utf8') : script.textContent;
+  const src = script.getAttribute('src') || '';
+  return src ? fs.readFileSync(src.startsWith('/webGui/') ? path.join(path.dirname(jquery), path.basename(src)) : path.join(root, src.replace('/plugins/zfs.master/', '')), 'utf8') : script.textContent;
 });
 assert.ok(scripts.length > 5, 'the page loads its scripts');
 
@@ -34,6 +35,8 @@ const posts = [];
 // As jQuery: a post that asks for JSON gets its answer read, any other the text.
 window.$.post = (url, data, done, type) => {
   const request = window.$.Deferred();
+  // The names Copy Under offers, which Schedules asks for as it opens: never answered here.
+  if (data.cmd === 'datasetnames') return request.promise();
   posts.push({url, data: {...data}, answer: reply => done(type === 'json' ? reply : JSON.stringify(reply)), fail: () => request.reject()});
   return request.promise();
 };

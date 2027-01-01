@@ -299,8 +299,8 @@ function zfsmDiagSystemKnown() {
 	$known = false;
 	$files = zfsmDiagPluginFiles();
 	if ($files === null) return null;
-	$web = array('webGui/include/Helpers.php', 'webGui/include/publish.php', 'webGui/scripts/diagnostics', 'webGui/javascript/dynamix.js', 'webGui/styles/default-base.css',
-		'webGui/styles/default-color-palette.css', 'webGui/styles/default-fonts.css', 'webGui/styles/default-popup.css', 'webGui/styles/font-awesome.css', 'plugins/dynamix/scripts/notify');
+	$web = array('webGui/include/Helpers.php', 'webGui/include/publish.php', 'webGui/scripts/diagnostics', 'webGui/javascript/dynamix.js', 'webGui/javascript/jquery.filetree.js', 'webGui/styles/default-base.css',
+		'webGui/styles/default-color-palette.css', 'webGui/styles/default-fonts.css', 'webGui/styles/default-popup.css', 'webGui/styles/font-awesome.css', 'webGui/styles/jquery.filetree.css', 'plugins/dynamix/scripts/notify');
 	foreach (array('black', 'white', 'azure', 'gray') as $theme) $web[] = 'webGui/styles/themes/'.$theme.'.css';
 	foreach ($files as $file) $web[] = 'plugins/zfs.master/'.$file;
 	$paths = array('/dev/null', '/proc/self/mounts', '/proc/self/mountinfo', '/proc/self/ns/mnt', '/proc/locks', '/proc/uptime', '/sys/module/zfs/version',
