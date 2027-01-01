@@ -219,10 +219,11 @@ function zfsmLeaveOutName($name) {
 	return is_string($name) && zfsmValidNameComponent(substr($name, -1) === '*' ? substr($name, 0, -1) : $name);
 }
 
-// Leave Out: none, or on a default (zfsmScheduleValid checks it repeats), a list of 1 to ZFSM_LEAVE_OUT_MAX names.
+// Leave Out: none; on a default (zfsmScheduleValid checks it repeats), a list of 1 to ZFSM_LEAVE_OUT_MAX names; on a dataset's own, a part (ZFSM_SCHEDULE_OUT).
 function zfsmScheduleLeaveOutValid($job) {
 	if (!array_key_exists('leave_out', $job)) return true;
 	$names = $job['leave_out'];
+	if (is_string($names)) return in_array($names, ZFSM_SCHEDULE_OUT, true) && zfsmScheduleOwnRepeats($job);
 	if ($job['dataset'] !== '' || !is_array($names) || $names === array()) return false;
 	return count($names) <= ZFSM_LEAVE_OUT_MAX && array_keys($names) === range(0, count($names) - 1) && !array_filter($names, function($name) { return !zfsmLeaveOutName($name); });
 }
@@ -233,9 +234,10 @@ function zfsmScheduleLeaveOutSet($job, $names) {
 	return $names ? $job + array('leave_out' => array_values($names)) : $job;
 }
 
-// What the user fixes in $job's Leave Out, as zfsmScheduleWrong says it; '' when nothing.
+// What the user fixes in $job's Leave Out, or Datasets (zfsmScheduleOutPart), as zfsmScheduleWrong says it; '' when nothing.
 function zfsmScheduleLeaveOutWrong($job) {
-	$names = $job['leave_out'] ?? array();
+	if (!in_array(zfsmScheduleOutPart($job), array_merge(array(''), ZFSM_SCHEDULE_OUT), true)) return 'Datasets has no such choice now; reload the page and pick again';
+	$names = zfsmScheduleOutNames($job);
 	if (count($names) > ZFSM_LEAVE_OUT_MAX) return 'under Leave Out, give '.ZFSM_LEAVE_OUT_MAX.' names at most';
 	foreach ($names as $name) {
 		if (zfsmLeaveOutName($name)) continue;
@@ -248,9 +250,8 @@ function zfsmScheduleLeaveOutWrong($job) {
 // The name in $job's Leave Out that matches $zdataset's dataset at the top of a pool (as the script's L574), which leaves out it and
 // those below; null when none does.
 function zfsmScheduleLeaveOutBy($job, $zdataset) {
-	if (empty($job['leave_out'])) return null;
 	$top = explode('/', $zdataset)[1] ?? null;
-	return $top === null ? null : zfsmLeaveOutMatch($job['leave_out'], $top);
+	return $top === null ? null : zfsmLeaveOutMatch(zfsmScheduleOutNames($job), $top);
 }
 
 // The first of $names (Leave Out's) that $what is: its own, or one with a * at the end that starts it; null when none is.
@@ -259,13 +260,13 @@ function zfsmLeaveOutMatch($names, $what) {
 	return null;
 }
 
-// Whether $job is a default and $zdataset a pool's own dataset: a default takes only the datasets in each pool.
+// Whether $job takes only datasets below $zdataset: a default, of a pool's own dataset; or one that leaves out its own (zfsmScheduleOutSelf).
 function zfsmScheduleRootOut($job, $zdataset) {
-	return $job['dataset'] === '' && strpos($zdataset, '/') === false;
+	return $job['dataset'] === '' ? strpos($zdataset, '/') === false : zfsmScheduleOutSelf($job, $zdataset);
 }
 
-// A refusal's name for what $job makes of $zdataset, then $about and $then: under a default a pool's own dataset only holds its
-// datasets' copies; one $job leaves out now is named for when it no longer does (zfsmScheduleCopyUntil).
+// A refusal's name for what $job makes of $zdataset, then $about and $then: one it takes only those below of (zfsmScheduleRootOut) only holds
+// their copies; one $job leaves out now is named for when it no longer does (zfsmScheduleCopyUntil).
 function zfsmScheduleCopyText($job, $zdataset, $about, $then) {
 	if (zfsmScheduleRootOut($job, $zdataset)) return 'the dataset that holds the copies of the datasets in '.$zdataset.$about.$then;
 	return 'the copy of '.$zdataset.$about.zfsmScheduleCopyUntil($job, $zdataset, $then);
@@ -285,7 +286,7 @@ function zfsmScheduleCopyUntil($job, $zdataset, $then) {
 // How many datasets in $listed $job, a default, would take among $jobs (zfsmScheduleCovered) but for its Leave Out: not those it
 // leaves out anyway, such as a copy received here.
 function zfsmScheduleLeaveOutCount($listed, $job, $jobs) {
-	if (empty($job['leave_out'])) return 0;
+	if (!zfsmScheduleOutNames($job)) return 0;
 	$count = function($job) use ($listed, $jobs) { return array_sum(array_map('count', zfsmScheduleCovered($listed, $job, $jobs)[0])); };
 	return $count(zfsmScheduleLeaveOutSet($job, array())) - $count($job);
 }
@@ -299,10 +300,11 @@ function zfsmScheduleLeaveOutRan($listed, $job, $jobs) {
 // Save's words on $job's Leave Out, with $jobs as saved: how many it leaves out of $listed, and the names no dataset matches; '' with
 // none set, or when zfs did not read every dataset.
 function zfsmScheduleLeaveOutSaid($job, $jobs, $listed) {
-	if (empty($job['leave_out']) || ($listed['code'] ?? 1) !== 0) return '';
+	$names = zfsmScheduleOutNames($job);
+	if (!$names || ($listed['code'] ?? 1) !== 0) return '';
 	$said = 'Leave Out leaves out '.zfsmScheduleLeaveOutCount($listed, $job, $jobs).' dataset(s)';
 	$datasets = array_keys(zfsmScheduleListed($listed)[0]);
-	$unmatched = array_filter($job['leave_out'], function($name) use ($datasets) {
+	$unmatched = array_filter($names, function($name) use ($datasets) {
 		foreach ($datasets as $zdataset) if (zfsmScheduleLeaveOutBy(array('leave_out' => array($name)), $zdataset) !== null) return false;
 		return true;
 	});
@@ -327,7 +329,7 @@ function zfsmScheduleDefaultOutFollowed($job, $zdataset, $none) {
 function zfsmScheduleLeaveOutMoved($before, $after, $from, $to) {
 	$said = array();
 	foreach ($after as $job) {
-		if (empty($job['leave_out'])) continue;
+		if (!zfsmScheduleOutNames($job)) continue;
 		$kind = zfsmScheduleKindOf($job);
 		if ((zfsmScheduleFollowed($from, $before, $kind)['id'] ?? null) !== $job['id'] || (zfsmScheduleFollowed($to, $after, $kind)['id'] ?? null) !== $job['id']) continue;
 		$was = zfsmScheduleLeaveOutBy($job, $from);
@@ -341,10 +343,10 @@ function zfsmScheduleLeaveOutMoved($before, $after, $from, $to) {
 	return $said;
 }
 
-// Why no run of $job takes $zdataset, listed as $row: a pool's own dataset under a default, its Leave Out, zfsmScheduleSkipped's
+// Why no run of $job takes $zdataset, listed as $row: it takes only those below (zfsmScheduleRootOut), its Leave Out, zfsmScheduleSkipped's
 // reasons (zfsmScheduleSendsRow), and for copies under a dataset zfsmScheduleCopiesNot's; '' when one can.
 function zfsmScheduleLeftOut($job, $jobs, $zdataset, $row, $name) {
-	if (zfsmScheduleRootOut($job, $zdataset)) return $zdataset.' is a pool\'s own dataset';
+	if (zfsmScheduleRootOut($job, $zdataset)) return $zdataset.' is left out, as its schedule takes only datasets below it';
 	$by = zfsmScheduleLeaveOutBy($job, $zdataset);
 	if ($by !== null) return $zdataset.' is left out by Leave Out ('.$by.')';
 	$why = zfsmScheduleSkipped($zdataset, zfsmScheduleSendsRow($job, $row));
@@ -367,11 +369,11 @@ function zfsmScheduleTaking($jobs, $zdataset, $below, $name) {
 	});
 }
 
-// Whether a run of $job, one that covers, can take a dataset below $zdataset: one follows it when $zdataset does, unless Leave Out, or
+// Whether a run of $job, one that covers, can take a dataset below $zdataset: a new one there follows it, unless Leave Out, or
 // the pool it copies into, leaves out $zdataset and all below (zfsmScheduleLeftOut).
 function zfsmScheduleTakesBelow($job, $jobs, $zdataset) {
 	if (zfsmScheduleLeaveOutBy($job, $zdataset) !== null || (zfsmScheduleCopiesUnder($job) && zfsmScheduleCopiesInPool($job, $zdataset))) return false;
-	return (zfsmScheduleFollowed($zdataset, $jobs, zfsmScheduleKindOf($job))['id'] ?? null) === $job['id'];
+	return (zfsmScheduleFollowed($zdataset, $jobs, zfsmScheduleKindOf($job), true)['id'] ?? null) === $job['id'];
 }
 
 // From $listed: by pool, each dataset that follows $job (zfsmScheduleFollowed of its kind in $jobs) and a run can take

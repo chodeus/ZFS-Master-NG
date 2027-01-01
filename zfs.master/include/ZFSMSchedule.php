@@ -15,6 +15,7 @@ require_once __DIR__.'/ZFSMSwitchSteps.php';
 require_once __DIR__.'/ZFSMSwitchBack.php';
 require_once __DIR__.'/ZFSMSwitchPermanent.php';
 require_once __DIR__.'/ZFSMScheduleCover.php';
+require_once __DIR__.'/ZFSMScheduleScope.php';
 require_once __DIR__.'/ZFSMScheduleUnchanged.php';
 require_once __DIR__.'/ZFSMScheduleCopies.php';
 require_once __DIR__.'/ZFSMScheduleCopiesSaid.php';
@@ -222,21 +223,23 @@ function zfsmScheduleFreeMinute($jobs, $job, $prefer = null) {
 	return $free ? $free[array_rand($free)] : random_int(0, 59);
 }
 
-// Whether $a and $b can snapshot one dataset (so not in one minute or name): both of it, or one that covers (zfsmScheduleCovers) of
-// one above it or the default that it follows among $jobs (zfsmScheduleFollowed): a nearer one of its kind, None too, takes it.
+// Whether $a and $b can snapshot one dataset (so not in one minute or name): both a copy's of it, or one that covers (zfsmScheduleCovers) and
+// that the other's dataset, or those below it that the other takes too, follow among $jobs (zfsmScheduleFollowed).
 function zfsmScheduleShare($a, $b, $jobs) {
 	if (!zfsmScheduleRepeats($a['every']) || !zfsmScheduleRepeats($b['every']) || !zfsmSchedulePatterned($a) || !zfsmSchedulePatterned($b)) return false;
 	if (zfsmScheduleCovers($a) && zfsmScheduleCovers($b) && zfsmScheduleKindOf($a) === zfsmScheduleKindOf($b)) return false;
 	$in = function($job, $other) use ($jobs) {
 		if (!zfsmScheduleCovers($job) || ($job['dataset'] !== '' && !zfsmUnderAny($other['dataset'], array($job['dataset'])))) return false;
-		// A default leaves out a pool's own dataset: a repeat set in Replicate on one shares nothing with it.
-		if (!zfsmScheduleCovers($other) && zfsmScheduleRootOut($job, $other['dataset'])) return false;
-		$near = zfsmScheduleFollowed($other['dataset'], array_diff_key($jobs, array($job['id'] => 0)) + array($job['id'] => $job), zfsmScheduleKindOf($job));
-		return $near['id'] === $job['id'];
+		$near = function($below) use ($job, $other, $jobs) {
+			return zfsmScheduleFollowed($other['dataset'], array_diff_key($jobs, array($job['id'] => 0)) + array($job['id'] => $job), zfsmScheduleKindOf($job), $below)['id'] ?? null;
+		};
+		$self = !zfsmScheduleOutSelf($other, $other['dataset']) && !zfsmScheduleRootOut($job, $other['dataset']);
+		$below = zfsmScheduleCovers($other) && zfsmScheduleOutPart($other) !== 'below';
+		return ($self && $near(false) === $job['id']) || ($below && $near(true) === $job['id']);
 	};
 	// A run of copies leaves out the one dataset a repeat set in Replicate copies there (zfsmScheduleCopiesNot).
 	if (zfsmScheduleCopiesOwnRepeat($a, $b, $b['dataset']) || zfsmScheduleCopiesOwnRepeat($b, $a, $a['dataset'])) return false;
-	return $a['dataset'] === $b['dataset'] || $in($a, $b) || $in($b, $a);
+	return (!zfsmScheduleCovers($a) && !zfsmScheduleCovers($b) && $a['dataset'] === $b['dataset']) || $in($a, $b) || $in($b, $a);
 }
 
 // Whether $job's runs take snapshots named by Snapshots Pattern; folder copies give theirs one name of their own, and Sends' 'newest' takes none.

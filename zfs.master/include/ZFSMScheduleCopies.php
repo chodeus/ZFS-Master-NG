@@ -30,17 +30,18 @@ function zfsmScheduleCopiesDest($job, $zdataset) {
 }
 
 // zfsmScheduleCopiesNamed's dataset, unless ZFS says it doesn't exist; null when none.
-function zfsmScheduleCopiesOf($job, $jobs, $zdest) {
-	$zdataset = zfsmScheduleCopiesNamed($job, $jobs, $zdest);
+function zfsmScheduleCopiesOf($job, $jobs, $zdest, $below = false) {
+	$zdataset = zfsmScheduleCopiesNamed($job, $jobs, $zdest, $below);
 	return $zdataset === null || zfsmDatasetMissing($zdataset) === true ? null : $zdataset;
 }
 
-// The dataset, there or not, whose copy $job, beside $jobs (zfsmScheduleFollowed), may put at $zdest (Leave Out is not asked); null when none.
-function zfsmScheduleCopiesNamed($job, $jobs, $zdest) {
+// The dataset, there or not, whose copy $job, beside $jobs (zfsmScheduleFollowed), may put at $zdest (Leave Out is not asked), with $below the one it
+// copies those below of; null when none.
+function zfsmScheduleCopiesNamed($job, $jobs, $zdest, $below = false) {
 	if (strpos($zdest, $job['dest']) !== 0) return null;
 	$zdataset = substr($zdest, strlen($job['dest']));
 	if (!zfsmValidDatasetName($zdataset) || zfsmScheduleCopiesInPool($job, $zdataset)) return null;
-	return (zfsmScheduleFollowed($zdataset, $jobs, 'zfsmScheduleCopiesUnder')['id'] ?? null) === $job['id'] ? $zdataset : null;
+	return (zfsmScheduleFollowed($zdataset, $jobs, 'zfsmScheduleCopiesUnder', $below)['id'] ?? null) === $job['id'] ? $zdataset : null;
 }
 
 // Why $job, copies under a dataset, can't be beside $other, a repeat on its server, in $jobs: where their copies first meet (each one's
@@ -54,16 +55,30 @@ function zfsmScheduleCopiesMeet($job, $other, $jobs) {
 		$mine = zfsmScheduleCopyText($job, $mine, '', '; remove that schedule in Settings first, or pick another Copy Under');
 		return zfsmScheduleCopyText($other, $theirs, ' ('.$what.zfsmScheduleWhen($other).')', ' has the name this would give '.$mine);
 	}
-	return zfsmScheduleCopiesInside($job, $other, $jobs);
+	return zfsmScheduleCopiesMeetBelow($job, $other, $jobs) ?: zfsmScheduleCopiesInside($job, $other, $jobs);
+}
+
+// zfsmScheduleCopiesMeet's answer where their copies first meet below a dataset that takes This dataset only, in $jobs. '' when they don't.
+function zfsmScheduleCopiesMeetBelow($job, $other, $jobs) {
+	if (!zfsmScheduleCopiesUnder($other)) return '';
+	foreach ($jobs as $only) {
+		if (!zfsmScheduleCopiesUnder($only) || zfsmScheduleOutPart($only) !== 'below') continue;
+		foreach (array($job['dest'], $other['dest']) as $dest) {
+			$mine = zfsmScheduleCopiesOf($job, $jobs, $dest.$only['dataset'], true);
+			$theirs = zfsmScheduleCopiesOf($other, $jobs, $dest.$only['dataset'], true);
+			if ($mine !== null && $theirs !== null) return 'copies of datasets below '.$theirs.' ('.zfsmScheduleWhat($other).', '.zfsmScheduleWhen($other).') have the names this would give those of datasets below '.$mine.'; remove that schedule in Settings first, or pick another Copy Under';
+		}
+	}
+	return '';
 }
 
 // Why Replicate Every Dataset, $job or $other in $jobs, can't copy under the copy the other makes of a dataset: the dataset there
 // that holds the copies of the datasets in a pool could get the name of the copy of a dataset in it. '' when it doesn't.
 function zfsmScheduleCopiesInside($job, $other, $jobs) {
 	$clash = function($in) { return ', so the dataset there that holds the copies of the datasets in a pool could get the name of the copy of a dataset in '.$in; };
-	$in = $job['dataset'] === '' ? zfsmScheduleCopiesOf($other, $jobs, substr($job['dest'], 0, -1)) : null;
+	$in = $job['dataset'] === '' ? zfsmScheduleCopiesOf($other, $jobs, substr($job['dest'], 0, -1), true) : null;
 	if ($in !== null) return 'Copy Under '.zfsmScheduleCopiesUnderText($job).' is '.zfsmScheduleCopyText($other, $in, ' ('.zfsmScheduleWhat($other).', '.zfsmScheduleWhen($other).')', $clash($in).'; pick another Copy Under');
-	$in = $other['dataset'] === '' ? zfsmScheduleCopiesOf($job, $jobs, substr($other['dest'], 0, -1)) : null;
+	$in = $other['dataset'] === '' ? zfsmScheduleCopiesOf($job, $jobs, substr($other['dest'], 0, -1), true) : null;
 	if ($in === null) return '';
 	return 'Replicate Every Dataset copies under '.zfsmScheduleCopiesUnderText($other).' ('.zfsmScheduleWhen($other).'), which is the copy this would make of '.$in
 		.zfsmScheduleCopyUntil($job, $in, $clash($in).'; change it in Settings first, or pick another Copy Under');
@@ -85,9 +100,10 @@ function zfsmScheduleCopiesUnderText($job) {
 }
 
 // Why $job never copies $zdataset, listed as $row (zfsmScheduleListed), besides zfsmScheduleSkipped's reasons; $name: a new
-// snapshot's. '' when it copies it.
+// snapshot's. '' when it copies it, or those below its own dataset alone (zfsmScheduleOutSelf), whose copies its pool stops too.
 function zfsmScheduleCopiesNot($job, $jobs, $zdataset, $row, $name) {
 	if (zfsmScheduleCopiesInPool($job, $zdataset)) return $zdataset.' is in pool '.explode('/', $job['dest'])[0].', where its copy would go';
+	if (zfsmScheduleOutSelf($job, $zdataset)) return '';
 	if (zfsmScheduleSendsRow($job, $row)[2] === null) return zfsmScheduleNamesUnreadText($zdataset);
 	$dest = zfsmScheduleCopiesDest($job, $zdataset);
 	if (zfsmSchedulePatterned($job) && !zfsmReplicaBookmarkFits($zdataset, zfsmReplicaTargetMark(array('server' => $job['server']), $dest), $name)) return 'the names of '.$zdataset.' and its copy are too long for the bookmark a copy keeps';
