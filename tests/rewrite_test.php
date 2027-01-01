@@ -223,7 +223,7 @@ $find('exec sleep 30');
 $GLOBALS['zfsm_stop_at'] = 'rewrite_count';
 $reset();
 $began = microtime(true);
-same(array(1, true), array(zfsmRunRewrite('tank/data', false), microtime(true) - $began < 10), 'a stop as it counts ends it');
+same(array(1, true, array()), array(zfsmRunRewrite('tank/data', false), microtime(true) - $began < 10, $read('rewrite.log')), 'a stop as it counts ends it, and zfs rewrite does not start');
 same(array('rewrite_start', 'rewrite_count 2', 'rewrite_stop'), $GLOBALS['zfsm_feed'], 'the row said how many files it had counted');
 same(array('warning: Rewrite of tank/data stopped: the array is stopping. Start it again once the array is up: it begins with the first file'), $read('notify-detail.log'), 'and the notification that it stopped');
 $GLOBALS['zfsm_stop_at'] = '';
@@ -322,13 +322,12 @@ putenv('ZFSM_TEST_REWRITE_DIES');
 same(array('warning: Rewrite of tank/data failed after 5 files rewritten, 1 file or folder not: signal 9 ended zfs rewrite. Rewrite Files on its row shows which. First not rewritten (Text file busy): '.$work.'/data/busy1',
 	'warning: Rewrite of tank/data failed after 5 files rewritten: signal 9 ended zfs rewrite'), $read('notify-detail.log'), 'a killed rewrite failed, whatever it left out before');
 
-// One an array stop ends (array_checks_test.php ends a real one) is told, as nothing carries it on: a stop that came before zfs started, which it ends too.
+// One an array stop ends (array_checks_test.php ends a real one) is told, as nothing carries it on. After a stop that came first zfs rewrite does not start.
 $GLOBALS['zfsm_stop_at'] = 'rewrite_start';
 $reset();
-putenv('ZFSM_TEST_REWRITE_PAUSE=30');
-$began = microtime(true);
-same(array(1, true), array(zfsmRunRewrite('tank/data', false), microtime(true) - $began < 10), 'a stopped rewrite returns 1, and its zfs ends');
-putenv('ZFSM_TEST_REWRITE_PAUSE');
+same(array(1, array()), array(zfsmRunRewrite('tank/data', false), $read('rewrite.log')), 'a stop before zfs rewrite starts returns 1 without it');
+$unused = function() {};
+same(null, zfsmRewriteCommand(array('/bin/true'), $unused, $unused), 'zfsmRewriteCommand starts nothing once the array stops');
 $stopped = 'warning: Rewrite of tank/data stopped: the array is stopping. Start it again once the array is up: it begins with the first file';
 same(array(array($stopped), false), array($read('notify-detail.log'), zfsmJobRunning(zfsmJobLockFile('tank/data', 'rewrite'))), 'the warning says what to do, its lock free');
 // What it could not do before the stop is told too; the free space is not, as the stop waits for the run.
