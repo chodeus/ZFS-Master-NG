@@ -288,7 +288,7 @@ _(Day)_:
 : <?=zfsmScheduleDateHtml('zfsm-snapsched', $zfsm_snapsched['date'] ?? 1)?>
 
 _(Starts At)_:
-: <input type="time" id="zfsm-snapsched-time" value="<?=sprintf('%02d:%02d', $zfsm_snapsched['hour'], $zfsm_snapsched['minute'])?>">
+: <input type="time" class="textarea" id="zfsm-snapsched-time" value="<?=sprintf('%02d:%02d', $zfsm_snapsched['hour'], $zfsm_snapsched['minute'])?>">
 
 _(Cron Line)_:
 : <input type="text" id="zfsm-snapsched-cron" maxlength="255" placeholder="*/15 * * * *" value="<?=zfsmHtml($zfsm_snapsched['cron'] ?? '')?>">
@@ -356,7 +356,7 @@ _(Day)_:
 : <?=zfsmScheduleDateHtml('zfsm-copysched', $zfsm_copysched['date'] ?? 1)?>
 
 _(Starts At)_:
-: <input type="time" id="zfsm-copysched-time" value="<?=sprintf('%02d:%02d', $zfsm_copysched['hour'], $zfsm_copysched['minute'])?>">
+: <input type="time" class="textarea" id="zfsm-copysched-time" value="<?=sprintf('%02d:%02d', $zfsm_copysched['hour'], $zfsm_copysched['minute'])?>">
 
 _(Cron Line)_:
 : <input type="text" id="zfsm-copysched-cron" maxlength="255" placeholder="*/15 * * * *" value="<?=zfsmHtml($zfsm_copysched['cron'] ?? '')?>">
@@ -445,7 +445,7 @@ _(Day)_:
 : <?=zfsmScheduleDateHtml('zfsm-foldersched', $zfsm_foldersched['date'] ?? 1)?>
 
 _(Starts At)_:
-: <input type="time" id="zfsm-foldersched-time" value="<?=sprintf('%02d:%02d', $zfsm_foldersched['hour'], $zfsm_foldersched['minute'])?>">
+: <input type="time" class="textarea" id="zfsm-foldersched-time" value="<?=sprintf('%02d:%02d', $zfsm_foldersched['hour'], $zfsm_foldersched['minute'])?>">
 
 _(Cron Line)_:
 : <input type="text" id="zfsm-foldersched-cron" maxlength="255" placeholder="*/15 * * * *" value="<?=zfsmHtml($zfsm_foldersched['cron'] ?? '')?>">

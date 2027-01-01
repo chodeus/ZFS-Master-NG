@@ -87,11 +87,12 @@ function zfsmReplicaHolderArgs($zdest) {
 define('ZFSM_REPLICA_RAW', 'zfs.master:raw');
 
 // Makes $zdest on $target an empty dataset, unmounted and read-only, that holds copies of datasets below the one whose copy it stands
-// for (a trusted server's checker makes it: zfsmReplicaTargetHolders); '' or why not.
+// for (a trusted server's checker makes it: zfsmReplicaTargetHolders); '', null when another run made $zdest first, or why not.
 function zfsmReplicaHolderMake($target, $zdest) {
 	$here = $target['server'] === '';
 	$made = $here ? runProcess('zfs', zfsmReplicaHolderArgs($zdest)) : zfsmReplicaTargetAsk($target, 'holder', $zdest);
 	if (($made['code'] ?? 1) === 0) return '';
+	if (zfsmReplicaTargetFilesystem($target, $zdest)[0]) return null;
 	return 'The dataset to hold the copies below '.zfsmReplicaTargetWhere($target, $zdest).' could not be made: '.($here ? zfsmCommandError($made, 'zfs create failed') : $made['error']);
 }
 

@@ -175,8 +175,7 @@ function zfsmReplicateLevels($schedule, $target, $zdataset, $zdest) {
 		if ($there === null) return array('Whether '.zfsmReplicaTargetWhere($target, $level).' exists could not be read: '.$unread, $made);
 		$why = zfsmReplicaHolderMake($target, $level);
 		if ($why === '') $made[] = $level;
-		// Another run to a copy below it may have made it since.
-		elseif (!zfsmReplicaTargetFilesystem($target, $level)[0]) return array($why, $made);
+		elseif ($why !== null) return array($why, $made);
 	}
 	return array('', $made);
 }
