@@ -16,9 +16,19 @@ function zfsmScheduleOutNames($job) {
 	return is_array($names) ? $names : array();
 }
 
+// The datasets $job, a dataset's own schedule, takes, inside a sentence.
+function zfsmScheduleWhose($job) {
+	return array('below' => $job['dataset'].' only', 'self' => 'those below '.$job['dataset'])[zfsmScheduleOutPart($job)] ?? $job['dataset'].' and below';
+}
+
 // $job with $part left out as Save got it ('' for neither); None and Default have no such choice.
 function zfsmScheduleOutSet($job, $part) {
 	return $part === '' || !zfsmScheduleRepeats($job['every']) ? $job : $job + array('leave_out' => $part);
+}
+
+// What Save adds for $job when it takes its dataset only: what those below it follow now, $then; '' otherwise.
+function zfsmScheduleOutSaid($job, $then) {
+	return zfsmScheduleOutPart($job) === 'below' ? '. Datasets below without their own schedule follow '.$then : '';
 }
 
 // Whether $job is $zdataset's own and takes only the datasets below it.

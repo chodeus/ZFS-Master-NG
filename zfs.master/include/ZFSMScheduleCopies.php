@@ -145,10 +145,10 @@ function zfsmScheduleCopiesWrong($job, $remove) {
 	return zfsmScheduleSnapshotWrong($job, $remove);
 }
 
-// What following $job, copies under a dataset, means for $zdataset, for the dialog's Default and Save's answer.
-function zfsmScheduleCopiesFollowedText($job, $zdataset) {
+// What following $job, copies under a dataset, means for $zdataset ($below: for those below it), for the dialog's Default and Datasets, and Save's answer.
+function zfsmScheduleCopiesFollowedText($job, $zdataset, $below = false) {
 	if ($job === null) return 'Replicate Every Dataset, which is off: no scheduled copies';
-	$out = zfsmScheduleDefaultOutFollowed($job, $zdataset, 'no scheduled copies');
+	$out = zfsmScheduleDefaultOutFollowed($job, $zdataset, 'no scheduled copies', $below);
 	if ($out !== '') return $out;
 	$whose = zfsmScheduleWhat($job);
 	return $job['every'] === 'none' ? $whose.', None: no scheduled copies' : $whose.', under '.zfsmScheduleCopiesUnderText($job).' '.zfsmScheduleWhen($job).'; it '.zfsmScheduleKeepText($job);
@@ -196,7 +196,7 @@ function zfsmScheduleCopiesSaved($job, $listed, $after, $now) {
 	list($pools, $unread) = zfsmScheduleCovered($listed, $job, $after);
 	$count = $unread !== '' && !$pools ? 'each dataset' : 'each of '.array_sum(array_map('count', $pools)).' dataset(s)';
 	$leave = zfsmScheduleLeaveOutSaid($job, $after, $listed);
-	return 'Saved: a copy of '.$count.($job['dataset'] !== '' ? ' ('.$job['dataset'].' and below)' : '').' under '.zfsmScheduleCopiesUnderText($job).' '.zfsmScheduleWhenNext($job, $now).'; it '.zfsmScheduleKeepText($job)
+	return 'Saved: a copy of '.$count.($job['dataset'] !== '' ? ' ('.zfsmScheduleWhose($job).')' : '').' under '.zfsmScheduleCopiesUnderText($job).' '.zfsmScheduleWhenNext($job, $now).'; it '.zfsmScheduleKeepText($job)
 		.($unread !== '' ? '; not every dataset could be read: '.$unread : '').($leave !== '' ? '. '.$leave : '');
 }
 
@@ -217,7 +217,8 @@ function zfsmScheduleCopiesOwnSaid($job, $remove, $jobs, $listed, $now) {
 	// Copies as saved aren't checked again (zfsmScheduleDialogSave), so a server removed since is said here.
 	$server = zfsmScheduleCopiesServerNot($job);
 	$down = $server !== '' ? lcfirst($server) : zfsmScheduleCopiesUnderNot($job, $listed);
-	return zfsmScheduleCopiesSaved($job, $listed, $jobs, $now).($down !== '' ? '; no run copies while '.$down : '');
+	$below = zfsmScheduleOutSaid($job, zfsmScheduleCopiesFollowedText(zfsmScheduleFollowed($job['dataset'], $jobs, 'zfsmScheduleCopiesUnder', true), $job['dataset'], true));
+	return zfsmScheduleCopiesSaved($job, $listed, $jobs, $now).($down !== '' ? '; no run copies while '.$down : '').$below;
 }
 
 // Cron's run of copies under a dataset: each dataset it covers, parents first, sent to its copy as a copy's schedule sends it

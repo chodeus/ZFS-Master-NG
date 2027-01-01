@@ -1009,7 +1009,7 @@ async function confirm() {
     assert.deepEqual(posts.at(-1), {cmd: 'previewschedules', zdataset: 'tank/data'}, 'it asks what the dataset has');
     assert.equal(window.Swal2.getPopup().style.width, '44em', 'Schedules opens as a form, wider than a message');
     assert.deepEqual([Array.from(every().options, option => option.textContent), every().value, every().labels[0].textContent.startsWith('Snapshots:'), rows()],
-      [['Default', 'None', 'Every hour', 'On days of the week', 'Monthly', 'Custom (cron)', 'When the array starts', 'When a script starts it'], 'days', true, [true, true, true, true, false, false]], 'its own schedule is picked, with its rows');
+      [['Default (follow the schedule above)', 'None', 'Every hour', 'On days of the week', 'Monthly', 'Custom (cron)', 'When the array starts', 'When a script starts it'], 'days', true, [true, true, true, true, false, false]], 'its own schedule is picked, with its rows');
     assert.deepEqual([days().filter(box => box.checked).map(box => box.value), field('time').value, field('keep').value], [['1'], '05:00', '1'], 'and its days, time and Keep');
     assert.deepEqual([field('note').value, field('note').labels[0].textContent, field('note-hint').textContent, field('note-hint').querySelector('a').href],
       ['Hourly <auto>', 'Note:', 'Each snapshot this schedule takes gets this note, shown in Snapshots Admin. Guide', 'https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#snapshot-notes'],
@@ -1043,7 +1043,7 @@ async function confirm() {
     const copyRows = () => ['days', 'time', 'keep', 'server', 'under'].map(row => visible('zfsm-copies-'+row+'-row')).concat(visible('zfsm-copies-default'), visible('zfsm-copies-none'));
     const pickCopies = async value => { copy('every').value = value; copy('every').dispatchEvent(new window.Event('change')); await settle(); };
     assert.deepEqual([Array.from(copy('every').options, option => option.textContent), copy('every').value, copy('every').labels[0].textContent.startsWith('Replication:'), copyRows(), copy('under').value, copy('keep').value],
-      [['Default', 'None', 'Every hour', 'On days of the week', 'Monthly', 'Custom (cron)', 'When the array starts', 'When a script starts it'], 'hourly', true, [false, false, true, true, true, false, false], 'usb', '3'], 'its own copies are picked, with Server, Copy Under and Keep');
+      [['Default (follow the schedule above)', 'None', 'Every hour', 'On days of the week', 'Monthly', 'Custom (cron)', 'When the array starts', 'When a script starts it'], 'hourly', true, [false, false, true, true, true, false, false], 'usb', '3'], 'its own copies are picked, with Server, Copy Under and Keep');
     const hints = () => [visible('zfsm-copies-under-here'), visible('zfsm-copies-under-there')];
     const server = async value => { copy('server').value = value; copy('server').dispatchEvent(new window.Event('change')); await settle(); };
     assert.deepEqual([Array.from(copy('server').options, option => option.textContent), copy('server').value, copy('server').labels[0].textContent, hints()],
@@ -1093,11 +1093,39 @@ async function confirm() {
     scheduleAnswer = JSON.stringify({said: 'Saved: <b>tank/data</b>', schedules_html: '<span>x</span>'});
     await confirm();
     assert.deepEqual(posts.at(-1), {cmd: 'scheduledataset', zdataset: 'tank/data', every: 'days', time: '13:30', days: '1,3', keep: '2', note: ' Before the update ', before: 'docker stop app', after: 'docker start "<app>"', copy_every: 'days', copy_time: '02:15', copy_days: '6', copy_keep: '7d', copy_keeps: 'all', under: 'backup/Cold Storage ',
-      server: ''}, 'Save sends both parts as on screen, Copy Under and Note as typed: a name may end in a space');
+      server: '', datasets: '', copy_datasets: ''}, 'Save sends both parts as on screen, Copy Under and Note as typed: a name may end in a space');
     const text = () => window.Swal2.getHtmlContainer().textContent;
     const result = () => [window.Swal2.getTitle().textContent, window.Swal2.getIcon().classList.contains('swal2-error'), text()];
     assert.deepEqual(result(), ['Schedules Result', false, 'Saved: <b>tank/data</b>'], 'and shows what was saved, as text');
-    schedulePreview = Object.assign({}, schedulePreview, {copies: Object.assign({}, schedulePreview.copies, {sends: 'all'})});
+    // Datasets: each part its own, for a repeat; what its choice leaves out is said, and Save sends it.
+    schedulePreview = Object.assign({}, schedulePreview, {datasets: 'below', below: 'the snapshot schedule of <b>tank</b>', copies: Object.assign({}, schedulePreview.copies, {datasets: '', below: 'Replicate Every Dataset, which is off: no scheduled copies'})});
+    await schedules();
+    const scope = part => [visible('zfsm-'+part+'-datasets-row'), window.document.getElementById('zfsm-'+part+'-datasets').value, visible('zfsm-'+part+'-datasets-below'), visible('zfsm-'+part+'-datasets-self')];
+    const pickScope = async (part, value) => { const select = window.document.getElementById('zfsm-'+part+'-datasets'); select.value = value; select.dispatchEvent(new window.Event('change')); await settle(); };
+    assert.deepEqual([Array.from(field('datasets').options, option => option.textContent), field('datasets').labels[0].textContent.startsWith('Datasets:'), scope('schedules'), scope('copies')],
+      [['This dataset and those below', 'This dataset only', 'Only those below'], true, [true, 'below', true, false], [true, '', false, false]], 'each part opens with its own choice');
+    assert.deepEqual([field('datasets-below').textContent, field('datasets-files').textContent, field('datasets-files').querySelector('a').href],
+      ['Datasets below without their own schedule follow the snapshot schedule of <b>tank</b>.', 'A snapshot of this dataset does not include the files of the datasets below it: each needs its own. Guide',
+        'https://github.com/chodeus/ZFS-Master-NG/wiki/Schedules#default-and-none'], 'what those below follow as text, and the hint');
+    await pickScope('copies', 'self');
+    await pickScope('schedules', 'self');
+    assert.deepEqual([scope('schedules'), scope('copies'), field('datasets-self').textContent, copy('datasets-self').textContent],
+      [[true, 'self', false, true], [true, 'self', false, true], 'This dataset gets no scheduled snapshots.', 'This dataset gets no scheduled copies.'], 'Only those below says what this dataset goes without');
+    await pickScope('copies', 'below');
+    assert.deepEqual([scope('copies'), copy('datasets-below').textContent], [[true, 'below', true, false], 'Datasets below without their own schedule follow Replicate Every Dataset, which is off: no scheduled copies.'], 'and the copies\' own');
+    scheduleAnswer = JSON.stringify({error: 'Nothing was saved: x'});
+    await confirm();
+    assert.deepEqual([posts.at(-1).datasets, posts.at(-1).copy_datasets], ['self', 'below'], 'Save sends both');
+    window.Swal2.clickConfirm();
+    await settle();
+    assert.deepEqual([scope('schedules'), scope('copies')], [[true, 'self', false, true], [true, 'below', true, false]], 'a Save refused opens with them again');
+    await pick('none');
+    await pickCopies('default');
+    assert.deepEqual([visible('zfsm-schedules-datasets-row'), visible('zfsm-copies-datasets-row')], [false, false], 'None and Default have no such choice');
+    scheduleAnswer = JSON.stringify({said: 'Saved', schedules_html: '<span>x</span>'});
+    await confirm();
+    assert.deepEqual([posts.at(-1).datasets, posts.at(-1).copy_datasets], ['', ''], 'and send none');
+    schedulePreview = Object.assign({}, schedulePreview, {datasets: '', copies: Object.assign({}, schedulePreview.copies, {sends: 'all'})});
     await schedules();
     assert.equal(copy('sends').value, 'all', 'a saved Sends opens picked');
     await confirm();

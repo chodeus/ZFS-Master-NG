@@ -316,12 +316,12 @@ function zfsmLeaveOutField($job, $key = 'leave_out') {
 	return implode(', ', $job[$key] ?? array());
 }
 
-// What following $job means when it is a default that leaves out $zdataset as a pool's own dataset or by Leave Out, $none saying
-// what it then has; '' otherwise.
-function zfsmScheduleDefaultOutFollowed($job, $zdataset, $none) {
-	if ($job !== null && zfsmScheduleRootOut($job, $zdataset)) return zfsmScheduleWhat($job).', which leaves out a pool\'s own dataset: '.$none;
+// What following $job means when it is a default that leaves out $zdataset as a pool's own dataset or by Leave Out ($below: those below it), $none
+// saying what it then has; '' otherwise.
+function zfsmScheduleDefaultOutFollowed($job, $zdataset, $none, $below = false) {
+	if ($job !== null && !$below && zfsmScheduleRootOut($job, $zdataset)) return zfsmScheduleWhat($job).', which leaves out a pool\'s own dataset: '.$none;
 	$by = $job === null ? null : zfsmScheduleLeaveOutBy($job, $zdataset);
-	return $by === null ? '' : zfsmScheduleWhat($job).', which leaves this dataset out (Leave Out: '.$by.'): '.$none;
+	return $by === null ? '' : zfsmScheduleWhat($job).', which leaves '.($below ? 'them' : 'this dataset').' out (Leave Out: '.$by.'): '.$none;
 }
 
 // What renaming $from to $to changes for each default it follows both before ($before) and after ($after), whose Leave Out matches
