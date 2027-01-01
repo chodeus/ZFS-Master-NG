@@ -151,7 +151,9 @@ function zfsmScheduleCopiesFollowedText($job, $zdataset, $below = false) {
 	$out = zfsmScheduleDefaultOutFollowed($job, $zdataset, 'no scheduled copies', $below);
 	if ($out !== '') return $out;
 	$whose = zfsmScheduleWhat($job);
-	return $job['every'] === 'none' ? $whose.', None: no scheduled copies' : $whose.', under '.zfsmScheduleCopiesUnderText($job).' '.zfsmScheduleWhen($job).'; it '.zfsmScheduleKeepText($job);
+	if ($job['every'] === 'none') return $whose.', None: no scheduled copies';
+	if (zfsmScheduleCopiesInPool($job, $zdataset)) return $whose.', which leaves out pool '.explode('/', $zdataset)[0].', where its copies go: no scheduled copies';
+	return $whose.', under '.zfsmScheduleCopiesUnderText($job).' '.zfsmScheduleWhen($job).'; it '.zfsmScheduleKeepText($job).zfsmScheduleLeaveOutBelow($job, $zdataset);
 }
 
 // Why $job's copies can't go under its Copy Under here, from $listed (zfsmScheduleCoverRead): it is no dataset or a volume, or wasn't

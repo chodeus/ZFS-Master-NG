@@ -334,10 +334,20 @@ zfsmScheduleSnapshotSave('', 'days', '03:00', '0,1,2,3,4,5,6', 0, $cfg, ZFSM_SCH
 $saved('tank/a', $part('days', '05:00', 'below'), $default);
 $saved('tank/a/x', $part('days', '06:00', 'below'), $default);
 $every = 'Snapshot Every Dataset, every day at 03:00; it keeps all it takes';
-same(array($every, $every, $every, 'Snapshot Every Dataset, which leaves them out (Leave Out: b): no scheduled snapshots'),
+same(array($every, $every, $every.'. Its Leave Out leaves out b', 'Snapshot Every Dataset, which leaves them out (Leave Out: b): no scheduled snapshots'),
 	array_map(function($zdataset) use ($preview) { return $preview($zdataset)[0]['below']; }, array('tank/a', 'tank/a/x', 'tank', 'tank/b')), 'what those below follow');
 $saved('tank/a', $part('days', '05:00', 'self'), $default);
 same(array('the snapshot schedule of tank/a, every day at 05:00; it keeps all it takes', 'below'), array($preview('tank/a/x')[0]['below'], $preview('tank/a/x')[0]['datasets']), 'and below Only those below');
+// Copies: a pool's own dataset has the default's Leave Out beside it, and no run copies those in the pool its copies go to.
+$fresh(array('backup/media'));
+zfsmScheduleCopiesSave('backup', 'days', '03:00', '0,1,2,3,4,5,6', 0, $cfg, null, '', ZFSM_SCHEDULE_COUNT_WAIT, array('b', 'c*'));
+$every = 'Replicate Every Dataset, under backup every day at 03:00; it keeps all its snapshots';
+$none = 'Replicate Every Dataset, which leaves out pool backup, where its copies go: no scheduled copies';
+same(array($every, $every.'. Its Leave Out leaves out b, c*', $none, $none),
+	array_map(function($zdataset) use ($preview) { return $preview($zdataset)[1]['below']; }, array('tank/a', 'tank', 'backup/media', 'backup')), 'what copies of those below follow');
+$answer = $save('backup/media', $default, $part('days', '06:00', 'below', 'usb'))['said'];
+same(1, substr_count($answer, 'Datasets below without their own schedule follow '.$none), 'and in Save\'s answer: '.$answer);
+same($none, zfsmScheduleDialogPreview('backup/media', $cfg)['copies']['inherited'], 'Default says so too');
 // Copies' After that failed is told before they are sent, by whose they are.
 foreach (array('' => 'tank/a and below', 'below' => 'tank/a only', 'self' => 'those below tank/a') as $out => $whose) {
 	$told = array();

@@ -324,6 +324,11 @@ function zfsmScheduleDefaultOutFollowed($job, $zdataset, $none, $below = false) 
 	return $by === null ? '' : zfsmScheduleWhat($job).', which leaves '.($below ? 'them' : 'this dataset').' out (Leave Out: '.$by.'): '.$none;
 }
 
+// What a followed text adds for those below $zdataset, a pool's own: the names $job's Leave Out has, which can match some of them; '' otherwise.
+function zfsmScheduleLeaveOutBelow($job, $zdataset) {
+	return strpos($zdataset, '/') === false && zfsmScheduleOutNames($job) ? '. Its Leave Out leaves out '.zfsmLeaveOutField($job) : '';
+}
+
 // What renaming $from to $to changes for each default it follows both before ($before) and after ($after), whose Leave Out matches
 // only one of the two names.
 function zfsmScheduleLeaveOutMoved($before, $after, $from, $to) {

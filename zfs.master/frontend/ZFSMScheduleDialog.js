@@ -14,14 +14,15 @@ function zfsmScheduleDialogHtml(preview) {
 	// One taken over has no warning: its Take Over is here, for a copy or snapshots that stayed behind.
 	const again = preview.take_over_again ? '<p style="margin:.5em 0"><button type="button" id="zfsm-schedules-take-over" aria-describedby="zfsm-schedules-again-hint">Take Over Again</button>'
 		+zfsmHint('zfsm-schedules-again-hint', 'Use it after you set or change Replication. It moves a backup Syncoid made that stayed behind to where the scheduled copies go, if it can, and has Snapshots to keep in the source count the old Sanoid and Syncoid snapshots.', 'copies-on-this-server', 'Move-from-a-replication-script')+'</p>' : '';
+	const repeats = ' A repeat set in Replicate still runs.';
 	// Each part's line for None, then for Default: what it follows now (zfsmScheduleDialogSync shows the one picked).
-	const choice = (part, none, inherited) => '<p id="zfsm-'+part+'-none" style="margin:.5em 0;display:none">None: '+none+' A repeat set in Replicate still runs.</p>'
+	const choice = (part, none, inherited) => '<p id="zfsm-'+part+'-none" style="margin:.5em 0;display:none">None: '+none+repeats+'</p>'
 		+'<p id="zfsm-'+part+'-default" style="margin:.5em 0;display:none">Default follows '+esc(inherited)+'.</p>';
 	// Each part's Datasets, shown for a repeat, and what its choice leaves out (zfsmScheduleDialogSync).
 	const datasets = (prefix, part, what, hint = '') => '<div id="'+prefix+'-datasets-row" style="margin:.5em 0;display:none"><label style="display:block">Datasets:<select id="'+prefix+'-datasets" style="width:100%" aria-describedby="'+prefix+'-datasets-hint">'
 		+[['', 'This dataset and those below'], ['below', 'This dataset only'], ['self', 'Only those below']].map(([value, text]) => '<option value="'+value+'"'+(value === part.datasets ? ' selected' : '')+'>'+text+'</option>').join('')+'</select></label>'
 		+'<span id="'+prefix+'-datasets-hint">'+hint+'<span id="'+prefix+'-datasets-below" style="display:none">Datasets below without their own schedule follow '+esc(part.below)+'.</span>'
-		+'<span id="'+prefix+'-datasets-self" style="display:none">This dataset gets no scheduled '+what+'.</span></span></div>';
+		+'<span id="'+prefix+'-datasets-self" style="display:none">This dataset gets no scheduled '+what+'.'+repeats+'</span></span></div>';
 	// Snapshots' Note, shown for a repeat (zfsmScheduleDialogSync).
 	const note = '<p id="zfsm-schedules-note-row" style="margin:.5em 0;display:none"><label style="display:block">Note:<input id="zfsm-schedules-note" type="text" maxlength="255" style="width:100%" placeholder="No note" value="'+esc(preview.note)+'" aria-describedby="zfsm-schedules-note-hint"></label>'
 		+zfsmHint('zfsm-schedules-note-hint', 'Each snapshot this schedule takes gets this note, shown in Snapshots Admin.', 'snapshot-notes')+'</p>';

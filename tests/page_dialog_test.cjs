@@ -1110,7 +1110,7 @@ async function confirm() {
     await pickScope('copies', 'self');
     await pickScope('schedules', 'self');
     assert.deepEqual([scope('schedules'), scope('copies'), field('datasets-self').textContent, copy('datasets-self').textContent],
-      [[true, 'self', false, true], [true, 'self', false, true], 'This dataset gets no scheduled snapshots.', 'This dataset gets no scheduled copies.'], 'Only those below says what this dataset goes without');
+      [[true, 'self', false, true], [true, 'self', false, true], 'This dataset gets no scheduled snapshots. A repeat set in Replicate still runs.', 'This dataset gets no scheduled copies. A repeat set in Replicate still runs.'], 'Only those below says what this dataset goes without');
     await pickScope('copies', 'below');
     assert.deepEqual([scope('copies'), copy('datasets-below').textContent], [[true, 'below', true, false], 'Datasets below without their own schedule follow Replicate Every Dataset, which is off: no scheduled copies.'], 'and the copies\' own');
     scheduleAnswer = JSON.stringify({error: 'Nothing was saved: x'});

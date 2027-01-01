@@ -69,7 +69,7 @@ function zfsmScheduleFollowedText($job, $zdataset, $below = false) {
 	$out = zfsmScheduleDefaultOutFollowed($job, $zdataset, 'no scheduled snapshots', $below);
 	if ($out !== '') return $out;
 	$whose = zfsmScheduleWhat($job);
-	return $job['every'] === 'none' ? $whose.', None: no scheduled snapshots' : $whose.', '.zfsmScheduleWhen($job).'; it '.zfsmScheduleKeepText($job);
+	return $job['every'] === 'none' ? $whose.', None: no scheduled snapshots' : $whose.', '.zfsmScheduleWhen($job).'; it '.zfsmScheduleKeepText($job).zfsmScheduleLeaveOutBelow($job, $zdataset);
 }
 
 // What Settings' row of the default of $kind shows: it (an hourly one with Off's Starts At, which it doesn't use), or Off when there
