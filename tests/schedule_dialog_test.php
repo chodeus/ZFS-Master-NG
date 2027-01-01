@@ -302,7 +302,8 @@ $resaved = function($zdataset) use ($shown, $save, $stored) {
 };
 $every_snap = function($leave = array()) use ($cfg) { return zfsmScheduleSnapshotSave('', 'cron', '30 4 * * 1', '', zfsmKeepParse('7d 4w'), $cfg, ZFSM_SCHEDULE_COUNT_WAIT, $leave)['saved']; };
 $every_copy = function($leave = array()) use ($cfg) { return zfsmScheduleCopiesSave('backup', 'days', '06:10', '2,4', 9, $cfg, zfsmCopyKeepsParse('30d'), '', ZFSM_SCHEDULE_COUNT_WAIT, $leave, 'all')['saved']; };
-same(array(true, true), array($every_snap(), $every_copy()), 'both defaults');
+// The copies first: the hourly ones saved above have a random minute, and snapshots in the same one are refused.
+same(array(true, true), array($every_copy(), $every_snap()), 'both defaults');
 $snaps = array('time' => '30 4 * * 1', 'days' => range(0, 6), 'date' => 1, 'keep' => '7d 4w');
 $sent = array('time' => '06:10', 'days' => array(2, 4), 'date' => 1, 'keep' => '9', 'copy_keeps' => '30d', 'sends' => 'all');
 $empty = array('time' => '00:00', 'days' => range(0, 6), 'date' => 1, 'keep' => '');
