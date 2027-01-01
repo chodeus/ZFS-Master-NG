@@ -42,3 +42,5 @@
 .zfsm-dialog input[type=time]::-webkit-datetime-edit-fields-wrapper{padding:0}
 /* Unraid's folder picker under a Folder field, which zfsmOfferFolders places; Unraid 6 sets it no size. */
 .zfsm-folders.fileTree{display:none;position:absolute;z-index:100;box-sizing:border-box;width:300px;max-width:100%;max-height:200px;margin:0;padding:4px 6px;overflow:hidden auto;border:1px solid rgba(128,128,128,.5);text-align:left}
+/* Unraid 6.9 cuts a name at 33 bytes, part-way through a letter too, and then shows none: its path instead. */
+.zfsm-folders a:empty::after{content:attr(rel)}
