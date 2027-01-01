@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- New: Datasets, in a dataset's Schedules, picks what its own schedule takes: it and those below, it alone, or only those below
+- New: Copy Under and Replicate's Copy goes to offer this server's datasets to pick from
+- New: Folder, for folder copies, opens Unraid's folder picker
+- Improved: A dataset's own schedule starts with the time, days, Sends and Snapshots to keep of the one it follows now
+- Fixed: Remove no longer says datasets will follow a schedule that leaves them out
+- Fixed: Folder accepts a path that ends in /
+
 ## 2027.01.01
 
 - New: Convert New Folders, in a dataset's Schedules, turns new folders into datasets before each run's snapshots
