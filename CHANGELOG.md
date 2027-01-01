@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2027.01.01.2 (beta)
 
 - Fixed: Copy schedules that start in the same minute no longer fail with "dataset already exists"
 - Fixed: Starts At in Settings follows Unraid's theme

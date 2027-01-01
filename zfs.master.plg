@@ -6,13 +6,17 @@
 <!ENTITY launch "Settings/ZFSMasterSettings">
 <!ENTITY plugdir "/usr/local/emhttp/plugins/&name;">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/beta/&name;.plg">
-<!ENTITY version "2027.01.01.1">
-<!ENTITY md5 "64f8f9064d95934fadae9396a120d449">
+<!ENTITY version "2027.01.01.2">
+<!ENTITY md5 "91e1981e8d549844fbe066b726199dce">
 <!ENTITY pkgname "&name;-&version;-x86_64-1">
 ]>
 
 <PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" support="https://forums.unraid.net/topic/122261-plugin-zfs-master/" icon="database" min="6.9.2">
 <CHANGES>
+
+###2027.01.01.2
+- Fixed: Copy schedules that start in the same minute no longer fail with "dataset already exists"
+- Fixed: Starts At in Settings follows Unraid's theme
 
 ###2027.01.01.1
 - New: Datasets, in a dataset's Schedules, picks what its own schedule takes: it and those below, it alone, or only those below
