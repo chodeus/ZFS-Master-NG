@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- fix(ui): say what Replicate, Rollback and Rewrite Files leave out, and where a new schedule's values come from (#299)
+
 ## 2027.01.01.2 (beta)
 
 - Fixed: Copy schedules that start in the same minute no longer fail with "dataset already exists"
