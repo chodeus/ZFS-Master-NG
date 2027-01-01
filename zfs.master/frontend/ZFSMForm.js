@@ -55,6 +55,8 @@ function zfsmOfferFolders(field, server) {
 	tree.parent().css('position', 'relative');
 	// After the picker's own click, whose left is for Unraid's layouts.
 	field.addEventListener('click', () => tree.css({left: field.offsetLeft, top: field.offsetTop + field.offsetHeight}));
+	// Unraid closes it on a click elsewhere only; left open it covers the fields below.
+	field.addEventListener('keydown', event => { if (event.key === 'Tab') tree.hide(); });
 }
 
 function zfsmServerHere(server) {

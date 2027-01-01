@@ -42,6 +42,10 @@ window.addEventListener('load', () => setTimeout(() => {
   out.between = open();
   press(root.querySelector('.swal2-title, summary'));
   out.outside = [open(), ${place === 'Folder Copy'} === Swal2.isVisible()];
+  press(field);
+  out.again = open();
+  field.dispatchEvent(new KeyboardEvent('keydown', {key: 'Tab', bubbles: true}));
+  out.tab = open();
   const said = document.createElement('pre'); said.id = 'zfsm-result'; said.textContent = JSON.stringify(out); document.body.appendChild(said);
 }, 50));`;
 
@@ -58,8 +62,8 @@ try {
       `--window-size=${width},900`, '--virtual-time-budget=3000', '--dump-dom', `file://${file}`], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 50 * 1024 * 1024});
     const match = dom.match(/<pre id="zfsm-result">([^<]+)<\/pre>/);
     assert.ok(match, `${where}: the page did not render`);
-    assert.deepEqual(JSON.parse(match[1]), {offset: [0, 0], fits: true, hit: true, seen: true, picked: ['/mnt/disk0/', true], inside: ['/mnt/disk0/disk0/', true], between: true, outside: [false, true]},
-      `${where}: under the field, on top, readable; a folder clicked fills the field and opens; a click between folders keeps it open, one outside closes only it`);
+    assert.deepEqual(JSON.parse(match[1]), {offset: [0, 0], fits: true, hit: true, seen: true, picked: ['/mnt/disk0/', true], inside: ['/mnt/disk0/disk0/', true], between: true, outside: [false, true], again: true, tab: false},
+      `${where}: under the field, on top, readable; a folder clicked fills the field and opens; a click between folders keeps it open, one outside closes only it, as Tab does`);
     checked++;
   }
 } finally {
