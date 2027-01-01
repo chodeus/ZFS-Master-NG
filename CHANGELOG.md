@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- feat(schedules): Copy from fills in a dataset's Schedules from another's own (#301)
+- fix(rewrite): Rewrite Files does not start once the array is stopping (#303)
+
 ## 2027.01.01.3 (beta)
 
 - Improved: Replicate, Rollback and Rewrite Files say that they leave out the datasets below
