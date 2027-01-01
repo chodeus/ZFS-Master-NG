@@ -68,11 +68,16 @@ function zfsmFormDialog(options) {
 	return Swal2.fire(Object.assign({width: '44em'}, options));
 }
 
+// time (zfsmScheduleDialogFields) as Repeat's Starts at and Cron line: one with a space is a cron line.
+function zfsmRepeatTimes(time) {
+	return time && time.includes(' ') ? {time: '00:00', cron: time} : {time: time || '00:00', cron: ''};
+}
+
 // Repeat's select of choices ([value, text]), then after, then its rows (zfsmRepeatSync), ids starting with prefix; a form with Keep adds
-// zfsmKeepRowsHtml. start: what they show first (zfsmScheduleDialogFields; time with a space is a cron line), else the first choice at 00:00 daily.
+// zfsmKeepRowsHtml. start: what they show first (zfsmScheduleDialogFields, zfsmRepeatTimes), else the first choice at 00:00 daily.
 function zfsmRepeatHtml(prefix, label, choices, start = {}, after = '') {
 	const esc = zfsmEscape;
-	const cron = (start.time || '').includes(' ');
+	const starts = zfsmRepeatTimes(start.time);
 	const ticked = start.days || [0, 1, 2, 3, 4, 5, 6];
 	// Monday first; all seven ticked runs every day.
 	const days = [1, 2, 3, 4, 5, 6, 0].map(day => '<label style="display:inline-block;margin-right:.8em;white-space:nowrap"><input type="checkbox" class="'+prefix+'-day" value="'+day+'"'+(ticked.includes(day) ? ' checked' : '')+'> '
@@ -83,8 +88,8 @@ function zfsmRepeatHtml(prefix, label, choices, start = {}, after = '') {
 	return '<p style="margin:.5em 0"><label style="display:block">'+label+'<select id="'+prefix+'-every" style="width:100%">'+options+'</select></label></p>'+after
 		+'<div id="'+prefix+'-days-row" role="group" aria-label="Days" style="margin:.5em 0;display:none">Days:<br>'+days+'</div>'
 		+'<p id="'+prefix+'-date-row" style="margin:.5em 0;display:none"><label style="display:block">Day:<select id="'+prefix+'-date" style="width:100%">'+dates+'</select></label></p>'
-		+'<p id="'+prefix+'-time-row" style="margin:.5em 0;display:none"><label style="display:block">Starts at (this server\'s time):<input id="'+prefix+'-time" type="time" value="'+esc(cron ? '00:00' : start.time || '00:00')+'" style="width:100%"></label></p>'
-		+'<p id="'+prefix+'-cron-row" style="margin:.5em 0;display:none"><label style="display:block">Cron line:<input id="'+prefix+'-cron" type="text" maxlength="255" style="width:100%" placeholder="*/15 * * * *" value="'+esc(cron ? start.time : '')+'" aria-describedby="'+prefix+'-cron-hint"></label>'
+		+'<p id="'+prefix+'-time-row" style="margin:.5em 0;display:none"><label style="display:block">Starts at (this server\'s time):<input id="'+prefix+'-time" type="time" value="'+esc(starts.time)+'" style="width:100%"></label></p>'
+		+'<p id="'+prefix+'-cron-row" style="margin:.5em 0;display:none"><label style="display:block">Cron line:<input id="'+prefix+'-cron" type="text" maxlength="255" style="width:100%" placeholder="*/15 * * * *" value="'+esc(starts.cron)+'" aria-describedby="'+prefix+'-cron-hint"></label>'
 		+zfsmHint(prefix+'-cron-hint', 'Minute, hour, day of the month, month and day of the week, as in User Scripts\' Custom schedule: <code>*/15 * * * *</code> runs every 15 minutes.', 'custom-times')+'</p>';
 }
 

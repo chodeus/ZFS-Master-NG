@@ -420,8 +420,8 @@ preg_match_all('/aria-label="Remove" data-id="([0-9a-f]{8})"/', $html, $removes)
 same(array(array(array('Snapshots', 'Every dataset', '', 'every Monday at 05:00', 'Not since the server started', 'all', '[Run Now] [Edit]'), array('Snapshots', 'tank and below', '', 'every Tuesday at 06:00', 'Not since the server started', 'all', '[Run Now] [Edit] [Remove]'),
 	array('Snapshots', 'tank/data and below', '', 'every Monday at 05:00', 'Not since the server started', 'the newest 1', '[Run Now] [Edit] [Remove]'), array('No snapshots', 'tank/docker and below', '', '', '', '', '[Edit] [Remove]')),
 	array($ids['tank'], $ids['tank/data'], $ids['tank/docker'])), array(zfsmTestScheduleRows($html), $removes[1]), 'Settings\' rows, and whose each Remove is');
-// Its snapshots' part; tests/schedule_dialog_test.php has the copies'.
-$preview = function($zdataset) use ($cfg) { return array_diff_key(zfsmScheduleDialogPreview($zdataset, $cfg), array('copies' => true, 'folders' => true)); };
+// Its snapshots' part; tests/schedule_dialog_test.php has the copies' and what Copy from offers.
+$preview = function($zdataset) use ($cfg) { return array_diff_key(zfsmScheduleDialogPreview($zdataset, $cfg), array('copies' => true, 'folders' => true, 'others' => true)); };
 $previews = array_map($preview, array('tank/data', 'tank/docker', 'tank/docker/0a1b', 'tank', 'backup'));
 same(array(
 	array('every' => 'days', 'filled' => false, 'time' => '05:00', 'days' => array(1), 'date' => 1, 'keep' => '1', 'note' => '', 'before' => '', 'after' => '', 'convert' => false, 'convert_vms' => false, 'convert_out' => '', 'inherited' => 'the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes', 'datasets' => '', 'below' => 'the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes', 'warning' => null, 'skipped' => '', 'take_over' => false, 'take_over_again' => false),

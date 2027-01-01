@@ -1009,7 +1009,7 @@ async function confirm() {
     names = ['tank', 'tank/data', 'backup', 'backup/My copies', 'usb'];
     schedulePreview = {every: 'days', time: '05:00', days: [1], keep: '1', note: 'Hourly <auto>', before: '', after: 'docker start "<app>"', inherited: 'the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes',
       copies: {every: 'hourly', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '3', copy_keeps: '30d', under: 'usb', server: '', servers: ['nas', 'box'], hosts: ['box'],
-        inherited: 'Replicate Every Dataset, under backup every hour at :30; it keeps all its snapshots', skipped: ''}, folders: {own: [], above: []}};
+        inherited: 'Replicate Every Dataset, under backup every hour at :30; it keeps all its snapshots', skipped: ''}, folders: {own: [], above: []}, others: []};
     const schedules = async () => {
       window.addDatasetContext('tank', 'tank/data', 0, 'menu', 0, 'none', '', 'filesystem');
       menu.find(option => option.text === 'Schedules').action({preventDefault() {}});
@@ -1146,7 +1146,7 @@ async function confirm() {
     assert.deepEqual([posts.at(-1).datasets, posts.at(-1).copy_datasets], ['', ''], 'and send none');
     // A part that what Default follows filled in names that schedule, once a repeat is picked.
     const scoped = schedulePreview;
-    schedulePreview = Object.assign({}, scoped, {every: 'default', filled: true, copies: Object.assign({}, scoped.copies, {every: 'none', filled: true, below: 'the copies of tank'})});
+    schedulePreview = Object.assign({}, scoped, {every: 'default', filled: true, copies: Object.assign({}, scoped.copies, {every: 'none', date: 4, filled: true, below: 'the copies of tank'})});
     await schedules();
     const filled = () => ['schedules', 'copies'].map(part => visible('zfsm-'+part+'-datasets-row') && window.document.getElementById('zfsm-'+part+'-filled').textContent);
     assert.deepEqual(filled(), [false, false], 'Default and None have nothing filled in to show');
@@ -1154,6 +1154,91 @@ async function confirm() {
     assert.deepEqual(filled(), ['Snapshots to keep, and when it runs if that fits the choice above, are filled in from the snapshot schedule of <b>tank</b>.', false], 'Snapshots says which fields and whose, as text');
     await pickCopies('hourly');
     assert.equal(filled()[1], 'Sends, what to keep, where the copies go, and when it runs if that fits the choice above, are filled in from the copies of tank.', 'so does Replication');
+    assert.equal(field('from'), null, 'no other dataset with its own schedule: no Copy from');
+    const week = [0, 1, 2, 3, 4, 5, 6];
+    const ownPart = (every, time, more) => Object.assign({every, time, days: week, date: 1, keep: '', datasets: ''}, more);
+    const bare = {copy_keeps: '', sends: '', under: '', server: ''};
+    schedulePreview = Object.assign({}, schedulePreview, {others: [
+      {dataset: 'tank/a<b>', schedules: ownPart('days', '04:50', {days: [1, 3], keep: '7d 4w', datasets: 'below'}), copies: ownPart('cron', '20 */6 * * *', {keep: '9', copy_keeps: '60d', sends: 'all', under: 'backup/My copies', server: 'box', datasets: 'self'}), copies_not: ''},
+      {dataset: 'tank/c', schedules: ownPart('monthly', '02:20', {date: 9}), copies: null, copies_not: ''},
+      {dataset: 'tank/d', schedules: ownPart('none', '00:00'), copies: ownPart('hourly', '00:00', {...bare, under: 'usb'}), copies_not: ''},
+      {dataset: 'tank/e', schedules: ownPart('hourly', '00:00'), copies: null, copies_not: 'No server or host here is named gone'}]});
+    await schedules();
+    const pickFrom = async value => { field('from').value = value; field('from').dispatchEvent(new window.Event('change')); await settle(); };
+    const never = ' Its note, commands, Convert New Folders and folder copies are not copied.';
+    const filledIn = () => field('from-said').textContent;
+    const followed = () => ['schedules', 'copies'].map(part => visible('zfsm-'+part+'-filled'));
+    assert.deepEqual([field('from').labels[0].textContent.startsWith('Copy from:'), Array.from(field('from').options, option => [option.textContent, option.disabled]), field('from').value, filledIn(), field('from').getAttribute('aria-describedby')],
+      [true, [['Pick a dataset with its own schedule', true], ['tank/a<b>', false], ['tank/c', false], ['tank/d', false], ['tank/e', false]], '', '', 'zfsm-schedules-from-said'], 'each by name, as text, none picked');
+    field('note').value = 'Mine';
+    copy('keep').value = '5';
+    posts.length = 0;
+    await pickFrom('tank/a<b>');
+    assert.equal(filledIn(), 'Snapshots and Replication are filled in from tank/a<b>.' + never, 'both parts, as text');
+    assert.deepEqual([posts, rows(), days().filter(box => box.checked).map(box => box.value), copyRows(), visible('zfsm-copies-cron-row'), visible('zfsm-copies-copy-keeps-row'), hints(), scope('schedules'), scope('copies')],
+      [[], [true, true, true, true, false, false], ['1', '3'], [false, false, true, true, true, false, false], true, true, [true, false], [true, 'below', true, false], [true, 'self', false, true]], 'each field\'s row shows, and nothing is sent');
+    assert.deepEqual(followed(), [false, false], 'no part\'s fields are from what Default follows now');
+    scheduleAnswer = JSON.stringify({error: 'Nothing was saved: x'});
+    await confirm();
+    const sentFrom = {cmd: 'scheduledataset', zdataset: 'tank/data', every: 'days', time: '04:50', days: '1,3', keep: '7d 4w', datasets: 'below', note: 'Mine', before: '', after: 'docker start "<app>"',
+      copy_every: 'cron', copy_time: '20 */6 * * *', copy_days: '1,2,3,4,5,6,0', copy_keep: '9', copy_keeps: '60d', sends: 'all', under: 'backup/My copies', server: 'box', copy_datasets: 'self'};
+    assert.deepEqual(posts.at(-1), sentFrom, 'Save sends what that dataset has, with this one\'s own note and commands');
+    window.Swal2.clickConfirm();
+    await settle();
+    assert.deepEqual([field('from').value, filledIn(), followed()], ['tank/a<b>', 'Snapshots and Replication are filled in from tank/a<b>.' + never, [false, false]], 'a Save refused opens with the pick and its line');
+    await confirm();
+    assert.deepEqual(posts.at(-1), sentFrom, 'and its fields');
+    window.Swal2.clickConfirm();
+    await settle();
+    field('note').value = 'Mine too';
+    await pickFrom('tank/c');
+    assert.deepEqual([filledIn(), every().value, field('date').value, field('time').value, field('keep').value, field('datasets').value, days().filter(box => box.checked).length],
+      ['Snapshots is filled in from tank/c. Replication stays as it is here: tank/c has it on Default.' + never, 'monthly', '9', '02:20', '', '', 7], 'another pick: every field of its part');
+    const part = () => ['every', 'cron', 'time', 'date', 'keep', 'copy-keeps', 'sends', 'datasets', 'under', 'server'].map(id => copy(id).value);
+    assert.deepEqual([part(), Array.from(window.document.querySelectorAll('.zfsm-copies-day:checked')).length], [['none', '', '00:00', '4', '5', '30d', '', '', 'usb', ''], 7], 'Replication is as it was before the first pick, with the Keep typed then, also after the refused Save');
+    assert.equal(field('note').value, 'Mine too', 'and what Copy from never fills in stays as typed since');
+    await pickCopies('hourly');
+    assert.deepEqual(followed(), [false, true], 'its fields are from what Default follows again');
+    copy('keep').value = '12';
+    await pickFrom('tank/e');
+    assert.deepEqual([copy('every').value, copy('keep').value], ['hourly', '12'], 'a part no pick filled in stays as typed');
+    await pickFrom('tank/d');
+    assert.deepEqual([filledIn(), rows(), copy('every').value, copy('cron').value, copy('copy-keeps').value, copy('sends').value, copy('under').value, copy('server').value, hints()],
+      ['Snapshots and Replication are filled in from tank/d.' + never, [false, false, false, false, false, true], 'hourly', '', '', '', 'usb', '', [true, false]], 'None is filled in too, and empty fields empty what was there');
+    await confirm();
+    assert.deepEqual([posts.at(-1).every, posts.at(-1).copy_every, posts.at(-1).under, posts.at(-1).server], ['none', 'hourly', 'usb', ''], 'and saved');
+    window.Swal2.close();
+    await schedules();
+    await pickFrom('tank/e');
+    assert.equal(filledIn(), 'Snapshots is filled in from tank/e. Replication stays as it is here: No server or host here is named gone.' + never, 'copies to a server that is gone: why they stay');
+    await pickCopies('hourly');
+    assert.deepEqual(followed(), [false, true], 'Replication\'s fields are still from what Default follows');
+    window.Swal2.close();
+    await schedules();
+    await pickFrom('tank/d');
+    await pick('days');
+    assert.deepEqual([followed(), field('time').value, field('keep').value], [[false, false], '00:00', ''], 'None fills in every field too');
+    window.Swal2.close();
+    const onGone = schedulePreview;
+    for (const servers of [schedulePreview.copies.servers, []]) {
+      schedulePreview = Object.assign({}, onGone, {copies: Object.assign({}, onGone.copies, {every: 'hourly', servers, server: 'old'})});
+      await schedules();
+      await pickFrom('tank/d');
+      await confirm();
+      window.Swal2.clickConfirm();
+      await settle();
+      assert.equal(copy('server').value, '', 'the pick copies here');
+      await pickFrom('tank/a<b>');
+      await pickFrom('tank/c');
+      assert.deepEqual([copy('server').value, copy('every').value, copy('keep').value], ['old', 'hourly', '3'], 'after two picks that fill it in, what it had before the first: a saved server gone from Settings too, not This server');
+      window.Swal2.close();
+    }
+    schedulePreview = onGone;
+    schedulePreview = Object.assign({}, schedulePreview, {copies: Object.assign({}, schedulePreview.copies, {servers: [], hosts: []}), others: schedulePreview.others.slice(2, 3)});
+    await schedules();
+    await pickFrom('tank/d');
+    assert.deepEqual([copy('server'), copy('every').value, copy('under').value], [null, 'hourly', 'usb'], 'with no server to pick there is no Server to fill in');
+    window.Swal2.close();
     schedulePreview = Object.assign({}, scoped, {filled: false, copies: Object.assign({}, scoped.copies, {filled: false})});
     await schedules();
     assert.deepEqual([visible('zfsm-schedules-datasets-row'), field('filled'), copy('filled')], [true, null, null], 'a schedule of its own was filled in from nothing');
@@ -1378,7 +1463,7 @@ async function confirm() {
       warning: {fact: 'tank/<i>data</i> has Sanoid or Syncoid snapshots', impact: 'Scheduled snapshots and folder copies skip it, and so does Replication unless its Sends is The newest snapshot', guide: 'sanoid-or-syncoid-snapshots'}, skipped: '',
       copies: {every: 'default', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', under: 'backup', server: 'gone', servers: ['gone'], servers_error: 'remotes.json could not be read',
         inherited: 'Replicate Every Dataset, under backup every hour at :30; it keeps all its snapshots',
-        skipped: 'tank/<i>data</i> is in pool backup, where its copy would go'}, folders: {own: [], above: []}};
+        skipped: 'tank/<i>data</i> is in pool backup, where its copy would go'}, folders: {own: [], above: []}, others: []};
     await schedules();
     const line = field('skipped');
     assert.deepEqual([line?.querySelector('b')?.textContent, line?.textContent, line?.querySelectorAll('i:not(.fa)').length, line?.parentElement.firstElementChild === line,
@@ -1412,7 +1497,7 @@ async function confirm() {
     const warned = take => Object.assign({}, schedulePreview, {failed: undefined, every: 'default', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', note: '', before: '', after: '', inherited: 'Snapshot Every Dataset, which is off: no scheduled snapshots',
       warning: {fact: 'tank/data has Sanoid or Syncoid snapshots', impact: 'Scheduled snapshots and folder copies skip it, and so does Replication unless its Sends is The newest snapshot', guide: 'sanoid-or-syncoid-snapshots'}, skipped: '', take_over: take,
       copies: {every: 'default', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', copy_keeps: '', under: '', server: '', servers: [], inherited: 'Replicate Every Dataset, which is off: no scheduled copies', skipped: ''},
-      folders: {own: [], above: []}});
+      folders: {own: [], above: []}, others: []});
     const takeOverButton = () => window.document.getElementById('zfsm-schedules-take-over');
     schedulePreview = warned(false);
     await schedules();
