@@ -21,7 +21,7 @@ function scheduleDataset(zdataset, typed = [], closed = () => {}) {
 			didOpen: (popup) => {
 				zfsmScheduleDialogCarry(popup, typed);
 				// Only with a server to pick is there a Server select.
-				['#zfsm-schedules-every', '#zfsm-schedules-convert', '#zfsm-copies-every', '#zfsm-copies-sends', '#zfsm-copies-server'].forEach(id => {
+				['#zfsm-schedules-every', '#zfsm-schedules-datasets', '#zfsm-schedules-convert', '#zfsm-copies-every', '#zfsm-copies-datasets', '#zfsm-copies-sends', '#zfsm-copies-server'].forEach(id => {
 					const field = popup.querySelector(id);
 					if (field) field.addEventListener('change', () => zfsmScheduleDialogSync(popup, preview.copies.hosts));
 				});

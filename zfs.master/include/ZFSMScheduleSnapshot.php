@@ -63,13 +63,13 @@ function zfsmScheduleFollowed($zdataset, $jobs, $kind = 'zfsmScheduleSnapshotsOn
 	return $by[''] ?? null;
 }
 
-// What following $job means for $zdataset, for the dialog's Default and Save's answer.
-function zfsmScheduleFollowedText($job, $zdataset) {
+// What following $job means for $zdataset ($below: for those below it), for the dialog's Default and Datasets, and Save's answer.
+function zfsmScheduleFollowedText($job, $zdataset, $below = false) {
 	if ($job === null) return 'Snapshot Every Dataset, which is off: no scheduled snapshots';
-	$out = zfsmScheduleDefaultOutFollowed($job, $zdataset, 'no scheduled snapshots');
+	$out = zfsmScheduleDefaultOutFollowed($job, $zdataset, 'no scheduled snapshots', $below);
 	if ($out !== '') return $out;
 	$whose = zfsmScheduleWhat($job);
-	return $job['every'] === 'none' ? $whose.', None: no scheduled snapshots' : $whose.', '.zfsmScheduleWhen($job).'; it '.zfsmScheduleKeepText($job);
+	return $job['every'] === 'none' ? $whose.', None: no scheduled snapshots' : $whose.', '.zfsmScheduleWhen($job).'; it '.zfsmScheduleKeepText($job).zfsmScheduleLeaveOutBelow($job, $zdataset);
 }
 
 // What Settings' row of the default of $kind shows: it (an hourly one with Off's Starts At, which it doesn't use), or Off when there
@@ -234,9 +234,10 @@ function zfsmScheduleSnapshotSaid($job, $remove, $jobs, $listed, $now) {
 	if ($remove) return 'Saved: '.$job['dataset'].' follows '.zfsmScheduleFollowedText(zfsmScheduleFollowed($job['dataset'], $jobs), $job['dataset']);
 	if ($job['every'] === 'none') return 'Saved: no scheduled snapshots of '.$job['dataset'].' and below, but for datasets with their own; the snapshots taken stay';
 	list($pools, $unread) = zfsmScheduleCovered($listed, $job, $jobs);
-	$count = ($unread !== '' && !$pools ? 'each dataset' : 'each of '.array_sum(array_map('count', $pools)).' dataset(s)').($job['dataset'] !== '' ? ' ('.$job['dataset'].' and below)' : '');
+	$count = ($unread !== '' && !$pools ? 'each dataset' : 'each of '.array_sum(array_map('count', $pools)).' dataset(s)').($job['dataset'] !== '' ? ' ('.zfsmScheduleWhose($job).')' : '');
 	$leave = zfsmScheduleLeaveOutSaid($job, $jobs, $listed);
-	return 'Saved: a snapshot of '.$count.' '.zfsmScheduleWhenNext($job, $now).'; it '.zfsmScheduleKeepText($job).($unread !== '' ? '; not every dataset could be read: '.$unread : '').($leave !== '' ? '. '.$leave : '');
+	return 'Saved: a snapshot of '.$count.' '.zfsmScheduleWhenNext($job, $now).'; it '.zfsmScheduleKeepText($job).($unread !== '' ? '; not every dataset could be read: '.$unread : '').($leave !== '' ? '. '.$leave : '')
+		.zfsmScheduleOutSaid($job, zfsmScheduleFollowedText(zfsmScheduleFollowed($job['dataset'], $jobs, 'zfsmScheduleSnapshotsOnly', true), $job['dataset'], true));
 }
 
 // Takes $name of each of $datasets (one pool's) with $tag, the snapshots' or a copy's, and $note in one command; when that fails (one name taken
@@ -337,7 +338,7 @@ function zfsmScheduleSnapshotsTaken($job, $jobs, $cfg, $now, $wait) {
 	list($taken, $left, $failed, $stayed, $wrong) = zfsmScheduleSnapshotsEach($job, $pools, $again, $name);
 	$commands = zfsmScheduleCommandsSaid($wrong);
 	$count = 'Scheduled snapshots of '.$taken.' of '.($taken + count($failed) + $left);
-	$of = ($job['dataset'] === '' ? '' : ' ('.$job['dataset'].' and below)').' taken'.zfsmScheduleLeaveOutRan($listed, $job, $jobs);
+	$of = ($job['dataset'] === '' ? '' : ' ('.zfsmScheduleWhose($job).')').' taken'.zfsmScheduleLeaveOutRan($listed, $job, $jobs);
 	// Kept after a problem or an array stop too: zfsmUnchangedRead ignores it after the one, and a dataset without its snapshot is taken after the other.
 	zfsmUnchangedKeep($job, $jobs, $cfg, $unchanged + zfsmUnchangedDid($pools, array_merge(...array_values($pools)), $now, '@'.$name));
 	$same = zfsmUnchangedSaid($unchanged);

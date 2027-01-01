@@ -316,12 +316,17 @@ function zfsmLeaveOutField($job, $key = 'leave_out') {
 	return implode(', ', $job[$key] ?? array());
 }
 
-// What following $job means when it is a default that leaves out $zdataset as a pool's own dataset or by Leave Out, $none saying
-// what it then has; '' otherwise.
-function zfsmScheduleDefaultOutFollowed($job, $zdataset, $none) {
-	if ($job !== null && zfsmScheduleRootOut($job, $zdataset)) return zfsmScheduleWhat($job).', which leaves out a pool\'s own dataset: '.$none;
+// What following $job means when it is a default that leaves out $zdataset as a pool's own dataset or by Leave Out ($below: those below it), $none
+// saying what it then has; '' otherwise.
+function zfsmScheduleDefaultOutFollowed($job, $zdataset, $none, $below = false) {
+	if ($job !== null && !$below && zfsmScheduleRootOut($job, $zdataset)) return zfsmScheduleWhat($job).', which leaves out a pool\'s own dataset: '.$none;
 	$by = $job === null ? null : zfsmScheduleLeaveOutBy($job, $zdataset);
-	return $by === null ? '' : zfsmScheduleWhat($job).', which leaves this dataset out (Leave Out: '.$by.'): '.$none;
+	return $by === null ? '' : zfsmScheduleWhat($job).', which leaves '.($below ? 'them' : 'this dataset').' out (Leave Out: '.$by.'): '.$none;
+}
+
+// What a followed text adds for those below $zdataset, a pool's own: the names $job's Leave Out has, which can match some of them; '' otherwise.
+function zfsmScheduleLeaveOutBelow($job, $zdataset) {
+	return strpos($zdataset, '/') === false && zfsmScheduleOutNames($job) ? '. Its Leave Out leaves out '.zfsmLeaveOutField($job) : '';
 }
 
 // What renaming $from to $to changes for each default it follows both before ($before) and after ($after), whose Leave Out matches
@@ -369,10 +374,14 @@ function zfsmScheduleTaking($jobs, $zdataset, $below, $name) {
 	});
 }
 
-// Whether a run of $job, one that covers, can take a dataset below $zdataset: a new one there follows it, unless Leave Out, or
-// the pool it copies into, leaves out $zdataset and all below (zfsmScheduleLeftOut).
+// Whether $job, one that covers, leaves out $zdataset and all below it: by Leave Out, or as they are in the pool it copies into (zfsmScheduleLeftOut).
+function zfsmScheduleOutWhole($job, $zdataset) {
+	return zfsmScheduleLeaveOutBy($job, $zdataset) !== null || (zfsmScheduleCopiesUnder($job) && zfsmScheduleCopiesInPool($job, $zdataset));
+}
+
+// Whether a run of $job, one that covers, can take a dataset below $zdataset: a new one there follows it, unless zfsmScheduleOutWhole.
 function zfsmScheduleTakesBelow($job, $jobs, $zdataset) {
-	if (zfsmScheduleLeaveOutBy($job, $zdataset) !== null || (zfsmScheduleCopiesUnder($job) && zfsmScheduleCopiesInPool($job, $zdataset))) return false;
+	if (zfsmScheduleOutWhole($job, $zdataset)) return false;
 	return (zfsmScheduleFollowed($zdataset, $jobs, zfsmScheduleKindOf($job), true)['id'] ?? null) === $job['id'];
 }
 

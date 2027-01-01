@@ -167,21 +167,22 @@ assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'incrementa
 assert.match(context.zfsmReplicatePlanHtml({can_proceed: true, mode: 'resume', size: 1, raw: false, type: 'volume'}), /has no \/dev\/zvol device \(one it has now is removed\), so/, 'so does a resumed run');
 
 // The Schedules and Replicate forms: a hint in each row it explains, linked to that section of the wiki's guide, in place of help paragraphs.
-const schedules = context.zfsmScheduleDialogHtml({every: 'default', time: '', days: [], keep: '', note: 'n"<b>\'', before: 'b"<b>\'', after: '', inherited: 'x', skipped: '',
-  copies: {every: 'default', time: '', days: [], keep: '', under: '', server: '', servers: ['a"<b>'], servers_error: '<i>unread</i>', inherited: 'y', skipped: ''}, folders: {own: [], above: []}});
+const schedules = context.zfsmScheduleDialogHtml({every: 'default', time: '', days: [], keep: '', note: 'n"<b>\'', before: 'b"<b>\'', after: '', inherited: 'x', datasets: '', below: 'x<b>', skipped: '',
+  copies: {every: 'default', time: '', days: [], keep: '', under: '', server: '', servers: ['a"<b>'], servers_error: '<i>unread</i>', inherited: 'y', datasets: '', below: 'y', skipped: ''}, folders: {own: [], above: []}});
 const folderCopy = context.zfsmFolderCopyHtml({every: 'days', time: '03:00', days: [1], keep: '"<b>', id: 'a1b2c3d4', folder: '/mnt/"<b>\'', server: 'b"<b>', copy: 'versions', text: '', skipped: ''}, ['box'], '<i>unread</i>');
 const words = html => html.replace(/<select[\s\S]*?<\/select>/g, '').replace(/<[^>]+>/g, ' ').split(/\s+/).filter(Boolean).length;
 // Folder Copy: Server, Folder with a hint for here and one for a host, Copy, Repeat and Versions to keep, each with its one-line hint.
-assert.ok(words(schedules) < 405 && words(encrypted) < 205 && words(folderCopy) < 150, `the forms read in a glance, hidden lines too: ${words(schedules)}, ${words(encrypted)} and ${words(folderCopy)} words`);
+assert.ok(words(schedules) < 465 && words(encrypted) < 205 && words(folderCopy) < 150, `the forms read in a glance, hidden lines too: ${words(schedules)}, ${words(encrypted)} and ${words(folderCopy)} words`);
 // A copy of the wiki headings these link to, as GitHub names them: change the wiki's Schedules page and this together.
-const sections = ['replication', 'snapshots-to-keep', 'copy-keeps', 'custom-times', 'datasets-left-out', 'replicate-repeats', 'copies-on-another-server', 'encrypted-datasets', 'snapshot-notes', 'snapshots', 'folder-copies', 'folder-copies-to-a-host', 'dated-versions', 'convert-new-folders'];
+const sections = ['replication', 'snapshots-to-keep', 'copy-keeps', 'custom-times', 'datasets-left-out', 'replicate-repeats', 'copies-on-another-server', 'encrypted-datasets', 'snapshot-notes', 'snapshots', 'folder-copies', 'folder-copies-to-a-host', 'dated-versions', 'convert-new-folders', 'default-and-none'];
 const guides = (schedules + encrypted + folderCopy).match(/<a [^>]*>Guide<\/a>/g);
 for (const guide of guides) {
   const [, section] = guide.match(/^<a href="https:\/\/github\.com\/chodeus\/ZFS-Master-NG\/wiki\/Schedules#([a-z-]+)" target="_blank" rel="noopener noreferrer">Guide<\/a>$/) || [];
   assert.ok(sections.includes(section), `${guide}: opens a section of the guide in a new tab, which can't reach back to this page`);
 }
-assert.equal(guides.length, 22, 'Snapshots to keep three times, Cron line four times, Copy Keeps twice, Copy Under for this server and another, Note, Convert New Folders, the commands, Folder Copies, Folder for this server and a host, Copy, '
+assert.equal(guides.length, 23, 'Datasets, Snapshots to keep three times, Cron line four times, Copy Keeps twice, Copy Under for this server and another, Note, Convert New Folders, the commands, Folder Copies, Folder for this server and a host, Copy, '
   + 'Versions to keep and the footer; Replicate\'s repeat line and Send');
+assert.ok(schedules.includes('<span id="zfsm-schedules-datasets-below" style="display:none">Datasets below without their own schedule follow x&lt;b&gt;.</span>'), 'what those below Datasets\' choice follow, as text');
 assert.ok(schedules.includes(' placeholder="No note" value="n&quot;&lt;b&gt;&#039;"'), 'a note is text in its field');
 assert.ok(schedules.includes(' placeholder="such as docker stop nextcloud" value="b&quot;&lt;b&gt;&#039;"'), 'so is a command');
 assert.ok(folderCopy.includes(' placeholder="/mnt/disk1/backup" value="/mnt/&quot;&lt;b&gt;&#039;"') && folderCopy.includes(' placeholder="all" value="&quot;&lt;b&gt;"'), 'and a Folder and Versions to keep in theirs');
@@ -209,8 +210,8 @@ assert.match(schedules, new RegExp('<p id="zfsm-copies-under-row"[^>]*><label[^>
   + '<span id="zfsm-copies-under-here"[^>]*>A dataset already there, by its full name \\(here, in another pool\\): tank/data goes to backup/tank/data\\. <a [^>]*#replication"[^>]*>Guide</a></span>'
   + '<span id="zfsm-copies-under-there"[^>]*>Inside the dataset that server keeps for this server\'s copies; a run makes it if missing\\. <a [^>]*#copies-on-another-server"[^>]*>Guide</a></span></span></p><div id="zfsm-copies-days-row"'),
   'Copy Under: a hint for a dataset by its full name (here, a ZFS host) and one for a server\'s area, in its row above Days, and its box names the one shown');
-assert.match(schedules, /<select id="zfsm-copies-every"[^>]*>(?:<option[^>]*>[^<]*<\/option>)*<\/select><\/label><\/p><p id="zfsm-copies-server-row" style="[^"]*display:none"><label[^>]*>Server:<select id="zfsm-copies-server" aria-describedby="zfsm-copies-server-error"[^>]*><option value="">This server<\/option><option value="a&quot;&lt;b&gt;">a&quot;&lt;b&gt;<\/option><\/select><\/label><span id="zfsm-copies-server-error"[^>]*>&lt;i&gt;unread&lt;\/i&gt;<\/span><\/p><p id="zfsm-copies-under-row"/,
-  'Server, below Replication\'s choice and above Copy Under: This server and each server, escaped, and why they can\'t be read, as text it names');
+assert.match(schedules, /<select id="zfsm-copies-every"[^>]*>(?:<option[^>]*>[^<]*<\/option>)*<\/select><\/label><\/p><div id="zfsm-copies-datasets-row" style="[^"]*display:none">[\s\S]*?<\/div><p id="zfsm-copies-server-row" style="[^"]*display:none"><label[^>]*>Server:<select id="zfsm-copies-server" aria-describedby="zfsm-copies-server-error"[^>]*><option value="">This server<\/option><option value="a&quot;&lt;b&gt;">a&quot;&lt;b&gt;<\/option><\/select><\/label><span id="zfsm-copies-server-error"[^>]*>&lt;i&gt;unread&lt;\/i&gt;<\/span><\/p><p id="zfsm-copies-under-row"/,
+  'Server, below Replication\'s choice and Datasets, and above Copy Under: This server and each server, escaped, and why they can\'t be read, as text it names');
 assert.doesNotMatch(context.zfsmScheduleDialogHtml({every: 'default', time: '', days: [], keep: '', inherited: 'x', skipped: '',
   copies: {every: 'default', time: '', days: [], keep: '', under: '', server: '', servers: ['nas'], inherited: 'y', skipped: ''}, folders: {own: [], above: []}}), /zfsm-copies-server-error/,
   'servers read: the Server select names no error line');

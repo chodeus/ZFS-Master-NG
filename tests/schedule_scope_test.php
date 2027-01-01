@@ -100,7 +100,7 @@ foreach (array(false, true) as $on) foreach ($own_takes as $out => $takes) {
 	same(array('tank/a/own'), $ran($job('tank/a/own')['id'], $t + 60), $case.', the one below with its own');
 	if ($on) same($others[$out], $ran($job('')['id'], $t + 120), $case.', the default\'s run');
 	// Settings' list shows the record, with no Leave Out line of a default's.
-	same(array(1, false), array(count(zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), 'tank/a and below')), strpos(zfsmSchedulesHtml($cfg), 'Leaves out')), $case.', listed');
+	same(array(1, false), array(count(zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), array('' => 'tank/a and below', 'below' => 'tank/a only', 'self' => 'Below tank/a')[$out])), strpos(zfsmSchedulesHtml($cfg), 'Leaves out')), $case.', listed');
 }
 
 // Copies under usb, with Replicate Every Dataset under backup: what each makes, and an empty holder in place of a dataset it leaves out.
@@ -304,5 +304,55 @@ $convert = function($snapshots, $copies) use ($part, $cfg) {
 };
 $refused = 'Nothing was saved: Convert New Folders makes datasets below tank/a, which This dataset only leaves out. Untick it or pick another choice under Datasets';
 same(array($refused, $refused, ''), array($convert('below', ''), $convert('self', 'below'), $convert('self', '')), 'beside Convert New Folders');
+
+// What the pages say of each choice, in both parts: Save's answer, the dialog opened again, Settings' row and the run's log line.
+$preview = function($zdataset) use ($cfg) {
+	$preview = zfsmScheduleDialogPreview($zdataset, $cfg);
+	return array(array_intersect_key($preview, array('datasets' => 0, 'below' => 0)), array_intersect_key($preview['copies'], array('datasets' => 0, 'below' => 0)));
+};
+$off = array('Snapshot Every Dataset, which is off: no scheduled snapshots', 'Replicate Every Dataset, which is off: no scheduled copies');
+$taken = array('' => array('3', 'tank/a and below', 'tank/a and below', '2'), 'below' => array('1', 'tank/a only', 'tank/a only', '1'), 'self' => array('2', 'those below tank/a', 'Below tank/a', '2'));
+foreach ($taken as $out => list($count, $whose, $row)) {
+	$fresh();
+	$saved('tank/a/own', $part('days', '05:00'), $part('none'));
+	$saved('tank/a/off', $part('none'), $part('none'));
+	$answer = $save('tank/a', $part('days', '05:00', $out), $part('days', '06:00', $out, 'usb'));
+	same(array(true, 1, 1), array($answer['saved'], substr_count($answer['said'], 'Saved: a snapshot of each of '.$count.' dataset(s) ('.$whose.') every day at 05:00'),
+		substr_count($answer['said'], 'Saved: a copy of each of '.$count.' dataset(s) ('.$whose.') under usb every day at 06:00')), 'Save\'s answer, without '.$out.': '.$answer['said']);
+	$follow = '. Datasets below without their own schedule follow ';
+	same($out === 'below' ? array(2, 1, 1) : array(0, 0, 0), array_map(function($text) use ($answer) { return substr_count($answer['said'], $text); }, array($follow, $follow.$off[0], $follow.$off[1])), 'and what those below follow now, only when it leaves them');
+	same(array(array('datasets' => $out, 'below' => $off[0]), array('datasets' => $out, 'below' => $off[1])), $preview('tank/a'), 'the dialog opened again, without '.$out);
+	same(array('Snapshots', 'Copies'), array_column(zfsmTestScheduleRowsOf(zfsmSchedulesHtml($cfg), $row), 0), 'its rows in Settings, without '.$out);
+	same(1, substr_count(zfsmSchedulesHtml($cfg), ' data-what="The copies of '.$whose.' under usb, every day at 06:00" data-with-keep'), 'and Run Now there, without '.$out);
+	@unlink(zfsmLogFile());
+	same(0, zfsmScheduleRun($job('tank/a')['id'], $cfg, $t), 'its run');
+	same('Scheduled snapshots of '.$count.' of '.$count.' dataset(s) ('.$whose.') taken', $log(), 'and its log line, without '.$out);
+}
+// What those below follow past This dataset only: the schedule above; else the default, a pool's own dataset's too, which that leaves out itself.
+$fresh();
+zfsmScheduleSnapshotSave('', 'days', '03:00', '0,1,2,3,4,5,6', 0, $cfg, ZFSM_SCHEDULE_COUNT_WAIT, array('b'));
+$saved('tank/a', $part('days', '05:00', 'below'), $default);
+$saved('tank/a/x', $part('days', '06:00', 'below'), $default);
+$every = 'Snapshot Every Dataset, every day at 03:00; it keeps all it takes';
+same(array($every, $every, $every.'. Its Leave Out leaves out b', 'Snapshot Every Dataset, which leaves them out (Leave Out: b): no scheduled snapshots'),
+	array_map(function($zdataset) use ($preview) { return $preview($zdataset)[0]['below']; }, array('tank/a', 'tank/a/x', 'tank', 'tank/b')), 'what those below follow');
+$saved('tank/a', $part('days', '05:00', 'self'), $default);
+same(array('the snapshot schedule of tank/a, every day at 05:00; it keeps all it takes', 'below'), array($preview('tank/a/x')[0]['below'], $preview('tank/a/x')[0]['datasets']), 'and below Only those below');
+// Copies: a pool's own dataset has the default's Leave Out beside it, and no run copies those in the pool its copies go to.
+$fresh(array('backup/media'));
+zfsmScheduleCopiesSave('backup', 'days', '03:00', '0,1,2,3,4,5,6', 0, $cfg, null, '', ZFSM_SCHEDULE_COUNT_WAIT, array('b', 'c*'));
+$every = 'Replicate Every Dataset, under backup every day at 03:00; it keeps all its snapshots';
+$none = 'Replicate Every Dataset, which leaves out pool backup, where its copies go: no scheduled copies';
+same(array($every, $every.'. Its Leave Out leaves out b, c*', $none, $none),
+	array_map(function($zdataset) use ($preview) { return $preview($zdataset)[1]['below']; }, array('tank/a', 'tank', 'backup/media', 'backup')), 'what copies of those below follow');
+$answer = $save('backup/media', $default, $part('days', '06:00', 'below', 'usb'))['said'];
+same(1, substr_count($answer, 'Datasets below without their own schedule follow '.$none), 'and in Save\'s answer: '.$answer);
+same($none, zfsmScheduleDialogPreview('backup/media', $cfg)['copies']['inherited'], 'Default says so too');
+// Copies' After that failed is told before they are sent, by whose they are.
+foreach (array('' => 'tank/a and below', 'below' => 'tank/a only', 'self' => 'those below tank/a') as $out => $whose) {
+	$told = array();
+	zfsmScheduleCommandsTellNow(($out === '' ? array() : array('leave_out' => $out)) + $record, array(array('After failed', 'x', true)), function($title, $text) use (&$told) { $told[] = $text; return true; });
+	same(array('Scheduled copies of '.$whose.': still running. After failed.'), $told, 'a failed After, without '.$out);
+}
 
 echo "schedule scope tests passed\n";
