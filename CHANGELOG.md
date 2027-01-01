@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- fix(schedules): two copy schedules starting together both copy, and Starts At in Settings follows the theme (#297)
+- Fixed: Copy schedules that start in the same minute no longer fail with "dataset already exists"
+- Fixed: Starts At in Settings follows Unraid's theme
 
 ## 2027.01.01.1 (beta)
 
