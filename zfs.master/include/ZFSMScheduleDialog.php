@@ -11,8 +11,8 @@ function zfsmScheduleDialogFields($job) {
 	return array('every' => $job['every'], 'time' => $time, 'days' => $job['days'], 'date' => $job['date'] ?? 1, 'keep' => zfsmKeepField($job['keep']));
 }
 
-// What a part of the dialog starts from: $zdataset's own schedule $job when that runs, else what Default follows when that runs and doesn't leave it and
-// those below out, so picking a Repeat starts there.
+// What a part of the dialog starts from, so picking a Repeat starts there: what Default follows, or $zdataset's own schedule $job when that runs or the
+// one followed doesn't run or leaves it and those below out.
 function zfsmScheduleDialogFrom($job, $followed, $zdataset) {
 	return zfsmScheduleRepeats($job['every'] ?? '') || !zfsmScheduleRepeats($followed['every'] ?? '') || zfsmScheduleOutWhole($followed, $zdataset) ? $job : $followed;
 }
