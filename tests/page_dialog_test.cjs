@@ -1146,7 +1146,7 @@ async function confirm() {
     assert.deepEqual([posts.at(-1).datasets, posts.at(-1).copy_datasets], ['', ''], 'and send none');
     // A part that what Default follows filled in names that schedule, once a repeat is picked.
     const scoped = schedulePreview;
-    schedulePreview = Object.assign({}, scoped, {every: 'default', filled: true, copies: Object.assign({}, scoped.copies, {every: 'none', filled: true, below: 'the copies of tank'})});
+    schedulePreview = Object.assign({}, scoped, {every: 'default', filled: true, copies: Object.assign({}, scoped.copies, {every: 'none', date: 4, filled: true, below: 'the copies of tank'})});
     await schedules();
     const filled = () => ['schedules', 'copies'].map(part => visible('zfsm-'+part+'-datasets-row') && window.document.getElementById('zfsm-'+part+'-filled').textContent);
     assert.deepEqual(filled(), [false, false], 'Default and None have nothing filled in to show');
@@ -1190,10 +1190,18 @@ async function confirm() {
     assert.deepEqual(posts.at(-1), sentFrom, 'and its fields');
     window.Swal2.clickConfirm();
     await settle();
+    // A wrong pick put right, after the refused Save: a part the new one has on Default is this dataset's again, as read, with its line on what Default follows.
     await pickFrom('tank/c');
     assert.deepEqual([filledIn(), every().value, field('date').value, field('time').value, field('keep').value, field('datasets').value, days().filter(box => box.checked).length],
-      ['Snapshots is filled in from tank/c. Replication stays as filled in from tank/a<b>: tank/c has it on Default.' + never, 'monthly', '9', '02:20', '', '', 7], 'another pick: every field of its part, and whose the other part still is');
-    assert.deepEqual([copy('every').value, copy('cron').value, copy('server').value, copy('under').value, followed()], ['cron', '20 */6 * * *', 'box', 'backup/My copies', [false, false]], 'the part it has on Default stays, with no line on what Default follows');
+      ['Snapshots is filled in from tank/c. Replication stays as it is here: tank/c has it on Default.' + never, 'monthly', '9', '02:20', '', '', 7], 'another pick: every field of its part');
+    const part = () => ['every', 'cron', 'time', 'date', 'keep', 'copy-keeps', 'sends', 'datasets', 'under', 'server'].map(id => copy(id).value);
+    assert.deepEqual([part(), Array.from(window.document.querySelectorAll('.zfsm-copies-day:checked')).length], [['none', '', '00:00', '4', '3', '30d', '', '', 'usb', ''], 7], 'and nothing of the first pick stays in Replication');
+    await pickCopies('hourly');
+    assert.deepEqual(followed(), [false, true], 'its fields are from what Default follows again');
+    // One no pick filled in keeps what is typed in it.
+    copy('keep').value = '12';
+    await pickFrom('tank/e');
+    assert.deepEqual([copy('every').value, copy('keep').value], ['hourly', '12'], 'a part no pick filled in stays as typed');
     await pickFrom('tank/d');
     assert.deepEqual([filledIn(), rows(), copy('every').value, copy('cron').value, copy('copy-keeps').value, copy('sends').value, copy('under').value, copy('server').value, hints()],
       ['Snapshots and Replication are filled in from tank/d.' + never, [false, false, false, false, false, true], 'hourly', '', '', '', 'usb', '', [true, false]], 'None is filled in too, and empty fields empty what was there');

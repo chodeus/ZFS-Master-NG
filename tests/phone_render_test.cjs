@@ -93,19 +93,19 @@ window.addEventListener('load', () => {
     const where = `Schedules dialog on Default, ${theme} theme`;
     const shown = render(where, 390, sheets(theme, 'main') + dialogs + forms, `<script>
 window.addEventListener('load', () => {
-  zfsmFormDialog({title: 'Schedules', html: zfsmScheduleDialogHtml({every: 'default', time: '', days: [], keep: '', note: '', before: '', after: '', inherited: 'the snapshot schedule of ${deep}, every hour at :30; it keeps all it takes', skipped: '',
+  zfsmFormDialog({title: 'Schedules', html: zfsmScheduleDialogHtml(window.preview = {every: 'default', time: '', days: [], keep: '', note: '', before: '', after: '', inherited: 'the snapshot schedule of ${deep}, every hour at :30; it keeps all it takes', skipped: '',
     copies: {every: 'default', time: '', days: [], keep: '', under: '', server: '', servers: [], inherited: 'the copies of ${deep} and below, under backup every hour at :40; it keeps all its snapshots', skipped: ''},
     folders: {own: [{every: 'days', time: '03:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', id: 'a1b2c3d4', folder: '/mnt/disk1/backup', copy: 'mirror', text: 'Its own: a mirror in /mnt/disk1/backup/${deep.replaceAll('/', '_')} every day at 03:00',
       skipped: 'the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/disk1/backup'}],
-      above: [{folder: '/mnt/disk2/backup', left_out: '', settings: false, text: 'Copied into /mnt/disk2/backup/${deep} every hour at :10, by the folder copy of tank', skipped: ''}]}, others: window.others = [{dataset: '${deep}/other', schedules: {every: 'hourly', time: '00:00', days: [], date: 1, keep: '', datasets: ''}, copies: null, copies_not: ''}]}), showCancelButton: true, confirmButtonText: 'Save'});
+      above: [{folder: '/mnt/disk2/backup', left_out: '', settings: false, text: 'Copied into /mnt/disk2/backup/${deep} every hour at :10, by the folder copy of tank', skipped: ''}]}, others: [{dataset: '${deep}/other', schedules: {every: 'hourly', time: '00:00', days: [], date: 1, keep: '', datasets: ''}, copies: null, copies_not: ''}]}), showCancelButton: true, confirmButtonText: 'Save'});
   zfsmScheduleDialogSync(Swal2.getPopup());
 });
 </script>`, `() => {
   const popup = Swal2.getPopup(), seen = id => { const p = popup.querySelector(id); return p.getBoundingClientRect().height > 0 && getComputedStyle(p).visibility === 'visible' && p.textContent.includes('${deep}'); };
   const lines = [seen('#zfsm-schedules-default'), seen('#zfsm-copies-default'), seen('#zfsm-folder-out-0')];
-  popup.querySelector('#zfsm-schedules-from').value = others[0].dataset;
-  zfsmScheduleDialogFill(popup, others[0]);
-  zfsmScheduleDialogSync(popup, [], others);
+  popup.querySelector('#zfsm-schedules-from').value = preview.others[0].dataset;
+  zfsmScheduleDialogFill(popup, preview.others[0], preview);
+  zfsmScheduleDialogSync(popup, [], preview.others);
   return {seen: lines.concat(seen('#zfsm-schedules-from-said')), wide: [Swal2.getHtmlContainer().scrollWidth, Swal2.getHtmlContainer().clientWidth, document.documentElement.scrollWidth, innerWidth]};
 }`);
     assert.deepEqual(shown.seen, [true, true, true, true], `${where}: both Default lines, a folder copy's and, once picked, Copy from's must show their dataset: ${JSON.stringify(shown)}`);

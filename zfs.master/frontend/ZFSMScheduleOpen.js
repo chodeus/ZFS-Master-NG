@@ -12,10 +12,10 @@ function scheduleDataset(zdataset, typed = [], closed = () => {}) {
 		if (preview.error) return Swal2.fire({title: title, icon: 'error', html: zfsmEscape(preview.error)}).then(closed);
 		// The Server picked before, listed though it is gone from Settings since: Save refuses it, never sends This server in its place.
 		const picked = typed.find(([selector]) => selector === '#zfsm-copies-server');
-		if (picked) preview.copies.server = picked[2];
+		const shown = picked ? Object.assign({}, preview, {copies: Object.assign({}, preview.copies, {server: picked[2]})}) : preview;
 		zfsmFormDialog({
 			title: title,
-			html: zfsmScheduleDialogHtml(preview),
+			html: zfsmScheduleDialogHtml(shown),
 			showCancelButton: true,
 			confirmButtonText: 'Save',
 			didOpen: (popup) => {
@@ -28,7 +28,7 @@ function scheduleDataset(zdataset, typed = [], closed = () => {}) {
 				});
 				const from = popup.querySelector('#zfsm-schedules-from');
 				if (from) from.addEventListener('change', () => {
-					zfsmScheduleDialogFill(popup, preview.others.find(other => other.dataset === from.value));
+					zfsmScheduleDialogFill(popup, preview.others.find(other => other.dataset === from.value), preview);
 					sync();
 				});
 				// Schedules again, from a fresh read, with what is typed in it now: where Take Over and the Folder Copies buttons go back to.

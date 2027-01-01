@@ -21,7 +21,7 @@ function zfsmScheduleDialogHtml(preview) {
 	const choice = (part, none, inherited) => '<p id="zfsm-'+part+'-none" style="margin:.5em 0;display:none">None: '+none+repeats+'</p>'
 		+'<p id="zfsm-'+part+'-default" style="margin:.5em 0;display:none">Default follows '+esc(inherited)+'.</p>';
 	// Each part's Datasets, shown for a repeat, below which fields (taken) what Default follows filled in, and what its choice leaves out (zfsmScheduleDialogSync).
-	// -copied: the dataset Copy from filled the part in from, a field so that zfsmScheduleDialogTyped carries it.
+	// -copied: whether Copy from filled the part in, a field so that zfsmScheduleDialogTyped carries it.
 	const datasets = (prefix, part, what, taken, hint = '') => '<div id="'+prefix+'-datasets-row" style="margin:.5em 0;display:none">'+(part.filled ? '<p id="'+prefix+'-filled" style="margin:.5em 0">'+taken+', and when it runs if that fits the choice above, are filled in from '+esc(part.below)+'.</p>' : '')+'<input type="hidden" id="'+prefix+'-copied"><label style="display:block">Datasets:<select id="'+prefix+'-datasets" style="width:100%" aria-describedby="'+prefix+'-datasets-hint">'
 		+[['', 'This dataset and those below'], ['below', 'This dataset only'], ['self', 'Only those below']].map(([value, text]) => '<option value="'+value+'"'+(value === part.datasets ? ' selected' : '')+'>'+text+'</option>').join('')+'</select></label>'
 		+'<span id="'+prefix+'-datasets-hint">'+hint+'<span id="'+prefix+'-datasets-below" style="display:none">Datasets below without their own schedule follow '+esc(part.below)+'.</span>'
@@ -87,11 +87,13 @@ function zfsmTakeOverHtml(zdataset, preview) {
 		+say('Copies on ZFS Master NG servers, and on hosts this dataset\'s scheduled copies don\'t go to, stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and may send everything where there is none.')+'</div>';
 }
 
-// Puts every field of each part that other (one of preview.others) sets itself, a repeat or None, into Schedules, as zfsmScheduleDialogHtml shows its own.
-function zfsmScheduleDialogFill(root, other) {
-	for (const [prefix, part] of [['zfsm-schedules', other.schedules], ['zfsm-copies', other.copies]]) {
+// Puts every field of each part that other (one of preview.others) sets itself, a repeat or None, into Schedules; a part it has on Default goes back to this dataset's,
+// as preview has it, when an earlier pick filled it in, so a wrong pick leaves nothing behind.
+function zfsmScheduleDialogFill(root, other, preview) {
+	for (const [prefix, theirs, here] of [['zfsm-schedules', other.schedules, preview], ['zfsm-copies', other.copies, preview.copies]]) {
+		const part = theirs || (root.querySelector('#'+prefix+'-copied').value && here);
 		if (!part) continue;
-		const fields = Object.assign({every: part.every, date: part.date, keep: part.keep, datasets: part.datasets, sends: part.sends, 'copy-keeps': part.copy_keeps, under: part.under, server: part.server, copied: other.dataset}, zfsmRepeatTimes(part.time));
+		const fields = Object.assign({every: part.every, date: part.date, keep: part.keep, datasets: part.datasets, sends: part.sends, 'copy-keeps': part.copy_keeps, under: part.under, server: part.server, copied: theirs ? '1' : ''}, zfsmRepeatTimes(part.time));
 		for (const [id, value] of Object.entries(fields)) {
 			// Snapshots has none of the copies' fields, and Server is there only with one to pick.
 			const field = root.querySelector('#'+prefix+'-'+id);
@@ -101,18 +103,14 @@ function zfsmScheduleDialogFill(root, other) {
 	}
 }
 
-// Says under Copy from what its pick of others (preview.others) filled in, which part that left, as what and why, and what is never copied; nothing before a pick.
+// Says under Copy from what its pick of others (preview.others) filled in, which part that left and why, and what is never copied; nothing before a pick.
 function zfsmScheduleDialogFromSync(root, others) {
 	const from = root.querySelector('#zfsm-schedules-from');
 	const other = from && others.find(other => other.dataset === from.value);
 	if (!other) return;
-	const parts = [['Snapshots', 'schedules', ''], ['Replication', 'copies', other.copies_not]];
-	const filled = parts.filter(([, key]) => other[key]).map(([name]) => name);
-	// A part an earlier pick filled in holds that dataset's, not what this one had.
-	const left = parts.filter(([, key]) => !other[key]).map(([name, key, not]) => {
-		const copied = root.querySelector('#zfsm-'+key+'-copied').value;
-		return name+' stays as '+(copied ? 'filled in from '+copied : 'it is here')+': '+(not || other.dataset+' has it on Default')+'. ';
-	});
+	const parts = [['Snapshots', other.schedules, ''], ['Replication', other.copies, other.copies_not]];
+	const filled = parts.filter(([, part]) => part).map(([name]) => name);
+	const left = parts.filter(([, part]) => !part).map(([name, , not]) => name+' stays as it is here: '+(not || other.dataset+' has it on Default')+'. ');
 	root.querySelector('#zfsm-schedules-from-said').textContent = filled.join(' and ')+(filled.length > 1 ? ' are' : ' is')+' filled in from '+other.dataset+'. '+left.join('')
 		+'Its note, commands, Convert New Folders and folder copies are not copied.';
 }
