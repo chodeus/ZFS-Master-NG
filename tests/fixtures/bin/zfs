@@ -12,6 +12,8 @@ contains_arg() {
 last_arg=''
 for arg in "$@"; do last_arg="$arg"; done
 
+# A snapshot of ZFSM_TEST_SNAP_HANG's dataset ignores a stop's SIGUSR1: before the log line, as a test stops once it reads that.
+if [ -n "${ZFSM_TEST_SNAP_HANG:-}" ] && [ "${1:-}" = snapshot ]; then case "$*" in *" $ZFSM_TEST_SNAP_HANG@"*) trap '' USR1 ;; esac; fi
 # Every call, for a test that counts how many reads a page makes.
 if [ -n "${ZFSM_TEST_CALL_LOG:-}" ]; then printf '%s\n' "$*" >> "$ZFSM_TEST_CALL_LOG"; fi
 # ZFSM_TEST_LIMIT_LOG: every call and its time limit, as timeout (the parent of one run under a limit) was given it; none when run straight.
@@ -894,8 +896,8 @@ if [ -n "${ZFSM_TEST_REPL_DIR:-}" ] && ! { [ "$1" = destroy ] && contains_arg -n
 		for a in "$@"; do
 			case "|${ZFSM_TEST_SNAP_RACE:-}|" in *"|${a%@*}|"*) mv "$ZFSM_TEST_SNAP_RACE_INI.next" "$ZFSM_TEST_SNAP_RACE_INI" 2>/dev/null; mv "$ZFSM_TEST_SNAP_RACE_INI.later" "$ZFSM_TEST_SNAP_RACE_INI.next" 2>/dev/null ;; esac
 		done
-		# ZFSM_TEST_SNAP_HANG names a dataset whose snapshot, once taken, ends 2 s later whatever SIGUSR1 comes: under way as a stop lands.
-		for a in "$@"; do [ "${a%@*}" = "${ZFSM_TEST_SNAP_HANG:-}" ] && { trap '' USR1; sleep 2; }; done
+		# ZFSM_TEST_SNAP_HANG names a dataset whose snapshot, once taken, ends 2 s later: under way as a stop lands.
+		for a in "$@"; do [ "${a%@*}" = "${ZFSM_TEST_SNAP_HANG:-}" ] && sleep 2; done
 		# ZFSM_TEST_SNAPDIR=1: each snapshot readable in .zfs/snapshot of its dataset's mountpoint, a tmpfs holding its files as they are now,
 		# but those of the datasets mounted inside it and .zfs; nomount:<dataset>: an empty folder there, as a snapshot that did not mount.
 		[ -n "${ZFSM_TEST_SNAPDIR:-}" ] && for a in "$@"; do case "$a" in -o|*=*) continue ;; *@*) ;; *) continue ;; esac
@@ -1171,6 +1173,9 @@ if [ "$1" = "list" ] && [ -n "${ZFSM_TEST_LIST_FAIL:-}" ] && [ "$last_arg" = "$Z
 	printf "cannot open '%s': permission denied\n" "$last_arg" >&2
 	exit 2
 fi
+
+# Every filesystem's name, as a field that offers them reads it; ZFSM_TEST_LIST_FAIL=filesystem fails it above.
+[ "$*" = 'list -H -o name -t filesystem' ] && { printf 'tank\ntank/data\nbackup/My copies\n'; exit 0; }
 
 # ZFSM_TEST_MISSING_DATASET is comma-separated; names may hold spaces.
 if [ "$1" = "list" ] && [ -n "${ZFSM_TEST_MISSING_DATASET:-}" ]; then

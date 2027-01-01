@@ -126,7 +126,7 @@ function zfsmScheduleCommandsTake($job, $datasets, $name, $notify) {
 // a program may be left stopped. $wrong, with 'told' for its "told each time" once $notify (zfsmScheduleNotifier's) needs no more.
 function zfsmScheduleCommandsTellNow($job, $wrong, $notify) {
 	if (zfsmJobStopping() || !in_array(true, array_column($wrong, 2), true)) return $wrong;
-	$said = 'Scheduled copies of '.$job['dataset'].' and below: still running'.zfsmScheduleCommandsSaid($wrong);
+	$said = 'Scheduled copies of '.zfsmScheduleWhose($job).': still running'.zfsmScheduleCommandsSaid($wrong);
 	zfsmLog('Schedule '.$job['id'].': '.$said, LOG_WARNING);
 	if (!$notify('ZFS Replication', zfsmNotifyText($said.'.'), 'now', false, array($said, array_filter(array_column($wrong, 1), 'strlen')))) return $wrong;
 	return array_map(function($command) { return array($command[0], $command[1], $command[2] ? 'told' : false); }, $wrong);

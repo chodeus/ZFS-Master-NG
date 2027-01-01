@@ -245,6 +245,13 @@ function zfsmDatasetExcluded($name, $exclusion_pattern) {
 	return false;
 }
 
+// The names of the filesystems here, for a field to offer, less any the exclusion pattern hides; null when they could not all be read.
+function zfsmDatasetNames($exclusion_pattern) {
+	$listed = runProcess('zfs', array('list', '-H', '-o', 'name', '-t', 'filesystem'));
+	if (($listed['code'] ?? 1) !== 0) return null;
+	return array_values(array_filter(zfsmLines($listed['output'] ?? ''), function($name) use ($exclusion_pattern) { return !zfsmDatasetExcluded($name, $exclusion_pattern); }));
+}
+
 // The datasets of a zfs list, less any the exclusion pattern hides.
 function zfsmIncludedDatasets($rows, $exclusion_pattern) {
 	$datasets = array();

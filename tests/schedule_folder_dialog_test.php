@@ -63,13 +63,14 @@ same(array(true, 'Saved: a mirror of each of 2 dataset(s) (tank/app and below) i
 same(array('/mnt/disk1/backup', '/mnt/disk1/other'), array_column($ofApp(), 'dest'), 'both are saved');
 $second = $ofApp()[1];
 // Edit: the same id, moved to another folder; into a folder it already copies into, or one gone since, nothing is saved.
-same(true, $save('tank/app', '/mnt/disk1/third', 'days', $first['id'])['saved'], 'an edit that moves the folder');
+// Unraid's folder picker ends a folder in /.
+same(true, $save('tank/app', '/mnt/disk1/third/', 'days', $first['id'])['saved'], 'an edit that moves the folder');
 $byId = function() use ($ofApp) { $map = array_column($ofApp(), 'dest', 'id'); ksort($map); return $map; };
 $expect = array($first['id'] => '/mnt/disk1/third', $second['id'] => '/mnt/disk1/other');
 ksort($expect);
 same($expect, $byId(), 'it keeps its id');
 $taken = array(false, 'Nothing was saved: tank/app already has a folder copy into that folder (every hour at :MM): Edit that one');
-same(array($taken, $taken), array($why($save('tank/app', '/mnt/disk1/other')), $why($save('tank/app', '/mnt/disk1/other', 'days', $first['id']))), 'not two of one dataset into one folder');
+same(array($taken, $taken), array($why($save('tank/app', '/mnt/disk1/other/')), $why($save('tank/app', '/mnt/disk1/other', 'days', $first['id']))), 'not two of one dataset into one folder');
 same(array(false, 'Nothing was saved: that folder copy is gone; it may have been removed'), $why($save('tank/app', '/mnt/disk1/backup', 'days', 'deadbeef')), 'an edit of one gone');
 same(array(false, 'Nothing was saved: that folder copy is gone; it may have been removed'), $why($save('tank/web', '/mnt/disk1/backup', 'days', $first['id'])), 'nor of another dataset\'s');
 same(true, zfsmScheduleSnapshotSave('tank/app', 'days', '02:00', '0', 0, $cfg)['saved'], 'a snapshot schedule of it');
@@ -82,7 +83,7 @@ same(array(array(false, 'Nothing was saved: that is no dataset name'), array(fal
 	array($why($save('tank/../x', '/mnt/disk1/backup')), $why(zfsmScheduleFolderLeaveOut('tank/../x', '/mnt/disk1/backup', $cfg))), 'no dataset of that name');
 // What the user fixes: the folder's path, Repeat.
 $path = array(false, 'Nothing was saved: under Folder, name a folder under /mnt, such as /mnt/disk1/backup');
-same(array($path, $path, $path), array($why($save('tank/web', '/boot/backup')), $why($save('tank/web', '/mnt/disk1/backup/')), $why($save('tank/web', '/mnt/disk1/../x'))), 'a folder under /mnt');
+same(array($path, $path, $path, $path), array($why($save('tank/web', '/boot/backup')), $why($save('tank/web', '/mnt/disk1/backup//')), $why($save('tank/web', '/mnt/disk1/../x')), $why($save('tank/web', '/mnt/'))), 'a folder under /mnt');
 same(array(array(false, 'Nothing was saved: Repeat has no such choice now; reload the page and pick again'), array(false, 'Nothing was saved: tick at least one day')),
 	array($why($save('tank/web', '/mnt/disk1/backup', 'none')), $why($save('tank/web', '/mnt/disk1/backup', 'days', '', ''))), 'a Repeat that runs');
 // Where a run can't copy: the folder not there, in RAM or on what can't be read; a dataset with no files, one no run takes, one gone.
@@ -162,7 +163,7 @@ same($expect, $kidDests(), 'the None gone, its id kept');
 same(array(true, ''), array_values(array_intersect_key(zfsmScheduleRemove($late, $cfg), array('saved' => 0, 'why' => 0))), 'the moved copy removed');
 $out = zfsmScheduleFolderLeaveOut('tank/app/kid', '/mnt/disk1/other', $cfg);
 $none = array_values(array_filter(zfsmScheduleRead()['valid'], function($job) { return $job['every'] === 'none'; }))[0];
-same(array(false, 'Nothing was saved: reload the page and try again'), $why(zfsmScheduleFolderLeaveOut('tank/app/kid', '/mnt/disk1/other/', $cfg)), 'Leave Out of no folder');
+same(array(false, 'Nothing was saved: reload the page and try again'), $why(zfsmScheduleFolderLeaveOut('tank/app/kid', '/mnt/disk1//other', $cfg)), 'Leave Out of no folder');
 same(true, zfsmScheduleRemove($none['id'], $cfg)['saved'], 'Put Back');
 same('', $folders('tank/app/kid')['above'][0]['left_out'], 'copied again');
 // A None meets no other's copy, as it copies nothing: pools tank and tank_app both into one folder.
@@ -268,7 +269,7 @@ $settings = function($folder, $every = 'days', $leave = array(), $days = '0,1,2,
 };
 $everyOf = function() { return array_values(array_filter(zfsmScheduleRead()['valid'], function($job) { return zfsmScheduleFolders($job) && $job['dataset'] === ''; })); };
 same(array(true, 'Saved: a mirror of each of 2 dataset(s) in /mnt/disk1/every every day at 03:00; left out: tank/vol is a volume, which holds no files. Leave Out leaves out 1 dataset(s); nothing matches nope*'),
-	$said($settings('/mnt/disk1/every', 'days', array('web', 'nope*'))), 'saved, with what its runs copy and what Leave Out leaves out');
+	$said($settings('/mnt/disk1/every/', 'days', array('web', 'nope*'))), 'saved, with what its runs copy and what Leave Out leaves out');
 $saved = $everyOf();
 same(array(array('dataset' => '', 'dest' => '/mnt/disk1/every') + $daily + array('leave_out' => array('web', 'nope*'))), array(array_diff_key($saved[0], array('id' => 0))), 'its record');
 same(true, strpos((string)file_get_contents(zfsmScheduleCronFile()), 'run '.$saved[0]['id']) !== false, 'cron runs it');
@@ -310,7 +311,7 @@ $path = array(false, 'Nothing was saved: under Folder, name a folder under /mnt,
 same(array($path, $path, array(false, 'Nothing was saved: the folder is not there: is the disk or pool it is on mounted? Folder: /mnt/disk1/gone'),
 	array(false, 'Nothing was saved: the folder is in RAM (tmpfs), not on a disk or pool: is the disk or pool it should be on mounted? Folder: /mnt/usb'),
 	array(false, 'Nothing was saved: under Leave Out, give a name without its pool, such as appdata, not tank/web'), array(false, 'Nothing was saved: Repeat has no such choice now; reload the page and pick again'),
-	array(false, 'Nothing was saved: tick at least one day')), array($why($settings('/boot/backup')), $why($settings('/mnt/disk1/backup/')), $why($settings('/mnt/disk1/gone')), $why($settings('/mnt/usb')),
+	array(false, 'Nothing was saved: tick at least one day')), array($why($settings('/boot/backup')), $why($settings('/mnt/disk1/backup//')), $why($settings('/mnt/disk1/gone')), $why($settings('/mnt/usb')),
 	$why($settings('/mnt/disk1/backup', 'days', array('tank/web'))), $why($settings('/mnt/disk1/backup', 'none')), $why($settings('/mnt/disk1/backup', 'days', array(), ''))), 'what Save refuses');
 // Another folder copy inside its folder, or its folder inside another's copy: nothing saved, the record where it was.
 same(array(true, true), array($save('tank/web', '/mnt/disk1/every/usb')['saved'], $save('tank/web', '/mnt/disk1/old')['saved']), 'two folder copies of a dataset');

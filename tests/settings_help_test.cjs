@@ -73,7 +73,8 @@ for (const id of ['zfsm-snapsched-every', 'zfsm-copysched-every', 'zfsm-foldersc
 $('#zfsm-copysched-server').append('<option value=""></option><option value="nas"></option><option value="box" data-host></option>');
 $('#zfsm-foldersched-copy').append('<option value="mirror"></option><option value="versions"></option>');
 const from = settings.indexOf('// Replicate To Other Servers:');
-window.eval(fs.readFileSync(path.join(__dirname, '../zfs.master/frontend/ZFSMForm.js'), 'utf8'));
+window.eval(fs.readFileSync(path.join(dynamix, 'javascript/jquery.filetree.js'), 'utf8'));
+for (const file of ['ZFSMDialogs.js', 'ZFSMForm.js']) window.eval(fs.readFileSync(path.join(__dirname, '../zfs.master/frontend', file), 'utf8'));
 window.eval(settings.slice(from, settings.indexOf('</script>', from)));
 const buttonPage = fs.readFileSync(path.join(dynamix, 'HelpButton.page'), 'utf8');
 const button = buttonPage.indexOf('function HelpButton()');

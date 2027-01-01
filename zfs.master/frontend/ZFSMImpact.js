@@ -77,7 +77,7 @@ function zfsmRewriteHtml(preview) {
 	const warn = (text, id) => '<p'+(id ? ' id="'+id+'"' : '')+' style="color:#e22828;margin:.5em 0">'+text+'</p>';
 	if (preview.error) return warn(zfsmEscape(preview.error))+zfsmRewriteLastHtml(preview.last);
 	const held = preview.snapshot_space === null || preview.snapshot_space === undefined ? 'an amount that could not be read' : zfsmSize(preview.snapshot_space);
-	let html = zfsmRewriteLastHtml(preview.last)+say('This writes every file in '+(preview.folder ? 'this folder' : 'the dataset')+' again, in place, so a changed compression, checksum, dedup or copies setting applies to the data already there. A changed record size is not applied.'+(preview.folder ? ' Datasets inside the folder are left out.' : ''));
+	let html = zfsmRewriteLastHtml(preview.last)+say('This writes every file in '+(preview.folder ? 'this folder' : 'the dataset')+' again, in place, so a changed compression, checksum, dedup or copies setting applies to the data already there. A changed record size is not applied.'+(preview.folder ? ' Datasets inside the folder are left out.' : ' Any datasets below it are left out.'));
 	html += warn('Snapshots and clones keep the old blocks, so the pool can use up to the size of these files again until those snapshots are deleted. The dataset\'s snapshots hold '+held+' now.');
 	// -P is the user's choice: its first use turns the pool's feature on for good (zfsmRewriteFeature).
 	if (preview.physical_feature) {

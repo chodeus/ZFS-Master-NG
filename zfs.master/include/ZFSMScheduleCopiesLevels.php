@@ -25,7 +25,7 @@ function zfsmScheduleCopiesPlace($dest, $zdest, $coming, &$here, $cfg = null, $t
 		if (is_string($held)) return $held;
 		if (!$held) {
 			if ($cfg !== null && !isset($coming[$level]) && zfsmScheduleCopiesDueNow($dest, $level, $cfg, $target['server'])) return null;
-			$why = zfsmReplicaHolderMake($target, $there);
+			$why = (string)zfsmReplicaHolderMake($target, $there);
 			if ($why !== '') return $why;
 		}
 		$here[$level] = true;

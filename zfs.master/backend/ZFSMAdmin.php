@@ -188,6 +188,10 @@ try {
 			echo zfsmJson(array('valid' => $valid, 'missing' => $missing));
 			break;
 
+		case 'datasetnames':
+			echo zfsmJson(array('names' => zfsmWithReadLimit(function() use ($zfsm_cfg) { return zfsmDatasetNames($zfsm_cfg['dataset_exclusion']); })), JSON_UNESCAPED_SLASHES);
+			break;
+
 		case 'validatekeep':
 			echo zfsmJson(array('warning' => zfsmKeepReplicaWarning(zfsmPostString('keep'))));
 			break;
@@ -332,10 +336,11 @@ try {
 		case 'scheduledataset':
 			// The Schedules dialog: a dataset's own snapshot schedule and its own copies (copy_*, under, server) at once.
 			echo zfsmScheduleSavedJson(zfsmScheduleDialogSave(zfsmPostString('zdataset'),
-				array('every' => zfsmPostString('every'), 'time' => zfsmPostString('time'), 'days' => zfsmPostString('days'), 'keep' => zfsmPostKeep(), 'note' => zfsmPostString('note'),
+				array('every' => zfsmPostString('every'), 'time' => zfsmPostString('time'), 'days' => zfsmPostString('days'), 'keep' => zfsmPostKeep(), 'datasets' => zfsmPostString('datasets'), 'note' => zfsmPostString('note'),
 					'before' => zfsmPostString('before'), 'after' => zfsmPostString('after'), 'convert' => zfsmPostYes('convert', 'Convert New Folders'), 'convert_out' => zfsmPostLeaveOut('convert_out'),
 					'convert_vms' => zfsmPostYes('convert_vms', 'Shut Down VMs'), 'reviewed' => zfsmPostYes('reviewed', 'Convert New Folders'), 'turns_on' => zfsmPostString('turns_on')),
-				array('every' => zfsmPostString('copy_every'), 'time' => zfsmPostString('copy_time'), 'days' => zfsmPostString('copy_days'), 'keep' => zfsmPostKeep('copy_keep'), 'copy_keeps' => zfsmPostCopyKeeps(), 'under' => zfsmPostString('under'), 'server' => zfsmPostString('server'), 'sends' => zfsmPostString('sends')), $zfsm_cfg), $zfsm_cfg);
+				array('every' => zfsmPostString('copy_every'), 'time' => zfsmPostString('copy_time'), 'days' => zfsmPostString('copy_days'), 'keep' => zfsmPostKeep('copy_keep'), 'copy_keeps' => zfsmPostCopyKeeps(), 'under' => zfsmPostString('under'), 'server' => zfsmPostString('server'), 'sends' => zfsmPostString('sends'),
+					'datasets' => zfsmPostString('copy_datasets')), $zfsm_cfg), $zfsm_cfg);
 			break;
 
 		case 'schedulefolder':
