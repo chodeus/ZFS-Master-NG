@@ -127,7 +127,6 @@ function zfsmRewriteErrors($text, &$run) {
 	return $part;
 }
 
-// The process of $command, $pipes as proc_open fills them; null when it did not start, as none does once the array stops.
 function zfsmRewriteStart($command, $spec, &$pipes) {
 	$process = zfsmJobStopping() ? false : @proc_open($command, $spec, $pipes, null, null, array('bypass_shell' => true));
 	return is_resource($process) ? $process : null;
