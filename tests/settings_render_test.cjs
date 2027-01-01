@@ -25,7 +25,6 @@ const value = (id, text) => {
   assert.ok(line, `${id} is not in the page`);
   return line[1] + text + line[2];
 };
-// Each Starts At with the Cron Line below it, as the page has them.
 const times = ['snap', 'copy', 'folder'].map(kind => [`zfsm-${kind}sched-time`, `zfsm-${kind}sched-cron`].map(id => {
   const line = page.match(new RegExp(`^: (<input type="[a-z]+"[^<]* id="${id}".* value=")<\\?=.*\\?>(">)$`, 'm'));
   assert.ok(line, `${id} is not in the page`);
