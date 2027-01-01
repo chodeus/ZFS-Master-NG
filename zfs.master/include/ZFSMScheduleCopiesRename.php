@@ -38,11 +38,11 @@ function zfsmScheduleCopiesFit($names, $from, $to, $cfg) {
 }
 
 // The copies of $zdataset that $jobs keep a bookmark on it for, each array('server', 'dest', 'sends'): its Copy Under's as 'under', unless no run
-// makes it (None, in the pool, Leave Out), and each repeat set in Replicate of it, by id.
+// makes it (None, in the pool, Leave Out, zfsmScheduleRootOut), and each repeat set in Replicate of it, by id.
 function zfsmScheduleCopiesBookmarked($zdataset, $jobs) {
 	$under = zfsmScheduleFollowed($zdataset, $jobs, 'zfsmScheduleCopiesUnder');
 	$copies = array();
-	if ($under !== null && zfsmScheduleRepeats($under['every']) && !zfsmScheduleCopiesInPool($under, $zdataset) && zfsmScheduleLeaveOutBy($under, $zdataset) === null) {
+	if ($under !== null && zfsmScheduleRepeats($under['every']) && !zfsmScheduleRootOut($under, $zdataset) && !zfsmScheduleCopiesInPool($under, $zdataset) && zfsmScheduleLeaveOutBy($under, $zdataset) === null) {
 		$copies['under'] = array('server' => $under['server'], 'dest' => zfsmScheduleCopiesDest($under, $zdataset), 'sends' => $under['sends'] ?? '');
 	}
 	foreach ($jobs as $id => $job) {
@@ -160,10 +160,10 @@ function zfsmScheduleCopiesMoveThere($server, $from, $to, $before, &$after, $cfg
 
 // The copies under a dataset on another server that $from or one below it follows ($before), but None, by server.
 function zfsmScheduleCopiesOnServers($from, $before) {
-	$followed = zfsmScheduleFollowed($from, $before, 'zfsmScheduleCopiesUnder')['id'] ?? null;
+	$followed = array_map(function($below) use ($from, $before) { return zfsmScheduleFollowed($from, $before, 'zfsmScheduleCopiesUnder', $below)['id'] ?? null; }, array(false, true));
 	$on = array();
 	foreach ($before as $job) {
-		$covers = $job['id'] === $followed || zfsmUnderAny($job['dataset'], array($from));
+		$covers = in_array($job['id'], $followed, true) || zfsmUnderAny($job['dataset'], array($from));
 		if (zfsmScheduleCopiesUnder($job) && $job['server'] !== '' && $job['every'] !== 'none' && $covers) $on[$job['server']][] = $job;
 	}
 	return $on;
@@ -379,7 +379,7 @@ function zfsmScheduleCopiesHoldMove($snapshot, $from, $to) {
 // Whether a schedule in $jobs copies $zdataset, or one below it, where $job does; a default's Leave Out is not asked, so the copy
 // of a dataset renamed into it follows the dataset.
 function zfsmScheduleCopiesKept($zdataset, $job, $jobs) {
-	if (zfsmScheduleCopiesSame($job, zfsmScheduleFollowed($zdataset, $jobs, 'zfsmScheduleCopiesUnder'))) return true;
+	foreach (array(false, true) as $below) if (zfsmScheduleCopiesSame($job, zfsmScheduleFollowed($zdataset, $jobs, 'zfsmScheduleCopiesUnder', $below))) return true;
 	foreach ($jobs as $other) {
 		if (zfsmScheduleCopiesUnder($other) && zfsmScheduleCopiesSame($job, $other) && zfsmUnderAny($other['dataset'], array($zdataset))) return true;
 	}

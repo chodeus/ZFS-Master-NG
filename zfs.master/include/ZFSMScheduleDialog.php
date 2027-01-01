@@ -87,18 +87,19 @@ function zfsmScheduleDialogFolderAbove($zdataset, $in, $jobs, $row, $mounts, $cf
 	return $line($out ? 'Left out of '.$by.' into '.$dest : 'Copied into '.zfsmFolderInWords($from, $zdataset).' '.zfsmScheduleWhen($from).', by '.$by, zfsmFolderNotTaken($from, $others, $zdataset, $row, $mounts, $cfg, $wait));
 }
 
-// Saves $zdataset's own snapshots ($snapshots: every, time, days, keep, note; before, after, and zfsmScheduleConvertPosted's, for both) and copies
-// ($copies: those, copy_keeps, under, server, sends) in one change, 'default' removing either; nothing runs now. As zfsmScheduleChange answers, and 'said' of both.
+// Saves $zdataset's own snapshots ($snapshots: every, time, days, keep, datasets, note; before, after, and zfsmScheduleConvertPosted's, for both) and copies
+// ($copies: those but note, copy_keeps, under, server, sends; datasets: zfsmScheduleOutSet's) in one change, 'default' removing either; nothing runs now. As zfsmScheduleChange answers, and 'said' of both.
 function zfsmScheduleDialogSave($zdataset, $snapshots, $copies, $cfg, $wait = ZFSM_SCHEDULE_COUNT_WAIT) {
 	if (!zfsmValidDatasetName($zdataset)) return array('saved' => false, 'why' => 'Nothing was saved: that is no dataset name', 'said' => '');
 	list($convert, $not) = zfsmScheduleConvertPosted($zdataset, $snapshots, $cfg);
 	if ($not !== '') return array('saved' => false, 'why' => 'Nothing was saved: '.$not, 'said' => '');
 	$snap = zfsmScheduleCommandsSet(zfsmScheduleSnapshotRecord($zdataset, $snapshots['every'], $snapshots['time'], $snapshots['days'], $snapshots['keep'], $snapshots['note'] ?? ''), $snapshots);
-	$snap = zfsmScheduleConvertSet($snap, $convert);
+	$snap = zfsmScheduleOutSet(zfsmScheduleConvertSet($snap, $convert), $snapshots['datasets'] ?? '');
 	$copy = zfsmScheduleCommandsSet(zfsmScheduleCopiesRecord($zdataset, $copies['every'], $copies['under'], $copies['time'], $copies['days'], $copies['keep'], $copies['copy_keeps'], $copies['server'], $copies['sends'] ?? ''), $snapshots);
-	$copy = zfsmScheduleConvertSet($copy, $convert);
+	$copy = zfsmScheduleOutSet(zfsmScheduleConvertSet($copy, $convert), $copies['datasets'] ?? '');
 	$drop = array($snapshots['every'] === 'default', $copies['every'] === 'default');
 	$wrong = zfsmScheduleDialogWhy(zfsmScheduleSnapshotWrong($snap, $drop[0]), zfsmScheduleCopiesWrong($copy, $drop[1]));
+	if ($wrong === '' && $convert !== null) $wrong = zfsmScheduleOutConvert($snap, $copy);
 	if ($wrong !== '') return array('saved' => false, 'why' => 'Nothing was saved: '.$wrong, 'said' => '');
 	// One zfsmScheduleCoverRead: each that repeats must be one a run can take, and the answer counts what it takes.
 	$repeats = array(zfsmScheduleRepeats($snap['every']), zfsmScheduleRepeats($copy['every']));
@@ -166,6 +167,8 @@ function zfsmScheduleDialogWaits($zdataset, $row, $was, $after, $name) {
 	$skip = array_unique(array_map(function($job) { return zfsmScheduleFolders($job) ? 'folder copies' : 'scheduled snapshots'; }, array_filter($after, function($job) use ($zdataset, $row, $after, $name) {
 		return zfsmScheduleRepeats($job['every']) && !zfsmScheduleCopiesUnder($job) && zfsmScheduleTakes($job, $after, $zdataset, zfsmTakeOverRow($row), $name);
 	})));
+	// Take Over has no run take it: its schedules leave it out.
+	if (!$copiers && !$skip) return '';
 	rsort($skip);
 	if ($waiting) $skip[] = 'copies that take a snapshot';
 	// None that sends the newest: all of them skip it.
@@ -176,8 +179,9 @@ function zfsmScheduleDialogWaits($zdataset, $row, $was, $after, $name) {
 }
 
 // Why Save refuses $job, a dataset's own schedule, from $listed: zfsmScheduleSnapshotNot's, but none when Take Over lifts all that leaves it out
-// (zfsmTakeOverLifts), as its copies need a schedule before Take Over can move them (zfsmTakeOverMovePlace).
+// (zfsmTakeOverLifts), as its copies need a schedule before Take Over can move them (zfsmTakeOverMovePlace), nor when it leaves out one that is there.
 function zfsmScheduleDialogNot($job, $listed) {
+	if (zfsmScheduleOutSelf($job, $job['dataset']) && isset(zfsmScheduleListed($listed)[0][$job['dataset']])) return '';
 	return zfsmTakeOverLiftsListed($job['dataset'], $listed) ? '' : zfsmScheduleSnapshotNot($job['dataset'], $listed, $job);
 }
 

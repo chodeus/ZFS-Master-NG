@@ -53,12 +53,12 @@ function zfsmScheduleAsSaved($job, $jobs) {
 	return false;
 }
 
-// The schedule of $kind $zdataset follows: its own, else the one of the nearest dataset above it with one, else the default; null
-// when none of these is there.
-function zfsmScheduleFollowed($zdataset, $jobs, $kind = 'zfsmScheduleSnapshotsOnly') {
+// The schedule of $kind $zdataset ($below: a new dataset below it) follows: its own, else the one of the nearest dataset above it with one that takes
+// those below (zfsmScheduleOutPart), else the default; null when none of these is there.
+function zfsmScheduleFollowed($zdataset, $jobs, $kind = 'zfsmScheduleSnapshotsOnly', $below = false) {
 	$by = array_column(array_filter($jobs, $kind), null, 'dataset');
 	for ($name = $zdataset; $name !== ''; $name = (string)substr($name, 0, (int)strrpos($name, '/'))) {
-		if (isset($by[$name])) return $by[$name];
+		if (isset($by[$name]) && ((!$below && $name === $zdataset) || zfsmScheduleOutPart($by[$name]) !== 'below')) return $by[$name];
 	}
 	return $by[''] ?? null;
 }
@@ -331,7 +331,7 @@ function zfsmScheduleSnapshotsTaken($job, $jobs, $cfg, $now, $wait) {
 	list($listed, $pools, $unread, $unchanged) = zfsmUnchangedCovered($job, $jobs, $cfg, $now, $wait);
 	$all = zfsmUnchangedAll($job, $jobs, $cfg, $pools, $unread, $unchanged, 'Scheduled snapshots'.($job['dataset'] === '' ? '' : ' of '.$job['dataset']).' not taken: ');
 	if ($all !== null) return $all;
-	if (!$pools) return zfsmScheduleSnapshotNone($job, $listed, $unread);
+	if (!$pools) return zfsmScheduleSnapshotNone($job, $jobs, $listed, $unread);
 	$self = zfsmScheduleSnapshotSelf($job, $listed);
 	$again = zfsmScheduleTakenBefore($cfg, $now, array_merge(...array_values($pools)), $listed);
 	list($taken, $left, $failed, $stayed, $wrong) = zfsmScheduleSnapshotsEach($job, $pools, $again, $name);
@@ -380,20 +380,27 @@ function zfsmScheduleSnapshotNotice($count, $self, $failed, $stayed, $again, $un
 		array_values(array_filter(array(substr(zfsmScheduleTakenBeforeSaid($again), 2), $unread !== '' ? 'Not every dataset could be read: '.$unread : ''), 'strlen')));
 }
 
-// Why a dataset's own run, which took datasets below its dataset, did not take that one; '' when it did, was not read, or is the default.
+// Why a dataset's own run, which took datasets below its dataset, did not take that one; '' when it did, was not read, leaves it out (zfsmScheduleOutSelf),
+// or is the default.
 function zfsmScheduleSnapshotSelf($job, $listed) {
 	$row = zfsmScheduleListed($listed)[0][$job['dataset']] ?? null;
-	return $row === null ? '' : zfsmScheduleSkipped($job['dataset'], $row);
+	return $row === null || zfsmScheduleOutSelf($job, $job['dataset']) ? '' : zfsmScheduleSkipped($job['dataset'], $row);
 }
 
 // A run that took nothing: why, and whether that is a problem. The default with nothing to take is no problem; a dataset's own
-// schedule whose dataset no run can take asks for it to go, or for Take Over when that lifts what leaves it out.
-function zfsmScheduleSnapshotNone($job, $listed, $unread) {
+// schedule whose dataset no run can take asks for it to go, or for Take Over when that lifts what leaves it out; one of only those below: zfsmScheduleOutNone.
+function zfsmScheduleSnapshotNone($job, $jobs, $listed, $unread) {
 	if ($unread !== '') return array('Scheduled snapshots not taken: the datasets could not be read: '.$unread, true);
 	if ($job['dataset'] === '') return array('Scheduled snapshots not taken: no pool has a dataset it takes', null);
 	// A stopped array exports its pools: no problem, as for the default.
-	if (!isset(zfsmScheduleListed($listed)[0][explode('/', $job['dataset'])[0]])) return array('Scheduled snapshots of '.$job['dataset'].' not taken: its pool is not imported', null);
-	return array('Scheduled snapshots of '.$job['dataset'].' not taken: '.zfsmScheduleSnapshotNot($job['dataset'], $listed).'. '.zfsmTakeOverFix(zfsmTakeOverLiftsListed($job['dataset'], $listed)), true);
+	$rows = zfsmScheduleListed($listed)[0];
+	$not = 'Scheduled snapshots of '.$job['dataset'].' not taken: ';
+	if (!isset($rows[explode('/', $job['dataset'])[0]])) return array($not.'its pool is not imported', null);
+	if (isset($rows[$job['dataset']]) && zfsmScheduleOutSelf($job, $job['dataset'])) {
+		list($why, $problem) = zfsmScheduleOutNone($job, $jobs, $listed);
+		return array($not.$why, $problem);
+	}
+	return array($not.zfsmScheduleSnapshotNot($job['dataset'], $listed).'. '.zfsmTakeOverFix(zfsmTakeOverLiftsListed($job['dataset'], $listed)), true);
 }
 
 // Logs a run's $text and has $notify tell it, or $notice, under $title, as $news (zfsmScheduleNotifier); 1 for a problem. A null $problem (each caller says

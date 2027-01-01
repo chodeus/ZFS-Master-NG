@@ -138,7 +138,7 @@ function zfsmScheduleRemoveButton($job, $jobs, $what, $dataset, $to, $when) {
 
 // The lines under Dataset in $job's row: what it leaves out, and what it does beside its snapshots; '' for one it has not.
 function zfsmScheduleDatasetLines($job) {
-	return array(empty($job['leave_out']) ? '' : 'Leaves out '.zfsmLeaveOutField($job), zfsmScheduleCommandsOf($job) ? 'Runs commands around its snapshots' : '',
+	return array(zfsmScheduleOutNames($job) ? 'Leaves out '.zfsmLeaveOutField($job) : '', zfsmScheduleCommandsOf($job) ? 'Runs commands around its snapshots' : '',
 		isset($job['convert']) ? 'Converts new folders'.(isset($job['convert_vms']) ? ', shutting down VMs' : '') : '', empty($job['convert_out']) ? '' : 'Leaves out folders '.zfsmLeaveOutField($job, 'convert_out'));
 }
 

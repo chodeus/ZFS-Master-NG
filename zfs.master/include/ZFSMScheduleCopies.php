@@ -85,9 +85,10 @@ function zfsmScheduleCopiesUnderText($job) {
 }
 
 // Why $job never copies $zdataset, listed as $row (zfsmScheduleListed), besides zfsmScheduleSkipped's reasons; $name: a new
-// snapshot's. '' when it copies it.
+// snapshot's. '' when it copies it, or those below its own dataset alone (zfsmScheduleOutSelf), whose copies its pool stops too.
 function zfsmScheduleCopiesNot($job, $jobs, $zdataset, $row, $name) {
 	if (zfsmScheduleCopiesInPool($job, $zdataset)) return $zdataset.' is in pool '.explode('/', $job['dest'])[0].', where its copy would go';
+	if (zfsmScheduleOutSelf($job, $zdataset)) return '';
 	if (zfsmScheduleSendsRow($job, $row)[2] === null) return zfsmScheduleNamesUnreadText($zdataset);
 	$dest = zfsmScheduleCopiesDest($job, $zdataset);
 	if (zfsmSchedulePatterned($job) && !zfsmReplicaBookmarkFits($zdataset, zfsmReplicaTargetMark(array('server' => $job['server']), $dest), $name)) return 'the names of '.$zdataset.' and its copy are too long for the bookmark a copy keeps';
