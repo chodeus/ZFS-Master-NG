@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- fix(schedules): two copy schedules starting together both copy, and Starts At in Settings follows the theme (#297)
+
 ## 2027.01.01.1 (beta)
 
 - New: Datasets, in a dataset's Schedules, picks what its own schedule takes: it and those below, it alone, or only those below
