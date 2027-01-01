@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: Copy schedules that start in the same minute no longer fail with "dataset already exists"
+- Fixed: Starts At in Settings follows Unraid's theme
+
 ## 2027.01.01.1 (beta)
 
 - New: Datasets, in a dataset's Schedules, picks what its own schedule takes: it and those below, it alone, or only those below
