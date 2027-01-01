@@ -27,13 +27,12 @@ function zfsmScheduleDialogCopyFields($from, $where) {
 	return array('copy_keeps' => zfsmCopyKeepsField($from['copy_keeps'] ?? null), 'sends' => $from['sends'] ?? '', 'under' => substr($where['dest'], 0, -1), 'server' => $where['server']);
 }
 
-// Each field of $job, a dataset's own snapshots or copies, as its part of the dialog shows them.
 function zfsmScheduleDialogOwn($job) {
 	return zfsmScheduleDialogFields($job) + array('datasets' => zfsmScheduleOutPart($job)) + (zfsmScheduleCopiesUnder($job) ? zfsmScheduleDialogCopyFields($job, $job) : array());
 }
 
-// What Copy from offers, by name: each dataset but $zdataset with a part of its own that repeats, and each part's fields; null for one it has on Default, or whose
-// server is not listed (copies_not says why).
+// What Copy from offers, by name: each dataset but $zdataset with a part of its own that repeats and can be filled in. A part is null where that
+// dataset has it on Default, or its server is not listed (copies_not says why).
 function zfsmScheduleDialogOthers($zdataset, $jobs) {
 	$names = array_diff(array_unique(array_column($jobs, 'dataset')), array('', $zdataset));
 	sort($names, SORT_STRING);

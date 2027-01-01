@@ -102,14 +102,15 @@ window.addEventListener('load', () => {
 });
 </script>`, `() => {
   const popup = Swal2.getPopup(), seen = id => { const p = popup.querySelector(id); return p.getBoundingClientRect().height > 0 && getComputedStyle(p).visibility === 'visible' && p.textContent.includes('${deep}'); };
-  const lines = [seen('#zfsm-schedules-default'), seen('#zfsm-copies-default'), seen('#zfsm-folder-out-0')];
+  const wide = () => [Swal2.getHtmlContainer().scrollWidth, Swal2.getHtmlContainer().clientWidth, document.documentElement.scrollWidth, innerWidth];
+  const lines = [seen('#zfsm-schedules-default'), seen('#zfsm-copies-default'), seen('#zfsm-folder-out-0')], before = wide();
   popup.querySelector('#zfsm-schedules-from').value = preview.others[0].dataset;
-  zfsmScheduleDialogFill(popup, preview.others[0], preview);
+  zfsmScheduleDialogFill(popup, preview.others[0]);
   zfsmScheduleDialogSync(popup, [], preview.others);
-  return {seen: lines.concat(seen('#zfsm-schedules-from-said')), wide: [Swal2.getHtmlContainer().scrollWidth, Swal2.getHtmlContainer().clientWidth, document.documentElement.scrollWidth, innerWidth]};
+  return {seen: lines.concat(seen('#zfsm-schedules-from-said')), wides: [before, wide()]};
 }`);
     assert.deepEqual(shown.seen, [true, true, true, true], `${where}: both Default lines, a folder copy's and, once picked, Copy from's must show their dataset: ${JSON.stringify(shown)}`);
-    assert.ok(shown.wide[0] <= shown.wide[1] && shown.wide[2] <= shown.wide[3], `${where}: nothing may scroll sideways in the dialog or past the screen: ${JSON.stringify(shown.wide)}`);
+    for (const wide of shown.wides) assert.ok(wide[0] <= wide[1] && wide[2] <= wide[3], `${where}: nothing may scroll sideways in the dialog or past the screen, before a pick or after: ${JSON.stringify(shown.wides)}`);
     checked++;
   }
 

@@ -865,7 +865,6 @@ same(array('succeeded' => array('tank/p3' => 0), 'failed' => array()), destroyDa
 same(array(array(), array(), array('backup/tank/p3', 'backup/tank/p3/kid'), true, $kept), array($under('tank/p3'), array_values(preg_grep('~^tank/p3~', $datasets())),
 	array_values(preg_grep('~^backup/tank/p~', $datasets())), $kept !== array(), $others()), 'it goes with the schedule below it, its copies stay, and the other schedules stay as they were');
 
-// Copy from: the other datasets with a part of their own that repeats, by name, each part as its own Schedules opens; null for one on Default.
 unlink(zfsmScheduleFile());
 $pool('datasets', array_map(function($name) { return $name."\tfilesystem"; }, array('tank', 'tank/a', 'tank/b', 'tank/c', 'tank/d', 'tank/e', 'usb', 'backup')));
 $pool('marks', array());

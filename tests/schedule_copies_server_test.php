@@ -376,7 +376,6 @@ same(array(2, 1, array()), array(preg_match_all('/ Schedule '.$id.': Scheduled c
 putenv('ZFSM_TEST_SERVE='.__DIR__.'/fixtures/fake_ssh_serve.php');
 
 // nas removed since: it stays picked, and Snapshots saves beside the copies as saved; changed copies are refused.
-// Copy from offers them while nas is trusted; then only Snapshots, when that repeats, with why the copies stay out.
 $offered = function() { return array_column(array_map(function($other) { return array($other['dataset'], $other['schedules']['every'] ?? null, $other['copies']['server'] ?? null, $other['copies_not']); }, zfsmScheduleDialogOthers('tank/data', zfsmScheduleRead()['valid'])), null, 0); };
 same(array('tank/solo', null, 'nas', ''), $offered()['tank/solo'] ?? null, 'Copy from offers copies to nas');
 same('', zfsmReplicaRemoteRemove('nas'), 'nas removed');
