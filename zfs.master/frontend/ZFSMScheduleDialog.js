@@ -1,7 +1,7 @@
 // The Schedules dialog: its form, the rows each choice shows, and what it sends.
 
 // The Schedules dialog, from zfsmScheduleDialogPreview in include/ZFSMScheduleDialog.php: its warning, with Take Over when that lifts it, or why no run takes it; for its
-// snapshots and copies (preview.copies, here or on a server) Default (what it follows), None or its own (zfsmScheduleDialogSync); its folder copies (folderCopyButtons).
+// snapshots and copies (preview.copies, here or on a server) Default (what it follows), None or its own (zfsmScheduleDialogSync), which Copy from fills in from another dataset's (zfsmScheduleDialogFill); its folder copies (folderCopyButtons).
 function zfsmScheduleDialogHtml(preview) {
 	const esc = zfsmEscape;
 	const say = text => '<p style="margin:.5em 0">'+text+'</p>';
@@ -14,12 +14,15 @@ function zfsmScheduleDialogHtml(preview) {
 	// One taken over has no warning: its Take Over is here, for a copy or snapshots that stayed behind.
 	const again = preview.take_over_again ? '<p style="margin:.5em 0"><button type="button" id="zfsm-schedules-take-over" aria-describedby="zfsm-schedules-again-hint">Take Over Again</button>'
 		+zfsmHint('zfsm-schedules-again-hint', 'Use it after you set or change Replication. It moves a backup Syncoid made that stayed behind to where the scheduled copies go, if it can, and has Snapshots to keep in the source count the old Sanoid and Syncoid snapshots.', 'copies-on-this-server', 'Move-from-a-replication-script')+'</p>' : '';
+	const from = preview.others.length ? '<p style="margin:.5em 0"><label style="display:block">Copy from:<select id="zfsm-schedules-from" style="width:100%" aria-describedby="zfsm-schedules-from-said"><option value="" disabled selected>Pick a dataset with its own schedule</option>'
+		+preview.others.map(other => '<option value="'+esc(other.dataset)+'">'+esc(other.dataset)+'</option>').join('')+'</select></label><span id="zfsm-schedules-from-said" role="status" style="display:block"></span></p>' : '';
 	const repeats = ' A repeat set in Replicate still runs.';
 	// Each part's line for None, then for Default: what it follows now (zfsmScheduleDialogSync shows the one picked).
 	const choice = (part, none, inherited) => '<p id="zfsm-'+part+'-none" style="margin:.5em 0;display:none">None: '+none+repeats+'</p>'
 		+'<p id="zfsm-'+part+'-default" style="margin:.5em 0;display:none">Default follows '+esc(inherited)+'.</p>';
 	// Each part's Datasets, shown for a repeat, below which fields (taken) what Default follows filled in, and what its choice leaves out (zfsmScheduleDialogSync).
-	const datasets = (prefix, part, what, taken, hint = '') => '<div id="'+prefix+'-datasets-row" style="margin:.5em 0;display:none">'+(part.filled ? '<p id="'+prefix+'-filled" style="margin:.5em 0">'+taken+', and when it runs if that fits the choice above, are filled in from '+esc(part.below)+'.</p>' : '')+'<label style="display:block">Datasets:<select id="'+prefix+'-datasets" style="width:100%" aria-describedby="'+prefix+'-datasets-hint">'
+	// -copied: the dataset Copy from filled the part in from, a field so that zfsmScheduleDialogTyped carries it.
+	const datasets = (prefix, part, what, taken, hint = '') => '<div id="'+prefix+'-datasets-row" style="margin:.5em 0;display:none">'+(part.filled ? '<p id="'+prefix+'-filled" style="margin:.5em 0">'+taken+', and when it runs if that fits the choice above, are filled in from '+esc(part.below)+'.</p>' : '')+'<input type="hidden" id="'+prefix+'-copied"><label style="display:block">Datasets:<select id="'+prefix+'-datasets" style="width:100%" aria-describedby="'+prefix+'-datasets-hint">'
 		+[['', 'This dataset and those below'], ['below', 'This dataset only'], ['self', 'Only those below']].map(([value, text]) => '<option value="'+value+'"'+(value === part.datasets ? ' selected' : '')+'>'+text+'</option>').join('')+'</select></label>'
 		+'<span id="'+prefix+'-datasets-hint">'+hint+'<span id="'+prefix+'-datasets-below" style="display:none">Datasets below without their own schedule follow '+esc(part.below)+'.</span>'
 		+'<span id="'+prefix+'-datasets-self" style="display:none">This dataset gets no scheduled '+what+'.'+repeats+'</span></span></div>';
@@ -49,7 +52,7 @@ function zfsmScheduleDialogHtml(preview) {
 		// Sync shows the one hint for the server picked; only a shown one is read out.
 		+'<span id="zfsm-copies-under-hint">'+zfsmHint('zfsm-copies-under-here', 'A dataset already there, by its full name (here, in another pool): tank/data goes to backup/tank/data.', 'replication')
 		+zfsmHint('zfsm-copies-under-there', 'Inside the dataset that server keeps for this server\'s copies; a run makes it if missing.', 'copies-on-another-server')+'</span></p>';
-	return '<div style="text-align:left">'+skipped
+	return '<div style="text-align:left">'+skipped+from
 		+section('Snapshots', zfsmRepeatHtml('zfsm-schedules', '<b>Snapshots:</b>', choices, preview, datasets('zfsm-schedules', preview, 'snapshots', 'Snapshots to keep',
 			zfsmHint('zfsm-schedules-datasets-files', 'A snapshot of this dataset does not include the files of the datasets below it: each needs its own.', 'default-and-none')))+zfsmKeepRowsHtml('zfsm-schedules', preview.keep, '', false)+note+choice('schedules', 'no scheduled snapshots of this dataset, or of those below that follow it.', preview.inherited))
 		+section('Replication', zfsmRepeatHtml('zfsm-copies', '<b>Replication:</b>', choices, copies, datasets('zfsm-copies', copies, 'copies', 'Sends, what to keep, where the copies go')+where)+zfsmKeepRowsHtml('zfsm-copies', copies.keep, copies.copy_keeps, true, copies.sends)
@@ -84,8 +87,38 @@ function zfsmTakeOverHtml(zdataset, preview) {
 		+say('Copies on ZFS Master NG servers, and on hosts this dataset\'s scheduled copies don\'t go to, stay where they are. A scheduled copy sends only the changes onto a copy that still matches, and may send everything where there is none.')+'</div>';
 }
 
-// Shows the rows that fit each choice, Copy Keeps for copies here or on one of hosts (the ZFS hosts' names); Snapshots' value.
-function zfsmScheduleDialogSync(root, hosts = []) {
+// Puts every field of each part that other (one of preview.others) sets itself, a repeat or None, into Schedules, as zfsmScheduleDialogHtml shows its own.
+function zfsmScheduleDialogFill(root, other) {
+	for (const [prefix, part] of [['zfsm-schedules', other.schedules], ['zfsm-copies', other.copies]]) {
+		if (!part) continue;
+		const fields = Object.assign({every: part.every, date: part.date, keep: part.keep, datasets: part.datasets, sends: part.sends, 'copy-keeps': part.copy_keeps, under: part.under, server: part.server, copied: other.dataset}, zfsmRepeatTimes(part.time));
+		for (const [id, value] of Object.entries(fields)) {
+			// Snapshots has none of the copies' fields, and Server is there only with one to pick.
+			const field = root.querySelector('#'+prefix+'-'+id);
+			if (field) field.value = value;
+		}
+		root.querySelectorAll('.'+prefix+'-day').forEach(box => { box.checked = part.days.includes(Number(box.value)); });
+	}
+}
+
+// Says under Copy from what its pick of others (preview.others) filled in, which part that left, as what and why, and what is never copied; nothing before a pick.
+function zfsmScheduleDialogFromSync(root, others) {
+	const from = root.querySelector('#zfsm-schedules-from');
+	const other = from && others.find(other => other.dataset === from.value);
+	if (!other) return;
+	const parts = [['Snapshots', 'schedules', ''], ['Replication', 'copies', other.copies_not]];
+	const filled = parts.filter(([, key]) => other[key]).map(([name]) => name);
+	// A part an earlier pick filled in holds that dataset's, not what this one had.
+	const left = parts.filter(([, key]) => !other[key]).map(([name, key, not]) => {
+		const copied = root.querySelector('#zfsm-'+key+'-copied').value;
+		return name+' stays as '+(copied ? 'filled in from '+copied : 'it is here')+': '+(not || other.dataset+' has it on Default')+'. ';
+	});
+	root.querySelector('#zfsm-schedules-from-said').textContent = filled.join(' and ')+(filled.length > 1 ? ' are' : ' is')+' filled in from '+other.dataset+'. '+left.join('')
+		+'Its note, commands, Convert New Folders and folder copies are not copied.';
+}
+
+// Shows the rows that fit each choice, Copy Keeps for copies here or on one of hosts (the ZFS hosts' names), and Copy from's line (zfsmScheduleDialogFromSync); Snapshots' value.
+function zfsmScheduleDialogSync(root, hosts = [], others = []) {
 	const show = (id, shown) => { root.querySelector(id).style.display = shown ? '' : 'none'; };
 	const every = zfsmRepeatSync(root, 'zfsm-schedules');
 	show('#zfsm-schedules-none', every === 'none');
@@ -96,7 +129,9 @@ function zfsmScheduleDialogSync(root, hosts = []) {
 		show('#'+prefix+'-datasets-row', zfsmRepeats(root.querySelector('#'+prefix+'-every').value));
 		show('#'+prefix+'-datasets-below', part === 'below');
 		show('#'+prefix+'-datasets-self', part === 'self');
+		if (root.querySelector('#'+prefix+'-filled')) show('#'+prefix+'-filled', root.querySelector('#'+prefix+'-copied').value === '');
 	}
+	zfsmScheduleDialogFromSync(root, others);
 	const server = root.querySelector('#zfsm-copies-server');
 	const here = zfsmServerHere(server);
 	const host = !here && hosts.includes(server.value);

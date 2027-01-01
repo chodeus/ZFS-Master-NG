@@ -20,10 +20,16 @@ function scheduleDataset(zdataset, typed = [], closed = () => {}) {
 			confirmButtonText: 'Save',
 			didOpen: (popup) => {
 				zfsmScheduleDialogCarry(popup, typed);
+				const sync = () => zfsmScheduleDialogSync(popup, preview.copies.hosts, preview.others);
 				// Only with a server to pick is there a Server select.
 				['#zfsm-schedules-every', '#zfsm-schedules-datasets', '#zfsm-schedules-convert', '#zfsm-copies-every', '#zfsm-copies-datasets', '#zfsm-copies-sends', '#zfsm-copies-server'].forEach(id => {
 					const field = popup.querySelector(id);
-					if (field) field.addEventListener('change', () => zfsmScheduleDialogSync(popup, preview.copies.hosts));
+					if (field) field.addEventListener('change', sync);
+				});
+				const from = popup.querySelector('#zfsm-schedules-from');
+				if (from) from.addEventListener('change', () => {
+					zfsmScheduleDialogFill(popup, preview.others.find(other => other.dataset === from.value));
+					sync();
 				});
 				// Schedules again, from a fresh read, with what is typed in it now: where Take Over and the Folder Copies buttons go back to.
 				const again = () => {
@@ -36,7 +42,7 @@ function scheduleDataset(zdataset, typed = [], closed = () => {}) {
 				// A copy on this server goes to another pool.
 				const pool = name => name.split('/')[0];
 				zfsmOfferDatasets(popup.querySelector('#zfsm-copies-under'), popup.querySelector('#zfsm-copies-server'), names => names.filter(name => pool(name) !== pool(zdataset)));
-				zfsmScheduleDialogSync(popup, preview.copies.hosts);
+				sync();
 			},
 			preConfirm: () => {
 				sent = zfsmScheduleDialogTyped(Swal2.getPopup());

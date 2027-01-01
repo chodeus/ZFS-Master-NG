@@ -74,7 +74,7 @@ const answer = async reply => { posts.at(-1).answer(reply); await settle(); };
 const part = {time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '', cron: ''};
 const preview = {every: 'hourly', ...part, note: '', before: '', after: '', inherited: 'Snapshot Every Dataset, which is off', warning: {fact: 'tank/data has Sanoid or Syncoid snapshots', impact: 'Scheduled snapshots and folder copies skip it, and so does Replication unless its Sends is The newest snapshot', guide: 'sanoid-or-syncoid-snapshots'}, skipped: '', take_over: true,
   copies: {every: 'default', ...part, copy_keeps: '', under: '', server: '', servers: [], hosts: [], servers_error: '', inherited: 'Replicate Every Dataset, which is off', skipped: ''},
-  folders: {own: [], above: []}};
+  folders: {own: [], above: []}, others: []};
 const press = async button => { button.focus(); button.click(); await settle(); };
 const open = async (id = '0b000001') => {
   show(list);

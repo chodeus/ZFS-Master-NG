@@ -865,4 +865,32 @@ same(array('succeeded' => array('tank/p3' => 0), 'failed' => array()), destroyDa
 same(array(array(), array(), array('backup/tank/p3', 'backup/tank/p3/kid'), true, $kept), array($under('tank/p3'), array_values(preg_grep('~^tank/p3~', $datasets())),
 	array_values(preg_grep('~^backup/tank/p~', $datasets())), $kept !== array(), $others()), 'it goes with the schedule below it, its copies stay, and the other schedules stay as they were');
 
+// Copy from: the other datasets with a part of their own that repeats, by name, each part as its own Schedules opens; null for one on Default.
+unlink(zfsmScheduleFile());
+$pool('datasets', array_map(function($name) { return $name."\tfilesystem"; }, array('tank', 'tank/a', 'tank/b', 'tank/c', 'tank/d', 'tank/e', 'usb', 'backup')));
+$pool('marks', array());
+$pool('props', array());
+$offers = function($zdataset) use ($cfg) { return zfsmScheduleDialogPreview($zdataset, $cfg)['others']; };
+same(array(true, true, array()), array($every_snap(), $every_copy(), $offers('tank/a')), 'the defaults of every dataset are none of these');
+$kept = array('every' => 'cron', 'time' => '20 */6 * * *', 'days' => '', 'keep' => zfsmKeepParse('7d 4w'), 'copy_keeps' => zfsmCopyKeepsParse('30d'), 'under' => 'usb', 'server' => '', 'sends' => 'all', 'datasets' => 'self');
+same(array('', '', '', ''), array($save('tank/c', $part('cron', '20 2 9 * *', '', 3) + array('note' => 'Monthly', 'before' => 'true', 'datasets' => 'below'), $part('default'))['why'], $save('tank/b', $part('none'), $kept)['why'],
+	$save('tank/d', $part('none'), $part('none'))['why'], $save('tank/a', $part('days', '04:50', '1,3'), $part('none'))['why']), 'saved for the offers');
+$records = json_decode(file_get_contents(zfsmScheduleFile()), true);
+$records[] = array('id' => '0c0c0c0c') + zfsmScheduleFolderRecord('tank/e', 'hourly', '/mnt/user/copies', '', '', 'versions', 0);
+file_put_contents(zfsmScheduleFile(), json_encode($records));
+same(5, count(array_unique(array_filter(array_column(zfsmScheduleRead()['valid'], 'dataset')))), 'all five read back');
+$repeat = function($every, $time, $days, $date, $keep, $datasets) { return compact('every', 'time', 'days', 'date', 'keep', 'datasets'); };
+$none = $repeat('none', '00:00', range(0, 6), 1, '', '');
+$a = array('dataset' => 'tank/a', 'schedules' => $repeat('days', '04:50', array(1, 3), 1, '', ''), 'copies' => $none + array('copy_keeps' => '', 'sends' => '', 'under' => '', 'server' => ''), 'copies_not' => '');
+$b = array('dataset' => 'tank/b', 'schedules' => $none, 'copies' => $repeat('cron', '20 */6 * * *', range(0, 6), 1, '7d 4w', 'self') + array('copy_keeps' => '30d', 'sends' => 'all', 'under' => 'usb', 'server' => ''), 'copies_not' => '');
+$c = array('dataset' => 'tank/c', 'schedules' => $repeat('monthly', '02:20', range(0, 6), 9, '3', 'below'), 'copies' => null, 'copies_not' => '');
+same(array($a, $b, $c), $offers('tank/d'), 'a repeat in either part, without its note and commands; not one with None alone, nor with folder copies alone');
+same(array($a, $c), $offers('tank/b'), 'nor the dataset itself');
+foreach (array($a, $b, $c) as $offer) {
+	$opens = zfsmScheduleDialogPreview($offer['dataset'], $cfg);
+	foreach (array(array($offer['schedules'], $opens), array($offer['copies'], $opens['copies'])) as list($fields, $shown)) {
+		if (zfsmScheduleRepeats($fields['every'] ?? '')) same(array(array(), $fields), array(array_diff_key($fields, $shown), array_merge($fields, array_intersect_key($shown, $fields))), $offer['dataset'].' is offered as its own Schedules shows it');
+	}
+}
+
 echo "schedule dialog tests passed\n";
