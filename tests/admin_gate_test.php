@@ -47,6 +47,9 @@ $cases = array(
 	'snapname_refused' => array(array('cmd' => 'validatesnapname', 'pattern' => '\\x/', 'prefix' => 'a', 'utc' => '1'), '0', '', 'snapname_refused'),
 	'snapname_read' => array(array('cmd' => 'validatesnapname', 'pattern' => 'Y-m-d-His', 'prefix' => 'auto-', 'utc' => '0'), '0', '', 'snapname_read'),
 	'snapname_blank' => array(array('cmd' => 'validatesnapname', 'pattern' => '', 'prefix' => '', 'utc' => ''), '0', '', 'snapname_read'),
+	'names' => array(array('cmd' => 'datasetnames'), '0', '', array('names' => array('tank', 'tank/data', 'backup/My copies'))),
+	'names_excluded' => array(array('cmd' => 'datasetnames'), '0', 'tank/d%a+$', array('names' => array('tank', 'backup/My copies'))),
+	'names_unread' => array(array('cmd' => 'datasetnames'), '0', '', array('names' => null)),
 );
 
 // ZFSMAdmin.php sets its own $name, so the case name needs another variable.
@@ -57,7 +60,7 @@ putenv('ZFSM_TEST_DESTRUCTIVE='.$destructive);
 putenv('ZFSM_TEST_EXCLUSION='.$exclusion);
 putenv('ZFSM_TEST_LAZY=0');
 putenv('ZFSM_TEST_MISSING_DATASET=tank/secure');
-putenv('ZFSM_TEST_LIST_FAIL=tank/locked');
+putenv('ZFSM_TEST_LIST_FAIL='.($case === 'names_unread' ? 'filesystem' : 'tank/locked'));
 $docroot = getenv('ZFSM_TEST_DOCROOT') ?: '/usr/local/emhttp';
 $_SERVER['DOCUMENT_ROOT'] = $docroot;
 $_POST = $post;
@@ -82,7 +85,8 @@ if ($expected === 'unreviewed') $passed = empty($answer['succeeded']) && strpos(
 if ($expected === 'allowed') $passed = !empty($answer['succeeded']) && empty($answer['failed']);
 $accept = array('accept_valid' => array('valid' => true, 'missing' => false), 'accept_invalid' => array('valid' => false, 'missing' => null),
 	'accept_missing' => array('valid' => true, 'missing' => true), 'accept_unread' => array('valid' => true, 'missing' => null));
-if (isset($accept[$expected])) $passed = $answer === $accept[$expected];
+if (is_string($expected) && isset($accept[$expected])) $passed = $answer === $accept[$expected];
+if (is_array($expected)) $passed = $answer === $expected;
 if ($expected === 'keep_read') $passed = $answer === array('warning' => '');
 if ($expected === 'keep_unread') $passed = $answer === array('warning' => '"7d 7d" is not read, so all stay: give a number up to 9999, periods such as 7d 4w 12m (h, d, w, m or y, each once), both, or nothing to keep all');
 if ($expected === 'snapname_read') $passed = $answer === array('warning' => '');

@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
 const {JSDOM, VirtualConsole} = require('jsdom');
 const tree = path.resolve(process.argv[2]);
 const jquery = [path.join(tree, 'emhttp/plugins/dynamix/javascript/dynamix.js'), path.join(tree, 'plugins/dynamix/javascript/dynamix.js')].find(fs.existsSync);
@@ -25,14 +26,17 @@ function handlers(from, to) {
 const thrown = [];
 const virtualConsole = new VirtualConsole().forwardTo(console);
 virtualConsole.on('jsdomError', error => { if (error.type === 'unhandled-exception') thrown.push(error.message); });
-const {window} = new JSDOM('<!doctype html><body></body>', {url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole});
+const dom = new JSDOM('<!doctype html><body></body>', {url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true, virtualConsole});
+const {window} = dom;
 window.matchMedia = () => ({matches: false, addEventListener() {}, removeEventListener() {}});
 window.eval(fs.readFileSync(jquery, 'utf8'));
-window.eval(fs.readFileSync(path.join(root, 'assets/sweetalert2.all.min.js'), 'utf8'));
+window.eval(fs.readFileSync(path.join(path.dirname(jquery), 'jquery.filetree.js'), 'utf8'));
+for (const file of ['assets/sweetalert2.all.min.js', 'frontend/ZFSMDialogs.js']) window.eval(fs.readFileSync(path.join(root, file), 'utf8'));
 const pageFiles = ['ZFSMSize.js', 'ZFSMFrontEnd.js', 'ZFSMDiagRecord.js', ...require('./dialog_files.cjs')];
 const loaded = [...page.matchAll(/autov\('\/plugins\/zfs\.master\/frontend\/(ZFSM\w+\.js)'\)/g)].map(match => match[1]);
 assert.deepEqual(loaded.filter(file => pageFiles.includes(file)), pageFiles, 'ZFSMaster.page loads each file in pageFiles, in this order');
-for (const file of pageFiles) window.eval(fs.readFileSync(path.join(root, 'frontend', file), 'utf8'));
+// As classic scripts, which share their consts, as window.eval does not.
+for (const file of pageFiles) vm.runInContext(fs.readFileSync(path.join(root, 'frontend', file), 'utf8'), dom.getInternalVMContext());
 window.eval(handlers('function getPropertyEditHTML(', 'function adminDatasetSnaps('));
 window.eval(handlers('function renameDataset(', 'function addDirectoryListing('));
 window.eval(handlers('function moveDirectory(', 'function convertDirectory('));
@@ -61,7 +65,16 @@ let destroyReview = {};
 // Answers held back to arrive late, as a slow plan would.
 const lateAnswers = [];
 let holdReplicate = false;
+// Each dialog that offers this server's datasets asks for their names beside what its steps count: namesAsked holds each answer back while names is null, to give or to fail.
+const namesAsked = [];
+let names = [];
 window.$.post = (url, data, done) => {
+  if (data.cmd === 'datasetnames') {
+    const request = window.$.Deferred();
+    if (names === null) namesAsked.push({url, answer: reply => done(JSON.stringify(reply)), fail: () => request.reject()});
+    else done(JSON.stringify({names}));
+    return request.promise();
+  }
   posts.push({...data});
   urls.push([url, data.cmd]);
   if (data.cmd === 'getdatasetproperties') done(JSON.stringify(properties));
@@ -87,6 +100,8 @@ window.$.post = (url, data, done) => {
   replies.push(reply);
   return reply.promise();
 };
+// What a field offers in its list, null with none.
+const offered = id => { const list = window.document.getElementById(window.document.getElementById(id).getAttribute('list')); return list && Array.from(list.options, option => option.value); };
 const settle = async () => { for (let i = 0; i < 5; i++) await new Promise(resolve => window.setTimeout(resolve, 0)); };
 const shown = () => window.document.querySelector('.swal2-html-container');
 async function open(handler, ...args) {
@@ -991,6 +1006,7 @@ async function confirm() {
   }
   // Schedules: starts at the dataset's own, shows the rows that fit its choice, and Save sends what is on screen and says the answer.
   {
+    names = ['tank', 'tank/data', 'backup', 'backup/My copies', 'usb'];
     schedulePreview = {every: 'days', time: '05:00', days: [1], keep: '1', note: 'Hourly <auto>', before: '', after: 'docker start "<app>"', inherited: 'the snapshot schedule of tank, every Tuesday at 06:00; it keeps all it takes',
       copies: {every: 'hourly', time: '00:00', days: [0, 1, 2, 3, 4, 5, 6], keep: '3', copy_keeps: '30d', under: 'usb', server: '', servers: ['nas', 'box'], hosts: ['box'],
         inherited: 'Replicate Every Dataset, under backup every hour at :30; it keeps all its snapshots', skipped: ''}, folders: {own: [], above: []}};
@@ -1056,8 +1072,11 @@ async function confirm() {
     assert.deepEqual([visible('zfsm-copies-copy-keeps-row'), hints(), copy('under-here').textContent],
       [true, [true, false], 'A dataset already there, by its full name (here, in another pool): tank/data goes to backup/tank/data. Guide'],
       'a ZFS host shows Copy Keeps, as this server does, and the hint of a dataset by its full name');
+    const offers = () => { copy('server').focus(); copy('under').focus(); return offered('zfsm-copies-under'); };
+    assert.equal(offers(), null, 'and its datasets can\'t be listed here');
     await server('');
     assert.deepEqual([visible('zfsm-copies-copy-keeps-row'), hints()], [true, [true, false]], 'This server again shows them');
+    assert.deepEqual(offers(), ['backup', 'backup/My copies', 'usb'], 'and Copy Under offers its datasets, but none in the source\'s own pool');
     assert.deepEqual([visible('zfsm-copies-copy-keeps-row'), copy('copy-keeps').value, field('copy-keeps')], [true, '30d', null], 'and their Copy Keeps; Snapshots has none');
     assert.deepEqual([rows(), copy('skipped')], [[true, true, true, true, false, false], null], 'Snapshots\' rows stay as they were, and one it copies says nothing of it');
     await pickCopies('default');
@@ -1657,6 +1676,11 @@ async function confirm() {
     folderServer().value = 'box';
     folderServer().dispatchEvent(new window.Event('change'));
     assert.equal(folderHint(), there, 'a host picked: its hint');
+    const picker = () => { posts.length = 0; dest().click(); return posts.map(post => [post.dir, post.filter.join(), post.match]); };
+    assert.deepEqual(picker(), [], 'and no folder picker, which lists this server');
+    folderServer().value = '';
+    assert.deepEqual(picker(), [['/mnt/', 'HIDE_FILES_FILTER', '^\\/mnt\\/(?!(user0?|rootshare)(\\/|$))']], 'This server: a click opens Unraid\'s, of folders under /mnt but the user shares');
+    folderServer().value = 'box';
     dest().value = '/srv/b';
     folderAnswer = JSON.stringify({error: 'Nothing was saved: the folder is not there'});
     await confirm();
@@ -1707,11 +1731,34 @@ async function confirm() {
     window.Swal2.clickCancel();
     await settle();
     window.Swal2.close();
+    // Default and None start as what Default follows: a cron line in its own box, not as a time; saved as they are, they stay Default and None.
+    schedulePreview = {...schedulePreview, every: 'default', time: '30 4 * * 1', keep: '7d 4w', copies: {...schedulePreview.copies, every: 'none', server: '', time: '06:10', days: [2, 4], keep: '9', copy_keeps: '30d', sends: 'all'}};
+    names = null;
+    await schedules();
+    assert.deepEqual([every().value, field('cron').value, field('time').value, field('keep').value], ['default', '30 4 * * 1', '00:00', '7d 4w'], 'the cron line followed, and its Keep');
+    assert.deepEqual([copy('every').value, copy('time').value, Array.from(window.document.querySelectorAll('.zfsm-copies-day:checked'), box => box.value), copy('keep').value, copy('copy-keeps').value, copy('sends').value],
+      ['none', '06:10', ['2', '4'], '9', '30d', 'all'], 'the copies\' too');
+    // Its datasets' names late, then not read: the field takes a name typed in meanwhile, and stays without a list.
+    copy('under').value = 'backup/typed';
+    assert.deepEqual([namesAsked.length, namesAsked[0].url, offered('zfsm-copies-under')], [1, adminUrl, null], 'no list before the names are in');
+    namesAsked[0].answer({names: ['backup', 'tank']});
+    assert.deepEqual([offered('zfsm-copies-under'), copy('under').value], [['backup'], 'backup/typed'], 'then one, and what was typed stays');
+    scheduleAnswer = JSON.stringify({said: 'Saved'});
+    await confirm();
+    assert.deepEqual([posts.at(-1).every, posts.at(-1).copy_every], ['default', 'none'], 'saved as it opened');
+    window.Swal2.close();
+    await schedules();
+    namesAsked[1].answer({names: null});
+    namesAsked[1].fail();
+    assert.deepEqual([offered('zfsm-copies-under'), window.Swal2.getTitle().textContent], [null, 'Schedulestank/data'], 'none read: no list, and nothing said');
+    window.Swal2.close();
+    names = [];
     const asked = ['previewschedules', 'scheduledataset', 'previewtakeover', 'takeover', 'schedulefolder', 'schedulefolderout', 'scheduleremove'];
     assert.deepEqual(asked.map(cmd => [cmd, [...new Set(urls.filter(post => post[1] === cmd).map(post => post[0]))]]), asked.map(cmd => [cmd, [adminUrl]]),
       'Schedules, Take Over and Folder Copy each sent, to $urlzmadmin of include/ZFSMBase.php');
   }
   // With a trusted server: picking it fills in the dataset's name for its area, plans it there and starts it there; a name typed in stays.
+  names = ['tank', 'tank/new', 'tank/new/kid', 'backup', 'usb/My copies'];
   const remoteOptions = {snapshots: ['b'], last_destination: {server: '', dest: 'backup/data'}, servers: ['nas', 'box'], hosts: ['box']};
   replicateAnswer = data => data.server !== 'nas' ? {...remoteOptions, can_proceed: true, mode: 'incremental', since: 'b', size: 1, raw: false}
     : {...remoteOptions, server: 'nas', area: 'backup/replicas/tower', ...(data.destination === 'new' ? {can_proceed: true, mode: 'full', size: 1, raw: false} : {can_proceed: false, error: ''})};
@@ -1722,7 +1769,13 @@ async function confirm() {
   const pick = async name => { server().value = name; server().dispatchEvent(new window.Event('change')); await settle(); };
   const type = text => { dest().value = text; dest().dispatchEvent(new window.Event('input')); };
   assert.deepEqual([server().value, server().labels[0].textContent.startsWith('Server:'), dest().value, dest().placeholder], ['', true, 'backup/data', 'pool/dataset'], 'This server is picked, with its last copy');
+  dest().focus();
+  assert.deepEqual(offered('zfsm-replicate-dest'), ['backup/new', 'usb/My copies/new'], 'Copy goes to offers the dataset\'s name in each of this server\'s, but not itself or one in it');
+  assert.deepEqual(window.zfsmReplicateOffered(['tank', 'tank/data', 'usb'], 'tank/data/data'), ['usb/data'], 'nor one above it');
   await pick('nas');
+  server().focus();
+  dest().focus();
+  assert.equal(offered('zfsm-replicate-dest'), null, 'none for a server');
   assert.deepEqual([dest().value, dest().placeholder, posts.at(-1)], ['new', 'name', {cmd: 'previewreplicate', zdataset: 'tank/new', snapshot: 'b', destination: 'new', server: 'nas'}], 'nas: the dataset\'s name, planned there');
   assert.deepEqual([/On nas, copies go inside backup\/replicas\/tower\./.test(planText()), held()], [true, false], 'its area shows, and the plan enables Replicate');
   await pick('box');

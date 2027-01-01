@@ -33,6 +33,9 @@ function scheduleDataset(zdataset, typed = [], closed = () => {}) {
 				const takeOver = popup.querySelector('#zfsm-schedules-take-over');
 				if (takeOver) takeOver.addEventListener('click', () => takeOverDataset(zdataset, again()));
 				folderCopyButtons(popup, zdataset, preview.folders, again);
+				// A copy on this server goes to another pool.
+				const pool = name => name.split('/')[0];
+				zfsmOfferDatasets(popup.querySelector('#zfsm-copies-under'), popup.querySelector('#zfsm-copies-server'), names => names.filter(name => pool(name) !== pool(zdataset)));
 				zfsmScheduleDialogSync(popup, preview.copies.hosts);
 			},
 			preConfirm: () => {
@@ -131,6 +134,7 @@ function folderCopyDataset(zdataset, own, folders, back) {
 		allowOutsideClick: idle,
 		didOpen: (popup) => {
 			popup.querySelectorAll('#zfsm-folder-server, #zfsm-folder-every, #zfsm-folder-copy').forEach(field => field.addEventListener('change', () => zfsmFolderCopySync(popup)));
+			zfsmOfferFolders(popup.querySelector('#zfsm-folder-dest'), popup.querySelector('#zfsm-folder-server'));
 			zfsmFolderCopySync(popup);
 		},
 		preConfirm: () => new Promise(resolve => {

@@ -36,9 +36,9 @@ function zfsmFolderPathValid($path, $server = '') {
 }
 
 // The record Save makes of a folder copy of $zdataset into $folder on $server ('' for this one), Leave Out's None too: Copy ($copy, as the page
-// sent it), and for 'versions' Versions to keep ($keep, zfsmKeepParse's); a mirror keeps none.
+// sent it), and for 'versions' Versions to keep ($keep, zfsmKeepParse's); a mirror keeps none. One / at the end of $folder, as Unraid's picker leaves it, goes.
 function zfsmScheduleFolderRecord($zdataset, $every, $folder, $time, $days, $copy, $keep, $server = '') {
-	return array_merge(zfsmScheduleSnapshotRecord($zdataset, $every, $time, $days, $copy === 'versions' ? $keep : 0), array('dest' => $folder, 'server' => $server, 'folder' => $copy));
+	return array_merge(zfsmScheduleSnapshotRecord($zdataset, $every, $time, $days, $copy === 'versions' ? $keep : 0), array('dest' => preg_replace('#/$#D', '', $folder), 'server' => $server, 'folder' => $copy));
 }
 
 // What the user fixes for Save to make $job, a folder copy that repeats, as zfsmScheduleWrong says it, Versions to keep by its name.

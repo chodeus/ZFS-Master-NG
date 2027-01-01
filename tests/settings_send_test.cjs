@@ -48,16 +48,16 @@ const dom = new JSDOM('<!doctype html><body><span id="zfsm-send-key"></span><spa
   {url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true});
 const {window} = dom;
 window.eval(fs.readFileSync(jquery, 'utf8'));
+window.eval(fs.readFileSync(path.join(path.dirname(jquery), 'jquery.filetree.js'), 'utf8'));
 const posts = [];
 window.$.post = (url, data, done) => {
   posts.push({url, data, done});
   return {fail() { return this; }};
 };
-// The page's own address of ZFSMAdmin.php, which its script takes from ZFSMScheduleOpen.js, and Repeat's fields from ZFSMForm.js: as classic scripts share
+// The page's own address of ZFSMAdmin.php, which its script takes from ZFSMScheduleOpen.js, and what its fields are made of: as classic scripts share
 // them, which window.eval does not.
 const context = dom.getInternalVMContext();
-vm.runInContext(fs.readFileSync(path.join(__dirname, '../zfs.master/frontend/ZFSMScheduleOpen.js'), 'utf8'), context);
-vm.runInContext(fs.readFileSync(path.join(__dirname, '../zfs.master/frontend/ZFSMForm.js'), 'utf8'), context);
+for (const file of ['ZFSMDialogs.js', 'ZFSMImpact.js', 'ZFSMForm.js', 'ZFSMScheduleOpen.js']) vm.runInContext(fs.readFileSync(path.join(__dirname, '../zfs.master/frontend', file), 'utf8'), context);
 vm.runInContext(code, context);
 const $ = window.$;
 const text = id => window.document.getElementById(id).textContent;
@@ -519,6 +519,27 @@ $('#zfsm-copysched-every').val('off').trigger('change');
 assert.equal(window.document.getElementById('zfsm-copysched-sends').closest('dd').style.display, 'none', 'Off has no Sends');
 $('#zfsm-copysched-sends').val('');
 $('#zfsm-copysched-every').val('days').trigger('change');
+// Copy Under offers this server's datasets, asked for the first time the field is used; none for another server.
+const offered = () => { $('#zfsm-copysched-server').trigger('focus'); $('#zfsm-copysched-under').trigger('focus'); const list = window.document.getElementById($('#zfsm-copysched-under').attr('list')); return list && [...list.options].map(option => option.value); };
+const quiet = posts.length;
+assert.deepEqual([offered(), offered(), posts.slice(quiet).map(post => [post.url, post.data.cmd])], [null, null, [['/plugins/zfs.master/backend/ZFSMAdmin.php', 'datasetnames']]], 'asked for once');
+posts.pop().done(JSON.stringify({names: ['tank', 'backup/My copies']}));
+assert.deepEqual(offered(), ['tank', 'backup/My copies'], 'and offered');
+$('#zfsm-copysched-server').val('nas');
+assert.equal(offered(), null, 'not for a server');
+$('#zfsm-copysched-server').val('');
+assert.deepEqual(offered(), ['tank', 'backup/My copies'], 'This server again offers them');
+// Folder opens Unraid's picker, not for a host.
+const picked = [];
+const post = window.$.post;
+window.$.post = (url, data) => { picked.push(data.dir); return window.$.Deferred().promise(); };
+$('#zfsm-foldersched-server').val('box');
+$('#zfsm-foldersched-folder')[0].click();
+assert.deepEqual(picked, [], 'no picker for a host');
+$('#zfsm-foldersched-server').val('');
+$('#zfsm-foldersched-folder')[0].click();
+assert.deepEqual(picked, ['/mnt/'], 'for this server, its folders under /mnt');
+window.$.post = post;
 // Another server: Copy Keeps is hidden, and none is sent, as its Keep Replicas decides; This server shows it again.
 $('#zfsm-copysched-server').val('nas').trigger('change');
 assert.deepEqual(copyShown(), ['', '', '', '', '', 'none', '', 'none'], 'a server hides Copy Keeps, not Leave Out');

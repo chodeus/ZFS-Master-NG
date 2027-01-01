@@ -164,6 +164,9 @@ jobs:
       - name: Dialogs and popups read and fit at phone width in a real browser
         run: node tests/phone_render_test.cjs .webgui
 
+      - name: Unraid's folder picker opens under Folder, readable and on top, in a real browser
+        run: node tests/folder_picker_render_test.cjs .webgui
+
       - name: Label hints and the schedule list's icon names show on hover and Tab, and a click does not keep them up, in a real browser
         run: node tests/tip_focus_render_test.cjs .webgui
 

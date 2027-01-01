@@ -1174,6 +1174,9 @@ if [ "$1" = "list" ] && [ -n "${ZFSM_TEST_LIST_FAIL:-}" ] && [ "$last_arg" = "$Z
 	exit 2
 fi
 
+# Every filesystem's name, as a field that offers them reads it; ZFSM_TEST_LIST_FAIL=filesystem fails it above.
+[ "$*" = 'list -H -o name -t filesystem' ] && { printf 'tank\ntank/data\nbackup/My copies\n'; exit 0; }
+
 # ZFSM_TEST_MISSING_DATASET is comma-separated; names may hold spaces.
 if [ "$1" = "list" ] && [ -n "${ZFSM_TEST_MISSING_DATASET:-}" ]; then
 	case ",$ZFSM_TEST_MISSING_DATASET," in

@@ -40,3 +40,5 @@
 /* The clock's top and bottom padding grows with the text, past the text box's height: tests/phone_render_test.cjs. */
 .zfsm-dialog input[type=time]::-webkit-calendar-picker-indicator{filter:invert(.5);padding-block:0}
 .zfsm-dialog input[type=time]::-webkit-datetime-edit-fields-wrapper{padding:0}
+/* Unraid's folder picker under a Folder field, which zfsmOfferFolders places; Unraid 6 sets it no size. */
+.fileTree.zfsm-folders{display:none;position:absolute;z-index:100;box-sizing:border-box;width:300px;max-width:100%;max-height:200px;margin:0;padding:4px 6px;overflow:hidden auto;border:1px solid rgba(128,128,128,.5);text-align:left}

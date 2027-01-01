@@ -98,7 +98,7 @@ function zfsmScheduleDialogSync(root, hosts = []) {
 		show('#'+prefix+'-datasets-self', part === 'self');
 	}
 	const server = root.querySelector('#zfsm-copies-server');
-	const here = !server || server.value === '';
+	const here = zfsmServerHere(server);
 	const host = !here && hosts.includes(server.value);
 	const copies = zfsmRepeatSync(root, 'zfsm-copies', here || host);
 	const repeats = zfsmRepeats(copies);
