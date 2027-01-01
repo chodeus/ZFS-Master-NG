@@ -18,8 +18,8 @@ function zfsmScheduleDialogHtml(preview) {
 	// Each part's line for None, then for Default: what it follows now (zfsmScheduleDialogSync shows the one picked).
 	const choice = (part, none, inherited) => '<p id="zfsm-'+part+'-none" style="margin:.5em 0;display:none">None: '+none+repeats+'</p>'
 		+'<p id="zfsm-'+part+'-default" style="margin:.5em 0;display:none">Default follows '+esc(inherited)+'.</p>';
-	// Each part's Datasets, shown for a repeat, and what its choice leaves out (zfsmScheduleDialogSync).
-	const datasets = (prefix, part, what, hint = '') => '<div id="'+prefix+'-datasets-row" style="margin:.5em 0;display:none"><label style="display:block">Datasets:<select id="'+prefix+'-datasets" style="width:100%" aria-describedby="'+prefix+'-datasets-hint">'
+	// Each part's Datasets, shown for a repeat, below which fields (taken) what Default follows filled in, and what its choice leaves out (zfsmScheduleDialogSync).
+	const datasets = (prefix, part, what, taken, hint = '') => '<div id="'+prefix+'-datasets-row" style="margin:.5em 0;display:none">'+(part.filled ? '<p id="'+prefix+'-filled" style="margin:.5em 0">'+taken+', and when it runs if that fits the choice above, are filled in from '+esc(part.below)+'.</p>' : '')+'<label style="display:block">Datasets:<select id="'+prefix+'-datasets" style="width:100%" aria-describedby="'+prefix+'-datasets-hint">'
 		+[['', 'This dataset and those below'], ['below', 'This dataset only'], ['self', 'Only those below']].map(([value, text]) => '<option value="'+value+'"'+(value === part.datasets ? ' selected' : '')+'>'+text+'</option>').join('')+'</select></label>'
 		+'<span id="'+prefix+'-datasets-hint">'+hint+'<span id="'+prefix+'-datasets-below" style="display:none">Datasets below without their own schedule follow '+esc(part.below)+'.</span>'
 		+'<span id="'+prefix+'-datasets-self" style="display:none">This dataset gets no scheduled '+what+'.'+repeats+'</span></span></div>';
@@ -50,9 +50,9 @@ function zfsmScheduleDialogHtml(preview) {
 		+'<span id="zfsm-copies-under-hint">'+zfsmHint('zfsm-copies-under-here', 'A dataset already there, by its full name (here, in another pool): tank/data goes to backup/tank/data.', 'replication')
 		+zfsmHint('zfsm-copies-under-there', 'Inside the dataset that server keeps for this server\'s copies; a run makes it if missing.', 'copies-on-another-server')+'</span></p>';
 	return '<div style="text-align:left">'+skipped
-		+section('Snapshots', zfsmRepeatHtml('zfsm-schedules', '<b>Snapshots:</b>', choices, preview, datasets('zfsm-schedules', preview, 'snapshots',
+		+section('Snapshots', zfsmRepeatHtml('zfsm-schedules', '<b>Snapshots:</b>', choices, preview, datasets('zfsm-schedules', preview, 'snapshots', 'Snapshots to keep',
 			zfsmHint('zfsm-schedules-datasets-files', 'A snapshot of this dataset does not include the files of the datasets below it: each needs its own.', 'default-and-none')))+zfsmKeepRowsHtml('zfsm-schedules', preview.keep, '', false)+note+choice('schedules', 'no scheduled snapshots of this dataset, or of those below that follow it.', preview.inherited))
-		+section('Replication', zfsmRepeatHtml('zfsm-copies', '<b>Replication:</b>', choices, copies, datasets('zfsm-copies', copies, 'copies')+where)+zfsmKeepRowsHtml('zfsm-copies', copies.keep, copies.copy_keeps, true, copies.sends)
+		+section('Replication', zfsmRepeatHtml('zfsm-copies', '<b>Replication:</b>', choices, copies, datasets('zfsm-copies', copies, 'copies', 'Sends, what to keep, where the copies go')+where)+zfsmKeepRowsHtml('zfsm-copies', copies.keep, copies.copy_keeps, true, copies.sends)
 			+choice('copies', 'no scheduled copies of this dataset, or of those below that follow it.', copies.inherited)+unsent+again)
 		+convert+commands
 		+section('Folder Copies', '<p style="margin:.5em 0"><b>Folder Copies:</b>'+zfsmHint('zfsm-folders-hint', 'Each copies this dataset and those below into a folder, as a mirror or dated versions.', 'folder-copies')+'</p>'

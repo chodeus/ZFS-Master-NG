@@ -6,7 +6,9 @@ function zfsmReplicateHtml(options, zdataset) {
 	// The control inside its label names it for screen readers.
 	const row = (label, field) => '<p style="margin:.5em 0"><label style="display:block">'+label+field+'</label></p>';
 	const snapshots = (options.snapshots || []).map(name => '<option value="'+esc(name)+'">'+esc(name)+'</option>').join('');
+	const say = text => '<p style="margin:.5em 0">'+text+'</p>';
 	let html = (options.warning ? zfsmWarningHtml(options.warning, 'zfsm-replicate-warning') : '')
+		+say('Only this dataset is copied, not any below it.'+(options.warning ? '' : ' To copy those too, use Replication in Schedules.'))
 		+row('Snapshot:', '<select id="zfsm-replicate-snapshot" style="width:100%">'+snapshots+'<option value="">Take one now</option></select>');
 	const servers = options.servers || [];
 	const last = options.last_destination || null;
@@ -19,7 +21,6 @@ function zfsmReplicateHtml(options, zdataset) {
 	if (options.encrypted) html += '<p style="margin:.5em 0"><label style="display:block">Send:<select id="zfsm-replicate-send" aria-describedby="zfsm-replicate-send-hint" style="width:100%">'
 		+'<option value="">Raw: the copy stays encrypted with this dataset\'s key</option><option value="1">Decrypted: the copy is plain, or takes the key of the dataset it goes into</option></select></label>'
 		+zfsmHint('zfsm-replicate-send-hint', 'Decrypted needs this dataset\'s key loaded.', 'encrypted-datasets')+'</p>';
-	const say = text => '<p style="margin:.5em 0">'+text+'</p>';
 	html += zfsmRepeatHtml('zfsm-replicate', 'Repeat:', [['', 'Once'], ...zfsmRepeatChoicesThatRun()]) + zfsmKeepRowsHtml('zfsm-replicate', '', '', true);
 	html += '<p id="zfsm-replicate-remake-row" style="margin:.5em 0;display:none">'+zfsmCheckbox('zfsm-replicate-remake', 'If the copy is gone, make it again (may send everything)')+'</p>';
 	html += '<p id="zfsm-replicate-replace-row" style="margin:.5em 0'+(zfsmReplicateWhole(server, options.hosts) ? '' : ';display:none')+'">'+zfsmCheckbox('zfsm-replicate-replace', 'Replace a copy that no longer matches (it is renamed, not destroyed)')+'</p>';
