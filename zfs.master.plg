@@ -6,13 +6,21 @@
 <!ENTITY launch "Settings/ZFSMasterSettings">
 <!ENTITY plugdir "/usr/local/emhttp/plugins/&name;">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/beta/&name;.plg">
-<!ENTITY version "2026.12.31.1">
-<!ENTITY md5 "8f3afd00a4082f8bc097f8feefa00a33">
+<!ENTITY version "2027.01.01.1">
+<!ENTITY md5 "64f8f9064d95934fadae9396a120d449">
 <!ENTITY pkgname "&name;-&version;-x86_64-1">
 ]>
 
 <PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" support="https://forums.unraid.net/topic/122261-plugin-zfs-master/" icon="database" min="6.9.2">
 <CHANGES>
+
+###2027.01.01.1
+- New: Datasets, in a dataset's Schedules, picks what its own schedule takes: it and those below, it alone, or only those below
+- New: Copy Under and Replicate's Copy goes to offer this server's datasets to pick from
+- New: Folder, for folder copies, opens Unraid's folder picker
+- Improved: A dataset's own schedule starts with the time, days, Sends and Snapshots to keep of the one it follows now
+- Fixed: Remove no longer says datasets will follow a schedule that leaves them out
+- Fixed: Folder accepts a path that ends in /
 
 ###2027.01.01
 - New: Convert New Folders, in a dataset's Schedules, turns new folders into datasets before each run's snapshots
