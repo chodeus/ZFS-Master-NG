@@ -356,6 +356,11 @@ $log_lines = array(
 	// A dataset's own snapshot schedule: its dataset in running text, and why it takes none of one, in zfsmScheduleSkipped's words.
 	'Schedule 0a1b2c3e: Scheduled snapshots of 2 of 2 dataset(s) (tank/CanaryOwn Ds and below) taken',
 	'Schedule 0a1b2c3e: Scheduled snapshots of 2 of 2 dataset(s) (tank/CanaryOwn Ds and below) taken'.ZFSM_TEST_COMMANDS_SAID,
+	'Schedule 0a1b2c3e: Scheduled snapshots of 1 of 1 dataset(s) (tank/CanaryOwn Ds only) taken',
+	'Schedule 0a1b2c3e: Scheduled snapshots of 3 of 3 dataset(s) (those below tank/CanaryOwn Ds) taken',
+	'Schedule 0a1b2c3e: Scheduled copies of tank/CanaryCmd Own only: still running'.ZFSM_TEST_COMMANDS_SAID,
+	'Schedule 0a1b2c3e: Scheduled copies of those below tank/CanaryCmd Own: still running'.ZFSM_TEST_COMMANDS_SAID,
+	'Schedule 0a1b2c3d not started by a script: Snapshots Pattern could give the run at Wed 2 Dec 23:00 of the copies of tank/CanaryCall Under only the same snapshot name as this run. Try again in 10 seconds',
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwnRo not taken: '.zfsmScheduleSkipped('tank/CanaryOwnRo', array('on', '/mnt/tank/CanaryOwnRo', false)).'. Remove its schedule in Settings',
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwnGone not taken: tank/CanaryOwnGone is gone. Remove its schedule in Settings',
 	'Schedule 0a1b2c3e: Scheduled snapshots of tank/CanaryOwnLeg not taken: '.zfsmScheduleSkipped('tank/CanaryOwnLeg', array('off', 'legacy', false)).'. Remove its schedule in Settings',
@@ -863,6 +868,11 @@ has("\n0a1b2c3f\t(every dataset)\t(snapshots only)\tevery hour at :30\t2\t0\t(no
 $own = 'Schedule '.zfsmDiagToken('0a1b2c3e').': Scheduled snapshots ';
 has($own.'of 2 of 2 dataset(s) (tank/'.$token('CanaryOwn Ds')." and below) taken\n", $log, 'an own schedule\'s run says whose datasets it took');
 has($own.'of 2 of 2 dataset(s) (tank/'.$token('CanaryOwn Ds').' and below) taken'.ZFSM_TEST_COMMANDS_SAID."\n", $log, 'and which of its commands failed');
+has($own.'of 1 of 1 dataset(s) (tank/'.$token('CanaryOwn Ds')." only) taken\n", $log, 'one of This dataset only');
+has($own.'of 3 of 3 dataset(s) (those below tank/'.$token('CanaryOwn Ds').") taken\n", $log, 'and of Only those below');
+has('Scheduled copies of tank/'.$token('CanaryCmd Own').' only: still running'.ZFSM_TEST_COMMANDS_SAID."\n", $log, 'This dataset only, before its copies are sent');
+has('Scheduled copies of those below tank/'.$token('CanaryCmd Own').': still running'.ZFSM_TEST_COMMANDS_SAID."\n", $log, 'and Only those below');
+has('of the copies of tank/'.$token('CanaryCall Under')." only the same snapshot name as this run. Try again in 10 seconds\n", $log, 'and one a call can\'t share a name with');
 has($own.'of tank/'.$token('CanaryOwnRo').' not taken: tank/'.$token('CanaryOwnRo').' is Read Only. Scheduled snapshots and copies skip it. Remove its schedule in Settings'."\n",
 	$log, 'and why it took none');
 has($own.'of tank/'.$token('CanaryOwnGone').' not taken: tank/'.$token('CanaryOwnGone')." is gone. Remove its schedule in Settings\n", $log, 'of one gone');

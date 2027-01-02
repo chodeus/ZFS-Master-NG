@@ -288,7 +288,7 @@ _(Day)_:
 : <?=zfsmScheduleDateHtml('zfsm-snapsched', $zfsm_snapsched['date'] ?? 1)?>
 
 _(Starts At)_:
-: <input type="time" id="zfsm-snapsched-time" value="<?=sprintf('%02d:%02d', $zfsm_snapsched['hour'], $zfsm_snapsched['minute'])?>">
+: <input type="time" class="textarea" id="zfsm-snapsched-time" value="<?=sprintf('%02d:%02d', $zfsm_snapsched['hour'], $zfsm_snapsched['minute'])?>">
 
 _(Cron Line)_:
 : <input type="text" id="zfsm-snapsched-cron" maxlength="255" placeholder="*/15 * * * *" value="<?=zfsmHtml($zfsm_snapsched['cron'] ?? '')?>">
@@ -356,7 +356,7 @@ _(Day)_:
 : <?=zfsmScheduleDateHtml('zfsm-copysched', $zfsm_copysched['date'] ?? 1)?>
 
 _(Starts At)_:
-: <input type="time" id="zfsm-copysched-time" value="<?=sprintf('%02d:%02d', $zfsm_copysched['hour'], $zfsm_copysched['minute'])?>">
+: <input type="time" class="textarea" id="zfsm-copysched-time" value="<?=sprintf('%02d:%02d', $zfsm_copysched['hour'], $zfsm_copysched['minute'])?>">
 
 _(Cron Line)_:
 : <input type="text" id="zfsm-copysched-cron" maxlength="255" placeholder="*/15 * * * *" value="<?=zfsmHtml($zfsm_copysched['cron'] ?? '')?>">
@@ -445,7 +445,7 @@ _(Day)_:
 : <?=zfsmScheduleDateHtml('zfsm-foldersched', $zfsm_foldersched['date'] ?? 1)?>
 
 _(Starts At)_:
-: <input type="time" id="zfsm-foldersched-time" value="<?=sprintf('%02d:%02d', $zfsm_foldersched['hour'], $zfsm_foldersched['minute'])?>">
+: <input type="time" class="textarea" id="zfsm-foldersched-time" value="<?=sprintf('%02d:%02d', $zfsm_foldersched['hour'], $zfsm_foldersched['minute'])?>">
 
 _(Cron Line)_:
 : <input type="text" id="zfsm-foldersched-cron" maxlength="255" placeholder="*/15 * * * *" value="<?=zfsmHtml($zfsm_foldersched['cron'] ?? '')?>">
@@ -505,6 +505,8 @@ _(Diagnostics Zip)_:
 <script src="<?php autov('/plugins/zfs.master/assets/sweetalert2.all.min.js'); ?>"></script>
 <link type="text/css" rel="stylesheet" href="<?php autov('/plugins/zfs.master/assets/sweetalert2.min.css'); ?>">
 <script src="<?php autov('/plugins/zfs.master/frontend/ZFSMDialogs.js'); ?>"></script>
+<link type="text/css" rel="stylesheet" href="<?php autov('/webGui/styles/jquery.filetree.css'); ?>">
+<script src="<?php autov('/webGui/javascript/jquery.filetree.js'); ?>"></script>
 <link type="text/css" rel="stylesheet" href="<?php autov('/plugins/zfs.master/styles/zfsm-dialogs.css'); ?>">
 <script src="<?php autov('/plugins/zfs.master/frontend/ZFSMImpact.js'); ?>"></script>
 <script src="<?php autov('/plugins/zfs.master/frontend/ZFSMForm.js'); ?>"></script>
@@ -861,6 +863,9 @@ function zfsmEverySave(prefix, cmd) {
 	$('#' + prefix + '-every, #' + prefix + '-server, #' + prefix + '-copy, #' + prefix + '-sends').on('change', function() { zfsmEverySync(prefix); });
 	zfsmEverySync(prefix);
 });
+// Read once the field is used, as most visits to this page don't.
+$('#zfsm-copysched-under').one('focus', function() { zfsmOfferDatasets(this, document.getElementById('zfsm-copysched-server')); });
+zfsmOfferFolders(document.getElementById('zfsm-foldersched-folder'), document.getElementById('zfsm-foldersched-server'));
 // Asks once at a time: a second answer, that it was only just tried, would replace the first's reason.
 function zfsmSendTest(button) {
 	var data = button.dataset, cell = $(button).closest('tr').find('.zfsm-send-test');

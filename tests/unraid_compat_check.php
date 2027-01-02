@@ -416,7 +416,7 @@ switch ($check) {
 		}
 		foreach (array('zfsm-snapsched', 'zfsm-copysched', 'zfsm-foldersched') as $prefix) {
 			$select = function($id) use ($html, $prefix) { return preg_match('#<select id="'.$prefix.$id.'">.*?</select>#s', $html, $found) === 1 ? $found[0] : ''; };
-			if (strpos($select('-every'), "<option value='monthly' selected>Monthly</option>") === false || strpos($select('-date'), '<option value="28" selected>28</option>') === false || strpos($html, '<input type="time" id="'.$prefix.'-time" value="13:05">') === false) {
+			if (strpos($select('-every'), "<option value='monthly' selected>Monthly</option>") === false || strpos($select('-date'), '<option value="28" selected>28</option>') === false || strpos($html, '<input type="time" class="textarea" id="'.$prefix.'-time" value="13:05">') === false) {
 				fwrite(STDERR, "settings page does not show $prefix Monthly as saved\n"); exit(1);
 			}
 		}

@@ -127,12 +127,17 @@ function zfsmRewriteErrors($text, &$run) {
 	return $part;
 }
 
+function zfsmRewriteStart($command, $spec, &$pipes) {
+	$process = zfsmJobStopping() ? false : @proc_open($command, $spec, $pipes, null, null, array('bypass_shell' => true));
+	return is_resource($process) ? $process : null;
+}
+
 // Runs $command to its end, or to an array stop's: $take gets each chunk it prints (1) or errors with (2), and $tell its pid every 2
-// seconds. proc_get_status's last answer; null when it could not start.
+// seconds. proc_get_status's last answer; null when it did not start.
 function zfsmRewriteCommand($command, $take, $tell) {
 	$pipes = array();
-	$process = @proc_open($command, array(0 => array('pipe', 'r'), 1 => array('pipe', 'w'), 2 => array('pipe', 'w')), $pipes, null, null, array('bypass_shell' => true));
-	if (!is_resource($process)) return null;
+	$process = zfsmRewriteStart($command, array(0 => array('pipe', 'r'), 1 => array('pipe', 'w'), 2 => array('pipe', 'w')), $pipes);
+	if ($process === null) return null;
 	$pid = proc_get_status($process)['pid'];
 	fclose($pipes[0]);
 	stream_set_blocking($pipes[1], false);
@@ -249,8 +254,8 @@ function zfsmFreeBytes($zdataset) {
 function zfsmRewriteSettled($pool, $tell) {
 	$null = array('file', '/dev/null', 'r+');
 	$pipes = array();
-	$process = @proc_open(array(zfsmCommandPath('zpool'), 'sync', $pool), array($null, $null, $null), $pipes, null, null, array('bypass_shell' => true));
-	if (!is_resource($process)) return false;
+	$process = zfsmRewriteStart(array(zfsmCommandPath('zpool'), 'sync', $pool), array($null, $null, $null), $pipes);
+	if ($process === null) return false;
 	for ($tick = 1; $tick <= 300 && !zfsmJobStopping(); $tick++) {
 		usleep(200000);
 		$status = proc_get_status($process);

@@ -6,7 +6,9 @@ function zfsmReplicateHtml(options, zdataset) {
 	// The control inside its label names it for screen readers.
 	const row = (label, field) => '<p style="margin:.5em 0"><label style="display:block">'+label+field+'</label></p>';
 	const snapshots = (options.snapshots || []).map(name => '<option value="'+esc(name)+'">'+esc(name)+'</option>').join('');
+	const say = text => '<p style="margin:.5em 0">'+text+'</p>';
 	let html = (options.warning ? zfsmWarningHtml(options.warning, 'zfsm-replicate-warning') : '')
+		+say('Only this dataset is copied, not any below it.'+(options.warning ? '' : ' To copy those too, use Replication in Schedules.'))
 		+row('Snapshot:', '<select id="zfsm-replicate-snapshot" style="width:100%">'+snapshots+'<option value="">Take one now</option></select>');
 	const servers = options.servers || [];
 	const last = options.last_destination || null;
@@ -19,7 +21,6 @@ function zfsmReplicateHtml(options, zdataset) {
 	if (options.encrypted) html += '<p style="margin:.5em 0"><label style="display:block">Send:<select id="zfsm-replicate-send" aria-describedby="zfsm-replicate-send-hint" style="width:100%">'
 		+'<option value="">Raw: the copy stays encrypted with this dataset\'s key</option><option value="1">Decrypted: the copy is plain, or takes the key of the dataset it goes into</option></select></label>'
 		+zfsmHint('zfsm-replicate-send-hint', 'Decrypted needs this dataset\'s key loaded.', 'encrypted-datasets')+'</p>';
-	const say = text => '<p style="margin:.5em 0">'+text+'</p>';
 	html += zfsmRepeatHtml('zfsm-replicate', 'Repeat:', [['', 'Once'], ...zfsmRepeatChoicesThatRun()]) + zfsmKeepRowsHtml('zfsm-replicate', '', '', true);
 	html += '<p id="zfsm-replicate-remake-row" style="margin:.5em 0;display:none">'+zfsmCheckbox('zfsm-replicate-remake', 'If the copy is gone, make it again (may send everything)')+'</p>';
 	html += '<p id="zfsm-replicate-replace-row" style="margin:.5em 0'+(zfsmReplicateWhole(server, options.hosts) ? '' : ';display:none')+'">'+zfsmCheckbox('zfsm-replicate-replace', 'Replace a copy that no longer matches (it is renamed, not destroyed)')+'</p>';
@@ -32,7 +33,7 @@ function zfsmReplicateHtml(options, zdataset) {
 // repeat. A repeat picks its own snapshot, so Snapshot shows Take one now, and hides when Sends takes none.
 function zfsmReplicateRepeatSync(root, hosts = []) {
 	const server = root.querySelector('#zfsm-replicate-server');
-	const here = !server || server.value === '';
+	const here = zfsmServerHere(server);
 	const whole = here || zfsmReplicateWhole(server.value, hosts);
 	const every = zfsmRepeatSync(root, 'zfsm-replicate', whole);
 	root.querySelector('#zfsm-replicate-replace-row').style.display = whole ? '' : 'none';
@@ -61,6 +62,12 @@ function zfsmReplicateName(last, server, zdataset, hosts = []) {
 	const whole = zfsmReplicateWhole(server, hosts);
 	const dest = last && last.server === server ? last.dest : (whole ? '' : String(zdataset || ''));
 	return whole ? dest : dest.slice(dest.lastIndexOf('/') + 1);
+}
+
+// What Copy goes to offers of this server's datasets: each with zdataset's last part added, but none in zdataset, and not it or one above it.
+function zfsmReplicateOffered(names, zdataset) {
+	const last = zdataset.slice(zdataset.lastIndexOf('/') + 1);
+	return names.filter(name => !(name+'/').startsWith(zdataset+'/')).map(name => name+'/'+last).filter(name => !(zdataset+'/').startsWith(name+'/'));
 }
 
 // Whether Copy goes to takes a whole dataset name: here and on a ZFS host; a trusted server takes one name inside its area.

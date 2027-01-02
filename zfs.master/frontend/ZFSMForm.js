@@ -29,16 +29,55 @@ function zfsmHint(id, text, section, page) {
 	return '<span id="'+id+'" style="display:block;font-size:.9em;opacity:.8;margin-top:.2em">'+text+' '+zfsmGuideLink(section, page)+'</span>';
 }
 
+// Has field offer what offered makes of this server's datasets, in the browser's own list, while server (its Server select, if it has one) shows
+// This server. Any name can still be typed, and a failed read offers none.
+function zfsmOfferDatasets(field, server, offered = names => names) {
+	zfsmFetchReview(zfsmAdminUrl, {cmd: 'datasetnames'}, answer => {
+		if (!Array.isArray(answer.names)) return;
+		const list = document.createElement('datalist');
+		list.id = field.id+'-names';
+		list.append(...offered(answer.names).map(name => new Option('', name)));
+		field.after(list);
+		const sync = () => zfsmServerHere(server) ? field.setAttribute('list', list.id) : field.removeAttribute('list');
+		field.addEventListener('focus', sync);
+		sync();
+	}, '');
+}
+
+// Has a Folder field open Unraid's own folder picker under it while server, its Server select if it has one, shows This server; a path can still be typed.
+function zfsmOfferFolders(field, server) {
+	// Runs before the picker's own click, which it keeps from opening for a host.
+	field.addEventListener('click', event => { if (!zfsmServerHere(server)) event.stopImmediatePropagation(); });
+	// Folders only, and no user shares; Unraid 6.9 filters only files, so it lists those.
+	$(field).fileTreeAttach({pickroot: '/mnt/', pickfolders: true, pickfilter: 'HIDE_FILES_FILTER', pickmatch: '^\\/mnt\\/(?!(user0?|rootshare)(\\/|$))'});
+	// Inside the field's label, a click between folders would reach the field and close it.
+	const tree = $(field).next('.fileTree').addClass('zfsm-folders').css(zfsmPageColours() || {}).on('click', () => false);
+	tree.parent().css('position', 'relative');
+	// After the picker's own click, whose left is for Unraid's layouts.
+	field.addEventListener('click', () => tree.css({left: field.offsetLeft, top: field.offsetTop + field.offsetHeight}));
+	// Unraid closes it on a click elsewhere only; left open it covers the fields below.
+	field.addEventListener('keydown', event => { if (event.key === 'Tab') tree.hide(); });
+}
+
+function zfsmServerHere(server) {
+	return !server || server.value === '';
+}
+
 // The Schedules, Folder Copy and Replicate forms: wider than a message, for their fields and hints; a phone's screen still caps it.
 function zfsmFormDialog(options) {
 	return Swal2.fire(Object.assign({width: '44em'}, options));
 }
 
+// time (zfsmScheduleDialogFields) as Repeat's Starts at and Cron line: one with a space is a cron line.
+function zfsmRepeatTimes(time) {
+	return time && time.includes(' ') ? {time: '00:00', cron: time} : {time: time || '00:00', cron: ''};
+}
+
 // Repeat's select of choices ([value, text]), then after, then its rows (zfsmRepeatSync), ids starting with prefix; a form with Keep adds
-// zfsmKeepRowsHtml. start: what they show first (zfsmScheduleDialogFields, a cron line as time), else the first choice at 00:00 daily.
+// zfsmKeepRowsHtml. start: what they show first (zfsmScheduleDialogFields, zfsmRepeatTimes), else the first choice at 00:00 daily.
 function zfsmRepeatHtml(prefix, label, choices, start = {}, after = '') {
 	const esc = zfsmEscape;
-	const cron = start.every === 'cron';
+	const starts = zfsmRepeatTimes(start.time);
 	const ticked = start.days || [0, 1, 2, 3, 4, 5, 6];
 	// Monday first; all seven ticked runs every day.
 	const days = [1, 2, 3, 4, 5, 6, 0].map(day => '<label style="display:inline-block;margin-right:.8em;white-space:nowrap"><input type="checkbox" class="'+prefix+'-day" value="'+day+'"'+(ticked.includes(day) ? ' checked' : '')+'> '
@@ -49,8 +88,8 @@ function zfsmRepeatHtml(prefix, label, choices, start = {}, after = '') {
 	return '<p style="margin:.5em 0"><label style="display:block">'+label+'<select id="'+prefix+'-every" style="width:100%">'+options+'</select></label></p>'+after
 		+'<div id="'+prefix+'-days-row" role="group" aria-label="Days" style="margin:.5em 0;display:none">Days:<br>'+days+'</div>'
 		+'<p id="'+prefix+'-date-row" style="margin:.5em 0;display:none"><label style="display:block">Day:<select id="'+prefix+'-date" style="width:100%">'+dates+'</select></label></p>'
-		+'<p id="'+prefix+'-time-row" style="margin:.5em 0;display:none"><label style="display:block">Starts at (this server\'s time):<input id="'+prefix+'-time" type="time" value="'+esc(cron ? '00:00' : start.time || '00:00')+'" style="width:100%"></label></p>'
-		+'<p id="'+prefix+'-cron-row" style="margin:.5em 0;display:none"><label style="display:block">Cron line:<input id="'+prefix+'-cron" type="text" maxlength="255" style="width:100%" placeholder="*/15 * * * *" value="'+esc(cron ? start.time : '')+'" aria-describedby="'+prefix+'-cron-hint"></label>'
+		+'<p id="'+prefix+'-time-row" style="margin:.5em 0;display:none"><label style="display:block">Starts at (this server\'s time):<input id="'+prefix+'-time" type="time" value="'+esc(starts.time)+'" style="width:100%"></label></p>'
+		+'<p id="'+prefix+'-cron-row" style="margin:.5em 0;display:none"><label style="display:block">Cron line:<input id="'+prefix+'-cron" type="text" maxlength="255" style="width:100%" placeholder="*/15 * * * *" value="'+esc(starts.cron)+'" aria-describedby="'+prefix+'-cron-hint"></label>'
 		+zfsmHint(prefix+'-cron-hint', 'Minute, hour, day of the month, month and day of the week, as in User Scripts\' Custom schedule: <code>*/15 * * * *</code> runs every 15 minutes.', 'custom-times')+'</p>';
 }
 
