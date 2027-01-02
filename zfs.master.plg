@@ -6,13 +6,26 @@
 <!ENTITY launch "Settings/ZFSMasterSettings">
 <!ENTITY plugdir "/usr/local/emhttp/plugins/&name;">
 <!ENTITY pluginURL "https://raw.githubusercontent.com/&github;/main/&name;.plg">
-<!ENTITY version "2027.01.01">
-<!ENTITY md5 "d5491e50109c1d4a98e40dca4cd17352">
+<!ENTITY version "2027.01.02">
+<!ENTITY md5 "6908e1892f116870e0a8f15e3ce22ea6">
 <!ENTITY pkgname "&name;-&version;-x86_64-1">
 ]>
 
 <PLUGIN name="&name;" author="&author;" version="&version;" launch="&launch;" pluginURL="&pluginURL;" support="https://forums.unraid.net/topic/122261-plugin-zfs-master/" icon="database" min="6.9.2">
 <CHANGES>
+
+###2027.01.02
+- New: Datasets, in a dataset's Schedules, picks what its own schedule takes: it and those below, it alone, or only those below
+- New: Copy from, in a dataset's Schedules, fills in the schedule that another dataset has of its own
+- New: Copy Under and Replicate's Copy goes to offer this server's datasets to pick from
+- New: Folder, for folder copies, opens Unraid's folder picker
+- Improved: A dataset's own schedule starts with the time, days, Sends and Snapshots to keep of the one it follows, and says so
+- Improved: Replicate, Rollback and Rewrite Files say that they leave out the datasets below
+- Fixed: Copy schedules that start in the same minute no longer fail with "dataset already exists"
+- Fixed: Rewrite Files no longer starts when the array stops while it still counts the files
+- Fixed: Remove no longer says datasets will follow a schedule that leaves them out
+- Fixed: Folder accepts a path that ends in /
+- Fixed: Starts At in Settings follows Unraid's theme
 
 ###2027.01.01
 - New: Convert New Folders, in a dataset's Schedules, turns new folders into datasets before each run's snapshots

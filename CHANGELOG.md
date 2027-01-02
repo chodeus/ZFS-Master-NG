@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2027.01.02
 
 - New: Datasets, in a dataset's Schedules, picks what its own schedule takes: it and those below, it alone, or only those below
 - New: Copy from, in a dataset's Schedules, fills in the schedule that another dataset has of its own
